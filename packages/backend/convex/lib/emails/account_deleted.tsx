@@ -58,16 +58,8 @@ export const AccountDeletedEmail = ({
           </Text>
         </Section>
         <Section style={footer}>
-          <Img
-            src={`${SITE_URL}/cupola-light.png`}
-            alt="Cupola"
-            width="80"
-            height="16"
-            style={cupolaLogo}
-          />
-          <Text style={footerText}>
-            Built by Cupola Labs, LLC &middot; &copy; {new Date().getFullYear()}
-          </Text>
+          <Text style={footerBrand}>Relic by Cupola</Text>
+          <Text style={footerText}>&copy; {new Date().getFullYear()} Cupola Labs, LLC</Text>
         </Section>
       </Container>
     </Body>
@@ -162,12 +154,13 @@ const footer = {
   textAlign: "center" as const,
 };
 
-const cupolaLogo = {
-  height: "16px",
-  width: "auto",
-  margin: "0 auto 8px",
-  display: "block",
-  opacity: "0.5",
+const footerBrand = {
+  fontSize: "13px",
+  fontWeight: "600",
+  letterSpacing: "0.01em",
+  color: "#fafaf9",
+  opacity: "0.6",
+  margin: "0 0 6px",
 };
 
 const footerText = {
