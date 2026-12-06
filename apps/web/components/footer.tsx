@@ -1,5 +1,4 @@
 import { ShieldCheck } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import {
   BLOG_PATH,
@@ -164,30 +163,16 @@ export function Footer() {
           <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:justify-between">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
               <span className="text-[13px] text-muted-foreground">
-                © {new Date().getFullYear()} Relic
+                © {new Date().getFullYear()} Relic by{" "}
+                <a
+                  href="https://cupo.la"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                >
+                  Cupola
+                </a>
               </span>
-              <a
-                href="https://cupo.la"
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group inline-flex items-center gap-2 text-[13px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-              >
-                <span>Built by</span>
-                <Image
-                  src="/cupola-dark.svg"
-                  alt="Cupola"
-                  width={80}
-                  height={16}
-                  className="h-[18px] w-auto dark:hidden opacity-70 group-hover:opacity-100 transition-opacity"
-                />
-                <Image
-                  src="/cupola-light.svg"
-                  alt="Cupola"
-                  width={80}
-                  height={16}
-                  className="h-[18px] w-auto hidden dark:block opacity-70 group-hover:opacity-100 transition-opacity"
-                />
-              </a>
             </div>
 
             <div className="flex items-center gap-5">
