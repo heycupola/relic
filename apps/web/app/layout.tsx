@@ -14,6 +14,7 @@ import {
   SITE_TWITTER_HANDLE,
   SITE_URL,
 } from "@/lib/site";
+import { themeScript } from "@/lib/theme";
 
 import { ConvexClientProvider, PostHogProvider, ThemeProvider } from "./providers";
 
@@ -74,7 +75,7 @@ export const viewport: Viewport = {
   maximumScale: 5,
   themeColor: [
     { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#252525" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
   ],
 };
 
@@ -120,11 +121,7 @@ export default function RootLayout({
           media="(prefers-color-scheme: dark)"
         />
         <link rel="apple-touch-icon" href="/apple-icon.png" sizes="180x180" />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{if(window.matchMedia("(prefers-color-scheme:dark)").matches){document.documentElement.classList.add("dark")}else{document.documentElement.classList.remove("dark")}}catch(e){}})()`,
-          }}
-        />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="font-sans antialiased" suppressHydrationWarning>
         <PostHogProvider>

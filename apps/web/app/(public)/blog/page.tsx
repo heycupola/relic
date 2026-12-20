@@ -69,7 +69,6 @@ export default async function BlogPage() {
     <ContentPageShell>
       <JsonLd data={structuredData} />
       <ContentHero
-        eyebrow="Engineering notes · Product decisions · Security"
         title={BLOG_TITLE}
         description={BLOG_DESCRIPTION}
         links={[
@@ -87,7 +86,7 @@ export default async function BlogPage() {
       />
 
       <section aria-label="Posts" className="border-b border-border">
-        <div className="mx-auto max-w-5xl px-4 py-10 sm:px-6 sm:py-14 lg:px-12">
+        <div className="site-container py-6">
           {posts.length === 0 ? (
             <ContentEmptyState
               title="No posts yet"
@@ -98,15 +97,7 @@ export default async function BlogPage() {
               ]}
             />
           ) : (
-            <>
-              <div className="mb-4 flex items-baseline justify-between gap-3 font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
-                <h2>All posts</h2>
-                <span>
-                  {posts.length} {posts.length === 1 ? "post" : "posts"}
-                </span>
-              </div>
-              <PostList posts={posts} />
-            </>
+            <PostList posts={posts} />
           )}
         </div>
       </section>

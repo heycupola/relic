@@ -1,11 +1,11 @@
 # @repo/logger
 
-Shared logging and telemetry for Relic. Provides tagged loggers with file output and opt-in PostHog analytics. Used by both the CLI and TUI.
+Shared logging and telemetry for Relic. Provides the CLI and TUI with tagged file logs and optional PostHog analytics.
 
 ## Usage
 
 ```typescript
-import { initLogger, createLogger, trackEvent, trackError } from "@repo/logger";
+import { initLogger, createLogger, trackEvent } from "@repo/logger";
 
 await initLogger();
 
@@ -13,8 +13,7 @@ const log = createLogger("cli");
 log.info("Starting up");
 log.debug("Detailed info");
 
-trackEvent("cli_run_started", { environment: "production" });
-trackError("cli", error, { action: "decrypt_secret" });
+trackEvent("cli_run_started", { mode: "session", inherit_env: false });
 ```
 
 ## Exports
@@ -72,16 +71,19 @@ Log format: `[ISO timestamp] [LEVEL] [tag] message`
 
 ## Telemetry
 
-Opt-in analytics via PostHog, routed through a telemetry proxy.
+PostHog events go through a telemetry proxy. Don't include secret names, values, environment names, or account identifiers in event properties.
 
-Telemetry is enabled when all conditions are met:
+Events are sent only when all conditions are met:
 
+- `RELIC_POSTHOG_KEY` is configured
 - `RELIC_TELEMETRY` is not `"false"`
 - Not in CI
 - Not in dev mode
 - Stored preference is `true` (defaults to `true` on first run)
 
 Each event includes `platform`, `arch`, and `node_version` as properties.
+
+The CLI's [telemetry helper](../../apps/cli/lib/telemetry.ts) waits up to two seconds to flush queued events before `process.exit` or a Unix `exec`. A successful `exec` replaces the native CLI without running `beforeExit`, so `relic run` and `relic shell` can't report the command's final status on Unix. Windows still reports the child's exit status when telemetry is enabled.
 
 Preference is stored in `~/.config/relic/telemetry.json` (or `~/.config/relic-dev/telemetry.json` in dev mode).
 
@@ -101,5 +103,5 @@ Preference is stored in `~/.config/relic/telemetry.json` (or `~/.config/relic-de
 
 ```bash
 bun test
-bun run log:watch    # Tail the log file
+bun scripts/watch.ts    # Watch an existing log file from packages/logger
 ```

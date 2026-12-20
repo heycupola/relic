@@ -1,6 +1,6 @@
-# Contributing to relic
+# Contributing to Relic
 
-Thanks for your interest in contributing to relic.
+Thanks for your interest in contributing to Relic.
 
 ## Before you start
 
@@ -12,18 +12,21 @@ Thanks for your interest in contributing to relic.
 
 This is a Bun + Turborepo monorepo:
 
-```
+```text
 apps/
-  cli/          CLI application (Go-based)
+  cli/          CLI and MCP server (TypeScript, Bun)
   web/          Website, dashboard, blog, changelog (Next.js + OpenNext)
   docs/         Documentation (Mintlify)
+  og-worker/    Open Graph images (Cloudflare Workers)
+  vscode-extension/  VS Code and Cursor integration
 
 packages/
   backend/      Convex backend (database, mutations, queries)
-  tui/          Terminal UI application (Go-based)
+  tui/          Terminal UI (React + OpenTUI on Bun)
+  bulk-import/  Shared .env and JSON import parsers
   crypto/       Encryption primitives (AES-256-GCM, Argon2id)
   auth/         Authentication utilities
-  runner/       Secret injection / process runner
+  runner/       Rust dynamic library for relic run and relic shell
   ui/           Shared React component library
   logger/       Logging utilities
   typescript-config/  Shared TS configs
@@ -31,35 +34,39 @@ packages/
 
 ## Local setup
 
-1. Install [Bun](https://bun.sh) (see `.packageManager` in `package.json` for the expected version).
+1. Install [Bun](https://bun.sh) (see `packageManager` in `package.json`). Install [Rust and Cargo](https://rustup.rs/) for the native runner or the full workspace checks.
 2. Install dependencies from the repository root:
 
 ```sh
 bun install
 ```
 
-3. Start all workspaces in development:
+3. Start the workspaces that define a `dev` script:
 
 ```sh
-bun dev
+bun run dev
 ```
 
 To work on a specific app or package, run commands from its directory:
 
 ```sh
-cd apps/web && bun dev
+cd apps/web && bun run dev
 ```
+
+For `relic run` or `relic shell`, follow the [CLI development instructions](apps/cli/README.md#development). The [runner smoke test](packages/runner/README.md#development) checks process launch without an account or real secrets.
 
 ## Common commands
 
 Run these from the repository root:
 
 ```sh
-bun lint          # Lint all packages
-bun check-types   # Type-check all packages
-bun test          # Run all tests
-bun format        # Format all packages
+bun run lint          # Lint workspaces, including the Rust runner
+bun run check-types   # Type-check TypeScript workspaces
+bun run test          # Run workspace test scripts, including Cargo and Vitest
+bun run format        # Format JS/TS workspaces and check Rust formatting
 ```
+
+Use `bun run test` at the root to invoke Turborepo. `bun test` invokes Bun's own test runner directly.
 
 ## Content workflow
 

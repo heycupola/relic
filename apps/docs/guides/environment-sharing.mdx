@@ -1,0 +1,49 @@
+---
+title: Share one environment
+sidebarTitle: Environment sharing
+description: Give a verified account a read-only copy of one environment without granting access to the project or its history.
+---
+
+Use an environment share when a teammate needs the whole development environment but shouldn't get staging or production. A share contains the **root and every folder** at the time you approve it. It has no automatic expiry. To share a few keys for up to 24 hours, use an [access request](/guides/temporary-access) instead.
+
+Both people need to sign in with `relic login`, verify their email addresses and set up their encryption keys. Sharing requires a Pro project owner. Use an interactive terminal outside CI, without service or API tokens.
+
+## Publish the first copy
+
+1. Ask the recipient to run `relic env shares` and send their public key fingerprint through a trusted channel.
+2. In the linked project, run `relic env share teammate@example.com -e development`.
+3. Check the project, environment, recipient, fingerprint and complete key list. Type the recipient's email to confirm. Save the share ID.
+
+Relic decrypts the selected environment locally and encrypts the copy with a new key for that recipient. The recipient doesn't receive the project key, previous versions, write access or your personal vault links.
+
+<Warning>
+  A share doesn't reduce existing access. If someone has project-wide access, Relic refuses to create a narrower share for them. Revoking a share can't recall credentials they already received.
+</Warning>
+
+## Run with a received share
+
+```bash
+relic env shares
+relic env use SHARE_ID -- bun dev
+relic env use SHARE_ID -f database -- bun test
+relic env use SHARE_ID --profile api -- bun dev
+```
+
+Replace `SHARE_ID` with the ID under **Received**. Check the sender, environment and selected key names before confirming. If no folder or [profile](/guides/profiles) is specified, the command receives root keys only. A profile must belong to the same project and match the shared environment. These selectors limit what a process receives, not what the recipient can decrypt.
+
+`relic env shares --json` lists metadata about sent and received copies. It isn't a freshness check. Each use requires a new server check.
+
+## Refresh or revoke access
+
+After a source key changes, the old copy stops working on subsequent fetches. The owner must review the new selection and publish it again. This also applies when you add or remove keys, rename a source, rotate the project key or change the recipient's key pair.
+
+```bash
+relic env refresh SHARE_ID
+relic env revoke SHARE_ID
+```
+
+Only the owner can refresh. Either party can revoke, including after the project is archived. A refresh keeps the ID, increments the revision and creates a fresh encryption key. A revoke removes the stored copy. For credentials that must stop working immediately, rotate them at the provider.
+
+## Limits
+
+An owner can have up to five environment shares per project. A copy contains 1–100 active keys, with a maximum encrypted payload of 256 KiB. Nested folders, ambiguous names and unsafe process variables aren't supported. A refresh fails if the recipient or contents change during review. Start the review again to publish the new state.

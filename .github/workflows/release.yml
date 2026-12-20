@@ -24,11 +24,11 @@ jobs:
         id: check
         run: |
           CURRENT=$(node -p "require('./apps/cli/package.json').version")
-          echo "version=$CURRENT" >> $GITHUB_OUTPUT
+          echo "version=$CURRENT" >> "$GITHUB_OUTPUT"
 
           if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
             echo "Manual trigger — skipping version comparison"
-            echo "changed=true" >> $GITHUB_OUTPUT
+            echo "changed=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
 
@@ -39,9 +39,9 @@ jobs:
           echo "Previous: $PREVIOUS → Current: $CURRENT"
 
           if [ "$CURRENT" != "$PREVIOUS" ]; then
-            echo "changed=true" >> $GITHUB_OUTPUT
+            echo "changed=true" >> "$GITHUB_OUTPUT"
           else
-            echo "changed=false" >> $GITHUB_OUTPUT
+            echo "changed=false" >> "$GITHUB_OUTPUT"
           fi
 
   build-rust:
@@ -250,10 +250,12 @@ jobs:
       - name: Compute Homebrew and Scoop checksums
         id: homebrew_shas
         run: |
-          echo "sha_darwin_arm64=$(sha256sum dist/relic-darwin-arm64.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "sha_darwin_x64=$(sha256sum dist/relic-darwin-x64.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "sha_linux_x64=$(sha256sum dist/relic-linux-x64.tar.gz | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
-          echo "sha_win32_x64=$(sha256sum dist/relic-win32-x64.zip | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          {
+            echo "sha_darwin_arm64=$(sha256sum dist/relic-darwin-arm64.tar.gz | cut -d' ' -f1)"
+            echo "sha_darwin_x64=$(sha256sum dist/relic-darwin-x64.tar.gz | cut -d' ' -f1)"
+            echo "sha_linux_x64=$(sha256sum dist/relic-linux-x64.tar.gz | cut -d' ' -f1)"
+            echo "sha_win32_x64=$(sha256sum dist/relic-win32-x64.zip | cut -d' ' -f1)"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Populate npm platform packages
         run: |
@@ -292,12 +294,13 @@ jobs:
             echo "body<<CHANGELOG_EOF"
             echo "$BODY"
             echo "CHANGELOG_EOF"
-          } >> $GITHUB_OUTPUT
+          } >> "$GITHUB_OUTPUT"
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ env.VERSION }}
+          target_commitish: ${{ github.sha }}
           name: v${{ env.VERSION }}
           body: ${{ steps.changelog.outputs.body }}
           draft: false
@@ -310,7 +313,7 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Sync npm and MCP Registry versions
+      - name: Sync npm versions
         run: |
           node -e "
             const fs = require('fs');
@@ -334,14 +337,6 @@ jobs:
               }
               fs.writeFileSync(p, JSON.stringify(pkg, null, 2) + '\n');
             }
-            const mcpServer = JSON.parse(fs.readFileSync('server.json', 'utf8'));
-            mcpServer.version = version;
-            if (Array.isArray(mcpServer.packages)) {
-              for (const pkg of mcpServer.packages) {
-                if (pkg.identifier === 'relic') pkg.version = version;
-              }
-            }
-            fs.writeFileSync('server.json', JSON.stringify(mcpServer, null, 2) + '\n');
           "
 
       - name: Setup Node.js
@@ -362,29 +357,49 @@ jobs:
           cd npm/relic
           npm publish --access public --provenance
 
+  # Registry propagation must not block Homebrew or Scoop. A failed MCP
+  # registration can be retried without republishing the npm packages.
+  publish-mcp:
+    name: Publish to Official MCP Registry
+    needs: [check-version, release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      VERSION: ${{ needs.check-version.outputs.new-version }}
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+
+      - name: Confirm npm metadata and prepare the matching manifest
+        run: |
+          set -euo pipefail
+          curl -fsSL --max-time 15 --retry 60 --retry-all-errors --retry-delay 5 --retry-max-time 300 \
+            "https://registry.npmjs.org/relic/${VERSION}" -o "$RUNNER_TEMP/relic-npm.json"
+          jq -e --arg version "$VERSION" --arg name "$(jq -er .name server.json)" \
+            '.version == $version and .mcpName == $name' "$RUNNER_TEMP/relic-npm.json"
+          jq --arg version "$VERSION" \
+            '.version = $version | (.packages[] | select(.identifier == "relic") | .version) = $version' \
+            server.json > "$RUNNER_TEMP/relic-server.json"
+
       - name: Publish server to Official MCP Registry
         env:
           MCP_PUBLISHER_VERSION: v1.8.9
           MCP_PUBLISHER_SHA256: 4d527ca8f1ced0394c962dc925c2a4a4addef441cbefd62501c875e9481823a8
         run: |
           set -euo pipefail
-          for attempt in $(seq 1 20); do
-            if curl -fsSL "https://registry.npmjs.org/relic/${VERSION}" | grep -q '"mcpName"'; then
-              break
-            fi
-            echo "Waiting for npm registry to serve relic@${VERSION} (attempt ${attempt}/20)..."
-            sleep 3
-          done
-
           archive="mcp-publisher_linux_amd64.tar.gz"
           curl -fsSL "https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}/${archive}" -o "${archive}"
           echo "${MCP_PUBLISHER_SHA256}  ${archive}" | sha256sum -c -
           tar -xzf "${archive}" mcp-publisher
           rm -f "${archive}"
 
-          ./mcp-publisher validate server.json
+          ./mcp-publisher validate "$RUNNER_TEMP/relic-server.json"
           ./mcp-publisher login github-oidc
-          ./mcp-publisher publish server.json
+          ./mcp-publisher publish "$RUNNER_TEMP/relic-server.json"
 
   sync-changelog:
     name: Sync Changelog and Scoop Manifest

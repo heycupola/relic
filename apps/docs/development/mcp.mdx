@@ -3,7 +3,7 @@ title: MCP Server
 description: Use Relic with AI assistants through the Model Context Protocol.
 ---
 
-Relic includes a built-in [MCP](https://modelcontextprotocol.io) server that lets AI assistants manage your secrets without ever seeing the actual values. Run `relic mcp` to start the server over stdio.
+Relic includes a built-in [MCP](https://modelcontextprotocol.io) server that lets AI assistants list secret names and run commands with injected values. Output redaction is best effort. Run `relic mcp` to start the server over stdio.
 
 ```bash
 relic mcp
@@ -12,6 +12,20 @@ relic mcp
 ## Setup
 
 You must be authenticated before using the MCP server. Run `relic login` if you haven't already.
+
+### Require local approval
+
+Start the server with `relic mcp --approval ask` to review every `run-with-secrets` request before Relic fetches the values. In your client's configuration, use `"args": ["mcp", "--approval", "ask"]`. The assistant can't set the approval mode through a tool argument.
+
+- `off` is the default and keeps the existing behavior.
+- `ask` prompts on each run. Review the command, arguments, working directory, credential source, project and environment.
+- `session` also lets you approve the exact request for up to 15 minutes in this server process. Changing the request requires another approval. Service token requests always require a fresh decision.
+
+Relic uses a native dialog on macOS or a controlling terminal on supported Unix systems. In approval modes, denial, timeout or an unavailable prompt prevents execution. Use `ask` when the assistant can change the files the command runs.
+
+<Warning>
+  Approval covers the request, not the contents of scripts or executables. The command can read its injected values. Only approve commands and code you trust. Personal vault links aren't included in MCP selections.
+</Warning>
 
 ### Cursor
 

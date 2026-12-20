@@ -4,12 +4,12 @@ Cryptographic primitives for Relic. Handles key generation, encryption, decrypti
 
 ## Algorithms
 
-| Algorithm   | Usage                               | Parameters                                                |
-| ----------- | ----------------------------------- | --------------------------------------------------------- |
-| RSA-OAEP    | Asymmetric encryption, key wrapping | 2048-bit, SHA-256                                         |
-| AES-256-GCM | Symmetric encryption                | 12-byte IV prepended to ciphertext                        |
-| Argon2id    | Password-based key derivation       | 64 MB memory, 3 iterations, parallelism 4, 32-byte output |
-| SHA-256     | Hashing                             | Web Crypto API                                            |
+| Algorithm   | Usage                               | Parameters                                                 |
+| ----------- | ----------------------------------- | ---------------------------------------------------------- |
+| RSA-OAEP    | Asymmetric encryption, key wrapping | 2048-bit, SHA-256                                          |
+| AES-256-GCM | Symmetric encryption                | 12-byte IV prepended to ciphertext                         |
+| Argon2id    | Password-based key derivation       | 64 MiB memory, 3 iterations, parallelism 4, 32-byte output |
+| HKDF-SHA256 | Service account key derivation      | `relic-service-account` context, 32-byte output            |
 
 ## Exports
 
@@ -24,9 +24,10 @@ Cryptographic primitives for Relic. Handles key generation, encryption, decrypti
 
 ### Key Derivation
 
-| Function                                | Description                      |
-| --------------------------------------- | -------------------------------- |
-| `deriveKeyFromPassword(password, salt)` | Argon2id password to AES-256 key |
+| Function                                | Description                       |
+| --------------------------------------- | --------------------------------- |
+| `deriveKeyFromPassword(password, salt)` | Argon2id password to AES-256 key  |
+| `deriveKeyFromToken(token, salt)`       | HKDF service token to AES-256 key |
 
 ### Key Import / Export
 
@@ -39,10 +40,10 @@ Cryptographic primitives for Relic. Handles key generation, encryption, decrypti
 
 ### Private Key Storage
 
-| Function                                                   | Description                                           |
-| ---------------------------------------------------------- | ----------------------------------------------------- |
-| `encryptPrivateKeyWithPassword(privateKey, password)`      | AES-GCM encrypt private key with password-derived key |
-| `decryptPrivateKeyWithPassword(encrypted, password, salt)` | Decrypt and import private key                        |
+| Function                                                    | Description                                           |
+| ----------------------------------------------------------- | ----------------------------------------------------- |
+| `encryptPrivateKeyWithPassword(privateKey, password, salt)` | AES-GCM encrypt private key with password-derived key |
+| `decryptPrivateKeyWithPassword(encrypted, password, salt)`  | Decrypt and import private key                        |
 
 ### RSA Encryption
 
@@ -69,13 +70,16 @@ Cryptographic primitives for Relic. Handles key generation, encryption, decrypti
 
 ### High-Level Helpers
 
-| Function                                                            | Description                                                        |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `createUserKeys(password)`                                          | Generate RSA pair, encrypt private key, return `SerializedKeyPair` |
-| `createProjectKey(userPublicKey)`                                   | Generate AES project key, wrap with user RSA public key            |
-| `unwrapProjectKey(wrappedKey, password, encryptedPrivateKey, salt)` | Unwrap project key using user credentials                          |
-| `encryptSecret(projectKey, plaintext)`                              | Encrypt a secret value with project AES key                        |
-| `decryptSecret(projectKey, ciphertext)`                             | Decrypt a secret value with project AES key                        |
+| Function                                                                         | Description                                                        |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `createUserKeys(password)`                                                       | Generate RSA pair, encrypt private key, return `SerializedKeyPair` |
+| `createProjectKey(userPublicKey)`                                                | Generate AES project key, wrap with user RSA public key            |
+| `unwrapProjectKey(wrappedKey, encryptedPrivateKey, password, salt)`              | Unwrap project key using user credentials                          |
+| `createServiceAccountKeys(token)`                                                | Generate and protect a service account key pair                    |
+| `decryptServiceAccountPrivateKey(encryptedPrivateKey, token, salt)`              | Decrypt and import the service account private key                 |
+| `unwrapProjectKeyWithServiceToken(wrappedKey, encryptedPrivateKey, token, salt)` | Unwrap the project key using the service account                   |
+| `encryptSecret(projectKey, plaintext)`                                           | Encrypt a secret value with project AES key                        |
+| `decryptSecret(projectKey, ciphertext)`                                          | Decrypt a secret value with project AES key                        |
 
 ### Types
 
@@ -88,8 +92,8 @@ Cryptographic primitives for Relic. Handles key generation, encryption, decrypti
 
 ## Dependencies
 
-- `argon2` -- Argon2id key derivation
-- Web Crypto API -- RSA, AES, random bytes
+- `hash-wasm` -- Argon2id key derivation
+- Web Crypto API -- RSA, AES, HKDF, random bytes
 
 ## Development
 

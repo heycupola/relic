@@ -1,7 +1,7 @@
 {
   "name": "relic-vscode",
   "displayName": "Relic",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "description": "Manage, run, debug, and test your code with end-to-end encrypted Relic secrets injected. No plaintext .env files needed on disk.",
   "categories": [
@@ -220,11 +220,11 @@
           },
           "environment": {
             "type": "string",
-            "description": "Relic environment. Defaults to the environment selected in the status bar."
+            "description": "Relic environment. Defaults to the profile's pinned environment, then to the environment selected in the status bar."
           },
           "folder": {
             "type": "string",
-            "description": "Relic folder to scope secrets to."
+            "description": "Relic folder to scope secrets to. Cannot be combined with profile."
           },
           "scope": {
             "type": "string",
@@ -233,7 +233,12 @@
               "server",
               "shared"
             ],
-            "description": "Only inject secrets with this scope."
+            "description": "Only inject secrets with this scope. Cannot be combined with profile."
+          },
+          "profile": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$",
+            "description": "Profile declared in relic.toml whose keys are injected. Cannot be combined with folder or scope. A profile pinned to an environment supplies it when environment is omitted."
           }
         }
       }

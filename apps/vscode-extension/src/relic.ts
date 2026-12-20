@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
-import type { RunTarget } from "./core/args";
-import { type ProjectInfo, RelicCli, RelicCliError } from "./core/cli";
+import { InvalidTargetError, type RunTarget } from "./core/args";
+import { type ProjectInfo, RelicCli, RelicCliError, secretNamesKey } from "./core/cli";
+import { resolveSettings, type TargetSettings } from "./core/profiles";
 import type { ProjectRegistry, RelicProject } from "./projects";
 
 export const INSTALL_URL = "https://docs.withrelic.com/introduction#installation";
@@ -155,13 +156,19 @@ export class RelicService implements vscode.Disposable {
     return pending;
   }
 
-  async secretNames(project: RelicProject, environment: string): Promise<Set<string>> {
-    const key = `${project.projectId}\0${environment}`;
+  /** Names only. A profile is used only when the caller passes one explicitly. */
+  async secretNames(
+    project: RelicProject,
+    environment: string,
+    profile?: string,
+  ): Promise<Set<string>> {
+    resolveSettings({ environment, profile }, project.profiles);
+    const key = secretNamesKey(project.projectId, environment, profile);
     const cached = this.secretNameCache.get(key);
     if (cached && Date.now() - cached.at < SECRET_NAMES_TTL_MS) return cached.names;
 
     const names = this.cli
-      .secretNames(project.projectId, environment, project.root.fsPath)
+      .secretNames(project.projectId, environment, project.root.fsPath, { profile })
       .then((result) => {
         this.markReady();
         return new Set(result.secrets.map((secret) => secret.name));
@@ -221,11 +228,24 @@ export class RelicService implements vscode.Disposable {
 
   async target(
     project: RelicProject,
-    overrides: Partial<RunTarget> = {},
+    overrides: TargetSettings = {},
   ): Promise<RunTarget | undefined> {
-    const environment = overrides.environment ?? (await this.ensureEnvironment(project));
+    let settings: TargetSettings;
+    try {
+      settings = resolveSettings(overrides, project.profiles);
+    } catch (err) {
+      if (!(err instanceof InvalidTargetError)) throw err;
+      void vscode.window.showErrorMessage(`Relic: ${err.message}`);
+      return undefined;
+    }
+    const environment = settings.environment || (await this.ensureEnvironment(project));
     if (!environment) return undefined;
-    return { environment, folder: overrides.folder, scope: overrides.scope };
+    return {
+      environment,
+      folder: settings.folder,
+      scope: settings.scope,
+      profile: settings.profile,
+    };
   }
 
   async showProblem(err: unknown): Promise<void> {

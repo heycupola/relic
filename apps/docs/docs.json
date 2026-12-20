@@ -60,6 +60,10 @@
         "pages": [
           "guides/cli",
           "guides/local-development",
+          "guides/profiles",
+          "guides/personal-vault",
+          "guides/environment-sharing",
+          "guides/temporary-access",
           "guides/check",
           "guides/tui",
           "guides/importing",

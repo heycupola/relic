@@ -1,17 +1,22 @@
 import { initLogger, isFirstRun, saveTelemetryPreference } from "@repo/logger";
-import { Command, CommanderError, Help } from "commander";
+import { Command, CommanderError, Help, Option } from "commander";
 import pc from "picocolors";
+import { registerAccessCommands } from "./commands/access";
 import check, { type CheckOptions } from "./commands/check";
+import { registerConnectCommands } from "./commands/connect";
+import { registerDevCommands } from "./commands/dev";
+import { registerEnvCommands } from "./commands/env";
 import { type GuardScanOptions, guardInstall, guardScan, guardUninstall } from "./commands/guard";
 import { history, rollback } from "./commands/history";
 import importSecrets, { type ImportOptions } from "./commands/import";
 import init from "./commands/init";
 import login from "./commands/login";
 import logout from "./commands/logout";
+import { registerProfileCommands } from "./commands/profile";
 import projects, { type ProjectsOptions } from "./commands/projects";
 import push from "./commands/push";
 import { rotationClear, rotationSet, rotationStatus } from "./commands/rotation";
-import run, { type RunOptions } from "./commands/run";
+import run from "./commands/run";
 import secrets, { type SecretsOptions } from "./commands/secrets";
 import {
   type ServiceAccountCreateOptions,
@@ -20,12 +25,31 @@ import {
   serviceAccountList,
   serviceAccountRevoke,
 } from "./commands/service-account";
-import shell, { type ShellOptions } from "./commands/shell";
+import shell from "./commands/shell";
 import { telemetryDisable, telemetryEnable, telemetryStatus } from "./commands/telemetry";
+import { registerTimelineCommands } from "./commands/timeline";
 import upgrade from "./commands/upgrade";
+import { registerVaultCommands } from "./commands/vault";
 import whoami from "./commands/whoami";
+import { type LaunchFlags, resolveLaunchFlags } from "./lib/delivery";
+import { ProfileError } from "./lib/profiles";
 import type { PushOptions } from "./lib/push/types";
+import { APPROVAL_MODES, type ApprovalMode } from "./mcp/approval";
 import pkg from "./package.json";
+
+// Chrome owns stdout on this path. Do not initialize the interactive CLI or its telemetry.
+if (process.argv[2] === "browser-host") {
+  const { runBrowserHost } = await import("./commands/browser-host");
+  await runBrowserHost(process.argv.slice(3));
+  process.exit(process.exitCode ?? 0);
+}
+
+// Fill has its own manifest, origin allowlist and per-use native confirmation.
+if (process.argv[2] === "browser-fill") {
+  const { runBrowserFill } = await import("./commands/browser-fill");
+  await runBrowserFill(process.argv.slice(3));
+  process.exit(process.exitCode ?? 0);
+}
 
 await initLogger();
 
@@ -59,7 +83,11 @@ const COMMAND_GROUPS = [
   },
   {
     label: "Projects",
-    commands: ["projects", "init"],
+    commands: ["projects", "init", "dev", "profile", "where", "env"],
+  },
+  {
+    label: "Credentials",
+    commands: ["vault", "connect", "access", "service-account"],
   },
   {
     label: "Secrets",
@@ -73,8 +101,8 @@ const COMMAND_GROUPS = [
       "secrets",
       "history",
       "rollback",
+      "timeline",
       "rotation",
-      "service-account",
     ],
   },
   {
@@ -117,6 +145,8 @@ function formatCustomHelp(): string {
   lines.push(`  ${pc.white("Examples")}`);
   lines.push(`    ${pc.dim("$")} relic login`);
   lines.push(`    ${pc.dim("$")} relic init`);
+  lines.push(`    ${pc.dim("$")} relic dev`);
+  lines.push(`    ${pc.dim("$")} relic run -e development --profile api -- bun dev`);
   lines.push(`    ${pc.dim("$")} relic run -e production -- npm start`);
   lines.push(`    ${pc.dim("$")} relic shell -e development`);
   lines.push(`    ${pc.dim("$")} relic push -e production --target vercel --dry-run`);
@@ -174,7 +204,11 @@ const program = new Command()
   });
 
 program.command("login").description("Authenticate with Relic").action(login);
-program.command("logout").description("Clear authentication").action(logout);
+program
+  .command("logout")
+  .description("Clear authentication")
+  .option("--clear-receipts", "Also remove your local deployment receipts")
+  .action(logout);
 program.command("whoami").description("Show current user").action(whoami);
 program
   .command("projects")
@@ -183,6 +217,13 @@ program
   .option("-p, --project <id>", "Only show this project")
   .action((options: ProjectsOptions) => projects(options));
 program.command("init").description("Initialize Relic for the current project").action(init);
+registerProfileCommands(program);
+registerVaultCommands(program);
+registerConnectCommands(program);
+registerAccessCommands(program);
+registerEnvCommands(program);
+registerTimelineCommands(program);
+registerDevCommands(program);
 
 const telemetryCmd = program
   .command("telemetry")
@@ -279,8 +320,14 @@ rotationCmd
 program
   .command("mcp")
   .description("Start the Relic MCP server for AI assistants")
-  .action(async () => {
-    await import("./mcp/server");
+  .addOption(
+    new Option("--approval <mode>", "Local operator approval for run-with-secrets")
+      .choices([...APPROVAL_MODES])
+      .default("off"),
+  )
+  .action(async ({ approval }: { approval: ApprovalMode }) => {
+    const { startMcpServer } = await import("./mcp/server");
+    await startMcpServer(approval);
   });
 
 const RUN_HELP = `
@@ -295,13 +342,17 @@ Environment:
 
 Examples:
   $ relic run -e production -- npm start
+  $ relic run --profile api -- bun dev
+  $ relic run -e development --personal -- bun dev
   $ relic run -e staging -f api -- node -e "console.log(process.env.API_URL)"
   $ relic run -e production --inherit-env -- npm run build`;
 
 program
   .command("run")
   .description("Run a command with secrets injected as environment variables")
-  .requiredOption("-e, --environment <name>", "Environment name (required)")
+  .option("-e, --environment <name>", "Environment name (required unless pinned by a profile)")
+  .option("--profile <name>", "Inject only the keys mapped by this profile in relic.toml")
+  .option("--personal", "Apply private vault links for this development selection")
   .option("-f, --folder <name>", "Folder name (optional)")
   .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
@@ -312,12 +363,16 @@ program
   .argument("<command...>", "Command to run")
   .passThroughOptions()
   .addHelpText("after", RUN_HELP)
-  .action((command: string[], options: RunOptions) => run(command, options));
+  .action(async (command: string[], options: LaunchFlags) =>
+    run(command, await resolveLaunchFlags(options)),
+  );
 
 program
   .command("shell")
   .description("Open a subshell with secrets loaded as environment variables")
-  .requiredOption("-e, --environment <name>", "Environment name (required)")
+  .option("-e, --environment <name>", "Environment name (required unless pinned by a profile)")
+  .option("--profile <name>", "Inject only the keys mapped by this profile in relic.toml")
+  .option("--personal", "Apply private vault links for this development selection")
   .option("-f, --folder <name>", "Folder name (optional)")
   .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
@@ -326,7 +381,7 @@ program
     "Pass the current environment (except RELIC_* variables) to the shell; secrets take precedence",
   )
   .option("--force", "Open a nested shell even if already inside a relic shell")
-  .action((options: ShellOptions) => shell(options));
+  .action(async (options: LaunchFlags) => shell(await resolveLaunchFlags(options)));
 
 program
   .command("import")
@@ -363,6 +418,11 @@ program
   .command("push")
   .description("Sync an environment's secrets to a deploy platform")
   .requiredOption("-e, --environment <name>", "Environment name (required)")
+  .option("--profile <name>", "Push only profile outputs; cannot be combined with --prune")
+  .option(
+    "--record-receipt",
+    "Record successful changes by name on this device for `where --deployments`",
+  )
   .requiredOption("-t, --target <platform>", "Target platform: vercel, cloudflare, github, fly")
   .option("-f, --folder <name>", "Folder name (optional)")
   .option("-s, --scope <scopes>", "Scope filter, comma separated: client, server, shared")
@@ -391,6 +451,7 @@ program
   .command("check")
   .description("Check that required env keys exist in an environment (names only)")
   .requiredOption("-e, --environment <name>", "Environment name (required)")
+  .option("--profile <name>", "Check profile outputs instead of the environment root")
   .option("-f, --folder <name>", "Folder name (optional)")
   .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
@@ -452,6 +513,7 @@ program
   .command("secrets")
   .description("List secret names in an environment (never values)")
   .requiredOption("-e, --environment <name>", "Environment name (required)")
+  .option("--profile <name>", "List profile outputs and their sources")
   .option("-f, --folder <name>", "Folder name (optional)")
   .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
@@ -516,6 +578,10 @@ program.command("upgrade").description("Upgrade Relic to the latest version").ac
 try {
   await program.parseAsync();
 } catch (err) {
+  if (err instanceof ProfileError) {
+    console.error(pc.red(`Error: ${err.message}`));
+    process.exit(1);
+  }
   if (err instanceof CommanderError) {
     if (err.code === "commander.helpDisplayed" || err.code === "commander.version") {
       process.exit(0);

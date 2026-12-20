@@ -68,6 +68,77 @@ jobs:
           NEXT_PUBLIC_CONVEX_URL: https://placeholder.convex.cloud
           NEXT_PUBLIC_CONVEX_SITE_URL: https://placeholder.convex.site
 
+  # On macOS and Linux the runner replaces the CLI process with the command, a code path the
+  # Windows job cannot exercise.
+  unix:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            name: Linux
+          - os: macos-latest
+            name: macOS
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.3.11
+
+      - name: Setup Rust
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Cache cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            packages/runner/target
+          key: ${{ runner.os }}-ci-cargo-${{ hashFiles('packages/runner/Cargo.toml') }}
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Lint runner
+        working-directory: packages/runner
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Test runner
+        working-directory: packages/runner
+        run: cargo test
+
+      - name: Build runner
+        working-directory: packages/runner
+        run: cargo build --release
+
+      - name: Test CLI
+        working-directory: apps/cli
+        run: bun test
+
+      - name: Smoke test runner from source
+        env:
+          DEV: "true"
+          RELIC_SMOKE_PARENT_ONLY: "1"
+        run: bun apps/cli/scripts/runner-smoke.ts
+
+      - name: Smoke test runner from a standalone binary
+        env:
+          RELIC_SMOKE_PARENT_ONLY: "1"
+        run: |
+          mkdir -p smoke
+          bun build --compile apps/cli/scripts/runner-smoke.ts --outfile smoke/runner-smoke
+          cp packages/runner/target/release/librelic_runner.* smoke/
+          ./smoke/runner-smoke
+
   windows:
     name: Windows
     runs-on: windows-latest

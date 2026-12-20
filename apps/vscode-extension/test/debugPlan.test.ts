@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { InvalidTargetError } from "../src/core/args";
 import {
   bunAttachUrl,
   bunCommand,
@@ -26,6 +27,16 @@ describe("readRelicDebugSettings", () => {
     expect(readRelicDebugSettings(undefined)).toBeNull();
     expect(readRelicDebugSettings(false)).toBeNull();
     expect(readRelicDebugSettings({ scope: "everything" })).toEqual({});
+  });
+
+  test("reads an explicit profile and refuses a malformed one", () => {
+    expect(readRelicDebugSettings({ profile: "api" })).toEqual({ profile: "api" });
+    expect(readRelicDebugSettings({ environment: "dev", profile: "api" })).toEqual({
+      environment: "dev",
+      profile: "api",
+    });
+    expect(() => readRelicDebugSettings({ profile: 1 })).toThrow(InvalidTargetError);
+    expect(() => readRelicDebugSettings({ profile: null })).toThrow(InvalidTargetError);
   });
 });
 
@@ -95,6 +106,21 @@ describe("nodeLaunchConfig", () => {
       "DEBUG=app:*",
       "tsx",
       "--inspect-brk=127.0.0.1:9555",
+    ]);
+  });
+
+  test("passes a profile through to relic run", () => {
+    const config = nodeLaunchConfig(
+      { type: "node" },
+      { ...options, target: { environment: "development", profile: "api" } },
+    );
+    expect(config.runtimeArgs.slice(0, 6)).toEqual([
+      "run",
+      "-e",
+      "development",
+      "--profile",
+      "api",
+      "--",
     ]);
   });
 

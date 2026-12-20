@@ -1,3 +1,4 @@
+import { realpathSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { getUserKeyCacheDb, hasPassword } from "@repo/auth";
@@ -21,6 +22,12 @@ import { findConfig } from "../lib/config";
 import { buildChildEnv } from "../lib/env";
 import { loadProjectTree } from "../lib/projects";
 import pkg from "../package.json";
+import {
+  ApprovalGate,
+  type ApprovalMode,
+  type CredentialSource,
+  parseApprovalMode,
+} from "./approval";
 import {
   assertEnvDumpAllowed,
   DEFAULT_TIMEOUT_SECONDS,
@@ -52,255 +59,367 @@ async function requireAuth(): Promise<string | null> {
   return null;
 }
 
-const server = new McpServer({
-  name: "relic",
-  version: pkg.version,
-});
+export interface RunWithSecretsArgs {
+  command: string[];
+  environment: string;
+  folder?: string;
+  scope?: "client" | "server" | "shared";
+  projectId?: string;
+  timeoutSeconds?: number;
+  allowDangerousEnvDump?: boolean;
+}
 
-server.registerTool(
-  "whoami",
-  {
-    description: "Show the currently authenticated Relic user",
-    annotations: { readOnlyHint: true, destructiveHint: false },
-  },
-  async () => {
-    const authError = await requireAuth();
-    if (authError) return errorText(authError);
+export interface RunWithSecretsDeps {
+  env: NodeJS.ProcessEnv;
+  cwd: () => string;
+  requireAuth: () => Promise<string | null>;
+  hasPassword: () => Promise<boolean>;
+  resolveProjectId: (explicit?: string) => Promise<string | null>;
+  fetchSecrets: (
+    source: CredentialSource,
+    projectId: string | null,
+    options: RunOptions,
+  ) => Promise<Record<string, string>>;
+  runCommand: typeof runCommandCaptured;
+}
 
-    try {
-      const user = await getApi().getCurrentUser();
-      return json({ name: user.name, email: user.email, plan: user.hasPro ? "Pro" : "Free" });
-    } catch (err) {
-      return failure("fetch user", err);
+const defaultRunDeps: RunWithSecretsDeps = {
+  env: process.env,
+  cwd: () => process.cwd(),
+  requireAuth,
+  hasPassword,
+  resolveProjectId: resolveProjectIdWithConfig,
+  async fetchSecrets(source, projectId, options) {
+    if (source === "service-token") {
+      return (await prepareSecretsWithServiceToken(options)).secrets;
     }
-  },
-);
-
-server.registerTool(
-  "list-projects",
-  {
-    description: "List all Relic projects with their environments and folders",
-    annotations: { readOnlyHint: true, destructiveHint: false },
-  },
-  async () => {
-    const authError = await requireAuth();
-    if (authError) return errorText(authError);
-
-    try {
-      const projects = await loadProjectTree(getApi());
-      return json(
-        projects.map((project) => ({
-          id: project.id,
-          name: project.name,
-          slug: project.slug,
-          isShared: project.isShared,
-          isArchived: project.isArchived,
-          environments: project.environments.map((env) => ({
-            id: env.id,
-            name: env.name,
-            folders: env.folders.map((f) => ({ id: f.id, name: f.name })),
-          })),
-        })),
-      );
-    } catch (err) {
-      return failure("list projects", err);
+    if (!projectId) throw new Error("No project ID resolved");
+    if (source === "api-key") {
+      return (await prepareSecretsWithApiKey(projectId, options)).secrets;
     }
+    const db = await getCacheDb(projectId);
+    const userKeyDb = await getUserKeyCacheDb();
+    return (await prepareSecrets(projectId, options, db, userKeyDb, getApi())).secrets;
   },
-);
+  runCommand: runCommandCaptured,
+};
 
-server.registerTool(
-  "list-secrets",
-  {
-    description:
-      "List secret keys for a project environment. Returns names, scopes, and types only, never values.",
-    annotations: { readOnlyHint: true, destructiveHint: false },
-    inputSchema: {
-      projectId: z.string().describe("Project ID"),
-      environment: z.string().describe("Environment name (e.g. production, staging)"),
-      folder: z.string().optional().describe("Folder name"),
-    },
-  },
-  async ({ projectId, environment, folder }) => {
-    const authError = await requireAuth();
-    if (authError) return errorText(authError);
-
+/**
+ * With approval enabled, the operator sees the exact request after the local checks and
+ * before any secret is fetched; only the approved snapshot is executed.
+ */
+export async function runWithSecrets(
+  args: RunWithSecretsArgs,
+  gate: ApprovalGate,
+  signal?: AbortSignal,
+  deps: RunWithSecretsDeps = defaultRunDeps,
+) {
+  try {
     try {
-      const api = getApi();
-      const environments = await api.getProjectEnvironments(projectId);
-      const env = environments.find((e) => e.name.toLowerCase() === environment.toLowerCase());
+      assertEnvDumpAllowed(args.command, args.allowDangerousEnvDump === true);
+    } catch (err) {
+      if (err instanceof EnvDumpBlockedError) return errorText(err.message);
+      throw err;
+    }
 
-      if (!env) {
-        const available = environments.map((e) => e.name).join(", ");
+    const timeoutSeconds = args.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS;
+    let command = args.command;
+    let options: RunOptions = {
+      environment: args.environment,
+      folder: args.folder,
+      scope: args.scope,
+    };
+
+    const source: CredentialSource = deps.env.RELIC_SERVICE_TOKEN
+      ? "service-token"
+      : deps.env.RELIC_API_KEY
+        ? "api-key"
+        : "session";
+    let projectId: string | null = null;
+
+    if (source !== "service-token") {
+      const authError = await deps.requireAuth();
+      if (authError) return errorText(authError);
+
+      if (!(await deps.hasPassword())) {
+        return errorText(NO_PASSWORD_MESSAGE);
+      }
+
+      projectId = await deps.resolveProjectId(args.projectId);
+      if (!projectId) {
         return errorText(
-          `Environment "${environment}" not found. Available: ${available || "none"}`,
+          "No project ID provided and no relic.toml found. Use the projectId parameter or run `relic init`.",
         );
       }
-
-      const data = await api.getEnvironmentData(env.id);
-      let secrets = data.secrets;
-
-      if (folder) {
-        const targetFolder = data.folders.find(
-          (f) => f.name.toLowerCase() === folder.toLowerCase(),
-        );
-        if (!targetFolder) {
-          const available = data.folders.map((f) => f.name).join(", ");
-          return errorText(`Folder "${folder}" not found. Available: ${available || "none"}`);
-        }
-        secrets = secrets.filter((s) => s.folderId === targetFolder.id);
-      }
-
-      const folderMap = new Map(data.folders.map((f) => [f.id, f.name]));
-
-      return json({
-        environment: env.name,
-        folder: folder ?? null,
-        count: secrets.length,
-        folders: data.folders.map((f) => f.name),
-        secrets: secrets.map((s) => ({
-          key: s.key,
-          scope: s.scope,
-          type: s.valueType,
-          folder: s.folderId ? (folderMap.get(s.folderId) ?? null) : null,
-        })),
-      });
-    } catch (err) {
-      return failure("list secrets", err);
     }
-  },
-);
 
-server.registerTool(
-  "get-current-project",
-  {
-    description: "Get the project configuration from relic.toml in the current directory",
-    annotations: { readOnlyHint: true, destructiveHint: false },
-  },
-  async () => {
-    try {
-      const config = await findConfig();
-      if (!config) {
+    let cwd: string | undefined;
+    if (gate.enabled) {
+      if (source === "service-token" && args.projectId) {
         return errorText(
-          "No relic.toml found in the current directory or any parent. Run `relic init` to initialize.",
+          "projectId is ignored when RELIC_SERVICE_TOKEN is set, so this request is ambiguous. " +
+            "Omit projectId. The command was not run.",
         );
       }
-      return json({
-        projectId: config.config.project_id,
-        configPath: config.configPath,
-        rootDir: config.rootDir,
-      });
-    } catch (err) {
-      return failure("read config", err);
-    }
-  },
-);
-
-server.registerTool(
-  "run-with-secrets",
-  {
-    description:
-      "Run a command with Relic secrets injected as environment variables and return its exit code, stdout and stderr. " +
-      "Secret values are redacted from the returned output on a best-effort basis (verbatim matches of values with 4+ characters become [REDACTED:KEY]); " +
-      "encoded, split, or transformed values are not caught. " +
-      "Common env-dump commands (env, printenv, bare set, PowerShell Env:) are refused unless allowDangerousEnvDump=true. " +
-      "Relic credentials (RELIC_* variables) are not passed to the command. " +
-      `The command is killed after timeoutSeconds (default ${DEFAULT_TIMEOUT_SECONDS}s) and partial output is returned.`,
-    annotations: { readOnlyHint: false, destructiveHint: true },
-    inputSchema: {
-      command: z.array(z.string()).min(1).describe('Command and arguments (e.g. ["npm", "test"])'),
-      environment: z.string().describe("Environment name (e.g. production, staging)"),
-      folder: z.string().optional().describe("Folder name"),
-      scope: z.enum(["client", "server", "shared"]).optional().describe("Scope filter"),
-      projectId: z
-        .string()
-        .optional()
-        .describe("Project ID (defaults to relic.toml or RELIC_PROJECT_ID)"),
-      timeoutSeconds: z
-        .number()
-        .int()
-        .min(1)
-        .max(MAX_TIMEOUT_SECONDS)
-        .optional()
-        .describe(
-          `Kill the command after this many seconds (default ${DEFAULT_TIMEOUT_SECONDS}, max ${MAX_TIMEOUT_SECONDS})`,
-        ),
-      allowDangerousEnvDump: z
-        .boolean()
-        .optional()
-        .describe(
-          "Opt in to run common env-dump commands (env, printenv, bare set, PowerShell Env:). " +
-            "Best-effort redaction cannot fully prevent leakage from those commands.",
-        ),
-    },
-  },
-  async (args) => {
-    try {
       try {
-        assertEnvDumpAllowed(args.command, args.allowDangerousEnvDump === true);
-      } catch (err) {
-        if (err instanceof EnvDumpBlockedError) return errorText(err.message);
-        throw err;
+        cwd = realpathSync(deps.cwd());
+      } catch {
+        return errorText(
+          "Cannot resolve the working directory for approval. The command was not run.",
+        );
       }
 
-      const options: RunOptions = {
-        environment: args.environment,
-        folder: args.folder,
-        scope: args.scope,
+      const approved = Object.freeze({
+        command: Object.freeze([...command]),
+        cwd,
+        projectId,
+        environment: options.environment,
+        folder: options.folder ?? null,
+        scope: options.scope ?? null,
+        credentialSource: source,
+        allowDangerousEnvDump: args.allowDangerousEnvDump === true,
+        timeoutSeconds,
+      });
+      const decision = await gate.authorize(approved, signal);
+      if (!decision.approved) {
+        return errorText(`Operator approval required: ${decision.message}`);
+      }
+      command = [...approved.command];
+      options = {
+        environment: approved.environment,
+        folder: approved.folder ?? undefined,
+        scope: (approved.scope ?? undefined) as RunOptions["scope"],
       };
+    }
 
-      let secrets: Record<string, string>;
+    const secrets = await deps.fetchSecrets(source, projectId, options);
 
-      if (process.env.RELIC_SERVICE_TOKEN) {
-        const result = await prepareSecretsWithServiceToken(options);
-        secrets = result.secrets;
-      } else {
-        const authError = await requireAuth();
-        if (authError) return errorText(authError);
+    const result = await deps.runCommand({
+      command,
+      env: buildChildEnv(deps.env, secrets),
+      secrets,
+      timeoutMs: timeoutSeconds * 1000,
+      ...(cwd ? { cwd } : {}),
+    });
 
-        if (!(await hasPassword())) {
-          return errorText(NO_PASSWORD_MESSAGE);
-        }
+    return json({
+      exitCode: result.exitCode,
+      ...(result.signal ? { signal: result.signal } : {}),
+      ...(result.timedOut ? { timedOut: true, timeoutSeconds } : {}),
+      stdout: result.stdout,
+      stderr: result.stderr,
+    });
+  } catch (err) {
+    return failure("run command", err);
+  }
+}
 
-        const projectId = await resolveProjectIdWithConfig(args.projectId);
-        if (!projectId) {
+export function createMcpServer(gate: ApprovalGate): McpServer {
+  const server = new McpServer({
+    name: "relic",
+    version: pkg.version,
+  });
+
+  server.registerTool(
+    "whoami",
+    {
+      description: "Show the currently authenticated Relic user",
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async () => {
+      const authError = await requireAuth();
+      if (authError) return errorText(authError);
+
+      try {
+        const user = await getApi().getCurrentUser();
+        return json({ name: user.name, email: user.email, plan: user.hasPro ? "Pro" : "Free" });
+      } catch (err) {
+        return failure("fetch user", err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list-projects",
+    {
+      description: "List all Relic projects with their environments and folders",
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async () => {
+      const authError = await requireAuth();
+      if (authError) return errorText(authError);
+
+      try {
+        const projects = await loadProjectTree(getApi());
+        return json(
+          projects.map((project) => ({
+            id: project.id,
+            name: project.name,
+            slug: project.slug,
+            isShared: project.isShared,
+            isArchived: project.isArchived,
+            environments: project.environments.map((env) => ({
+              id: env.id,
+              name: env.name,
+              folders: env.folders.map((f) => ({ id: f.id, name: f.name })),
+            })),
+          })),
+        );
+      } catch (err) {
+        return failure("list projects", err);
+      }
+    },
+  );
+
+  server.registerTool(
+    "list-secrets",
+    {
+      description:
+        "List secret keys for a project environment. Returns names, scopes, and types only, never values.",
+      annotations: { readOnlyHint: true, destructiveHint: false },
+      inputSchema: {
+        projectId: z.string().describe("Project ID"),
+        environment: z.string().describe("Environment name (e.g. production, staging)"),
+        folder: z.string().optional().describe("Folder name"),
+      },
+    },
+    async ({ projectId, environment, folder }) => {
+      const authError = await requireAuth();
+      if (authError) return errorText(authError);
+
+      try {
+        const api = getApi();
+        const environments = await api.getProjectEnvironments(projectId);
+        const env = environments.find((e) => e.name.toLowerCase() === environment.toLowerCase());
+
+        if (!env) {
+          const available = environments.map((e) => e.name).join(", ");
           return errorText(
-            "No project ID provided and no relic.toml found. Use the projectId parameter or run `relic init`.",
+            `Environment "${environment}" not found. Available: ${available || "none"}`,
           );
         }
 
-        if (process.env.RELIC_API_KEY) {
-          const result = await prepareSecretsWithApiKey(projectId, options);
-          secrets = result.secrets;
-        } else {
-          const db = await getCacheDb(projectId);
-          const userKeyDb = await getUserKeyCacheDb();
-          const result = await prepareSecrets(projectId, options, db, userKeyDb, getApi());
-          secrets = result.secrets;
+        const data = await api.getEnvironmentData(env.id);
+        let secrets = data.secrets;
+
+        if (folder) {
+          const targetFolder = data.folders.find(
+            (f) => f.name.toLowerCase() === folder.toLowerCase(),
+          );
+          if (!targetFolder) {
+            const available = data.folders.map((f) => f.name).join(", ");
+            return errorText(`Folder "${folder}" not found. Available: ${available || "none"}`);
+          }
+          secrets = secrets.filter((s) => s.folderId === targetFolder.id);
         }
+
+        const folderMap = new Map(data.folders.map((f) => [f.id, f.name]));
+
+        return json({
+          environment: env.name,
+          folder: folder ?? null,
+          count: secrets.length,
+          folders: data.folders.map((f) => f.name),
+          secrets: secrets.map((s) => ({
+            key: s.key,
+            scope: s.scope,
+            type: s.valueType,
+            folder: s.folderId ? (folderMap.get(s.folderId) ?? null) : null,
+          })),
+        });
+      } catch (err) {
+        return failure("list secrets", err);
       }
+    },
+  );
 
-      const result = await runCommandCaptured({
-        command: args.command,
-        env: buildChildEnv(process.env, secrets),
-        secrets,
-        timeoutMs: (args.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS) * 1000,
-      });
+  server.registerTool(
+    "get-current-project",
+    {
+      description: "Get the project configuration from relic.toml in the current directory",
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async () => {
+      try {
+        const config = await findConfig();
+        if (!config) {
+          return errorText(
+            "No relic.toml found in the current directory or any parent. Run `relic init` to initialize.",
+          );
+        }
+        return json({
+          projectId: config.config.project_id,
+          configPath: config.configPath,
+          rootDir: config.rootDir,
+        });
+      } catch (err) {
+        return failure("read config", err);
+      }
+    },
+  );
 
-      return json({
-        exitCode: result.exitCode,
-        ...(result.signal ? { signal: result.signal } : {}),
-        ...(result.timedOut
-          ? { timedOut: true, timeoutSeconds: args.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS }
-          : {}),
-        stdout: result.stdout,
-        stderr: result.stderr,
-      });
-    } catch (err) {
-      return failure("run command", err);
-    }
-  },
-);
+  server.registerTool(
+    "run-with-secrets",
+    {
+      description:
+        "Run a command with Relic secrets injected as environment variables and return its exit code, stdout and stderr. " +
+        "Secret values are redacted from the returned output on a best-effort basis (verbatim matches of values with 4+ characters become [REDACTED:KEY]); " +
+        "encoded, split, or transformed values are not caught. " +
+        "Common env-dump commands (env, printenv, bare set, PowerShell Env:) are refused unless allowDangerousEnvDump=true. " +
+        "Relic credentials (RELIC_* variables) are not passed to the command. " +
+        `The command is killed after timeoutSeconds (default ${DEFAULT_TIMEOUT_SECONDS}s) and partial output is returned.` +
+        (gate.enabled
+          ? " Each call needs approval from the local operator outside this conversation; " +
+            "a denial, timeout or unavailable prompt returns an error and the command is not run."
+          : ""),
+      annotations: { readOnlyHint: false, destructiveHint: true },
+      inputSchema: {
+        command: z
+          .array(z.string())
+          .min(1)
+          .describe('Command and arguments (e.g. ["npm", "test"])'),
+        environment: z.string().describe("Environment name (e.g. production, staging)"),
+        folder: z.string().optional().describe("Folder name"),
+        scope: z.enum(["client", "server", "shared"]).optional().describe("Scope filter"),
+        projectId: z
+          .string()
+          .optional()
+          .describe("Project ID (defaults to relic.toml or RELIC_PROJECT_ID)"),
+        timeoutSeconds: z
+          .number()
+          .int()
+          .min(1)
+          .max(MAX_TIMEOUT_SECONDS)
+          .optional()
+          .describe(
+            `Kill the command after this many seconds (default ${DEFAULT_TIMEOUT_SECONDS}, max ${MAX_TIMEOUT_SECONDS})`,
+          ),
+        allowDangerousEnvDump: z
+          .boolean()
+          .optional()
+          .describe(
+            "Opt in to run common env-dump commands (env, printenv, bare set, PowerShell Env:). " +
+              "Best-effort redaction cannot fully prevent leakage from those commands.",
+          ),
+      },
+    },
+    async (args, extra) => runWithSecrets(args, gate, extra.signal),
+  );
 
-const transport = new StdioServerTransport();
-await server.connect(transport);
-console.error(`Relic MCP server v${pkg.version} started`);
+  return server;
+}
+
+export async function startMcpServer(mode: ApprovalMode = "off"): Promise<void> {
+  const gate = new ApprovalGate({ mode: parseApprovalMode(mode) });
+  const server = createMcpServer(gate);
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+  console.error(`Relic MCP server v${pkg.version} started`);
+  if (gate.enabled) {
+    console.error(
+      gate.promptKind
+        ? `Operator approval: ${gate.mode} (${gate.promptKind})`
+        : `Operator approval: ${gate.mode}, but no trusted prompt is available; run-with-secrets will be refused`,
+    );
+  }
+}

@@ -1,6 +1,6 @@
 # Relic
 
-End-to-end encrypted secrets for developers and AI agents. Manage, share, and inject environment variables, encrypted on your device, synced directly to your deploy platforms, and hidden from AI prompts.
+End-to-end encrypted secrets for developers and AI agents. Manage, share, and inject environment variables without creating plaintext `.env` files. The MCP server lists names and redacts captured output on a best-effort basis.
 
 ## Installation
 
@@ -13,21 +13,20 @@ brew install heycupola/tap/relic
 
 # Install script (installs to ~/.relic/bin)
 curl -fsSL https://withrelic.com/install | bash
-
-# Download binary
-curl -fsSL https://github.com/heycupola/relic/releases/latest/download/relic-$(uname -s | tr '[:upper:]' '[:lower:]')-$(uname -m).tar.gz | tar -xz -C /usr/local/bin
 ```
+
+For a manual install, download the archive for your [platform](#supported-platforms) from [GitHub Releases](https://github.com/heycupola/relic/releases). Keep the executable and its native libraries together.
 
 ## Usage
 
 ```bash
-# Launch the TUI
-relic
-
 # Authenticate
 relic login
 
-# Initialize a project
+# Create a project and environments in the TUI
+relic
+
+# Link the current directory to that project
 relic init
 
 # Import an existing .env file
@@ -43,6 +42,7 @@ relic shell -e development
 
 # Sync secrets to a deploy platform
 relic push -e production --target vercel --dry-run
+
 # Block commits that leak secrets or dotenv files
 relic guard install
 relic guard scan --staged
@@ -69,6 +69,7 @@ relic guard scan --staged
 | `relic secrets`         | List secret names in an environment (never values)                               |
 | `relic history`         | List previous versions of a secret                                               |
 | `relic rollback`        | Restore a previous version or a deleted secret                                   |
+| `relic rotation`        | Check secret age and manage rotation policies                                    |
 | `relic service-account` | Create, list, and revoke service accounts for CI/CD                              |
 | `relic mcp`             | Start the MCP server for AI assistants                                           |
 | `relic upgrade`         | Upgrade to the latest version                                                    |
@@ -77,17 +78,19 @@ relic guard scan --staged
 
 ### `relic run` options
 
-| Flag                | Description                                                   |
-| ------------------- | ------------------------------------------------------------- |
-| `-e, --environment` | Environment name (required)                                   |
-| `-f, --folder`      | Folder name                                                   |
-| `-s, --scope`       | `client`, `server`, or `shared`                               |
-| `-p, --project`     | Project ID (overrides `RELIC_PROJECT_ID` and `relic.toml`)    |
-| `--inherit-env`     | Pass the current environment (minus `RELIC_*`) to the command |
+| Flag                | Description                                                |
+| ------------------- | ---------------------------------------------------------- |
+| `-e, --environment` | Environment name (required)                                |
+| `-f, --folder`      | Folder name                                                |
+| `-s, --scope`       | `client`, `server`, or `shared`                            |
+| `-p, --project`     | Project ID (overrides `RELIC_PROJECT_ID` and `relic.toml`) |
+| `--inherit-env`     | Inherit parent variables except `RELIC_*` and `_RELIC_*`   |
 
-By default the command only receives the secrets plus `PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, and `TZ`. Options after the command name are passed to the command; use `--` to separate them explicitly.
+By default the command receives your secrets and a [platform-specific set of system variables](https://docs.withrelic.com/development/runner#environment-allowlist). Secrets override inherited values. Options after the command name belong to the command; use `--` to separate them explicitly.
 
 `relic shell` accepts the same options, plus `--force` to open a nested shell.
+
+On macOS and Linux, `relic run` and `relic shell` use `exec` to replace the native CLI with the command. The command keeps the native CLI's PID, not the PID of the npm launcher. On Windows the native CLI waits for the child process. On every platform the command and its descendants can read the injected values.
 
 ### `relic push` options
 
@@ -123,8 +126,9 @@ Use a service account (recommended):
 relic service-account create --name "ci-deploy" --github myorg/myrepo --branch main
 ```
 
+For the GitHub Actions policy above, grant the job `id-token: write` so the CLI can request an OIDC token. Add this step to the job after checkout and dependency installation:
+
 ```yaml
-# GitHub Actions
 - name: Deploy with secrets
   env:
     RELIC_SERVICE_TOKEN: ${{ secrets.RELIC_SERVICE_TOKEN }}

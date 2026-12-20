@@ -237,6 +237,29 @@ export interface PushAuditInfo {
   dryRun?: boolean;
 }
 
+export class MissingSelectedSecretsError extends Error {
+  readonly missing: string[];
+  constructor(missing: string[]) {
+    super(`Selected secret${missing.length === 1 ? "" : "s"} not found: ${missing.join(", ")}`);
+    this.name = "MissingSelectedSecretsError";
+    this.missing = missing;
+  }
+}
+
+/** Enforces an exact allowlist on a response: nothing outside it, and every selected name present. */
+function applyKeySelection<T extends { secrets: SecretData[]; count: number }>(
+  result: T,
+  keys: readonly string[] | undefined,
+): T {
+  if (keys === undefined) return result;
+  const selected = new Set(keys);
+  const secrets = result.secrets.filter((s) => selected.has(s.key));
+  const found = new Set(secrets.map((s) => s.key));
+  const missing = [...selected].filter((key) => !found.has(key));
+  if (missing.length > 0) throw new MissingSelectedSecretsError(missing);
+  return { ...result, secrets, count: secrets.length };
+}
+
 function toId<T extends TableNames>(id: string): Id<T> {
   return id as Id<T>;
 }
@@ -276,6 +299,11 @@ export class ProtectedApi {
   private async withAuth<T>(fn: () => Promise<T>): Promise<T> {
     await this.ensureAuth();
     return fn();
+  }
+
+  /** Use the same session refresh and timeout as the original project endpoints. */
+  withClient<T>(fn: (client: ConvexHttpClient) => Promise<T>): Promise<T> {
+    return this.withAuth(() => fn(this.client));
   }
 
   private async fetchCurrentUser() {
@@ -503,6 +531,7 @@ export class ProtectedApi {
     folderId?: string;
     scope?: SecretScope;
     scopes?: SecretScope[];
+    keys?: string[];
     push?: PushAuditInfo;
   }): Promise<ExportSecretsResult> {
     const result = await this.withAuth(() =>
@@ -514,17 +543,21 @@ export class ProtectedApi {
         folderId: toOptionalId<"folder">(args.folderId),
         scope: args.scope,
         scopes: args.scopes,
+        ...(args.keys === undefined ? {} : { keys: args.keys }),
         push: args.push,
       }),
     );
 
-    return {
-      secrets: result.secrets,
-      count: result.count,
-      encryptedProjectKey: result.encryptedProjectKey,
-      environmentId: String(result.environmentId),
-      folderId: result.folderId ? String(result.folderId) : null,
-    };
+    return applyKeySelection(
+      {
+        secrets: result.secrets,
+        count: result.count,
+        encryptedProjectKey: result.encryptedProjectKey,
+        environmentId: String(result.environmentId),
+        folderId: result.folderId ? String(result.folderId) : null,
+      },
+      args.keys,
+    );
   }
 
   async listSecretNames(args: SecretNamesRequest & { projectId: string }): Promise<SecretNames> {
@@ -711,14 +744,17 @@ export async function exportSecretsViaApiKey(
     folderName?: string;
     scope?: string;
     scopes?: string[];
+    keys?: string[];
     push?: PushAuditInfo;
   },
 ): Promise<ExportSecretsHttpResponse> {
-  return requestSiteApi("/api/secrets/export", {
+  const { keys, ...rest } = body;
+  const result = await requestSiteApi<ExportSecretsHttpResponse>("/api/secrets/export", {
     token: apiKey,
-    body,
+    body: keys === undefined ? rest : { ...rest, keys },
     proPlanMessage: "API keys require a Pro plan.",
   });
+  return applyKeySelection(result, keys);
 }
 
 export async function exportSecretsViaServiceToken(
@@ -728,16 +764,19 @@ export async function exportSecretsViaServiceToken(
     folderName?: string;
     scope?: string;
     scopes?: string[];
+    keys?: string[];
     push?: PushAuditInfo;
   },
   oidcToken?: string,
 ): Promise<ServiceAccountExportResponse> {
-  return requestSiteApi("/api/sa/secrets/export", {
+  const { keys, ...rest } = body;
+  const result = await requestSiteApi<ServiceAccountExportResponse>("/api/sa/secrets/export", {
     token: serviceToken,
-    body,
+    body: keys === undefined ? rest : { ...rest, keys },
     headers: oidcToken ? { "X-Oidc-Token": oidcToken } : undefined,
     proPlanMessage: "Service accounts require a Pro plan.",
   });
+  return applyKeySelection(result, keys);
 }
 
 async function requestSecretNames(

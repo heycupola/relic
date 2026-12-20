@@ -3,7 +3,7 @@ title: CI/CD Integration
 description: Use Relic in GitHub Actions, GitLab CI, and other CI/CD pipelines.
 ---
 
-Relic works in CI/CD environments using **service accounts** (recommended) or API keys. Service accounts require only a single environment variable and don't need your master password.
+Relic works in CI/CD environments using **service accounts** (recommended) or API keys. A service account uses `RELIC_SERVICE_TOKEN` instead of your master password. If you configure an OIDC policy, the job also needs an identity token.
 
 ## Service Accounts (Recommended)
 
@@ -118,13 +118,27 @@ deploy:
 
 ## Environment Variables in the Command
 
-`relic run` starts your command with only the secrets plus a minimal set of variables (`PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_*`, `TMPDIR`, `TZ`). CI variables such as `CI`, `NODE_ENV`, or `GITHUB_*` are **not** passed through by default. Add `--inherit-env` if your build needs them:
+`relic run` starts your command with the selected secrets and a [platform-specific allowlist](/development/runner#environment-allowlist) of system variables. CI variables such as `CI`, `NODE_ENV`, or `GITHUB_*` are **not** passed through by default. Add `--inherit-env` if your build needs them:
 
 ```bash
 relic run -e production --inherit-env -- npm run build
 ```
 
-On macOS and Linux, Relic's own variables (`RELIC_SERVICE_TOKEN`, `RELIC_API_KEY`, `RELIC_PASSWORD`, ...) are never passed through, with or without `--inherit-env`.
+`--inherit-env` excludes parent variables prefixed with `RELIC_` or `_RELIC_` on all platforms. It can still pass other CI credentials to the command. Use it only with trusted build steps.
+
+## Running as PID 1
+
+On macOS and Linux, the [native runner](/development/runner#macos-and-linux-behavior) replaces the CLI with your command. A supervisor that starts the native binary can send signals to that same PID and observe the command's exit status directly.
+
+In a Linux container, if `relic run` starts as PID 1, the command also runs as PID 1. A program that relies on the default `SIGTERM` action may ignore `docker stop` until Docker sends `SIGKILL`. Run the container with `docker run --init` (or `init: true` in Docker Compose), or have your program handle `SIGTERM` explicitly.
+
+For example, in an application image that contains the native CLI and its runner library, use the exec form of `ENTRYPOINT` to avoid an extra shell:
+
+```dockerfile
+ENTRYPOINT ["relic", "run", "-e", "production", "--", "node", "server.js"]
+```
+
+Supply `RELIC_SERVICE_TOKEN` at runtime, not in the image.
 
 ## Other Providers
 
@@ -158,11 +172,11 @@ API keys still work but require two environment variables (`RELIC_API_KEY` + `RE
 Use `--scope` to inject only a subset of secrets:
 
 ```bash
-relic run -e production -s client -- npm run build    # Client + shared secrets
-relic run -e production -s server -- npm start         # Server + shared secrets
+relic run -e production -s client -- npm run build    # Client secrets only
+relic run -e production -s server -- npm start        # Server secrets only
 ```
 
-This is useful when your build step only needs client-side variables and shouldn't have access to server secrets.
+`relic run` matches one scope exactly. Use `-s shared` for shared secrets alone, or omit `-s` to include all scopes.
 
 ## Folder Filtering
 

@@ -1,11 +1,9 @@
 import type { Metadata } from "next";
-import { AppPreview } from "@/components/app-preview";
-import { ContainerLines } from "@/components/container-lines";
+import { ContentPageShell } from "@/components/content-page-shell";
 import { FAQ } from "@/components/faq";
 import { Features } from "@/components/features";
-import { Footer } from "@/components/footer";
-import { Header } from "@/components/header";
 import { Hero } from "@/components/hero";
+import { HeroTransitionProvider } from "@/components/hero-art/transition";
 import { InstallSection } from "@/components/install-section";
 import { Pricing } from "@/components/pricing";
 import { FREE_PRICE_USD, PRO_PRICE_USD } from "@/lib/plans";
@@ -22,6 +20,7 @@ export const metadata: Metadata = {
   description: SITE_DESCRIPTION,
   alternates: {
     canonical: "/",
+    types: { "text/markdown": "/index.md" },
   },
 };
 
@@ -112,25 +111,18 @@ const structuredDataJson = JSON.stringify(structuredData).replace(/</g, "\\u003c
 
 export default function Home() {
   return (
-    <div className="min-h-dvh bg-background text-foreground">
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: structuredDataJson }} />
-      <a
-        href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-foreground focus:text-background focus:outline-2 focus:outline-offset-2 focus:outline-foreground"
-      >
-        Skip to main content
-      </a>
-      <ContainerLines />
-      <Header />
-      <main id="main-content">
-        <Hero />
+    <HeroTransitionProvider>
+      <ContentPageShell>
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: structuredDataJson }}
+        />
+        <Hero artwork="hybrid-refined" />
         <InstallSection />
-        <AppPreview />
         <Features />
         <Pricing />
         <FAQ />
-      </main>
-      <Footer />
-    </div>
+      </ContentPageShell>
+    </HeroTransitionProvider>
   );
 }

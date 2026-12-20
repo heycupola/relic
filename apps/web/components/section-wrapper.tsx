@@ -17,7 +17,7 @@ export function SectionWrapper({
   showStripes = false,
 }: SectionWrapperProps) {
   return (
-    <section id={id} aria-label={label} className={cn("relative", className)}>
+    <section id={id} aria-label={label} className={cn("relative scroll-mt-20", className)}>
       {showStripes && (
         <div
           aria-hidden="true"

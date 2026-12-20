@@ -1,0 +1,7 @@
+{
+  "name": "com.withrelic.browser_host",
+  "description": "Relic save-only browser host",
+  "path": "__ABSOLUTE_WRAPPER_PATH__",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://__EXTENSION_ID__/"]
+}

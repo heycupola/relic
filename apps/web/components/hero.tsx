@@ -1,83 +1,61 @@
-"use client";
-
-import { Button } from "@repo/ui/components/button";
-import { ArrowRight, Star } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { SITE_DESCRIPTION, SITE_SLOGAN } from "@/lib/site-copy";
-import { primaryButton, secondaryButton } from "@/lib/styles";
+import { getChangelogEntries } from "@/lib/content";
+import { SITE_DESCRIPTION, SITE_DOCS_URL } from "@/lib/site";
+import { focusRing, primaryButton } from "@/lib/styles";
+import { AppPreview } from "./app-preview";
+import { type ArtVariant, HeroCanvas } from "./hero-art/canvas";
+import { LockArt } from "./lock-art";
 import { SectionWrapper } from "./section-wrapper";
 
-function formatStars(count: number): string {
-  if (count >= 1000) {
-    return `${(count / 1000).toFixed(1)}K+`;
-  }
-  return count.toLocaleString();
-}
-
-export function Hero() {
-  const [stars, setStars] = useState<number | null>(null);
-
-  useEffect(() => {
-    fetch("/api/github-stars")
-      .then((res) => res.json())
-      .then((data) => setStars(data.stars))
-      .catch((error) => {
-        console.debug("Failed to fetch GitHub stars", error);
-      });
-  }, []);
+export async function Hero({ artwork }: { artwork: ArtVariant | "original" }) {
+  const release = (await getChangelogEntries()).find((entry) => !entry.deprecated);
 
   return (
     <SectionWrapper label="Introduction">
-      <div className="mx-auto max-w-5xl px-4 py-14 sm:px-6 sm:py-16 md:py-20 lg:px-12">
-        <p className="mb-4 font-mono text-xs text-foreground/60 sm:text-sm">
-          {"Open source · Client-side encrypted · CLI, TUI & MCP"}
-        </p>
-        <h1 className="max-w-3xl text-3xl font-semibold tracking-tight text-balance text-foreground sm:text-4xl md:text-5xl lg:text-6xl">
-          {SITE_SLOGAN}
-        </h1>
-        <p className="mt-5 max-w-2xl text-base text-foreground/60 text-pretty sm:mt-6 sm:text-lg">
-          {SITE_DESCRIPTION}
-        </p>
-        <div className="mt-8 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:gap-4">
-          <Button
-            asChild
-            className={`gap-2 rounded-none h-12 px-6 justify-center sm:h-auto sm:py-2.5 sm:w-auto ${primaryButton}`}
-          >
-            <Link href="https://docs.withrelic.com" target="_blank" rel="noopener noreferrer">
-              Get Started <ArrowRight className="h-4 w-4" aria-hidden="true" />
-            </Link>
-          </Button>
-
-          <Button
-            asChild
-            variant="ghost"
-            className={`group gap-2 rounded-none h-12 px-6 font-medium justify-center sm:h-auto sm:py-2.5 sm:w-auto ${secondaryButton}`}
-          >
+      <div className="site-container site-enter grid items-center gap-4 overflow-clip pt-5 pb-12 sm:pb-16 md:grid-cols-[60%_40%] md:gap-0 md:py-14 lg:py-[clamp(3rem,35svh_-_12.75rem,6rem)]">
+        <div className="relative z-10">
+          {release && (
             <Link
-              href="https://github.com/heycupola/relic"
+              href={release.href}
+              className={`group mb-5 inline-flex items-center gap-2.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
+            >
+              <span className="bg-electric-ink/10 px-1.5 py-0.5 font-mono text-xs text-ink">
+                {release.version}
+              </span>
+              Release notes
+              <ArrowRight
+                className="size-3.5 transition-transform group-hover:translate-x-1"
+                aria-hidden="true"
+              />
+            </Link>
+          )}
+          <h1 className="text-[clamp(1.65rem,8.65vw,3rem)] leading-[1.06] font-[550] tracking-[-0.045em] md:text-[clamp(2.35rem,5.3vw,3.4rem)]">
+            Secrets for developers
+            <br />
+            and AI agents.
+          </h1>
+          <p className="mt-5 max-w-[29rem] text-base leading-relaxed text-pretty text-foreground/65 lg:text-lg lg:leading-[1.55]">
+            {SITE_DESCRIPTION}
+          </p>
+          <div className="mt-8 flex flex-wrap items-center gap-3 text-sm">
+            <a
+              href={SITE_DOCS_URL}
               target="_blank"
               rel="noopener noreferrer"
+              className={`group inline-flex h-11 items-center justify-center gap-3 px-3 min-[350px]:px-4 sm:px-5 ${primaryButton}`}
             >
-              <div className="flex items-center gap-2">
-                <svg className="h-5 w-5" aria-hidden="true" fill="currentColor" viewBox="0 0 16 16">
-                  <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z" />
-                </svg>
-                <span>Star on GitHub</span>
-              </div>
-
-              {stars !== null && (
-                <>
-                  <div className="h-5 w-px bg-border" aria-hidden="true" />
-
-                  <div className="flex items-center gap-1.5 text-muted-foreground group-hover:text-foreground transition-colors">
-                    <Star className="h-4 w-4 fill-current" aria-hidden="true" />
-                    <span className="font-mono text-sm tabular-nums">{formatStars(stars)}</span>
-                  </div>
-                </>
-              )}
-            </Link>
-          </Button>
+              Get started
+              <ArrowRight
+                className="size-4 transition-transform group-hover:translate-x-1"
+                aria-hidden="true"
+              />
+            </a>
+            <AppPreview />
+          </div>
+        </div>
+        <div className="row-start-1 mx-auto w-52 sm:w-64 md:col-start-2 md:-my-7 md:-mr-8 md:-ml-5 md:w-auto lg:-mr-12 lg:-ml-6">
+          {artwork === "original" ? <LockArt /> : <HeroCanvas variant={artwork} />}
         </div>
       </div>
     </SectionWrapper>

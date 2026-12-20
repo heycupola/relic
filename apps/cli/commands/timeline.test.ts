@@ -1,0 +1,254 @@
+import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { Command } from "commander";
+import { ConvexError } from "convex/values";
+import type { TimelineApi, TimelineItem, TimelinePlan } from "../lib/timeline";
+import { registerTimelineCommands, type TimelineCommandDeps, timeline } from "./timeline";
+
+const AT = Date.UTC(2026, 11, 1, 9, 30);
+const NOW = AT + 60 * 60 * 1000;
+const AT_ISO = "2026-12-01T09:30:00Z";
+
+function item(overrides: Partial<TimelineItem>): TimelineItem {
+  return {
+    secretId: `secret_${overrides.key}`,
+    key: "X",
+    keyAtTarget: overrides.key ?? null,
+    status: "unchanged",
+    isDeleted: false,
+    scope: "shared",
+    valueType: "string",
+    revision: "42",
+    target: null,
+    changes: [],
+    restorable: false,
+    blockedReason: null,
+    unavailableReason: null,
+    versionHints: [],
+    ...overrides,
+  };
+}
+
+const PLAN: TimelinePlan = {
+  projectId: "proj_1",
+  environmentId: "env_1",
+  environmentName: "production",
+  folderId: null,
+  folderName: null,
+  at: AT,
+  generatedAt: NOW,
+  keyVersion: 1,
+  retentionLimit: 10,
+  historyPurgedAt: null,
+  canRestore: true,
+  items: [
+    item({
+      key: "API_URL",
+      status: "changed",
+      changes: ["value"],
+      restorable: true,
+      target: {
+        version: 2,
+        replacedAt: AT + 1000,
+        changeType: "updated",
+        scope: "shared",
+        valueType: "string",
+        restorable: true,
+      },
+    }),
+    item({ key: "NEW_FLAG", keyAtTarget: null, status: "added", blockedReason: "would_delete" }),
+  ],
+};
+
+describe("relic timeline", () => {
+  let deps: TimelineCommandDeps;
+  let fakeApi: { plan: ReturnType<typeof mock>; restore: ReturnType<typeof mock> };
+  let confirm: ReturnType<typeof mock>;
+  let logSpy: ReturnType<typeof spyOn>;
+  let errorSpy: ReturnType<typeof spyOn>;
+  let stdoutSpy: ReturnType<typeof spyOn>;
+  let stderrSpy: ReturnType<typeof spyOn>;
+
+  beforeEach(() => {
+    fakeApi = {
+      plan: mock(async () => PLAN),
+      restore: mock(async () => [
+        {
+          secretId: "secret_API_URL",
+          key: "API_URL",
+          version: 2,
+          wasDeleted: false,
+          explicit: false,
+        },
+      ]),
+    };
+    confirm = mock(async () => true);
+    deps = {
+      timeline: () => fakeApi as unknown as TimelineApi,
+      hasActiveSession: async () => true,
+      resolveProjectId: async (project) => project ?? "proj_1",
+      confirm,
+      isInteractive: () => true,
+      now: () => NOW,
+      exit: async (code) => {
+        throw new Error(`exit ${code}`);
+      },
+    };
+    logSpy = spyOn(console, "log").mockImplementation(() => {});
+    errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    stdoutSpy = spyOn(process.stdout, "write").mockImplementation(() => true);
+    stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
+  });
+
+  afterEach(() => {
+    logSpy.mockRestore();
+    errorSpy.mockRestore();
+    stdoutSpy.mockRestore();
+    stderrSpy.mockRestore();
+  });
+
+  const logged = () => logSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
+  const stderr = () =>
+    stderrSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("") +
+    errorSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
+
+  test("prints a names-only plan without restoring", async () => {
+    await timeline({ environment: "production", at: AT_ISO, folder: "db" }, deps);
+
+    expect(fakeApi.plan).toHaveBeenCalledWith({
+      projectId: "proj_1",
+      environmentName: "production",
+      folderName: "db",
+      at: AT,
+    });
+    expect(fakeApi.restore).not.toHaveBeenCalled();
+    const output = logged();
+    expect(output).toContain("API_URL");
+    expect(output).toContain("NEW_FLAG");
+    expect(output).toContain("--restore API_URL");
+  });
+
+  test("--json prints a parseable plan", async () => {
+    await timeline({ environment: "production", at: AT_ISO, json: true }, deps);
+    const parsed = JSON.parse(logged());
+    expect(parsed.at).toBe(new Date(AT).toISOString());
+    expect(parsed.summary).toMatchObject({ changed: 1, added: 1, restorable: 1 });
+    expect(parsed.secrets.map((s: { key: string }) => s.key)).toEqual(["API_URL", "NEW_FLAG"]);
+  });
+
+  test("restores a confirmed selection with the reviewed revision", async () => {
+    await timeline({ environment: "production", at: AT_ISO, restore: "API_URL" }, deps);
+
+    expect(confirm).toHaveBeenCalledWith("Restore 1 secret in production?");
+    expect(fakeApi.restore).toHaveBeenCalledWith(PLAN, [
+      {
+        secretId: "secret_API_URL",
+        key: "API_URL",
+        version: 2,
+        revision: "42",
+        explicit: false,
+        wasDeleted: false,
+      },
+    ]);
+    expect(logged()).toMatch(/API_URL\s+v2\s+replace the current value/);
+    expect(logged()).toContain("API_URL → v2");
+  });
+
+  test("a declined confirmation restores nothing", async () => {
+    confirm.mockImplementation(async () => false);
+    await timeline({ environment: "production", at: AT_ISO, restore: "API_URL" }, deps);
+    expect(fakeApi.restore).not.toHaveBeenCalled();
+  });
+
+  test("--yes skips the prompt and --json reports only names and versions", async () => {
+    await timeline(
+      { environment: "production", at: AT_ISO, restore: "API_URL", yes: true, json: true },
+      deps,
+    );
+    expect(confirm).not.toHaveBeenCalled();
+    expect(JSON.parse(logged())).toEqual({
+      projectId: "proj_1",
+      environment: "production",
+      folder: null,
+      at: new Date(AT).toISOString(),
+      restored: [{ key: "API_URL", version: 2, wasDeleted: false, explicit: false }],
+    });
+  });
+
+  test("refuses to restore without confirmation in JSON or non-interactive mode", async () => {
+    await expect(
+      timeline({ environment: "production", at: AT_ISO, restore: "API_URL", json: true }, deps),
+    ).rejects.toThrow("exit 1");
+    expect(JSON.parse(logged()).error).toEqual({
+      code: "invalid_option",
+      message:
+        "--json with --restore needs --yes, because the confirmation prompt cannot be shown.",
+    });
+
+    deps.isInteractive = () => false;
+    await expect(
+      timeline({ environment: "production", at: AT_ISO, restore: "API_URL" }, deps),
+    ).rejects.toThrow("exit 1");
+    expect(stderr()).toContain("Re-run with --yes");
+    expect(fakeApi.plan).not.toHaveBeenCalled();
+  });
+
+  test("refuses unsafe selections before calling restore", async () => {
+    await expect(
+      timeline(
+        { environment: "production", at: AT_ISO, restore: "API_URL,NEW_FLAG", yes: true },
+        deps,
+      ),
+    ).rejects.toThrow("exit 1");
+    expect(stderr()).toContain("never deletes");
+    expect(fakeApi.restore).not.toHaveBeenCalled();
+  });
+
+  test("validates --at before any network call", async () => {
+    await expect(
+      timeline({ environment: "production", at: "2026-12-01 09:30", json: true }, deps),
+    ).rejects.toThrow("exit 1");
+    expect(JSON.parse(logged()).error.code).toBe("invalid_option");
+    expect(fakeApi.plan).not.toHaveBeenCalled();
+  });
+
+  test("maps session and backend errors", async () => {
+    deps.hasActiveSession = async () => false;
+    await expect(
+      timeline({ environment: "production", at: AT_ISO, json: true }, deps),
+    ).rejects.toThrow("exit 1");
+    expect(JSON.parse(logged()).error.code).toBe("not_logged_in");
+
+    logSpy.mockClear();
+    deps.hasActiveSession = async () => true;
+    fakeApi.plan.mockImplementation(async () => {
+      throw new ConvexError({ code: "FOLDER_NOT_FOUND", message: 'Folder "db" not found' });
+    });
+    await expect(
+      timeline({ environment: "production", at: AT_ISO, folder: "db", json: true }, deps),
+    ).rejects.toThrow("exit 1");
+    expect(JSON.parse(logged()).error).toEqual({
+      code: "folder_not_found",
+      message: 'Folder "db" not found',
+    });
+  });
+
+  test("registers the command and its options", () => {
+    const program = new Command();
+    registerTimelineCommands(program);
+    const command = program.commands.find((c) => c.name() === "timeline");
+    expect(command).toBeDefined();
+    expect(command!.options.map((o) => o.long)).toEqual([
+      "--environment",
+      "--at",
+      "--folder",
+      "--project",
+      "--restore",
+      "--yes",
+      "--json",
+    ]);
+    expect(command!.options.filter((o) => o.mandatory).map((o) => o.long)).toEqual([
+      "--environment",
+      "--at",
+    ]);
+  });
+});

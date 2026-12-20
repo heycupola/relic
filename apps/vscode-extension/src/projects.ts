@@ -1,9 +1,10 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { CONFIG_FILE, parseProjectId } from "./core/config";
+import { CONFIG_FILE, parseConfig, type ProfileDeclaration } from "./core/config";
 
 export interface RelicProject {
   projectId: string;
+  profiles: ReadonlyMap<string, ProfileDeclaration>;
   root: vscode.Uri;
   configUri: vscode.Uri;
   workspaceFolder: vscode.WorkspaceFolder | undefined;
@@ -43,10 +44,11 @@ export class ProjectRegistry implements vscode.Disposable {
     for (const configUri of uris) {
       try {
         const content = new TextDecoder().decode(await vscode.workspace.fs.readFile(configUri));
-        const projectId = parseProjectId(content);
-        if (!projectId) continue;
+        const config = parseConfig(content);
+        if (!config) continue;
         projects.push({
-          projectId,
+          projectId: config.projectId,
+          profiles: config.profiles,
           configUri,
           root: vscode.Uri.file(path.dirname(configUri.fsPath)),
           workspaceFolder: vscode.workspace.getWorkspaceFolder(configUri),

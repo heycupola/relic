@@ -14,7 +14,7 @@ Relic collects anonymous usage telemetry to help us understand how the product i
 
 ### CLI & TUI (Server-Side)
 
-The CLI and TUI send anonymous events through a first-party telemetry proxy (`telemetry.withrelic.com`) to PostHog.
+When [telemetry is enabled](#when-telemetry-is-automatically-off) and `RELIC_POSTHOG_KEY` is configured, the CLI and TUI send anonymous events through a first-party proxy (`telemetry.withrelic.com`) to PostHog.
 
 **Events collected:**
 
@@ -22,8 +22,8 @@ The CLI and TUI send anonymous events through a first-party telemetry proxy (`te
 | ---------------------------------------------------------- | ---------------------------------------------------------- |
 | `cli_login_started` / `cli_login_completed`                | User logs in via CLI                                       |
 | `cli_logout`                                               | User logs out                                              |
-| `cli_run_started` / `cli_run_completed`                    | Secret injection run (success/failure, duration)           |
-| `cli_shell_started` / `cli_shell_completed`                | `relic shell` session (success/failure, duration)          |
+| `cli_run_started` / `cli_shell_started`                    | Relic begins preparing the command or shell                 |
+| `cli_run_completed` / `cli_shell_completed`                | Launch failure, or child exit on Windows                    |
 | `cli_project_initialized`                                  | `relic init` is run                                        |
 | `cli_command_executed`                                     | `whoami`, `projects`, or `upgrade` command used            |
 | `service_account_created` / `service_account_revoked`      | Service account actions (whether OIDC is used, no IDs)     |
@@ -38,6 +38,10 @@ The CLI and TUI send anonymous events through a first-party telemetry proxy (`te
 | `password_setup_started` / `password_setup_completed`      | Password setup                                             |
 | `password_changed`                                         | Password changed                                           |
 | `error_occurred`                                           | An error happens (error message and stack, no secret data) |
+
+On macOS and Linux, `relic run` and `relic shell` wait up to two seconds to flush queued events before the [runner](/development/runner) calls `exec`. After a successful launch, Relic can't report the command's duration or exit status, even if the command later fails. A missing completion event doesn't indicate success or failure.
+
+On Windows, the CLI waits for the child process and can report its exit code and duration. On all platforms, errors during preparation or launch can produce a completion event.
 
 Stack traces from CLI commands are reduced to file names before they are sent. Stack traces from the TUI are sent as-is and may contain local file paths (for example the install location, which can include your username).
 

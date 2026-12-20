@@ -8,7 +8,7 @@
 
 <p align="center">
   End-to-end encrypted secrets for developers and AI agents.<br>
-  Manage, share, and inject environment variables, encrypted on your device — servers store ciphertext; AI agents see names, with best-effort output redaction.
+  Manage, share, and inject environment variables. Relic encrypts values on your device and redacts command output for AI agents on a best-effort basis.
 </p>
 
 <p align="center">
@@ -27,9 +27,9 @@
 
 Relic is a CLI-first, end-to-end encrypted secret manager built for developers, teams, and AI coding workflows.
 
-- **Encrypted on your device:** Secrets are encrypted client-side with AES-256-GCM and Argon2id before leaving your machine. Our servers store only ciphertext.
-- **Familiar `.env` workflow, zero plaintext on disk:** Paste `.env` files directly into the TUI editor or import from Doppler, Infisical, Vercel, and 1Password. At runtime, a memory-safe Rust runner injects variables into your process and wipes memory on exit.
-- **AI-safe MCP server (`relic mcp`):** Let Cursor, Claude Code, Codex, and Zed inspect secret names and run commands with secrets injected while values are best-effort redacted from output (env dumps blocked by default).
+- **Encrypted on your device:** Relic encrypts secret values with AES-256-GCM before upload. Secret names stay visible so you can search and organize them.
+- **Run without a plaintext `.env` file:** Paste `.env` content into the TUI or import from Doppler, Infisical, Vercel, and 1Password. Use `relic run` for one command or `relic shell` for an interactive session.
+- **MCP server (`relic mcp`):** Let Cursor, Claude Code, Codex, and Zed list secret names and run trusted commands. Relic blocks common environment dumps by default and redacts matching values from captured output on a best-effort basis.
 - **Direct platform sync (`relic push`):** Decrypt locally and sync straight to Vercel, Cloudflare Workers, GitHub Actions, Fly.io, and more with diff plans (`+`, `~`, `-`).
 - **Shift-left protection (`relic guard` & `relic check`):** Block accidental `.env` or secret leaks in pre-commit hooks, and validate missing keys in your IDE or CI.
 - **Encrypted team sharing & OIDC CI/CD:** Share projects using per-collaborator public keys, and run pipelines with passwordless OIDC service accounts.
@@ -41,8 +41,8 @@ macOS / Linux:
 ```bash
 curl -fsSL https://withrelic.com/install | bash
 relic login
-relic init
-relic          # TUI: create environment "development", add a secret name
+relic          # Create a project, a development environment, and a test secret
+relic init     # Link this directory to the project
 relic run -e development -- echo ok
 ```
 
@@ -51,8 +51,9 @@ Windows (PowerShell):
 ```powershell
 irm https://withrelic.com/install.ps1 | iex
 relic login
+relic          # Create a project, a development environment, and a test secret
 relic init
-relic run -e development -- echo ok
+relic run -e development -- cmd /c echo ok
 ```
 
 Alternates: `brew install heycupola/tap/relic` · `npm install -g relic` · `bun add -g relic`
@@ -63,9 +64,10 @@ Prebuilt binaries are also available on the [releases page](https://github.com/h
 
 ```bash
 relic login                                    # Authenticate via browser
+relic                                          # Create or open a project and its environments
 relic init                                     # Link your project (creates relic.toml)
-relic import -e development                    # Import from .env, Doppler, Infisical, or 1Password
-relic                                          # Open the TUI to edit and organize secrets
+relic import -e development                    # Import the local .env file
+relic shell -e development                     # Open a shell; type exit to leave
 relic run -e production -- npm run deploy      # Run any command with secrets injected
 relic push -e production --target vercel       # Sync directly to Vercel, Cloudflare, GitHub, or Fly
 ```
@@ -80,9 +82,13 @@ claude mcp add relic -- relic mcp
 
 ### How It Works
 
-Relic encrypts and decrypts secrets on your device using AES-256-GCM, RSA-OAEP-2048, and Argon2id. The server only stores ciphertext.
+Each project has its own encryption key. Relic wraps that key for each collaborator using RSA-OAEP. A key derived from your master password with Argon2id protects your private key.
 
-When you run `relic run` or `relic shell`, the CLI fetches encrypted secrets, decrypts them locally, and injects them into the target process through a native Rust runner that zeroes memory after use. No secrets are ever written to disk.
+`relic run` and `relic shell` decrypt values locally. The [Rust runner](https://docs.withrelic.com/development/runner) passes them as environment variables without creating a plaintext `.env` file.
+
+On macOS and Linux, the `canary` runner uses `exec` to replace the native CLI with your command. The command keeps the CLI's PID and receives signals directly. No separate CLI process keeps a copy of the decrypted values while it runs. On Windows, the CLI starts a child process and waits for it.
+
+Your command and its child processes can read the injected values. Only run code you trust.
 
 Learn more in the [documentation](https://docs.withrelic.com).
 

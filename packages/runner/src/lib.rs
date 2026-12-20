@@ -1,9 +1,14 @@
-//! Relic Runner - Secure secret injection and process spawning.
+//! Relic Runner - Secure secret injection and process launch.
 //!
 //! Provides a single FFI entry point (`run_with_secrets`) that receives a
-//! command and secrets as JSON, injects them as environment variables into
-//! a child process, and returns its exit code. All network operations
-//! (auth, fetching secrets) are handled by the TypeScript CLI.
+//! command and secrets as JSON and runs the command with the secrets as
+//! environment variables. All network operations (auth, fetching secrets)
+//! are handled by the TypeScript CLI.
+//!
+//! On Unix the command replaces the calling process (`exec`), so no Relic
+//! process holding decrypted secrets stays alive while the command runs.
+//! Windows has no `exec`: there the command runs as a child process and the
+//! runner returns its exit code.
 
 use std::{
     collections::HashMap,
@@ -11,21 +16,8 @@ use std::{
     os::raw::c_char,
     path::{Path, PathBuf},
     process::Command,
-    sync::atomic::AtomicU32,
 };
 use zeroize::Zeroizing;
-
-/// PID of the active child process; read by `forward_signal` to relay signals.
-static CHILD_PID: AtomicU32 = AtomicU32::new(0);
-
-/// Relays the incoming signal to the child so it can shut down gracefully.
-#[cfg(unix)]
-unsafe extern "C" fn forward_signal(sig: libc::c_int) {
-    let pid = CHILD_PID.load(std::sync::atomic::Ordering::SeqCst);
-    if pid != 0 {
-        libc::kill(pid as libc::pid_t, sig);
-    }
-}
 
 /// Swallows Ctrl+C and Ctrl+Break while registered around the child's
 /// lifetime. Windows delivers console control events to every process attached
@@ -188,14 +180,19 @@ fn resolve_windows_program(program: &str, path: &str, pathext: &str) -> Option<P
 
 /// Run a command with secrets injected as environment variables.
 ///
+/// On Unix the command replaces the calling process: once it starts, this function does not
+/// return, the process keeps its PID, and everything the caller held in memory (decrypted
+/// secrets included) is gone. On Windows the command runs as a child process and this
+/// function returns when it exits.
+///
 /// # Arguments
 /// * `command_json` - JSON array: `["program", "arg1", "arg2"]`
 /// * `secrets_json` - JSON object: `{"SECRET_KEY": "secret_value"}`
 ///
 /// # Returns
-/// * Exit code of the process, or -1 on error. On Unix this is 0-255, or 128 + N when
-///   killed by signal N. On Windows it's the full 32-bit exit code reinterpreted as `i32`
-///   (e.g. `0xC000013A` after Ctrl+C).
+/// * Unix: -1 if the command could not be started. Otherwise it does not return.
+/// * Windows: the command's full 32-bit exit code reinterpreted as `i32` (e.g. `0xC000013A`
+///   after Ctrl+C), or -1 on error.
 ///
 /// # Safety
 /// Both pointers must be valid null-terminated C strings or null.
@@ -289,9 +286,23 @@ fn run_with_secrets_impl(
         cmd.env(key, value.as_str());
     }
 
-    #[cfg(unix)]
-    let _signals = SignalForwarding::install();
+    launch(&mut cmd, program)
+}
 
+/// Replaces the calling process with the command. Only returns if the command could not be
+/// started. The command keeps this process's PID, so it receives the signals sent to Relic and
+/// its exit status goes straight to whoever started Relic: nothing is forwarded or translated.
+#[cfg(unix)]
+fn launch(cmd: &mut Command, program: &str) -> Result<i32, String> {
+    use std::os::unix::process::CommandExt;
+
+    let error = cmd.exec();
+    Err(format!("failed to execute '{}': {}", program, error))
+}
+
+/// Runs the command as a child process and returns its exit code, for platforms without `exec`.
+#[cfg(not(unix))]
+fn launch(cmd: &mut Command, program: &str) -> Result<i32, String> {
     #[cfg(windows)]
     unsafe {
         windows_sys::Win32::System::Console::SetConsoleCtrlHandler(
@@ -300,7 +311,7 @@ fn run_with_secrets_impl(
         );
     }
 
-    let result = spawn_and_wait(&mut cmd, program);
+    let result = spawn_and_wait(cmd, program);
 
     #[cfg(windows)]
     unsafe {
@@ -313,62 +324,17 @@ fn run_with_secrets_impl(
     result
 }
 
+#[cfg(not(unix))]
 fn spawn_and_wait(cmd: &mut Command, program: &str) -> Result<i32, String> {
     let mut child = cmd
         .spawn()
         .map_err(|e| format!("failed to execute '{}': {}", program, e))?;
 
-    CHILD_PID.store(child.id(), std::sync::atomic::Ordering::SeqCst);
+    let status = child
+        .wait()
+        .map_err(|e| format!("failed to wait for '{}': {}", program, e))?;
 
-    let status = child.wait();
-
-    CHILD_PID.store(0, std::sync::atomic::Ordering::SeqCst);
-
-    let status = status.map_err(|e| format!("failed to wait for '{}': {}", program, e))?;
-
-    Ok(exit_code(status))
-}
-
-/// Shell convention: a child terminated by signal N exits with 128 + N.
-fn exit_code(status: std::process::ExitStatus) -> i32 {
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::ExitStatusExt;
-        if let Some(signal) = status.signal() {
-            return 128 + signal;
-        }
-    }
-    status.code().unwrap_or(1)
-}
-
-/// Forwards SIGINT/SIGTERM to the child while alive; restores the previous handlers on drop.
-#[cfg(unix)]
-struct SignalForwarding {
-    previous_int: libc::sighandler_t,
-    previous_term: libc::sighandler_t,
-}
-
-#[cfg(unix)]
-impl SignalForwarding {
-    fn install() -> Self {
-        let handler = forward_signal as unsafe extern "C" fn(libc::c_int) as libc::sighandler_t;
-        unsafe {
-            Self {
-                previous_int: libc::signal(libc::SIGINT, handler),
-                previous_term: libc::signal(libc::SIGTERM, handler),
-            }
-        }
-    }
-}
-
-#[cfg(unix)]
-impl Drop for SignalForwarding {
-    fn drop(&mut self) {
-        unsafe {
-            libc::signal(libc::SIGINT, self.previous_int);
-            libc::signal(libc::SIGTERM, self.previous_term);
-        }
-    }
+    Ok(status.code().unwrap_or(1))
 }
 
 fn parse_json_ptr<T: serde::de::DeserializeOwned>(
@@ -402,13 +368,81 @@ mod tests {
     #[cfg(windows)]
     const EXIT_7_COMMAND: &str = r#"["cmd", "/C", "exit 7"]"#;
 
-    fn run(command: &str, secrets: Option<&str>) -> i32 {
+    fn call_runner(command: &str, secrets: Option<&str>) -> i32 {
         let cmd = CString::new(command).unwrap();
         let secrets = secrets.map(|s| CString::new(s).unwrap());
         run_with_secrets(
             cmd.as_ptr(),
             secrets.as_ref().map_or(std::ptr::null(), |s| s.as_ptr()),
         )
+    }
+
+    /// Runs `command` through the runner and returns what the CLI sees: the command's exit
+    /// code, or -1 when the runner rejected the input or could not start the command.
+    #[cfg(not(unix))]
+    fn run(command: &str, secrets: Option<&str>) -> i32 {
+        call_runner(command, secrets)
+    }
+
+    /// Runs `command` through the runner and returns what the CLI sees: the command's exit
+    /// code, or -1 when the runner rejected the input or could not start the command.
+    ///
+    /// A command that starts replaces the calling process, so the call happens in a helper
+    /// copy of this test binary instead of in the test process itself.
+    #[cfg(unix)]
+    fn run(command: &str, secrets: Option<&str>) -> i32 {
+        let output = helper(command, secrets).output().unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let returned = stdout
+            .lines()
+            .find_map(|line| line.strip_prefix(RUNNER_RETURNED_PREFIX));
+
+        match (output.status.code(), returned) {
+            (Some(RUNNER_RETURNED_EXIT), Some(code)) => code.parse().unwrap(),
+            (Some(code), _) => code,
+            (None, _) => panic!("command was killed by a signal: {}", output.status),
+        }
+    }
+
+    #[cfg(unix)]
+    const HELPER_COMMAND: &str = "RELIC_RUNNER_TEST_COMMAND";
+    #[cfg(unix)]
+    const HELPER_SECRETS: &str = "RELIC_RUNNER_TEST_SECRETS";
+    #[cfg(unix)]
+    const RUNNER_RETURNED_PREFIX: &str = "runner returned ";
+    #[cfg(unix)]
+    const RUNNER_RETURNED_EXIT: i32 = 99;
+
+    /// This test binary, re-run so that only `exec_helper` executes, with the command to hand
+    /// the process over to in its environment.
+    #[cfg(unix)]
+    fn helper(command: &str, secrets: Option<&str>) -> Command {
+        let mut helper = Command::new(std::env::current_exe().unwrap());
+        helper
+            .args(["--exact", "tests::exec_helper", "--nocapture"])
+            .env(HELPER_COMMAND, command)
+            .env_remove(HELPER_SECRETS);
+        if let Some(secrets) = secrets {
+            helper.env(HELPER_SECRETS, secrets);
+        }
+        helper
+    }
+
+    /// The process `helper` starts, not a test of its own: without a command in the
+    /// environment it does nothing. With one, the command takes this process over; reaching
+    /// the lines after the call means the runner returned instead.
+    #[test]
+    #[cfg(unix)]
+    fn exec_helper() {
+        let Ok(command) = std::env::var(HELPER_COMMAND) else {
+            return;
+        };
+        let secrets = std::env::var(HELPER_SECRETS).ok();
+
+        let code = call_runner(&command, secrets.as_deref());
+
+        println!("{RUNNER_RETURNED_PREFIX}{code}");
+        std::process::exit(RUNNER_RETURNED_EXIT);
     }
 
     fn temp_dir(name: &str) -> PathBuf {
@@ -626,12 +660,38 @@ mod tests {
 
     #[test]
     #[cfg(unix)]
-    fn signal_terminated_child_exits_with_128_plus_signal() {
-        let cmd = CString::new(r#"["sh", "-c", "kill -TERM $$"]"#).unwrap();
-        assert_eq!(
-            run_with_secrets(cmd.as_ptr(), std::ptr::null()),
-            128 + libc::SIGTERM
+    fn command_replaces_the_calling_process() {
+        let child = helper(r#"["sh", "-c", "echo pid=$$"]"#, None)
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::null())
+            .spawn()
+            .unwrap();
+        let pid = child.id();
+        let output = child.wait_with_output().unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+
+        assert!(output.status.success());
+        assert!(
+            stdout.lines().any(|line| line == format!("pid={pid}")),
+            "the command did not run as pid {pid}: {stdout}"
         );
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn command_killed_by_a_signal_dies_from_that_signal() {
+        use std::os::unix::process::ExitStatusExt;
+
+        let output = helper(r#"["sh", "-c", "kill -TERM $$"]"#, None)
+            .output()
+            .unwrap();
+        assert_eq!(output.status.signal(), Some(libc::SIGTERM));
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn command_runs_with_core_dumps_disabled() {
+        assert_eq!(run(r#"["sh", "-c", "test \"$(ulimit -c)\" = 0"]"#, None), 0);
     }
 
     #[test]

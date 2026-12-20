@@ -73,7 +73,6 @@ export default async function ChangelogPage() {
     <ContentPageShell>
       <JsonLd data={structuredData} />
       <ContentHero
-        eyebrow="Every release of the CLI, TUI, MCP server & dashboard"
         title={CHANGELOG_TITLE}
         description={CHANGELOG_DESCRIPTION}
         links={[
@@ -96,23 +95,19 @@ export default async function ChangelogPage() {
         ]}
       >
         {latest && (
-          <div className="mt-10 flex flex-col gap-4 border-2 border-border bg-card p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-            <div className="min-w-0">
-              <p className="font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
-                Latest release
-              </p>
-              <p className="mt-1.5 flex flex-wrap items-baseline gap-x-2">
-                <a
-                  href={`#${latest.slug}`}
-                  className={`font-mono text-lg font-semibold text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors hover:decoration-foreground ${focusRing}`}
-                >
-                  {latest.version}
-                </a>
-                <time dateTime={latest.isoDate} className="font-mono text-xs text-muted-foreground">
-                  {latest.formattedDate}
-                </time>
-              </p>
-            </div>
+          <div className="mt-8 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="flex flex-wrap items-center gap-2 text-sm">
+              Latest release
+              <a
+                href={`#${latest.slug}`}
+                className={`bg-electric-ink/10 px-1.5 py-0.5 font-mono text-xs text-ink hover:underline ${focusRing}`}
+              >
+                {latest.version}
+              </a>
+              <time dateTime={latest.isoDate} className="text-foreground/60">
+                {latest.formattedDate}
+              </time>
+            </p>
             <div className="sm:w-64">
               <CopyCommand command="relic upgrade" />
             </div>
@@ -121,7 +116,7 @@ export default async function ChangelogPage() {
       </ContentHero>
 
       <section aria-label="Releases" className="border-b border-border">
-        <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-12">
+        <div className="site-container">
           {entries.length === 0 ? (
             <div className="py-10 sm:py-14">
               <ContentEmptyState
@@ -145,7 +140,7 @@ export default async function ChangelogPage() {
 
       {deprecated.length > 0 && oldestDeprecated && newestDeprecated && (
         <section aria-label="Deprecated releases" className="border-b border-border">
-          <div className="mx-auto max-w-5xl px-4 sm:px-6 lg:px-12">
+          <div className="site-container">
             <HashAwareDetails
               className="group/details"
               summary={

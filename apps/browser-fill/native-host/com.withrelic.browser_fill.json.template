@@ -1,0 +1,7 @@
+{
+  "name": "com.withrelic.browser_fill",
+  "description": "Relic Fill for macOS",
+  "path": "__ABSOLUTE_FILL_WRAPPER_PATH__",
+  "type": "stdio",
+  "allowed_origins": ["chrome-extension://__FILL_EXTENSION_ID__/"]
+}

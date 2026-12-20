@@ -42,7 +42,7 @@ Terminal UI for Relic. Built with OpenTUI and React. Provides interactive secret
 
 ## Structure
 
-```
+```text
 ├── index.tsx           # Entry point
 ├── router.tsx          # Client-side routing
 ├── context.tsx         # AppProvider (user, auth, Pro status)
@@ -64,13 +64,14 @@ Terminal UI for Relic. Built with OpenTUI and React. Provides interactive secret
 
 ## Caching
 
-The TUI shares a local SQLite cache with the CLI at `~/.config/relic/relic.db` (or `~/.config/relic-dev/relic.db` in dev mode). When secrets are modified through the TUI, the backend bumps `updatedAt` on the affected environment/folder, invalidating the CLI cache on next run.
+The TUI and CLI share a SQLite **user key cache** (`relic.db`) in the [config directory](../auth/README.md#storage). Cached user keys survive session expiry and are cleared on explicit logout.
 
-User encryption keys are cached separately and persist across session expiry. They are cleared only on explicit logout.
+The [CLI's project cache](../../apps/cli/README.md#caching) is separate. When you edit secrets in the TUI, the backend updates `updatedAt` on the affected environment or folder. The CLI checks that timestamp before reusing cached secrets.
 
 ## Development
 
 ```bash
-bun start          # Start with hot reload
-bun run debug      # Start with debug logging
+bun start             # Start with hot reload
+bun run dev:tui       # Hot reload with DEV=true and separate development credentials
+bun run log:watch     # Watch the configured log file
 ```

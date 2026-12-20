@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { RunOptions } from "./run";
 
 const realAuth = { ...(await import("@repo/auth")) };
@@ -75,6 +75,13 @@ mock.module("@repo/crypto", () => ({
   ...realCrypto,
   unwrapProjectKey: mockUnwrapProjectKey,
 }));
+
+// Bun's module overrides persist across files. Later preview and vault tests use real keys.
+afterAll(() => {
+  mock.module("@repo/crypto", () => realCrypto);
+  mock.module("@repo/auth", () => realAuth);
+  mock.module("../lib/api", () => realApi);
+});
 
 const { prepareSecretsWithApiKey } = await import("./run");
 

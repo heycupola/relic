@@ -3,12 +3,13 @@ import { existsSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import * as path from "node:path";
 import * as vscode from "vscode";
-import { runArgs, type RunTarget } from "./core/args";
+import { describeTarget, InvalidTargetError, runArgs, type RunTarget } from "./core/args";
 import {
   bunAttachUrl,
   bunCommand,
   nodeLaunchConfig,
   pythonCommand,
+  type RelicDebugSettings,
   readRelicDebugSettings,
   runtimeForDebugType,
   UnsupportedDebugConfigError,
@@ -45,7 +46,14 @@ export class RelicDebugProvider implements vscode.DebugConfigurationProvider, vs
     config: vscode.DebugConfiguration,
     token?: vscode.CancellationToken,
   ): Promise<vscode.DebugConfiguration | undefined> {
-    const settings = readRelicDebugSettings(config.relic);
+    let settings: RelicDebugSettings | null;
+    try {
+      settings = readRelicDebugSettings(config.relic);
+    } catch (err) {
+      if (!(err instanceof InvalidTargetError)) throw err;
+      void vscode.window.showErrorMessage(`Relic: ${err.message}`);
+      return undefined;
+    }
     if (!settings) return config;
 
     const runtime = runtimeForDebugType(config.type);
@@ -195,7 +203,7 @@ export class RelicDebugProvider implements vscode.DebugConfigurationProvider, vs
     const isReady = await vscode.window.withProgress(
       {
         location: vscode.ProgressLocation.Notification,
-        title: `Relic: starting "${config.name}" with ${target.environment} secrets…`,
+        title: `Relic: starting "${config.name}" with ${describeTarget(target)} secrets…`,
         cancellable: true,
       },
       (_progress, progressToken) =>

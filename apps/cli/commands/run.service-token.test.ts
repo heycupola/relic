@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import type { RunOptions } from "./run";
 
 const EXPORT_RESPONSE = {
@@ -48,6 +48,11 @@ mock.module("@repo/crypto", () => ({
   ...realCrypto,
   unwrapProjectKeyWithServiceToken: mockUnwrapProjectKeyWithServiceToken,
 }));
+
+afterAll(() => {
+  mock.module("@repo/crypto", () => realCrypto);
+  mock.module("../lib/api", () => realApi);
+});
 
 const { prepareSecretsWithServiceToken } = await import("./run");
 

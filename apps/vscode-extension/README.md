@@ -42,11 +42,32 @@ Every `package.json` script is available under **Tasks: Run Task → relic**, ru
     { "type": "relic", "script": "dev", "label": "dev (relic)" },
     { "type": "relic", "command": "bun run migrate", "environment": "staging" },
     { "type": "relic", "command": ["python", "manage.py", "runserver"], "folder": "api" },
+    { "type": "relic", "command": ["bun", "run", "worker.ts"], "profile": "worker" },
   ],
 }
 ```
 
 When `environment` is omitted, the task uses the environment selected in the status bar at the moment it runs.
+
+### Profiles
+
+A task or launch configuration can name a profile declared in `relic.toml`. The extension then runs `relic run -e <environment> --profile <name> -- …`, so the process receives only that profile's keys:
+
+```toml
+[profiles.worker]
+environment = "development"
+
+[profiles.worker.keys]
+POSTGRES_URL = "database/URL"
+```
+
+- Profiles are only used when you name one. The extension never picks one for you, and the status bar, **Run with Secrets**, the Relic shell, and missing-secret warnings keep using the whole environment.
+- `profile` can't be combined with `folder` or `scope`.
+- If the profile pins an environment, that environment is used when `environment` is omitted. A different explicit `environment` is an error, as is a profile that isn't declared in the nearest `relic.toml`. In both cases nothing runs.
+- Profile names use letters, digits, `-`, and `_`, and start with a letter or digit. Anything else is rejected before the CLI runs.
+- Personal vault items are never requested from the editor.
+
+Profiles need a Relic CLI that supports `--profile`. Older CLIs report an unknown option.
 
 ### Relic shell
 
@@ -75,6 +96,13 @@ Run **Relic: Debug Current File with Secrets** (also in the editor's run menu) t
       "relic": { "environment": "staging" },
     },
     {
+      "type": "node",
+      "request": "launch",
+      "name": "API (profile)",
+      "program": "${workspaceFolder}/src/index.js",
+      "relic": { "profile": "api" },
+    },
+    {
       "type": "debugpy",
       "request": "launch",
       "name": "Django",
@@ -86,7 +114,7 @@ Run **Relic: Debug Current File with Secrets** (also in the editor's run menu) t
 }
 ```
 
-`relic` accepts `true` or `{ "environment", "folder", "scope" }`. Bun needs the [Bun extension](https://marketplace.visualstudio.com/items?itemName=oven.bun-vscode); Python needs the [Python Debugger extension](https://marketplace.visualstudio.com/items?itemName=ms-python.debugpy).
+`relic` accepts `true` or `{ "environment", "folder", "scope", "profile" }`; see [Profiles](#profiles). Bun needs the [Bun extension](https://marketplace.visualstudio.com/items?itemName=oven.bun-vscode); Python needs the [Python Debugger extension](https://marketplace.visualstudio.com/items?itemName=ms-python.debugpy).
 
 ### Missing-secret warnings
 

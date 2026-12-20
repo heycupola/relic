@@ -1,13 +1,10 @@
 import { type RunTarget, runArgs, type SecretScope } from "./args";
 import { DEBUG_HOST } from "./net";
+import { readProfileSetting, type TargetSettings } from "./profiles";
 
 export type DebugRuntime = "node" | "bun" | "python";
 
-export interface RelicDebugSettings {
-  environment?: string;
-  folder?: string;
-  scope?: SecretScope;
-}
+export type RelicDebugSettings = TargetSettings;
 
 export class UnsupportedDebugConfigError extends Error {}
 
@@ -24,6 +21,8 @@ export function readRelicDebugSettings(value: unknown): RelicDebugSettings | nul
   if (typeof raw.scope === "string" && SCOPES.has(raw.scope)) {
     settings.scope = raw.scope as SecretScope;
   }
+  const profile = readProfileSetting(raw);
+  if (profile !== undefined) settings.profile = profile;
   return settings;
 }
 

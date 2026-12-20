@@ -1,3 +1,4 @@
+import type { ResolvedProfile } from "../profiles";
 import type { SecretScope } from "../types";
 import pc from "picocolors";
 import { findAdapterFactory, supportedTargets } from "./index";
@@ -10,6 +11,7 @@ import {
   redact,
   secretsToWrite,
 } from "./plan";
+import { buildReceiptDraft, type ReceiptDraft, sanitizeDestination } from "./receipts";
 import {
   PushError,
   type PushDeps,
@@ -22,19 +24,39 @@ import { splitList } from "./util";
 
 export interface RelicSecretsRequest {
   scopes?: SecretScope[];
+  /** When set, only the profile's projection may be returned, keyed by output name. */
+  profile?: ResolvedProfile;
   push: { target: string; destination?: string; dryRun?: boolean };
 }
 
 const SCOPES: SecretScope[] = ["client", "server", "shared"];
 const MAX_DESTINATION_LENGTH = 200;
+const PROFILE_FORBIDDEN_FLAGS = [
+  ["prune", "--prune"],
+  ["scope", "--scope"],
+  ["folder", "--folder"],
+] as const;
+const CREDENTIAL_ENV = /TOKEN|SECRET|PASSWORD|KEY/i;
+
+export interface ReceiptRecorder {
+  projectId: string;
+  record(draft: ReceiptDraft): Promise<void>;
+}
 
 export interface PushContext {
   deps: PushDeps;
+  readProfile(options: {
+    profile: string;
+    environment?: string;
+    project?: string;
+  }): Promise<ResolvedProfile>;
   loadSecrets(
     options: PushOptions,
     request: RelicSecretsRequest,
   ): Promise<{ secrets: Record<string, string> }>;
   confirm(message: string): Promise<boolean>;
+  /** Pins the login and project. The recorder must not touch storage until record(). */
+  beginReceipt?(): Promise<ReceiptRecorder>;
   isInteractive: boolean;
   isCi: boolean;
   status(text: string): void;
@@ -48,6 +70,7 @@ export interface PushResult {
   target?: string;
   plan?: PushPlan;
   applied: boolean;
+  receipt?: "recorded" | "failed";
 }
 
 export function parseScopes(value: string | undefined): SecretScope[] {
@@ -66,6 +89,90 @@ function pluralize(count: number, word: string): string {
   return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
+function assertProfileFlags(options: PushOptions): void {
+  if (options.profile === undefined) return;
+
+  const forbidden = PROFILE_FORBIDDEN_FLAGS.filter(([key]) => options[key] !== undefined).map(
+    ([, flag]) => flag,
+  );
+  if (forbidden.length > 0) {
+    throw new PushUsageError(
+      `${forbidden.join(", ")} cannot be combined with --profile.`,
+      "A profile push writes exactly the profile's keys and never removes remote secrets.",
+    );
+  }
+}
+
+function assertReceiptAllowed(options: PushOptions, ctx: PushContext): void {
+  if (!options.recordReceipt) return;
+  if (ctx.isCi || ctx.deps.env.RELIC_API_KEY || ctx.deps.env.RELIC_SERVICE_TOKEN) {
+    throw new PushUsageError(
+      "--record-receipt requires a login session outside CI, without RELIC_API_KEY or RELIC_SERVICE_TOKEN.",
+      "Run `relic login` without tokens or omit --record-receipt.",
+    );
+  }
+}
+
+async function beginReceipt(ctx: PushContext): Promise<ReceiptRecorder> {
+  if (!ctx.beginReceipt) throw new PushUsageError("--record-receipt is not supported here.");
+  try {
+    return await ctx.beginReceipt();
+  } catch (err) {
+    if (err instanceof PushError) throw err;
+    throw new PushError(
+      "Cannot verify the login and project for the receipt.",
+      PushExitCode.AuthRequired,
+      "Check your project and run `relic login`.",
+    );
+  }
+}
+
+function credentialValues(env: Record<string, string | undefined>): string[] {
+  return Object.entries(env)
+    .filter(([name, value]) => CREDENTIAL_ENV.test(name) && !!value)
+    .map(([, value]) => value as string);
+}
+
+async function resolvePushProfile(
+  options: PushOptions,
+  ctx: PushContext,
+): Promise<ResolvedProfile | undefined> {
+  if (options.profile === undefined) return undefined;
+
+  let profile: ResolvedProfile;
+  try {
+    profile = await ctx.readProfile({
+      profile: options.profile,
+      environment: options.environment,
+      project: options.project,
+    });
+  } catch (err) {
+    if (err instanceof PushError) throw err;
+    throw new PushUsageError(err instanceof Error ? err.message : String(err));
+  }
+
+  if (profile.bindings.length === 0) {
+    throw new PushUsageError(
+      `Profile "${profile.name}" has no keys to push.`,
+      `Add keys under [profiles.${profile.name}.keys] in relic.toml.`,
+    );
+  }
+  return profile;
+}
+
+function assertProjection(secrets: Record<string, string>, profile: ResolvedProfile): void {
+  const expected = new Set(profile.bindings.map((binding) => binding.as));
+  const actual = Object.keys(secrets);
+  const unexpected = actual.filter((name) => !expected.has(name));
+  const missing = [...expected].filter((name) => !Object.hasOwn(secrets, name));
+  if (unexpected.length > 0 || missing.length > 0) {
+    throw new PushError(
+      `Loaded secrets do not match profile "${profile.name}"; refusing to push.`,
+      PushExitCode.Failure,
+    );
+  }
+}
+
 export async function executePush(options: PushOptions, ctx: PushContext): Promise<PushResult> {
   let secretValues: string[] = [];
   let target: string | undefined;
@@ -82,6 +189,8 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
       );
     }
 
+    assertProfileFlags(options);
+    assertReceiptAllowed(options, ctx);
     const scopes = parseScopes(options.scope);
 
     const factory = findAdapterFactory(options.target);
@@ -91,34 +200,50 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
         `Supported targets: ${supportedTargets()}.`,
       );
     }
+
+    const profile = await resolvePushProfile(options, ctx);
+    const environment = profile?.environment ?? options.environment;
     target = factory.id;
+    const recorder = options.recordReceipt && !options.dryRun ? await beginReceipt(ctx) : undefined;
 
     ctx.status(`Connecting to ${factory.label}...`);
     const adapter = await factory.create(options, ctx.deps);
+    let destination = options.recordReceipt
+      ? sanitizeDestination(redact(adapter.destination, credentialValues(ctx.deps.env)), adapter.id)
+      : adapter.destination;
 
     ctx.status(`Reading existing ${factory.label} secrets...`);
     const remote = await adapter.list();
 
     ctx.status("Fetching secrets from Relic...");
-    const { secrets } = await ctx.loadSecrets(options, {
-      scopes: scopes.length > 0 ? scopes : undefined,
-      push: {
-        target: adapter.id,
-        destination: adapter.destination.slice(0, MAX_DESTINATION_LENGTH),
-        dryRun: options.dryRun ? true : undefined,
+    const { secrets } = await ctx.loadSecrets(
+      { ...options, environment, ...(recorder && { project: recorder.projectId }) },
+      {
+        scopes: scopes.length > 0 ? scopes : undefined,
+        ...(profile ? { profile } : {}),
+        push: {
+          target: adapter.id,
+          destination: destination.slice(0, MAX_DESTINATION_LENGTH),
+          dryRun: options.dryRun ? true : undefined,
+        },
       },
-    });
+    );
     secretValues = Object.values(secrets);
+    if (options.recordReceipt)
+      destination = sanitizeDestination(redact(destination, secretValues), adapter.id);
+    if (profile) assertProjection(secrets, profile);
     ctx.stopStatus();
 
-    plan = computePlan(secrets, remote, !!options.prune);
+    const prune = !profile && !!options.prune;
+    plan = computePlan(secrets, remote, prune);
     const toWrite = secretsToWrite(secrets, plan);
 
     ctx.out();
     for (const line of formatPlan(plan, {
       label: adapter.label,
-      destination: adapter.destination,
-      prune: !!options.prune,
+      destination,
+      prune,
+      profile: profile?.name,
     })) {
       ctx.out(line);
     }
@@ -129,7 +254,9 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
       for (const problem of problems) ctx.err(`  ${pc.red("✗")} ${problem}`);
       throw new PushUsageError(
         `${adapter.label} cannot accept ${pluralize(problems.length, "secret")} as-is.`,
-        "Rename or fix them in Relic, or narrow the push with --folder or --scope.",
+        profile
+          ? `Rename the output in profile "${profile.name}" or fix the value in Relic.`
+          : "Rename or fix them in Relic, or narrow the push with --folder or --scope.",
       );
     }
 
@@ -152,13 +279,11 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
       }
 
       const needsConfirmation =
-        adapter.productionLike ||
-        isProductionLikeName(options.environment) ||
-        plan.remove.length > 0;
+        adapter.productionLike || isProductionLikeName(environment) || plan.remove.length > 0;
 
       if (needsConfirmation) {
         const confirmed = await ctx.confirm(
-          `Apply these changes to ${adapter.label} ${adapter.destination}?`,
+          `Apply these changes to ${adapter.label} ${destination}?`,
         );
         if (!confirmed) {
           ctx.err(pc.dim("  Push cancelled. No changes were made."));
@@ -167,10 +292,9 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
       }
     }
 
-    if (Object.keys(toWrite).length > 0) {
-      ctx.status(
-        `Writing ${pluralize(Object.keys(toWrite).length, "secret")} to ${adapter.label}...`,
-      );
+    const written = Object.keys(toWrite);
+    if (written.length > 0) {
+      ctx.status(`Writing ${pluralize(written.length, "secret")} to ${adapter.label}...`);
       await adapter.upsert(toWrite);
     }
     if (plan.remove.length > 0) {
@@ -180,12 +304,33 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
     ctx.stopStatus();
 
     const summary = [`${plan.add.length} added`, `${plan.update.length} updated`];
-    if (options.prune) summary.push(`${plan.remove.length} removed`);
+    if (prune) summary.push(`${plan.remove.length} removed`);
     ctx.out(
-      `  ${pc.green("✓")} Pushed to ${adapter.label} ${pc.dim(adapter.destination)} ${pc.dim(`(${summary.join(", ")})`)}`,
+      `  ${pc.green("✓")} Pushed to ${adapter.label} ${pc.dim(destination)} ${pc.dim(`(${summary.join(", ")})`)}`,
     );
 
-    return { exitCode: PushExitCode.Success, target, plan, applied: true };
+    const result: PushResult = { exitCode: PushExitCode.Success, target, plan, applied: true };
+    if (recorder && (written.length || plan.remove.length)) {
+      // All adapter calls succeeded. A local failure must never suggest retrying a push.
+      try {
+        const draft = buildReceiptDraft({
+          written,
+          removed: plan.remove,
+          environment,
+          target: adapter.id,
+          destination,
+          profile,
+          folder: options.folder,
+        });
+        await recorder.record(draft);
+        result.receipt = "recorded";
+        ctx.out(pc.dim("  Recorded a local deployment receipt (names only)."));
+      } catch {
+        result.receipt = "failed";
+        ctx.err(pc.yellow("  The push succeeded, but no local deployment receipt was recorded."));
+      }
+    }
+    return result;
   } catch (err) {
     ctx.stopStatus();
     const message = redact(err instanceof Error ? err.message : String(err), secretValues);

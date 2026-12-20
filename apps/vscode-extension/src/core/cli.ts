@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import type { SecretScope } from "./args";
+import { checkSelection, type SecretScope } from "./args";
 
 export type CliErrorKind =
   | "not_installed"
@@ -35,6 +35,10 @@ export interface SecretNames {
   environment: string;
   folder: string | null;
   secrets: Array<{ name: string; scope: SecretScope; folder: string | null }>;
+}
+
+export function secretNamesKey(projectId: string, environment: string, profile?: string): string {
+  return JSON.stringify([projectId, environment, profile ?? null]);
 }
 
 const ERROR_KINDS: Record<string, CliErrorKind> = {
@@ -191,10 +195,12 @@ export class RelicCli {
     projectId: string,
     environment: string,
     cwd: string,
-    folder?: string,
+    selection: { folder?: string; profile?: string } = {},
   ): Promise<SecretNames> {
+    checkSelection(selection);
     const args = ["secrets", "--json", "--project", projectId, "-e", environment];
-    if (folder) args.push("-f", folder);
+    if (selection.profile !== undefined) args.push("--profile", selection.profile);
+    if (selection.folder) args.push("-f", selection.folder);
     return parseJsonResult<SecretNames>(await this.exec(args, cwd));
   }
 }

@@ -121,6 +121,8 @@ export default async function shell(options: ShellOptions) {
     );
     console.error();
 
+    // On macOS and Linux the shell replaces this process, so everything below the call only
+    // runs on Windows, or when the shell could not be started.
     exitCode = await runWithEnv([shellPath], env);
   } catch (err) {
     log.error("Shell failed", err);

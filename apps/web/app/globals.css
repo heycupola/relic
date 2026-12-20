@@ -4,6 +4,31 @@
 /* The next/font variables live on <html>, so this resolves at :root. */
 :root {
   --font-heading: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
+  color-scheme: light;
+}
+
+.dark {
+  color-scheme: dark;
+}
+
+html:has(dialog:modal) {
+  overflow: hidden;
+}
+
+@utility site-container {
+  @apply mx-auto w-full max-w-5xl px-5 sm:px-8 lg:px-12;
+}
+
+@utility site-heading {
+  @apply text-2xl font-medium tracking-[-0.035em] sm:text-[1.75rem] sm:leading-tight;
+}
+
+@utility text-ink {
+  color: var(--electric-ink);
+
+  .dark & {
+    color: color-mix(in oklch, var(--electric-ink), white 45%);
+  }
 }
 
 @utility scrollbar-none {
@@ -17,6 +42,22 @@
 @media (prefers-reduced-motion: no-preference) {
   html:has([data-smooth-scroll]) {
     scroll-behavior: smooth;
+  }
+
+  ::view-transition-old(root),
+  ::view-transition-new(root) {
+    animation-duration: 180ms;
+  }
+
+  .site-enter {
+    animation: site-enter 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+
+@keyframes site-enter {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
   }
 }
 

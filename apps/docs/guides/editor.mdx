@@ -4,7 +4,7 @@ description: Run, debug, and test code with Relic secrets from VS Code or Cursor
 keywords: ["vscode", "cursor", "extension", "debugging", "tasks", "dotenv"]
 ---
 
-The Relic extension for VS Code and Cursor routes the code you run through `relic run`, so secrets reach your program without a `.env` file on disk. It is not a secret browser: it never reads, shows, stores, or logs secret values. It only works with secret **names**, and every process that needs values is started by the `relic` CLI, which decrypts on your device.
+The Relic extension for VS Code and Cursor uses the CLI to start your program with secrets in its environment. The extension requests secret **names** for diagnostics. The CLI decrypts values on your device without creating a plaintext `.env` file.
 
 ## Prerequisites
 
@@ -117,12 +117,12 @@ Run **Relic: Debug Current File with Secrets** (also in the editor's run menu) t
 
 ### How it works
 
-On macOS and Linux, `relic run` starts your program with a minimal environment (`PATH`, `HOME`, and a few others) plus your secrets. Debuggers usually hook into programs through environment variables like `NODE_OPTIONS`, which would be removed, so the extension connects over a local inspector port instead:
+On macOS and Linux, the [runner](/development/runner) replaces the native CLI with your program. The default environment contains your secrets and a small set of system variables. Debugger variables like `NODE_OPTIONS` aren't inherited by default, so the extension connects over a local inspector port instead:
 
 | Runtime | What the extension does                                                                                                                                                                                                                                                  |
 | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Node.js | Sets `runtimeExecutable` to `relic` and runs `relic run -- node --inspect-brk=127.0.0.1:<port>`. The built-in JavaScript debugger attaches to that port (`attachSimplePort`).                                                                                             |
-| Bun     | Starts `relic run -- bun --inspect-wait=127.0.0.1:<port>/relic <program>` in a terminal, waits for the inspector, then attaches with the [Bun extension](https://marketplace.visualstudio.com/items?itemName=oven.bun-vscode).                                              |
+| Node.js | Sets `runtimeExecutable` to `relic` and runs `relic run -e <environment> -- node --inspect-brk=127.0.0.1:<port> <program>`. The built-in JavaScript debugger attaches to that port (`attachSimplePort`). |
+| Bun     | Starts `relic run -e <environment> -- bun --inspect-wait=127.0.0.1:<port>/relic <program>` in a terminal, waits for the inspector, then attaches with the [Bun extension](https://marketplace.visualstudio.com/items?itemName=oven.bun-vscode). |
 | Python  | Starts your interpreter through `relic run` with a small bootstrap that calls `debugpy.listen()`, waits until it's listening, then attaches with the [Python Debugger extension](https://marketplace.visualstudio.com/items?itemName=ms-python.debugpy). It uses the debugpy bundled with that extension. |
 
 Entries in the configuration's `env` are re-applied after the secrets, so they still reach your program and take precedence over a secret with the same name.
@@ -159,9 +159,6 @@ Names come from [`relic secrets --json`](/guides/cli#relic-secrets), which retur
 
 ## Security
 
-| Guarantee                         | How                                                                                                   |
-| --------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| The extension never sees values   | It only calls `relic projects --json` and `relic secrets --json`, which return structure and names.   |
-| Decryption stays in the CLI       | Runs, tasks, shells, and debug sessions are started by `relic run` or `relic shell`.                  |
-| No `.env` files                   | Secrets go straight into the process environment and are never written to disk.                       |
-| The CLI binary can't be swapped   | `relic.cliPath` can only be set in user settings, not workspace settings.                             |
+`relic projects --json` and `relic secrets --json` return project structure and names, not decrypted values. The `relic.cliPath` setting is machine-scoped, so a workspace can't redirect the extension to a different CLI.
+
+Only run or debug code you trust. Your program, its child processes, and an attached debugger can access the injected values. `relic run` and `relic shell` don't redact terminal or debugger output.
