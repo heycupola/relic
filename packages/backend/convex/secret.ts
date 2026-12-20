@@ -49,6 +49,46 @@ type ServiceAccountExportResult = {
 
 export const MAX_SECRETS_PER_ENVIRONMENT = 1024;
 
+export const MAX_EXPORT_KEYS = 1000;
+const EXPORT_KEY_PATTERN = /^[A-Za-z_][A-Za-z0-9_.-]{0,255}$/;
+const exportKeysValidator = v.optional(v.array(v.string()));
+
+type SecretScope = "client" | "server" | "shared";
+
+/** An allowlist is exact and case-sensitive; an empty one selects nothing, never everything. */
+function parseExportKeys(keys: string[] | undefined): ReadonlySet<string> | undefined {
+  if (keys === undefined) return undefined;
+  if (keys.length > MAX_EXPORT_KEYS) {
+    createError({
+      code: ErrorCode.INVALID_ARGUMENTS,
+      message: `Select at most ${MAX_EXPORT_KEYS} keys`,
+      severity: ErrorSeverity.Medium,
+    });
+  }
+  for (const key of keys) {
+    if (!EXPORT_KEY_PATTERN.test(key)) {
+      createError({
+        code: ErrorCode.INVALID_ARGUMENTS,
+        message: "Keys must be explicit secret names (no wildcards)",
+        severity: ErrorSeverity.Medium,
+      });
+    }
+  }
+  return new Set(keys);
+}
+
+function selectExportSecrets(
+  secrets: Doc<"secret">[],
+  scopes: SecretScope[] | undefined,
+  keys: ReadonlySet<string> | undefined,
+): Doc<"secret">[] {
+  return secrets.filter(
+    (secret) =>
+      (scopes === undefined || scopes.includes(secret.scope)) &&
+      (keys === undefined || keys.has(secret.key)),
+  );
+}
+
 export const STALE_PROJECT_KEY_MESSAGE =
   "The project key changed. Reload the project and try again.";
 
@@ -774,6 +814,7 @@ export const _exportSecretsCore = internalMutation({
     scopes: v.optional(
       v.array(v.union(v.literal("client"), v.literal("server"), v.literal("shared"))),
     ),
+    keys: exportKeysValidator,
     push: v.optional(pushAuditValidator),
   },
   returns: v.object({
@@ -803,10 +844,12 @@ export const _exportSecretsCore = internalMutation({
       folderId?: Id<"folder">;
       scope?: "client" | "server" | "shared";
       scopes?: Array<"client" | "server" | "shared">;
+      keys?: string[];
       push?: PushAudit;
     },
   ): Promise<ExportSecretsResult> => {
     const audit = buildExportAudit(args.push);
+    const selectedKeys = parseExportKeys(args.keys);
 
     if (args.apiKeyId) {
       await checkRateLimit(ctx, "apiKeyExport", `apiKeyExport:${args.apiKeyId}`);
@@ -897,9 +940,7 @@ export const _exportSecretsCore = internalMutation({
     });
 
     const scopeFilter = args.scopes ?? (args.scope ? [args.scope] : undefined);
-    const filteredSecrets = scopeFilter
-      ? secrets.filter((secret) => scopeFilter.includes(secret.scope))
-      : secrets;
+    const filteredSecrets = selectExportSecrets(secrets, scopeFilter, selectedKeys);
 
     await ctx.runMutation(internal.actionLog._insertActionLog, {
       projectId: project._id,
@@ -943,6 +984,7 @@ export const _exportSecretsForServiceAccount = internalMutation({
     scopes: v.optional(
       v.array(v.union(v.literal("client"), v.literal("server"), v.literal("shared"))),
     ),
+    keys: exportKeysValidator,
     push: v.optional(pushAuditValidator),
   },
   returns: v.object({
@@ -968,10 +1010,12 @@ export const _exportSecretsForServiceAccount = internalMutation({
       folderName?: string;
       scope?: "client" | "server" | "shared";
       scopes?: Array<"client" | "server" | "shared">;
+      keys?: string[];
       push?: PushAudit;
     },
   ): Promise<ServiceAccountExportResult> => {
     const audit = buildExportAudit(args.push);
+    const selectedKeys = parseExportKeys(args.keys);
 
     await checkRateLimit(ctx, "serviceAccountExport", `saExport:${args.serviceAccountId}`);
 
@@ -1025,9 +1069,7 @@ export const _exportSecretsForServiceAccount = internalMutation({
     });
 
     const scopeFilter = args.scopes ?? (args.scope ? [args.scope] : undefined);
-    const filteredSecrets = scopeFilter
-      ? secrets.filter((secret) => scopeFilter.includes(secret.scope))
-      : secrets;
+    const filteredSecrets = selectExportSecrets(secrets, scopeFilter, selectedKeys);
 
     await ctx.runMutation(internal.actionLog._insertActionLog, {
       projectId: project._id,
@@ -1071,6 +1113,7 @@ export const exportSecrets = protectedMutation({
     scopes: v.optional(
       v.array(v.union(v.literal("client"), v.literal("server"), v.literal("shared"))),
     ),
+    keys: exportKeysValidator,
     push: v.optional(pushAuditValidator),
   },
   handler: async (ctx: ProtectedMutationCtx, args): Promise<ExportSecretsResult> => {

@@ -8,6 +8,7 @@
  * @module
  */
 
+import type * as accessRequest from "../accessRequest.js";
 import type * as actionLog from "../actionLog.js";
 import type * as apiKey from "../apiKey.js";
 import type * as auth from "../auth.js";
@@ -16,9 +17,11 @@ import type * as crons from "../crons.js";
 import type * as deviceAuth from "../deviceAuth.js";
 import type * as emails from "../emails.js";
 import type * as environment from "../environment.js";
+import type * as environmentShare from "../environmentShare.js";
 import type * as folder from "../folder.js";
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
+import type * as lib_accessRequestSchema from "../lib/accessRequestSchema.js";
 import type * as lib_autumn from "../lib/autumn.js";
 import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_data from "../lib/data.js";
@@ -36,6 +39,7 @@ import type * as lib_logger from "../lib/logger.js";
 import type * as lib_middleware from "../lib/middleware.js";
 import type * as lib_oidc from "../lib/oidc.js";
 import type * as lib_plans from "../lib/plans.js";
+import type * as lib_previewSchema from "../lib/previewSchema.js";
 import type * as lib_push from "../lib/push.js";
 import type * as lib_rateLimit from "../lib/rateLimit.js";
 import type * as lib_rotation from "../lib/rotation.js";
@@ -43,6 +47,8 @@ import type * as lib_rotationData from "../lib/rotationData.js";
 import type * as lib_site from "../lib/site.js";
 import type * as lib_svix from "../lib/svix.js";
 import type * as lib_types from "../lib/types.js";
+import type * as lib_vaultSchema from "../lib/vaultSchema.js";
+import type * as preview from "../preview.js";
 import type * as project from "../project.js";
 import type * as projectShare from "../projectShare.js";
 import type * as rateLimiter from "../rateLimiter.js";
@@ -51,8 +57,10 @@ import type * as rotation from "../rotation.js";
 import type * as secret from "../secret.js";
 import type * as secretHistory from "../secretHistory.js";
 import type * as serviceAccount from "../serviceAccount.js";
+import type * as timeline from "../timeline.js";
 import type * as user from "../user.js";
 import type * as userKey from "../userKey.js";
+import type * as vault from "../vault.js";
 import type * as webhook from "../webhook.js";
 
 import type {
@@ -62,6 +70,7 @@ import type {
 } from "convex/server";
 
 declare const fullApi: ApiFromModules<{
+  accessRequest: typeof accessRequest;
   actionLog: typeof actionLog;
   apiKey: typeof apiKey;
   auth: typeof auth;
@@ -70,9 +79,11 @@ declare const fullApi: ApiFromModules<{
   deviceAuth: typeof deviceAuth;
   emails: typeof emails;
   environment: typeof environment;
+  environmentShare: typeof environmentShare;
   folder: typeof folder;
   http: typeof http;
   "lib/access": typeof lib_access;
+  "lib/accessRequestSchema": typeof lib_accessRequestSchema;
   "lib/autumn": typeof lib_autumn;
   "lib/crypto": typeof lib_crypto;
   "lib/data": typeof lib_data;
@@ -90,6 +101,7 @@ declare const fullApi: ApiFromModules<{
   "lib/middleware": typeof lib_middleware;
   "lib/oidc": typeof lib_oidc;
   "lib/plans": typeof lib_plans;
+  "lib/previewSchema": typeof lib_previewSchema;
   "lib/push": typeof lib_push;
   "lib/rateLimit": typeof lib_rateLimit;
   "lib/rotation": typeof lib_rotation;
@@ -97,6 +109,8 @@ declare const fullApi: ApiFromModules<{
   "lib/site": typeof lib_site;
   "lib/svix": typeof lib_svix;
   "lib/types": typeof lib_types;
+  "lib/vaultSchema": typeof lib_vaultSchema;
+  preview: typeof preview;
   project: typeof project;
   projectShare: typeof projectShare;
   rateLimiter: typeof rateLimiter;
@@ -105,8 +119,10 @@ declare const fullApi: ApiFromModules<{
   secret: typeof secret;
   secretHistory: typeof secretHistory;
   serviceAccount: typeof serviceAccount;
+  timeline: typeof timeline;
   user: typeof user;
   userKey: typeof userKey;
+  vault: typeof vault;
   webhook: typeof webhook;
 }>;
 

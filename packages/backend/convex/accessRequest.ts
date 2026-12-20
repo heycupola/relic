@@ -1,0 +1,1246 @@
+import { v } from "convex/values";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
+import { isUnlockedByOwnerPlan } from "./lib/access";
+import {
+  ACCESS_REQUEST_LIST_BYTES,
+  ACCESS_REQUEST_LIST_LIMIT,
+  type AccessRequestEndReason,
+  accessRequestEndReasonValidator,
+  DEFAULT_GRANT_DURATION_MS,
+  type EffectiveAccessRequestStatus,
+  fingerprintPublicKey,
+  GRANT_EXPIRY_SKEW_MS,
+  GRANT_PURGE_BATCH_SIZE,
+  isKeyFingerprint,
+  isValidGrantDuration,
+  MAX_GRANT_DURATION_MS,
+  MAX_GRANT_PAYLOAD_LENGTH,
+  MAX_PENDING_REQUESTS_PER_PROJECT,
+  MAX_PENDING_REQUESTS_PER_REQUESTER,
+  MAX_REQUESTS_PER_REQUESTER_PER_DAY,
+  MIN_GRANT_DURATION_MS,
+  PENDING_REQUEST_TTL_MS,
+  validateLocationName,
+  validateRequestKeys,
+  validateRequestReason,
+} from "./lib/accessRequestSchema";
+import { hashKey } from "./lib/crypto";
+import { findActiveShare, findUser, loadUser, type User } from "./lib/data";
+import {
+  type CredentialFailure,
+  createError,
+  credentialFailure,
+  credentialFailureValidator,
+  ErrorCode,
+  permissionError,
+} from "./lib/errors";
+import { generateSlug } from "./lib/helpers";
+import { createLogger } from "./lib/logger";
+import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { getPlanState, hasPaidAccess } from "./lib/plans";
+import { checkRateLimit } from "./lib/rateLimit";
+import { ErrorSeverity, type ProtectedMutationCtx, type ProtectedQueryCtx } from "./lib/types";
+
+const log = createLogger("accessRequest");
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+const SYSTEM_ACTOR = "system";
+const MAX_LISTED_MISSING_KEYS = 5;
+const CASCADE_DEFAULT_LIMIT = 500;
+
+const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
+// @repo/crypto wrapAESKeyWithRSA: RSA-OAEP-2048 over a raw AES-256 key is 256 bytes of base64.
+const RSA_WRAPPED_AES_KEY = /^[A-Za-z0-9+/]{342}==$/;
+// AES-GCM output from @repo/crypto is a 12-byte IV plus at least the 16-byte tag.
+const MIN_PAYLOAD_LENGTH = 40;
+
+type Actor = Pick<QueryCtx, "db" | "runQuery"> & { userId: string };
+type AccessRequest = Doc<"accessRequest">;
+
+function invalidArguments(message: string): never {
+  createError({ code: ErrorCode.INVALID_ARGUMENTS, message, severity: ErrorSeverity.Low });
+}
+
+function invalidOperation(message: string): never {
+  createError({ code: ErrorCode.INVALID_OPERATION, message, severity: ErrorSeverity.Low });
+}
+
+function invalidState(message: string): never {
+  createError({ code: ErrorCode.INVALID_RESOURCE_STATE, message, severity: ErrorSeverity.Medium });
+}
+
+function requestNotFound(): never {
+  createError({
+    code: ErrorCode.REQUEST_NOT_FOUND,
+    message: "Access request not found",
+    severity: ErrorSeverity.Low,
+  });
+}
+
+/** One answer for missing, archived and non-accepting projects, so outsiders can't tell them apart. */
+function projectUnavailable(): never {
+  createError({
+    code: ErrorCode.PROJECT_NOT_FOUND,
+    message: "Project not found or not accepting access requests",
+    severity: ErrorSeverity.Low,
+  });
+}
+
+export function effectiveStatus(
+  request: Pick<AccessRequest, "status" | "pendingUntil" | "expiresAt">,
+  now: number,
+): EffectiveAccessRequestStatus {
+  if (request.status === "pending" && now >= request.pendingUntil) return "expired";
+  if (request.status === "approved" && (request.expiresAt ?? 0) <= now) return "expired";
+  return request.status;
+}
+
+/** Exact name or slug, ignoring case only: never punctuation or whitespace the slug drops. */
+function namesMatch(requested: string, doc: { name: string; slug: string }): boolean {
+  const folded = requested.toLowerCase();
+  return folded === doc.name.toLowerCase() || folded === doc.slug;
+}
+
+function userLookup(ctx: Pick<QueryCtx, "runQuery">) {
+  const cache = new Map<string, Promise<User | null>>();
+  return (userId: string) => {
+    let pending = cache.get(userId);
+    if (!pending) {
+      pending = findUser(ctx, userId);
+      cache.set(userId, pending);
+    }
+    return pending;
+  };
+}
+
+async function loadRequest(ctx: Pick<QueryCtx, "db">, requestId: string): Promise<AccessRequest> {
+  const id = ctx.db.normalizeId("accessRequest", requestId);
+  const request = id ? await ctx.db.get(id) : null;
+  if (!request) requestNotFound();
+  return request;
+}
+
+/** Owner-only access; the requester learns only that they can't act, anyone else sees not found. */
+async function loadRequestAsOwner(
+  ctx: Actor,
+  requestId: string,
+  action: string,
+): Promise<{ request: AccessRequest; project: Doc<"project"> }> {
+  const request = await loadRequest(ctx, requestId);
+  if (request.ownerId === ctx.userId) {
+    const project = await ctx.db.get(request.projectId);
+    if (project && project.ownerId === ctx.userId) return { request, project };
+  }
+  if (request.requesterId === ctx.userId) {
+    permissionError(`${action}; only the project owner can`, ErrorSeverity.Medium);
+  }
+  requestNotFound();
+}
+
+type Scope =
+  | { kind: "requester"; id: string }
+  | { kind: "project"; id: Id<"project"> }
+  | { kind: "owner"; id: string };
+
+/** Live requests in one status, latest deadline first; expired ones fall out of the range. */
+async function listOpen(
+  ctx: Pick<QueryCtx, "db">,
+  scope: Scope,
+  status: "pending" | "approved",
+  now: number,
+  limit: number,
+): Promise<AccessRequest[]> {
+  const table = ctx.db.query("accessRequest");
+  const query =
+    scope.kind === "requester"
+      ? table.withIndex("by_requester_open", (q) =>
+          q.eq("requesterId", scope.id).eq("status", status).gt("openUntil", now),
+        )
+      : scope.kind === "project"
+        ? table.withIndex("by_project_open", (q) =>
+            q.eq("projectId", scope.id).eq("status", status).gt("openUntil", now),
+          )
+        : table.withIndex("by_owner_open", (q) =>
+            q.eq("ownerId", scope.id).eq("status", status).gt("openUntil", now),
+          );
+  return await query.order("desc").take(limit);
+}
+
+/** Newest requests in any status. */
+async function listRecent(
+  ctx: Pick<QueryCtx, "db">,
+  scope: Scope,
+  limit: number,
+): Promise<AccessRequest[]> {
+  const table = ctx.db.query("accessRequest");
+  const query =
+    scope.kind === "requester"
+      ? table.withIndex("by_requester", (q) => q.eq("requesterId", scope.id))
+      : scope.kind === "project"
+        ? table.withIndex("by_project", (q) => q.eq("projectId", scope.id))
+        : table.withIndex("by_owner", (q) => q.eq("ownerId", scope.id));
+  return await query.order("desc").take(limit);
+}
+
+async function loadGrant(ctx: Pick<QueryCtx, "db">, requestId: Id<"accessRequest">) {
+  return await ctx.db
+    .query("accessGrant")
+    .withIndex("by_request", (q) => q.eq("requestId", requestId))
+    .first();
+}
+
+async function deleteGrants(
+  ctx: Pick<MutationCtx, "db">,
+  requestId: Id<"accessRequest">,
+): Promise<number> {
+  const grants = await ctx.db
+    .query("accessGrant")
+    .withIndex("by_request", (q) => q.eq("requestId", requestId))
+    .take(4);
+  for (const grant of grants) await ctx.db.delete(grant._id);
+  return grants.length;
+}
+
+async function loadSelectedSecrets(
+  ctx: Pick<QueryCtx, "db">,
+  environmentId: Id<"environment">,
+  folderId: Id<"folder"> | undefined,
+  keys: readonly string[],
+): Promise<{ secrets: Doc<"secret">[]; missingKeys: string[] }> {
+  const secrets: Doc<"secret">[] = [];
+  const missingKeys: string[] = [];
+  for (const key of keys) {
+    const secret = await ctx.db
+      .query("secret")
+      .withIndex("by_env_folder_key", (q) =>
+        q
+          .eq("environmentId", environmentId)
+          .eq("folderId", folderId)
+          .eq("key", key)
+          .eq("isDeleted", false),
+      )
+      .first();
+    if (secret) secrets.push(secret);
+    else missingKeys.push(key);
+  }
+  return { secrets, missingKeys };
+}
+
+type SourceResolution =
+  | {
+      ok: true;
+      environment: Doc<"environment">;
+      folder: Doc<"folder"> | null;
+      secrets: Doc<"secret">[];
+    }
+  | {
+      ok: false;
+      problem: string;
+      missingKeys: string[];
+      environment: Doc<"environment"> | null;
+      folder: Doc<"folder"> | null;
+    };
+
+/** Resolves the names a requester typed; only ever called for the project owner. */
+async function resolveRequestedSource(
+  ctx: Pick<QueryCtx, "db">,
+  project: Doc<"project">,
+  request: AccessRequest,
+): Promise<SourceResolution> {
+  const unresolved = (
+    problem: string,
+    environment: Doc<"environment"> | null = null,
+    folder: Doc<"folder"> | null = null,
+    missingKeys: string[] = [],
+  ) => ({ ok: false as const, problem, missingKeys, environment, folder });
+
+  const environment = await ctx.db
+    .query("environment")
+    .withIndex("by_project_and_slug", (q) =>
+      q.eq("projectId", project._id).eq("slug", generateSlug(request.environmentName)),
+    )
+    .first();
+  if (!environment || !namesMatch(request.environmentName, environment)) {
+    return unresolved(`No environment is named exactly "${request.environmentName}"`);
+  }
+
+  let folder: Doc<"folder"> | null = null;
+  if (request.folderName !== undefined) {
+    const folderName = request.folderName;
+    const matches = (
+      await ctx.db
+        .query("folder")
+        .withIndex("by_environment_and_slug", (q) =>
+          q.eq("environmentId", environment._id).eq("slug", generateSlug(folderName)),
+        )
+        .take(2)
+    ).filter((candidate) => namesMatch(folderName, candidate));
+    if (matches.length !== 1) {
+      return unresolved(
+        matches.length === 0
+          ? `No folder in ${environment.name} is named exactly "${folderName}"`
+          : `Folder "${folderName}" is ambiguous in ${environment.name}`,
+        environment,
+      );
+    }
+    folder = matches[0]!;
+  }
+
+  const { secrets, missingKeys } = await loadSelectedSecrets(
+    ctx,
+    environment._id,
+    folder?._id,
+    request.keys,
+  );
+  if (missingKeys.length > 0) {
+    const listed = missingKeys.slice(0, MAX_LISTED_MISSING_KEYS).join(", ");
+    const more = missingKeys.length > MAX_LISTED_MISSING_KEYS ? ", ..." : "";
+    return unresolved(
+      `Missing in ${environment.name}${folder ? `/${folder.name}` : ""}: ${listed}${more}`,
+      environment,
+      folder,
+      missingKeys,
+    );
+  }
+
+  const stale = secrets.find((secret) => secret.encryptionKeyVersion !== project.keyVersion);
+  if (stale) {
+    return unresolved(
+      `${stale.key} is not encrypted with the current project key`,
+      environment,
+      folder,
+    );
+  }
+
+  return { ok: true, environment, folder, secrets };
+}
+
+/** Changes when the key version, location, or any selected secret's identity or ciphertext changes. */
+async function fingerprintSource(
+  projectKeyVersion: number,
+  environmentId: Id<"environment">,
+  folderId: Id<"folder"> | null | undefined,
+  secrets: readonly Doc<"secret">[],
+): Promise<string> {
+  return await hashKey(
+    JSON.stringify([
+      projectKeyVersion,
+      environmentId,
+      folderId ?? null,
+      secrets.map((secret) => [secret.key, secret._id, secret.encryptedValue]),
+    ]),
+  );
+}
+
+/** Pre-approval checks shared by the source read and the approval itself. */
+async function assertApprovable(
+  ctx: Actor,
+  request: AccessRequest,
+  project: Doc<"project">,
+  now: number,
+): Promise<User> {
+  const status = effectiveStatus(request, now);
+  if (status === "expired" && request.status === "pending") {
+    invalidState("This request expired before it was approved. Ask for a new request.");
+  }
+  if (status !== "pending") invalidOperation(`This request is already ${status}`);
+  if (project.isArchived) {
+    createError({
+      code: ErrorCode.PROJECT_INACCESSIBLE,
+      message: "This project is archived",
+      severity: ErrorSeverity.Medium,
+    });
+  }
+
+  const owner = await loadUser(ctx, ctx.userId);
+  if (!getPlanState(owner, now).limits.canShare) {
+    createError({
+      code: ErrorCode.PRO_PLAN_REQUIRED,
+      message: "Pro plan required to approve access requests",
+      severity: ErrorSeverity.Medium,
+    });
+  }
+
+  const requester = await findUser(ctx, request.requesterId);
+  if (!requester?.publicKey) {
+    invalidState("The requester no longer has encryption keys. Deny this request.");
+  }
+  if (!requester.emailVerified) {
+    invalidState("The requester hasn't verified their email address. Deny this request.");
+  }
+  if ((await fingerprintPublicKey(requester.publicKey)) !== request.recipientKeyFingerprint) {
+    invalidState(
+      "The requester's encryption key changed after the request. Deny it and ask for a new request.",
+    );
+  }
+  return requester;
+}
+
+function appendEvent(
+  request: AccessRequest,
+  type: AccessRequest["events"][number]["type"],
+  actorId: string,
+  at: number,
+): AccessRequest["events"] {
+  return [...request.events, { type, actorId, at }];
+}
+
+async function invalidate(
+  ctx: Pick<MutationCtx, "db">,
+  request: AccessRequest,
+  reason: AccessRequestEndReason,
+  now: number,
+): Promise<void> {
+  await deleteGrants(ctx, request._id);
+  await ctx.db.patch(request._id, {
+    status: "invalidated",
+    endReason: reason,
+    events: appendEvent(request, "invalidated", SYSTEM_ACTOR, now),
+    updatedAt: now,
+  });
+  log.info("Access grant invalidated", { requestId: request._id, reason });
+}
+
+const effectiveStatusValidator = v.union(
+  v.literal("pending"),
+  v.literal("approved"),
+  v.literal("denied"),
+  v.literal("revoked"),
+  v.literal("cancelled"),
+  v.literal("invalidated"),
+  v.literal("expired"),
+);
+
+const summaryFields = {
+  id: v.id("accessRequest"),
+  projectId: v.id("project"),
+  environment: v.string(),
+  folder: v.union(v.string(), v.null()),
+  keys: v.array(v.string()),
+  reason: v.union(v.string(), v.null()),
+  status: effectiveStatusValidator,
+  endReason: v.union(accessRequestEndReasonValidator, v.null()),
+  requestedDurationMs: v.number(),
+  recipientKeyFingerprint: v.string(),
+  createdAt: v.number(),
+  pendingUntil: v.number(),
+  expiresAt: v.union(v.number(), v.null()),
+  fetchCount: v.number(),
+  lastFetchedAt: v.union(v.number(), v.null()),
+};
+
+const requesterSummaryValidator = v.object(summaryFields);
+
+const ownerSummaryValidator = v.object({
+  ...summaryFields,
+  projectName: v.string(),
+  requester: v.object({
+    id: v.string(),
+    email: v.union(v.string(), v.null()),
+    emailVerified: v.boolean(),
+    name: v.union(v.string(), v.null()),
+  }),
+});
+
+/** Metadata only: never the grant, its wrapped key, or any secret ciphertext. */
+function toSummary(request: AccessRequest, now: number) {
+  return {
+    id: request._id,
+    projectId: request.projectId,
+    environment: request.environmentName,
+    folder: request.folderName ?? null,
+    keys: request.keys,
+    reason: request.reason ?? null,
+    status: effectiveStatus(request, now),
+    endReason: request.endReason ?? null,
+    requestedDurationMs: request.requestedDurationMs,
+    recipientKeyFingerprint: request.recipientKeyFingerprint,
+    createdAt: request.createdAt,
+    pendingUntil: request.pendingUntil,
+    expiresAt: request.expiresAt ?? null,
+    fetchCount: request.fetchCount,
+    lastFetchedAt: request.lastFetchedAt ?? null,
+  };
+}
+
+async function toOwnerSummary(
+  request: AccessRequest,
+  project: Doc<"project">,
+  getUser: (userId: string) => Promise<User | null>,
+  now: number,
+) {
+  const requester = await getUser(request.requesterId);
+  return {
+    ...toSummary(request, now),
+    projectName: project.name,
+    requester: {
+      id: request.requesterId,
+      email: requester?.email ?? null,
+      emailVerified: requester?.emailVerified === true,
+      name: requester?.name ?? null,
+    },
+  };
+}
+
+/** Newest first, at most the list limit, and stops before the returned JSON grows past budget. */
+function withinListBudget<T>(rows: T[], createdAt: (row: T) => number): T[] {
+  const sorted = [...rows].sort((a, b) => createdAt(b) - createdAt(a));
+  const kept: T[] = [];
+  let bytes = 0;
+  for (const row of sorted.slice(0, ACCESS_REQUEST_LIST_LIMIT)) {
+    bytes += JSON.stringify(row).length;
+    if (bytes > ACCESS_REQUEST_LIST_BYTES) break;
+    kept.push(row);
+  }
+  return kept;
+}
+
+async function listRequests(
+  ctx: Pick<QueryCtx, "db">,
+  scope: Scope,
+  includeClosed: boolean,
+  now: number,
+): Promise<AccessRequest[]> {
+  if (includeClosed) return await listRecent(ctx, scope, ACCESS_REQUEST_LIST_LIMIT);
+  const [pending, approved] = await Promise.all([
+    listOpen(ctx, scope, "pending", now, ACCESS_REQUEST_LIST_LIMIT),
+    listOpen(ctx, scope, "approved", now, ACCESS_REQUEST_LIST_LIMIT),
+  ]);
+  return [...pending, ...approved];
+}
+
+export const create = protectedMutation({
+  args: {
+    projectId: v.string(),
+    environment: v.string(),
+    folder: v.optional(v.string()),
+    keys: v.array(v.string()),
+    durationMs: v.optional(v.number()),
+    reason: v.optional(v.string()),
+  },
+  returns: requesterSummaryValidator,
+  handler: async (
+    ctx: ProtectedMutationCtx,
+    args: {
+      projectId: string;
+      environment: string;
+      folder?: string;
+      keys: string[];
+      durationMs?: number;
+      reason?: string;
+    },
+  ) => {
+    const environmentError = validateLocationName(args.environment, "Environment");
+    if (environmentError) invalidArguments(environmentError);
+    if (args.folder !== undefined) {
+      const folderError = validateLocationName(args.folder, "Folder");
+      if (folderError) invalidArguments(folderError);
+    }
+    const keysError = validateRequestKeys(args.keys);
+    if (keysError) invalidArguments(keysError);
+    const durationMs = args.durationMs ?? DEFAULT_GRANT_DURATION_MS;
+    if (!isValidGrantDuration(durationMs)) {
+      invalidArguments(
+        `Duration must be between ${MIN_GRANT_DURATION_MS / 60_000} minutes and ${MAX_GRANT_DURATION_MS / 3_600_000} hours`,
+      );
+    }
+    const reason = args.reason?.trim() || undefined;
+    if (reason !== undefined) {
+      const reasonError = validateRequestReason(reason);
+      if (reasonError) invalidArguments(reasonError);
+    }
+
+    await checkRateLimit(ctx, "write");
+
+    const requester = await loadUser(ctx, ctx.userId);
+    if (!requester.emailVerified) {
+      createError({
+        code: ErrorCode.INSUFFICIENT_PERMISSION,
+        message: "Verify your email address before requesting access",
+        severity: ErrorSeverity.Low,
+      });
+    }
+    if (!requester.publicKey) {
+      invalidState("Set up your encryption keys before requesting access. Run `relic` first.");
+    }
+
+    const projectId = ctx.db.normalizeId("project", args.projectId);
+    const project = projectId ? await ctx.db.get(projectId) : null;
+    if (!project || project.isArchived) projectUnavailable();
+    if (project.ownerId === ctx.userId) invalidOperation("You own this project");
+    if (await findActiveShare(ctx, project._id, ctx.userId)) {
+      invalidOperation("You already have access to this project");
+    }
+    const owner = await findUser(ctx, project.ownerId);
+    if (!owner?.publicKey || !getPlanState(owner).limits.canShare) projectUnavailable();
+
+    const now = Date.now();
+    const environmentName = args.environment.trim();
+    const folderName = args.folder?.trim();
+    const keys = [...args.keys].sort();
+
+    const today = await ctx.db
+      .query("accessRequest")
+      .withIndex("by_requester", (q) =>
+        q.eq("requesterId", ctx.userId).gt("_creationTime", now - DAY_MS),
+      )
+      .take(MAX_REQUESTS_PER_REQUESTER_PER_DAY);
+    if (today.length >= MAX_REQUESTS_PER_REQUESTER_PER_DAY) {
+      createError({
+        code: ErrorCode.RATE_LIMIT_EXCEEDED,
+        message: `You can file at most ${MAX_REQUESTS_PER_REQUESTER_PER_DAY} access requests per day`,
+        severity: ErrorSeverity.Low,
+      });
+    }
+
+    const pending = await listOpen(
+      ctx,
+      { kind: "requester", id: ctx.userId },
+      "pending",
+      now,
+      MAX_PENDING_REQUESTS_PER_REQUESTER,
+    );
+    if (pending.length >= MAX_PENDING_REQUESTS_PER_REQUESTER) {
+      invalidOperation(
+        `You can have at most ${MAX_PENDING_REQUESTS_PER_REQUESTER} pending access requests`,
+      );
+    }
+    const duplicate = pending.find(
+      (r) =>
+        r.projectId === project._id &&
+        r.environmentName.toLowerCase() === environmentName.toLowerCase() &&
+        (r.folderName ?? "").toLowerCase() === (folderName ?? "").toLowerCase() &&
+        r.keys.join("\n") === keys.join("\n"),
+    );
+    if (duplicate) {
+      createError({
+        code: ErrorCode.RESOURCE_ALREADY_EXISTS,
+        message: `An identical request is already pending (${duplicate._id})`,
+        severity: ErrorSeverity.Low,
+      });
+    }
+
+    const projectPending = await listOpen(
+      ctx,
+      { kind: "project", id: project._id },
+      "pending",
+      now,
+      MAX_PENDING_REQUESTS_PER_PROJECT,
+    );
+    if (projectPending.length >= MAX_PENDING_REQUESTS_PER_PROJECT) {
+      invalidOperation("This project has too many pending access requests. Try again later.");
+    }
+
+    const pendingUntil = now + PENDING_REQUEST_TTL_MS;
+    const id = await ctx.db.insert("accessRequest", {
+      projectId: project._id,
+      ownerId: project.ownerId,
+      requesterId: ctx.userId,
+      recipientKeyFingerprint: await fingerprintPublicKey(requester.publicKey),
+      environmentName,
+      folderName,
+      keys,
+      reason,
+      requestedDurationMs: durationMs,
+      status: "pending",
+      pendingUntil,
+      openUntil: pendingUntil,
+      events: [{ type: "requested", actorId: ctx.userId, at: now }],
+      fetchCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+
+    log.info("Access request created", {
+      requestId: id,
+      projectId: project._id,
+      keyCount: keys.length,
+    });
+    return toSummary((await ctx.db.get(id))!, now);
+  },
+});
+
+export const listMine = protectedQuery({
+  args: { includeClosed: v.optional(v.boolean()) },
+  returns: v.array(requesterSummaryValidator),
+  handler: async (ctx: ProtectedQueryCtx, args: { includeClosed?: boolean }) => {
+    const now = Date.now();
+    const requests = await listRequests(
+      ctx,
+      { kind: "requester", id: ctx.userId },
+      !!args.includeClosed,
+      now,
+    );
+    return withinListBudget(
+      requests.map((request) => toSummary(request, now)),
+      (summary) => summary.createdAt,
+    );
+  },
+});
+
+export const listForOwner = protectedQuery({
+  args: { projectId: v.optional(v.string()), includeClosed: v.optional(v.boolean()) },
+  returns: v.array(ownerSummaryValidator),
+  handler: async (
+    ctx: ProtectedQueryCtx,
+    args: { projectId?: string; includeClosed?: boolean },
+  ) => {
+    const now = Date.now();
+    let requests: AccessRequest[];
+    if (args.projectId !== undefined) {
+      const projectId = ctx.db.normalizeId("project", args.projectId);
+      const project = projectId ? await ctx.db.get(projectId) : null;
+      if (!project || project.ownerId !== ctx.userId) {
+        if (project && (await findActiveShare(ctx, project._id, ctx.userId))) {
+          permissionError("review access requests; only the project owner can", ErrorSeverity.Low);
+        }
+        projectUnavailable();
+      }
+      requests = await listRequests(
+        ctx,
+        { kind: "project", id: project._id },
+        !!args.includeClosed,
+        now,
+      );
+    } else {
+      requests = await listRequests(
+        ctx,
+        { kind: "owner", id: ctx.userId },
+        !!args.includeClosed,
+        now,
+      );
+    }
+
+    const projects = new Map<Id<"project">, Promise<Doc<"project"> | null>>();
+    const getProject = (id: Id<"project">) => {
+      if (!projects.has(id)) projects.set(id, ctx.db.get(id));
+      return projects.get(id)!;
+    };
+    const getUser = userLookup(ctx);
+    const rows = await Promise.all(
+      withinListBudget(requests, (request) => request.createdAt).map(async (request) => {
+        const project = await getProject(request.projectId);
+        if (!project || project.ownerId !== ctx.userId) return null;
+        if (project.isArchived && args.projectId === undefined) return null;
+        return await toOwnerSummary(request, project, getUser, now);
+      }),
+    );
+    return withinListBudget(
+      rows.filter((row) => row !== null),
+      (row) => row.createdAt,
+    );
+  },
+});
+
+const canonicalSourceFields = {
+  environmentId: v.union(v.id("environment"), v.null()),
+  environmentName: v.union(v.string(), v.null()),
+  folderId: v.union(v.id("folder"), v.null()),
+  folderName: v.union(v.string(), v.null()),
+};
+
+export const getForReview = protectedQuery({
+  args: { requestId: v.string() },
+  returns: v.object({
+    request: ownerSummaryValidator,
+    requesterPublicKey: v.union(v.string(), v.null()),
+    requesterKeyMatches: v.boolean(),
+    projectKeyVersion: v.number(),
+    ownerCanApprove: v.boolean(),
+    source: v.object({
+      ready: v.boolean(),
+      problem: v.union(v.string(), v.null()),
+      missingKeys: v.array(v.string()),
+      ...canonicalSourceFields,
+    }),
+  }),
+  handler: async (ctx: ProtectedQueryCtx, args: { requestId: string }) => {
+    const { request, project } = await loadRequestAsOwner(
+      ctx,
+      args.requestId,
+      "review this request",
+    );
+    const now = Date.now();
+    const getUser = userLookup(ctx);
+    const requester = await getUser(request.requesterId);
+    const requesterPublicKey = requester?.publicKey ?? null;
+    const owner = await loadUser(ctx, ctx.userId);
+    const source = await resolveRequestedSource(ctx, project, request);
+
+    return {
+      request: await toOwnerSummary(request, project, getUser, now),
+      requesterPublicKey,
+      requesterKeyMatches:
+        requesterPublicKey !== null &&
+        (await fingerprintPublicKey(requesterPublicKey)) === request.recipientKeyFingerprint,
+      projectKeyVersion: project.keyVersion,
+      ownerCanApprove: getPlanState(owner, now).limits.canShare && !project.isArchived,
+      source: {
+        ready: source.ok,
+        problem: source.ok ? null : source.problem,
+        missingKeys: source.ok ? [] : source.missingKeys,
+        environmentId: source.environment?._id ?? null,
+        environmentName: source.environment?.name ?? null,
+        folderId: source.folder?._id ?? null,
+        folderName: source.folder?.name ?? null,
+      },
+    };
+  },
+});
+
+/**
+ * The owner's own wrapped project key plus ciphertext for exactly the requested names, so the
+ * owner can decrypt and re-encrypt them for the requester locally. Never for anyone else.
+ */
+export const getApprovalSource = protectedMutation({
+  args: { requestId: v.string() },
+  returns: v.object({
+    requestId: v.id("accessRequest"),
+    projectId: v.id("project"),
+    requesterId: v.string(),
+    recipientKeyFingerprint: v.string(),
+    environmentId: v.id("environment"),
+    environmentName: v.string(),
+    folderId: v.union(v.id("folder"), v.null()),
+    folderName: v.union(v.string(), v.null()),
+    projectKeyVersion: v.number(),
+    sourceFingerprint: v.string(),
+    encryptedProjectKey: v.string(),
+    secrets: v.array(v.object({ key: v.string(), encryptedValue: v.string() })),
+  }),
+  handler: async (ctx: ProtectedMutationCtx, args: { requestId: string }) => {
+    const { request, project } = await loadRequestAsOwner(
+      ctx,
+      args.requestId,
+      "approve this request",
+    );
+    await checkRateLimit(ctx, "read");
+    await assertApprovable(ctx, request, project, Date.now());
+
+    const source = await resolveRequestedSource(ctx, project, request);
+    if (!source.ok) invalidState(`${source.problem}. Deny this request or fix the source first.`);
+
+    return {
+      requestId: request._id,
+      projectId: project._id,
+      requesterId: request.requesterId,
+      recipientKeyFingerprint: request.recipientKeyFingerprint,
+      environmentId: source.environment._id,
+      environmentName: source.environment.name,
+      folderId: source.folder?._id ?? null,
+      folderName: source.folder?.name ?? null,
+      projectKeyVersion: project.keyVersion,
+      sourceFingerprint: await fingerprintSource(
+        project.keyVersion,
+        source.environment._id,
+        source.folder?._id,
+        source.secrets,
+      ),
+      encryptedProjectKey: project.encryptedProjectKey,
+      secrets: source.secrets.map((secret) => ({
+        key: secret.key,
+        encryptedValue: secret.encryptedValue,
+      })),
+    };
+  },
+});
+
+export const approve = protectedMutation({
+  args: {
+    requestId: v.string(),
+    environmentId: v.id("environment"),
+    folderId: v.optional(v.id("folder")),
+    projectKeyVersion: v.number(),
+    sourceFingerprint: v.string(),
+    recipientKeyFingerprint: v.string(),
+    expiresAt: v.number(),
+    wrappedKey: v.string(),
+    payload: v.string(),
+  },
+  returns: v.object({ expiresAt: v.number() }),
+  handler: async (
+    ctx: ProtectedMutationCtx,
+    args: {
+      requestId: string;
+      environmentId: Id<"environment">;
+      folderId?: Id<"folder">;
+      projectKeyVersion: number;
+      sourceFingerprint: string;
+      recipientKeyFingerprint: string;
+      expiresAt: number;
+      wrappedKey: string;
+      payload: string;
+    },
+  ) => {
+    if (!RSA_WRAPPED_AES_KEY.test(args.wrappedKey)) invalidArguments("Invalid wrapped key");
+    if (
+      args.payload.length < MIN_PAYLOAD_LENGTH ||
+      args.payload.length > MAX_GRANT_PAYLOAD_LENGTH ||
+      args.payload.length % 4 !== 0 ||
+      !BASE64.test(args.payload)
+    ) {
+      invalidArguments("Invalid or oversized grant payload");
+    }
+    if (
+      !isKeyFingerprint(args.sourceFingerprint) ||
+      !isKeyFingerprint(args.recipientKeyFingerprint)
+    ) {
+      invalidArguments("Invalid fingerprint");
+    }
+
+    const { request, project } = await loadRequestAsOwner(
+      ctx,
+      args.requestId,
+      "approve this request",
+    );
+    await checkRateLimit(ctx, "write");
+
+    const now = Date.now();
+    const remainingMs = args.expiresAt - now;
+    if (
+      !Number.isSafeInteger(args.expiresAt) ||
+      remainingMs < MIN_GRANT_DURATION_MS - GRANT_EXPIRY_SKEW_MS ||
+      remainingMs > MAX_GRANT_DURATION_MS + GRANT_EXPIRY_SKEW_MS
+    ) {
+      invalidArguments(
+        `Grants must expire between ${MIN_GRANT_DURATION_MS / 60_000} minutes and ${MAX_GRANT_DURATION_MS / 3_600_000} hours from now`,
+      );
+    }
+
+    await assertApprovable(ctx, request, project, now);
+    if (args.recipientKeyFingerprint !== request.recipientKeyFingerprint) {
+      invalidState("This approval was prepared for a different recipient key");
+    }
+    if (args.projectKeyVersion !== project.keyVersion) {
+      invalidState("The project key changed during review. Run approve again.");
+    }
+
+    const source = await resolveRequestedSource(ctx, project, request);
+    if (!source.ok) invalidState(`${source.problem}. Deny this request or fix the source first.`);
+    const folderId = source.folder?._id;
+    const fingerprint = await fingerprintSource(
+      project.keyVersion,
+      source.environment._id,
+      folderId,
+      source.secrets,
+    );
+    if (
+      source.environment._id !== args.environmentId ||
+      folderId !== args.folderId ||
+      fingerprint !== args.sourceFingerprint
+    ) {
+      invalidState("The selected secrets changed during review. Run approve again.");
+    }
+
+    const expiresAt = Math.min(args.expiresAt, now + MAX_GRANT_DURATION_MS);
+    await deleteGrants(ctx, request._id);
+    await ctx.db.insert("accessGrant", {
+      requestId: request._id,
+      wrappedKey: args.wrappedKey,
+      payload: args.payload,
+      expiresAt,
+    });
+    await ctx.db.patch(request._id, {
+      status: "approved",
+      environmentId: source.environment._id,
+      folderId,
+      projectKeyVersion: project.keyVersion,
+      sourceFingerprint: fingerprint,
+      expiresAt,
+      openUntil: expiresAt,
+      events: appendEvent(request, "approved", ctx.userId, now),
+      updatedAt: now,
+    });
+
+    log.info("Access request approved", {
+      requestId: request._id,
+      projectId: project._id,
+      keyCount: request.keys.length,
+      durationMs: expiresAt - now,
+    });
+    return { expiresAt };
+  },
+});
+
+export const deny = protectedMutation({
+  args: { requestId: v.string() },
+  returns: v.object({ status: v.literal("denied") }),
+  handler: async (ctx: ProtectedMutationCtx, args: { requestId: string }) => {
+    const { request } = await loadRequestAsOwner(ctx, args.requestId, "deny this request");
+    await checkRateLimit(ctx, "write");
+    if (request.status !== "pending") invalidOperation(`This request is already ${request.status}`);
+
+    const now = Date.now();
+    await ctx.db.patch(request._id, {
+      status: "denied",
+      events: appendEvent(request, "denied", ctx.userId, now),
+      updatedAt: now,
+    });
+    log.info("Access request denied", { requestId: request._id });
+    return { status: "denied" as const };
+  },
+});
+
+/**
+ * The owner revokes a grant (or denies a pending request); the requester withdraws their own
+ * request or gives up a grant. Either way the stored ciphertext is dropped immediately.
+ */
+export const revoke = protectedMutation({
+  args: { requestId: v.string() },
+  returns: v.object({
+    status: v.union(v.literal("denied"), v.literal("revoked"), v.literal("cancelled")),
+  }),
+  handler: async (ctx: ProtectedMutationCtx, args: { requestId: string }) => {
+    const request = await loadRequest(ctx, args.requestId);
+    const isRequester = request.requesterId === ctx.userId;
+    let isOwner = false;
+    if (!isRequester && request.ownerId === ctx.userId) {
+      const project = await ctx.db.get(request.projectId);
+      isOwner = project?.ownerId === ctx.userId;
+    }
+    if (!isRequester && !isOwner) requestNotFound();
+    await checkRateLimit(ctx, "write");
+
+    if (request.status !== "pending" && request.status !== "approved") {
+      invalidOperation(`This request is already ${request.status}`);
+    }
+
+    const now = Date.now();
+    const status: "denied" | "revoked" | "cancelled" = isRequester
+      ? "cancelled"
+      : request.status === "pending"
+        ? "denied"
+        : "revoked";
+    const endReasons = {
+      cancelled: "withdrawn",
+      revoked: "revoked_by_owner",
+      denied: undefined,
+    } as const;
+    await deleteGrants(ctx, request._id);
+    await ctx.db.patch(request._id, {
+      status,
+      endReason: endReasons[status],
+      events: appendEvent(request, status, ctx.userId, now),
+      updatedAt: now,
+    });
+    log.info("Access request closed", { requestId: request._id, status });
+    return { status };
+  },
+});
+
+const grantValidator = v.object({
+  id: v.id("accessRequest"),
+  projectId: v.id("project"),
+  environmentId: v.id("environment"),
+  folderId: v.union(v.id("folder"), v.null()),
+  environment: v.string(),
+  folder: v.union(v.string(), v.null()),
+  keys: v.array(v.string()),
+  requesterId: v.string(),
+  approverId: v.string(),
+  recipientKeyFingerprint: v.string(),
+  projectKeyVersion: v.number(),
+  expiresAt: v.number(),
+  wrappedKey: v.string(),
+  payload: v.string(),
+});
+
+const CLOSED_MESSAGES: Record<string, string> = {
+  pending: "This request has not been approved yet",
+  denied: "This request was denied",
+  revoked: "This grant was revoked by the project owner",
+  cancelled: "This request was withdrawn",
+};
+
+const INVALIDATED_MESSAGES: Record<AccessRequestEndReason, string> = {
+  revoked_by_owner: "This grant was revoked by the project owner",
+  withdrawn: "This request was withdrawn",
+  recipient_key_changed: "Your encryption key changed after approval. Request access again.",
+  project_key_rotated: "The project key was rotated after approval. Request access again.",
+  source_changed: "The granted secrets changed after approval. Request access again.",
+};
+
+function closed(message: string): CredentialFailure {
+  return credentialFailure(ErrorCode.INVALID_RESOURCE_STATE, message);
+}
+
+/**
+ * The only way to read a grant: the requester's own verified session, re-checked on every call
+ * against expiry, revocation, project state, the owner's plan, the recipient key and the live
+ * sources. Failures are returned rather than thrown so invalidations and cleanup commit.
+ */
+export const fetchGrant = protectedMutation({
+  args: { requestId: v.string() },
+  returns: v.union(
+    v.object({ ok: v.literal(true), grant: grantValidator }),
+    credentialFailureValidator,
+  ),
+  handler: async (ctx: ProtectedMutationCtx, args: { requestId: string }) => {
+    const request = await loadRequest(ctx, args.requestId);
+    if (request.requesterId !== ctx.userId) requestNotFound();
+    await checkRateLimit(ctx, "read");
+
+    if (request.status === "invalidated") {
+      return closed(INVALIDATED_MESSAGES[request.endReason ?? "source_changed"]);
+    }
+    if (request.status !== "approved") {
+      return closed(CLOSED_MESSAGES[request.status] ?? "This grant is not available");
+    }
+
+    const now = Date.now();
+    const { expiresAt, environmentId, projectKeyVersion, sourceFingerprint } = request;
+    const grant = await loadGrant(ctx, request._id);
+    if (expiresAt === undefined || expiresAt <= now || !grant) {
+      if (grant) await deleteGrants(ctx, request._id);
+      return closed("This grant has expired. Request access again.");
+    }
+    if (!environmentId || projectKeyVersion === undefined || !sourceFingerprint) {
+      await invalidate(ctx, request, "source_changed", now);
+      return closed(INVALIDATED_MESSAGES.source_changed);
+    }
+
+    const project = await ctx.db.get(request.projectId);
+    if (!project || project.isArchived || project.ownerId !== request.ownerId) {
+      return credentialFailure(ErrorCode.PROJECT_INACCESSIBLE, "This project is not accessible");
+    }
+    const owner = await findUser(ctx, project.ownerId);
+    if (!owner || !hasPaidAccess(owner, now) || !(await isUnlockedByOwnerPlan(ctx, project))) {
+      return credentialFailure(
+        ErrorCode.PROJECT_INACCESSIBLE,
+        "This project is not accessible on the owner's current plan",
+      );
+    }
+
+    if (project.keyVersion !== projectKeyVersion) {
+      await invalidate(ctx, request, "project_key_rotated", now);
+      return closed(INVALIDATED_MESSAGES.project_key_rotated);
+    }
+
+    const requester = await findUser(ctx, ctx.userId);
+    if (!requester?.emailVerified) {
+      return credentialFailure(
+        ErrorCode.INSUFFICIENT_PERMISSION,
+        "Verify your email address to use this grant",
+      );
+    }
+    if (
+      !requester.publicKey ||
+      (await fingerprintPublicKey(requester.publicKey)) !== request.recipientKeyFingerprint
+    ) {
+      await invalidate(ctx, request, "recipient_key_changed", now);
+      return closed(INVALIDATED_MESSAGES.recipient_key_changed);
+    }
+
+    const environment = await ctx.db.get(environmentId);
+    const folder = request.folderId ? await ctx.db.get(request.folderId) : null;
+    const locationIntact =
+      environment?.projectId === project._id &&
+      (!request.folderId || folder?.environmentId === environmentId);
+    const { secrets, missingKeys } = locationIntact
+      ? await loadSelectedSecrets(ctx, environmentId, request.folderId, request.keys)
+      : { secrets: [], missingKeys: request.keys };
+    if (
+      missingKeys.length > 0 ||
+      (await fingerprintSource(projectKeyVersion, environmentId, request.folderId, secrets)) !==
+        sourceFingerprint
+    ) {
+      await invalidate(ctx, request, "source_changed", now);
+      return closed(INVALIDATED_MESSAGES.source_changed);
+    }
+
+    await ctx.db.patch(request._id, {
+      fetchCount: request.fetchCount + 1,
+      lastFetchedAt: now,
+      updatedAt: now,
+    });
+    log.info("Access grant fetched", { requestId: request._id, keyCount: request.keys.length });
+
+    return {
+      ok: true as const,
+      grant: {
+        id: request._id,
+        projectId: request.projectId,
+        environmentId,
+        folderId: request.folderId ?? null,
+        environment: request.environmentName,
+        folder: request.folderName ?? null,
+        keys: request.keys,
+        requesterId: request.requesterId,
+        approverId: request.ownerId,
+        recipientKeyFingerprint: request.recipientKeyFingerprint,
+        projectKeyVersion,
+        expiresAt,
+        wrappedKey: grant.wrappedKey,
+        payload: grant.payload,
+      },
+    };
+  },
+});
+
+/**
+ * Deletes requests with their grants, counting both against `limit` (a request's grant can push
+ * the count one past it). A result below `limit` means nothing is left; otherwise call again.
+ */
+async function deleteRequestsWithGrants(
+  ctx: Pick<MutationCtx, "db">,
+  requests: AccessRequest[],
+  limit: number,
+): Promise<number> {
+  let deleted = 0;
+  for (const request of requests) {
+    if (deleted >= limit) return Math.max(deleted, limit);
+    deleted += await deleteGrants(ctx, request._id);
+    await ctx.db.delete(request._id);
+    deleted++;
+  }
+  return deleted;
+}
+
+/** Deletes up to `limit` requests and grants for a project. For the project deletion cascade. */
+export async function deleteAccessRequestsForProject(
+  ctx: Pick<MutationCtx, "db">,
+  projectId: Id<"project">,
+  limit = CASCADE_DEFAULT_LIMIT,
+): Promise<number> {
+  const requests = await ctx.db
+    .query("accessRequest")
+    .withIndex("by_project", (q) => q.eq("projectId", projectId))
+    .take(limit);
+  return await deleteRequestsWithGrants(ctx, requests, limit);
+}
+
+/** Deletes up to `limit` requests and grants an account filed. For the account deletion cascade. */
+export async function deleteAccessRequestsForRequester(
+  ctx: Pick<MutationCtx, "db">,
+  requesterId: string,
+  limit = CASCADE_DEFAULT_LIMIT,
+): Promise<number> {
+  const requests = await ctx.db
+    .query("accessRequest")
+    .withIndex("by_requester", (q) => q.eq("requesterId", requesterId))
+    .take(limit);
+  return await deleteRequestsWithGrants(ctx, requests, limit);
+}
+
+/**
+ * Deletes one small page of expired grant rows and reschedules while more remain. Deleted rows
+ * leave the index, so historical requests are never read again. Safe for a cron.
+ */
+export const _purgeExpiredGrants = internalMutation({
+  args: {},
+  returns: v.object({ cleared: v.number(), done: v.boolean() }),
+  handler: async (ctx) => {
+    const expired = await ctx.db
+      .query("accessGrant")
+      .withIndex("by_expiresAt", (q) => q.lte("expiresAt", Date.now()))
+      .take(GRANT_PURGE_BATCH_SIZE);
+    for (const grant of expired) await ctx.db.delete(grant._id);
+
+    const done = expired.length < GRANT_PURGE_BATCH_SIZE;
+    if (!done) await ctx.scheduler.runAfter(0, internal.accessRequest._purgeExpiredGrants, {});
+    if (expired.length > 0) log.info("Expired access grants cleared", { cleared: expired.length });
+    return { cleared: expired.length, done };
+  },
+});

@@ -23,34 +23,39 @@ Enums: `ApiKeyScope`, `EmailKind`, `ErrorSeverity`, `SecretValueType`.
 
 ## Schema
 
-| Table              | Description                                         |
-| ------------------ | --------------------------------------------------- |
-| `project`          | Projects with encrypted key, archive status, owner  |
-| `projectShare`     | Project sharing (encrypted key per collaborator)    |
-| `environment`      | Environments per project (dev, staging, production) |
-| `folder`           | Folders within environments                         |
-| `secret`           | Encrypted secrets with scope, tags, soft delete     |
-| `keyRotation`      | Key rotation audit records                          |
-| `actionLog`        | Full audit trail for all actions                    |
-| `apiKey`           | Hashed API keys with scopes and expiration          |
-| `serviceAccount`   | CI/CD service accounts with OIDC policies           |
-| `onboarding`       | User onboarding data (source, team size)            |
-| `processedWebhook` | Webhook idempotency records                         |
-| `billingSync`      | Pending Autumn usage sync per user                  |
-| `deletedAccount`   | Anonymized records of deleted accounts              |
+| Table                        | Description                                         |
+| ---------------------------- | --------------------------------------------------- |
+| `project`                    | Projects with encrypted key, archive status, owner  |
+| `projectShare`               | Project sharing (encrypted key per collaborator)    |
+| `environment`                | Environments per project (dev, staging, production) |
+| `folder`                     | Folders within environments                         |
+| `secret`                     | Encrypted secrets with scope, tags, soft delete     |
+| `secretHistory`              | Previous encrypted secret versions                  |
+| `rotationDigestSubscription` | Rotation digest preferences                         |
+| `keyRotation`                | Key rotation audit records                          |
+| `actionLog`                  | Full audit trail for all actions                    |
+| `apiKey`                     | Hashed API keys with scopes and expiration          |
+| `serviceAccount`             | CI/CD service accounts with OIDC policies           |
+| `onboarding`                 | User onboarding data (source, team size)            |
+| `processedWebhook`           | Webhook idempotency records                         |
+| `billingSync`                | Pending Autumn usage sync per user                  |
+| `deletedAccount`             | Anonymized records of deleted accounts              |
 
 ## HTTP Routes
 
-| Method | Path                     | Description                              |
-| ------ | ------------------------ | ---------------------------------------- |
-| POST   | `/api/secrets/export`    | Export secrets (API key auth)            |
-| GET    | `/api/user/keys`         | Get user crypto keys (API key auth)      |
-| POST   | `/api/sa/secrets/export` | Export secrets (service token or OIDC)   |
-| POST   | `/webhook/autumn`        | Autumn webhook, schedules a plan refresh |
-| POST   | `/webhook/resend`        | Resend email webhook (Svix signature)    |
-| GET    | `/health`                | Health check                             |
+| Method | Path                      | Description                               |
+| ------ | ------------------------- | ----------------------------------------- |
+| POST   | `/api/secrets/export`     | Export encrypted values (API key)         |
+| POST   | `/api/secrets/names`      | List names and scopes (API key)           |
+| GET    | `/api/user/keys`          | Get user crypto keys (API key auth)       |
+| POST   | `/api/sa/secrets/export`  | Export encrypted values (service account) |
+| POST   | `/api/sa/secrets/names`   | List names and scopes (service account)   |
+| POST   | `/api/sa/rotation/status` | Check rotation status (service account)   |
+| POST   | `/webhook/autumn`         | Autumn webhook, schedules a plan refresh  |
+| POST   | `/webhook/resend`         | Resend email webhook (Svix signature)     |
+| GET    | `/health`                 | Health check                              |
 
-Auth routes are registered by Better Auth.
+Better Auth registers the authentication routes. Every `/api/sa/` route requires a bearer service token. The server hashes the token for lookup and also checks the OIDC token if the account has a trust policy. OIDC does not replace the service token.
 
 ## Server Functions
 
@@ -64,7 +69,9 @@ Auth routes are registered by Better Auth.
 | `serviceAccount.ts` | Service accounts, OIDC policies, token validation                   |
 | `environment.ts`    | Environment CRUD, reordering                                        |
 | `folder.ts`         | Folder CRUD                                                         |
-| `secret.ts`         | Secret CRUD, history, soft delete/restore, bulk operations, export  |
+| `secret.ts`         | Secret CRUD, soft delete/restore, bulk operations, export           |
+| `secretHistory.ts`  | Secret version history and rollback                                 |
+| `rotation.ts`       | Rotation policies, status, and digests                              |
 | `apiKey.ts`         | API key creation, revocation, validation                            |
 | `actionLog.ts`      | Audit log queries (by resource, by user)                            |
 | `deviceAuth.ts`     | Device code OAuth flow (code generation, polling, approval)         |
@@ -85,7 +92,7 @@ Auth routes are registered by Better Auth.
 | `access.ts`     | Permission and ownership checks                          |
 | `types.ts`      | Shared types, enums, constants                           |
 | `errors.ts`     | Error formatting and HTTP error responses                |
-| `crypto.ts`     | Server-side hashing (API key hashing)                    |
+| `crypto.ts`     | API key and service token generation and hashing         |
 | `oidc.ts`       | OIDC token validation for service accounts               |
 | `svix.ts`       | Webhook signature verification                           |
 | `rateLimit.ts`  | Rate limit definitions                                   |
@@ -94,7 +101,7 @@ Auth routes are registered by Better Auth.
 
 ## Access Control
 
-All handlers enforce checks in this order:
+Project access checks depend on the operation. For example, only the project owner can create, list, update, or revoke service accounts. For shared project access, the backend checks that:
 
 1. Resource exists
 2. Project not archived
@@ -120,7 +127,7 @@ Required environment variables: `AUTUMN_SECRET_KEY`, `AUTUMN_WEBHOOK_SECRET`.
 
 ## Structure
 
-```
+```text
 ├── index.ts                # Re-exports api, types, enums
 ├── convex/
 │   ├── schema.ts           # Database schema
