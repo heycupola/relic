@@ -2,6 +2,9 @@ import { getBlogPosts } from "@/lib/content";
 import { createRssFeed } from "@/lib/rss";
 import { BLOG_DESCRIPTION, BLOG_FEED_PATH, BLOG_TITLE, getAbsoluteUrl, SITE_URL } from "@/lib/site";
 
+// The MDX files are available at build time, not in the deployed Worker.
+export const dynamic = "force-static";
+
 export async function GET() {
   const posts = await getBlogPosts();
   const xml = createRssFeed({

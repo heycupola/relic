@@ -8,6 +8,9 @@ import {
   SITE_URL,
 } from "@/lib/site";
 
+// Read the synced releases during the build, before the Worker is packaged.
+export const dynamic = "force-static";
+
 export async function GET() {
   const entries = await getChangelogEntries();
   const xml = createRssFeed({
