@@ -445,7 +445,7 @@ describe("save-only handling", () => {
     const proc = Bun.spawn(
       [process.execPath, `${import.meta.dir}/../index.ts`, "browser-host", ...args],
       {
-        stdin,
+        stdin: "pipe",
         stdout: "pipe",
         stderr: "pipe",
         env: {
@@ -455,6 +455,10 @@ describe("save-only handling", () => {
         },
       },
     );
+    // Chrome sends native messages over a pipe. Bun's buffer-backed stdin can
+    // reach EOF before the CLI reads the first frame on Linux.
+    proc.stdin.write(stdin);
+    await proc.stdin.end();
     const [stdout, stderr, exitCode] = await Promise.all([
       new Response(proc.stdout).arrayBuffer(),
       new Response(proc.stderr).text(),
