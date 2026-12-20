@@ -1,7 +1,33 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
+import { accessRequestTables } from "./lib/accessRequestSchema";
+import { previewTables } from "./lib/previewSchema";
+import { vaultTables } from "./lib/vaultSchema";
 
 export default defineSchema({
+  ...accessRequestTables,
+  ...previewTables,
+  ...vaultTables,
+  // Independent, read-only publications. Deliberately not a projectShare: a recipient
+  // gets a fresh snapshot key, never the key used by the existing project records.
+  environmentShare: defineTable({
+    projectId: v.id("project"),
+    environmentId: v.id("environment"),
+    ownerId: v.string(),
+    recipientId: v.string(),
+    recipientFingerprint: v.string(),
+    sourceDigest: v.string(),
+    revision: v.number(),
+    keyCount: v.number(),
+    wrappedKey: v.string(),
+    ciphertext: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_owner", ["ownerId"])
+    .index("by_recipient", ["recipientId"])
+    .index("by_environment_recipient", ["environmentId", "recipientId"]),
   serviceAccount: defineTable({
     projectId: v.id("project"),
     name: v.string(),

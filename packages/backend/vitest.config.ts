@@ -8,7 +8,8 @@ export default defineConfig({
     hookTimeout: 60_000,
     server: {
       deps: {
-        inline: ["convex-test"],
+        // Let passkey.test.ts substitute only the hardware verification boundary.
+        inline: ["convex-test", "@better-auth/passkey"],
       },
     },
     exclude: [

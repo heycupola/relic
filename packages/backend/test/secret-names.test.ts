@@ -405,6 +405,7 @@ describe("Secret Names", () => {
       const { rawToken } = await createServiceAccount({
         oidcIssuer: "https://token.actions.githubusercontent.com",
         oidcSubjectPattern: "repo:org/repo:*",
+        oidcAudience: "relic",
       });
 
       const response = await namesViaServiceToken(rawToken, { environmentName: "production" });

@@ -601,6 +601,12 @@ export const _deleteEnvironmentById = internalMutation({
       await ctx.db.delete(secret._id);
     }
 
+    const publications = await ctx.db
+      .query("environmentShare")
+      .withIndex("by_environment_recipient", (q) => q.eq("environmentId", args.environmentId))
+      .collect();
+    for (const publication of publications) await ctx.db.delete(publication._id);
+
     await ctx.db.delete(args.environmentId);
   },
 });

@@ -67,7 +67,7 @@ const secretHistoryResultValidator = v.object({
 
 type SecretHistoryResult = Infer<typeof secretHistoryResultValidator>;
 
-async function getRetentionLimit(
+export async function getRetentionLimit(
   ctx: Pick<MutationCtx, "runQuery">,
   project: Doc<"project">,
 ): Promise<number> {
@@ -276,107 +276,130 @@ export const restoreSecretVersion = protectedMutation({
 
     await checkRateLimit(ctx, "write");
 
-    const target = await ctx.db
-      .query("secretHistory")
-      .withIndex("by_secret_version", (q) =>
-        q.eq("secretId", args.secretId).eq("version", args.version),
-      )
-      .first();
-
-    if (!target) {
-      throw createError({
-        code: ErrorCode.SECRET_NOT_FOUND,
-        message: `Version ${args.version} of this secret was not found`,
-        severity: ErrorSeverity.Low,
-      });
-    }
-
-    if (target.encryptionKeyVersion !== project.keyVersion) {
-      throw createError({
-        code: ErrorCode.INVALID_RESOURCE_STATE,
-        message: "This version was encrypted with a retired project key and cannot be restored",
-        severity: ErrorSeverity.Medium,
-      });
-    }
-
-    const environment = await ctx.runQuery(internal.environment._loadEnvironmentById, {
-      environmentId: secret.environmentId,
-    });
-
-    let folder: Doc<"folder"> | undefined;
-    if (secret.folderId) {
-      folder = await ctx.runQuery(internal.folder._loadFolderById, {
-        folderId: secret.folderId,
-      });
-    }
-
-    const wasDeleted = secret.isDeleted;
-
-    if (wasDeleted) {
-      const conflicting = await ctx.runQuery(
-        internal.secret._loadSecretByKeyAndEnvironmentIdAndFolderId,
-        {
-          environmentId: secret.environmentId,
-          folderId: secret.folderId,
-          key: secret.key,
-        },
-      );
-
-      if (conflicting) {
-        throw alreadyExistsError("secret", ErrorSeverity.Medium);
-      }
-
-      const activeSecrets = await ctx.runQuery(internal.secret._loadSecretsByEnvironmentId, {
-        environmentId: secret.environmentId,
-      });
-
-      if (activeSecrets.length >= MAX_SECRETS_PER_ENVIRONMENT) {
-        throw createError({
-          code: ErrorCode.ENVIRONMENT_LIMIT_REACHED,
-          message: `Cannot restore "${secret.key}". Maximum ${MAX_SECRETS_PER_ENVIRONMENT} secrets per environment.`,
-          severity: ErrorSeverity.High,
-        });
-      }
-    } else {
-      await ctx.runMutation(internal.secretHistory._recordSecretVersion, {
-        secretId: secret._id,
-        changeType: "restored",
-        changedBy: ctx.userId,
-      });
-    }
-
-    await ctx.runMutation(internal.secret._updateSecret, {
-      secretId: secret._id,
-      updates: {
-        updatedBy: ctx.userId,
-        encryptedValue: target.encryptedValue,
-        encryptionKeyVersion: target.encryptionKeyVersion,
-        valueType: target.valueType as SecretValueType,
-        scope: target.scope,
-        isDeleted: false,
-      },
-    });
-
-    await ctx.runMutation(internal.actionLog._insertActionLog, {
-      projectId: project._id,
-      projectName: project.name,
-      userId: ctx.userId,
-      action: "secret.restored",
-      environmentId: environment._id,
-      environmentName: environment.name,
-      metadata: {
-        secretId: secret._id,
-        key: secret.key,
-        folderId: secret.folderId,
-        folderName: folder?.name,
-        restoredVersion: args.version,
-        wasDeleted,
-      },
-    });
+    const { wasDeleted } = await restoreSecretVersionCore(ctx, project, secret, args.version);
 
     return { success: true, restoredVersion: args.version, wasDeleted };
   },
 });
+
+/**
+ * The rollback write path: callers must already have checked write access and rate limits.
+ * Records the replaced value, refreshes the CLI cache timestamps and writes the audit entry.
+ */
+export async function restoreSecretVersionCore(
+  ctx: ProtectedMutationCtx,
+  project: Doc<"project">,
+  secret: Doc<"secret">,
+  version: number,
+  options: { reason?: string } = {},
+): Promise<{ wasDeleted: boolean }> {
+  if (secret.projectId !== project._id) {
+    createError({
+      code: ErrorCode.INVALID_ARGUMENTS,
+      message: "Secret does not belong to this project",
+      severity: ErrorSeverity.High,
+    });
+  }
+
+  const target = await ctx.db
+    .query("secretHistory")
+    .withIndex("by_secret_version", (q) => q.eq("secretId", secret._id).eq("version", version))
+    .first();
+
+  if (!target) {
+    throw createError({
+      code: ErrorCode.SECRET_NOT_FOUND,
+      message: `Version ${version} of this secret was not found`,
+      severity: ErrorSeverity.Low,
+    });
+  }
+
+  if (target.encryptionKeyVersion !== project.keyVersion) {
+    throw createError({
+      code: ErrorCode.INVALID_RESOURCE_STATE,
+      message: "This version was encrypted with a retired project key and cannot be restored",
+      severity: ErrorSeverity.Medium,
+    });
+  }
+
+  const environment = await ctx.runQuery(internal.environment._loadEnvironmentById, {
+    environmentId: secret.environmentId,
+  });
+
+  let folder: Doc<"folder"> | undefined;
+  if (secret.folderId) {
+    folder = await ctx.runQuery(internal.folder._loadFolderById, {
+      folderId: secret.folderId,
+    });
+  }
+
+  const wasDeleted = secret.isDeleted;
+
+  if (wasDeleted) {
+    const conflicting = await ctx.runQuery(
+      internal.secret._loadSecretByKeyAndEnvironmentIdAndFolderId,
+      {
+        environmentId: secret.environmentId,
+        folderId: secret.folderId,
+        key: secret.key,
+      },
+    );
+
+    if (conflicting) {
+      throw alreadyExistsError("secret", ErrorSeverity.Medium);
+    }
+
+    const activeSecrets = await ctx.runQuery(internal.secret._loadSecretsByEnvironmentId, {
+      environmentId: secret.environmentId,
+    });
+
+    if (activeSecrets.length >= MAX_SECRETS_PER_ENVIRONMENT) {
+      throw createError({
+        code: ErrorCode.ENVIRONMENT_LIMIT_REACHED,
+        message: `Cannot restore "${secret.key}". Maximum ${MAX_SECRETS_PER_ENVIRONMENT} secrets per environment.`,
+        severity: ErrorSeverity.High,
+      });
+    }
+  } else {
+    await ctx.runMutation(internal.secretHistory._recordSecretVersion, {
+      secretId: secret._id,
+      changeType: "restored",
+      changedBy: ctx.userId,
+    });
+  }
+
+  await ctx.runMutation(internal.secret._updateSecret, {
+    secretId: secret._id,
+    updates: {
+      updatedBy: ctx.userId,
+      encryptedValue: target.encryptedValue,
+      encryptionKeyVersion: target.encryptionKeyVersion,
+      valueType: target.valueType as SecretValueType,
+      scope: target.scope,
+      isDeleted: false,
+    },
+  });
+
+  await ctx.runMutation(internal.actionLog._insertActionLog, {
+    projectId: project._id,
+    projectName: project.name,
+    userId: ctx.userId,
+    action: "secret.restored",
+    environmentId: environment._id,
+    environmentName: environment.name,
+    metadata: {
+      secretId: secret._id,
+      key: secret.key,
+      folderId: secret.folderId,
+      folderName: folder?.name,
+      restoredVersion: version,
+      wasDeleted,
+      ...(options.reason ? { reason: options.reason } : {}),
+    },
+  });
+
+  return { wasDeleted };
+}
 
 export const getSecretHistoryForRotation = protectedQuery({
   args: {
