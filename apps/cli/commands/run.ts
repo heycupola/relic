@@ -47,8 +47,10 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { decryptSecrets, getProjectKey, ProjectKeyError } from "../lib/crypto";
+import { deliverSecrets } from "../lib/delivery";
 import { buildChildEnv } from "../lib/env";
 import { resolveOidcToken } from "../lib/oidc";
+import type { ResolvedProfile } from "../lib/profiles";
 import { exitWithTelemetry, flushQueuedTelemetry } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
 
@@ -66,10 +68,15 @@ export interface RunOptions {
   scope?: SecretScope;
   project?: string;
   inheritEnv?: boolean;
+  profile?: ResolvedProfile;
+  personal?: boolean;
 }
 
 export interface SecretFetchOptions {
   scopes?: SecretScope[];
+  /** Internal allowlist for one source folder; an empty selection never means "all". */
+  keys?: ReadonlySet<string>;
+  allowEmpty?: boolean;
   /** Push exports always hit the server so the audit event is recorded, and never touch the cache. */
   push?: PushAuditInfo;
 }
@@ -116,20 +123,21 @@ export function injectedMessage(count: number): string {
   return `Injected ${count} secret${count !== 1 ? "s" : ""}`;
 }
 
-async function decryptToEnv(
+async function decryptSelection(
   projectKey: CryptoKey,
   secrets: Array<{ key: string; encryptedValue: string }>,
-): Promise<Record<string, string>> {
+  keys?: ReadonlySet<string>,
+): Promise<PrepareSecretsResult> {
+  const selected = keys ? secrets.filter((s) => keys.has(s.key)) : secrets;
   const decryptedSecrets = await decryptSecrets(
     projectKey,
-    secrets.map((s) => ({ key: s.key, encryptedValue: s.encryptedValue })),
+    selected.map((s) => ({ key: s.key, encryptedValue: s.encryptedValue })),
   );
 
-  const env: Record<string, string> = {};
-  for (const secret of decryptedSecrets) {
-    env[secret.key] = secret.value;
-  }
-  return env;
+  return {
+    secrets: Object.fromEntries(decryptedSecrets.map((s) => [s.key, s.value])),
+    count: selected.length,
+  };
 }
 
 function readCachedUserKeys(userKeyDb: Database): UserKeys | null {
@@ -183,10 +191,11 @@ export async function prepareSecretsWithApiKey(
     folderName: options.folder,
     scope: options.scope,
     scopes: fetchOptions.scopes,
+    keys: fetchOptions.keys && [...fetchOptions.keys],
     push: fetchOptions.push,
   });
 
-  if (result.count === 0) {
+  if (result.count === 0 && !fetchOptions.allowEmpty) {
     throw new Error("No secrets found");
   }
 
@@ -206,7 +215,7 @@ export async function prepareSecretsWithApiKey(
     projectKey = await unwrap(await fetchAndCacheUserKeysViaApiKey(userKeyDb, apiKey));
   }
 
-  return { secrets: await decryptToEnv(projectKey, result.secrets), count: result.count };
+  return decryptSelection(projectKey, result.secrets, fetchOptions.keys);
 }
 
 export async function prepareSecretsWithServiceToken(
@@ -227,12 +236,13 @@ export async function prepareSecretsWithServiceToken(
       folderName: options.folder,
       scope: options.scope,
       scopes: fetchOptions.scopes,
+      keys: fetchOptions.keys && [...fetchOptions.keys],
       push: fetchOptions.push,
     },
     oidcToken,
   );
 
-  if (result.count === 0) {
+  if (result.count === 0 && !fetchOptions.allowEmpty) {
     throw new Error("No secrets found");
   }
 
@@ -244,7 +254,7 @@ export async function prepareSecretsWithServiceToken(
     result.salt,
   );
 
-  return { secrets: await decryptToEnv(projectKey, result.secrets), count: result.count };
+  return decryptSelection(projectKey, result.secrets, fetchOptions.keys);
 }
 
 export async function resolveUserKeys(userKeyDb: Database, api: ProtectedApi): Promise<UserKeys> {
@@ -288,16 +298,19 @@ async function resolveSecrets(
   api: ProtectedApi,
   fetchOptions: SecretFetchOptions,
 ): Promise<{ secrets: SecretData[]; encryptedProjectKey: string }> {
-  if (fetchOptions.push) {
+  // A partial response must never populate the full folder cache. Personal runs also
+  // require a fresh access check, even when no team credentials have been set yet.
+  if (fetchOptions.push || fetchOptions.keys || fetchOptions.allowEmpty) {
     const result = await api.exportSecrets({
       projectId,
       environmentName: options.environment,
       folderName: options.folder,
       scope: options.scope,
       scopes: fetchOptions.scopes,
+      keys: fetchOptions.keys && [...fetchOptions.keys],
       push: fetchOptions.push,
     });
-    if (result.count === 0) {
+    if (result.count === 0 && !fetchOptions.allowEmpty) {
       throw new Error("No secrets found");
     }
     return { secrets: result.secrets, encryptedProjectKey: result.encryptedProjectKey };
@@ -406,7 +419,7 @@ export async function prepareSecrets(
   );
   const projectKey = await resolveProjectKey(encryptedProjectKey, userKeys, userKeyDb, api);
 
-  return { secrets: await decryptToEnv(projectKey, secrets), count: secrets.length };
+  return decryptSelection(projectKey, secrets, fetchOptions.keys);
 }
 
 export function resolveProjectId(options: RunOptions): string | null {
@@ -416,6 +429,7 @@ export function resolveProjectId(options: RunOptions): string | null {
 async function prepareWithServiceToken(
   spinner: Ora,
   options: RunOptions,
+  selection?: SecretFetchOptions,
 ): Promise<PrepareSecretsResult> {
   if (options.project) {
     console.error(
@@ -427,10 +441,14 @@ async function prepareWithServiceToken(
 
   spinner.start("Authenticating with service token...");
   spinner.text = "Fetching secrets via service token...";
-  return prepareSecretsWithServiceToken(options);
+  return prepareSecretsWithServiceToken(options, selection);
 }
 
-async function prepareWithApiKey(spinner: Ora, options: RunOptions): Promise<PrepareSecretsResult> {
+async function prepareWithApiKey(
+  spinner: Ora,
+  options: RunOptions,
+  selection?: SecretFetchOptions,
+): Promise<PrepareSecretsResult> {
   if (isCiEnvironment()) {
     console.error(
       pc.yellow(
@@ -449,12 +467,13 @@ async function prepareWithApiKey(spinner: Ora, options: RunOptions): Promise<Pre
   }
 
   spinner.text = "Fetching secrets via API key...";
-  return prepareSecretsWithApiKey(projectId, options);
+  return prepareSecretsWithApiKey(projectId, options, selection);
 }
 
 async function prepareWithSession(
   spinner: Ora,
   options: RunOptions,
+  selection?: SecretFetchOptions,
 ): Promise<PrepareSecretsResult> {
   spinner.start("Checking authentication...");
 
@@ -481,7 +500,7 @@ async function prepareWithSession(
   spinner.text = "Preparing secrets...";
   const db = await getCacheDb(projectId);
   const userKeyDb = await getUserKeyCacheDb();
-  return prepareSecrets(projectId, options, db, userKeyDb, getApi());
+  return prepareSecrets(projectId, options, db, userKeyDb, getApi(), selection);
 }
 
 export function loadSecrets(
@@ -489,14 +508,14 @@ export function loadSecrets(
   options: RunOptions,
   mode: AuthMode,
 ): Promise<PrepareSecretsResult> {
-  switch (mode) {
-    case "service_token":
-      return prepareWithServiceToken(spinner, options);
-    case "api_key":
-      return prepareWithApiKey(spinner, options);
-    case "session":
-      return prepareWithSession(spinner, options);
-  }
+  const prepare = {
+    service_token: prepareWithServiceToken,
+    api_key: prepareWithApiKey,
+    session: prepareWithSession,
+  }[mode];
+  return deliverSecrets(options, mode, isCiEnvironment(), (source, selection) =>
+    prepare(spinner, source, selection),
+  );
 }
 
 /** Exits with 1 when `--environment` is missing or `--scope` is invalid; normalizes the scope. */

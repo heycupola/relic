@@ -2,6 +2,7 @@ import { afterAll, describe, expect, test } from "bun:test";
 import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { InvalidTargetError } from "../src/core/args";
 import {
   isCommandHelp,
   parseJsonResult,
@@ -130,6 +131,25 @@ esac
       "secrets --json --project proj_1 -e development",
     ]);
     expect(calls.some((call) => call.startsWith("run"))).toBe(false);
+  });
+
+  test("passes an explicit profile to the names-only command", async () => {
+    const cli = new RelicCli(() => bin);
+    const before = readFileSync(log, "utf8").trim().split("\n").length;
+    await cli.secretNames("proj_1", "development", dir, { profile: "api" });
+
+    const calls = readFileSync(log, "utf8").trim().split("\n");
+    expect(calls.slice(before)).toEqual([
+      "secrets --json --project proj_1 -e development --profile api",
+    ]);
+
+    for (const selection of [{ profile: "api", folder: "db" }, { profile: "--personal" }]) {
+      const error = await cli
+        .secretNames("proj_1", "development", dir, selection)
+        .catch((err: unknown) => err);
+      expect(error).toBeInstanceOf(InvalidTargetError);
+    }
+    expect(readFileSync(log, "utf8").trim().split("\n")).toHaveLength(before + 1);
   });
 
   test("detects command support from --help", async () => {

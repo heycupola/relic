@@ -8,6 +8,7 @@ const CLI_ENTRY = join(import.meta.dir, "../index.ts");
 interface RecordedRequest {
   path: string;
   authorization: string | null;
+  oidc?: string | null;
   body: Record<string, unknown>;
 }
 
@@ -21,9 +22,18 @@ beforeAll(() => {
     async fetch(request) {
       const body = (await request.json()) as Record<string, unknown>;
       const path = new URL(request.url).pathname;
-      requests.push({ path, authorization: request.headers.get("Authorization"), body });
+      const recorded: RecordedRequest = {
+        path,
+        authorization: request.headers.get("Authorization"),
+        body,
+      };
+      if (request.headers.has("X-Oidc-Token")) recorded.oidc = request.headers.get("X-Oidc-Token");
+      requests.push(recorded);
 
-      const names = namesByEnvironment[String(body.environmentName)];
+      const location = body.folderName
+        ? `${body.environmentName}/${body.folderName}`
+        : String(body.environmentName);
+      const names = namesByEnvironment[location];
       if (!names) {
         return Response.json({ error: "Environment not found" }, { status: 404 });
       }
@@ -211,6 +221,183 @@ describe("relic check", () => {
 
     expect(result.exitCode).toBe(1);
     expect(JSON.parse(result.stdout)).toEqual({ ok: false, error: "Environment not found" });
+  });
+
+  describe("--profile", () => {
+    const PROFILE_CONFIG = [
+      'project_id = "proj_123"',
+      "",
+      "[profiles.worker.keys]",
+      'DATABASE_URL = "database/URL"',
+      'STRIPE_KEY = "STRIPE_SECRET_KEY"',
+      "",
+      "[profiles.pinned]",
+      'environment = "production"',
+      "",
+      "[profiles.pinned.keys]",
+      'DATABASE_URL = "database/URL"',
+      "",
+    ].join("\n");
+
+    beforeEach(async () => {
+      await writeFile(join(projectDir, "relic.toml"), PROFILE_CONFIG);
+      namesByEnvironment = {
+        production: ["STRIPE_SECRET_KEY", "LEGACY_TOKEN"],
+        "production/database": ["URL", "PASSWORD"],
+        staging: ["STRIPE_SECRET_KEY"],
+        "staging/database": ["PASSWORD"],
+      };
+    });
+
+    function runProfileCheck(
+      options: {
+        environment: string;
+        profile: string;
+        compare?: string;
+        folder?: string;
+        json?: boolean;
+      },
+      env: Record<string, string> = serviceToken,
+    ) {
+      const args = ["-e", options.environment, "--profile", options.profile];
+      if (options.json) args.push("--json");
+      if (options.compare) args.push("--compare", options.compare);
+      if (options.folder) args.push("--folder", options.folder);
+      return runCheck(args, env);
+    }
+
+    test("checks output names with one names-only request per source folder", async () => {
+      const result = await runProfileCheck(
+        { environment: "production", profile: "worker", json: true },
+        { ...serviceToken, RELIC_OIDC_TOKEN: "oidc_test" },
+      );
+
+      expect(result.exitCode).toBe(0);
+      const report = JSON.parse(result.stdout);
+      expect(report.profile).toBe("worker");
+      expect(report.folder).toBeNull();
+      expect(report.required).toEqual({ total: 2, present: 2, missing: [], unused: [] });
+      expect(requests).toEqual([
+        {
+          path: "/api/sa/secrets/names",
+          authorization: "Bearer rsk_test_token",
+          oidc: "oidc_test",
+          body: { environmentName: "production", folderName: "database" },
+        },
+        {
+          path: "/api/sa/secrets/names",
+          authorization: "Bearer rsk_test_token",
+          oidc: "oidc_test",
+          body: { environmentName: "production" },
+        },
+      ]);
+      expect(requests.every((r) => !r.path.includes("export"))).toBe(true);
+    });
+
+    test("reports required keys by output name, not by source name", async () => {
+      await writeFile(join(projectDir, ".env.example"), "DATABASE_URL=\nURL=\n");
+
+      const result = await runProfileCheck({
+        environment: "production",
+        profile: "worker",
+        json: true,
+      });
+
+      expect(result.exitCode).toBe(1);
+      const report = JSON.parse(result.stdout);
+      expect(report.required.missing.map((m: { key: string }) => m.key)).toEqual(["URL"]);
+      expect(report.required.unused).toEqual(["STRIPE_KEY"]);
+    });
+
+    test("fails when a source is missing instead of falling back", async () => {
+      const result = await runProfileCheck({
+        environment: "staging",
+        profile: "worker",
+        json: true,
+      });
+
+      expect(result.exitCode).toBe(1);
+      const output = JSON.parse(result.stdout);
+      expect(output.ok).toBe(false);
+      expect(output.error).toContain("database/URL");
+    });
+
+    test("compares the same projection across environments", async () => {
+      namesByEnvironment["staging/database"] = ["URL"];
+      namesByEnvironment.staging = [];
+      await writeFile(join(projectDir, ".env.example"), "DATABASE_URL=\n");
+
+      const result = await runProfileCheck({
+        environment: "staging",
+        profile: "worker",
+        compare: "production",
+        json: true,
+      });
+
+      expect(JSON.parse(result.stdout).error).toContain("STRIPE_SECRET_KEY");
+
+      namesByEnvironment.staging = ["STRIPE_SECRET_KEY"];
+      const ok = await runProfileCheck({
+        environment: "staging",
+        profile: "worker",
+        compare: "production",
+        json: true,
+      });
+      expect(ok.exitCode).toBe(0);
+      expect(JSON.parse(ok.stdout).compare).toEqual({
+        base: "staging",
+        other: "production",
+        onlyInBase: [],
+        onlyInOther: [],
+      });
+    });
+
+    test("rejects --compare against a pinned profile before any request", async () => {
+      const result = await runProfileCheck({
+        environment: "production",
+        profile: "pinned",
+        compare: "staging",
+        json: true,
+      });
+
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).error).toContain("--compare staging");
+      expect(JSON.parse(result.stdout).error).toContain("pinned");
+      expect(requests).toEqual([]);
+    });
+
+    test("rejects -e that conflicts with the pin", async () => {
+      const result = await runProfileCheck({
+        environment: "staging",
+        profile: "pinned",
+        json: true,
+      });
+
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).error).toContain("pinned");
+      expect(requests).toEqual([]);
+    });
+
+    test("rejects --folder with a profile", async () => {
+      const result = await runProfileCheck({
+        environment: "production",
+        profile: "worker",
+        folder: "database",
+        json: true,
+      });
+
+      expect(result.exitCode).toBe(1);
+      expect(JSON.parse(result.stdout).error).toContain("--folder");
+      expect(requests).toEqual([]);
+    });
+
+    test("labels the text report with the profile and never prints values", async () => {
+      const result = await runProfileCheck({ environment: "production", profile: "worker" });
+
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout).toContain("Profile worker");
+      expect(result.stdout).not.toContain("placeholder");
+    });
   });
 
   test("rejects comparing an environment with itself", async () => {

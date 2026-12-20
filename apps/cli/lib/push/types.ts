@@ -78,9 +78,12 @@ export interface PushOptions {
   folder?: string;
   scope?: string;
   project?: string;
+  profile?: string;
   dryRun?: boolean;
   prune?: boolean;
   yes?: boolean;
+  /** Save a names-only receipt locally after a successful write. Login sessions only. */
+  recordReceipt?: boolean;
 
   vercelProject?: string;
   vercelTeam?: string;

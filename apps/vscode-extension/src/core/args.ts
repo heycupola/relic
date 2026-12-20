@@ -4,12 +4,46 @@ export interface RunTarget {
   environment: string;
   folder?: string;
   scope?: SecretScope;
+  profile?: string;
 }
 
 export type ShellKind = "posix" | "powershell" | "cmd";
 
+export class InvalidTargetError extends Error {}
+
+/**
+ * Profile names reach argv and, on Windows, a cmd.exe command line, so only
+ * names that need no quoting and cannot be read as a flag are accepted.
+ */
+const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/;
+const PROTOTYPE_NAMES = new Set([...Object.getOwnPropertyNames(Object.prototype), "prototype"]);
+
+export function isProfileName(name: string): boolean {
+  return PROFILE_NAME.test(name) && !PROTOTYPE_NAMES.has(name);
+}
+
+export function checkSelection(selection: {
+  folder?: string;
+  scope?: SecretScope;
+  profile?: string;
+}): void {
+  if (selection.profile === undefined) return;
+  if (!isProfileName(selection.profile)) {
+    throw new InvalidTargetError(
+      `"${selection.profile}" is not a valid Relic profile name. Use letters, digits, "-" and "_", starting with a letter or digit.`,
+    );
+  }
+  if (selection.folder || selection.scope) {
+    throw new InvalidTargetError(
+      `Relic profile "${selection.profile}" can't be combined with "folder" or "scope". Use one or the other.`,
+    );
+  }
+}
+
 function targetFlags(target: RunTarget): string[] {
+  checkSelection(target);
   const flags = ["-e", target.environment];
+  if (target.profile !== undefined) flags.push("--profile", target.profile);
   if (target.folder) flags.push("-f", target.folder);
   if (target.scope) flags.push("-s", target.scope);
   return flags;
@@ -20,7 +54,14 @@ export function runArgs(target: RunTarget, command: string[]): string[] {
 }
 
 export function shellArgs(target: RunTarget): string[] {
+  if (target.profile !== undefined) {
+    throw new InvalidTargetError("`relic shell` doesn't take a profile. Use a Relic task instead.");
+  }
   return ["shell", ...targetFlags(target)];
+}
+
+export function describeTarget(target: RunTarget): string {
+  return target.profile ? `${target.environment} (profile ${target.profile})` : target.environment;
 }
 
 const SAFE_ARG = /^[\w@%+=:,./-]+$/;

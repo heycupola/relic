@@ -1,6 +1,8 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
 
 const mockTrackEvent = mock();
+const realOra = { ...(await import("ora")) };
+const realConfig = { ...(await import("../lib/config")) };
 
 mock.module("@repo/logger", () => ({
   createLogger: () => ({ error: mock(), info: mock(), debug: mock(), warn: mock() }),
@@ -79,6 +81,12 @@ mock.module("../ffi/bridge", () => ({
 // to other test files. These tests exit before any cache/auth usage.
 
 const { default: shell, buildShellEnv, isInsideRelicShell, resolveShell } = await import("./shell");
+
+afterAll(() => {
+  mock.module("ora", () => realOra);
+  mock.module("../lib/config", () => realConfig);
+  mock.module("../lib/api", () => realApi);
+});
 
 describe("resolveShell", () => {
   const exists = () => true;

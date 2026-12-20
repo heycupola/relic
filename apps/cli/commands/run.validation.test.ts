@@ -1,4 +1,7 @@
-import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { afterAll, afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+
+const realOra = { ...(await import("ora")) };
+const realConfig = { ...(await import("../lib/config")) };
 
 mock.module("@repo/logger", () => ({
   createLogger: () => ({ error: mock(), info: mock(), debug: mock(), warn: mock() }),
@@ -78,6 +81,12 @@ mock.module("../ffi/bridge", () => ({
 // exits before any cache/auth usage, so no mocks are needed.
 
 const { default: run, commandExists, resolveProjectId, toProcessExitCode } = await import("./run");
+
+afterAll(() => {
+  mock.module("ora", () => realOra);
+  mock.module("../lib/config", () => realConfig);
+  mock.module("../lib/api", () => realApi);
+});
 
 describe("run validation", () => {
   let exitSpy: ReturnType<typeof spyOn>;

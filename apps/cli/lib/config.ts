@@ -18,6 +18,8 @@ export interface RelicConfig {
     ignore?: string[];
   };
   guard?: GuardConfig;
+  /** Validated by `parseProfiles` in `lib/profiles.ts`. */
+  profiles?: unknown;
 }
 
 export interface ConfigResult {

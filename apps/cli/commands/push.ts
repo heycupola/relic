@@ -1,6 +1,7 @@
 import { Database } from "bun:sqlite";
 import * as p from "@clack/prompts";
 import {
+  getConfigDir,
   getPasswordFromStorage,
   getUserKeyCacheDb,
   hasPassword,
@@ -9,9 +10,12 @@ import {
 import { createLogger, trackEvent } from "@repo/logger";
 import ora from "ora";
 import { getApi } from "../lib/api";
-import { findConfig } from "../lib/config";
+import { resolveProjectIdWithConfig } from "../lib/cli";
+import { loadProfileSecrets, type SourceLoader } from "../lib/delivery";
+import { readProfile } from "../lib/profiles";
 import { createDefaultDeps } from "../lib/push/deps";
-import { executePush } from "../lib/push/execute";
+import { executePush, type ReceiptRecorder, type RelicSecretsRequest } from "../lib/push/execute";
+import { assertReceiptScope, writeReceipt } from "../lib/push/receipts";
 import { PushError, PushExitCode, type PushOptions, PushUsageError } from "../lib/push/types";
 import {
   isCiEnvironment,
@@ -19,7 +23,6 @@ import {
   prepareSecrets,
   prepareSecretsWithApiKey,
   prepareSecretsWithServiceToken,
-  resolveProjectId,
   type RunOptions,
   type SecretFetchOptions,
 } from "./run";
@@ -35,32 +38,63 @@ function toRunOptions(options: PushOptions, fetchOptions: SecretFetchOptions): R
   };
 }
 
-async function loadRelicSecrets(
-  options: PushOptions,
-  fetchOptions: SecretFetchOptions,
-): Promise<PrepareSecretsResult> {
-  const runOptions = toRunOptions(options, fetchOptions);
-
-  if (process.env.RELIC_SERVICE_TOKEN) {
-    return prepareSecretsWithServiceToken(runOptions, fetchOptions);
-  }
-
-  const projectId = resolveProjectId(runOptions) ?? (await findConfig())?.config.project_id;
-  if (!projectId) {
+async function requireProjectId(options: PushOptions): Promise<string> {
+  const projectId = await resolveProjectIdWithConfig(options.project);
+  if (typeof projectId !== "string" || !projectId) {
     throw new PushUsageError(
       "No Relic project found.",
       "Run `relic init`, pass --project <id>, or set RELIC_PROJECT_ID.",
     );
   }
+  return projectId;
+}
 
-  if (process.env.RELIC_API_KEY) {
-    return prepareSecretsWithApiKey(projectId, runOptions, fetchOptions);
-  }
-
+async function requireSession() {
   const session = await validateSession();
   if (!session.isValid || session.isExpired) {
     throw new PushError("Not logged in to Relic.", PushExitCode.AuthRequired, "Run `relic login`.");
   }
+  return session.session;
+}
+
+/** Keep a long confirmation prompt or a concurrent logout from switching receipt owners. */
+async function beginReceipt(options: PushOptions): Promise<ReceiptRecorder> {
+  const session = await requireSession();
+  const projectId = await requireProjectId(options);
+  const scope = { userId: (await getApi().getCurrentUser()).id, projectId };
+  assertReceiptScope(scope);
+  return {
+    projectId,
+    async record(draft) {
+      if (
+        !session?.sessionToken ||
+        (await requireSession())?.sessionToken !== session.sessionToken
+      ) {
+        throw new Error("Login session changed.");
+      }
+      writeReceipt(getConfigDir(), scope, draft);
+    },
+  };
+}
+
+/** Authenticates once; every call is a separate audited export of one environment/folder. */
+async function createSourceLoader(
+  options: PushOptions,
+  fetchOptions: SecretFetchOptions,
+): Promise<SourceLoader> {
+  if (process.env.RELIC_SERVICE_TOKEN) {
+    return (source, selection) =>
+      prepareSecretsWithServiceToken(source, { ...fetchOptions, ...selection });
+  }
+
+  const projectId = await requireProjectId(options);
+
+  if (process.env.RELIC_API_KEY) {
+    return (source, selection) =>
+      prepareSecretsWithApiKey(projectId, source, { ...fetchOptions, ...selection });
+  }
+
+  await requireSession();
   if (!(await hasPassword()) || !(await getPasswordFromStorage())) {
     throw new PushError(
       "Could not unlock your Relic keys.",
@@ -72,7 +106,21 @@ async function loadRelicSecrets(
   // Push exports bypass the project cache entirely, so an in-memory database is enough.
   const db = new Database(":memory:");
   const userKeyDb = await getUserKeyCacheDb();
-  return prepareSecrets(projectId, runOptions, db, userKeyDb, getApi(), fetchOptions);
+  const api = getApi();
+  return (source, selection) =>
+    prepareSecrets(projectId, source, db, userKeyDb, api, { ...fetchOptions, ...selection });
+}
+
+async function loadRelicSecrets(
+  options: PushOptions,
+  request: RelicSecretsRequest,
+): Promise<PrepareSecretsResult> {
+  const fetchOptions: SecretFetchOptions = { scopes: request.scopes, push: request.push };
+  const load = await createSourceLoader(options, fetchOptions);
+  if (request.profile) {
+    return loadProfileSecrets(request.profile, load, options.project);
+  }
+  return load(toRunOptions(options, fetchOptions));
 }
 
 export default async function push(options: PushOptions) {
@@ -82,11 +130,13 @@ export default async function push(options: PushOptions) {
 
   const result = await executePush(options, {
     deps: createDefaultDeps(),
+    readProfile,
     loadSecrets: loadRelicSecrets,
     confirm: async (message) => {
       const answer = await p.confirm({ message, initialValue: false });
       return !p.isCancel(answer) && answer === true;
     },
+    beginReceipt: () => beginReceipt(options),
     isInteractive,
     isCi: isCiEnvironment(),
     status: (text) => {
@@ -111,6 +161,7 @@ export default async function push(options: PushOptions) {
     exit_code: result.exitCode,
     dry_run: !!options.dryRun,
     prune: !!options.prune,
+    profile: options.profile !== undefined,
     applied: result.applied,
     added: result.plan?.add.length ?? 0,
     updated: result.plan?.update.length ?? 0,

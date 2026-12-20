@@ -25,6 +25,7 @@ import {
 } from "../lib/cli";
 import { compileIgnore } from "../lib/env-keys";
 import { resolveOidcToken } from "../lib/oidc";
+import { type Profile, projectProfile, readProfile, type ResolvedProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
 import type { AuthMode } from "./run";
@@ -38,17 +39,23 @@ export interface CheckOptions {
   scan?: boolean | string[];
   ignore?: string[];
   compare?: string;
+  profile?: string;
   strict?: boolean;
   json?: boolean;
 }
 
+type FetchNames = (environmentName: string, folderName: string | undefined) => Promise<string[]>;
+
 async function createNameFetcher(
   options: CheckOptions,
   configProjectId: string | undefined,
-): Promise<{ mode: AuthMode; fetchNames: (environmentName: string) => Promise<string[]> }> {
-  const request = (environmentName: string): SecretNamesRequest => ({
+): Promise<{ mode: AuthMode; fetchNames: FetchNames }> {
+  const request = (
+    environmentName: string,
+    folderName: string | undefined,
+  ): SecretNamesRequest => ({
     environmentName,
-    folderName: options.folder,
+    folderName,
     scope: options.scope,
   });
 
@@ -57,10 +64,10 @@ async function createNameFetcher(
     const oidcToken = await resolveOidcToken();
     return {
       mode: "service_token",
-      fetchNames: async (environmentName) => {
+      fetchNames: async (environmentName, folderName) => {
         const result = await listSecretNamesViaServiceToken(
           serviceToken,
-          request(environmentName),
+          request(environmentName, folderName),
           oidcToken,
         );
         return result.secrets.map((s) => s.key);
@@ -77,10 +84,10 @@ async function createNameFetcher(
   if (apiKey) {
     return {
       mode: "api_key",
-      fetchNames: async (environmentName) => {
+      fetchNames: async (environmentName, folderName) => {
         const result = await listSecretNamesViaApiKey(apiKey, {
           projectId,
-          ...request(environmentName),
+          ...request(environmentName, folderName),
         });
         return result.secrets.map((s) => s.key);
       },
@@ -94,17 +101,62 @@ async function createNameFetcher(
   const api = getApi();
   return {
     mode: "session",
-    fetchNames: async (environmentName) => {
-      const result = await api.listSecretNames({ projectId, ...request(environmentName) });
+    fetchNames: async (environmentName, folderName) => {
+      const result = await api.listSecretNames({
+        projectId,
+        ...request(environmentName, folderName),
+      });
       return result.secrets.map((s) => s.key);
     },
   };
 }
 
+/** Output names of the profile in one environment; one names-only request per source folder. */
+export async function fetchProfileNames(
+  profile: Profile,
+  environmentName: string,
+  fetchNames: FetchNames,
+): Promise<string[]> {
+  const projected = await projectProfile(profile, async (folder) => {
+    const names = await fetchNames(environmentName, folder);
+    return new Map(names.map((name) => [name, name]));
+  });
+  return Object.keys(projected);
+}
+
+async function readCheckProfiles(
+  options: CheckOptions & { profile: string },
+): Promise<{ base: ResolvedProfile; compare: ResolvedProfile | null }> {
+  const read = (environment: string) =>
+    readProfile({
+      profile: options.profile,
+      environment,
+      folder: options.folder,
+      scope: options.scope,
+      project: options.project,
+    });
+
+  const base = await read(options.environment);
+  if (!options.compare) return { base, compare: null };
+
+  try {
+    return { base, compare: await read(options.compare) };
+  } catch (err) {
+    throw new Error(
+      `--compare ${options.compare} cannot be used with profile "${options.profile}": ${err instanceof Error ? err.message : String(err)}`,
+    );
+  }
+}
+
 async function runCheck(
   options: CheckOptions,
   spinner: ReturnType<typeof ora> | null,
-): Promise<{ report: CheckReport; mode: AuthMode }> {
+): Promise<{ report: CheckReport; mode: AuthMode; profile: ResolvedProfile | null }> {
+  const profiles =
+    options.profile !== undefined
+      ? await readCheckProfiles({ ...options, profile: options.profile })
+      : null;
+
   const configResult = await findConfig();
   const rootDir = configResult?.rootDir ?? process.cwd();
 
@@ -129,26 +181,39 @@ async function runCheck(
 
   if (spinner) spinner.text = "Fetching secret names...";
   const { mode, fetchNames } = await createNameFetcher(options, configResult?.config.project_id);
+  const environment = profiles?.base.environment ?? options.environment;
+  const compareEnvironment = profiles?.compare?.environment ?? options.compare;
+  const fetchAvailable = (env: string, profile: ResolvedProfile | undefined) =>
+    profile ? fetchProfileNames(profile, env, fetchNames) : fetchNames(env, options.folder);
   const [available, compareAvailable] = await Promise.all([
-    fetchNames(options.environment),
-    options.compare ? fetchNames(options.compare) : Promise.resolve(null),
+    fetchAvailable(environment, profiles?.base),
+    compareEnvironment
+      ? fetchAvailable(compareEnvironment, profiles?.compare ?? undefined)
+      : Promise.resolve(null),
   ]);
 
   const report = buildCheckReport({
-    environment: options.environment,
-    folder: options.folder,
+    environment,
+    folder: profiles ? undefined : options.folder,
     scope: options.scope,
     strict: options.strict,
     required,
     available,
     compare:
-      options.compare && compareAvailable
-        ? { environment: options.compare, available: compareAvailable }
+      compareEnvironment && compareAvailable
+        ? { environment: compareEnvironment, available: compareAvailable }
         : null,
     isIgnored,
   });
 
-  return { report, mode };
+  return { report, mode, profile: profiles?.base ?? null };
+}
+
+function formatProfileCheckReport(report: CheckReport, profile: ResolvedProfile): string {
+  const lines = formatCheckReport(report).split("\n");
+  const header = lines.findIndex((line) => line.includes("relic check"));
+  lines.splice(header + 1, 0, `  ${pc.dim(`Profile ${profile.name} (output names)`)}`);
+  return lines.join("\n");
 }
 
 async function exitWithError(options: CheckOptions, message: string): Promise<never> {
@@ -179,7 +244,7 @@ export default async function check(options: CheckOptions) {
   const startTime = Date.now();
   const spinner = options.json ? null : ora("Loading configuration...").start();
 
-  let result: { report: CheckReport; mode: AuthMode };
+  let result: Awaited<ReturnType<typeof runCheck>>;
   try {
     result = await runCheck(options, spinner);
   } catch (err) {
@@ -198,13 +263,14 @@ export default async function check(options: CheckOptions) {
   }
 
   spinner?.stop();
-  const { report, mode } = result;
+  const { report, mode, profile } = result;
 
   trackEvent("cli_check_completed", {
     success: true,
     ok: report.ok,
     mode,
     strict: report.strict,
+    has_profile: !!profile,
     has_folder: !!options.folder,
     has_scope: !!options.scope,
     has_scan: !!options.scan,
@@ -215,6 +281,10 @@ export default async function check(options: CheckOptions) {
     duration_ms: Date.now() - startTime,
   });
 
-  console.log(options.json ? JSON.stringify(report, null, 2) : formatCheckReport(report));
+  if (options.json) {
+    console.log(JSON.stringify(profile ? { ...report, profile: profile.name } : report, null, 2));
+  } else {
+    console.log(profile ? formatProfileCheckReport(report, profile) : formatCheckReport(report));
+  }
   await exitWithTelemetry(report.ok ? 0 : 1);
 }

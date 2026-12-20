@@ -60,11 +60,12 @@ export function secretsToWrite(
 
 export function formatPlan(
   plan: PushPlan,
-  context: { label: string; destination: string; prune: boolean },
+  context: { label: string; destination: string; prune: boolean; profile?: string },
 ): string[] {
   const lines: string[] = [];
+  const source = context.profile ? ` ${pc.dim(`(profile ${context.profile})`)}` : "";
   lines.push(
-    `  ${pc.bold("Push plan")} ${pc.dim("→")} ${context.label} ${pc.dim(context.destination)}`,
+    `  ${pc.bold("Push plan")}${source} ${pc.dim("→")} ${context.label} ${pc.dim(context.destination)}`,
   );
   lines.push("");
 

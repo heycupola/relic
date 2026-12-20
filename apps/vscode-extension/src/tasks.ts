@@ -1,6 +1,7 @@
 import * as path from "node:path";
 import * as vscode from "vscode";
 import {
+  InvalidTargetError,
   runArgs,
   runCommandLine,
   type RunTarget,
@@ -13,6 +14,7 @@ import {
   readScripts,
   scriptCommand,
 } from "./core/packageManager";
+import { readProfileSetting, resolveSettings } from "./core/profiles";
 import type { RelicProject } from "./projects";
 import type { RelicService } from "./relic";
 
@@ -26,6 +28,7 @@ interface RelicTaskDefinition extends vscode.TaskDefinition {
   environment?: string;
   folder?: string;
   scope?: SecretScope;
+  profile?: string;
 }
 
 const LOCKFILES = ["bun.lock", "bun.lockb", "pnpm-lock.yaml", "yarn.lock", "package-lock.json"];
@@ -56,21 +59,32 @@ async function lockfilesFor(dir: string, stopAt: string): Promise<string[]> {
 export class RelicTaskProvider implements vscode.TaskProvider {
   constructor(private readonly relic: RelicService) {}
 
-  private target(definition: RelicTaskDefinition): RunTarget {
+  private target(definition: RelicTaskDefinition, project: RelicProject | undefined): RunTarget {
+    const settings = resolveSettings(
+      {
+        environment: definition.environment,
+        folder: definition.folder,
+        scope: definition.scope,
+        profile: readProfileSetting(definition),
+      },
+      project?.profiles ?? new Map(),
+    );
     return {
-      environment: definition.environment || `\${command:${TASK_ENVIRONMENT_COMMAND}}`,
-      folder: definition.folder,
-      scope: definition.scope,
+      environment: settings.environment || `\${command:${TASK_ENVIRONMENT_COMMAND}}`,
+      folder: settings.folder,
+      scope: settings.scope,
+      profile: settings.profile,
     };
   }
 
   private execution(
     definition: RelicTaskDefinition,
     cwd: string,
+    project: RelicProject | undefined,
     packageManager: PackageManager = "npm",
   ): vscode.ShellExecution | undefined {
     const cli = this.relic.cli.path;
-    const target = this.target(definition);
+    const target = this.target(definition, project);
 
     if (definition.script) {
       return new vscode.ShellExecution(
@@ -156,7 +170,7 @@ export class RelicTaskProvider implements vscode.TaskProvider {
             scope,
             relativeDir ? `${script} - ${relativeDir}` : script,
             TASK_TYPE,
-            this.execution(definition, dir, manager),
+            this.execution(definition, dir, project, manager),
           );
           task.detail = `relic run -- ${scriptCommand(manager, script).join(" ")}`;
           if (/^(build|compile)(:|$)/.test(script)) task.group = vscode.TaskGroup.Build;
@@ -178,11 +192,18 @@ export class RelicTaskProvider implements vscode.TaskProvider {
     if (!base) return undefined;
 
     const cwd = definition.path ? path.resolve(base, definition.path) : base;
-    const project =
-      this.relic.projects.forUri(vscode.Uri.file(cwd)) ?? this.relic.projects.active();
+    const own = this.relic.projects.forUri(vscode.Uri.file(cwd));
+    const project = own ?? this.relic.projects.active();
     const manager =
       project && definition.script ? await this.packageManagerFor(cwd, project) : undefined;
-    const execution = this.execution(definition, cwd, manager);
+    let execution: vscode.ShellExecution | undefined;
+    try {
+      execution = this.execution(definition, cwd, own, manager);
+    } catch (err) {
+      if (!(err instanceof InvalidTargetError)) throw err;
+      void vscode.window.showErrorMessage(`Relic task "${task.name}": ${err.message}`);
+      return undefined;
+    }
     if (!execution) {
       void vscode.window.showErrorMessage(
         `Relic task "${task.name}" needs a "script" or a "command".`,
