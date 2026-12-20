@@ -27,7 +27,8 @@ export function getSafeReturnPath(url: string | null | undefined, origin?: strin
   } catch {
     return null;
   }
-  if (resolved.origin !== new URL(base).origin) return null;
+  // The normalized path is used for a second navigation after passkey sign-in.
+  if (resolved.origin !== new URL(base).origin || resolved.pathname.startsWith("//")) return null;
 
   return `${resolved.pathname}${resolved.search}${resolved.hash}`;
 }

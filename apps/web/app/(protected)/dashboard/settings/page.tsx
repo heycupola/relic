@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
+import { PasskeysCard } from "@/components/dashboard/passkeys-card";
 import { useBillingPortal } from "@/components/dashboard/plan-card";
 import {
   CardSkeleton,
@@ -115,7 +116,7 @@ export default function SettingsPage() {
       <PageHeader
         eyebrow="~/dashboard/settings"
         title="Settings"
-        description="Your account, plan, notifications, and encryption keys."
+        description="Your account, passkeys, plan, notifications, and encryption keys."
       />
 
       {userData === undefined ? (
@@ -145,6 +146,8 @@ export default function SettingsPage() {
               </Field>
             </dl>
           </DashboardCard>
+
+          <PasskeysCard key={userData.id} userId={userData.id} />
 
           <DashboardCard
             title={

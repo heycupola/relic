@@ -261,6 +261,14 @@ export const deleteUserAndAuthRecords = mutation({
       await ctx.db.delete(account._id);
     }
 
+    const passkeys = await ctx.db
+      .query("passkey")
+      .withIndex("userId", (q) => q.eq("userId", args.userId))
+      .collect();
+    for (const passkey of passkeys) {
+      await ctx.db.delete(passkey._id);
+    }
+
     const verifications = await ctx.db
       .query("verification")
       .withIndex("identifier", (q) => q.eq("identifier", user.email))

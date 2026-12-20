@@ -20,15 +20,15 @@ From `apps/web`:
 
 ## CI/CD
 
-Workflow: `.github/workflows/deploy-web.yml`
+The [web deployment workflow](../../.github/workflows/deploy-web.yml) runs for changes under `apps/web/`, `apps/og-worker/`, or `packages/ui/`. It can also be triggered manually.
 
-- **PR to main**: build + type check (no deploy)
-- **Push to main**: build + deploy production
+- **Pull request to `main`**: type-check both workers and build the web app without deploying.
+- **Push to `main`**: build, deploy the [OG worker](../og-worker/README.md), then deploy the web app.
 
-Required GitHub Secrets:
+GitHub secrets used by the workflow:
 
-- `CLOUDFLARE_API_TOKEN`
-- `CLOUDFLARE_ACCOUNT_ID`
+- Build: `CONVEX_URL`, `CONVEX_SITE_URL`, and `POSTHOG_KEY` for the corresponding `NEXT_PUBLIC_*` settings. Use only public client configuration for these values.
+- Deployment: `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
 
 ## Architecture
 

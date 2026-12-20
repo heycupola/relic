@@ -1,6 +1,8 @@
+import { getAuthenticatorName, passkey } from "@better-auth/passkey";
 import { type AuthFunctions, createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
+import { APIError, createAuthMiddleware, freshSessionMiddleware } from "better-auth/api";
 import { deviceAuthorization, lastLoginMethod } from "better-auth/plugins";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
@@ -9,6 +11,17 @@ import authSchema from "./betterAuth/schema";
 import { getSiteUrl } from "./lib/site";
 
 const SITE_URL = getSiteUrl();
+// WebAuthn runs on the public web origin, not the Convex HTTP proxy's hostname.
+const relyingParty = new URL(SITE_URL);
+
+function requireUserVerification(verified: boolean | undefined) {
+  if (verified !== true) {
+    throw new APIError("FORBIDDEN", {
+      code: "USER_VERIFICATION_REQUIRED",
+      message: "Verify your identity on your device to use a passkey.",
+    });
+  }
+}
 
 const authFunctions: AuthFunctions = internal.auth;
 
@@ -86,6 +99,39 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
     },
     baseURL: SITE_URL,
     database: authComponent.adapter(ctx),
+    hooks: {
+      before: createAuthMiddleware(async (request) => {
+        if (
+          request.path === "/passkey/delete-passkey" ||
+          request.path === "/passkey/update-passkey"
+        ) {
+          await freshSessionMiddleware(request);
+        }
+        if (
+          request.path === "/passkey/update-passkey" ||
+          request.path === "/passkey/verify-registration"
+        ) {
+          const name = request.body?.name;
+          if (
+            name !== undefined &&
+            (typeof name !== "string" || name.trim().length > 64 || /[\p{Cc}\p{Cf}]/u.test(name))
+          ) {
+            throw new APIError("BAD_REQUEST", {
+              code: "INVALID_PASSKEY_NAME",
+              message: "Invalid passkey name.",
+            });
+          }
+        }
+      }),
+      after: createAuthMiddleware(async (request) => {
+        // In Better Auth 1.6 the selection option applies only to registration.
+        if (request.path !== "/passkey/generate-authenticate-options") return;
+        const options = request.context.returned;
+        if (options && typeof options === "object" && "challenge" in options) {
+          return request.json({ ...options, userVerification: "required" });
+        }
+      }),
+    },
     socialProviders: {
       google: {
         clientId: process.env.GOOGLE_CLIENT_ID as string,
@@ -102,6 +148,26 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
       // On the next token request, replace them so signing succeeds.
       convex({ authConfig, jwksRotateOnTokenGenerationError: true }),
       deviceAuthorization(),
+      passkey({
+        rpName: "Relic",
+        rpID: relyingParty.hostname,
+        origin: relyingParty.origin,
+        authenticatorSelection: { residentKey: "required", userVerification: "required" },
+        registration: {
+          requireSession: true,
+          afterVerification({ verification }) {
+            requireUserVerification(verification.registrationInfo?.userVerified);
+            return {
+              name: getAuthenticatorName(verification.registrationInfo?.aaguid) ?? "Passkey",
+            };
+          },
+        },
+        authentication: {
+          afterVerification({ verification }) {
+            requireUserVerification(verification.authenticationInfo.userVerified);
+          },
+        },
+      }),
       lastLoginMethod(),
     ],
   }) satisfies BetterAuthOptions;

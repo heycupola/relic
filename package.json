@@ -11,6 +11,7 @@
     "catalog": {
       "auth": "1.6.33",
       "autumn-js": "^1.4.6",
+      "@better-auth/passkey": "1.6.33",
       "@convex-dev/better-auth": "^0.12.5",
       "better-auth": "1.6.33",
       "convex": "^1.46.0",

@@ -16,6 +16,7 @@ describe("getSafeReturnPath", () => {
 
   test("normalizes dot segments instead of leaving the origin", () => {
     expect(getSafeReturnPath("/a/../dashboard", ORIGIN)).toBe("/dashboard");
+    expect(getSafeReturnPath("/a/..//outside.invalid", ORIGIN)).toBeNull();
   });
 
   test("rejects empty and relative values", () => {
