@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -10,6 +10,7 @@ import {
   ApprovalGate,
   type PromptAnswer,
   type PromptInput,
+  quoteForDisplay,
 } from "./approval";
 import {
   createMcpServer,
@@ -101,10 +102,13 @@ describe("runWithSecrets with approval off", () => {
 
 describe("runWithSecrets with approval on", () => {
   test("prompts with the exact request before fetching any secret", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "relic-mcp-"));
+    const root = mkdtempSync(join(tmpdir(), "relic-mcp-"));
     try {
-      const link = `${dir}-link`;
-      symlinkSync(dir, link);
+      const dir = join(root, "project");
+      const link = join(root, "link");
+      mkdirSync(dir);
+      symlinkSync(dir, link, process.platform === "win32" ? "junction" : "dir");
+      const resolved = realpathSync(dir);
       const h = harness({ cwd: link });
       const { gate, calls } = gateWith("ask", ["allow-once"], h.events);
       const result = await runWithSecrets(
@@ -113,20 +117,18 @@ describe("runWithSecrets with approval on", () => {
         undefined,
         h.deps,
       );
-      rmSync(link);
-
       expect(isError(result)).toBe(false);
       expect(h.events).toEqual(["prompt", "fetch", "run"]);
       const text = calls[0]!.text;
       expect(text).toContain('  [2] "x\\u{202E}y"');
-      expect(text).toContain(`Working directory: "${realpathSync(dir)}"`);
+      expect(text).toContain(`Working directory: ${quoteForDisplay(resolved)}`);
       expect(text).toContain('Project ID: "proj_from_config"');
       expect(text).toContain('Folder: "db"');
       expect(text).toContain('Scope: "server"');
       expect(text).not.toContain(SECRET);
       expect(h.runs[0]).toMatchObject({
         command: ["node", "-e", "x\u202Ey"],
-        cwd: realpathSync(dir),
+        cwd: resolved,
       });
       expect(h.fetches[0]!.options).toEqual({
         environment: "development",
@@ -134,7 +136,7 @@ describe("runWithSecrets with approval on", () => {
         scope: "server",
       });
     } finally {
-      rmSync(dir, { recursive: true, force: true });
+      rmSync(root, { recursive: true, force: true });
     }
   });
 
