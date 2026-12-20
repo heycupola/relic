@@ -7,6 +7,7 @@ import { createLogger } from "./lib/logger";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
 import { checkRateLimit } from "./lib/rateLimit";
 import { ErrorSeverity, type ProtectedMutationCtx, type ProtectedQueryCtx } from "./lib/types";
+import { RSA_WRAPPED_AES_KEY } from "./lib/vaultSchema";
 
 const log = createLogger("userKey");
 
@@ -112,6 +113,9 @@ export const rotateUserKeys = protectedMutation({
         newEncryptedProjectKey: v.string(),
       }),
     ),
+    rewrappedVaultItems: v.optional(
+      v.array(v.object({ ref: v.string(), revision: v.number(), wrappedKey: v.string() })),
+    ),
   },
   handler: async (
     ctx: ProtectedMutationCtx,
@@ -121,6 +125,7 @@ export const rotateUserKeys = protectedMutation({
       newSalt: string;
       rewrappedShares: Array<{ shareId: Id<"projectShare">; newEncryptedProjectKey: string }>;
       rewrappedOwnedProjects: Array<{ projectId: Id<"project">; newEncryptedProjectKey: string }>;
+      rewrappedVaultItems?: Array<{ ref: string; revision: number; wrappedKey: string }>;
     },
   ) => {
     await checkRateLimit(ctx, "keyRotation");
@@ -189,6 +194,37 @@ export const rotateUserKeys = protectedMutation({
           missingProjectIds: missingProjects.map((p) => p._id),
         },
       });
+    }
+
+    // Each private item has its own data key. Old clients can rotate an empty vault only.
+    // An edit creates a fresh data key, so the revision must match the one the client opened.
+    const replacements = args.rewrappedVaultItems ?? [];
+    const byRef = new Map(replacements.map((item) => [item.ref, item]));
+    const items = await ctx.db
+      .query("vaultItem")
+      .withIndex("by_owner_ref", (q) => q.eq("ownerId", ctx.userId))
+      .take(replacements.length + 1);
+    if (
+      items.length !== replacements.length ||
+      byRef.size !== items.length ||
+      items.some((item) => {
+        const next = byRef.get(item.ref);
+        return (
+          !next ||
+          next.revision !== item.revision ||
+          next.wrappedKey === item.wrappedKey ||
+          !RSA_WRAPPED_AES_KEY.test(next.wrappedKey)
+        );
+      })
+    ) {
+      createError({
+        code: ErrorCode.INVALID_OPERATION,
+        message: "Cannot rotate keys: rewrap every current vault item with the new key and retry.",
+        severity: ErrorSeverity.High,
+      });
+    }
+    for (const item of items) {
+      await ctx.db.patch(item._id, { wrappedKey: byRef.get(item.ref)!.wrappedKey });
     }
 
     await ctx.runMutation(components.betterAuth.user.setKeysAndSalt, {

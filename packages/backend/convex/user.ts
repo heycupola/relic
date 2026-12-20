@@ -2,6 +2,7 @@ import { type Infer, v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Id, TableNames } from "./_generated/dataModel";
 import { internalAction, internalMutation } from "./_generated/server";
+import { deleteAccessRequestsForProject, deleteAccessRequestsForRequester } from "./accessRequest";
 import type { Id as BetterAuthId } from "./betterAuth/_generated/dataModel";
 import { refreshPlan, requestUsageSync, toBillingCustomer } from "./billing";
 import { autumnApi } from "./lib/autumn";
@@ -18,6 +19,7 @@ import { protectedAction, protectedMutation, protectedQuery } from "./lib/middle
 import { getAccessibleProjectIds, getPlanState } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { EmailKind, ErrorSeverity } from "./lib/types";
+import { deletePreviewsForOwner, deletePreviewsForProject } from "./preview";
 import { sendEmail, sendEmailDirect } from "./resend";
 
 const log = createLogger("user");
@@ -294,6 +296,8 @@ export const _cascadeDeleteUserData = internalMutation({
   handler: async (ctx, args) => {
     const { userId, anonymousId } = args;
     let budget = CASCADE_BATCH_SIZE;
+    // Grants, environment shares and vault items can each contain 256 KiB.
+    let envelopeBudget = 20;
     let phase: DeletionPhase = args.phase ?? "ownedProjects";
     let cursor = args.cursor ?? null;
     let projectsDeleted = args.projectsDeleted ?? 0;
@@ -324,6 +328,24 @@ export const _cascadeDeleteUserData = internalMutation({
         if (!project) break;
 
         const projectId = project._id;
+        const removed = await deleteAccessRequestsForProject(
+          ctx,
+          projectId,
+          Math.min(budget, envelopeBudget),
+        );
+        envelopeBudget -= removed;
+        budget -= removed;
+        if (budget <= 0 || envelopeBudget <= 0) return await continueLater();
+        const publications = await ctx.db
+          .query("environmentShare")
+          .withIndex("by_project", (q) => q.eq("projectId", projectId))
+          .take(Math.min(budget, envelopeBudget));
+        await deleteDocs(publications);
+        envelopeBudget -= publications.length;
+        if (budget <= 0 || envelopeBudget <= 0) return await continueLater();
+        budget -= await deletePreviewsForProject(ctx, projectId);
+        if (budget <= 0) return await continueLater();
+
         const children = [
           (n: number) =>
             ctx.db
@@ -432,6 +454,33 @@ export const _cascadeDeleteUserData = internalMutation({
     }
 
     if (phase === "accountRecords") {
+      const removed = await deleteAccessRequestsForRequester(
+        ctx,
+        userId,
+        Math.min(budget, envelopeBudget),
+      );
+      budget -= removed;
+      envelopeBudget -= removed;
+      if (budget <= 0 || envelopeBudget <= 0) return await continueLater();
+
+      const received = await ctx.db
+        .query("environmentShare")
+        .withIndex("by_recipient", (q) => q.eq("recipientId", userId))
+        .take(Math.min(budget, envelopeBudget));
+      await deleteDocs(received);
+      envelopeBudget -= received.length;
+      if (budget <= 0 || envelopeBudget <= 0) return await continueLater();
+
+      const vaultItems = await ctx.db
+        .query("vaultItem")
+        .withIndex("by_owner_ref", (q) => q.eq("ownerId", userId))
+        .take(Math.min(budget, envelopeBudget));
+      await deleteDocs(vaultItems);
+      if (budget <= 0 || vaultItems.length === envelopeBudget) return await continueLater();
+
+      budget -= await deletePreviewsForOwner(ctx, userId);
+      if (budget <= 0) return await continueLater();
+
       const apiKeys = await ctx.db
         .query("apiKey")
         .withIndex("by_user", (q) => q.eq("userId", userId))

@@ -1,4 +1,4 @@
-import { CONVEX_URL, ensureValidJwt } from "@repo/auth";
+import { CONVEX_URL, ensureValidJwt, getPasswordFromStorage } from "@repo/auth";
 import {
   api,
   SecretValueType as BackendSecretValueType,
@@ -28,11 +28,18 @@ import type {
   UnarchiveProjectResult,
   User,
 } from "./types/api";
+import { buildVaultRewrap } from "./utils/vaultRewrap";
 
 const logger = createLogger("tui");
 
 function createClient(): ConvexHttpClient {
   return new ConvexHttpClient(CONVEX_URL);
+}
+
+export interface ProtectedApiOptions {
+  client?: ConvexHttpClient;
+  getJwt?: () => Promise<string>;
+  getPassword?: () => Promise<string | null>;
 }
 
 /**
@@ -47,9 +54,13 @@ function toId<T extends TableNames>(id: string): Id<T> {
 export class ProtectedApi {
   private client: ConvexHttpClient;
   private authPromise: Promise<void> | null = null;
+  private getJwt: () => Promise<string>;
+  private getPassword: () => Promise<string | null>;
 
-  constructor() {
-    this.client = createClient();
+  constructor(options: ProtectedApiOptions = {}) {
+    this.client = options.client ?? createClient();
+    this.getJwt = options.getJwt ?? ensureValidJwt;
+    this.getPassword = options.getPassword ?? getPasswordFromStorage;
   }
 
   async ensureAuth(): Promise<void> {
@@ -60,7 +71,7 @@ export class ProtectedApi {
 
     this.authPromise = (async () => {
       try {
-        const token = await ensureValidJwt();
+        const token = await this.getJwt();
         const tokenParts = token.split(".");
         logger.debug("Setting auth token:", {
           tokenLength: token.length,
@@ -134,11 +145,26 @@ export class ProtectedApi {
     rewrappedShares: Array<{ shareId: string; newEncryptedProjectKey: string }>;
     rewrappedOwnedProjects: Array<{ projectId: string; newEncryptedProjectKey: string }>;
   }): Promise<void> {
+    // Every vault item must be rewrapped before the mutation runs; the backend rejects stale revisions.
+    const rewrappedVaultItems = await buildVaultRewrap({
+      fetchPage: (cursor) => this.withAuth(() => this.client.query(api.vault.list, { cursor })),
+      loadUnlockMaterial: async () => {
+        const user = await this.getCurrentUser();
+        return {
+          encryptedPrivateKey: user.encryptedPrivateKey,
+          salt: user.salt,
+          password: await this.getPassword(),
+        };
+      },
+      newPublicKey: args.newPublicKey,
+    });
+
     await this.withAuth(() =>
       this.client.mutation(api.userKey.rotateUserKeys, {
         newPublicKey: args.newPublicKey,
         newEncryptedPrivateKey: args.newEncryptedPrivateKey,
         newSalt: args.newSalt,
+        ...(rewrappedVaultItems ? { rewrappedVaultItems } : {}),
         rewrappedShares: args.rewrappedShares.map((s) => ({
           shareId: toId<"projectShare">(s.shareId),
           newEncryptedProjectKey: s.newEncryptedProjectKey,

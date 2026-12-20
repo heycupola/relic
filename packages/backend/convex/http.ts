@@ -5,11 +5,17 @@ import { authComponent, createAuth } from "./auth";
 import type { Id as BetterAuthId } from "./betterAuth/_generated/dataModel";
 import { getWebhookCustomerId } from "./billing";
 import { hashKey } from "./lib/crypto";
-import { credentialFailureResponse, toHttpErrorResponse } from "./lib/errors";
+import {
+  createError,
+  credentialFailureResponse,
+  ErrorCode,
+  toHttpErrorResponse,
+} from "./lib/errors";
 import { createLogger, type Logger } from "./lib/logger";
 import { parsePushAudit, parseScopes } from "./lib/push";
 import { verifySvixSignature } from "./lib/svix";
-import { EmailKind } from "./lib/types";
+import { EmailKind, ErrorSeverity } from "./lib/types";
+import { MAX_EXPORT_KEYS } from "./secret";
 
 const http = httpRouter();
 authComponent.registerRoutes(http, createAuth);
@@ -58,6 +64,23 @@ function optionalString(value: unknown): string | undefined {
 
 function optionalScope(value: unknown): Scope | undefined {
   return typeof value === "string" && SCOPES.has(value) ? (value as Scope) : undefined;
+}
+
+/** Only an absent field means "all keys"; `null` or `[]` never widen the export. */
+function parseExportKeys(value: unknown): string[] | undefined {
+  if (value === undefined) return undefined;
+  if (
+    !Array.isArray(value) ||
+    value.length > MAX_EXPORT_KEYS ||
+    !value.every((key) => typeof key === "string")
+  ) {
+    createError({
+      code: ErrorCode.INVALID_ARGUMENTS,
+      message: `keys must be an array of at most ${MAX_EXPORT_KEYS} secret names`,
+      severity: ErrorSeverity.Medium,
+    });
+  }
+  return value as string[];
 }
 
 const missingAuth = () => json({ error: "Missing or invalid Authorization header" }, 401);
@@ -261,6 +284,7 @@ http.route({
         folderId: ids.folderId,
         scope: optionalScope(body.scope),
         scopes: parseScopes(body.scopes),
+        keys: parseExportKeys(body.keys),
         push: parsePushAudit(body.push),
       });
 
@@ -320,6 +344,7 @@ http.route({
         folderName: optionalString(body.folderName),
         scope: optionalScope(body.scope),
         scopes: parseScopes(body.scopes),
+        keys: parseExportKeys(body.keys),
         push: parsePushAudit(body.push),
       });
 

@@ -3,6 +3,15 @@ import { internal } from "./_generated/api";
 
 const crons = cronJobs();
 
+// Expiry is enforced at read time; these jobs only remove obsolete records and ciphertext.
+crons.interval("cleanup-expired-previews", { minutes: 15 }, internal.preview._cleanupExpired, {});
+crons.interval(
+  "purge-expired-grants",
+  { hours: 1 },
+  internal.accessRequest._purgeExpiredGrants,
+  {},
+);
+
 crons.daily(
   "reconcile-plans-with-autumn",
   { hourUTC: 2, minuteUTC: 0 },
