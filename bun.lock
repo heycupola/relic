@@ -21,7 +21,7 @@
     },
     "apps/cli": {
       "name": "@repo/cli",
-      "version": "0.11.2",
+      "version": "0.12.0",
       "bin": {
         "relic": "dist/cli.js",
       },
@@ -80,7 +80,7 @@
     },
     "apps/vscode-extension": {
       "name": "relic-vscode",
-      "version": "0.1.2",
+      "version": "0.2.0",
       "devDependencies": {
         "@repo/typescript-config": "*",
         "@types/bun": "^1.4.2",
@@ -143,7 +143,7 @@
     },
     "packages/backend": {
       "name": "@repo/backend",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "dependencies": {
         "@better-auth/passkey": "catalog:",
         "@convex-dev/better-auth": "catalog:",
@@ -219,7 +219,7 @@
     },
     "packages/runner": {
       "name": "@repo/runner",
-      "version": "0.2.0",
+      "version": "0.3.0",
     },
     "packages/tui": {
       "name": "@repo/tui",

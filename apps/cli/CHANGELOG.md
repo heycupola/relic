@@ -1,5 +1,24 @@
 # @repo/cli
 
+## 0.12.0
+
+### Minor Changes
+
+- 5e0e203: Define application profiles in `relic.toml` and select them in the CLI, VS Code tasks and launch configurations. Use `relic where` to find declared references and `relic dev` to check a new checkout.
+
+  The new personal vault encrypts typed credentials independently of project keys. Opt into private development links with `--personal`. Request selected credentials for a limited time with `relic access`, run an expiring development preview with `relic env`, or review retained history with `relic timeline`. To review agent runs locally, start `relic mcp --approval ask`.
+
+  Publish a read-only copy of one environment with `relic env share`, review changes with `relic env refresh`, and revoke access separately from project membership. Check personal expiration dates with `relic vault health`, start confirmed PostgreSQL or SSH sessions with `relic connect`, and opt into local deployment history with `relic push --record-receipt`.
+
+  Existing project, environment and folder commands keep their defaults. Deploy the matching backend before distributing the new clients. The macOS menu bar app, save-only Chrome extension and optional macOS Chrome login filler are separate local builds.
+
+- 21dc3bc: On macOS and Linux, `relic run` and `relic shell` now use [the Rust runner's `exec` path](https://docs.withrelic.com/development/runner#macos-and-linux-behavior). Your command keeps the native CLI's PID and receives the injected values without a separate CLI process retaining them. Windows behavior is unchanged.
+
+  - **Breaking for Unix FFI callers:** `run_with_secrets` no longer returns on success. Call it in a separate process if the caller must keep running.
+  - **Supervisors:** Check for termination by signal instead of looking only for a numeric exit code. Bash and Zsh still display `128 + N` for signal `N`.
+  - **Containers:** If the native CLI runs as PID 1, use `docker run --init` or handle `SIGTERM` in your program.
+  - **After launch:** Relic no longer prints a shell departure message or sends `cli_run_completed` or `cli_shell_completed` after a successful `exec`.
+
 ## 0.11.2
 
 ### Patch Changes

@@ -1,7 +1,7 @@
 {
   "name": "relic-vscode",
   "displayName": "Relic",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "description": "Manage, run, debug, and test your code with end-to-end encrypted Relic secrets injected. No plaintext .env files needed on disk.",
   "categories": [
