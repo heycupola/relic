@@ -1,0 +1,14 @@
+#!/bin/sh
+# Relic browser host wrapper. Install by hand; see apps/browser-extension/README.md.
+# Chrome passes the calling extension origin as $1. The host rejects any origin
+# other than chrome-extension://$RELIC_BROWSER_EXTENSION_ID/.
+# stderr is discarded so nothing reaches Chrome's logs.
+
+RELIC_BROWSER_EXTENSION_ID="__EXTENSION_ID__"
+export RELIC_BROWSER_EXTENSION_ID
+
+# Chrome starts hosts with a minimal PATH; the relic CLI runs on bun.
+PATH="__BUN_BIN_DIR__:/usr/bin:/bin"
+export PATH
+
+exec "__ABSOLUTE_RELIC_PATH__" browser-host "$@" 2>/dev/null

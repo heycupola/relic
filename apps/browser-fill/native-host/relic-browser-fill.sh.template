@@ -1,0 +1,6 @@
+#!/bin/sh
+# Use the Relic Fill ID only. Do not add Relic Save to the fill host manifest.
+export RELIC_BROWSER_FILL_EXTENSION_ID="__FILL_EXTENSION_ID__"
+export RELIC_TELEMETRY=false
+export PATH="__BUN_BIN_DIR__:/usr/bin:/bin"
+exec "__ABSOLUTE_RELIC_PATH__" browser-fill "$@" 2>/dev/null

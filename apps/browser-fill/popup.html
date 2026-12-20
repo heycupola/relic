@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="referrer" content="no-referrer" />
+    <title>Fill with Relic</title>
+    <link rel="stylesheet" href="popup.css" />
+    <script type="module" src="popup.js"></script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <svg width="40" height="40" viewBox="0 0 24 24" aria-hidden="true">
+          <rect x="4" y="10" width="16" height="11" rx="3" />
+          <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3" />
+        </svg>
+        <div>
+          <h1>Fill with Relic</h1>
+          <p>Personal vault</p>
+        </div>
+      </header>
+      <div id="origin" dir="ltr">Active HTTPS site</div>
+      <p id="notice">This site can read both fields. Relic does not submit the form.</p>
+      <button type="button" aria-describedby="origin notice" disabled>Choose login…</button>
+      <p id="status" role="status"></p>
+    </main>
+  </body>
+</html>
