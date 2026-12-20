@@ -1,21 +1,13 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { Check, Copy } from "lucide-react";
-import { useState } from "react";
+import { ArrowUpRight } from "lucide-react";
+import { type KeyboardEvent, useId, useState } from "react";
+import { SITE_DOCS_URL } from "@/lib/site";
+import { INSTALL_METHODS } from "@/lib/site-copy";
+import { focusRing } from "@/lib/styles";
+import { CopyCommand } from "./copy-command";
 import { SectionWrapper } from "./section-wrapper";
-
-type InstallMethod = {
-  name: string;
-  command: string;
-};
-
-const installMethods: InstallMethod[] = [
-  { name: "curl", command: "curl -fsSL https://withrelic.com/install | bash" },
-  { name: "brew", command: "brew install heycupola/tap/relic" },
-  { name: "npm", command: "npm install -g relic" },
-  { name: "bun", command: "bun add -g relic" },
-];
 
 interface InstallSectionProps {
   showWrapper?: boolean;
@@ -23,140 +15,94 @@ interface InstallSectionProps {
 }
 
 export function InstallSection({ showWrapper = true, compact = false }: InstallSectionProps) {
-  const [activeMethod, setActiveMethod] = useState<InstallMethod>(installMethods[0]!);
-  const [copied, setCopied] = useState(false);
-  const [copyFailed, setCopyFailed] = useState(false);
+  const id = useId();
+  const [selected, setSelected] = useState(0);
+  const method = INSTALL_METHODS[selected]!;
 
-  const copyToClipboard = async () => {
-    try {
-      if (!navigator.clipboard) {
-        // Fallback for older browsers or insecure contexts
-        const textArea = document.createElement("textarea");
-        textArea.value = activeMethod.command;
-        textArea.style.position = "fixed";
-        textArea.style.left = "-999999px";
-        document.body.appendChild(textArea);
-        textArea.select();
-        document.execCommand("copy");
-        document.body.removeChild(textArea);
-      } else {
-        await navigator.clipboard.writeText(activeMethod.command);
-      }
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (error) {
-      console.error("Failed to copy:", error);
-      setCopyFailed(true);
-      setTimeout(() => setCopyFailed(false), 4000);
+  const navigate = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const count = INSTALL_METHODS.length;
+    let next: number;
+    switch (event.key) {
+      case "ArrowLeft":
+        next = (selected + count - 1) % count;
+        break;
+      case "ArrowRight":
+        next = (selected + 1) % count;
+        break;
+      case "Home":
+        next = 0;
+        break;
+      case "End":
+        next = count - 1;
+        break;
+      default:
+        return;
     }
+    event.preventDefault();
+    setSelected(next);
+    document.getElementById(`${id}-${next}`)?.focus();
   };
 
-  const handleKeyDown = (e: React.KeyboardEvent, currentIndex: number) => {
-    let newIndex = currentIndex;
-
-    if (e.key === "ArrowLeft" || e.key === "ArrowUp") {
-      e.preventDefault();
-      newIndex = currentIndex > 0 ? currentIndex - 1 : installMethods.length - 1;
-    } else if (e.key === "ArrowRight" || e.key === "ArrowDown") {
-      e.preventDefault();
-      newIndex = currentIndex < installMethods.length - 1 ? currentIndex + 1 : 0;
-    } else if (e.key === "Home") {
-      e.preventDefault();
-      newIndex = 0;
-    } else if (e.key === "End") {
-      e.preventDefault();
-      newIndex = installMethods.length - 1;
-    } else {
-      return;
-    }
-
-    setActiveMethod(installMethods[newIndex]!);
-  };
-
-  const installContent = (
-    <div className={cn("overflow-hidden border-2 border-border bg-card", compact && "border")}>
+  const installer = (
+    <div className="@container min-w-0">
       <div
-        className={cn(
-          "grid grid-cols-4 border-b-2 border-border",
-          compact ? "border-b" : "sm:flex",
-        )}
         role="tablist"
         aria-label="Installation methods"
+        className={cn(
+          "flex flex-wrap justify-between gap-x-1 font-mono text-xs",
+          !compact && "@sm:justify-start @sm:gap-x-6 @sm:text-sm",
+        )}
       >
-        {installMethods.map((method, index) => (
+        {INSTALL_METHODS.map(({ name }, index) => (
           <button
+            key={name}
+            id={`${id}-${index}`}
             type="button"
-            key={method.name}
-            id={`install-tab-${method.name}`}
-            onClick={() => setActiveMethod(method)}
-            onKeyDown={(e) => handleKeyDown(e, index)}
             role="tab"
-            aria-selected={activeMethod.name === method.name}
-            aria-controls={`install-panel-${method.name}`}
-            tabIndex={activeMethod.name === method.name ? 0 : -1}
+            aria-selected={selected === index}
+            aria-controls={`${id}-command`}
+            tabIndex={selected === index ? 0 : -1}
+            onKeyDown={navigate}
+            onClick={() => setSelected(index)}
             className={cn(
-              "font-mono text-xs uppercase transition-all focus:outline-none focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-foreground border-r-2 border-border last:border-r-0",
-              compact ? "border-r py-2" : "py-3 sm:px-6 sm:py-3 sm:last:border-r-2",
-              activeMethod.name === method.name
-                ? "bg-foreground text-background font-bold"
-                : "text-foreground/60 hover:text-foreground hover:bg-muted",
+              "relative -mb-px h-11 border-b-2 border-transparent px-1 text-foreground/60 transition-colors hover:text-foreground aria-selected:border-current aria-selected:text-foreground",
+              focusRing,
+              compact && "h-9",
             )}
           >
-            {method.name}
+            {name}
           </button>
         ))}
       </div>
-      <div
-        className={cn("bg-muted/20 overflow-x-auto", compact ? "px-3 py-2.5" : "px-4 py-4 sm:px-6")}
-        role="tabpanel"
-        id={`install-panel-${activeMethod.name}`}
-        aria-labelledby={`install-tab-${activeMethod.name}`}
-      >
-        <div className={cn("flex items-center gap-2", compact && "justify-between")}>
-          <code
-            className={cn(
-              "font-mono text-foreground whitespace-nowrap",
-              compact && "min-w-0 overflow-x-auto scrollbar-none",
-              compact ? "text-xs" : "text-sm",
-            )}
-          >
-            {activeMethod.command}
-          </code>
-          <button
-            type="button"
-            onClick={copyToClipboard}
-            aria-label={copied ? "Copied to clipboard" : "Copy installation command"}
-            className="inline-flex shrink-0 items-center p-2 text-foreground/70 transition-colors hover:bg-foreground hover:text-background focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground sm:p-1.5"
-          >
-            {copied ? (
-              <Check className="h-4 w-4" aria-hidden="true" />
-            ) : (
-              <Copy className="h-4 w-4" aria-hidden="true" />
-            )}
-          </button>
-        </div>
-        <output
-          className={copyFailed ? "block mt-2 text-xs text-red-700 dark:text-red-400" : "sr-only"}
-          aria-live="polite"
-          aria-atomic="true"
-        >
-          {copied
-            ? "Installation command copied to clipboard"
-            : copyFailed
-              ? "Couldn't copy. Select the command and copy it manually."
-              : ""}
-        </output>
+      <div id={`${id}-command`} role="tabpanel" aria-labelledby={`${id}-${selected}`}>
+        <CopyCommand
+          key={method.name}
+          command={method.command}
+          compact={compact}
+          label="Copy installation command"
+        />
       </div>
     </div>
   );
 
-  if (!showWrapper) {
-    return installContent;
-  }
+  if (!showWrapper) return installer;
 
   return (
-    <SectionWrapper label="Install" showStripes>
-      <div className="mx-auto max-w-5xl px-4 py-12 sm:px-6 sm:py-16 lg:px-12">{installContent}</div>
+    <SectionWrapper id="install" label="Installation">
+      <div className="site-container grid items-center gap-4 py-9 sm:py-12 md:grid-cols-[1fr_2fr] md:gap-10">
+        <div className="flex items-center justify-between gap-2 md:block">
+          <h2 className="site-heading">Install Relic</h2>
+          <a
+            href={`${SITE_DOCS_URL}/introduction#installation`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground md:mt-2 ${focusRing}`}
+          >
+            Installation guide <ArrowUpRight className="size-4" aria-hidden="true" />
+          </a>
+        </div>
+        {installer}
+      </div>
     </SectionWrapper>
   );
 }

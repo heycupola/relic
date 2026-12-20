@@ -8,6 +8,7 @@ import { type ReactNode, useEffect } from "react";
 import { AnalyticsConsentBanner, useCookieConsent } from "@/components/analytics-consent";
 import { authClient } from "@/lib/auth";
 import { discardPendingEvents, initPostHog } from "@/lib/posthog";
+import { watchTheme } from "@/lib/theme";
 
 const convexUrl = process.env.NEXT_PUBLIC_CONVEX_URL;
 
@@ -78,19 +79,6 @@ export function ConvexClientProvider({ children }: { children: ReactNode }) {
 }
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  useEffect(() => {
-    const mediaQuery = window.matchMedia("(prefers-color-scheme: dark)");
-
-    const handleThemeChange = (event: MediaQueryListEvent) => {
-      document.documentElement.classList.toggle("dark", event.matches);
-    };
-
-    mediaQuery.addEventListener("change", handleThemeChange);
-
-    return () => {
-      mediaQuery.removeEventListener("change", handleThemeChange);
-    };
-  }, []);
-
+  useEffect(watchTheme, []);
   return <>{children}</>;
 }

@@ -13,11 +13,9 @@ interface ContentCtaProps {
 export function ContentCta({ title, description }: ContentCtaProps) {
   return (
     <SectionWrapper label="Get started with Relic" showStripes>
-      <div className="mx-auto grid max-w-5xl grid-cols-1 gap-6 px-4 py-12 sm:px-6 sm:py-16 md:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] md:items-center md:gap-10 lg:px-12">
+      <div className="site-container grid grid-cols-1 gap-6 py-12 sm:py-16 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] md:items-center md:gap-10">
         <div>
-          <h2 className="text-xl font-semibold tracking-tight text-foreground text-balance sm:text-2xl">
-            {title}
-          </h2>
+          <h2 className="site-heading text-balance">{title}</h2>
           <p className="mt-2 max-w-md text-sm text-foreground/60 text-pretty sm:text-base">
             {description}
           </p>

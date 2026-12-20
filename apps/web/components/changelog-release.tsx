@@ -21,8 +21,8 @@ function ReleaseBadge({
   return (
     <span
       className={cn(
-        "px-2 py-0.5 text-[10px] font-bold uppercase",
-        filled ? "bg-foreground text-background" : "border border-border text-muted-foreground",
+        "px-1.5 py-0.5 font-mono text-xs",
+        filled ? "bg-electric-ink/10 text-ink" : "border border-border text-foreground/65",
       )}
     >
       {children}
@@ -43,7 +43,7 @@ export function ChangelogRelease({ entry, content, isLatest = false }: Changelog
     <article
       id={entry.slug}
       aria-labelledby={titleId}
-      className="grid scroll-mt-16 grid-cols-1 border-b border-border last:border-b-0 lg:grid-cols-[200px_minmax(0,1fr)]"
+      className="grid scroll-mt-20 grid-cols-1 border-b border-border last:border-b-0 lg:grid-cols-[200px_minmax(0,1fr)]"
     >
       <div className="pt-8 pb-4 sm:pt-10 lg:pb-12 lg:pr-8">
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 lg:sticky lg:top-24 lg:flex-col lg:items-start">

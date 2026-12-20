@@ -63,44 +63,43 @@ export const PUBLIC_SITE_ROUTES = [
 ] as const;
 export const SITE_FAQS = [
   {
-    question: "Can you see my secrets?",
+    question: "Can Relic read my secrets?",
     answer:
-      "No. Every secret is encrypted on your device before it leaves your machine. Our servers only store ciphertext, and we cannot read or decrypt your values.",
+      "No. Relic encrypts values on your device before syncing them. The server can see key names, but it only stores encrypted values.",
   },
   {
-    question: "Can I use Relic with my existing .env files?",
+    question: "Can I import my existing .env files?",
     answer:
-      "Yes. You can paste .env contents directly into the TUI editor (just like Vim/Nano) or run relic import to bring in .env, JSON, Doppler, Infisical, Vercel, or 1Password secrets in seconds. From there, your variables are backed up with end-to-end encryption and ready to inject anywhere.",
+      "Yes. Paste your .env into the terminal editor or run relic import. You can also import from JSON, Doppler, Infisical, Vercel, or 1Password.",
   },
   {
-    question: "How does Relic keep secrets safe from AI coding agents like Cursor or Claude Code?",
+    question: "What can my AI agent see?",
     answer:
-      "When you inject secrets at runtime with relic run or our built-in MCP server (relic mcp), you don't need plaintext .env files sitting in your project folder where AI assistants can read or index them. Through MCP, AI agents can inspect key names and run tests or scripts with secrets injected while actual values are automatically redacted from output.",
+      "Relic’s MCP server lists key names, not values. It can run commands with secrets injected and tries to redact values from the output. Redaction is best effort, so only run commands you trust.",
   },
   {
-    question: "How is Relic different from Doppler, Infisical, or plain .env files?",
+    question: "How is this different from a .env file?",
     answer:
-      "Plain .env files are easy to lose, risky to share over Slack, and readable by any local process or AI tool, while traditional cloud secret managers can decrypt your data on their servers. Relic gives you the familiar .env editing experience in the terminal, but encrypts everything on your device, injects secrets in memory via a Rust runner, and includes leak guard, platform sync, and an MCP server out of the box.",
+      "A .env file leaves plaintext values in your project. With relic run, your app reads the same environment variables, but Relic decrypts them locally and passes them to the process in memory.",
   },
   {
-    question:
-      "Can I push secrets directly to Vercel, Cloudflare Workers, GitHub Actions, or Fly.io?",
+    question: "Can I sync secrets to my deployment platform?",
     answer:
-      "Yes. Run relic push to decrypt an environment locally and sync it straight to your deployment platform's API or CLI with a clear diff plan (+, ~, -). Plaintext values never pass through our servers.",
+      "Yes. Use relic push to preview changes and send values directly from your machine to Vercel, Cloudflare Workers, GitHub Actions, or Fly.io.",
   },
   {
     question: "Can I share secrets with my team?",
-    answer: `Yes, project sharing is a Pro feature. Invite teammates by email and they get access to the project, with ${PRO_COLLABORATORS_PER_PROJECT} collaborators per project included and $${EXTRA_COLLABORATOR_PRICE_USD}/month per extra collaborator. Each person's access is wrapped with their own public key, so sharing stays end-to-end encrypted.`,
+    answer: `Yes. On Pro, invite teammates by email to share a project with end-to-end encryption. Each project includes ${PRO_COLLABORATORS_PER_PROJECT} collaborators. Additional collaborators cost $${EXTRA_COLLABORATOR_PRICE_USD} per month each.`,
   },
   {
-    question: "Can I use Relic in CI/CD pipelines?",
+    question: "Does Relic work in CI/CD?",
     answer:
-      "Yes, with Pro. Service accounts, OIDC trust policies, and API keys let you inject secrets in GitHub Actions, GitLab CI, or any pipeline without sharing personal credentials.",
+      "Yes. Pro includes service accounts, OIDC trust policies, and API keys for GitHub Actions, GitLab CI, and other pipelines.",
   },
   {
-    question: "Do my secrets sync across devices and languages?",
+    question: "Which operating systems and languages are supported?",
     answer:
-      "Yes. Encrypted secrets sync automatically across macOS, Linux, and Windows, and relic run works with any language or framework, including Node.js, Bun, Python, Go, Rust, and Docker.",
+      "Relic syncs encrypted values across macOS, Linux, and Windows. Any program that reads environment variables can use relic run, regardless of language.",
   },
 ] as const;
 

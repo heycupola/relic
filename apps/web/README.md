@@ -31,6 +31,9 @@ Pages are organized into `(protected)` and `(public)` route groups. Protected pa
 | Route                   | Description                                           |
 | ----------------------- | ----------------------------------------------------- |
 | `/`                     | Landing page                                          |
+| `/llms`                 | Read and copy the Markdown version of the site        |
+| `/index.md`             | Raw site overview, CLI commands, pricing, and FAQ     |
+| `/llms.txt`             | Index of public resources for LLMs                    |
 | `/login`                | Sign in (Google, GitHub)                              |
 | `/blog`                 | Blog index                                            |
 | `/blog/[slug]`          | Blog post                                             |
@@ -137,6 +140,13 @@ Useful local URLs:
 - `http://localhost:3000/og?type=home`
 - `http://localhost:3000/og?type=blog-index`
 - `http://localhost:3000/og?type=changelog-index`
+
+### Homepage artwork
+
+The homepage uses **Hybrid Refined**. To try another animation, change the `artwork` prop on
+`<Hero>` in `app/(public)/page.tsx` and preview `/`. Valid values are `hybrid-refined`, `hybrid`,
+`living`, `ascii`, `monogram`, `flow`, `orb`, and `original`. There is no runtime switcher or
+playground route. The lock stays still when the visitor prefers reduced motion.
 
 ## Deployment
 
