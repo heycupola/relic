@@ -13,8 +13,8 @@ export function trackCliError(error: unknown, context: Record<string, unknown> =
   trackError("cli", error, { ...context, stack });
 }
 
-/** `process.exit` skips `beforeExit`, so queued telemetry must be flushed explicitly first. */
-export async function exitWithTelemetry(code: number): Promise<never> {
+/** Sends queued telemetry, waiting at most `FLUSH_TIMEOUT_MS`. Never throws. */
+export async function flushQueuedTelemetry(): Promise<void> {
   try {
     await Promise.race([
       flushTelemetry(),
@@ -23,5 +23,10 @@ export async function exitWithTelemetry(code: number): Promise<never> {
   } catch {
     // telemetry must never block or change the exit code
   }
+}
+
+/** `process.exit` skips `beforeExit`, so queued telemetry must be flushed explicitly first. */
+export async function exitWithTelemetry(code: number): Promise<never> {
+  await flushQueuedTelemetry();
   process.exit(code);
 }

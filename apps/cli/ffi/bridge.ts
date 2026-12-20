@@ -30,6 +30,10 @@ export class RunnerBridge {
     return RunnerBridge.instancePromise;
   }
 
+  /**
+   * On macOS and Linux the runner replaces this process with the command, so this only returns
+   * (-1) when the command could not be started. On Windows it returns the command's exit code.
+   */
   runWithSecrets(command: Pointer, secrets: Pointer): number {
     return this.lib.symbols.run_with_secrets(command, secrets);
   }

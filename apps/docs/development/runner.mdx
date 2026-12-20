@@ -3,7 +3,7 @@ title: Runner
 description: How the Rust runner securely injects secrets into your processes.
 ---
 
-The runner is a Rust dynamic library that handles the final step of secret injection. When you run `relic run`, the CLI decrypts your secrets and passes them to the runner, which spawns your command in an isolated environment with those secrets as environment variables.
+The runner is a Rust dynamic library that handles the final step of secret injection. When you run `relic run`, the CLI decrypts your secrets and passes them to the runner, which starts your command in an isolated environment with those secrets as environment variables. On macOS and Linux your command takes the place of the Relic process; on Windows the runner starts it as a child process and waits for it.
 
 The runner is written in Rust (compiled as a C-compatible dynamic library) because secret injection requires low-level control over process environments, memory, and signals that JavaScript runtimes do not provide.
 
@@ -18,35 +18,37 @@ The runner is written in Rust (compiled as a C-compatible dynamic library) becau
     null-terminated C strings are passed: the command and the secrets.
   </Step>
   <Step title="Environment setup">
-    The runner clears the child process environment entirely, then re-adds only an allowlist of
-    system variables (see [Environment allowlist](#environment-allowlist)). Secrets are injected on
-    top.
+    The runner clears the command's environment entirely, then re-adds only an allowlist of system
+    variables (see [Environment allowlist](#environment-allowlist)). Secrets are injected on top.
   </Step>
-  <Step title="Process spawn">
-    The child process is spawned with the clean environment. On Unix, the runner forwards SIGTERM
-    and SIGINT so your process can shut down gracefully. On Windows, the runner resolves the command
-    through `PATHEXT` and waits through Ctrl+C so it can report your process's exit code.
+  <Step title="Process handoff">
+    On macOS and Linux, your command replaces the Relic process (`exec`) and keeps its PID, so no
+    Relic process holding decrypted secrets stays alive while your command runs. Signals reach your
+    command directly and its exit status goes straight to whatever started Relic. On Windows, which
+    has no `exec`, the runner resolves the command through `PATHEXT`, starts it as a child process,
+    and waits through Ctrl+C so it can report your process's exit code.
   </Step>
   <Step title="Cleanup">
-    After the child exits, secret values are zeroed in memory (via `Zeroizing`). The TypeScript side
-    also zeroes its buffers.
+    On macOS and Linux there is nothing left to clean up: the Relic process, and everything it held
+    in memory, is gone once your command starts. On Windows, after the child exits, secret values
+    are zeroed in memory (via `Zeroizing`). The TypeScript side also zeroes its buffers.
   </Step>
 </Steps>
 
 ## Security Measures
 
-| Protection            | How                                                         |
-| --------------------- | ----------------------------------------------------------- |
-| Memory zeroing        | Secret values wrapped in `Zeroizing<String>`, wiped on drop |
-| Core dump prevention  | `RLIMIT_CORE` set to zero on Unix                           |
-| Environment isolation | `env_clear()` with a per-platform system variable allowlist |
-| Signal forwarding     | SIGTERM/SIGINT relayed to child via `AtomicU32` PID (Unix)  |
-| Key validation        | Rejects empty keys, null bytes, and `=` in key names        |
-| Buffer clearing       | TypeScript buffers zeroed in `finally` block after FFI call |
+| Protection            | How                                                                                                     |
+| --------------------- | ------------------------------------------------------------------------------------------------------- |
+| Process handoff       | On macOS and Linux the command replaces the Relic process, so nothing that held secrets keeps running   |
+| Memory zeroing        | Secret values wrapped in `Zeroizing<String>`, wiped on drop when the runner returns (always on Windows) |
+| Core dump prevention  | `RLIMIT_CORE` set to zero on Unix                                                                       |
+| Environment isolation | `env_clear()` with a per-platform system variable allowlist                                             |
+| Key validation        | Rejects empty keys, null bytes, and `=` in key names                                                    |
+| Buffer clearing       | TypeScript buffers zeroed in `finally` block when the FFI call returns                                  |
 
 ## Environment Allowlist
 
-Only these variables from your shell reach the child process. Anything else, such as tokens exported in your shell profile, is dropped unless it is also a Relic secret. Secrets with the same name override the inherited value.
+Only these variables from your shell reach your command. Anything else, such as tokens exported in your shell profile, is dropped unless it is also a Relic secret. Secrets with the same name override the inherited value.
 
 <Tabs>
   <Tab title="macOS / Linux">
@@ -74,15 +76,24 @@ Only these variables from your shell reach the child process. Anything else, suc
 
 ## Platform Support
 
-| Feature              | macOS / Linux                     | Windows                                                      |
-| -------------------- | --------------------------------- | ------------------------------------------------------------ |
-| Environment clearing | Yes (allowlist)                   | Yes (allowlist)                                              |
-| Core dump prevention | Yes (`RLIMIT_CORE`)               | No. Crash dumps follow Windows Error Reporting settings      |
-| Interrupt handling   | SIGTERM/SIGINT forwarded to child | Ctrl+C/Ctrl+Break reach the child; the runner waits for exit |
-| Command resolution   | `PATH`                            | `PATH` × `PATHEXT` (`.com`, `.exe`, `.bat`, `.cmd`)          |
-| Exit code            | 0-255 (`-1` if killed by signal)  | Full 32-bit exit code                                        |
-| Secret injection     | Yes                               | Yes                                                          |
-| Memory zeroing       | Yes                               | Yes                                                          |
+| Feature              | macOS / Linux                                      | Windows                                                      |
+| -------------------- | -------------------------------------------------- | ------------------------------------------------------------ |
+| Environment clearing | Yes (allowlist)                                    | Yes (allowlist)                                              |
+| Core dump prevention | Yes (`RLIMIT_CORE`)                                | No. Crash dumps follow Windows Error Reporting settings      |
+| Relic process        | Replaced by your command                           | Stays alive and waits for your command                       |
+| Interrupt handling   | Signals go straight to your command                | Ctrl+C/Ctrl+Break reach the child; the runner waits for exit |
+| Command resolution   | `PATH`                                             | `PATH` × `PATHEXT` (`.com`, `.exe`, `.bat`, `.cmd`)          |
+| Exit code            | Your command's own status, including signal deaths | Full 32-bit exit code                                        |
+| Secret injection     | Yes                                                | Yes                                                          |
+| Memory zeroing       | Not needed: the process memory is replaced         | Yes                                                          |
+
+### macOS and Linux behavior
+
+- **Same process**: Your command keeps the PID that Relic was started with. Whatever started `relic run` (your shell, a supervisor, a debugger, a CI step) is attached to your command directly.
+- **Signals**: `Ctrl+C`, `SIGTERM`, and every other signal are delivered to your command, with nothing in between.
+- **Exit status**: Relic does not translate it. A command killed by signal `N` is reported as killed by that signal, which shells show as `128 + N`.
+- **After the command**: Relic is no longer running, so it prints and reports nothing once your command has started. `relic shell` does not print a message when you leave the shell.
+- **Containers**: If `relic run` is the container's entrypoint, your command runs as PID 1. The kernel does not apply default signal actions to PID 1, so handle `SIGTERM` in your program or start the container with an init process (`docker run --init`).
 
 ### Windows behavior
 

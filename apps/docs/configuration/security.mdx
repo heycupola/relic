@@ -320,10 +320,11 @@ When a project key is rotated (e.g., after revoking a collaborator with rotation
 
 When `relic run` injects secrets into a process, the [Rust runner](/development/runner) provides additional protections:
 
-- **Memory zeroing**: Secret values use `Zeroizing<String>` and are wiped on drop
+- **Process handoff**: On macOS and Linux, your command replaces the Relic process, so no Relic process holding decrypted secrets stays alive while your command runs
+- **Memory zeroing**: On Windows, where the runner waits for your command, secret values use `Zeroizing<String>` and are wiped on drop
 - **Core dump prevention**: `RLIMIT_CORE` set to zero on Unix. Windows has no per-process equivalent; local crash dumps are off unless Windows Error Reporting `LocalDumps` is configured
-- **Environment isolation**: Child process starts with a cleared environment on every platform, only an allowlist of system variables is inherited
-- **Signal forwarding**: SIGTERM/SIGINT are forwarded to the child for graceful shutdown on Unix. On Windows, Ctrl+C reaches the child directly and the runner waits for it to exit
-- **Buffer clearing**: TypeScript-side buffers are zeroed after the FFI call
+- **Environment isolation**: The command starts with a cleared environment on every platform, only an allowlist of system variables is inherited
+- **Signals**: On macOS and Linux, signals reach your command directly, because it runs as the process Relic was started as. On Windows, Ctrl+C reaches the child directly and the runner waits for it to exit
+- **Buffer clearing**: TypeScript-side buffers are zeroed when the FFI call returns
 
 Secrets are never written to disk during injection.

@@ -110,7 +110,7 @@ Use `--inherit-env` when the command needs your shell or CI environment. The ful
 
 #### Exit codes
 
-`relic run` exits with the command's exit code, or `128 + N` when the command is killed by signal `N`. If the command can't be found, it exits with `127`. Errors before the command starts (not logged in, unknown environment, network failures) exit with `1`.
+`relic run` ends with the command's own exit status. On macOS and Linux the command takes the place of the Relic process, so a command killed by signal `N` is reported as killed by that signal, which your shell shows as `128 + N`. If the command can't be found, Relic exits with `127`. Errors before the command starts (not logged in, unknown environment, network failures) exit with `1`.
 
 ### `relic service-account`
 

@@ -63,7 +63,7 @@ relic run -e production --inherit-env -- npm run build
 - Options after the command name belong to the command (`relic run -e prod node -e "..."` works). Use `--` to make the boundary explicit.
 - `relic.toml` is optional when `-p` or `RELIC_PROJECT_ID` is set.
 - By default the command only sees the secrets plus `PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`. Use `--inherit-env` for the rest (secrets win on conflicts).
-- Exit code: the command's own, `128 + N` if killed by signal `N`, `127` if the command isn't found, `1` for Relic errors.
+- Exit status: the command's own (a command killed by signal `N` shows as `128 + N` in your shell), `127` if the command isn't found, `1` for Relic errors.
 
 ### `relic shell`
 
@@ -196,10 +196,11 @@ Created by `relic init`. The CLI walks up from the current directory to find it.
 
 Secret injection uses a Rust binary (`packages/runner`) loaded via Bun FFI (`dlopen`). The runner:
 
-- Spawns the child process with a clean environment (`env_clear()`), re-adding only a minimal allowlist (`PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`)
+- Starts the command with a clean environment (`env_clear()`), re-adding only a minimal allowlist (`PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`)
 - Injects the decrypted secrets (plus the parent environment minus `RELIC_*` when `--inherit-env` is used)
-- Forwards signals (SIGTERM, SIGINT)
-- Uses `Zeroizing` for secret memory and disables core dumps
+- On macOS and Linux, replaces the CLI process with the command (`exec`): no Relic process holding the secrets stays alive, and signals and the exit status pass through directly. Code after `runWithEnv` only runs there when the command could not be started
+- On Windows, runs the command as a child process, waits for it, and wipes its copies of the secrets (`Zeroizing`)
+- Disables core dumps on Unix
 
 Prebuilt binaries in `prebuilds/` for: `darwin-arm64`, `darwin-x64`, `linux-x64`, `win32-x64`.
 

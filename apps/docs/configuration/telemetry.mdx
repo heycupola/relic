@@ -39,6 +39,8 @@ The CLI and TUI send anonymous events through a first-party telemetry proxy (`te
 | `password_changed`                                         | Password changed                                           |
 | `error_occurred`                                           | An error happens (error message and stack, no secret data) |
 
+On macOS and Linux, `relic run` and `relic shell` hand the process over to your command, so Relic is no longer running when the command ends. There, `cli_run_completed` and `cli_shell_completed` are only sent when the command could not be started.
+
 Stack traces from CLI commands are reduced to file names before they are sent. Stack traces from the TUI are sent as-is and may contain local file paths (for example the install location, which can include your username).
 
 **Metadata attached to each event:**

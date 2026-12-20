@@ -49,7 +49,7 @@ import {
 import { decryptSecrets, getProjectKey, ProjectKeyError } from "../lib/crypto";
 import { buildChildEnv } from "../lib/env";
 import { resolveOidcToken } from "../lib/oidc";
-import { exitWithTelemetry } from "../lib/telemetry";
+import { exitWithTelemetry, flushQueuedTelemetry } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
 
 const log = createLogger("cli");
@@ -57,6 +57,8 @@ const log = createLogger("cli");
 const SECRET_SCOPES: readonly SecretScope[] = ["client", "server", "shared"];
 const COMMAND_NOT_FOUND_EXIT_CODE = 127;
 const RUNNER_ERROR = -1;
+/** Windows has no `exec`; everywhere else the runner replaces this process with the command. */
+const RUNNER_REPLACES_PROCESS = process.platform !== "win32";
 
 export interface RunOptions {
   environment: string;
@@ -532,19 +534,32 @@ export function commandExists(program: string, path: string | undefined): boolea
 }
 
 /**
- * The runner exits with the child's code, 128+N for signal N, or -1 when it could not start the
- * command; -1 is reported as 127 (the shell convention for "command not found").
+ * The runner returns the command's exit code (Windows only, see `runWithEnv`), or -1 when it
+ * could not start the command; -1 is reported as 127 (the shell convention for "command not
+ * found").
  */
 export function toProcessExitCode(runnerExitCode: number): number {
   return runnerExitCode === RUNNER_ERROR ? COMMAND_NOT_FOUND_EXIT_CODE : runnerExitCode;
 }
 
-/** Runs `command` through the runner with `childEnv`; returns the process exit code. */
+/**
+ * Runs `command` through the runner with `childEnv`.
+ *
+ * On macOS and Linux the runner replaces this process with the command, so once the command
+ * starts this call does not return and nothing after it runs. A return value there means the
+ * command could not be started. On Windows the runner waits for the command and this returns
+ * its exit code.
+ */
 export async function runWithEnv(
   command: string[],
   childEnv: Record<string, string>,
 ): Promise<number> {
   const runner = await RunnerBridge.getInstance();
+
+  if (RUNNER_REPLACES_PROCESS) {
+    // This process does not outlive the handoff, so this is the last chance to send telemetry.
+    await flushQueuedTelemetry();
+  }
 
   const commandBuffer = Buffer.from(`${JSON.stringify(command)}\0`, "utf-8");
   const secretsBuffer = Buffer.from(`${JSON.stringify(childEnv)}\0`, "utf-8");
@@ -571,6 +586,7 @@ async function executeCommand(
 ): Promise<never> {
   const processExitCode = await runWithEnv(command, childEnv);
 
+  // On macOS and Linux this is only reached when the command could not be started.
   trackEvent("cli_run_completed", {
     secret_count: count,
     exit_code: processExitCode,
