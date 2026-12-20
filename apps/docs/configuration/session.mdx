@@ -3,6 +3,22 @@ title: Session & Authentication
 description: How Relic authenticates you and manages sessions locally.
 ---
 
+## Sign in with a passkey
+
+Sign in with Google or GitHub first. Open **Dashboard → Settings → Passkeys**, select **Add passkey**, and follow the prompt on your device. Use a browser and authenticator that support passkeys and user verification, such as a device PIN, fingerprint or face scan.
+
+Next time, choose **Continue with passkey** on the sign-in page. Your linked Google or GitHub account still works if you lose access to the device or cancel the prompt.
+
+- **Rename** gives a passkey a label in Relic, such as `Work laptop`.
+- **Remove** stops that passkey from signing you in. It doesn't delete the copy in your device or password manager, or end existing sessions.
+- If Relic asks for a recent sign-in before you add, rename or remove a passkey, sign out and sign back in first.
+
+<Note>
+  A passkey authenticates your Relic account. It doesn't replace or recover the [master password](/configuration/security#master-password) that protects your encryption keys. Relic stores the public credential, not the private passkey or your biometrics.
+</Note>
+
+For self-hosted deployments, set the backend's `SITE_URL` to the exact public web origin, including the port if needed. Use HTTPS, or `http://localhost:3000` for local development. The relying party ID is the web hostname, not the Convex API host. A passkey registered on localhost won't sign you in on the production domain.
+
 ## Device Authorization
 
 Relic uses the [OAuth 2.0 Device Authorization Grant](https://datatracker.ietf.org/doc/html/rfc8628) to authenticate. This is the same flow used by GitHub CLI, Stripe CLI, and similar tools.
@@ -12,8 +28,8 @@ Relic uses the [OAuth 2.0 Device Authorization Grant](https://datatracker.ietf.o
     When you run `relic login` or `relic`, the CLI requests a one-time device code from the server.
   </Step>
   <Step title="Approve in browser">
-    A browser window opens with the verification URL. You sign in with your Google or GitHub account
-    and approve the device code shown on screen.
+    A browser window opens with the verification URL. Sign in with Google, GitHub or a registered
+    passkey. Check the code against your terminal and approve the request separately.
   </Step>
   <Step title="Session created">
     Once approved, a session token is returned and stored locally. You are now authenticated.

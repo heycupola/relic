@@ -51,8 +51,13 @@ Solutions for common issues you may encounter while using Relic.
 ## Secret Injection
 
 <AccordionGroup>
+  <Accordion title="relic init says No projects found">
+    Run `relic` to open the TUI. Create a project, an environment such as `development`, and a
+    test secret. Then run `relic init` from your project directory and select that project.
+  </Accordion>
+
   <Accordion title="relic run says Server Error or Environment not found">
-    If `relic run -e <name>` prints `Server Error` or `Environment not found`, the environment name is missing or wrong.
+    `Environment not found` means the environment doesn't exist in the selected project. If an older CLI prints `Server Error`, check the project and environment first.
 
     1. Run `relic` and open your project.
     2. Create an environment (for example `development`), or copy the exact name you already have.
@@ -65,16 +70,23 @@ Solutions for common issues you may encounter while using Relic.
   <Accordion title="relic run returns no secrets">
     Check the following:
 
-    1. Verify the environment name matches exactly: `relic run -e development -- ...`
-    2. Make sure `relic.toml` exists in your project root (run `relic init` if not)
-    3. Clear stale cache:
+    1. Check the project selected by `relic.toml`, `--project`, or `RELIC_PROJECT_ID`. A service token selects its own project.
+    2. Run `relic secrets -e development` with the same environment, folder, and scope as your command. This lists names without revealing values.
+    3. If the environment is empty, add a secret in the TUI. If you used `--scope`, check the exact scope: `--scope server` doesn't include `shared`.
 
-    ```bash
-    rm .relic/cache.db
-    ```
+  </Accordion>
 
-    The next `relic run` will fetch fresh data from the server.
+  <Accordion title="My supervisor reports a signal instead of exit code 143">
+    On macOS and Linux, the [runner](/development/runner#macos-and-linux-behavior) replaces the
+    native CLI with your command. If `SIGTERM` stops it, a process supervisor sees signal 15.
+    Bash and Zsh still display `143`. Check the supervisor's signal field as well as its exit code.
+  </Accordion>
 
+  <Accordion title="Docker waits for the stop timeout">
+    If the native CLI runs as PID 1, your command inherits that role. A program without a
+    `SIGTERM` handler may keep running until Docker kills it. Start the container with
+    `docker run --init`, set `init: true` in Compose, or handle `SIGTERM` in the program.
+    See [Running as PID 1](/guides/ci-cd-integration#running-as-pid-1).
   </Accordion>
 
   <Accordion title="Secrets have outdated values">
@@ -85,7 +97,8 @@ Solutions for common issues you may encounter while using Relic.
     ```
 
     <Note>
-      When using API keys (CI/CD mode), caching is disabled and secrets are always fetched fresh.
+      API key and service token runs fetch fresh secret values. API key mode can still cache
+      encrypted user keys separately.
     </Note>
 
   </Accordion>
@@ -124,7 +137,7 @@ Solutions for common issues you may encounter while using Relic.
     Then check the log file:
 
     ```bash
-    cat ~/.config/relic/logs/debug.log
+    cat ~/.config/relic/logs/relic.log
     ```
 
   </Accordion>
@@ -144,12 +157,12 @@ When something isn't working, enable debug logs to get more information.
 
   </Step>
   <Step title="Check the log file">
-    Logs are written to `~/.config/relic/logs/` (`%APPDATA%\relic\logs\` on Windows):
+    `RELIC_LOG=debug` changes the log level, not the file location. On Windows, replace `~/.config/` with `%APPDATA%\`.
 
-    | Mode | File |
-    |------|------|
-    | Development | `debug.log` |
-    | Production | `relic.log` |
+    | Mode | File on macOS and Linux |
+    |------|-------------------------|
+    | Development (`DEV=true`) | `~/.config/relic-dev/logs/debug.log` |
+    | Installed CLI | `~/.config/relic/logs/relic.log` |
 
     Override the log path with `RELIC_LOG_FILE` if needed.
 
@@ -158,7 +171,7 @@ When something isn't working, enable debug logs to get more information.
     Tail the log file while running Relic in another terminal:
 
     ```bash
-    tail -f ~/.config/relic/logs/debug.log
+    tail -f ~/.config/relic/logs/relic.log
     ```
 
   </Step>
@@ -191,10 +204,10 @@ Windows support is in beta. These are the differences you are most likely to run
     The runner looks up commands in `PATH` using the extensions in `PATHEXT`, limited to `.com`, `.exe`, `.bat`, and `.cmd`. The current directory is not searched.
 
     - For a script in the current directory, use a path: `relic run -e dev -- .\build.cmd`
-    - For `cmd.exe` built-ins such as `echo` or `set`, go through the shell. From PowerShell: `relic run -e dev -- cmd /c echo %API_URL%`
+    - For `cmd.exe` built-ins such as `echo`, go through the shell. From PowerShell: `relic run -e dev -- cmd /c echo ok`
     - For PowerShell scripts, call PowerShell: `relic run -e dev -- pwsh -File .\deploy.ps1`
 
-    The child process only inherits a fixed set of system variables. See the [runner environment allowlist](/development/runner#environment-allowlist). If your tool needs another variable from your shell, store it as a Relic secret.
+    By default the child inherits only a [fixed set of system variables](/development/runner#environment-allowlist). If a trusted tool needs other parent variables, use `--inherit-env` before `--`. This also passes unrelated credentials except for variables prefixed with `RELIC_` or `_RELIC_`.
 
   </Accordion>
 

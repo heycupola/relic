@@ -1,0 +1,93 @@
+---
+title: Application profiles
+sidebarTitle: Profiles
+description: Select secrets from several folders, change the names a process receives, and check a local project's requirements.
+---
+
+A profile maps environment variable names to existing project secrets. For example, your API can read `DATABASE_URL` while your worker reads `POSTGRES_URL`, both from the same `database/URL` secret. Changing that secret affects both applications on their next run.
+
+Profiles are optional. Without `--profile`, your existing environment, folder and scope commands work as before.
+
+## Define a profile
+
+Run `relic init` if you haven't linked the repository. Keep the existing `project_id` in `relic.toml` and add:
+
+```toml
+[profiles.api]
+environment = "development"
+
+[profiles.api.keys]
+DATABASE_URL = "database/URL"
+STRIPE_SECRET_KEY = "STRIPE_SECRET_KEY"
+
+[profiles.worker.keys]
+POSTGRES_URL = "database/URL"
+```
+
+The left side is the name the command receives. The right side is a root key or `folder/KEY` in the selected environment. Use names only, never values. You can commit this mapping if you're comfortable sharing these names with repository readers.
+
+- `api` is pinned to `development`. Passing a different environment fails.
+- `worker` has no pin. Pass `-e` explicitly to `run` or `shell`.
+- Every source must exist. There is no fallback to the root, a different folder or another environment.
+- Don't combine profiles with `--folder` or `--scope`. Avoid duplicate output names, including names that differ only in case. Relic rejects reserved runtime variables.
+
+```bash
+relic profile list
+relic where database/URL
+relic secrets -e development --profile api --json
+relic run --profile api -- bun dev
+relic shell -e staging --profile worker
+```
+
+By default, `where` reads the local configuration. It reports declared references, not live process usage. It returns exit code `1` if nothing matches.
+
+<Note>
+  A profile limits the keys delivered to a command. It doesn't take decryption rights away from someone who already has the project key. To authorize a teammate, [share one environment](/guides/environment-sharing) or grant [temporary access](/guides/temporary-access) to a few keys.
+</Note>
+
+## Draft a profile from source
+
+```bash
+relic profile suggest api -e development --scan apps/api
+relic profile suggest worker --from apps/worker/.env.example
+```
+
+The command prints a draft using the [required key scanner](/guides/check). It never edits your configuration. Review the suggested names and point them at the right folders before pasting the draft into `relic.toml`.
+
+## Check a new checkout
+
+Sign in with `relic login`. `relic dev` reads `.env.example`, `.env.sample` and `.env.template` next to `relic.toml`, honors `[check] ignore`, and checks names without decrypting values. Use `--scan` to include literal environment reads from your code.
+
+```bash
+relic dev
+relic dev --profile api --scan apps/api --json
+relic dev --profile api -- bun dev
+```
+
+With no command, exit code `0` means ready, `1` means missing keys, and `2` means the check couldn't run. Pass an explicit command after `--` to run it with **only the required keys** once they're available. If a required name isn't mapped by your profile, the check fails.
+
+`dev` defaults to `development` unless the profile specifies an environment. It accepts only `dev`, `development` and `local`. It requires a personal session. If you haven't joined the project, use `relic dev --request` to review and request the required keys from one location.
+
+## Check and push a profile
+
+```bash
+relic check -e development --profile api --from apps/api/.env.example
+relic push -e staging --profile worker --target vercel --vercel-target preview --dry-run
+```
+
+`check` compares templates against output names. `push` uses those same output names as the platform's keys. Review the plan before removing `--dry-run`. Profile pushes can't use `--prune`, and they never include [personal links](/guides/personal-vault).
+
+In the [VS Code extension](/guides/editor), set `"profile": "api"` in a Relic task or in the `relic` object of a launch configuration. The extension doesn't opt into personal links.
+
+## Find successful pushes
+
+Add `--record-receipt` to a push you want to record. The CLI records the names of keys written or removed only after all adapter calls succeed. Dry runs, cancellations, failures and unchanged keys don't produce records. A warning about saving the receipt after a successful push doesn't mean you should repeat the push.
+
+```bash
+relic where database/URL --deployments
+relic where DATABASE_URL --deployments --json
+```
+
+`--deployments` adds local history for the signed-in user and project. It works with either an output name or a source path. A receipt tells you what the adapter accepted at that time, not whether the key is still deployed.
+
+Both options require a personal login on a POSIX system outside CI. The private local SQLite store contains **unencrypted names**, project and account IDs, destination labels and timestamps, never values. Lookup covers the last 180 days. Use `relic logout --clear-receipts` to remove your account's records when you sign out. See the [storage and retention details](https://github.com/heycupola/relic/blob/canary/docs/deployment-receipts.md).

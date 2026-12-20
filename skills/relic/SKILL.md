@@ -5,13 +5,13 @@ description: Manage, check, sync, and inject end-to-end encrypted environment va
 
 # Relic
 
-Relic is a client-side encrypted secrets manager. Secret values are encrypted on the user's device and injected at runtime into child processes by a native Rust runner.
+Relic encrypts secret values on the user's device. For `relic run` and `relic shell`, a Rust runner injects decrypted values into the command's environment. On macOS and Linux, `exec` replaces the native CLI with the command. On Windows, the CLI waits for a child process.
 
 Never read, print, or write plaintext `.env` files when working in a repository that uses Relic (`relic.toml`).
 
 ## MCP Tools (`relic mcp`)
 
-When the `relic` MCP server is connected, prefer its tools over shell commands:
+When the `relic` MCP server is connected, prefer its tools over shell commands. MCP runs commands separately so it can capture and redact output. Direct CLI commands do not redact terminal output.
 
 - `get-current-project`: read `relic.toml` in the current workspace to find the `projectId`.
 - `list-projects`: list accessible projects, environments (`development`, `staging`, `production`), and folders.
@@ -44,3 +44,4 @@ relic push -e production --target vercel --dry-run
 1. **Never dump environment variables:** Do not run `env`, `printenv`, or `console.log(process.env)` inside `relic run` to inspect secret values.
 2. **Use `relic check` for missing variable errors:** If a build or test fails due to a missing environment variable, run `relic secrets -e <env>` or `relic check -e <env> --scan` to check whether the key name exists.
 3. **Use `--dry-run` before pushing:** Always run `relic push -e <env> --target <platform> --dry-run` and show the diff plan to the user before running a live push.
+4. **Run only trusted commands:** Commands and their descendants can read injected values. Use the narrowest environment, folder, and scope that meet the task. Don't add `--inherit-env` unless the command needs other parent variables.

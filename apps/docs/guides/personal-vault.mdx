@@ -1,0 +1,111 @@
+---
+title: Personal vault
+description: Store private credentials, generate passwords, and link individual fields to local development runs.
+---
+
+Your vault belongs to your account, not a project. You can keep a personal API key there and use it in several repositories without giving it to collaborators or changing a shared environment.
+
+Sign in with `relic login` and finish setting up your master password in `relic`. Unset `RELIC_API_KEY` and `RELIC_SERVICE_TOKEN` before using the vault.
+
+## Save a credential
+
+```bash
+relic vault add --kind api
+relic vault add --kind login --generate
+relic vault list
+```
+
+Enter values at the prompts. Don't put a password or token in a command argument. `--generate` creates a random value for a login, database password or generic secret. The default length is 32 characters; `--length` accepts 16 to 128.
+
+`relic vault add --help` lists the supported fields for `api`, `login`, `database`, `ssh`, `certificate`, `file`, `note` and `secret`. For multiline content, pipe one JSON document to `relic vault add --stdin`. For example, a secure note has this shape:
+
+```json
+{
+  "kind": "note",
+  "name": "Deployment handover",
+  "fields": { "body": "First line\nSecond line" }
+}
+```
+
+The input limit is 256 KiB. Single-line fields accept up to 8 KiB, multiline fields up to 64 KiB and all fields together up to 128 KiB. `file` stores text with a filename; it doesn't mount a file or accept an arbitrary binary attachment.
+
+## Inspect or edit an item
+
+Replace `ITEM_ID` with the reference from `relic vault list`.
+
+```bash
+relic vault show ITEM_ID
+relic vault links ITEM_ID
+relic vault update ITEM_ID
+```
+
+`list` and `show` don't print field values. `show` lists field names and links. To print one field, use `relic vault reveal ITEM_ID value` and confirm in an interactive terminal. Avoid revealing values in a recorded session.
+
+Updating an item keeps its ID and links. A full replacement with `--stdin` must preserve linked fields. An edit based on an old revision fails; reload the item before trying again. `relic vault delete ITEM_ID` removes the item and its links after confirmation. This doesn't revoke the credential at its provider.
+
+## Check expiration dates
+
+```bash
+relic vault expiry ITEM_ID --at 2027-06-01T00:00:00Z
+relic vault health --within 14
+relic vault health --json --fail-on-expired
+relic vault expiry ITEM_ID --clear
+```
+
+Expiry is an encrypted field named `expires_at`. Include the timezone. An interactive update keeps the field. A full JSON replacement without it removes the date. Files and notes don't track expiry.
+
+`health` evaluates dates locally. It reports overdue, due soon, unknown and OK, without printing passwords, account names or certificate contents. The default window is 30 days. For a certificate, Relic uses the earliest expiration in the certificate, its chain and the date you supplied. An unreadable certificate can't be marked OK. `--fail-on-expired` returns status `1` if anything is overdue.
+
+Use `relic vault list --json --with-expiry` to include `expiresAt` (UTC or `null`) and `certificateUnreadable` in the item list. The default list format doesn't change.
+
+Expired items aren't delivered to new personal runs, connections or browser fills. Setting a date doesn't rotate a provider credential, stop an existing process or prevent you from editing the item.
+
+## Connect to PostgreSQL or SSH
+
+From a local macOS or Linux terminal, run `relic connect ITEM_ID`. Check the destination and type `connect` to start the session. This command doesn't accept a remote command, client flags or values on the command line.
+
+- PostgreSQL requires a trusted native `psql` client, libpq 16 or newer, verified TLS and SCRAM authentication. Use a `database` item with `host`, `username`, `database`, `password` and optional `port`, or a single PostgreSQL `url` without query options.
+- SSH requires a previously trusted host, port 22, and an `ssh` item with `host`, `username` and an unencrypted OpenSSH `private_key`. Relic loads the key into a separate temporary agent. It doesn't forward the agent or change your existing agent.
+
+<Warning>
+  `psql` receives its password in `PGPASSWORD`. Other processes with sufficient permissions can read its environment, and commands you start inside `psql` can inherit it.
+</Warning>
+
+See [client requirements and connection limits](https://github.com/heycupola/relic/blob/canary/docs/connect.md) before connecting.
+
+## Use a field in local development
+
+From a linked project, bind an API credential's `value` field to a new environment variable:
+
+```bash
+relic vault link ITEM_ID -e development --field value --as SANDBOX_TOKEN
+relic run -e development --personal -- bun dev
+```
+
+To override an existing variable only when running the `api` [profile](/guides/profiles):
+
+```bash
+relic vault link ITEM_ID -e development --profile api --field value --as STRIPE_SECRET_KEY --override
+relic shell --profile api --personal
+relic vault unlink ITEM_ID -e development --profile api --as STRIPE_SECRET_KEY
+```
+
+Links are private. Each one targets a project and environment ID, plus a profile, folder or the environment root. A root link doesn't follow you into a profile. Use `--override` only when the exact output already exists. A conflicting, stale or empty selection fails instead of silently choosing another value.
+
+`--personal` works only with `run` and `shell`, a local login and `dev`, `development` or `local`. You can't combine it with `--scope`. CI, service accounts, platform pushes and the MCP tool don't resolve private links.
+
+<Warning>
+  Commands and their child processes can read the fields you give them. Review the repository and the command before opting into personal links. A profile isn't a sandbox.
+</Warning>
+
+## What gets stored
+
+The CLI encrypts the title, type, fields and links together on your device. Each write uses a new data key wrapped for your account. The server stores the encrypted item, wrapped key, owner, opaque reference, revision and timestamps. Sharing a project doesn't share this key.
+
+## Desktop and browser clients
+
+Each client requires the CLI on the same device. Install only the capabilities you want:
+
+- The [macOS menu bar client](https://github.com/heycupola/relic/tree/canary/apps/desktop) searches metadata and adds credentials. Press **⌘5** to review expired items, credentials due within 30 days and unreadable certificates. Select **Set expiration** on a new entry to set its deadline in local time.
+- [Relic Save](https://github.com/heycupola/relic/tree/canary/apps/browser-extension) saves an API key or login you enter. It can't read your vault or access a page.
+- [Relic Fill](https://github.com/heycupola/relic/tree/canary/apps/browser-fill) is a separate, optional Chrome extension for macOS. It needs its own extension ID and native host. The login's saved URL must match the active HTTPS origin, including its port. Choose a login in the macOS prompt and approve each fill. The site can read both fields once filled. Relic doesn't submit the form.

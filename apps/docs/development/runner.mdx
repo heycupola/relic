@@ -1,54 +1,49 @@
 ---
 title: Runner
-description: How the Rust runner securely injects secrets into your processes.
+description: How relic run and relic shell pass secrets to your command on macOS, Linux, and Windows.
 ---
 
-The runner is a Rust dynamic library that handles the final step of secret injection. When you run `relic run`, the CLI decrypts your secrets and passes them to the runner, which starts your command in an isolated environment with those secrets as environment variables. On macOS and Linux your command takes the place of the Relic process; on Windows the runner starts it as a child process and waits for it.
+[`relic run`](/guides/cli#relic-run) and [`relic shell`](/guides/local-development) use a native Rust library to start your command with secrets in its environment. The [MCP server](/development/mcp) uses a separate execution path so it can capture and redact output.
 
-The runner is written in Rust (compiled as a C-compatible dynamic library) because secret injection requires low-level control over process environments, memory, and signals that JavaScript runtimes do not provide.
+<Note>
+  The Unix `exec` behavior described here is on `canary` after v0.11.2. In v0.11.2 the CLI
+  starts a child process and waits for it on all platforms. Windows behavior is unchanged.
+</Note>
 
 ## How It Works
 
 <Steps>
   <Step title="CLI prepares the data">
-    The CLI decrypts secrets and serializes them as JSON along with the command to run.
+    The CLI decrypts the selected values locally. It builds an argument list and an environment
+    map without creating a plaintext `.env` file.
   </Step>
   <Step title="FFI call">
-    The CLI calls the runner's `run_with_secrets` function via Bun's `dlopen` FFI. Two
-    null-terminated C strings are passed: the command and the secrets.
+    The CLI loads the runner with Bun's `dlopen` and calls `run_with_secrets` with two
+    null-terminated JSON strings: the argument list and the environment map.
   </Step>
   <Step title="Environment setup">
-    The runner clears the command's environment entirely, then re-adds only an allowlist of system
-    variables (see [Environment allowlist](#environment-allowlist)). Secrets are injected on top.
+    The runner starts with an empty environment, adds the [system variables](#environment-allowlist)
+    for your platform, then applies the CLI's map.
   </Step>
-  <Step title="Process handoff">
-    On macOS and Linux, your command replaces the Relic process (`exec`) and keeps its PID, so no
-    Relic process holding decrypted secrets stays alive while your command runs. Signals reach your
-    command directly and its exit status goes straight to whatever started Relic. On Windows, which
-    has no `exec`, the runner resolves the command through `PATHEXT`, starts it as a child process,
-    and waits through Ctrl+C so it can report your process's exit code.
-  </Step>
-  <Step title="Cleanup">
-    On macOS and Linux there is nothing left to clean up: the Relic process, and everything it held
-    in memory, is gone once your command starts. On Windows, after the child exits, secret values
-    are zeroed in memory (via `Zeroizing`). The TypeScript side also zeroes its buffers.
+  <Step title="Command launch">
+    On macOS and Linux the runner calls `exec`. A successful call replaces the native CLI with
+    your command and never returns. On Windows the runner starts a child process and waits for
+    its exit code. If the runner can't start the command, it returns `-1`, which the CLI maps
+    to `127`.
   </Step>
 </Steps>
 
 ## Security Measures
 
-| Protection            | How                                                                                                     |
-| --------------------- | ------------------------------------------------------------------------------------------------------- |
-| Process handoff       | On macOS and Linux the command replaces the Relic process, so nothing that held secrets keeps running   |
-| Memory zeroing        | Secret values wrapped in `Zeroizing<String>`, wiped on drop when the runner returns (always on Windows) |
-| Core dump prevention  | `RLIMIT_CORE` set to zero on Unix                                                                       |
-| Environment isolation | `env_clear()` with a per-platform system variable allowlist                                             |
-| Key validation        | Rejects empty keys, null bytes, and `=` in key names                                                    |
-| Buffer clearing       | TypeScript buffers zeroed in `finally` block when the FFI call returns                                  |
+On a successful `exec`, the OS replaces the CLI's address space, including the JavaScript heap. No separate Relic process waits with a second copy of the decrypted values. This doesn't overwrite every copy of a secret: **your command receives plaintext values** and can pass them to its own children.
+
+When the FFI call returns, Rust clears the strings wrapped in `Zeroizing` on drop and the CLI clears its two FFI buffers. This happens after the child exits on Windows or if the runner returns an error. It doesn't cover arbitrary JavaScript strings or copies made by your program.
+
+The runner rejects empty variable names and names containing `=` or a null byte. On Unix it also requests a zero core file size limit (`RLIMIT_CORE`) before launch. System crash collectors can have separate policies.
 
 ## Environment Allowlist
 
-Only these variables from your shell reach your command. Anything else, such as tokens exported in your shell profile, is dropped unless it is also a Relic secret. Secrets with the same name override the inherited value.
+By default, only the variables below are inherited from your shell. `--inherit-env` adds the rest of the parent environment except names starting with `RELIC_` or `_RELIC_` (case-insensitive). Injected secrets override inherited variables. `relic shell` sets its [prompt markers](/guides/local-development#show-the-environment-in-your-prompt) last.
 
 <Tabs>
   <Tab title="macOS / Linux">
@@ -76,29 +71,30 @@ Only these variables from your shell reach your command. Anything else, such as 
 
 ## Platform Support
 
-| Feature              | macOS / Linux                                      | Windows                                                      |
-| -------------------- | -------------------------------------------------- | ------------------------------------------------------------ |
-| Environment clearing | Yes (allowlist)                                    | Yes (allowlist)                                              |
-| Core dump prevention | Yes (`RLIMIT_CORE`)                                | No. Crash dumps follow Windows Error Reporting settings      |
-| Relic process        | Replaced by your command                           | Stays alive and waits for your command                       |
-| Interrupt handling   | Signals go straight to your command                | Ctrl+C/Ctrl+Break reach the child; the runner waits for exit |
-| Command resolution   | `PATH`                                             | `PATH` × `PATHEXT` (`.com`, `.exe`, `.bat`, `.cmd`)          |
-| Exit code            | Your command's own status, including signal deaths | Full 32-bit exit code                                        |
-| Secret injection     | Yes                                                | Yes                                                          |
-| Memory zeroing       | Not needed: the process memory is replaced         | Yes                                                          |
+| Feature            | macOS / Linux                       | Windows                                      |
+| ------------------ | ----------------------------------- | -------------------------------------------- |
+| Process            | Command replaces the native CLI     | CLI waits for a child process                |
+| Signals            | Delivered to the command's PID      | Console sends Ctrl+C and Ctrl+Break directly |
+| Command resolution | `PATH`                              | `PATH` and `PATHEXT`                         |
+| Exit status        | Command's own exit status or signal | Child's 32-bit exit code                     |
+| Crash dumps        | `RLIMIT_CORE` set to zero           | Windows Error Reporting settings             |
 
 ### macOS and Linux behavior
 
-- **Same process**: Your command keeps the PID that Relic was started with. Whatever started `relic run` (your shell, a supervisor, a debugger, a CI step) is attached to your command directly.
-- **Signals**: `Ctrl+C`, `SIGTERM`, and every other signal are delivered to your command, with nothing in between.
-- **Exit status**: Relic does not translate it. A command killed by signal `N` is reported as killed by that signal, which shells show as `128 + N`.
-- **After the command**: Relic is no longer running, so it prints and reports nothing once your command has started. `relic shell` does not print a message when you leave the shell.
-- **Containers**: If `relic run` is the container's entrypoint, your command runs as PID 1. The kernel does not apply default signal actions to PID 1, so handle `SIGTERM` in your program or start the container with an init process (`docker run --init`).
+Your command keeps the native CLI's PID. A supervisor that launched that binary can signal the command directly and distinguish termination by `SIGTERM` from a normal exit with code `143`. Bash and Zsh show `143` for both. If you launch Relic through a wrapper such as the npm launcher, the wrapper has its own PID.
+
+After a successful `exec`, Relic can't print a message when you leave `relic shell` or send a [completion event](/configuration/telemetry). The shell's own exit messages are unaffected.
+
+<Warning>
+  If the native CLI runs as PID 1 in a Linux container, your command becomes PID 1. A program
+  that relies on the default `SIGTERM` action may keep running until the container runtime
+  kills it. Use `docker run --init` or handle `SIGTERM` in your program.
+</Warning>
 
 ### Windows behavior
 
-- **Command resolution**: `relic run -- npm start` finds `npm.cmd` the same way `cmd.exe` would, searching each `PATH` directory for the extensions in `PATHEXT`. The current directory is not searched, so use `.\build.cmd` for local scripts. Only `.com`, `.exe`, `.bat`, and `.cmd` files can be launched directly.
-- **Shell built-ins and scripts**: Commands such as `echo`, `dir`, and `set` are part of `cmd.exe`, not executables. Run them through a shell: `relic run -e dev -- cmd /c echo %API_URL%` or `relic run -e dev -- pwsh -File deploy.ps1`.
+- **Command resolution**: `relic run -e development -- npm start` finds `npm.cmd` by searching each `PATH` directory for the extensions in `PATHEXT`. Use `.\build.cmd` for local scripts. The runner checks `.com`, `.exe`, `.bat`, and `.cmd` files.
+- **Shell built-ins and scripts**: Commands such as `echo` and `dir` are part of `cmd.exe`, not executables. Run them through a shell: `relic run -e development -- cmd /c echo ok` or `relic run -e development -- pwsh -File deploy.ps1`.
 - **Argument quoting**: Arguments are passed to the child exactly as your shell parsed them. `.bat` and `.cmd` files are launched through `cmd.exe` with escaping applied by the Rust standard library, which refuses arguments it cannot escape safely instead of running them.
 - **Ctrl+C**: Windows sends console interrupts to every process in the console, so your command receives Ctrl+C directly. The runner ignores the interrupt while your command runs and exits with your command's exit code once it stops.
 - **Crash dumps**: There is no per-process equivalent of `RLIMIT_CORE`. Windows does not write local crash dumps unless `LocalDumps` is configured under Windows Error Reporting.
@@ -114,7 +110,7 @@ The runner is compiled as a C-compatible dynamic library (`cdylib`):
 | Linux (x64)           | `librelic_runner.so`    |
 | Windows (x64)         | `relic_runner.dll`      |
 
-Prebuilt binaries ship in `apps/cli/prebuilds/<platform>/`. In development, the CLI loads from `packages/runner/target/release/`.
+Release archives include the runner library alongside the `relic` executable. Keep them together when installing manually. In development, the CLI looks in `packages/runner/target/release/` first.
 
 ## Building from Source
 
@@ -127,6 +123,12 @@ The compiled library will be at `target/release/librelic_runner.dylib` (macOS), 
 
 ```bash
 cargo test           # Run tests
-cargo clippy         # Lint
+cargo clippy --all-targets -- -D warnings
 cargo fmt --check    # Format check
+```
+
+To check the FFI path from the repository root on macOS or Linux, run the smoke test after building the release library. It uses test values and verifies PID preservation, environment filtering, exit codes, and launch errors without logging in.
+
+```bash
+DEV=true RELIC_SMOKE_PARENT_ONLY=1 bun apps/cli/scripts/runner-smoke.ts
 ```

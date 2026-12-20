@@ -3,4 +3,9 @@
 "@repo/runner": minor
 ---
 
-On macOS and Linux, `relic run` and `relic shell` now hand the process over to your command instead of staying alive as its parent. The command takes the place of the Relic process, so nothing Relic held in memory, decrypted secrets included, outlives the handoff. The command keeps Relic's PID, receives signals directly, and reports its own exit status: a command killed by a signal is now reported as killed by that signal (shells still show `128 + N`) instead of Relic exiting with `128 + N`. `relic shell` no longer prints a message when you leave the shell, and the `cli_run_completed` and `cli_shell_completed` telemetry events are only sent when the command could not be started. If `relic run` is a container's entrypoint, your command now runs as PID 1: handle `SIGTERM` in your program or start the container with an init process (`docker run --init`). Windows is unchanged.
+On macOS and Linux, `relic run` and `relic shell` now use [the Rust runner's `exec` path](https://docs.withrelic.com/development/runner#macos-and-linux-behavior). Your command keeps the native CLI's PID and receives the injected values without a separate CLI process retaining them. Windows behavior is unchanged.
+
+- **Breaking for Unix FFI callers:** `run_with_secrets` no longer returns on success. Call it in a separate process if the caller must keep running.
+- **Supervisors:** Check for termination by signal instead of looking only for a numeric exit code. Bash and Zsh still display `128 + N` for signal `N`.
+- **Containers:** If the native CLI runs as PID 1, use `docker run --init` or handle `SIGTERM` in your program.
+- **After launch:** Relic no longer prints a shell departure message or sends `cli_run_completed` or `cli_shell_completed` after a successful `exec`.

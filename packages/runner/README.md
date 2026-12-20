@@ -1,6 +1,6 @@
 # @repo/runner
 
-Rust library for secure secret injection. Loaded via Bun FFI from the CLI. It runs a command with the secrets as environment variables in a cleared environment. On Unix the command replaces the calling process, so no process holding decrypted secrets stays alive; on Windows the command runs as a child process and the runner wipes its copies of the secrets from memory after use.
+The Rust dynamic library used by `relic run` and `relic shell`. The CLI handles authentication and decryption, then calls the runner through Bun FFI to launch the command with a filtered environment. The MCP server runs commands separately to capture and redact output.
 
 ## FFI Interface
 
@@ -10,40 +10,42 @@ Single exported function:
 int32_t run_with_secrets(const char *command_json, const char *secrets_json);
 ```
 
-- `command_json`: JSON array of strings (command + arguments), e.g. `["npm", "run", "deploy"]`
-- `secrets_json`: JSON object of key-value pairs, e.g. `{"DATABASE_URL": "postgres://..."}`
-- On Unix the command replaces the calling process, so the function does not return once the command starts. It returns `-1` if the command could not be started
-- On Windows it returns the command's full 32-bit exit code, or `-1` on error
+- `command_json`: a nonempty JSON array of strings (program and arguments), e.g. `["npm", "run", "deploy"]`.
+- `secrets_json`: a JSON object of environment overrides, e.g. `{"APP_MODE": "test"}`, or a null pointer for no overrides.
+- Both JSON inputs must be null-terminated UTF-8 strings when supplied.
+- **Unix:** A successful `exec` never returns. Run the call in a separate process if your application or test harness must continue.
+- **Windows:** The function waits for the child and returns its 32-bit exit code as `int32_t`.
+- **Errors:** Invalid input or a failed launch returns `-1`. The CLI maps that result to `127`.
 
 ## Security
 
 ### Process Handoff
 
-On Unix the runner calls `exec`: the command replaces the calling process and keeps its PID. Nothing the CLI held in memory, decrypted secrets included, outlives the handoff. Signals are delivered to the command directly, and its exit status goes straight to whatever started the CLI.
+On Unix, `CommandExt::exec` replaces the calling process's address space, including the Bun heap, while keeping its PID. No separate CLI process retains decrypted values while the command runs. Successful `exec` does not run Rust destructors, JavaScript `finally` blocks, or exit hooks. The CLI flushes queued telemetry before calling the runner.
 
-Windows has no `exec`, so there the command runs as a child process while the runner waits for it.
+On Windows, the CLI remains alive while the child runs.
 
 ### Memory
 
-When the runner returns (always on Windows, and on Unix when the command could not be started), secret values are wiped: they are stored in `Zeroizing<String>` (from the `zeroize` crate), which overwrites memory with zeroes when dropped. The TypeScript side also zeroes its buffers after the FFI call.
+When the call returns, Rust clears values wrapped in `Zeroizing<String>` on drop and TypeScript clears the two FFI buffers. This does not guarantee erasure of every copy in JavaScript or in the OS. The command receives plaintext values in its environment and can pass them to its own children.
 
 ### Core Dumps
 
-On Unix, `RLIMIT_CORE` is set to zero before the command starts, and the command inherits the limit. This prevents core dumps that could leak secrets to disk.
+On Unix, the runner requests a zero `RLIMIT_CORE` limit before launch. The command inherits the limit. System crash collectors may apply their own policies.
 
 Windows has no per-process equivalent. Crash dumps are controlled by Windows Error Reporting, which does not write local dumps unless `LocalDumps` is configured in the registry.
 
 ### Environment Isolation
 
-The command starts with a cleared environment (`env_clear()`). Only a small allowlist of system variables is inherited. On Unix:
+The runner calls `env_clear()` before adding the following system variables. On Unix:
 
-```
+```text
 PATH, HOME, USER, SHELL, TERM, LANG, LC_ALL, LC_CTYPE, TMPDIR, TZ
 ```
 
 On Windows (matched case-insensitively, original casing preserved):
 
-```
+```text
 PATH, PATHEXT, SYSTEMROOT, SYSTEMDRIVE, WINDIR, COMSPEC, TEMP, TMP, HOME,
 USERPROFILE, USERNAME, USERDOMAIN, HOMEDRIVE, HOMEPATH, APPDATA, LOCALAPPDATA,
 PROGRAMDATA, ALLUSERSPROFILE, PUBLIC, PROGRAMFILES, PROGRAMFILES(X86),
@@ -53,7 +55,7 @@ PROCESSOR_IDENTIFIER, PROCESSOR_LEVEL, PROCESSOR_REVISION, PSMODULEPATH, TERM,
 LANG, TZ
 ```
 
-Secrets are then injected on top of this clean environment.
+The runner applies `secrets_json` last. With `--inherit-env`, the CLI includes parent variables in that map except names prefixed with `RELIC_` or `_RELIC_` (case-insensitive). Secrets override inherited values. `relic shell` adds its shell markers after merging the environment.
 
 ### Program Resolution (Windows)
 
@@ -61,7 +63,9 @@ Secrets are then injected on top of this clean environment.
 
 ### Signals
 
-On Unix the command receives signals directly, because it runs as the process the CLI was started as. If the CLI was PID 1 (a container entrypoint), so is the command.
+On Unix, signals sent to the native CLI's PID reach the command directly. Its parent observes the original exit status or terminating signal. Bash and Zsh display `128 + N` for signal `N`; the runner no longer converts signals to numeric exit codes.
+
+If the native CLI is PID 1 in a Linux container, so is the command. Use `docker run --init` or install a `SIGTERM` handler in the command so it can stop gracefully.
 
 On Windows, Ctrl+C and Ctrl+Break reach every process attached to the console, including the child. The runner registers a console control handler while the child runs so it ignores those events, waits for the child to exit, and returns its exit code.
 
@@ -75,16 +79,16 @@ Secret keys are validated before injection:
 
 ## Platform Support
 
-| Feature | Unix | Windows |
-|---------|------|---------|
-| Process | Command replaces the caller (`exec`) | Child process; runner waits for it |
-| Environment clearing | Yes (allowlist) | Yes (allowlist) |
-| Core dump prevention | Yes (`RLIMIT_CORE`) | No (Windows Error Reporting policy) |
-| Signals | Delivered to the command directly | Ctrl+C / Ctrl+Break delivered by the console; runner waits for the child |
-| `PATHEXT` resolution | n/a | Yes (`.com`, `.exe`, `.bat`, `.cmd`) |
-| Exit code | The command's own status, reported to its parent directly | Full 32-bit code as `i32` |
-| Secret injection | Yes | Yes |
-| Zeroizing | Only when the command could not be started | Yes |
+| Feature              | Unix                                                      | Windows                                                                  |
+| -------------------- | --------------------------------------------------------- | ------------------------------------------------------------------------ |
+| Process              | Command replaces the caller (`exec`)                      | Child process; runner waits for it                                       |
+| Environment clearing | Yes (allowlist)                                           | Yes (allowlist)                                                          |
+| Core dump prevention | Yes (`RLIMIT_CORE`)                                       | No (Windows Error Reporting policy)                                      |
+| Signals              | Delivered to the command directly                         | Ctrl+C / Ctrl+Break delivered by the console; runner waits for the child |
+| `PATHEXT` resolution | n/a                                                       | Yes (`.com`, `.exe`, `.bat`, `.cmd`)                                     |
+| Exit code            | The command's own status, reported to its parent directly | Full 32-bit code as `i32`                                                |
+| Secret injection     | Yes                                                       | Yes                                                                      |
+| FFI buffer cleanup   | On return from a failed launch                            | On return after exit or error                                            |
 
 Prebuilt binaries are provided for: `darwin-arm64`, `darwin-x64`, `linux-x64`, `win32-x64`.
 
@@ -96,11 +100,11 @@ cargo build --release
 
 Output:
 
-| Platform | Library |
-|----------|---------|
-| macOS | `librelic_runner.dylib` |
-| Linux | `librelic_runner.so` |
-| Windows | `relic_runner.dll` |
+| Platform | Library                 |
+| -------- | ----------------------- |
+| macOS    | `librelic_runner.dylib` |
+| Linux    | `librelic_runner.so`    |
+| Windows  | `relic_runner.dll`      |
 
 ## TypeScript Integration
 
@@ -117,11 +121,10 @@ const lib = dlopen(libPath, {
 });
 ```
 
-Library search order:
+Library search order in the [CLI loader](../../apps/cli/ffi/helper.ts):
 
-1. `apps/cli/prebuilds/<platform>/` (production)
-2. `packages/runner/target/release/` (development)
-3. `packages/runner/target/debug/` (development fallback)
+- **Standalone executable:** beside the binary, then `../lib/`, then `../prebuilds/<platform>/`, relative to the executable directory.
+- **Development:** `target/release/`, `target/debug/`, then `prebuilt/<platform>/`, relative to `packages/runner/`.
 
 ## Dependencies
 
@@ -136,6 +139,14 @@ Library search order:
 cargo build          # Debug build
 cargo build --release  # Release build
 cargo test
-cargo clippy -- -D warnings
+cargo clippy --all-targets -- -D warnings
 cargo fmt --check
 ```
+
+After `cargo build --release`, run the FFI smoke test from the repository root on macOS or Linux:
+
+```bash
+DEV=true RELIC_SMOKE_PARENT_ONLY=1 bun apps/cli/scripts/runner-smoke.ts
+```
+
+CI runs the smoke test from source and as a compiled Bun executable on Linux, macOS, and Windows. The Unix tests call the runner in a helper process so a successful `exec` replaces only that helper.

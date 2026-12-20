@@ -4,9 +4,7 @@ End-to-end encrypted secrets CLI for developers and AI agents. Fetches encrypted
 
 ## Installation
 
-```bash
-bun install
-```
+See the [installation guide](https://docs.withrelic.com/introduction#installation) for prebuilt binaries. To run from source, see [Development](#development).
 
 ## Commands
 
@@ -29,6 +27,7 @@ bun install
 | `relic secrets`                | List secret names in an environment                             |
 | `relic history`                | List previous versions of a secret (values masked)              |
 | `relic rollback`               | Restore a previous version or a deleted secret                  |
+| `relic rotation`               | Check secret age and manage rotation policies                   |
 | `relic service-account create` | Create a service account (CI/CD token, optional OIDC policy)    |
 | `relic service-account list`   | List service accounts for a project                             |
 | `relic service-account revoke` | Revoke a service account by `--name` or `--id`                  |
@@ -45,13 +44,13 @@ bun install
 relic run -e <environment> [options] -- <command>
 ```
 
-| Flag                | Description                                                   |
-| ------------------- | ------------------------------------------------------------- |
-| `-e, --environment` | Environment name (required)                                   |
-| `-f, --folder`      | Folder name                                                   |
-| `-s, --scope`       | `client`, `server`, or `shared`                               |
-| `-p, --project`     | Project ID (overrides `RELIC_PROJECT_ID` and `relic.toml`)    |
-| `--inherit-env`     | Pass the current environment (minus `RELIC_*`) to the command |
+| Flag                | Description                                                |
+| ------------------- | ---------------------------------------------------------- |
+| `-e, --environment` | Environment name (required)                                |
+| `-f, --folder`      | Folder name                                                |
+| `-s, --scope`       | `client`, `server`, or `shared`                            |
+| `-p, --project`     | Project ID (overrides `RELIC_PROJECT_ID` and `relic.toml`) |
+| `--inherit-env`     | Inherit parent variables except `RELIC_*` and `_RELIC_*`   |
 
 ```bash
 relic run -e production -- npm run deploy
@@ -62,8 +61,9 @@ relic run -e production --inherit-env -- npm run build
 
 - Options after the command name belong to the command (`relic run -e prod node -e "..."` works). Use `--` to make the boundary explicit.
 - `relic.toml` is optional when `-p` or `RELIC_PROJECT_ID` is set.
-- By default the command only sees the secrets plus `PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`. Use `--inherit-env` for the rest (secrets win on conflicts).
-- Exit status: the command's own (a command killed by signal `N` shows as `128 + N` in your shell), `127` if the command isn't found, `1` for Relic errors.
+- By default the command gets the selected secrets and a [platform-specific allowlist](../../packages/runner/README.md#environment-isolation) of system variables. With `--inherit-env`, secrets still take precedence.
+- A missing command or a runner launch error returns `127`. Authentication, configuration, and decryption errors return `1`.
+- After launch, the command's own status applies. On Unix the parent can distinguish a terminating signal from a normal exit. Bash and Zsh display `128 + N` for signal `N`.
 
 ### `relic shell`
 
@@ -71,7 +71,7 @@ relic run -e production --inherit-env -- npm run build
 relic shell -e <environment> [options]
 ```
 
-Accepts the same flags as `relic run`, plus `--force` to open a nested shell. Starts `$SHELL` through the runner with the secrets and `RELIC_SHELL`, `RELIC_ENVIRONMENT`, `RELIC_PROJECT_ID`, `RELIC_FOLDER`, `RELIC_SCOPE` markers. Refuses to nest when `RELIC_SHELL=1` unless `--force` is passed.
+Accepts the same flags as `relic run`, plus `--force` to open a nested shell. The shell sets `RELIC_SHELL=1` and `RELIC_ENVIRONMENT`, plus `RELIC_PROJECT_ID`, `RELIC_FOLDER`, and `RELIC_SCOPE` when available. Type `exit` to leave. On macOS and Linux the shell replaces the CLI, so Relic prints no message when the shell exits.
 
 ```bash
 relic shell -e development
@@ -194,19 +194,16 @@ Created by `relic init`. The CLI walks up from the current directory to find it.
 
 ## Runner (FFI)
 
-Secret injection uses a Rust binary (`packages/runner`) loaded via Bun FFI (`dlopen`). The runner:
+`relic run` and `relic shell` load the [Rust runner](../../packages/runner/README.md) through Bun FFI (`dlopen`). The runner builds a clean environment and applies the CLI's overrides.
 
-- Starts the command with a clean environment (`env_clear()`), re-adding only a minimal allowlist (`PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, `TZ`)
-- Injects the decrypted secrets (plus the parent environment minus `RELIC_*` when `--inherit-env` is used)
-- On macOS and Linux, replaces the CLI process with the command (`exec`): no Relic process holding the secrets stays alive, and signals and the exit status pass through directly. Code after `runWithEnv` only runs there when the command could not be started
-- On Windows, runs the command as a child process, waits for it, and wipes its copies of the secrets (`Zeroizing`)
-- Disables core dumps on Unix
+- **macOS and Linux:** `runWithEnv` flushes queued telemetry before the runner calls `exec`. The command replaces the native CLI, keeps its PID, and receives signals directly. Code after the call runs only on launch failure.
+- **Windows:** The runner starts a child and waits for it. When the FFI call returns, Rust clears its `Zeroizing` strings and the CLI clears its FFI buffers.
 
-Prebuilt binaries in `prebuilds/` for: `darwin-arm64`, `darwin-x64`, `linux-x64`, `win32-x64`.
+The command and its descendants can read injected values. `relic run` and `relic shell` don't redact output. The [MCP server](https://docs.withrelic.com/development/mcp) uses a separate capture and redaction path.
 
 ## Caching
 
-Local SQLite cache at `.relic/cache.db` (relative to `relic.toml` location), or `~/.config/relic/cache/<project-id>.db` when there is no `relic.toml`. Used in session mode only; service token and API key modes always fetch fresh data. `.relic/` gets a `.gitignore` containing `*`.
+The session-mode project cache lives in `.relic/cache.db` next to `relic.toml`, or `cache/<project-id>.db` under the [user config directory](../../packages/auth/README.md#storage) when there is no `relic.toml`. `.relic/` gets a `.gitignore` containing `*`. Service token and API key modes fetch fresh secret values. API key mode can still use the separate user key cache.
 
 **Cached data:** environment/folder ID mappings, encrypted secrets, encrypted project key.
 
@@ -268,7 +265,7 @@ deploy:
 
 ## Structure
 
-```
+```text
 ├── index.ts            # Entry point (commander setup)
 ├── commands/
 │   ├── guard.ts        # relic guard scan/install/uninstall
@@ -278,6 +275,8 @@ deploy:
 │   ├── whoami.ts       # relic whoami
 │   ├── projects.ts     # relic projects
 │   ├── run.ts          # relic run
+│   ├── history.ts      # relic history and rollback
+│   ├── rotation.ts     # relic rotation status/set/clear
 │   ├── service-account.ts # relic service-account
 │   ├── upgrade.ts      # relic upgrade
 │   ├── shell.ts        # relic shell
@@ -290,10 +289,10 @@ deploy:
 │   ├── check.ts        # relic check report building and output
 │   ├── cli.ts          # Shared messages, auth/error helpers
 │   ├── config.ts       # relic.toml loading/saving
-│   ├── env.ts          # Child environment helpers (RELIC_* stripping)
+│   ├── env.ts          # Filter parent variables before injection
 │   ├── env-keys.ts     # Env template parsing and source scanning
 │   ├── guard/          # Leak guard: git sources, matcher, ignores, hooks
-│   ├── telemetry.ts    # Sanitized error tracking, flush-before-exit
+│   ├── telemetry.ts    # Sanitized error tracking, flush before exit or exec
 │   ├── crypto.ts       # Secret encryption/decryption helpers
 │   ├── import-plan.ts  # Import plan, conflict handling, batched upload
 │   ├── import-sources.ts # File, stdin, and provider readers for relic import
@@ -313,6 +312,10 @@ deploy:
 
 ## Development
 
+Install dependencies from the repository root with `bun install`. From `apps/cli`, build the runner with Rust and start the CLI in development mode:
+
 ```bash
-bun run index.ts
+bun run build:runner
+DEV=true bun run index.ts --help
+DEV=true RELIC_SMOKE_PARENT_ONLY=1 bun scripts/runner-smoke.ts
 ```

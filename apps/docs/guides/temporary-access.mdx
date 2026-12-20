@@ -1,0 +1,63 @@
+---
+title: Temporary access
+description: Request a short-lived grant for specific keys or create an expiring preview of your own development environment.
+---
+
+Use a **grant** when another person needs a few values but shouldn't receive the project key. Use a **preview** when you own a project and want a temporary name for a selection of live development keys.
+
+Both workflows require `relic login` and encryption keys. They don't change the access of existing [project collaborators](/guides/project-collaboration).
+
+## Ask an owner for access
+
+You need a verified email address and the project ID, usually from `relic.toml`. The owner's plan must allow sharing. Request up to 50 names in one environment root or folder:
+
+```bash
+relic access request -e development -f api --keys DATABASE_URL,STRIPE_SECRET_KEY --duration 30m
+relic access list
+```
+
+Alternatively, `relic dev --request` collects the required names from your project's templates. Review the selection before sending it. If the names span multiple folders, request each location separately.
+
+The optional `--reason` is readable by the owner. Never include a secret value in it. Pending requests expire after seven days. A grant lasts one hour by default, with a minimum of five minutes and a maximum of 24 hours.
+
+## Review a request
+
+As the owner, use a terminal outside CI. Replace `REQUEST_ID` with the ID from the list.
+
+```bash
+relic access list
+relic access approve REQUEST_ID --duration 30m
+```
+
+Review the recipient, project, environment, folder, names and duration. Verify the recipient's key fingerprint with them over a trusted channel. Type their email to confirm. To decline instead, run `relic access deny REQUEST_ID`.
+
+After confirmation, the CLI decrypts the selected values on the owner's device and encrypts a snapshot for the requester. It doesn't send the requester the project key, a directory listing or access to secret history.
+
+## Use or revoke a grant
+
+```bash
+relic access run REQUEST_ID -- bun dev
+relic access revoke REQUEST_ID
+relic access list --all
+```
+
+The requester can run a command with the approved values. Each run needs a fresh server check. Expiry, revocation, changes to the granted values or key rotation can invalidate the grant. The owner can revoke a grant, and the requester can withdraw a request or give up access.
+
+<Warning>
+  Expiry prevents new fetches. It can't erase values a recipient already read, stop a running process or revoke a token at its provider. Rotate the underlying credential if that's required.
+</Warning>
+
+## Create a private preview
+
+Only the project owner can create and use previews. Select up to 50 keys from `dev`, `development` or `local`. Specify a lifetime between `5m` and `7d`.
+
+```bash
+relic env create preview-123 --from development -f api --keys DATABASE_URL,STRIPE_SECRET_KEY --expires 24h
+relic env list
+relic env run preview-123 -- bun test
+relic env delete preview-123
+```
+
+Previews store references to the selected keys, not copies. A change to a value takes effect on the next run. If you delete a source key and recreate it under the same name, create a new preview. The old one won't follow the replacement.
+
+`relic env run` doesn't fall back to a project environment with the same name. A preview doesn't create a branch database, a deployment or new provider credentials.

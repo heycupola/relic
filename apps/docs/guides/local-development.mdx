@@ -7,8 +7,7 @@ description: Work on your project with secrets loaded in your shell, without a .
 
 ## Prerequisites
 
-- You are logged in with `relic login`
-- Your project has a `relic.toml` (run `relic init` at the project root)
+For local use, sign in with `relic login` and link an existing project with `relic init`. You can also select the project with `--project` or `RELIC_PROJECT_ID`. The examples below use a `development` environment with at least one secret.
 
 ## Start a shell
 
@@ -21,10 +20,10 @@ Relic fetches and decrypts the secrets on your device, then starts your default 
 ```bash
 bun run dev
 bun test
-psql "$DATABASE_URL"
+psql
 ```
 
-Type `exit` (or press `Ctrl+D`) to return to your original shell. The secrets only existed in the subshell's environment, so the parent shell never sees them.
+Type `exit` (or press `Ctrl+D`) to return to your original shell. Relic doesn't modify the original shell's environment. On macOS and Linux, Relic doesn't print a departure message. Check `RELIC_SHELL` or use a [prompt marker](#show-the-environment-in-your-prompt) to tell when you're inside the subshell.
 
 The same flags as [`relic run`](/guides/cli#relic-run) are available:
 
@@ -37,11 +36,11 @@ relic shell -e development -s server  # Only server-scoped secrets
 
 `relic shell` uses the same authentication, cache, and decryption path as `relic run`, and starts the shell through the same Rust [runner](/development/runner):
 
-- Secret values are decrypted locally and never written to disk.
-- On macOS and Linux, the shell takes the place of the Relic process, so no Relic process holding your decrypted secrets stays alive while the shell is open.
-- On macOS and Linux, the shell starts from a cleared environment with only a small set of system variables (`PATH`, `HOME`, `USER`, `SHELL`, `TERM`, locale, `TMPDIR`, `TZ`), plus your secrets. Your shell's startup files (`.zshrc`, `.bashrc`, `config.fish`) run as usual and restore the rest of your setup. Relic credentials such as `RELIC_SERVICE_TOKEN`, `RELIC_API_KEY`, and `RELIC_PASSWORD` are not passed into the shell.
-- Variables set outside your startup files, such as `SSH_AUTH_SOCK` from an SSH agent, are not inherited on macOS and Linux. Export them from your startup file if you need them inside the shell. Or pass `--inherit-env` to bring your current environment (minus `RELIC_*` variables) into the shell; secrets win on conflicts.
-- `Ctrl+C` interrupts the command running inside the shell, not the shell itself. The exit code of the shell becomes the exit code of `relic shell`.
+- Relic decrypts values locally and passes them to the shell without creating a plaintext `.env` file.
+- On macOS and Linux, `exec` replaces the native CLI with the shell. The shell keeps the CLI's PID. No separate CLI process waits with decrypted values in memory.
+- By default the shell receives your secrets, the [system allowlist](/development/runner#environment-allowlist), and the markers below. Your shell can load additional variables from its startup files.
+- For other parent variables, such as `SSH_AUTH_SOCK`, pass `--inherit-env`. This also passes unrelated credentials, except for parent variables prefixed with `RELIC_` or `_RELIC_`. Secrets override inherited values.
+- In an interactive shell, `Ctrl+C` normally interrupts the foreground command. When you leave, the shell's exit status goes back to the caller.
 
 <Warning>
   Processes you start inside the shell inherit its environment, including the secrets. A process
@@ -111,15 +110,15 @@ Running `relic shell` inside a relic shell is refused, so you don't lose track o
   Type exit to leave it first, or pass --force to nest.
 ```
 
-Pass `--force` to open a nested shell anyway. On macOS and Linux the nested shell only contains the secrets of the new environment, not the outer one.
+Pass `--force` to open a nested shell anyway. The default environment filter still applies. Avoid combining `--force` with `--inherit-env` if the outer shell contains secrets you don't want in the nested shell.
 
 ## Windows
 
-On Windows, `relic shell` starts `$SHELL` if it points to an existing executable, and otherwise falls back to `%COMSPEC%` (usually `cmd.exe`). As with `relic run`, the shell starts from a cleared environment that keeps only the Windows system variables listed in [Runner](/development/runner#environment-allowlist); pass `--inherit-env` to keep your full environment.
+On Windows, `relic shell` uses `SHELL` if configured, otherwise `%COMSPEC%` (usually `cmd.exe`). The CLI waits for the shell to exit, prints a departure message, and returns its exit code.
 
 ## When to use `relic run` instead
 
-`relic shell` is meant for interactive work on your machine. For scripts, CI/CD pipelines, and one-off commands, use `relic run`, which scopes secrets to a single process:
+`relic shell` is meant for interactive work on your machine. For scripts, CI/CD pipelines, and one-off commands, use `relic run` to limit injection to the command and any processes that inherit its environment:
 
 ```bash
 relic run -e production -- npm run deploy

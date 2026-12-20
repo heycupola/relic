@@ -17,7 +17,7 @@ relic
 
 ### `relic login`
 
-Authenticate via device authorization. A browser window opens for you to sign in with Google or GitHub.
+Authenticate via device authorization. A browser window opens for you to sign in with Google, GitHub or a [registered passkey](/configuration/session#sign-in-with-a-passkey). Check that the code matches your terminal before approving.
 
 ```bash
 relic login
@@ -56,13 +56,13 @@ With `--json`, errors are printed as `{"error": {"code": "...", "message": "..."
 
 ### `relic init`
 
-Initialize Relic in the current project. Creates `relic.toml` and a `.relic/` cache directory.
+Link the current directory to an existing Relic project. If you have no projects yet, open the [TUI](/guides/tui) with `relic` and create one first.
 
 ```bash
 relic init
 ```
 
-Run this at the root of the project where you want to inject secrets. Commit `relic.toml`; the `.relic/` directory contains its own `.gitignore` (`*`), so the cache stays out of version control automatically.
+Run this at your project root. Relic creates `relic.toml` and a `.relic/` cache directory. Commit `relic.toml`; the `.relic/` directory contains its own `.gitignore` (`*`), so the cache stays out of version control automatically.
 
 ### `relic run`
 
@@ -78,7 +78,7 @@ relic run -e <environment> [options] -- <command>
 | `-f, --folder`      | Folder name                                                                         |
 | `-s, --scope`       | Scope filter: `client`, `server`, or `shared`                                       |
 | `-p, --project`     | Project ID (overrides `RELIC_PROJECT_ID` and `relic.toml`; not needed with a token) |
-| `--inherit-env`     | Pass your current environment (except `RELIC_*` variables) through to the command   |
+| `--inherit-env`     | Inherit parent variables except `RELIC_*` and `_RELIC_*`                            |
 
 **Examples:**
 
@@ -92,13 +92,13 @@ relic run -e production --inherit-env -- npm run build
 
 Everything after the command name is passed to the command unchanged, so `relic run -e prod node -e "..."` runs `node -e "..."`. Relic's own options must come before the command; use `--` to make the boundary explicit.
 
-You don't need `relic.toml` when you pass `-p, --project` or set `RELIC_PROJECT_ID`. Without a `relic.toml`, the cache is stored in `~/.config/relic/cache/<project-id>.db`.
+You don't need `relic.toml` when you pass `-p, --project` or set `RELIC_PROJECT_ID`. Without `relic.toml`, the session-mode project cache lives in `cache/<project-id>.db` under the [config directory](/configuration/session#storage). A service token already identifies the project.
 
 #### Environment of the command
 
-By default the command starts with a **clean environment**: only the decrypted secrets plus `PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, and `TZ` from your shell. Anything else (for example `NODE_ENV`, `CI`, or `GITHUB_*`) is not passed through. This keeps unrelated credentials in your shell away from the command.
+On macOS and Linux the default environment contains the selected secrets plus `PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, and `TZ` from your shell. Other parent variables such as `NODE_ENV`, `CI`, or `GITHUB_*` aren't passed through by default.
 
-Use `--inherit-env` when the command needs your shell or CI environment. The full environment is passed through, minus Relic's own variables (`RELIC_PASSWORD`, `RELIC_API_KEY`, `RELIC_SERVICE_TOKEN`, ...). If a secret has the same name as an existing variable, the secret wins.
+Use `--inherit-env` only when the command needs other variables from your shell or CI job. This can include unrelated credentials. Relic filters out parent variables starting with `RELIC_` or `_RELIC_` on every platform, regardless of case. Injected secrets take precedence over inherited variables.
 
 <Note>
   On Windows the clean environment keeps the system variables programs need (`PATH`, `PATHEXT`,
@@ -110,7 +110,14 @@ Use `--inherit-env` when the command needs your shell or CI environment. The ful
 
 #### Exit codes
 
-`relic run` ends with the command's own exit status. On macOS and Linux the command takes the place of the Relic process, so a command killed by signal `N` is reported as killed by that signal, which your shell shows as `128 + N`. If the command can't be found, Relic exits with `127`. Errors before the command starts (not logged in, unknown environment, network failures) exit with `1`.
+Before launch, Relic exits with `1` for errors such as failed authentication or an unknown environment, and `127` if the command isn't found or the runner can't start it.
+
+After launch, the command's own exit status applies:
+
+- **macOS and Linux:** The [Unix runner](/development/runner#macos-and-linux-behavior) uses `exec` to replace the native CLI. The command keeps its PID and receives signals directly. A supervisor sees termination by signal `N` as a signal, not a normal exit. Bash and Zsh display `128 + N`, for example `143` for `SIGTERM`.
+- **Windows:** The CLI waits for the child and reports its exit code.
+
+If you use the native CLI as a container entrypoint, see [Running as PID 1](/guides/ci-cd-integration#running-as-pid-1).
 
 ### `relic service-account`
 
@@ -148,7 +155,7 @@ relic version
 
 ### `relic shell`
 
-Open an interactive subshell with secrets loaded as environment variables. Commands you run inside it can read the secrets without a `relic run` prefix or a `.env` file. Type `exit` to return to your original shell.
+Open an interactive subshell with secrets loaded as environment variables. Commands you run inside it can read the secrets without a `relic run` prefix or a `.env` file. Type `exit` to return to your original shell. On macOS and Linux, the shell replaces the native CLI, so Relic doesn't print a message when you leave.
 
 ```bash
 relic shell -e <environment> [options]
@@ -160,7 +167,7 @@ relic shell -e <environment> [options]
 | `-f, --folder`      | Folder name                                                   |
 | `-s, --scope`       | Scope filter: `client`, `server`, or `shared`                 |
 | `-p, --project`     | Project ID (overrides `RELIC_PROJECT_ID` and `relic.toml`)    |
-| `--inherit-env`     | Pass the current environment (minus `RELIC_*`) to the shell   |
+| `--inherit-env`     | Inherit parent variables except `RELIC_*` and `_RELIC_*`      |
 | `--force`           | Open a nested shell even if already inside a relic shell      |
 
 **Examples:**

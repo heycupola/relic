@@ -3,7 +3,7 @@ title: Security & Encryption
 description: How Relic encrypts secrets on your device, manages keys, and keeps your data safe.
 ---
 
-Relic is built on an end-to-end encrypted (zero-knowledge) architecture. All encryption and decryption happens on your device. The server only stores encrypted data and can never read your secrets.
+Relic encrypts secret values on your device before upload and decrypts them locally when you need them. The server stores encrypted values alongside plaintext metadata such as secret names. See [what the server sees](#what-the-server-sees).
 
 ## Master Password
 
@@ -46,7 +46,7 @@ The password is read in this order:
 
 The config directory is `~/.config/relic` on macOS and Linux and `%APPDATA%\relic` on Windows.
 
-When saving, Relic tries the system keychain first. If that succeeds, the file fallback is removed. If the keychain is unavailable, the password is written to the config file:
+When saving, Relic tries the system keychain first. If that succeeds, it tries to remove the fallback file. If the keychain is unavailable, Relic stores the master password **in plaintext** in the `password` file in the config directory:
 
 - **macOS / Linux**: the file is created with `0600` permissions inside a `0700` directory.
 - **Windows**: Relic removes inherited permissions from the file and grants access only to your user account (using `icacls`). If that fails, the file keeps the default permissions of `%APPDATA%`, which allow your account, `SYSTEM`, and the `Administrators` group. Administrators can always take ownership of files on Windows, so treat the file fallback as weaker than Credential Manager.
@@ -81,7 +81,7 @@ The private key is encrypted on your device before upload. The server stores onl
 
 ### Key derivation
 
-```
+```text
 Master Password + Salt
         │
         ▼
@@ -102,7 +102,7 @@ The cache:
 
 - Persists across session expiry (no need to re-enter your password after re-authenticating)
 - Is cleared on explicit `relic logout`
-- Contains only the encrypted private key and salt, not the password
+- Contains the encrypted private key, salt, update timestamp, and optionally the public key, not the password
 
 ### Password change
 
@@ -161,7 +161,8 @@ Every project has its own AES-256 key (the "project key"). This key encrypts and
   <Step title="Unwrap project key">Same as above: your private key unwraps the project key.</Step>
   <Step title="Decrypt the value">The encrypted value is decrypted locally with AES-256-GCM.</Step>
   <Step title="Inject into process">
-    The plaintext value is passed as an environment variable to your process via the Rust runner.
+    For `relic run` and `relic shell`, the [Rust runner](/development/runner) passes the
+    plaintext value to your command as an environment variable.
   </Step>
 </Steps>
 
@@ -255,7 +256,7 @@ Service accounts provide machine identity for CI/CD pipelines. Each service acco
 
 Unlike human users (whose private key is protected by Argon2id + master password), service account private keys are protected by HKDF-SHA256 + service token:
 
-```
+```text
 Service Token (high-entropy random)
         │
         ▼
@@ -272,16 +273,16 @@ HKDF is used instead of Argon2id because the service token is already high-entro
 
 ### What the server stores
 
-| Data                 | Server sees                                   |
+| Data                 | Stored form                                   |
 | -------------------- | --------------------------------------------- |
 | SA public key        | Plaintext                                     |
 | SA private key       | Encrypted (AES-256-GCM + HKDF)                |
 | SA salt              | Plaintext (used for HKDF derivation)          |
 | Project key (for SA) | Encrypted (RSA-wrapped with SA public key)    |
-| Service token        | SHA-256 hash only                             |
+| Service token        | SHA-256 hash and a short identifying prefix   |
 | OIDC policy          | Plaintext (issuer, subject pattern, audience) |
 
-The raw service token never reaches the server. Only a SHA-256 hash is stored for authentication.
+At creation, the CLI sends the token hash and a short prefix. When you use the service account, the CLI sends the token as a bearer credential to the Relic API. The server hashes it to look up the account. The CLI decrypts the returned values locally.
 
 ### OIDC trust policies
 
@@ -318,13 +319,14 @@ When a project key is rotated (e.g., after revoking a collaborator with rotation
 
 ## Runtime Security
 
-When `relic run` injects secrets into a process, the [Rust runner](/development/runner) provides additional protections:
+`relic run` and `relic shell` inject values without creating a plaintext `.env` file. By default, your command gets the selected values and a [small set of system variables](/development/runner#environment-allowlist). `--inherit-env` adds other parent variables except those prefixed with `RELIC_` or `_RELIC_`.
 
-- **Process handoff**: On macOS and Linux, your command replaces the Relic process, so no Relic process holding decrypted secrets stays alive while your command runs
-- **Memory zeroing**: On Windows, where the runner waits for your command, secret values use `Zeroizing<String>` and are wiped on drop
-- **Core dump prevention**: `RLIMIT_CORE` set to zero on Unix. Windows has no per-process equivalent; local crash dumps are off unless Windows Error Reporting `LocalDumps` is configured
-- **Environment isolation**: The command starts with a cleared environment on every platform, only an allowlist of system variables is inherited
-- **Signals**: On macOS and Linux, signals reach your command directly, because it runs as the process Relic was started as. On Windows, Ctrl+C reaches the child directly and the runner waits for it to exit
-- **Buffer clearing**: TypeScript-side buffers are zeroed when the FFI call returns
+- **macOS and Linux:** The runner requests a zero core file size limit (`RLIMIT_CORE`) and calls `exec`. On success the OS replaces the CLI's address space, so no separate Relic process retains decrypted values while the command runs.
+- **Windows:** The CLI waits for the child. Windows Error Reporting settings control crash dumps.
+- **When the runner returns:** After the Windows child exits or a launch fails, Rust clears values wrapped in `Zeroizing` and the CLI clears its FFI buffers. This doesn't guarantee that every copy of a JavaScript string has been erased.
 
-Secrets are never written to disk during injection.
+<Warning>
+  The command can read, log, or save the plaintext values and pass them to its children. Only run
+  trusted code. The CLI doesn't redact terminal output. The [MCP server](/development/mcp) captures
+  output separately and redacts matching values on a best-effort basis.
+</Warning>

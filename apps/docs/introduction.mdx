@@ -1,9 +1,9 @@
 ---
 title: Introduction
-description: Manage, share, and inject environment variables, encrypted on your device. Sync to Vercel, Cloudflare, and more, run without plaintext .env files, and keep secrets safe from AI prompts.
+description: Encrypt and share environment variables, run commands without plaintext .env files, and sync secrets to deployment platforms.
 ---
 
-Relic is an end-to-end encrypted secrets manager for developers, teams, and AI coding agents. Import or edit your `.env` secrets in the TUI, inject them at runtime without leaving plaintext files on disk, sync to your cloud platforms, and let AI assistants run your code without seeing secret values.
+Relic is an end-to-end encrypted secrets manager for developers, teams, and AI coding agents. Manage values in the terminal UI, run commands without creating a plaintext `.env` file, or sync secrets to your deployment platform. The [MCP server](/development/mcp) lets agents list names and run trusted commands with best-effort output redaction.
 
 ![Relic TUI](/assets/tui-overview.png)
 
@@ -32,8 +32,8 @@ Primary path (macOS / Linux):
 ```bash
 curl -fsSL https://withrelic.com/install | bash
 relic login
-relic init
-relic          # TUI: create environment "development", add a secret name
+relic          # Create a project, a development environment, and a test secret
+relic init     # Link this directory to the project
 relic run -e development -- echo ok
 ```
 
@@ -42,11 +42,12 @@ Windows (PowerShell):
 ```powershell
 irm https://withrelic.com/install.ps1 | iex
 relic login
+relic          # Create a project, a development environment, and a test secret
 relic init
-relic run -e development -- echo ok
+relic run -e development -- cmd /c echo ok
 ```
 
-`relic init` alone does not create environments. Open the TUI (`relic`) and create at least one environment before `relic run`.
+`relic init` links an existing project. It doesn't create a project or environment. The last command checks that Relic can launch a program without printing any secret values.
 
 Alternates: `brew install heycupola/tap/relic` · `npm install -g relic` · `bun add -g relic`
 
@@ -103,7 +104,7 @@ You can also download prebuilt binaries from the [GitHub Releases](https://githu
 
 Secrets in Relic follow a hierarchical structure:
 
-```
+```text
 Project
 └── Environment (development, staging, production, ...)
     ├── Secret
@@ -114,17 +115,17 @@ Project
 ```
 
 - **Project**: A container for all secrets related to an application or service.
-- **Environment**: Separates secrets by deployment target. Every project has at least one.
+- **Environment**: Separates secrets by deployment target. Create one before running a command.
 - **Folder**: Optional grouping within an environment. Useful for organizing secrets by service or domain (e.g. `database`, `api`, `web`).
 - **Secret**: A key-value pair. The key is stored in plaintext, the value is encrypted with AES-256-GCM.
 
-When you run `relic run -e production`, all secrets in that environment are injected. Add `-f database` to include only secrets from a specific folder.
+Use `relic run -e production -- npm start` to start a program with the environment's secrets. Add `-f database` before `--` to select a specific folder.
 
 ## Getting Started
 
 <Steps>
   <Step title="Sign in">
-    Open the TUI and sign in with your Google or GitHub account:
+    Open the TUI and sign in with Google, GitHub or a [passkey you've added to your account](/configuration/session#sign-in-with-a-passkey):
 
     ```bash
     relic
@@ -175,9 +176,11 @@ When you run `relic run -e production`, all secrets in that environment are inje
     relic run -e development -- bun run dev
     ```
 
-    Secrets are decrypted locally and passed to your process at runtime. Nothing is written to disk.
+    Relic decrypts values locally and passes them to the command through its environment.
+    Use `relic shell -e development` for an [interactive session](/guides/local-development).
 
-    See [CLI guide](/guides/cli) for all available options.
+    See the [CLI guide](/guides/cli) for options and the [runner guide](/development/runner)
+    for how the command starts on each platform.
 
   </Step>
 </Steps>
