@@ -3,7 +3,7 @@
   "name": "io.github.heycupola/relic",
   "title": "Relic",
   "description": "End-to-end encrypted secrets: list key names and run commands with values redacted from output.",
-  "version": "0.11.2",
+  "version": "0.12.0",
   "websiteUrl": "https://docs.withrelic.com/development/mcp",
   "icons": [
     {
@@ -21,7 +21,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "relic",
-      "version": "0.11.2",
+      "version": "0.12.0",
       "runtimeHint": "npx",
       "packageArguments": [
         {
