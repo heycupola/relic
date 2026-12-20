@@ -156,6 +156,8 @@ account deletion. This leaves existing project access and legacy clients intact.
 
 ## Verification and release gates
 
+Web reference for 0.12: [desktop homepage (dark) and mobile sign-in (light)](./relic-0.12-web.webp).
+
 1. Unit tests: invalid configuration, collisions, absent sources, aliasing,
    multi-folder order, environment pins, empty strings and inherited properties.
    Check existing non-profile flows and CLI help for regressions.
