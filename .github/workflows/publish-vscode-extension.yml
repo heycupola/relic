@@ -145,7 +145,7 @@ jobs:
 
       - name: Install cosign
         if: steps.version.outputs.changed == 'true'
-        uses: sigstore/cosign-installer@v4
+        uses: sigstore/cosign-installer@v4.1.4
         with:
           cosign-release: "v3.1.5"
 

@@ -23,6 +23,7 @@ import {
   StatusLabel,
   tone,
 } from "@/components/dashboard/primitives";
+import { ssoEnabled } from "@/lib/auth";
 import { formatDate } from "@/lib/format";
 import {
   dangerButton,
@@ -1046,210 +1047,212 @@ export function OrganizationSettings({
             </div>
           </DashboardCard>
 
-          <DashboardCard
-            title="Single sign-on"
-            description="Let members sign in with SAML 2.0 or OIDC through your identity provider."
-            action={
-              isAdmin ? (
-                <button
-                  type="button"
-                  onClick={() => setProviderDialog({ mode: "create" })}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs ${primaryButton}`}
-                >
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  Add provider
-                </button>
-              ) : undefined
-            }
-          >
-            {!isAdmin ? (
-              <p className="text-sm text-muted-foreground">
-                Only organization owners and admins can configure single sign-on.
-              </p>
-            ) : selected.ssoProviders.length === 0 ? (
-              <EmptyState
-                icon={KeyRound}
-                title="No identity provider configured"
-                action={
+          {ssoEnabled && (
+            <DashboardCard
+              title="Single sign-on"
+              description="Let members sign in with SAML 2.0 or OIDC through your identity provider."
+              action={
+                isAdmin ? (
                   <button
                     type="button"
                     onClick={() => setProviderDialog({ mode: "create" })}
-                    className={`flex items-center gap-2 px-4 py-2 text-sm ${primaryButton}`}
+                    className={`flex items-center gap-1.5 px-3 py-1.5 text-xs ${primaryButton}`}
                   >
-                    <Plus className="size-4" aria-hidden="true" />
+                    <Plus className="size-3.5" aria-hidden="true" />
                     Add provider
                   </button>
-                }
-              >
-                Add Okta, Microsoft Entra ID, or any SAML/OIDC provider, then verify the email
-                domain with a DNS TXT record.
-              </EmptyState>
-            ) : (
-              <div className="space-y-3">
-                {selected.ssoProviders.map((provider) => {
-                  const domains = provider.domain
-                    .split(",")
-                    .map((entry) => entry.trim())
-                    .filter(Boolean);
-                  const verifyBusy = busyKey === `verify:${provider.providerId}`;
-                  const deleteBusy = busyKey === `delete:${provider.providerId}`;
-                  const tokenBusy = busyKey === `token:${provider.providerId}`;
-                  const verification = provider.domainVerification;
-                  const identifier =
-                    verification?.identifier ?? `_better-auth-token-${provider.providerId}`;
-                  return (
-                    <div
-                      key={provider.providerId}
-                      className="space-y-3 border border-border p-3 sm:p-4"
+                ) : undefined
+              }
+            >
+              {!isAdmin ? (
+                <p className="text-sm text-muted-foreground">
+                  Only organization owners and admins can configure single sign-on.
+                </p>
+              ) : selected.ssoProviders.length === 0 ? (
+                <EmptyState
+                  icon={KeyRound}
+                  title="No identity provider configured"
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setProviderDialog({ mode: "create" })}
+                      className={`flex items-center gap-2 px-4 py-2 text-sm ${primaryButton}`}
                     >
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-mono text-sm font-medium text-foreground">
-                              {provider.providerId}
-                            </h3>
-                            <span className="border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
-                              {provider.type}
-                            </span>
-                            <StatusLabel
-                              status={provider.domainVerified ? "verified" : "pending DNS"}
-                              toneName={provider.domainVerified ? "success" : "warning"}
-                            />
-                          </div>
-                          <p className="break-all text-xs text-muted-foreground">
-                            {provider.domain} · {provider.issuer}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setProviderDialog({ mode: "edit", provider })}
-                            className={rowActionButton}
-                          >
-                            Edit
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void runAction(
-                                `delete:${provider.providerId}`,
-                                () => actions.deleteProvider(provider.providerId),
-                                `Removed ${provider.providerId}.`,
-                                "Could not remove the identity provider.",
-                              )
-                            }
-                            disabled={busyKey !== null}
-                            aria-busy={deleteBusy}
-                            className={rowDangerButton}
-                          >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
-                            {deleteBusy ? "Removing…" : "Remove"}
-                          </button>
-                        </div>
-                      </div>
-
-                      {provider.type === "oidc" ? (
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <CopyField label="Redirect URI" value={provider.redirectUri} />
-                          <div className="space-y-1">
-                            <p className="text-xs text-muted-foreground">Client ID</p>
-                            <p className="border border-border bg-muted/20 px-2.5 py-2 font-mono text-xs text-foreground">
-                              {provider.oidcConfig?.clientIdLastFour ?? "****"}
-                            </p>
-                          </div>
-                        </div>
-                      ) : (
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <CopyField label="ACS URL" value={provider.samlAcsUrl} />
-                          <CopyField label="SP metadata URL" value={provider.spMetadataUrl} />
-                        </div>
-                      )}
-
-                      {!provider.domainVerified && (
-                        <div className="space-y-3 border border-yellow-500/30 bg-yellow-500/5 p-3">
-                          <div className="space-y-0.5">
-                            <p className="text-xs font-medium text-foreground">
-                              Verify domain ownership
-                            </p>
-                            <p className="text-xs text-muted-foreground text-pretty">
-                              Add a DNS TXT record for{" "}
-                              <span className="font-mono text-foreground">
-                                {domains.join(", ") || provider.domain}
+                      <Plus className="size-4" aria-hidden="true" />
+                      Add provider
+                    </button>
+                  }
+                >
+                  Add Okta, Microsoft Entra ID, or any SAML/OIDC provider, then verify the email
+                  domain with a DNS TXT record.
+                </EmptyState>
+              ) : (
+                <div className="space-y-3">
+                  {selected.ssoProviders.map((provider) => {
+                    const domains = provider.domain
+                      .split(",")
+                      .map((entry) => entry.trim())
+                      .filter(Boolean);
+                    const verifyBusy = busyKey === `verify:${provider.providerId}`;
+                    const deleteBusy = busyKey === `delete:${provider.providerId}`;
+                    const tokenBusy = busyKey === `token:${provider.providerId}`;
+                    const verification = provider.domainVerification;
+                    const identifier =
+                      verification?.identifier ?? `_better-auth-token-${provider.providerId}`;
+                    return (
+                      <div
+                        key={provider.providerId}
+                        className="space-y-3 border border-border p-3 sm:p-4"
+                      >
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="font-mono text-sm font-medium text-foreground">
+                                {provider.providerId}
+                              </h3>
+                              <span className="border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+                                {provider.type}
                               </span>
-                              , then verify. Sign-in stays blocked until the domain is verified.
+                              <StatusLabel
+                                status={provider.domainVerified ? "verified" : "pending DNS"}
+                                toneName={provider.domainVerified ? "success" : "warning"}
+                              />
+                            </div>
+                            <p className="break-all text-xs text-muted-foreground">
+                              {provider.domain} · {provider.issuer}
                             </p>
                           </div>
-                          {domains.map((domain) => (
-                            <CopyField
-                              key={domain}
-                              label={
-                                domains.length > 1
-                                  ? `TXT record name (${domain})`
-                                  : "TXT record name"
-                              }
-                              value={`${identifier}.${domain}`}
-                            />
-                          ))}
-                          {verification?.token ? (
-                            <CopyField
-                              label="TXT record value"
-                              value={`${identifier}=${verification.token}`}
-                            />
-                          ) : (
-                            <p className="text-xs text-muted-foreground">
-                              No active verification token. Request a new one to continue.
-                            </p>
-                          )}
-                          <div className="flex flex-wrap gap-2">
+                          <div className="flex shrink-0 items-center gap-2">
                             <button
                               type="button"
-                              onClick={() =>
-                                void runAction(
-                                  `verify:${provider.providerId}`,
-                                  () => actions.verifyDomain(provider.providerId),
-                                  `Verified ${provider.domain}.`,
-                                  "Could not verify the domain. Check the TXT record and try again.",
-                                )
-                              }
-                              disabled={busyKey !== null || !verification?.token}
-                              aria-busy={verifyBusy}
+                              onClick={() => setProviderDialog({ mode: "edit", provider })}
                               className={rowActionButton}
                             >
-                              {verifyBusy ? (
-                                <LoaderCircle
-                                  className="size-3.5 motion-safe:animate-spin"
-                                  aria-hidden="true"
-                                />
-                              ) : (
-                                <RefreshCw className="size-3.5" aria-hidden="true" />
-                              )}
-                              {verifyBusy ? "Verifying…" : "Verify domain"}
+                              Edit
                             </button>
                             <button
                               type="button"
                               onClick={() =>
                                 void runAction(
-                                  `token:${provider.providerId}`,
-                                  () => actions.requestDomainVerification(provider.providerId),
-                                  "Created a new verification token.",
-                                  "Could not create a verification token.",
+                                  `delete:${provider.providerId}`,
+                                  () => actions.deleteProvider(provider.providerId),
+                                  `Removed ${provider.providerId}.`,
+                                  "Could not remove the identity provider.",
                                 )
                               }
                               disabled={busyKey !== null}
-                              aria-busy={tokenBusy}
-                              className={rowActionButton}
+                              aria-busy={deleteBusy}
+                              className={rowDangerButton}
                             >
-                              {tokenBusy ? "Requesting…" : "New token"}
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                              {deleteBusy ? "Removing…" : "Remove"}
                             </button>
                           </div>
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </DashboardCard>
+
+                        {provider.type === "oidc" ? (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <CopyField label="Redirect URI" value={provider.redirectUri} />
+                            <div className="space-y-1">
+                              <p className="text-xs text-muted-foreground">Client ID</p>
+                              <p className="border border-border bg-muted/20 px-2.5 py-2 font-mono text-xs text-foreground">
+                                {provider.oidcConfig?.clientIdLastFour ?? "****"}
+                              </p>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <CopyField label="ACS URL" value={provider.samlAcsUrl} />
+                            <CopyField label="SP metadata URL" value={provider.spMetadataUrl} />
+                          </div>
+                        )}
+
+                        {!provider.domainVerified && (
+                          <div className="space-y-3 border border-yellow-500/30 bg-yellow-500/5 p-3">
+                            <div className="space-y-0.5">
+                              <p className="text-xs font-medium text-foreground">
+                                Verify domain ownership
+                              </p>
+                              <p className="text-xs text-muted-foreground text-pretty">
+                                Add a DNS TXT record for{" "}
+                                <span className="font-mono text-foreground">
+                                  {domains.join(", ") || provider.domain}
+                                </span>
+                                , then verify. Sign-in stays blocked until the domain is verified.
+                              </p>
+                            </div>
+                            {domains.map((domain) => (
+                              <CopyField
+                                key={domain}
+                                label={
+                                  domains.length > 1
+                                    ? `TXT record name (${domain})`
+                                    : "TXT record name"
+                                }
+                                value={`${identifier}.${domain}`}
+                              />
+                            ))}
+                            {verification?.token ? (
+                              <CopyField
+                                label="TXT record value"
+                                value={`${identifier}=${verification.token}`}
+                              />
+                            ) : (
+                              <p className="text-xs text-muted-foreground">
+                                No active verification token. Request a new one to continue.
+                              </p>
+                            )}
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void runAction(
+                                    `verify:${provider.providerId}`,
+                                    () => actions.verifyDomain(provider.providerId),
+                                    `Verified ${provider.domain}.`,
+                                    "Could not verify the domain. Check the TXT record and try again.",
+                                  )
+                                }
+                                disabled={busyKey !== null || !verification?.token}
+                                aria-busy={verifyBusy}
+                                className={rowActionButton}
+                              >
+                                {verifyBusy ? (
+                                  <LoaderCircle
+                                    className="size-3.5 motion-safe:animate-spin"
+                                    aria-hidden="true"
+                                  />
+                                ) : (
+                                  <RefreshCw className="size-3.5" aria-hidden="true" />
+                                )}
+                                {verifyBusy ? "Verifying…" : "Verify domain"}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void runAction(
+                                    `token:${provider.providerId}`,
+                                    () => actions.requestDomainVerification(provider.providerId),
+                                    "Created a new verification token.",
+                                    "Could not create a verification token.",
+                                  )
+                                }
+                                disabled={busyKey !== null}
+                                aria-busy={tokenBusy}
+                                className={rowActionButton}
+                              >
+                                {tokenBusy ? "Requesting…" : "New token"}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </DashboardCard>
+          )}
 
           <DashboardCard
             title="SCIM provisioning"

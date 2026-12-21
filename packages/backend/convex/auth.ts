@@ -1,6 +1,5 @@
 import { getAuthenticatorName, passkey } from "@better-auth/passkey";
 import { scim } from "@better-auth/scim";
-import { sso } from "@better-auth/sso";
 import { type AuthFunctions, createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
@@ -201,16 +200,10 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
           },
         },
       }),
-      sso({
-        domainVerification: { enabled: true },
-        organizationProvisioning: { defaultRole: "member" },
-        providersLimit: 10,
-        saml: {
-          requireTimestamps: true,
-          enableInResponseToValidation: true,
-          allowIdpInitiated: true,
-        },
-      }),
+      // The @better-auth/sso plugin is off: it statically imports samlify and xml-crypto,
+      // which need Node's crypto, fs, and stream, so `convex deploy` cannot bundle it in the
+      // default runtime. Turn it back on (with `ssoEnabled` in apps/web/lib/auth.ts) once
+      // SAML runs somewhere that has Node APIs.
       scim({
         // The token is bearer-only, so store only its SHA-256 hash at rest.
         storeSCIMToken: "hashed",
