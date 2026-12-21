@@ -4,7 +4,7 @@ import { site } from "./fill.js";
 const SAVE_HOST = "com.withrelic.browser_host";
 const SAVE_METHOD = "vault.save";
 const RESPONSE_TIMEOUT_MS = 30000;
-const FILL_UNSUPPORTED = "Open a fully loaded HTTPS login page and try again.";
+const FILL_UNSUPPORTED = "Open an HTTPS page to fill a login.";
 
 const LIMITS = { name: 128, value: 8192, username: 512, password: 4096, url: 2048 };
 // oxlint-disable-next-line no-control-regex
@@ -17,7 +17,8 @@ const HOST_ERRORS = {
   message_too_large: "That entry is too large to save.",
   invalid_message: "Relic rejected the entry. Check the fields and try again.",
   timeout: "Relic timed out. Try again.",
-  save_failed: "Relic could not save the entry. Make sure you are signed in to the Relic CLI.",
+  save_failed: "Could not save. Check the Relic CLI and try again.",
+  locked: "Vault locked. Unlock Relic, then try again.",
 };
 
 const tabButtons = Array.from(document.querySelectorAll(".tab"));
@@ -44,6 +45,7 @@ const fillOpenLabel = document.getElementById("fill-open-label");
 
 const URL_HINT = urlHint.textContent;
 let busy = false;
+let fillOpening = false;
 let fillTab = null;
 
 function currentKind() {
@@ -113,11 +115,13 @@ function clearMessages() {
 
 function showSuccess(message) {
   errorRegion.textContent = "";
+  statusRegion.className = "status status-success";
   statusRegion.textContent = message;
 }
 
-function showError(message) {
+function showError(message, warning = false) {
   statusRegion.textContent = "";
+  errorRegion.className = `status ${warning ? "status-warning" : "status-error"}`;
   errorRegion.textContent = message;
 }
 
@@ -143,6 +147,7 @@ function setBusy(next) {
   busy = next;
   form.setAttribute("aria-busy", String(next));
   submitButton.setAttribute("aria-busy", String(next));
+  submitButton.setAttribute("aria-disabled", String(next));
   submitLabel.textContent = next ? "Saving…" : idleLabel;
   if (next) hideSecrets();
   kindGroup.disabled = next;
@@ -150,17 +155,21 @@ function setBusy(next) {
   for (const tab of tabButtons) tab.disabled = next;
   const active = currentKind() === "login" ? loginFields : apiFields;
   active.disabled = next;
-  submitButton.disabled = next || buildRequest() === null;
+  submitButton.disabled = next ? false : buildRequest() === null;
+}
+
+function setReveal(button, revealed) {
+  const input = document.getElementById(button.dataset.target);
+  const label = input.labels[0]?.textContent ?? "value";
+  input.type = revealed ? "text" : "password";
+  button.setAttribute("aria-pressed", String(revealed));
+  button.setAttribute("aria-label", `${revealed ? "Hide" : "Show"} ${label}`);
+  const text = button.querySelector(".reveal-label");
+  if (text) text.textContent = revealed ? "Hide" : "Show";
 }
 
 function hideSecrets() {
-  for (const button of document.querySelectorAll(".reveal")) {
-    const input = document.getElementById(button.dataset.target);
-    input.type = "password";
-    button.setAttribute("aria-pressed", "false");
-    button.textContent = "Show";
-    button.setAttribute("aria-label", `Show ${input.labels[0]?.textContent ?? "value"}`);
-  }
+  for (const button of document.querySelectorAll(".reveal")) setReveal(button, false);
 }
 
 function resetFields() {
@@ -195,7 +204,11 @@ function interpretResponse(response) {
     typeof response.error === "string" &&
     Object.hasOwn(HOST_ERRORS, response.error)
   ) {
-    return { ok: false, message: HOST_ERRORS[response.error] };
+    return {
+      ok: false,
+      message: HOST_ERRORS[response.error],
+      warning: response.error === "locked",
+    };
   }
   return { ok: false, message: "Relic returned an unexpected response." };
 }
@@ -227,18 +240,28 @@ function sendOnce(request) {
 
 function setFillUnavailable(message) {
   fillTab = null;
-  fillOrigin.textContent = "Not an HTTPS login page";
-  fillOrigin.classList.add("is-unsupported");
-  fillHint.textContent = message;
+  fillOrigin.hidden = false;
+  fillOrigin.className = "status status-warning";
+  fillOrigin.textContent = message;
+  fillHint.className = "status";
+  fillHint.textContent = "";
   fillOpen.disabled = true;
+  fillOpen.setAttribute("aria-busy", "false");
+  fillOpen.setAttribute("aria-disabled", "false");
+  fillOpenLabel.textContent = "Open Fill window";
 }
 
 async function refreshFillSite() {
   fillTab = null;
+  fillOrigin.hidden = false;
+  fillOrigin.className = "origin is-checking";
   fillOrigin.textContent = "Checking active site…";
-  fillOrigin.classList.remove("is-unsupported");
+  fillHint.className = "status";
   fillHint.textContent = "";
   fillOpen.disabled = true;
+  fillOpen.setAttribute("aria-busy", "false");
+  fillOpen.setAttribute("aria-disabled", "false");
+  fillOpenLabel.textContent = "Open Fill window";
   if (typeof chrome === "undefined" || !chrome.tabs || !chrome.tabs.query) {
     setFillUnavailable(FILL_UNSUPPORTED);
     return;
@@ -251,8 +274,10 @@ async function refreshFillSite() {
       return;
     }
     fillTab = tab;
+    fillOrigin.className = "origin";
     fillOrigin.textContent = origin;
-    fillHint.textContent = "Opens a separate window that stays open while you approve on your Mac.";
+    fillHint.className = "status";
+    fillHint.textContent = "";
     fillOpen.disabled = false;
   } catch {
     setFillUnavailable(FILL_UNSUPPORTED);
@@ -292,9 +317,10 @@ for (const tab of tabButtons) {
 }
 
 fillOpen.addEventListener("click", async (event) => {
-  if (!event.isTrusted || fillOpen.disabled || !fillTab) return;
+  if (!event.isTrusted || fillOpening || fillOpen.disabled || !fillTab) return;
   const tabId = fillTab.id;
-  fillOpen.disabled = true;
+  fillOpening = true;
+  fillOpen.setAttribute("aria-disabled", "true");
   fillOpen.setAttribute("aria-busy", "true");
   fillOpenLabel.textContent = "Opening…";
   try {
@@ -307,9 +333,12 @@ fillOpen.addEventListener("click", async (event) => {
     });
     window.close();
   } catch {
+    fillOpening = false;
     fillOpen.disabled = false;
+    fillOpen.setAttribute("aria-disabled", "false");
     fillOpen.setAttribute("aria-busy", "false");
-    fillOpenLabel.textContent = "Open Fill window…";
+    fillOpenLabel.textContent = "Open Fill window";
+    fillHint.className = "status status-error";
     fillHint.textContent = "Could not open the Fill window. Try again.";
   }
 });
@@ -332,10 +361,10 @@ form.addEventListener("submit", async (event) => {
   if (result.ok) {
     resetFields();
     refresh();
-    showSuccess(`Saved “${savedName}” to Relic.`);
+    showSuccess(`✓ Saved “${savedName}” to Relic.`);
     nameInput.focus();
   } else {
-    showError(result.message);
+    showError(result.message, result.warning);
     submitButton.focus();
   }
 });
@@ -356,14 +385,7 @@ form.addEventListener("change", (event) => {
 for (const button of document.querySelectorAll(".reveal")) {
   button.addEventListener("click", () => {
     const input = document.getElementById(button.dataset.target);
-    const reveal = input.type === "password";
-    input.type = reveal ? "text" : "password";
-    button.setAttribute("aria-pressed", String(reveal));
-    button.textContent = reveal ? "Hide" : "Show";
-    button.setAttribute(
-      "aria-label",
-      `${reveal ? "Hide" : "Show"} ${input.labels[0]?.textContent ?? "value"}`,
-    );
+    setReveal(button, input.type === "password");
   });
 }
 

@@ -12,25 +12,26 @@
   <body class="fill-window">
     <main class="popup">
       <header class="header">
-        <svg class="vault" width="40" height="40" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="4" y="10" width="16" height="11" rx="3" />
-          <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3" />
-        </svg>
-        <div>
-          <h1 class="title">Fill with Relic</h1>
-          <p class="subtitle">Personal vault</p>
-        </div>
+        <img class="mark" src="relic-logo-dark.svg" width="30" height="30" alt="" />
+        <h1 class="title">Fill a login</h1>
       </header>
 
-      <div id="origin" class="origin" dir="ltr">Active HTTPS site</div>
+      <p class="field-label">Active HTTPS site</p>
+      <div id="origin" class="origin is-checking" dir="ltr">Checking active site…</div>
       <p id="notice" class="fill-notice">
         This site can read both fields. Relic does not submit the form.
       </p>
-      <button id="choose" class="submit" type="button" aria-describedby="origin notice" disabled>
-        <span class="spinner" aria-hidden="true"></span>
+      <button
+        id="choose"
+        class="submit"
+        type="button"
+        aria-describedby="origin notice"
+        aria-busy="false"
+        disabled
+      >
         <span id="choose-label">Choose login…</span>
       </button>
-      <p id="status" class="status status-error" role="status" aria-live="polite"></p>
+      <p id="status" class="status" role="status" aria-live="polite"></p>
     </main>
   </body>
 </html>

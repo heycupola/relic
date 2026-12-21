@@ -64,6 +64,7 @@ runtime_files = [
     "popup.html",
     "popup.css",
     "popup.js",
+    "relic-logo-dark.svg",
     "fill.html",
     "fill-window.js",
     "fill.js",

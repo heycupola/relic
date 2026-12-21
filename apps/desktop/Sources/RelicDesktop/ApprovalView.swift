@@ -89,6 +89,7 @@ final class ApprovalPanelController: NSObject, NSWindowDelegate {
 struct ApprovalView: View {
     let presentation: ApprovalPresentation
     let actions: ApprovalActions
+    @Environment(\.colorScheme) private var colorScheme
 
     var body: some View {
         Group {
@@ -106,13 +107,14 @@ struct ApprovalView: View {
             header
             Divider()
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
+                VStack(alignment: .leading, spacing: 10) {
                     commandSection(request)
                     keyNamesSection(request)
                     contextSection(request)
                     warningSection(request)
                 }
-                .padding(16)
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider()
@@ -122,24 +124,22 @@ struct ApprovalView: View {
 
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "touchid")
-                .font(.system(size: 28, weight: .regular))
-                .foregroundStyle(Color.accentColor)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 3) {
+            RelicMark(size: 30)
+            VStack(alignment: .leading, spacing: 4) {
                 Text("Approve command with secrets?")
-                    .font(.headline)
+                    .font(RelicTheme.titleFont)
+                    .tracking(RelicTheme.titleTracking)
                 Text("An AI agent asked Relic to run this command. Nothing has been decrypted yet.")
-                    .font(.callout)
+                    .font(RelicTheme.bodyFont)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
             }
             Spacer(minLength: 8)
             if presentation.waitingCount > 0 {
                 Text("\(presentation.waitingCount) waiting")
-                    .font(.caption)
+                    .font(RelicTheme.metaFont)
                     .foregroundStyle(.secondary)
-                    .padding(.horizontal, 7)
+                    .padding(.horizontal, 8)
                     .padding(.vertical, 3)
                     .background(Capsule().fill(.quaternary))
             }
@@ -150,24 +150,24 @@ struct ApprovalView: View {
 
     private func sectionLabel(_ text: String) -> some View {
         Text(text)
-            .font(.caption.weight(.semibold))
-            .foregroundStyle(.secondary)
+            .font(RelicTheme.labelFont)
+            .foregroundStyle(.primary)
     }
 
     private func commandSection(_ request: ApprovalPromptRequest) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             sectionLabel(
-                "Command (\(request.command.count) argument\(request.command.count == 1 ? "" : "s"), exact)"
+                "Command · \(request.command.count) argument\(request.command.count == 1 ? "" : "s")"
             )
             VStack(alignment: .leading, spacing: 4) {
                 ForEach(Array(request.command.enumerated()), id: \.offset) { index, argument in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("[\(index)]")
-                            .font(.caption.monospaced())
+                            .font(RelicTheme.monoDataFont)
                             .foregroundStyle(.tertiary)
                             .frame(minWidth: 28, alignment: .trailing)
                         Text(ApprovalDisplay.quote(argument))
-                            .font(.callout.monospaced())
+                            .font(RelicTheme.monoDataFont)
                             .textSelection(.enabled)
                             .fixedSize(horizontal: false, vertical: true)
                     }
@@ -175,113 +175,138 @@ struct ApprovalView: View {
             }
             .padding(10)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.05)))
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(RelicTheme.groupBackground(for: colorScheme))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(RelicTheme.groupBorder(for: colorScheme), lineWidth: 1)
+            )
         }
     }
 
     private func keyNamesSection(_ request: ApprovalPromptRequest) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             sectionLabel("Key names")
+            Spacer(minLength: 8)
             Text(ApprovalDisplay.keyNamesText(request.keyNames))
-                .font(.callout.monospaced())
+                .font(RelicTheme.monoDataFont)
                 .foregroundStyle(request.keyNames == nil ? .secondary : .primary)
                 .textSelection(.enabled)
+                .multilineTextAlignment(.trailing)
                 .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func contextSection(_ request: ApprovalPromptRequest) -> some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 12, verticalSpacing: 6) {
-            row("Working directory", ApprovalDisplay.quote(request.cwd), mono: true)
-            row("Environment", ApprovalDisplay.quote(request.environment), mono: true)
-            row("Folder", request.folder.map(ApprovalDisplay.quote) ?? "(all)", mono: true)
-            row("Scope", request.scope.map(ApprovalDisplay.quote) ?? "(all)", mono: true)
-            row(
+        VStack(spacing: 0) {
+            contextRow("Working directory", ApprovalDisplay.quote(request.cwd), mono: true)
+            Divider()
+            contextRow("Environment", ApprovalDisplay.quote(request.environment), mono: true)
+            Divider()
+            contextRow("Folder", request.folder.map(ApprovalDisplay.quote) ?? "(all)", mono: true)
+            Divider()
+            contextRow("Scope", request.scope.map(ApprovalDisplay.quote) ?? "(all)", mono: true)
+            Divider()
+            contextRow(
                 "Project ID",
                 request.projectId.map(ApprovalDisplay.quote)
                     ?? "(bound to RELIC_SERVICE_TOKEN, resolved by the server)",
                 mono: true
             )
-            row("Credentials", ApprovalDisplay.credentialLabel(request.credentialSource))
-            row(
+            Divider()
+            contextRow("Credentials", ApprovalDisplay.credentialLabel(request.credentialSource))
+            Divider()
+            contextRow(
                 "Env-dump check",
                 request.allowDangerousEnvDump
                     ? "TURNED OFF by the agent (allowDangerousEnvDump)"
                     : "on",
-                tint: request.allowDangerousEnvDump ? .orange : nil
+                tint: request.allowDangerousEnvDump ? RelicTheme.warning(for: colorScheme) : nil
             )
-            row("Timeout", "\(Int(request.timeoutSeconds))s")
+            Divider()
+            contextRow("Timeout", "\(Int(request.timeoutSeconds))s")
         }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 2)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(RelicTheme.groupBackground(for: colorScheme))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(RelicTheme.groupBorder(for: colorScheme), lineWidth: 1)
+        )
     }
 
-    private func row(
+    private func contextRow(
         _ label: String,
         _ value: String,
         mono: Bool = false,
         tint: Color? = nil
     ) -> some View {
-        GridRow(alignment: .firstTextBaseline) {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
-                .font(.callout)
+                .font(RelicTheme.bodyFont)
                 .foregroundStyle(.secondary)
-                .gridColumnAlignment(.trailing)
+            Spacer(minLength: 12)
             Text(value)
-                .font(mono ? .callout.monospaced() : .callout)
+                .font(mono ? RelicTheme.monoDataFont : RelicTheme.bodyFont)
                 .foregroundStyle(tint ?? .primary)
+                .multilineTextAlignment(.trailing)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
         }
+        .padding(.vertical, 5)
     }
 
     private func warningSection(_ request: ApprovalPromptRequest) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             if containsEscapedCharacters(request) {
-                Label(
-                    "Some values contain non-ASCII or invisible characters, shown as \\u{...}.",
-                    systemImage: "exclamationmark.triangle.fill"
+                StatusBanner(
+                    kind: .warning,
+                    symbol: "exclamationmark.triangle.fill",
+                    message: "Some values contain non-ASCII or invisible characters, shown as \\u{...}."
                 )
-                .font(.caption)
-                .foregroundStyle(.orange)
             }
-            Text("Approval covers this request, not the code it loads. Scripts, config files and binaries on PATH can change after you approve. Approval is not a sandbox.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-            if request.allowSession {
-                Text("\"Allow for session\" lets this exact request run again without asking for \(request.sessionMinutes) min.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+            let baseWarning = "Approval covers this request, not the code it loads. Scripts, config files and binaries on PATH can change after you approve. Approval is not a sandbox."
+            let fullWarning = request.allowSession
+                ? "\(baseWarning)\nAllow for session repeats this exact request without asking for \(request.sessionMinutes) min."
+                : baseWarning
+            StatusBanner(
+                kind: .warning,
+                symbol: "exclamationmark.shield",
+                message: fullWarning
+            )
         }
     }
 
     private func footer(_ request: ApprovalPromptRequest) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let error = presentation.authError {
-                Label(error, systemImage: "exclamationmark.triangle.fill")
-                    .font(.callout)
-                    .foregroundStyle(.orange)
-                    .fixedSize(horizontal: false, vertical: true)
+                StatusBanner(
+                    kind: .error,
+                    symbol: "exclamationmark.triangle.fill",
+                    message: error
+                )
             }
-            HStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Button("Deny") { actions.deny() }
+                    .keyboardShortcut(.cancelAction)
+                Spacer()
                 if presentation.isAuthenticating {
                     ProgressView().controlSize(.small)
                     Text("Waiting for Touch ID or your login password…")
-                        .font(.callout)
+                        .font(RelicTheme.bodyFont)
                         .foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Deny") { actions.deny() }
-                        .keyboardShortcut(.cancelAction)
                 } else {
-                    Button("Deny") { actions.deny() }
-                        .keyboardShortcut(.cancelAction)
-                    Spacer()
                     if request.allowSession {
                         Button("Allow for session") { actions.allowSession() }
                     }
                     Button("Allow once") { actions.allowOnce() }
                         .buttonStyle(.borderedProminent)
+                        .tint(RelicTheme.electric)
                         .keyboardShortcut(.defaultAction)
                 }
             }

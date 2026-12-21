@@ -14,7 +14,7 @@ export async function Hero({ artwork }: { artwork: ArtVariant | "original" }) {
 
   return (
     <SectionWrapper label="Introduction">
-      <div className="site-container site-enter grid items-center gap-3 overflow-clip pt-3 pb-12 sm:gap-4 sm:pt-5 sm:pb-16 md:grid-cols-[60%_40%] md:gap-0 md:py-14 lg:py-[clamp(3rem,35svh_-_12.75rem,6rem)]">
+      <div className="site-container site-enter grid items-center gap-3 overflow-clip pt-10 pb-12 sm:gap-4 sm:pt-14 sm:pb-16 md:grid-cols-[60%_40%] md:gap-0 md:py-14 lg:py-[clamp(3rem,35svh_-_12.75rem,6rem)]">
         <div className="relative z-10">
           {release && (
             <Link
@@ -54,7 +54,7 @@ export async function Hero({ artwork }: { artwork: ArtVariant | "original" }) {
             <AppPreview />
           </div>
         </div>
-        <div className="row-start-1 mx-auto w-32 sm:w-40 md:col-start-2 md:-my-7 md:-mr-8 md:-ml-5 md:w-auto lg:-mr-12 lg:-ml-6">
+        <div className="hidden md:col-start-2 md:-my-7 md:-mr-8 md:-ml-5 md:block lg:-mr-12 lg:-ml-6">
           {artwork === "original" ? <LockArt /> : <HeroCanvas variant={artwork} />}
         </div>
       </div>

@@ -12,14 +12,8 @@
   <body>
     <main class="popup">
       <header class="header">
-        <svg class="vault" width="40" height="40" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="4" y="10" width="16" height="11" rx="3" />
-          <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3" />
-        </svg>
-        <div>
-          <h1 class="title">Relic</h1>
-          <p class="subtitle">Personal vault</p>
-        </div>
+        <img class="mark" src="relic-logo-dark.svg" width="30" height="30" alt="" />
+        <h1 class="title">Relic</h1>
       </header>
 
       <nav class="tabs" role="tablist" aria-label="Relic mode">
@@ -61,21 +55,9 @@
             <legend class="visually-hidden">Item type</legend>
             <div class="segmented">
               <input type="radio" id="kind-api" name="kind" value="api" checked />
-              <label for="kind-api">
-                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="16" cy="8" r="5.5" />
-                  <path d="m12 12-9 9v-4l7-7M6 18l2 2M17.5 6.5h.01" />
-                </svg>
-                API key
-              </label>
+              <label for="kind-api">API key</label>
               <input type="radio" id="kind-login" name="kind" value="login" />
-              <label for="kind-login">
-                <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                  <circle cx="12" cy="7" r="4" />
-                  <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" />
-                </svg>
-                Login
-              </label>
+              <label for="kind-login">Login</label>
             </div>
           </fieldset>
 
@@ -118,8 +100,17 @@
                   data-target="api-value"
                   aria-controls="api-value"
                   aria-pressed="false"
+                  aria-label="Show API key"
                 >
-                  Show
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="eye-open" d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+                    <circle class="eye-open" cx="12" cy="12" r="3" />
+                    <path
+                      class="eye-off"
+                      d="M3 3l18 18M10.6 6.2A10.4 10.4 0 0 1 12 6c6.5 0 10 6 10 6a17.7 17.7 0 0 1-3.3 4.1M6.5 7.9A17.7 17.7 0 0 0 2 12s3.5 6 10 6c1.2 0 2.3-.2 3.3-.6"
+                    />
+                  </svg>
+                  <span class="visually-hidden reveal-label">Show</span>
                 </button>
               </div>
             </div>
@@ -158,8 +149,17 @@
                   data-target="password"
                   aria-controls="password"
                   aria-pressed="false"
+                  aria-label="Show Password"
                 >
-                  Show
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="eye-open" d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+                    <circle class="eye-open" cx="12" cy="12" r="3" />
+                    <path
+                      class="eye-off"
+                      d="M3 3l18 18M10.6 6.2A10.4 10.4 0 0 1 12 6c6.5 0 10 6 10 6a17.7 17.7 0 0 1-3.3 4.1M6.5 7.9A17.7 17.7 0 0 0 2 12s3.5 6 10 6c1.2 0 2.3-.2 3.3-.6"
+                    />
+                  </svg>
+                  <span class="visually-hidden reveal-label">Show</span>
                 </button>
               </div>
             </div>
@@ -181,34 +181,36 @@
             </div>
           </fieldset>
 
-          <button id="submit" class="submit" type="submit" disabled>
-            <span class="spinner" aria-hidden="true"></span>
+          <button id="submit" class="submit" type="submit" disabled aria-busy="false">
             <span id="submit-label">Save to vault</span>
           </button>
 
           <div id="status" class="status status-success" role="status" aria-live="polite"></div>
           <div id="error" class="status status-error" role="alert"></div>
+          <p id="privacy-note" class="note">Relic CLI encrypts this item on your device.</p>
         </form>
-
-        <p id="privacy-note" class="note">Relic CLI encrypts this item on your device.</p>
       </section>
 
       <section id="fill-panel" class="panel" role="tabpanel" aria-labelledby="tab-fill" hidden>
-        <div id="fill-origin" class="origin" dir="ltr">Checking active site…</div>
+        <p class="field-label">Active HTTPS site</p>
+        <div id="fill-origin" class="origin is-checking" dir="ltr">Checking active site…</div>
         <p class="fill-notice">
-          This site can read both fields. Relic does not submit the form.
+          Opens a separate window that stays open while you approve on your Mac.
         </p>
         <button
           id="fill-open"
           class="submit"
           type="button"
           aria-describedby="fill-origin fill-hint"
+          aria-busy="false"
           disabled
         >
-          <span class="spinner" aria-hidden="true"></span>
-          <span id="fill-open-label">Open Fill window…</span>
+          <span id="fill-open-label">Open Fill window</span>
+          <svg class="icon external" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 17 17 7M9 7h8v8" />
+          </svg>
         </button>
-        <p id="fill-hint" class="hint"></p>
+        <p id="fill-hint" class="status" role="status" aria-live="polite"></p>
       </section>
     </main>
   </body>

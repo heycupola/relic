@@ -2,6 +2,175 @@ import AppKit
 import RelicDesktopCore
 import SwiftUI
 
+enum RelicTheme {
+    /// Electric violet (#6E56CF) for primary actions only.
+    static let electric = Color(red: 0x6E / 255.0, green: 0x56 / 255.0, blue: 0xCF / 255.0)
+
+    static func selectionBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0x35 / 255.0, green: 0x29 / 255.0, blue: 0x56 / 255.0)
+            : Color(red: 0xF0 / 255.0, green: 0xED / 255.0, blue: 0xFC / 255.0)
+    }
+
+    static func selectionForeground(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0xE1 / 255.0, green: 0xDA / 255.0, blue: 0xFF / 255.0)
+            : Color(red: 0x50 / 255.0, green: 0x39 / 255.0, blue: 0xA6 / 255.0)
+    }
+
+    static func glyphBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color.white.opacity(0.08)
+            : Color(red: 0xF2 / 255.0, green: 0xF2 / 255.0, blue: 0xF5 / 255.0)
+    }
+
+    static func glyphForeground(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0xE1 / 255.0, green: 0xDA / 255.0, blue: 0xFF / 255.0)
+            : Color(red: 0x60 / 255.0, green: 0x46 / 255.0, blue: 0xBF / 255.0)
+    }
+
+    static func success(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0x4A / 255.0, green: 0xD2 / 255.0, blue: 0x95 / 255.0)
+            : Color(red: 0x17 / 255.0, green: 0x67 / 255.0, blue: 0x46 / 255.0)
+    }
+
+    static func successBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0x17 / 255.0, green: 0x67 / 255.0, blue: 0x46 / 255.0).opacity(0.22)
+            : Color(red: 0xE5 / 255.0, green: 0xF6 / 255.0, blue: 0xEE / 255.0)
+    }
+
+    static func warning(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0xF5 / 255.0, green: 0xB9 / 255.0, blue: 0x5B / 255.0)
+            : Color(red: 0x82 / 255.0, green: 0x50 / 255.0, blue: 0x0E / 255.0)
+    }
+
+    static func warningBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0x82 / 255.0, green: 0x50 / 255.0, blue: 0x0E / 255.0).opacity(0.26)
+            : Color(red: 0xFF / 255.0, green: 0xF4 / 255.0, blue: 0xDF / 255.0)
+    }
+
+    static func error(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0xFF / 255.0, green: 0x80 / 255.0, blue: 0x7E / 255.0)
+            : Color(red: 0xA7 / 255.0, green: 0x31 / 255.0, blue: 0x30 / 255.0)
+    }
+
+    static func errorBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(red: 0xA7 / 255.0, green: 0x31 / 255.0, blue: 0x30 / 255.0).opacity(0.26)
+            : Color(red: 0xFE / 255.0, green: 0xEE / 255.0, blue: 0xEE / 255.0)
+    }
+
+    static func groupBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.05) : Color(nsColor: .controlBackgroundColor)
+    }
+
+    static func groupBorder(for scheme: ColorScheme) -> Color {
+        Color(nsColor: .separatorColor)
+    }
+
+    static let titleFont = Font.system(size: 17, weight: .semibold)
+    static let titleTracking: CGFloat = -0.425
+    static let bodyFont = Font.system(size: 13, weight: .regular)
+    static let labelFont = Font.system(size: 13, weight: .medium)
+    static let metaFont = Font.system(size: 12, weight: .regular)
+    static let monoDataFont = Font.system(size: 12, weight: .regular, design: .monospaced)
+}
+
+/// Locally packaged Relic mark matching apps/web/public/relic-logo-dark.svg.
+struct RelicMark: View {
+    var size: CGFloat = 30
+
+    var body: some View {
+        let radius = size * (7.0 / 30.0)
+        ZStack {
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .fill(Color(red: 0x0E / 255.0, green: 0x0E / 255.0, blue: 0x0E / 255.0))
+            RelicGlyphShape()
+                .fill(Color(red: 0xFA / 255.0, green: 0xFA / 255.0, blue: 0xF9 / 255.0))
+        }
+        .frame(width: size, height: size)
+        .overlay(
+            RoundedRectangle(cornerRadius: radius, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.12), lineWidth: 0.5)
+        )
+        .accessibilityHidden(true)
+    }
+}
+
+private struct RelicGlyphShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        let sx = rect.width / 512.0
+        let sy = rect.height / 512.0
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy)
+        }
+        var path = Path()
+        path.move(to: p(185, 384))
+        path.addLine(to: p(185, 129.034))
+        path.addLine(to: p(236.221, 129.034))
+        path.addLine(to: p(236.221, 159.03))
+        path.addLine(to: p(244.336, 159.03))
+        path.addCurve(to: p(263.607, 135.758), control1: p(248.393, 148.342), control2: p(254.817, 140.585))
+        path.addCurve(to: p(297.079, 128), control1: p(272.736, 130.586), control2: p(283.893, 128))
+        path.addLine(to: p(327, 128))
+        path.addLine(to: p(327, 176.097))
+        path.addLine(to: p(295.05, 176.097))
+        path.addCurve(to: p(253.464, 190.578), control1: p(278.145, 176.097), control2: p(264.283, 180.924))
+        path.addCurve(to: p(237.236, 234.02), control1: p(242.645, 199.887), control2: p(237.236, 214.368))
+        path.addLine(to: p(237.236, 384))
+        path.closeSubpath()
+        return path
+    }
+}
+
+struct StatusBanner: View {
+    enum Kind { case success, warning, error }
+
+    let kind: Kind
+    let symbol: String
+    let message: String
+    @Environment(\.colorScheme) private var colorScheme
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: symbol)
+                .foregroundStyle(foreground)
+                .accessibilityHidden(true)
+            Text(message)
+                .font(RelicTheme.metaFont)
+                .foregroundStyle(foreground)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 8)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(RoundedRectangle(cornerRadius: 6, style: .continuous).fill(background))
+        .accessibilityElement(children: .combine)
+    }
+
+    private var foreground: Color {
+        switch kind {
+        case .success: RelicTheme.success(for: colorScheme)
+        case .warning: RelicTheme.warning(for: colorScheme)
+        case .error: RelicTheme.error(for: colorScheme)
+        }
+    }
+
+    private var background: Color {
+        switch kind {
+        case .success: RelicTheme.successBackground(for: colorScheme)
+        case .warning: RelicTheme.warningBackground(for: colorScheme)
+        case .error: RelicTheme.errorBackground(for: colorScheme)
+        }
+    }
+}
+
 /// Routes key-down events for one window before the field editor sees them, so arrow keys,
 /// Return and shortcuts behave identically in the menu bar window and the floating palette.
 struct KeyEventMonitor: NSViewRepresentable {
@@ -120,20 +289,29 @@ struct StateMessageView: View {
     var secondary: (label: String, action: () -> Void)?
 
     var body: some View {
-        VStack(spacing: 10) {
-            Image(systemName: symbol)
-                .font(.system(size: 30, weight: .regular))
-                .foregroundStyle(tint)
-                .accessibilityHidden(true)
-            Text(title).font(.headline)
-            Text(message)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 420)
-                .textSelection(.enabled)
-                .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 10) {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                RelicMark(size: 30)
+                Text("Relic")
+                    .font(RelicTheme.titleFont)
+                    .tracking(RelicTheme.titleTracking)
+            }
+            .accessibilityHidden(true)
+
+            VStack(spacing: 4) {
+                Text(title)
+                    .font(RelicTheme.titleFont)
+                    .tracking(RelicTheme.titleTracking)
+                Text(message)
+                    .font(RelicTheme.bodyFont)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 420)
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            HStack(spacing: 8) {
                 if let secondary {
                     Button(secondary.label, action: secondary.action)
                 }
@@ -141,10 +319,13 @@ struct StateMessageView: View {
                     Button(action: primary.action) {
                         HStack(spacing: 6) {
                             Text(primary.label)
-                            KeyCap(text: primary.keys)
+                            Text(primary.keys)
+                                .font(.system(size: 11, weight: .medium, design: .rounded))
+                                .opacity(0.85)
                         }
                     }
                     .buttonStyle(.borderedProminent)
+                    .tint(RelicTheme.electric)
                     .accessibilityHint("Shortcut \(ShortcutHint.spoken(primary.keys))")
                 }
             }
@@ -160,9 +341,16 @@ struct LoadingView: View {
     let label: String
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 12) {
+            HStack(spacing: 8) {
+                RelicMark(size: 30)
+                Text("Relic")
+                    .font(RelicTheme.titleFont)
+                    .tracking(RelicTheme.titleTracking)
+            }
+            .accessibilityHidden(true)
             ProgressView().controlSize(.regular)
-            Text(label).font(.callout).foregroundStyle(.secondary)
+            Text(label).font(RelicTheme.bodyFont).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .accessibilityElement(children: .combine)
@@ -186,44 +374,59 @@ struct ItemRow: View {
         HStack(spacing: 10) {
             Image(systemName: item.symbolName)
                 .font(.system(size: 14, weight: .medium))
-                .frame(width: 28, height: 28)
-                .background(RoundedRectangle(cornerRadius: 7).fill(isSelected ? Color.accentColor.opacity(0.25) : Color.primary.opacity(0.06)))
-                .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                .frame(width: 30, height: 30)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(isSelected ? RelicTheme.electric.opacity(colorScheme == .dark ? 0.3 : 0.14) : RelicTheme.glyphBackground(for: colorScheme))
+                )
+                .foregroundStyle(isSelected ? RelicTheme.selectionForeground(for: colorScheme) : RelicTheme.glyphForeground(for: colorScheme))
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
-                    .font(.body.weight(.medium))
+                    .font(RelicTheme.labelFont)
+                    .foregroundStyle(isSelected ? RelicTheme.selectionForeground(for: colorScheme) : Color.primary)
                     .lineLimit(1)
                     .truncationMode(.middle)
                 Text(subtitle)
-                    .font(.caption)
+                    .font(RelicTheme.metaFont)
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
             Spacer(minLength: 8)
             if let expiry = expiryLabel {
                 Label(expiry.title, systemImage: expiry.symbol)
-                    .font(.callout.monospacedDigit())
+                    .font(RelicTheme.metaFont.monospacedDigit())
                     .foregroundStyle(expiry.tint)
                     .lineLimit(1)
                     .fixedSize()
                     .help(expiry.detail)
+            } else if isSelected {
+                HStack(spacing: 4) {
+                    Text("Copy Reference")
+                        .font(RelicTheme.metaFont)
+                        .foregroundStyle(RelicTheme.selectionForeground(for: colorScheme))
+                    KeyCap(text: "↩")
+                }
+                .accessibilityHidden(true)
             }
             if item.linkCount > 0 {
                 Label("\(item.linkCount)", systemImage: "link")
-                    .font(.caption)
+                    .font(RelicTheme.metaFont)
                     .foregroundStyle(.secondary)
                     .labelStyle(.titleAndIcon)
                     .accessibilityHidden(true)
             }
             Text("r\(item.revision)")
-                .font(.caption.monospacedDigit())
+                .font(RelicTheme.metaFont.monospacedDigit())
                 .foregroundStyle(.tertiary)
                 .accessibilityHidden(true)
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(isSelected ? Color.accentColor.opacity(0.14) : .clear))
+        .padding(.vertical, 8)
+        .background(
+            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                .fill(isSelected ? RelicTheme.selectionBackground(for: colorScheme) : .clear)
+        )
         .contentShape(Rectangle())
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(accessibilityText)
@@ -237,9 +440,8 @@ struct ItemRow: View {
     private var expiryLabel: (title: String, symbol: String, tint: Color, detail: String)? {
         guard let expiry = item.expiry else { return nil }
         let status = expiry.status(at: now)
-        let warning: Color = colorScheme == .dark ? .orange : Color(red: 0.58, green: 0.29, blue: 0.02)
-        let overdue: Color = colorScheme == .dark ? Color(red: 1, green: 0.5, blue: 0.49)
-                                                   : Color(red: 0.7, green: 0.14, blue: 0.1)
+        let warning = RelicTheme.warning(for: colorScheme)
+        let overdue = RelicTheme.error(for: colorScheme)
         if status == .unreadable {
             return ("Check certificate", "exclamationmark.triangle", warning, "Certificate expiry could not be verified.")
         }

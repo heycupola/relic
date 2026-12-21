@@ -6,44 +6,79 @@ const status = document.getElementById("status");
 const origin = document.getElementById("origin");
 const unsupported = "Open a fully loaded HTTPS login page and try again.";
 
+function setStatus(message, kind = "") {
+  status.className = kind ? `status status-${kind}` : "status";
+  status.textContent = message;
+}
+
+function setChecking() {
+  origin.hidden = false;
+  origin.classList.add("is-checking");
+  origin.textContent = "Checking active site…";
+  button.disabled = true;
+  button.setAttribute("aria-busy", "false");
+  button.setAttribute("aria-disabled", "false");
+  label.textContent = "Choose login…";
+  setStatus("");
+}
+
+function showUnsupported(message) {
+  origin.hidden = true;
+  origin.classList.remove("is-checking");
+  origin.textContent = "";
+  button.disabled = true;
+  setStatus(message, "error");
+}
+
 async function openFillWindow() {
+  setChecking();
   if (!/^#\d+$/.test(location.hash)) {
-    status.textContent = unsupported;
+    showUnsupported(unsupported);
     return;
   }
   if (typeof chrome === "undefined" || !chrome.windows || !chrome.tabs) {
-    status.textContent = unsupported;
+    showUnsupported(unsupported);
     return;
   }
   if ((await chrome.windows.getCurrent()).type !== "popup") {
-    status.textContent = unsupported;
+    showUnsupported(unsupported);
     return;
   }
   const tab = await chrome.tabs.get(Number(location.hash.slice(1)));
   const activeOrigin = site(tab);
   if (!activeOrigin) {
-    status.textContent = unsupported;
+    showUnsupported(unsupported);
     return;
   }
+  origin.classList.remove("is-checking");
   origin.textContent = activeOrigin;
   button.disabled = false;
+
+  let busy = false;
   button.addEventListener("click", async (event) => {
-    if (!event.isTrusted || button.disabled) return;
-    button.disabled = true;
+    if (!event.isTrusted || busy || button.disabled) return;
+    busy = true;
+    button.setAttribute("aria-disabled", "true");
     button.setAttribute("aria-busy", "true");
     label.textContent = "Waiting for approval…";
-    status.textContent = "";
+    setStatus("");
     const filled = await fillLogin(chrome, tab).catch(() => false);
+    busy = false;
     button.setAttribute("aria-busy", "false");
-    label.textContent = filled ? "Login filled" : "Choose login…";
-    button.disabled = filled;
-    if (!filled) {
-      status.textContent =
-        "Not filled. Check the empty login form, your approval and the Relic Fill setup.";
+    if (filled) {
+      label.textContent = "Filled";
+      button.setAttribute("aria-disabled", "false");
+      button.disabled = true;
+      setStatus("✓ Login filled. Review before submitting.", "success");
+    } else {
+      label.textContent = "Choose login…";
+      button.setAttribute("aria-disabled", "false");
+      button.disabled = false;
+      setStatus("Could not fill. Check the active site and try again.", "error");
     }
   });
 }
 
 openFillWindow().catch(() => {
-  status.textContent = unsupported;
+  showUnsupported(unsupported);
 });

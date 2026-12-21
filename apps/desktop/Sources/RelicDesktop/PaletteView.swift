@@ -28,6 +28,7 @@ struct PaletteView: View {
     @State private var toastTask: Task<Void, Never>?
     @FocusState private var searchFocused: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.colorScheme) private var colorScheme
 
     private var store: VaultStore { environment.store }
 
@@ -89,45 +90,65 @@ struct PaletteView: View {
 
     private func searchHeader(now: Date) -> some View {
         let count = store.items.count(where: { $0.expiry?.status(at: now).needsReview == true })
-        return HStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
-            TextField("Search credentials", text: $query)
-                .textFieldStyle(.plain)
-                .font(.title3)
-                .focused($searchFocused)
-                .autocorrectionDisabled()
-                .disabled(store.phase != .ready || store.items.isEmpty)
-                .accessibilityLabel("Search credentials by name or kind")
-                .onChange(of: query) { selectionID = nil }
-            if store.isRefreshing, store.phase == .ready {
-                ProgressView().controlSize(.small).accessibilityLabel("Refreshing")
-            }
-            Picker("Kind", selection: $kindFilter) {
-                ForEach(KindFilter.allCases) { Text($0.title).tag($0) }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .controlSize(.small)
-            .frame(width: 210)
-            .disabled(store.phase != .ready || store.items.isEmpty)
-            .help("Filter by kind (⌘1–⌘4)")
-            .onChange(of: kindFilter) { selectionID = nil }
-            if store.items.contains(where: { $0.expiry != nil }) {
-                Toggle(isOn: $reviewOnly) {
-                    Label("Review \(count)", systemImage: "calendar.badge.clock")
-                        .monospacedDigit()
+        return VStack(spacing: 10) {
+            HStack(spacing: 8) {
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 15, weight: .medium))
+                    .foregroundStyle(.secondary)
+                    .accessibilityHidden(true)
+                TextField("Search credentials", text: $query)
+                    .textFieldStyle(.plain)
+                    .font(.system(size: 17, weight: .regular))
+                    .tracking(RelicTheme.titleTracking)
+                    .focused($searchFocused)
+                    .autocorrectionDisabled()
+                    .disabled(store.phase != .ready || store.items.isEmpty)
+                    .accessibilityLabel("Search credentials by name or kind")
+                    .onChange(of: query) { selectionID = nil }
+                if store.isRefreshing, store.phase == .ready {
+                    ProgressView().controlSize(.small).accessibilityLabel("Refreshing")
                 }
-                .toggleStyle(.button)
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 8)
+            .background(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(RelicTheme.groupBackground(for: colorScheme))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(RelicTheme.groupBorder(for: colorScheme), lineWidth: 1)
+            )
+
+            HStack(spacing: 8) {
+                Picker("Kind", selection: $kindFilter) {
+                    ForEach(KindFilter.allCases) { Text($0.title).tag($0) }
+                }
+                .pickerStyle(.segmented)
+                .labelsHidden()
                 .controlSize(.small)
-                .help("Expired, due in 30 days, or unreadable certificates (⌘5)")
-                .accessibilityLabel("Review expiring credentials, \(count) across the vault")
-                .onChange(of: reviewOnly) { selectionID = nil }
+                .frame(width: 240)
+                .disabled(store.phase != .ready || store.items.isEmpty)
+                .help("Filter by kind (⌘1–⌘4)")
+                .onChange(of: kindFilter) { selectionID = nil }
+
+                Spacer(minLength: 8)
+
+                if store.items.contains(where: { $0.expiry != nil }) {
+                    Toggle(isOn: $reviewOnly) {
+                        Label("Review \(count)", systemImage: "calendar.badge.clock")
+                            .monospacedDigit()
+                    }
+                    .toggleStyle(.button)
+                    .controlSize(.small)
+                    .tint(RelicTheme.electric)
+                    .help("Expired, due in 30 days, or unreadable certificates (⌘5)")
+                    .accessibilityLabel("Review expiring credentials, \(count) across the vault")
+                    .onChange(of: reviewOnly) { selectionID = nil }
+                }
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 16)
         .padding(.vertical, 12)
     }
 
@@ -210,6 +231,16 @@ struct PaletteView: View {
                 }
                 .padding(6)
             }
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(RelicTheme.groupBackground(for: colorScheme))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(RelicTheme.groupBorder(for: colorScheme), lineWidth: 1)
+            )
+            .padding(.horizontal, 16)
+            .padding(.vertical, 12)
             .accessibilityLabel("Credentials, \(results.count) \(results.count == 1 ? "item" : "items")")
             .onChange(of: selectionID) { _, id in
                 guard let id else { return }
@@ -229,21 +260,21 @@ struct PaletteView: View {
             Group {
                 if let toast {
                     Label(toast, systemImage: "checkmark.circle.fill")
-                        .foregroundStyle(.green)
+                        .foregroundStyle(RelicTheme.success(for: colorScheme))
                         .lineLimit(1)
                 } else {
                     Text(statusText(results: results)).foregroundStyle(.secondary).lineLimit(1)
                 }
             }
-            .font(.caption)
+            .font(RelicTheme.metaFont)
             Spacer(minLength: 8)
             ForEach(hints(selected: selected), id: \.keys) { hint in
                 ShortcutHint(keys: hint.keys, label: hint.label)
             }
             moreMenu
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 
     private var moreMenu: some View {

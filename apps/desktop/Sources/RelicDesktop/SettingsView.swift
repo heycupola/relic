@@ -12,6 +12,7 @@ struct SettingsView: View {
     @State private var authAvailable = true
     @State private var hotKeyFailed = false
     @State private var authChangeError: String?
+    @Environment(\.colorScheme) private var colorScheme
 
     private var settings: AppSettings { environment.settings }
 
@@ -26,7 +27,9 @@ struct SettingsView: View {
                 .buttonStyle(.borderless)
                 .accessibilityHint("Escape")
                 Spacer()
-                Text("Settings").font(.headline)
+                Text("Settings")
+                    .font(RelicTheme.titleFont)
+                    .tracking(RelicTheme.titleTracking)
                 Spacer()
                 Color.clear.frame(width: 50, height: 1)
             }
@@ -38,7 +41,7 @@ struct SettingsView: View {
                 Section {
                     HStack {
                         TextField("Executable", text: $pathDraft, prompt: Text("/opt/homebrew/bin/relic"))
-                            .font(.body.monospaced())
+                            .font(RelicTheme.monoDataFont)
                             .autocorrectionDisabled()
                             .onSubmit(trustDraft)
                             .accessibilityLabel("Absolute path to the relic executable")
@@ -49,9 +52,10 @@ struct SettingsView: View {
                     HStack {
                         if let trusted = settings.trustedExecutable {
                             VStack(alignment: .leading, spacing: 2) {
-                                Label("Trusted", systemImage: "checkmark.seal.fill").foregroundStyle(.green)
-                                Text(trusted.resolvedPath).font(.caption.monospaced()).textSelection(.enabled)
-                                Text("SHA-256 \(trusted.shortFingerprint)…").font(.caption.monospaced()).foregroundStyle(.secondary)
+                                Label("Trusted", systemImage: "checkmark.seal.fill")
+                                    .foregroundStyle(RelicTheme.success(for: colorScheme))
+                                Text(trusted.resolvedPath).font(RelicTheme.monoDataFont).textSelection(.enabled)
+                                Text("SHA-256 \(trusted.shortFingerprint)…").font(RelicTheme.monoDataFont).foregroundStyle(.secondary)
                             }
                             .accessibilityElement(children: .combine)
                         } else {
@@ -67,18 +71,17 @@ struct SettingsView: View {
                         }
                         Button("Trust", action: trustDraft)
                             .buttonStyle(.borderedProminent)
+                            .tint(RelicTheme.electric)
                             .disabled(pathDraft.trimmingCharacters(in: .whitespaces).isEmpty || isValidating)
                     }
                     if let trustError {
-                        Label(trustError, systemImage: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.orange)
-                            .font(.callout)
+                        StatusBanner(kind: .error, symbol: "exclamationmark.triangle.fill", message: trustError)
                     }
                 } header: {
                     Text("Relic CLI")
                 } footer: {
                     Text("Only this absolute path is run, directly with no shell, a minimal environment and time and output limits. It's pinned by content hash, so after an update you'll be asked to trust it again.")
-                        .font(.caption)
+                        .font(RelicTheme.metaFont)
                         .foregroundStyle(.secondary)
                 }
 
@@ -86,12 +89,10 @@ struct SettingsView: View {
                     Toggle("Require Touch ID or login password to unlock", isOn: requireAuthenticationBinding)
                         .disabled(!authAvailable && !settings.requireAuthentication)
                     if let authChangeError {
-                        Text(authChangeError).font(.caption).foregroundStyle(.orange)
+                        StatusBanner(kind: .warning, symbol: "exclamationmark.triangle.fill", message: authChangeError)
                     }
                     if !authAvailable {
-                        Text("Device authentication isn't available on this Mac.")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                        StatusBanner(kind: .warning, symbol: "exclamationmark.triangle.fill", message: "Device authentication isn't available on this Mac.")
                     }
                     Picker("Auto-lock after inactivity", selection: $settings.autoLockMinutes) {
                         ForEach(AppSettings.autoLockChoices, id: \.self) { minutes in
@@ -103,7 +104,7 @@ struct SettingsView: View {
                     Text("Security")
                 } footer: {
                     Text("Relic Desktop also locks when your Mac sleeps, the screen locks or the screen saver starts. Locking clears names and drafts from memory.")
-                        .font(.caption)
+                        .font(RelicTheme.metaFont)
                         .foregroundStyle(.secondary)
                 }
 
@@ -112,16 +113,18 @@ struct SettingsView: View {
                         environment.approvals.isRunning
                             ? "Approving agent requests is available"
                             : "Agent approvals are unavailable",
-                        systemImage: environment.approvals.isRunning ? "touchid" : "exclamationmark.triangle"
+                        systemImage: environment.approvals.isRunning ? "checkmark.circle.fill" : "exclamationmark.triangle"
                     )
-                    .foregroundStyle(environment.approvals.isRunning ? Color.primary : Color.orange)
+                    .foregroundStyle(
+                        environment.approvals.isRunning
+                            ? RelicTheme.success(for: colorScheme)
+                            : RelicTheme.warning(for: colorScheme)
+                    )
                     if let error = environment.approvals.startError {
-                        Text(error)
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                        StatusBanner(kind: .warning, symbol: "exclamationmark.triangle.fill", message: error)
                     }
                     Text("While Relic Desktop is running, `relic mcp` asks this app to approve commands that need secrets. Each approval needs Touch ID or your login password. If the app isn't running, the CLI falls back to its own dialog or terminal prompt.")
-                        .font(.caption)
+                        .font(RelicTheme.metaFont)
                         .foregroundStyle(.secondary)
                 } header: {
                     Text("Agent approvals")
@@ -132,9 +135,7 @@ struct SettingsView: View {
                         ForEach(HotKeyPreset.allCases) { Text($0.title).tag($0) }
                     }
                     if hotKeyFailed {
-                        Text("That shortcut couldn't be registered. Choose another.")
-                            .font(.caption)
-                            .foregroundStyle(.orange)
+                        StatusBanner(kind: .error, symbol: "exclamationmark.triangle.fill", message: "That shortcut couldn't be registered. Choose another.")
                     }
                 } header: {
                     Text("Keyboard")
