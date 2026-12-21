@@ -44,6 +44,20 @@ The collaborator must already have a Relic account with encryption keys set up. 
 | `d`       | Revoke collaborator        |
 | `Esc`     | Close modal                |
 
+## Managing Collaborators from the CLI
+
+The same actions are available without the TUI:
+
+```bash
+relic member list [-p <project>] [--json]
+relic member add <email> [-p <project>] [--yes] [--json]
+relic member remove <email-or-share-id> [-p <project>] [--yes] [--no-rotate] [--json]
+```
+
+`member add` wraps the project key for the collaborator's public key. If the project is already at its included share limit, `--yes` confirms the paid share in scripts; in a terminal Relic asks first.
+
+`member remove` rotates the project key by default, using the same flow as revoke with rotation in the TUI: a fresh project key is created on your device, every secret and decryptable history entry is re-encrypted, and the new key is wrapped for the owner, every remaining collaborator, and every active service account before the change is sent. Pass `--no-rotate` to revoke without rotation; the collaborator keeps the project key they already received. Non-interactive removals and removals with `--json` need `--yes`. `--json` returns structured output for scripts, and `member list --json` includes the share ID accepted by `member remove`.
+
 ## Revoking Access
 
 When you revoke a collaborator, you have two options:

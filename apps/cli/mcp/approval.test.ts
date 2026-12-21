@@ -144,6 +144,16 @@ describe("formatApprovalRequest", () => {
       '"Allow for session" lets this exact request run again without asking for 15 min.',
     );
   });
+
+  test("shows key names, never values, and says when they are not listed", () => {
+    expect(
+      formatApprovalRequest(request({ keyNames: ["API_KEY", "DATABASE_URL"] }), options),
+    ).toContain('Key names: "API_KEY", "DATABASE_URL"');
+    expect(formatApprovalRequest(request({ keyNames: [] }), options)).toContain(
+      "Key names: (none)",
+    );
+    expect(formatApprovalRequest(request(), options)).toContain("Key names: (not listed)");
+  });
 });
 
 describe("ApprovalGate (off)", () => {
@@ -233,6 +243,8 @@ describe("ApprovalGate (ask)", () => {
       request({ projectId: null }),
       request({ credentialSource: "service-token" }),
       request({ environment: "" }),
+      request({ keyNames: ["ok", ""] }),
+      request({ keyNames: "API_KEY" as unknown as string[] }),
     ]) {
       expect(await gate.authorize(bad)).toMatchObject({ approved: false, reason: "invalid" });
     }
@@ -326,6 +338,7 @@ describe("ApprovalGate (session)", () => {
       { credentialSource: "api-key" },
       { allowDangerousEnvDump: true },
       { timeoutSeconds: 60 },
+      { keyNames: ["API_KEY"] },
     ];
     for (const variant of variants) {
       const { prompt, calls } = fakePrompt(["allow-session", "deny"]);
@@ -533,11 +546,41 @@ describe("detectApprovalPrompt", () => {
     expect(detectApprovalPrompt({ platform: "darwin", hasOsascript: () => true })?.kind).toBe(
       "macOS dialog",
     );
-    expect(detectApprovalPrompt({ platform: "darwin", hasOsascript: () => false })).toBeNull();
+    expect(
+      detectApprovalPrompt({
+        platform: "darwin",
+        hasOsascript: () => true,
+        desktopAvailable: () => false,
+      })?.kind,
+    ).toBe("macOS dialog");
+    expect(
+      detectApprovalPrompt({
+        platform: "darwin",
+        hasOsascript: () => false,
+        desktopAvailable: () => false,
+      }),
+    ).toBeNull();
     expect(detectApprovalPrompt({ platform: "linux", terminalAvailable: () => true })?.kind).toBe(
       "terminal",
     );
     expect(detectApprovalPrompt({ platform: "linux", terminalAvailable: () => false })).toBeNull();
     expect(detectApprovalPrompt({ platform: "win32", terminalAvailable: () => true })).toBeNull();
+  });
+
+  test("prefers the desktop app on macOS when it is running", () => {
+    expect(
+      detectApprovalPrompt({
+        platform: "darwin",
+        hasOsascript: () => true,
+        desktopAvailable: () => true,
+      })?.kind,
+    ).toBe("desktop app");
+    expect(
+      detectApprovalPrompt({
+        platform: "darwin",
+        hasOsascript: () => false,
+        desktopAvailable: () => true,
+      })?.kind,
+    ).toBe("desktop app");
   });
 });

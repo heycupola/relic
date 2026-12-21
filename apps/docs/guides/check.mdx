@@ -6,7 +6,7 @@ description: Catch missing environment variables before a deploy fails with reli
 
 `relic check` compares the keys your app needs with the secrets stored in a Relic environment. Run it before a deploy, in CI, or in a pre-push hook so a missing key fails the pipeline instead of the release.
 
-The command reads secret **names** only. Values are never requested, decrypted, or printed, so `relic check` works without your password and without `RELIC_PASSWORD`.
+By default, the command reads secret **names** only. Values are never requested, decrypted, or printed, so `relic check` works without your password and without `RELIC_PASSWORD`. Pass [`--resolve-references`](#checking-secret-references) to decrypt locally and verify that [secret references](/guides/secret-references) resolve.
 
 If a [coding agent](/guides/coding-agents) already knows the names it needs, use `check-keys` over MCP. It checks just those names without returning your other keys or scanning files.
 
@@ -83,6 +83,18 @@ Ignored keys are excluded from every part of the report.
 - **Unused**: in the environment, but not required by any source. This is informational unless you pass `--strict`.
 
 Without `--folder`, Relic checks the secrets at the root of the environment, which matches what `relic run` injects. Use `-f` and `-s` to check the same folder and scope you pass to `relic run`.
+
+## Checking Secret References
+
+A key can exist while its value is a [secret reference](/guides/secret-references) that points to a missing or circular target. `relic run` would fail when it resolves the value, so `relic check` can validate references before a deploy:
+
+```bash
+relic check -e production --resolve-references
+```
+
+With `--resolve-references`, Relic decrypts the selected values on your device and resolves references exactly as `relic run`, `relic shell`, and `relic push` do. A missing target, missing folder, or cycle fails the check with an error that names only keys and locations, never secret values. The report still lists key names only.
+
+This mode needs your decryption keys: a logged-in session with your stored password, `RELIC_SERVICE_TOKEN` for a service account, or `RELIC_API_KEY` together with `RELIC_PASSWORD`. Without the flag, `relic check` stays names-only and needs no password.
 
 ## Comparing Environments
 

@@ -1,5 +1,6 @@
-import { decryptSecret, encryptSecret } from "@repo/crypto";
-import type { SecretHistory, SecretHistoryForRotation } from "../types/api";
+import type { SecretHistory } from "../types/api";
+
+export { reEncryptHistoryEntries } from "@repo/crypto";
 
 export interface HistoryListItem {
   version: number;
@@ -48,29 +49,4 @@ export function formatHistoryTime(timestamp: number, now = Date.now()): string {
   if (hours > 0) return `${hours}h ago`;
   if (minutes > 0) return `${minutes}m ago`;
   return "just now";
-}
-
-/**
- * Entries that don't decrypt with the current key are skipped; the server purges
- * anything left on a retired key version after rotation.
- */
-export async function reEncryptHistoryEntries(
-  entries: SecretHistoryForRotation[],
-  currentProjectKey: CryptoKey,
-  newProjectKey: CryptoKey,
-): Promise<Array<{ historyId: string; newEncryptedValue: string }>> {
-  const results = await Promise.all(
-    entries.map(async (entry) => {
-      try {
-        const plaintext = await decryptSecret(currentProjectKey, entry.encryptedValue);
-        return {
-          historyId: entry.id,
-          newEncryptedValue: await encryptSecret(newProjectKey, plaintext),
-        };
-      } catch {
-        return null;
-      }
-    }),
-  );
-  return results.filter((result) => result !== null);
 }

@@ -5,6 +5,8 @@ import RelicDesktopCore
 final class AppEnvironment {
     let settings: AppSettings
     let store: VaultStore
+    let approvals = ApprovalController()
+    let updates: UpdateController
     let validator = ExecutableValidator()
     private(set) var hotKeyRegistered = true
 
@@ -19,6 +21,7 @@ final class AppEnvironment {
         let validator = ExecutableValidator()
         let runner = ProcessCommandRunner()
         self.settings = settings
+        self.updates = UpdateController()
         self.store = VaultStore(
             makeClient: {
                 settings.trustedExecutable.map { trusted in
@@ -36,12 +39,19 @@ final class AppEnvironment {
 
     func start() {
         NSApp.setActivationPolicy(.accessory)
+        updates.start()
         hotKeys.onPress = { [weak self] in self?.palette.toggle() }
         applyHotKey()
         installLockTriggers()
+        approvals.start()
         idleTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.lockIfIdle() }
         }
+    }
+
+    func stop() {
+        approvals.stop()
+        store.lock()
     }
 
     func applyHotKey() {

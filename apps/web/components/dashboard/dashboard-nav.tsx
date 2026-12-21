@@ -11,6 +11,7 @@ import { PlanBadge } from "./primitives";
 
 const TABS = [
   { href: "/dashboard", label: "dashboard.nav.overview" },
+  { href: "/dashboard/projects", label: "dashboard.nav.projects" },
   { href: "/dashboard/settings", label: "dashboard.nav.settings" },
 ] as const;
 
@@ -28,7 +29,11 @@ export function DashboardNav() {
             <Link
               key={href}
               href={href}
-              aria-current={pathname === href ? "page" : undefined}
+              aria-current={
+                pathname === href || (href !== "/dashboard" && pathname.startsWith(`${href}/`))
+                  ? "page"
+                  : undefined
+              }
               className={`inline-flex min-h-11 items-center border-b border-transparent py-3.5 text-sm font-medium text-foreground/65 transition-colors hover:text-foreground aria-[current=page]:border-current aria-[current=page]:text-ink ${focusRing}`}
             >
               {t(label)}

@@ -1,0 +1,336 @@
+import Darwin
+import Foundation
+import Testing
+@testable import RelicDesktopCore
+
+private func sampleRequest(
+    command: [String] = ["npm", "run", "test"],
+    cwd: String = "/work/app",
+    keyNames: [String]? = ["API_KEY", "DATABASE_URL"],
+    allowSession: Bool = true,
+    timeoutMs: Double = 5_000
+) -> ApprovalPromptRequest {
+    ApprovalPromptRequest(
+        command: command,
+        cwd: cwd,
+        projectId: "proj_123",
+        environment: "development",
+        folder: "db",
+        scope: "server",
+        credentialSource: "session",
+        allowDangerousEnvDump: false,
+        timeoutSeconds: 120,
+        keyNames: keyNames,
+        allowSession: allowSession,
+        sessionTtlMs: 900_000,
+        timeoutMs: timeoutMs
+    )
+}
+
+private func connectUnix(_ path: String) throws -> Int32 {
+    let fd = socket(AF_UNIX, SOCK_STREAM, 0)
+    guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
+    var address = sockaddr_un()
+    address.sun_family = sa_family_t(AF_UNIX)
+    #if os(macOS)
+    address.sun_len = UInt8(MemoryLayout<sockaddr_un>.size)
+    #endif
+    let bytes = Array(path.utf8)
+    guard bytes.count < MemoryLayout.size(ofValue: address.sun_path) else {
+        close(fd)
+        throw CocoaError(.fileWriteUnknown)
+    }
+    withUnsafeMutableBytes(of: &address.sun_path) { raw in
+        raw.copyBytes(from: bytes)
+        raw[bytes.count] = 0
+    }
+    let length = socklen_t(MemoryLayout<sockaddr_un>.size)
+    let result = withUnsafePointer(to: &address) { pointer in
+        pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { sockaddrPointer in
+            connect(fd, sockaddrPointer, length)
+        }
+    }
+    guard result == 0 else {
+        close(fd)
+        throw CocoaError(.fileWriteUnknown)
+    }
+    return fd
+}
+
+private func writeAll(_ fd: Int32, _ data: Data) {
+    data.withUnsafeBytes { raw in
+        guard let base = raw.baseAddress else { return }
+        var written = 0
+        while written < raw.count {
+            let count = send(fd, base.advanced(by: written), raw.count - written, 0)
+            if count <= 0 {
+                if count < 0 && errno == EINTR { continue }
+                break
+            }
+            written += count
+        }
+    }
+}
+
+private func readLine(_ fd: Int32, timeout: TimeInterval = 3) -> String? {
+    var data = Data()
+    let deadline = Date().addingTimeInterval(timeout)
+    while Date() < deadline {
+        var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
+        let ready = poll(&descriptor, 1, 100)
+        if ready < 0 {
+            if errno == EINTR { continue }
+            return nil
+        }
+        if ready == 0 { continue }
+        if (descriptor.revents & Int16(POLLIN)) == 0 { return nil }
+        var chunk = [UInt8](repeating: 0, count: 1_024)
+        let count = recv(fd, &chunk, chunk.count, 0)
+        if count <= 0 { return nil }
+        data.append(contentsOf: chunk[0..<count])
+        if let newline = data.firstIndex(of: 0x0a) {
+            return String(data: data[data.startIndex..<newline], encoding: .utf8)
+        }
+    }
+    return nil
+}
+
+@Suite("Approval protocol")
+struct ApprovalProtocolTests {
+    @Test func validatesRequestBounds() throws {
+        #expect(try sampleRequest().validated().command == ["npm", "run", "test"])
+        #expect(throws: ApprovalProtocolError.self) {
+            try sampleRequest(command: []).validated()
+        }
+        #expect(throws: ApprovalProtocolError.self) {
+            try sampleRequest(cwd: "relative/dir").validated()
+        }
+        #expect(throws: ApprovalProtocolError.self) {
+            try sampleRequest(keyNames: ["", "OK"]).validated()
+        }
+        #expect(throws: ApprovalProtocolError.self) {
+            try sampleRequest(keyNames: Array(repeating: "KEY", count: 600)).validated()
+        }
+        #expect(throws: ApprovalProtocolError.self) {
+            try sampleRequest(command: [String(repeating: "x", count: 5_000)]).validated()
+        }
+        #expect(throws: ApprovalProtocolError.self) {
+            try ApprovalPromptRequest(
+                command: ["ls"], cwd: "/tmp", projectId: "p", environment: "dev", folder: nil,
+                scope: nil, credentialSource: "other", allowDangerousEnvDump: false,
+                timeoutSeconds: 10, keyNames: nil, allowSession: false, sessionTtlMs: nil,
+                timeoutMs: nil
+            ).validated()
+        }
+        #expect(throws: ApprovalProtocolError.self) {
+            try ApprovalPromptRequest(
+                command: ["ls"], cwd: "/tmp", projectId: "p", environment: "dev", folder: nil,
+                scope: nil, credentialSource: "session", allowDangerousEnvDump: false,
+                timeoutSeconds: .nan, keyNames: nil, allowSession: false, sessionTtlMs: nil,
+                timeoutMs: nil
+            ).validated()
+        }
+    }
+
+    @Test func quotesControlBidiAndNonASCIICharacters() {
+        #expect(ApprovalDisplay.quote("say \"hi\" \\ ok") == "\"say \\\"hi\\\" \\\\ ok\"")
+        #expect(ApprovalDisplay.quote("a\nb\tc\rd") == "\"a\\nb\\tc\\rd\"")
+        #expect(ApprovalDisplay.quote("rm\u{202E}fdp.exe") == "\"rm\\u{202E}fdp.exe\"")
+        #expect(ApprovalDisplay.quote("np\u{200B}m") == "\"np\\u{200B}m\"")
+        #expect(ApprovalDisplay.quote("a\u{1F600}") == "\"a\\u{1F600}\"")
+        #expect(!ApprovalDisplay.hasEscapedCharacters("plain text"))
+        #expect(ApprovalDisplay.hasEscapedCharacters("a\nb"))
+        #expect(ApprovalDisplay.keyNamesText(["API_KEY", "DB"]) == "\"API_KEY\", \"DB\"")
+        #expect(ApprovalDisplay.keyNamesText([]) == "(none)")
+        #expect(ApprovalDisplay.keyNamesText(nil) == "(not listed)")
+    }
+
+    @Test func wireRequestChecksVersionIdentifierAndToken() throws {
+        let token = ApprovalCrypto.randomToken()
+        #expect(token.count == 64)
+        let wire = ApprovalWireRequest(
+            v: 1, type: "approval", id: "abc123", token: token, request: sampleRequest()
+        )
+        #expect(try wire.validated(token: token).environment == "development")
+        #expect(throws: ApprovalProtocolError.wrongToken) {
+            try wire.validated(token: ApprovalCrypto.randomToken())
+        }
+        let wrongVersion = ApprovalWireRequest(
+            v: 2, type: "approval", id: "abc123", token: token, request: sampleRequest()
+        )
+        #expect(throws: ApprovalProtocolError.invalidMessage) {
+            try wrongVersion.validated(token: token)
+        }
+        let wrongID = ApprovalWireRequest(
+            v: 1, type: "approval", id: "bad id!", token: token, request: sampleRequest()
+        )
+        #expect(throws: ApprovalProtocolError.invalidMessage) {
+            try wrongID.validated(token: token)
+        }
+    }
+
+    @Test func macMatchesTheCLIFormat() {
+        let token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        let mac = ApprovalCrypto.mac(token: token, id: "abc", decision: "allow-once")
+        #expect(mac.count == 64)
+        // Same value computed by apps/cli/mcp/desktop-approval.ts (HMAC-SHA256).
+        #expect(mac == "7b79696d9bdb41f3c557c1ce2cdd2737a60d4d4e81281eb6dbc9c9cb60f516c3")
+        #expect(ApprovalCrypto.mac(token: token, id: "abc", decision: "deny") != mac)
+        #expect(ApprovalCrypto.constantTimeEqual("abc", "abc"))
+        #expect(!ApprovalCrypto.constantTimeEqual("abc", "abd"))
+        #expect(!ApprovalCrypto.constantTimeEqual("abc", "abcd"))
+    }
+}
+
+private final class ShortTempDirectory {
+    let root: URL
+    let url: URL
+
+    init() throws {
+        root = URL(fileURLWithPath: "/tmp")
+            .appendingPathComponent("relic-ap-\(UUID().uuidString.prefix(8))", isDirectory: true)
+        url = root.appendingPathComponent("desktop", isDirectory: true)
+        for directory in [root, url] {
+            try FileManager.default.createDirectory(
+                at: directory, withIntermediateDirectories: false,
+                attributes: [.posixPermissions: 0o700]
+            )
+        }
+    }
+
+    deinit {
+        try? FileManager.default.removeItem(at: root)
+    }
+}
+
+@Suite("Approval socket server")
+struct ApprovalSocketServerTests {
+    private func desktopDirectory() throws -> ShortTempDirectory {
+        try ShortTempDirectory()
+    }
+
+    private func sendRequest(
+        to server: ApprovalSocketServer,
+        id: String = "request1",
+        token: String? = nil,
+        request: ApprovalPromptRequest = sampleRequest()
+    ) throws -> Int32 {
+        let fd = try connectUnix(server.socketPath)
+        let wire = ApprovalWireRequest(
+            v: 1, type: "approval", id: id,
+            token: token ?? server.currentToken ?? "", request: request
+        )
+        var data = try JSONEncoder().encode(wire)
+        data.append(0x0a)
+        writeAll(fd, data)
+        return fd
+    }
+
+    @Test func startsPrivateSocketAndSignsTheDecision() throws {
+        let temp = try desktopDirectory()
+        let directory = temp.url
+        let server = ApprovalSocketServer(configuration: .init(directory: directory)) { _, responder in
+            responder.respond(.allowOnce)
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let dirMode = try FileManager.default.attributesOfItem(atPath: directory.path)[.posixPermissions] as? Int
+        #expect(dirMode == 0o700)
+        let tokenMode = try FileManager.default.attributesOfItem(atPath: server.tokenPath)[.posixPermissions] as? Int
+        #expect(tokenMode == 0o600)
+        let token = try #require(server.currentToken)
+        #expect(token.count == 64)
+
+        let fd = try sendRequest(to: server, id: "request1")
+        defer { close(fd) }
+        let line = try #require(readLine(fd))
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(json["v"] as? Int == 1)
+        #expect(json["type"] as? String == "decision")
+        #expect(json["id"] as? String == "request1")
+        #expect(json["decision"] as? String == "allow-once")
+        #expect(json["mac"] as? String == ApprovalCrypto.mac(token: token, id: "request1", decision: "allow-once"))
+    }
+
+    @Test func ignoresRequestsWithoutTheToken() throws {
+        let temp = try desktopDirectory()
+        let directory = temp.url
+        let called = DispatchSemaphore(value: 0)
+        let server = ApprovalSocketServer(configuration: .init(directory: directory)) { _, responder in
+            called.signal()
+            responder.respond(.allowOnce)
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let fd = try sendRequest(to: server, id: "request2", token: String(repeating: "0", count: 64))
+        defer { close(fd) }
+        #expect(readLine(fd, timeout: 0.5) == nil)
+        #expect(called.wait(timeout: .now() + 0.3) == .timedOut)
+    }
+
+    @Test func reportsInvalidRequestsWhenTheTokenIsValid() throws {
+        let temp = try desktopDirectory()
+        let directory = temp.url
+        let server = ApprovalSocketServer(configuration: .init(directory: directory)) { _, responder in
+            responder.respond(.allowOnce)
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let fd = try sendRequest(to: server, id: "request3", request: sampleRequest(command: []))
+        defer { close(fd) }
+        let line = try #require(readLine(fd))
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(json["decision"] as? String == "invalid")
+    }
+
+    @Test func cancelsThePromptWhenTheClientDisconnects() throws {
+        let temp = try desktopDirectory()
+        let directory = temp.url
+        let cancelled = DispatchSemaphore(value: 0)
+        let server = ApprovalSocketServer(configuration: .init(directory: directory)) { _, responder in
+            responder.setOnCancel { cancelled.signal() }
+        }
+        try server.start()
+        defer { server.stop() }
+
+        let fd = try sendRequest(to: server, id: "request4")
+        close(fd)
+        #expect(cancelled.wait(timeout: .now() + 3) == .success)
+    }
+
+    @Test func sendsTimeoutWhenNobodyAnswers() throws {
+        let temp = try desktopDirectory()
+        let directory = temp.url
+        let server = ApprovalSocketServer(configuration: .init(directory: directory)) { _, _ in }
+        try server.start()
+        defer { server.stop() }
+
+        let fd = try sendRequest(
+            to: server, id: "request5",
+            request: sampleRequest(timeoutMs: 50)
+        )
+        defer { close(fd) }
+        let line = try #require(readLine(fd, timeout: 3))
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(json["decision"] as? String == "timeout")
+    }
+
+    @Test func stopRemovesSocketAndToken() throws {
+        let temp = try desktopDirectory()
+        let directory = temp.url
+        let server = ApprovalSocketServer(configuration: .init(directory: directory)) { _, responder in
+            responder.respond(.deny)
+        }
+        try server.start()
+        let socketPath = server.socketPath
+        let tokenPath = server.tokenPath
+        #expect(FileManager.default.fileExists(atPath: socketPath))
+        #expect(FileManager.default.fileExists(atPath: tokenPath))
+        server.stop()
+        #expect(!FileManager.default.fileExists(atPath: socketPath))
+        #expect(!FileManager.default.fileExists(atPath: tokenPath))
+    }
+}

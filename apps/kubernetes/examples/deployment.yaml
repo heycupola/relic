@@ -1,0 +1,21 @@
+# Example workload that consumes the synced Secret as environment variables.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: example-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: example-app
+  template:
+    metadata:
+      labels:
+        app: example-app
+    spec:
+      containers:
+        - name: app
+          image: nginx:1.27-alpine
+          envFrom:
+            - secretRef:
+                name: app-secrets

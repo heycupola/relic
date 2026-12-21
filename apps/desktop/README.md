@@ -3,9 +3,26 @@
 A small native menu bar and command palette client for the Relic CLI's private
 vault (see `docs/credential-workflows.md` §5). It lists item **metadata only**,
 adds new credentials through the CLI's stdin protocol, and generates values with
-the system CSPRNG. It has no second key store and no network access of its own.
+the system CSPRNG. It has no second key store and no network access for vault
+data; release builds only contact the Sparkle update feed.
 
-SwiftUI + AppKit, Swift Package Manager, no third-party dependencies.
+SwiftUI + AppKit, Swift Package Manager, with Sparkle for signed automatic
+updates in release builds.
+
+## Install
+
+Release builds are Developer ID signed, notarized and update themselves through
+Sparkle:
+
+```sh
+brew install --cask heycupola/tap/relic-desktop
+```
+
+You can also download `Relic-Desktop-<version>.zip` from a `desktop-v*` release
+on GitHub. Releases require macOS 14 or later. Local `swift run` and preview
+builds are ad-hoc signed and have updates disabled. Maintainers should see
+[RELEASING.md](RELEASING.md) for signing, notarization, Sparkle keys and the
+Homebrew cask.
 
 ## Requirements
 
@@ -18,19 +35,22 @@ SwiftUI + AppKit, Swift Package Manager, no third-party dependencies.
 
 ```sh
 cd apps/desktop
-swift build                 # debug build
+swift build                 # debug build; resolves Sparkle via SwiftPM
 swift test                  # unit tests, synthetic data and mocks only
 swift run RelicDesktop      # runs as a menu bar app (no Dock icon)
 ./scripts/bundle.sh         # optional: ad-hoc signed .build/Relic Desktop.app
 ```
 
-The Swift build output stays in `.build/` (git-ignored). To package the app,
-standalone CLI, native libraries, Relic Save and Relic Fill for the current Mac,
+The Swift build output stays in `.build/` (git-ignored). `scripts/bundle.sh`
+reads `VERSION`, `BUILD_NUMBER`, `SIGN_IDENTITY` and `UPDATE_FEED_URL` from the
+environment, embeds Sparkle and signs the app bundle. To package the app,
+standalone CLI, native libraries, and the Relic Chrome extension for the current Mac,
 run `sh scripts/package-preview.sh` from `apps/desktop`. It expects installed Bun
 workspace dependencies and the runner's Cargo dependencies already cached.
 It writes `dist/Relic-Preview-darwin-{arm64,x64}.zip`, verifies the app signature
-and checks the archive. The script doesn't install anything, sign in, notarize
-or publish a release. See [the included setup notes](PREVIEW.md).
+and checks the archive. Preview builds disable the Sparkle feed. The script
+doesn't install anything, sign in, notarize or publish a release. See
+[the included setup notes](PREVIEW.md).
 
 ## First run
 
@@ -53,6 +73,21 @@ Select **Set expiration** when adding an item. The app converts your local time
 to UTC and sends it with the other fields in a single encrypted-vault write.
 To adjust an existing item, copy its reference and use `relic vault expiry ITEM_ID --at TIMESTAMP`
 or `relic vault expiry ITEM_ID --clear`. A local expiry does not revoke a provider token.
+
+## Approve agent commands
+
+When the Relic CLI runs `relic mcp --approval ask` or `--approval session`, each
+command that needs secrets is sent to this app over a local Unix socket at
+`~/.config/relic/desktop/approval.sock`. The app shows the exact command and
+arguments, working directory, secret key names (never values), environment,
+folder, scope, credential source and timeout. **Allow once** and **Allow for
+session** require Touch ID or your login password every time; **Deny** and
+closing the window refuse the request. Up to four requests wait in line.
+
+If the app isn't running, or its socket isn't available, the CLI falls back to
+its macOS dialog or controlling-terminal prompt. The approval mode stays fixed
+by the MCP server's startup flags; nothing in a tool call can change it or
+answer the prompt. The app listens only while it is open.
 
 ## Keyboard
 
@@ -111,8 +146,29 @@ primary action on **↩** (or the shortcut shown on the button).
   setting changes. Locking clears all metadata from memory.
 - **Global shortcut** uses Carbon `RegisterEventHotKey`, which needs no
   Accessibility permission and observes no other keystrokes.
+- **Agent approvals.** The listener creates `~/.config/relic/desktop` with mode
+  `0700`, binds `approval.sock` (`0600`) there, and writes a random per-launch
+  token to `token` (`0600`). The CLI sends the token with each request; the app
+  signs every decision with HMAC-SHA256 over the request ID and decision, so a
+  process that only knows the socket path can't approve anything. Requests are
+  size- and field-bounded, and untrusted text is escaped so control, bidi and
+  zero-width characters stay visible. The app never receives secret values and
+  never fetches them; key names come from a names-only lookup. Approval always
+  calls LocalAuthentication (`deviceOwnerAuthentication`), even when the vault
+  list's own authentication setting is off. As with the rest of the app, this
+  is a UI gate: any process already running as your user could read the token
+  file or replace the socket. It protects the decision from the agent, not from
+  malware running as you. Approval is not a sandbox.
+- **Updates.** Release builds check the Sparkle feed at
+  `https://raw.githubusercontent.com/heycupola/relic/desktop-appcast/appcast.xml`.
+  The app requires a signed feed and signed release notes, verifies every
+  update archive's EdDSA signature before extracting it, and Sparkle checks the
+  new app's code signature before installing. Updates can be checked manually
+  or turned off in Settings. Preview and `swift run` builds don't enable the
+  updater.
 - **Persistence.** Only preferences are saved (suite `com.relic.desktop`): the
-  trusted path and hash, the authentication and auto-lock settings, the shortcut, and the clipboard option.
+  trusted path and hash, the authentication and auto-lock settings, the shortcut,
+  the clipboard option, and Sparkle's update preferences.
 
 ## Limits and caveats
 
@@ -137,8 +193,10 @@ primary action on **↩** (or the shortcut shown on the button).
 - Only `api`, `login` and `secret` items can be created. Other kinds appear in the list but aren't editable.
 - Grandchild processes that keep the pipes open aren't killed. The app stops
   waiting after a grace period.
-- Not notarized, and not configured as a login item. `swift run` shows
-  "RelicDesktop" in the Touch ID prompt; the bundled app shows "Relic Desktop".
+- Release builds are Developer ID signed and notarized; `swift run` and preview
+  builds are ad-hoc signed and don't update. The app isn't configured as a login
+  item. `swift run` shows "RelicDesktop" in the Touch ID prompt; the bundled app
+  shows "Relic Desktop".
 
 ## Manual device checks
 

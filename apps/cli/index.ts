@@ -2,22 +2,35 @@ import { initLogger, isFirstRun, saveTelemetryPreference } from "@repo/logger";
 import { Command, CommanderError, Help, Option } from "commander";
 import pc from "picocolors";
 import { registerAccessCommands } from "./commands/access";
+import { registerBrowserCommands } from "./commands/browser";
 import check, { type CheckOptions } from "./commands/check";
 import { registerConnectCommands } from "./commands/connect";
 import { registerDevCommands } from "./commands/dev";
 import { registerEnvCommands } from "./commands/env";
+import { registerEnvironmentCommands } from "./commands/environment";
+import { registerFolderCommands } from "./commands/folder";
 import { type GuardScanOptions, guardInstall, guardScan, guardUninstall } from "./commands/guard";
 import { history, rollback } from "./commands/history";
 import importSecrets, { type ImportOptions } from "./commands/import";
 import init from "./commands/init";
 import login from "./commands/login";
 import logout from "./commands/logout";
+import { registerMemberCommands } from "./commands/member";
+import { registerPasswordCommands } from "./commands/password";
 import { registerProfileCommands } from "./commands/profile";
+import { registerProjectCommands } from "./commands/project";
 import projects, { type ProjectsOptions } from "./commands/projects";
 import push from "./commands/push";
+import rotate, { type RotateCommandOptions } from "./commands/rotate";
 import { rotationClear, rotationSet, rotationStatus } from "./commands/rotation";
 import run from "./commands/run";
-import secrets, { type SecretsOptions } from "./commands/secrets";
+import {
+  type ScanGithubOptions,
+  type ScanLogsOptions,
+  scanGithub,
+  scanLogs,
+} from "./commands/scan";
+import { registerSecretsCommands } from "./commands/secrets";
 import {
   type ServiceAccountCreateOptions,
   type ServiceAccountRevokeOptions,
@@ -81,15 +94,26 @@ if (isFirstRun()) {
 const COMMAND_GROUPS = [
   {
     label: "Auth",
-    commands: ["login", "logout", "whoami"],
+    commands: ["login", "logout", "whoami", "password"],
   },
   {
     label: "Projects",
-    commands: ["projects", "init", "dev", "profile", "where", "env"],
+    commands: [
+      "projects",
+      "project",
+      "environment",
+      "folder",
+      "member",
+      "init",
+      "dev",
+      "profile",
+      "where",
+      "env",
+    ],
   },
   {
     label: "Credentials",
-    commands: ["vault", "connect", "access", "service-account"],
+    commands: ["vault", "connect", "access", "service-account", "browser"],
   },
   {
     label: "Secrets",
@@ -100,11 +124,13 @@ const COMMAND_GROUPS = [
       "push",
       "check",
       "guard",
+      "scan",
       "secrets",
       "history",
       "rollback",
       "timeline",
       "rotation",
+      "rotate",
     ],
   },
   {
@@ -221,12 +247,18 @@ program
   .action((options: ProjectsOptions) => projects(options));
 program.command("init").description("Initialize Relic for the current project").action(init);
 registerProfileCommands(program);
+registerProjectCommands(program);
+registerEnvironmentCommands(program);
+registerFolderCommands(program);
 registerVaultCommands(program);
 registerConnectCommands(program);
 registerAccessCommands(program);
+registerBrowserCommands(program);
 registerEnvCommands(program);
 registerTimelineCommands(program);
 registerDevCommands(program);
+registerMemberCommands(program);
+registerPasswordCommands(program);
 
 const telemetryCmd = program
   .command("telemetry")
@@ -321,6 +353,33 @@ rotationCmd
   );
 
 program
+  .command("rotate")
+  .description("Create a new credential at its provider and replace the stored secret")
+  .argument("<key>", "Secret key to rotate")
+  .requiredOption("--provider <name>", "Provider: stripe, aws, or postgres")
+  .requiredOption("-e, --environment <name>", "Environment name (required)")
+  .option("-f, --folder <name>", "Folder name (optional)")
+  .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--push", "Push to [push] targets in relic.toml after saving the new version")
+  .option(
+    "--push-target <target>",
+    "Push to this target after saving (repeatable or comma separated)",
+    (value: string, previous: string[] = []) => [...previous, value],
+  )
+  .option("-y, --yes", "Confirm revoking the old credential without prompting (required in CI)")
+  .option("--stripe-key-name <name>", "Stripe key name (defaults to relic-<key>)")
+  .option("--stripe-key-id <id>", "Existing Stripe API key ID to revoke")
+  .option("--stripe-permissions <list>", "Comma-separated Stripe permissions for the new key")
+  .option("--stripe-context <account-id>", "Stripe account ID for the Stripe-Context header")
+  .option("--aws-user-name <name>", "IAM user name (defaults to the caller)")
+  .option(
+    "--aws-region <region>",
+    "AWS signing region for custom endpoints (global IAM uses us-east-1)",
+  )
+  .option("--postgres-role <role>", "PostgreSQL role name (defaults to the user in the secret URL)")
+  .action((key: string, options: RotateCommandOptions) => rotate(key, options));
+
+program
   .command("mcp")
   .description("Connect coding agents to Relic over MCP (stdio)")
   .addOption(
@@ -373,7 +432,16 @@ Examples:
   $ relic run --profile api -- bun dev
   $ relic run -e development --personal -- bun dev
   $ relic run -e staging -f api -- npm test
-  $ relic run -e production --inherit-env -- npm run build`;
+  $ relic run -e production --inherit-env -- npm run build
+
+  $ relic run --db-lease <item-id> --ttl 1h -- npm run migrate
+
+Database lease:
+  --db-lease <id> uses a personal vault database item with admin rights to
+  create a temporary PostgreSQL role. --ttl is required (e.g. 30m, 1h, max 24h).
+  The command receives the role's URL as DATABASE_URL. Relic drops the role when
+  the command exits and retries missed cleanup on the next lease. Without -e,
+  only the lease URL (plus the default system variables) is injected.`;
 
 program
   .command("run")
@@ -388,6 +456,8 @@ program
     "--inherit-env",
     "Pass the current environment (except RELIC_* variables) to the command; secrets take precedence",
   )
+  .option("--db-lease <id>", "Create a temporary PostgreSQL role from this personal vault item")
+  .option("--ttl <duration>", "Lifetime of the temporary database role (e.g. 1h, max 24h)")
   .argument("<command...>", "Command to run")
   .passThroughOptions()
   .addHelpText("after", RUN_HELP)
@@ -477,7 +547,7 @@ program
 
 program
   .command("check")
-  .description("Check that required env keys exist in an environment (names only)")
+  .description("Check that required env keys exist in an environment")
   .requiredOption("-e, --environment <name>", "Environment name (required)")
   .option("--profile <name>", "Check profile outputs instead of the environment root")
   .option("-f, --folder <name>", "Folder name (optional)")
@@ -498,6 +568,10 @@ program
   )
   .option("--compare <environment>", "Compare key names with another environment")
   .option("--strict", "Also fail on unused keys and differences from --compare")
+  .option(
+    "--resolve-references",
+    "Decrypt values locally and fail on missing or circular secret references",
+  )
   .option("--json", "Print the result as JSON")
   .action((options: CheckOptions) => {
     check(options);
@@ -537,16 +611,41 @@ guardCmd
   .option("-y, --yes", "Edit hook manager config (lefthook.yml) without asking")
   .action((options: { yes?: boolean }) => guardUninstall(options));
 
-program
-  .command("secrets")
-  .description("List secret names in an environment (never values)")
-  .requiredOption("-e, --environment <name>", "Environment name (required)")
-  .option("--profile <name>", "List profile outputs and their sources")
-  .option("-f, --folder <name>", "Folder name (optional)")
-  .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
+const scanCmd = program
+  .command("scan")
+  .description("Scan CI logs and GitHub for leaked secret values (matched locally)");
+
+scanCmd
+  .command("logs")
+  .description("Scan a log file or stdin for the current environment's secret values")
+  .argument("<file>", "Log file to scan, or - to read from stdin")
+  .option(
+    "-e, --environment <name>",
+    "Environment whose values to match (repeatable, default: RELIC_ENVIRONMENT or all)",
+    collect,
+  )
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
-  .option("--json", "Output machine-readable JSON")
-  .action((options: SecretsOptions) => secrets(options));
+  .option("--min-length <n>", "Skip secret values shorter than this (default: 8)")
+  .option("--json", "Print results as JSON")
+  .action((file: string, options: ScanLogsOptions) => scanLogs(file, options));
+
+scanCmd
+  .command("github")
+  .description("Scan a GitHub repository's commits and Actions logs for leaked secret values")
+  .requiredOption("--repo <owner/name>", "GitHub repository (owner/name)")
+  .option(
+    "-e, --environment <name>",
+    "Environment whose values to match (repeatable, default: RELIC_ENVIRONMENT or all)",
+    collect,
+  )
+  .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--min-length <n>", "Skip secret values shorter than this (default: 8)")
+  .option("--commits <n>", "Recent commits to scan (default: 30)")
+  .option("--runs <n>", "Recent Actions workflow runs to scan (default: 10)")
+  .option("--json", "Print results as JSON")
+  .action((options: ScanGithubOptions) => scanGithub(options));
+
+registerSecretsCommands(program);
 
 program
   .command("history")

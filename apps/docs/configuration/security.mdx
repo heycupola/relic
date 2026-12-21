@@ -5,6 +5,10 @@ description: How Relic encrypts secrets on your device, manages keys, and keeps 
 
 Relic encrypts secret values on your device before upload and decrypts them locally when you need them. The server stores encrypted values alongside plaintext metadata such as secret names. See [what the server sees](#what-the-server-sees).
 
+<Info>
+  For the full encryption design, key lifecycle, and its limits, read the [security whitepaper](/security/whitepaper) and the [threat model](/security/threat-model).
+</Info>
+
 ## Master Password
 
 The master password is the most critical credential in Relic. It protects your private key, which in turn protects every secret you store.
@@ -124,6 +128,8 @@ When you change your master password:
   Changing your password does not affect project keys or secrets. They are encrypted with the
   project key, not directly with your password.
 </Note>
+
+You can change your password from the TUI with `p`, or from the CLI with `relic password change`. The CLI reads the current and new password from a hidden prompt or stdin, never from a command-line argument. It re-encrypts your private key with a fresh salt, uploads it, updates the local key cache, and saves the new password on this device when possible. If the local save fails, it clears the stale stored password so you unlock with the new one.
 
 ## How Secrets Are Encrypted
 

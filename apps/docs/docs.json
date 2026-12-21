@@ -62,6 +62,7 @@
           "guides/local-development",
           "guides/coding-agents",
           "guides/profiles",
+          "guides/secret-references",
           "guides/personal-vault",
           "guides/environment-sharing",
           "guides/temporary-access",
@@ -75,7 +76,9 @@
           "guides/service-accounts",
           "guides/oidc",
           "guides/ci-cd-integration",
+          "guides/docker",
           "guides/platform-sync",
+          "guides/kubernetes",
           "guides/leak-guard"
         ]
       },
@@ -88,6 +91,10 @@
           "configuration/audit-logs",
           "configuration/keybindings"
         ]
+      },
+      {
+        "group": "Security",
+        "pages": ["security/whitepaper", "security/threat-model"]
       },
       {
         "group": "Development",

@@ -31,7 +31,7 @@ Your tests need `DATABASE_URL`. A coding agent investigating a failure might onl
 - **Run without a plaintext `.env` file:** Paste `.env` content into the TUI or import from Doppler, Infisical, Vercel, and 1Password. Use `relic run` for one command or `relic shell` for an interactive session.
 - **Built-in MCP server:** [Check names or review a run](#work-with-a-coding-agent) from a local project.
 - **Direct platform sync (`relic push`):** Decrypt locally and sync straight to Vercel, Cloudflare Workers, GitHub Actions, Fly.io, and more with diff plans (`+`, `~`, `-`).
-- **Shift-left protection (`relic guard` & `relic check`):** Block accidental `.env` or secret leaks in pre-commit hooks, and validate missing keys in your IDE or CI.
+- **Shift-left protection (`relic guard`, `relic scan` & `relic check`):** Block accidental `.env` or secret leaks in pre-commit hooks, scan CI logs and GitHub for leaked values, and validate missing keys in your IDE or CI.
 - **Encrypted team sharing & OIDC CI/CD:** Share projects using per-collaborator public keys, and run pipelines with passwordless OIDC service accounts.
 
 ### Install — try Relic in ~60 seconds
@@ -100,7 +100,7 @@ On macOS and Linux, the `canary` runner uses `exec` to replace the native CLI wi
 
 Your command and its child processes can read the injected values. Only run code you trust.
 
-Learn more in the [documentation](https://docs.withrelic.com).
+Learn more in the [documentation](https://docs.withrelic.com). For the encryption design, its limits, and how to report a vulnerability, see the [security whitepaper](https://docs.withrelic.com/security/whitepaper), [threat model](https://docs.withrelic.com/security/threat-model), and [SECURITY.md](./SECURITY.md).
 
 ### Contributing
 

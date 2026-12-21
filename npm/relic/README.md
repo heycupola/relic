@@ -142,13 +142,32 @@ Use a service account (recommended):
 relic service-account create --name "ci-deploy" --github myorg/myrepo --branch main
 ```
 
-For the GitHub Actions policy above, grant the job `id-token: write` so the CLI can request an OIDC token. Add this step to the job after checkout and dependency installation:
+For the GitHub Actions policy above, grant the job `id-token: write` so the CLI can request an OIDC token. The [`heycupola/relic`](https://github.com/heycupola/relic/blob/canary/action.yml) action can install Relic and run a command through `relic run` with a `relic.toml` profile:
+
+```yaml
+permissions:
+  contents: read
+  id-token: write
+
+steps:
+  - uses: actions/checkout@v4
+
+  - uses: heycupola/relic@main
+    with:
+      service-token: ${{ secrets.RELIC_SERVICE_TOKEN }}
+      oidc: true
+      profile: app
+      environment: production
+      command: npm run deploy
+```
+
+Or install Relic yourself and run it in a later step:
 
 ```yaml
 - name: Deploy with secrets
   env:
     RELIC_SERVICE_TOKEN: ${{ secrets.RELIC_SERVICE_TOKEN }}
-  run: npx relic run -e production -- npm run deploy
+  run: npx relic run -e production --profile app -- npm run deploy
 ```
 
 | Variable              | Description                                                                             |

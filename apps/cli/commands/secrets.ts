@@ -1,15 +1,41 @@
+import * as p from "@clack/prompts";
+import {
+  detectType,
+  isValidKey,
+  MAX_KEY_LENGTH,
+  MAX_VALUE_LENGTH,
+  type SecretValueType,
+} from "@repo/bulk-import";
 import { trackEvent } from "@repo/logger";
+import type { Command } from "commander";
 import ora from "ora";
 import pc from "picocolors";
-import { getApi, type ProtectedApi } from "../lib/api";
+import {
+  type Environment,
+  type EnvironmentData,
+  type Folder,
+  type FullUser,
+  getApi,
+  type Project,
+  type ProtectedApi,
+  type Secret,
+} from "../lib/api";
 import {
   getErrorMessage,
   hasActiveSession,
   isAuthError,
+  NO_KEYS_MESSAGE,
   NOT_LOGGED_IN_MESSAGE,
+  parseConvexError,
   PROJECT_ID_REQUIRED_MESSAGE,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
+import {
+  decryptSecretValue,
+  encryptSecretValue,
+  getProjectKey,
+  ProjectKeyError,
+} from "../lib/crypto";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { type Profile, projectProfile, readProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -254,4 +280,523 @@ export default async function secrets(options: SecretsOptions) {
     }
     return fail("failed", `Error: ${getErrorMessage(err, "Failed to fetch secret names")}`);
   }
+}
+
+export interface SecretsTerminal {
+  readonly stdinIsTTY: boolean;
+  readonly stdoutIsTTY: boolean;
+  readStdin(maxBytes: number): Promise<string>;
+  /** Hidden input for a value; undefined when the user cancels. */
+  promptSecret(message: string): Promise<string | undefined>;
+  confirm(message: string): Promise<boolean>;
+  /** Writes a decrypted value to stdout, adding a newline only for a terminal. */
+  writeValue(value: string): void;
+}
+
+export interface SecretsDeps {
+  api(): ProtectedApi;
+  hasSession(): Promise<boolean>;
+  resolveProjectId(project?: string): Promise<string | null>;
+  unlockProjectKey(encryptedProjectKey: string, user: FullUser): Promise<CryptoKey>;
+  terminal: SecretsTerminal;
+  exit(code: number): Promise<never>;
+}
+
+export class SecretsCommandError extends Error {
+  constructor(
+    message: string,
+    readonly code: JsonErrorCode = "failed",
+  ) {
+    super(message);
+    this.name = "SecretsCommandError";
+  }
+}
+
+export interface SecretsSetOptions {
+  environment: string;
+  folder?: string;
+  project?: string;
+  scope?: string;
+}
+
+export interface SecretsGetOptions extends SecretsSetOptions {
+  json?: boolean;
+  yes?: boolean;
+}
+
+export interface SecretsDeleteOptions extends SecretsSetOptions {
+  yes?: boolean;
+}
+
+interface SecretsTarget {
+  environment: Environment;
+  folder?: Folder;
+  data: EnvironmentData;
+  location: string;
+}
+
+interface ProjectContext {
+  project: Project;
+  user: FullUser;
+  encryptedProjectKey: string;
+}
+
+function parseScope(scope?: string): SecretScope | undefined {
+  if (scope === undefined) return undefined;
+  const normalized = scope.toLowerCase() as SecretScope;
+  if (!SCOPES.includes(normalized)) {
+    throw new SecretsCommandError("--scope must be: client, server, or shared", "invalid_option");
+  }
+  return normalized;
+}
+
+async function requireSession(deps: SecretsDeps): Promise<void> {
+  if (!(await deps.hasSession())) {
+    throw new SecretsCommandError(NOT_LOGGED_IN_MESSAGE, "not_logged_in");
+  }
+}
+
+async function requireProjectId(deps: SecretsDeps, project?: string): Promise<string> {
+  const projectId = await deps.resolveProjectId(project);
+  if (!projectId) throw new SecretsCommandError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
+  return projectId;
+}
+
+async function resolveTarget(
+  api: ProtectedApi,
+  projectId: string,
+  options: { environment: string; folder?: string },
+): Promise<SecretsTarget> {
+  const environments = await api.getProjectEnvironments(projectId);
+  const environment = environments.find(
+    (candidate) => candidate.name.toLowerCase() === options.environment.toLowerCase(),
+  );
+  if (!environment) {
+    const available = environments.map((candidate) => candidate.name).join(", ");
+    throw new SecretsCommandError(
+      `Environment "${options.environment}" not found. Available: ${available || "none"}`,
+      "environment_not_found",
+    );
+  }
+
+  const data = await api.getEnvironmentData(environment.id);
+  let folder: Folder | undefined;
+  if (options.folder) {
+    const requested = options.folder.toLowerCase();
+    folder = data.folders.find((candidate) => candidate.name.toLowerCase() === requested);
+    if (!folder) {
+      const available = data.folders.map((candidate) => candidate.name).join(", ");
+      throw new SecretsCommandError(
+        `Folder "${options.folder}" not found. Available: ${available || "none"}`,
+        "folder_not_found",
+      );
+    }
+  }
+
+  return {
+    environment,
+    folder,
+    data,
+    location: folder ? `${environment.name}/${folder.name}` : environment.name,
+  };
+}
+
+function findSecret(target: SecretsTarget, key: string, scope?: SecretScope): Secret {
+  const folderId = target.folder?.id;
+  const secret = target.data.secrets.find(
+    (candidate) =>
+      candidate.key === key &&
+      (folderId === undefined
+        ? candidate.folderId === undefined
+        : candidate.folderId === folderId) &&
+      (scope === undefined || candidate.scope === scope),
+  );
+  if (!secret) {
+    const scopeNote = scope ? ` with scope ${scope}` : "";
+    throw new SecretsCommandError(
+      `Secret "${key}" not found in ${target.location}${scopeNote}.`,
+      "secret_not_found",
+    );
+  }
+  return secret;
+}
+
+async function resolveProjectContext(
+  api: ProtectedApi,
+  projectId: string,
+): Promise<ProjectContext> {
+  const [project, user] = await Promise.all([api.getProject(projectId), api.getFullUser()]);
+  if (project.isArchived) {
+    throw new SecretsCommandError(`Project "${project.name}" is archived.`, "failed");
+  }
+  if (project.ownerId === user.id) {
+    return { project, user, encryptedProjectKey: project.encryptedProjectKey };
+  }
+  const share = await api.getProjectShare(projectId);
+  if (!share) {
+    throw new SecretsCommandError("You don't have access to this project's encryption key.");
+  }
+  return { project, user, encryptedProjectKey: share.encryptedProjectKey };
+}
+
+function resolveValueType(value: string, existing?: SecretValueType): SecretValueType {
+  if (!existing || existing === "string") return "string";
+  return detectType(value) === existing ? existing : "string";
+}
+
+function validateSecretValue(value: string): void {
+  if (value.length === 0) {
+    throw new SecretsCommandError("Secret value cannot be empty.", "invalid_option");
+  }
+  if (value.length > MAX_VALUE_LENGTH) {
+    throw new SecretsCommandError(
+      `Secret value must be at most ${MAX_VALUE_LENGTH} characters.`,
+      "invalid_option",
+    );
+  }
+}
+
+async function readStdinValue(maxBytes: number): Promise<string> {
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for await (const chunk of process.stdin) {
+    const bytes = typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
+    total += bytes.byteLength;
+    if (total > maxBytes) {
+      throw new SecretsCommandError(`Input exceeds ${maxBytes} bytes.`, "invalid_option");
+    }
+    chunks.push(bytes);
+  }
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
+  } catch {
+    throw new SecretsCommandError("Input is not valid UTF-8.", "invalid_option");
+  }
+}
+
+async function readSecretValue(
+  key: string,
+  location: string,
+  terminal: SecretsTerminal,
+): Promise<string | undefined> {
+  if (terminal.stdinIsTTY) {
+    return await terminal.promptSecret(`Value for ${key} (${location})`);
+  }
+  const input = await terminal.readStdin(MAX_VALUE_LENGTH * 4 + 2);
+  return input.replace(/\r?\n$/, "");
+}
+
+async function defaultUnlockProjectKey(
+  encryptedProjectKey: string,
+  user: FullUser,
+): Promise<CryptoKey> {
+  if (!user.encryptedPrivateKey || !user.salt) {
+    throw new SecretsCommandError(NO_KEYS_MESSAGE);
+  }
+  return await getProjectKey(encryptedProjectKey, user.encryptedPrivateKey, user.salt);
+}
+
+function createTerminal(): SecretsTerminal {
+  const output = process.stderr;
+  return {
+    get stdinIsTTY() {
+      return !!process.stdin.isTTY;
+    },
+    get stdoutIsTTY() {
+      return !!process.stdout.isTTY;
+    },
+    readStdin: readStdinValue,
+    promptSecret: async (message) => {
+      const value = await p.password({ message, output });
+      return p.isCancel(value) ? undefined : value;
+    },
+    confirm: async (message) => {
+      const value = await p.confirm({ message, initialValue: false, output });
+      return !p.isCancel(value) && value === true;
+    },
+    writeValue: (value) => {
+      process.stdout.write(process.stdout.isTTY ? `${value}\n` : value);
+    },
+  };
+}
+
+export function createSecretsDeps(): SecretsDeps {
+  return {
+    api: getApi,
+    hasSession: hasActiveSession,
+    resolveProjectId: resolveProjectIdWithConfig,
+    unlockProjectKey: defaultUnlockProjectKey,
+    terminal: createTerminal(),
+    exit: exitWithTelemetry,
+  };
+}
+
+export function toSecretsFailure(err: unknown): { code: JsonErrorCode; message: string } {
+  if (err instanceof SecretsCommandError) return { code: err.code, message: err.message };
+  if (err instanceof ProjectKeyError) return { code: "failed", message: err.message };
+  if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
+
+  const parsed = parseConvexError(err);
+  switch (parsed.code) {
+    case "ENVIRONMENT_NOT_FOUND":
+      return { code: "environment_not_found", message: parsed.message };
+    case "FOLDER_NOT_FOUND":
+      return { code: "folder_not_found", message: parsed.message };
+    case "SECRET_NOT_FOUND":
+      return { code: "secret_not_found", message: parsed.message };
+    default:
+      return { code: "failed", message: parsed.message };
+  }
+}
+
+export async function secretsSet(
+  key: string,
+  options: SecretsSetOptions,
+  deps: SecretsDeps = createSecretsDeps(),
+): Promise<void> {
+  const spinner = ora("Checking authentication...").start();
+  try {
+    if (!isValidKey(key)) {
+      throw new SecretsCommandError(
+        `Invalid key: must contain only letters, numbers, and underscores (1-${MAX_KEY_LENGTH} chars)`,
+        "invalid_option",
+      );
+    }
+    const scope = parseScope(options.scope);
+    await requireSession(deps);
+    const projectId = await requireProjectId(deps, options.project);
+    const api = deps.api();
+
+    spinner.text = "Loading environment...";
+    const target = await resolveTarget(api, projectId, options);
+    const folderId = target.folder?.id;
+    const existing = target.data.secrets.find(
+      (secret) =>
+        secret.key === key &&
+        (folderId === undefined ? secret.folderId === undefined : secret.folderId === folderId),
+    );
+
+    spinner.text = "Unlocking project key...";
+    const context = await resolveProjectContext(api, projectId);
+    const projectKey = await deps.unlockProjectKey(context.encryptedProjectKey, context.user);
+    spinner.stop();
+
+    const value = await readSecretValue(key, target.location, deps.terminal);
+    if (value === undefined) {
+      console.error(pc.dim("Cancelled"));
+      return;
+    }
+    validateSecretValue(value);
+
+    spinner.start("Encrypting...");
+    const encryptedValue = await encryptSecretValue(projectKey, value);
+    const resolvedScope = scope ?? existing?.scope ?? "shared";
+    const valueType = resolveValueType(value, existing?.valueType);
+
+    if (existing) {
+      await api.updateSecret({
+        secretId: existing.id,
+        key: existing.key,
+        encryptedValue,
+        valueType,
+        scope: resolvedScope,
+        expectedKeyVersion: context.project.keyVersion,
+      });
+    } else {
+      await api.createSecret({
+        environmentId: target.environment.id,
+        folderId,
+        key,
+        encryptedValue,
+        valueType,
+        scope: resolvedScope,
+        expectedKeyVersion: context.project.keyVersion,
+      });
+    }
+
+    trackEvent("cli_command_executed", {
+      command: "secrets",
+      action: "set",
+      created: !existing,
+    });
+    spinner.succeed(pc.green(`${existing ? "Updated" : "Created"} ${key} in ${target.location}`));
+  } catch (err) {
+    const failure = toSecretsFailure(err);
+    spinner.fail(pc.red(failure.message));
+    await deps.exit(1);
+  }
+}
+
+export async function secretsGet(
+  key: string,
+  options: SecretsGetOptions,
+  deps: SecretsDeps = createSecretsDeps(),
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
+  try {
+    const scope = parseScope(options.scope);
+    await requireSession(deps);
+    if (deps.terminal.stdoutIsTTY && !options.yes && !deps.terminal.stdinIsTTY) {
+      throw new SecretsCommandError(
+        "Confirmation required. Re-run with --yes in non-interactive shells.",
+        "invalid_option",
+      );
+    }
+    const projectId = await requireProjectId(deps, options.project);
+    const api = deps.api();
+
+    spinner.text = "Loading secret...";
+    const target = await resolveTarget(api, projectId, options);
+    const secret = findSecret(target, key, scope);
+    spinner.stop();
+
+    if (deps.terminal.stdoutIsTTY && !options.yes) {
+      const confirmed = await deps.terminal.confirm(
+        `Print the value of ${key} in ${target.location} to this terminal?`,
+      );
+      if (!confirmed) {
+        console.error(pc.dim("Cancelled"));
+        return;
+      }
+    }
+
+    spinner.start("Decrypting...");
+    const context = await resolveProjectContext(api, projectId);
+    const projectKey = await deps.unlockProjectKey(context.encryptedProjectKey, context.user);
+    const value = await decryptSecretValue(projectKey, secret.encryptedValue);
+    spinner.stop();
+
+    trackEvent("cli_command_executed", { command: "secrets", action: "get", json });
+    if (json) {
+      printJson({
+        projectId,
+        environment: target.environment.name,
+        folder: target.folder?.name ?? null,
+        key: secret.key,
+        value,
+        scope: secret.scope,
+        valueType: secret.valueType,
+      });
+    } else {
+      deps.terminal.writeValue(value);
+    }
+  } catch (err) {
+    const failure = toSecretsFailure(err);
+    spinner.stop();
+    if (json) {
+      printJsonError(failure.code, failure.message);
+    } else {
+      console.error(pc.red(failure.message));
+    }
+    await deps.exit(1);
+  }
+}
+
+export async function secretsDelete(
+  key: string,
+  options: SecretsDeleteOptions,
+  deps: SecretsDeps = createSecretsDeps(),
+): Promise<void> {
+  const spinner = ora("Checking authentication...").start();
+  try {
+    const scope = parseScope(options.scope);
+    await requireSession(deps);
+    if (!options.yes && !deps.terminal.stdinIsTTY) {
+      throw new SecretsCommandError(
+        "Confirmation required. Re-run with --yes in non-interactive shells.",
+        "invalid_option",
+      );
+    }
+    const projectId = await requireProjectId(deps, options.project);
+    const api = deps.api();
+
+    spinner.text = "Loading secret...";
+    const target = await resolveTarget(api, projectId, options);
+    const secret = findSecret(target, key, scope);
+    spinner.stop();
+
+    if (!options.yes) {
+      const confirmed = await deps.terminal.confirm(
+        `Delete ${key} from ${target.location}? You can restore it from history.`,
+      );
+      if (!confirmed) {
+        console.error(pc.dim("Cancelled"));
+        return;
+      }
+    }
+
+    spinner.start("Deleting...");
+    await api.deleteSecret(secret.id);
+    trackEvent("cli_command_executed", { command: "secrets", action: "delete" });
+    spinner.succeed(pc.green(`Deleted ${key} from ${target.location}`));
+  } catch (err) {
+    const failure = toSecretsFailure(err);
+    spinner.fail(pc.red(failure.message));
+    await deps.exit(1);
+  }
+}
+
+export function registerSecretsCommands(program: Command): void {
+  const secretsCommand = program
+    .command("secrets")
+    .description("List, set, get, or delete secrets")
+    .option("-e, --environment <name>", "Environment name (required)")
+    .option("--profile <name>", "List profile outputs and their sources")
+    .option("-f, --folder <name>", "Folder name (optional)")
+    .option("-s, --scope <scope>", "Scope: client, server, or shared (optional)")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .option("--json", "Output machine-readable JSON")
+    .action(async (options: SecretsOptions) => {
+      if (!options.environment) {
+        console.error(pc.red("Error: -e, --environment is required"));
+        await exitWithTelemetry(1);
+      }
+      await secrets(options);
+    });
+
+  secretsCommand
+    .command("set")
+    .description("Set a secret value from stdin or a hidden prompt")
+    .argument("<key>", "Secret key")
+    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-f, --folder <name>", "Folder name (optional)")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .option("-s, --scope <scope>", "Scope: client, server, or shared (optional)")
+    .action((key: string, options: SecretsSetOptions) => secretsSet(key, options));
+
+  secretsCommand
+    .command("get")
+    .description("Decrypt and print one secret value")
+    .argument("<key>", "Secret key")
+    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-f, --folder <name>", "Folder name (optional)")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
+    .option("--json", "Output machine-readable JSON")
+    .option("-y, --yes", "Skip the confirmation prompt when printing to a terminal")
+    .action((key: string, options: SecretsGetOptions) => secretsGet(key, options));
+
+  secretsCommand
+    .command("delete")
+    .description("Delete a secret")
+    .argument("<key>", "Secret key")
+    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-f, --folder <name>", "Folder name (optional)")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
+    .option("-y, --yes", "Skip the confirmation prompt")
+    .action((key: string, options: SecretsDeleteOptions) => secretsDelete(key, options));
 }

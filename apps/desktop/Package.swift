@@ -7,6 +7,9 @@ let package = Package(
     products: [
         .executable(name: "RelicDesktop", targets: ["RelicDesktop"]),
     ],
+    dependencies: [
+        .package(url: "https://github.com/sparkle-project/Sparkle", exact: "2.11.0"),
+    ],
     targets: [
         .target(
             name: "RelicDesktopCore",
@@ -14,7 +17,10 @@ let package = Package(
         ),
         .executableTarget(
             name: "RelicDesktop",
-            dependencies: ["RelicDesktopCore"],
+            dependencies: [
+                "RelicDesktopCore",
+                .product(name: "Sparkle", package: "Sparkle"),
+            ],
             linkerSettings: [
                 .linkedFramework("LocalAuthentication"),
                 .linkedFramework("Carbon"),

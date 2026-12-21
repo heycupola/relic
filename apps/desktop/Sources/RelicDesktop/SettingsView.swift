@@ -17,6 +17,7 @@ struct SettingsView: View {
 
     var body: some View {
         @Bindable var settings = settings
+        @Bindable var updates = environment.updates
         VStack(spacing: 0) {
             HStack {
                 Button(action: onDone) {
@@ -107,6 +108,26 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Label(
+                        environment.approvals.isRunning
+                            ? "Approving agent requests is available"
+                            : "Agent approvals are unavailable",
+                        systemImage: environment.approvals.isRunning ? "touchid" : "exclamationmark.triangle"
+                    )
+                    .foregroundStyle(environment.approvals.isRunning ? Color.primary : Color.orange)
+                    if let error = environment.approvals.startError {
+                        Text(error)
+                            .font(.caption)
+                            .foregroundStyle(.orange)
+                    }
+                    Text("While Relic Desktop is running, `relic mcp` asks this app to approve commands that need secrets. Each approval needs Touch ID or your login password. If the app isn't running, the CLI falls back to its own dialog or terminal prompt.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                } header: {
+                    Text("Agent approvals")
+                }
+
+                Section {
                     Picker("Open command palette", selection: $settings.hotKey) {
                         ForEach(HotKeyPreset.allCases) { Text($0.title).tag($0) }
                     }
@@ -117,6 +138,24 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Keyboard")
+                }
+
+                Section {
+                    LabeledContent("Version", value: environment.updates.versionText)
+                    if environment.updates.isAvailable {
+                        Toggle("Check for updates automatically", isOn: $updates.automaticallyChecksForUpdates)
+                        Button("Check for Updates…") { environment.updates.checkForUpdates() }
+                            .disabled(!environment.updates.canCheckForUpdates)
+                    } else {
+                        Text("Updates are available in the signed release build.")
+                            .foregroundStyle(.secondary)
+                    }
+                } header: {
+                    Text("Updates")
+                } footer: {
+                    Text("Updates are downloaded from GitHub Releases and verified with Sparkle's signed feed and update signatures before installing.")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                 }
 
                 Section {

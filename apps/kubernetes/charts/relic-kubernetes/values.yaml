@@ -1,0 +1,76 @@
+replicaCount: 1
+
+image:
+  repository: ghcr.io/heycupola/relic-kubernetes
+  tag: ""
+  pullPolicy: IfNotPresent
+
+imagePullSecrets: []
+nameOverride: ""
+fullnameOverride: ""
+
+serviceAccount:
+  create: true
+  name: ""
+  annotations: {}
+
+podAnnotations: {}
+podLabels: {}
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 65532
+  runAsGroup: 65532
+  fsGroup: 65532
+  seccompProfile:
+    type: RuntimeDefault
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop:
+      - ALL
+
+service:
+  type: ClusterIP
+  port: 8080
+
+relic:
+  # Base URL of the Relic API (Convex site).
+  apiUrl: "https://strong-viper-562.convex.site"
+  # Timeout for requests from the provider to the Relic API.
+  apiTimeout: "15s"
+  # Existing Secret in the release namespace that holds the service token.
+  # The Deployment reads `serviceTokenKey` from this Secret.
+  existingSecret: "relic-service-account"
+  # Key in the Secret that holds the Relic service account token.
+  serviceTokenKey: "service-token"
+  # Optional key in the Secret that holds an OIDC token for service accounts
+  # with an OIDC trust policy. The key is optional when absent from the Secret.
+  oidcTokenKey: "oidc-token"
+  # Create the token Secret from a value instead of using existingSecret.
+  # Prefer existingSecret so tokens are not stored in Helm values.
+  serviceToken: ""
+  # Optional OIDC token used with the chart-managed Secret.
+  oidcToken: ""
+
+extraEnv: []
+extraEnvFrom: []
+extraVolumes: []
+extraVolumeMounts: []
+
+resources: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}
+
+networkPolicy:
+  # Restrict ingress to the provider to External Secrets Operator pods.
+  enabled: false
+  # Namespaces allowed to reach the provider (matched by
+  # kubernetes.io/metadata.name). The provider does not restrict egress.
+  ingressNamespaces:
+    - external-secrets
+  # Additional NetworkPolicy ingress peers.
+  ingressFrom: []

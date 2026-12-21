@@ -41,11 +41,25 @@ Neither credential is sufficient alone: the service token handles decryption, an
 
   </Step>
   <Step title="Run with secrets">
+    With the GitHub Action, set `oidc: true` so a missing `id-token: write` permission fails before the deploy. The action can run `relic run` with a `relic.toml` profile directly:
+
+    ```yaml
+    - uses: heycupola/relic@main
+      with:
+        service-token: ${{ secrets.RELIC_SERVICE_TOKEN }}
+        oidc: true
+        profile: app
+        environment: production
+        command: npm run deploy
+    ```
+
+    Or run `relic run` in a later step:
+
     ```yaml
     - name: Deploy with secrets
       env:
         RELIC_SERVICE_TOKEN: ${{ secrets.RELIC_SERVICE_TOKEN }}
-      run: relic run -e production -- npm run deploy
+      run: relic run -e production --profile app -- npm run deploy
     ```
 
     The OIDC token is auto-detected and sent with the request.

@@ -24,6 +24,7 @@ When [telemetry is enabled](#when-telemetry-is-automatically-off) and `RELIC_POS
 | `cli_logout`                                               | User logs out                                              |
 | `cli_run_started` / `cli_shell_started`                    | Relic begins preparing the command or shell                 |
 | `cli_run_completed` / `cli_shell_completed`                | Launch failure, or child exit on Windows                    |
+| `cli_first_run_completed`                                  | First successful `relic run` after `relic login` (once per install; elapsed time in milliseconds only) |
 | `cli_project_initialized`                                  | `relic init` is run                                        |
 | `cli_command_executed`                                     | `whoami`, `projects`, or `upgrade` command used            |
 | `service_account_created` / `service_account_revoked`      | Service account actions (whether OIDC is used, no IDs)     |
@@ -39,7 +40,9 @@ When [telemetry is enabled](#when-telemetry-is-automatically-off) and `RELIC_POS
 | `password_changed`                                         | Password changed                                           |
 | `error_occurred`                                           | An error happens (error message and stack, no secret data) |
 
-On macOS and Linux, `relic run` and `relic shell` wait up to two seconds to flush queued events before the [runner](/development/runner) calls `exec`. After a successful launch, Relic can't report the command's duration or exit status, even if the command later fails. A missing completion event doesn't indicate success or failure.
+`cli_first_run_completed` measures onboarding time: the elapsed time from a successful `relic login` to the first `relic run` that injects secrets and launches its command. It is sent once per install with a single `duration_ms` property. No secret names, values, project or environment names, or profile names are included. The event follows the same telemetry consent as other events: nothing is timed or sent when telemetry is disabled, in CI, or in development mode. If telemetry is turned off before that first run, the first run is marked complete without sending the event.
+
+On macOS and Linux, `relic run` and `relic shell` wait up to two seconds to flush queued events before the [runner](/development/runner) calls `exec`. After a successful launch, Relic can't report the command's duration or exit status, even if the command later fails. A missing completion event doesn't indicate success or failure. For the same reason, `cli_first_run_completed` records a successful launch on Unix, not the command's final exit status.
 
 On Windows, the CLI waits for the child process and can report its exit code and duration. On all platforms, errors during preparation or launch can produce a completion event.
 

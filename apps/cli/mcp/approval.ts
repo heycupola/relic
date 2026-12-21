@@ -1,6 +1,10 @@
 import { closeSync, existsSync, openSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { isatty, ReadStream, WriteStream } from "node:tty";
+import { PromptBusyError, PromptUnavailableError } from "./approval-errors";
+import { createDesktopApprovalPrompt, isDesktopApprovalAvailable } from "./desktop-approval";
+
+export { PromptBusyError, PromptUnavailableError } from "./approval-errors";
 
 export const APPROVAL_MODES = ["off", "ask", "session"] as const;
 export type ApprovalMode = (typeof APPROVAL_MODES)[number];
@@ -31,6 +35,8 @@ export interface ApprovalRequest {
   credentialSource: CredentialSource;
   allowDangerousEnvDump: boolean;
   timeoutSeconds: number;
+  /** Secret key names (never values) that will be injected, when they are known. */
+  keyNames?: readonly string[] | null;
 }
 
 export type PromptAnswer = "allow-once" | "allow-session" | "deny" | "timeout";
@@ -40,19 +46,15 @@ export interface PromptInput {
   allowSession: boolean;
   timeoutMs: number;
   signal: AbortSignal;
+  /** Structured snapshot for prompts that render the fields themselves. */
+  request?: Readonly<ApprovalRequest>;
+  sessionTtlMs?: number;
 }
 
 /** A prompt shown to the operator outside the model's input and output. */
 export interface ApprovalPrompt {
   readonly kind: string;
   ask(input: PromptInput): Promise<PromptAnswer>;
-}
-
-export class PromptUnavailableError extends Error {
-  constructor(message = "No trusted approval prompt is available") {
-    super(message);
-    this.name = "PromptUnavailableError";
-  }
 }
 
 export type ApprovalRefusal =
@@ -72,7 +74,7 @@ const REFUSAL_MESSAGES: Record<ApprovalRefusal, string> = {
   denied: "The operator denied this request.",
   timeout: "The operator did not answer the approval prompt in time.",
   unavailable:
-    "No trusted local approval prompt is available (macOS dialog or controlling terminal).",
+    "No trusted local approval prompt is available (Relic Desktop app, macOS dialog or controlling terminal).",
   failed: "The approval prompt failed.",
   busy: "Too many approval requests are already waiting for the operator.",
   invalid: "The request cannot be shown to the operator in full.",
@@ -126,6 +128,23 @@ function optionalString(value: unknown, field: string): string | null {
   return value == null ? null : requireString(value, field);
 }
 
+function optionalKeyNames(value: unknown): readonly string[] | null {
+  if (value == null) return null;
+  if (!Array.isArray(value)) throw new InvalidRequestError("keyNames must be an array");
+  if (value.length > 512) throw new InvalidRequestError("too many key names");
+  let total = 0;
+  const names = value.map((entry, i) => {
+    const name = requireString(entry, `keyNames[${i}]`);
+    if (name.length === 0 || name.length > 256) {
+      throw new InvalidRequestError(`keyNames[${i}] has an invalid length`);
+    }
+    total += name.length;
+    if (total > 16_384) throw new InvalidRequestError("key names are too long");
+    return name;
+  });
+  return Object.freeze(names);
+}
+
 /** Returns a frozen copy so later mutation of the caller's object cannot change what runs. */
 export function snapshotRequest(request: ApprovalRequest): Readonly<ApprovalRequest> {
   if (!Array.isArray(request.command) || request.command.length === 0) {
@@ -153,6 +172,7 @@ export function snapshotRequest(request: ApprovalRequest): Readonly<ApprovalRequ
   if (!Number.isFinite(request.timeoutSeconds)) {
     throw new InvalidRequestError("timeoutSeconds must be finite");
   }
+  const keyNames = optionalKeyNames(request.keyNames);
   return Object.freeze({
     command,
     cwd,
@@ -164,6 +184,7 @@ export function snapshotRequest(request: ApprovalRequest): Readonly<ApprovalRequ
     credentialSource,
     allowDangerousEnvDump: request.allowDangerousEnvDump === true,
     timeoutSeconds: request.timeoutSeconds,
+    keyNames,
   });
 }
 
@@ -181,6 +202,7 @@ export function sessionKey(request: Readonly<ApprovalRequest>): string | null {
     request.credentialSource,
     request.allowDangerousEnvDump,
     request.timeoutSeconds,
+    request.keyNames ?? null,
   ]);
 }
 
@@ -215,6 +237,13 @@ export function formatApprovalRequest(
     `Command (${request.command.length} argument${request.command.length === 1 ? "" : "s"}, exact):`,
     ...request.command.map((arg, i) => `  [${i}] ${quoteForDisplay(arg)}`),
     `Working directory: ${quoteForDisplay(request.cwd)}`,
+    `Key names: ${
+      request.keyNames == null
+        ? "(not listed)"
+        : request.keyNames.length === 0
+          ? "(none)"
+          : request.keyNames.map(quoteForDisplay).join(", ")
+    }`,
     `Project ID: ${
       request.projectId === null
         ? "(bound to RELIC_SERVICE_TOKEN, resolved by the server)"
@@ -340,7 +369,9 @@ export class ApprovalGate {
 
       this.pending += 1;
       try {
-        return await this.serialize(() => this.promptOnce(this.prompt!, text, key, signal));
+        return await this.serialize(() =>
+          this.promptOnce(this.prompt!, text, key, signal, snapshot),
+        );
       } finally {
         this.pending -= 1;
       }
@@ -360,6 +391,7 @@ export class ApprovalGate {
     text: string,
     key: string | null,
     signal: AbortSignal | undefined,
+    snapshot: Readonly<ApprovalRequest>,
   ): Promise<ApprovalResult> {
     if (signal?.aborted) return refuse("cancelled");
     if (key !== null && this.isFresh(key)) return { approved: true, reused: true };
@@ -380,11 +412,24 @@ export class ApprovalGate {
     let answer: PromptAnswer | "cancelled";
     try {
       answer = await Promise.race([
-        prompt.ask({ text, allowSession, timeoutMs: this.timeoutMs, signal: controller.signal }),
+        prompt.ask({
+          text,
+          allowSession,
+          timeoutMs: this.timeoutMs,
+          signal: controller.signal,
+          request: snapshot,
+          sessionTtlMs: this.sessionTtlMs,
+        }),
         deadline,
       ]);
     } catch (err) {
-      return refuse(err instanceof PromptUnavailableError ? "unavailable" : "failed");
+      return refuse(
+        err instanceof PromptUnavailableError
+          ? "unavailable"
+          : err instanceof PromptBusyError
+            ? "busy"
+            : "failed",
+      );
     } finally {
       clearTimeout(timer);
       if (signal && onAbort) signal.removeEventListener("abort", onAbort);
@@ -631,14 +676,27 @@ export interface DetectOptions {
   platform?: NodeJS.Platform;
   hasOsascript?: () => boolean;
   terminalAvailable?: () => boolean;
+  desktopAvailable?: () => boolean;
+  desktopDirectory?: string;
 }
 
-/** macOS uses a system dialog; other POSIX systems need a controlling terminal; else none. */
+/**
+ * macOS asks the Relic Desktop app when it is running, then falls back to the system dialog.
+ * Other POSIX systems need a controlling terminal; else none.
+ */
 export function detectApprovalPrompt(options: DetectOptions = {}): ApprovalPrompt | null {
   const platform = options.platform ?? process.platform;
   if (platform === "darwin") {
     const hasOsascript = options.hasOsascript ?? (() => existsSync(OSASCRIPT_PATH));
-    return hasOsascript() ? createMacOsPrompt() : null;
+    const fallback = hasOsascript() ? createMacOsPrompt() : null;
+    const desktopAvailable =
+      options.desktopAvailable ?? (() => isDesktopApprovalAvailable(options.desktopDirectory));
+    if (!desktopAvailable() && !fallback) return null;
+    return createDesktopApprovalPrompt({
+      fallback,
+      directory: options.desktopDirectory,
+      available: desktopAvailable,
+    });
   }
   if (platform === "win32") return null;
   const terminalAvailable = options.terminalAvailable ?? (() => isTerminalAvailable());

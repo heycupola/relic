@@ -39,6 +39,22 @@ Show the currently authenticated user.
 relic whoami
 ```
 
+### `relic password change`
+
+Change your master password. Passwords are never accepted as command arguments: in a terminal Relic prompts for the current and new password with hidden input, and when stdin is piped (or `--stdin` is passed) it reads either a JSON object or two lines (current password, then new password).
+
+```bash
+relic password change
+printf '{"currentPassword":"...","newPassword":"..."}' | relic password change --stdin
+```
+
+| Flag      | Description                                                    |
+| --------- | -------------------------------------------------------------- |
+| `--stdin` | Read current and new passwords from stdin as JSON or two lines |
+| `--json`  | Print `{"status":"changed"}` as JSON (requires stdin input)    |
+
+The new password must meet the same requirements as password setup. Changing your password re-encrypts your private key with a fresh salt; project keys and secrets are unchanged. The new password is saved in your local keychain or password file when possible. If it cannot be saved locally, Relic clears the stale stored password and asks you to unlock with the new one.
+
 ### `relic projects`
 
 List all projects you own or have been shared with, including their environments and folders.
@@ -53,6 +69,92 @@ relic projects
 | `-p, --project` | Only show the project with this ID                     |
 
 With `--json`, errors are printed as `{"error": {"code": "...", "message": "..."}}` and the command exits with code 1. Codes include `not_logged_in` and `project_not_found`.
+
+### `relic project`
+
+Create, rename, and archive projects from scripts without opening the TUI.
+
+```bash
+relic project create <name> [--yes] [--json]
+relic project rename <project> <name> [--json]
+relic project archive <project> [-y] [--json]
+```
+
+`<project>` is a project ID, name, or slug. Project creation generates a fresh AES-256 project key on your device and wraps it with your RSA public key, the same way the TUI does. You need encryption keys first; run `relic` once to set up your master password.
+
+| Flag           | Description                                                          |
+| -------------- | -------------------------------------------------------------------- |
+| `--json`       | Print the result as JSON                                             |
+| `-y, --yes`    | Confirm paid project creation, or skip the archive confirmation      |
+
+**Examples:**
+
+```bash
+relic project create "Web App"
+relic project rename "Web App" "Website"
+relic project archive "Website" --yes
+```
+
+With `--json`, `create` and `rename` print `{ "id": "...", "name": "..." }` and `archive` prints `{ "id": "...", "name": "...", "isArchived": true }`. When a project needs a paid slot, a non-interactive run or `--json` without `--yes` fails with `invalid_option`; re-run with `--yes` to confirm.
+
+### `relic environment`
+
+Create, rename, and delete environments inside a project. Use `relic env` for private previews and environment shares.
+
+```bash
+relic environment create <name> [-p <project>] [--json]
+relic environment rename <environment> <name> [-p <project>] [--json]
+relic environment delete <environment> [-p <project>] [-y] [--json]
+```
+
+`<environment>` is an environment name, slug, or ID. Deleting requires the environment to be empty; remove its secrets and folders first.
+
+| Flag            | Description                                                              |
+| --------------- | ------------------------------------------------------------------------ |
+| `-p, --project` | Project ID (optional, defaults to `relic.toml` or `RELIC_PROJECT_ID`)    |
+| `--json`        | Print the result as JSON                                                 |
+| `-y, --yes`     | Skip the delete confirmation                                             |
+
+**Examples:**
+
+```bash
+relic environment create staging
+relic environment rename staging Staging
+relic environment delete Staging --yes --json
+```
+
+With `--json`, `create` and `rename` print `{ "id": "...", "name": "...", "projectId": "..." }` and `delete` adds `"deleted": true`.
+
+### `relic folder`
+
+Create, rename, and delete folders inside an environment.
+
+```bash
+relic folder create <name> -e <environment> [-p <project>] [--json]
+relic folder rename <folder> <name> -e <environment> [-p <project>] [--json]
+relic folder delete <folder> -e <environment> [-p <project>] [-y] [--json]
+```
+
+`<folder>` is a folder name or ID. Deleting requires the folder to be empty; remove its secrets first.
+
+| Flag                | Description                                                           |
+| ------------------- | --------------------------------------------------------------------- |
+| `-e, --environment` | Environment name (required)                                           |
+| `-p, --project`     | Project ID (optional, defaults to `relic.toml` or `RELIC_PROJECT_ID`) |
+| `--json`            | Print the result as JSON                                              |
+| `-y, --yes`         | Skip the delete confirmation                                          |
+
+**Examples:**
+
+```bash
+relic folder create database -e development
+relic folder rename database db -e development
+relic folder delete db -e development --yes --json
+```
+
+With `--json`, `create` and `rename` print `{ "id": "...", "name": "...", "environmentId": "...", "projectId": "..." }` and `delete` adds `"deleted": true`.
+
+All three command groups use your `relic login` session, not `RELIC_API_KEY` or `RELIC_SERVICE_TOKEN`. With `--json`, errors are printed as `{"error": {"code": "...", "message": "..."}}` and the command exits with code 1. Codes include `not_logged_in`, `no_config`, `project_not_found`, `environment_not_found`, `folder_not_found`, `invalid_option`, and `failed`. Destructive actions (`archive` and `delete`) need `--yes` when `--json` is set or stdin is not a terminal.
 
 ### `relic init`
 
@@ -74,11 +176,15 @@ relic run -e <environment> [options] -- <command>
 
 | Flag                | Description                                                                         |
 | ------------------- | ----------------------------------------------------------------------------------- |
-| `-e, --environment` | Environment name (required)                                                         |
+| `-e, --environment` | Environment name (required unless pinned by a profile)                              |
+| `--profile <name>`  | Inject only the keys mapped by this profile in `relic.toml`                         |
+| `--personal`        | Apply private vault links for this development selection                            |
 | `-f, --folder`      | Folder name                                                                         |
 | `-s, --scope`       | Scope filter: `client`, `server`, or `shared`                                       |
 | `-p, --project`     | Project ID (overrides `RELIC_PROJECT_ID` and `relic.toml`; not needed with a token) |
 | `--inherit-env`     | Inherit parent variables except `RELIC_*` and `_RELIC_*`                            |
+
+Secret values can reference other secrets in the same project, such as `${{ shared.DATABASE_URL }}` or `${{ production.api/STRIPE_KEY }}`. Relic resolves them on your device after decryption. See [Secret References](/guides/secret-references).
 
 **Examples:**
 
@@ -129,6 +235,49 @@ relic service-account list
 relic service-account revoke --name "ci-deploy"
 ```
 
+### `relic member`
+
+Manage collaborators for a project. You must be the project owner.
+
+```bash
+relic member list [-p <project>] [--json]
+relic member add <email> [-p <project>] [--yes] [--json]
+relic member remove <email-or-share-id> [-p <project>] [--yes] [--no-rotate] [--json]
+```
+
+| Flag            | Description                                                                                |
+| --------------- | ------------------------------------------------------------------------------------------ |
+| `-p, --project` | Project ID (overrides `relic.toml`)                                                        |
+| `--json`        | Print machine-readable JSON                                                                |
+| `-y, --yes`     | Confirm a paid share, or skip the removal prompt (required with `--json` or when not TTY) |
+| `--no-rotate`   | On remove, revoke the share without rotating the project key                               |
+
+`member add` wraps the project key for the collaborator's public key. The collaborator must already have a Relic account with encryption keys set up. `member remove` rotates the project key by default, re-encrypting every secret, remaining collaborator key, active service account key, and history entry on your device before sending the rotation, exactly like revoke with rotation in the TUI. Use `--no-rotate` to revoke without rotation; the collaborator keeps the project key they already received.
+
+With `--json`, `member list` prints:
+
+```json
+{
+  "projectId": "your-project-id",
+  "members": [
+    {
+      "id": "share_id",
+      "email": "alice@example.com",
+      "name": "Alice",
+      "sharedAt": "2026-12-21T00:00:00.000Z"
+    }
+  ]
+}
+```
+
+`member add` prints `{"status":"added","projectId":"...","email":"...","shareId":"..."}` and `member remove` prints `{"status":"removed","projectId":"...","member":{"id":"...","email":"..."},"rotated":true}`. Errors use `{"error":{"code":"...","message":"..."}}` and exit with code 1.
+
+```bash
+relic member list -p your-project-id --json
+relic member add alice@example.com
+relic member remove alice@example.com --yes
+```
+
 ### `relic mcp`
 
 Configure a [coding agent](/guides/coding-agents) to launch the local MCP server over stdio. Use one of these configurations:
@@ -167,7 +316,9 @@ relic shell -e <environment> [options]
 
 | Flag                | Description                                                   |
 | ------------------- | ------------------------------------------------------------- |
-| `-e, --environment` | Environment name (required)                                   |
+| `-e, --environment` | Environment name (required unless pinned by a profile)        |
+| `--profile <name>`  | Inject only the keys mapped by this profile in `relic.toml`   |
+| `--personal`        | Apply private vault links for this development selection      |
 | `-f, --folder`      | Folder name                                                   |
 | `-s, --scope`       | Scope filter: `client`, `server`, or `shared`                 |
 | `-p, --project`     | Project ID (overrides `RELIC_PROJECT_ID` and `relic.toml`)    |
@@ -248,7 +399,7 @@ relic push -e production --target github --github-env production --yes
 
 ### `relic check`
 
-Check that every key your app needs exists in an environment before you deploy. Relic compares secret names only; it never fetches or decrypts values, so it doesn't need your password.
+Check that every key your app needs exists in an environment before you deploy. By default Relic compares secret names only; it never fetches or decrypts values, so it doesn't need your password. Pass `--resolve-references` to decrypt locally and fail on missing or circular [secret references](/guides/secret-references).
 
 ```bash
 relic check -e <environment> [options]
@@ -267,6 +418,7 @@ Required keys come from `.env.example`, `.env.sample`, and `.env.template` next 
 | `--ignore <keys>`   | Keys to skip, comma-separated. `*` matches any characters. Repeatable          |
 | `--compare <env>`   | Show key names that exist in only one of the two environments                  |
 | `--strict`          | Also fail on unused keys and on differences found by `--compare`               |
+| `--resolve-references` | Decrypt locally and fail on missing or circular secret references            |
 | `--json`            | Print the result as JSON                                                       |
 
 **Examples:**
@@ -311,7 +463,54 @@ relic guard scan --range origin/main..HEAD -e production
 relic guard scan src --json
 ```
 
+### `relic scan`
+
+Check CI logs and GitHub for the values of your Relic secrets. Matching happens on your device; findings report only key names and line numbers, and hits print a **rotate now** hint naming the key and `relic rotation`. See [Leak Guard](/guides/leak-guard#scanning-ci-logs) for output examples and details.
+
+```bash
+relic scan logs <file|-> [options]        # Scan a log file or stdin
+relic scan github --repo <owner/name>     # Scan recent commits and Actions logs
+```
+
+| Flag                       | Description                                                                              |
+| -------------------------- | ---------------------------------------------------------------------------------------- |
+| `--repo <owner/name>`      | GitHub repository to scan (required for `scan github`)                                   |
+| `-e, --environment <name>` | Environment whose values to match (repeatable, defaults to `RELIC_ENVIRONMENT`, then all) |
+| `-p, --project <id>`       | Project ID (overrides `relic.toml`)                                                      |
+| `--min-length`             | Skip secret values shorter than this (default: `8`)                                      |
+| `--commits <n>`            | Recent commits to scan for `scan github` (default: `30`; `0` skips commits)              |
+| `--runs <n>`               | Recent Actions workflow runs to scan (default: `10`; `0` skips logs)                     |
+| `--json`                   | Print results as JSON                                                                    |
+
+`relic scan github` uses `GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token`, and never sends secret values to GitHub. Both commands exit `0` when clean, `1` on findings, and `2` on errors or when secret values can't be loaded.
+
+**Examples:**
+
+```bash
+relic scan logs ci.log
+cat ci.log | relic scan logs -
+relic scan logs build.log -e production --json
+relic scan github --repo acme/web --commits 50 --runs 20 -e production
+```
+
+### `relic browser`
+
+Install or remove the native hosts for the Relic Chrome extension.
+
+```bash
+relic browser install [--extension-id <id>]
+relic browser uninstall
+```
+
+The extension has two native hosts, `com.withrelic.browser_host` (save) and `com.withrelic.browser_fill` (macOS fill), and both trust the same extension ID. `relic browser install` writes both wrappers and their manifests for Chrome, Chromium, Brave and Edge on macOS and Linux. On Windows it writes `.bat` wrappers, one manifest per host and a registry entry for each browser. On macOS and Linux the wrappers are mode `700`. The command prints every path and registry key it writes.
+
+`--extension-id` takes the 32-letter Chrome extension ID and defaults to the published Chrome Web Store ID. Use it for an unpacked build. `relic browser uninstall` removes both hosts' wrappers, manifests and registry entries.
+
 ### `relic secrets`
+
+List, set, get, or delete secrets. Values are encrypted and decrypted locally on your device; plaintext is never sent to Relic. The `set`, `get`, and `delete` subcommands target the environment root unless you pass `-f`.
+
+#### List secret names
 
 List the secret names in an environment. Values are never fetched or printed.
 
@@ -344,7 +543,84 @@ relic secrets -e development --json
 }
 ```
 
-With `--json`, errors are printed as `{"error": {"code": "...", "message": "..."}}` and the command exits with code 1. Codes include `not_logged_in`, `no_config`, `environment_not_found`, `folder_not_found`, and `invalid_option`.
+#### Set a secret
+
+```bash
+relic secrets set <KEY> -e <environment> [options]
+```
+
+Creates the secret, or updates it when it already exists in the target folder. Relic reads the value from stdin when it is piped, or from a hidden prompt at a terminal. The value is never accepted as an argument or option.
+
+| Flag                | Description                                                                                       |
+| ------------------- | ------------------------------------------------------------------------------------------------- |
+| `-e, --environment` | Environment name (required)                                                                       |
+| `-f, --folder`      | Target folder (optional; defaults to the environment root)                                        |
+| `-s, --scope`       | Scope: `client`, `server`, or `shared` (default: the existing scope, or `shared` for a new secret) |
+| `-p, --project`     | Project ID (overrides `relic.toml`)                                                               |
+
+Piped input has one trailing newline removed. Values cannot be empty and can be up to 10,000 characters. Keys follow the same rules as `relic import`: letters, numbers, and underscores, starting with a letter or underscore, up to 100 characters.
+
+```bash
+printf '%s' "$STRIPE_KEY" | relic secrets set STRIPE_KEY -e production -s server
+relic secrets set STRIPE_KEY -e production
+```
+
+#### Get a secret
+
+```bash
+relic secrets get <KEY> -e <environment> [options]
+```
+
+Fetches the encrypted secret, decrypts it on your device, and prints the value. When stdout is a terminal, Relic asks for confirmation first unless you pass `--yes`. When stdout is piped, it prints the raw value with no extra newline so scripts can capture it.
+
+| Flag                | Description                                                       |
+| ------------------- | ----------------------------------------------------------------- |
+| `-e, --environment` | Environment name (required)                                       |
+| `-f, --folder`      | Folder name (optional; defaults to the environment root)          |
+| `-s, --scope`       | Scope filter: `client`, `server`, or `shared`                     |
+| `-p, --project`     | Project ID (overrides `relic.toml`)                               |
+| `--json`            | Print the value and metadata as JSON                              |
+| `-y, --yes`         | Skip the confirmation prompt when printing to a terminal          |
+
+```bash
+VALUE=$(relic secrets get DATABASE_URL -e production)
+relic secrets get DATABASE_URL -e production -f database --json
+```
+
+```json
+{
+  "projectId": "jx7abc123",
+  "environment": "development",
+  "folder": "database",
+  "key": "DATABASE_URL",
+  "value": "postgres://...",
+  "scope": "server",
+  "valueType": "string"
+}
+```
+
+#### Delete a secret
+
+```bash
+relic secrets delete <KEY> -e <environment> [options]
+```
+
+Deletes the secret after confirmation. In non-interactive shells, pass `--yes` to confirm. Deleted secrets can be restored with `relic rollback`.
+
+| Flag                | Description                                              |
+| ------------------- | -------------------------------------------------------- |
+| `-e, --environment` | Environment name (required)                              |
+| `-f, --folder`      | Folder name (optional; defaults to the environment root) |
+| `-s, --scope`       | Scope filter: `client`, `server`, or `shared`            |
+| `-p, --project`     | Project ID (overrides `relic.toml`)                      |
+| `-y, --yes`         | Skip the confirmation prompt                             |
+
+```bash
+relic secrets delete OLD_TOKEN -e staging
+relic secrets delete OLD_TOKEN -e staging --yes
+```
+
+With `--json`, errors are printed as `{"error": {"code": "...", "message": "..."}}` and the command exits with code 1. Codes include `not_logged_in`, `no_config`, `environment_not_found`, `folder_not_found`, `secret_not_found`, and `invalid_option`.
 
 <Info>
   `relic secrets` uses your `relic login` session. It does not support `RELIC_API_KEY` or
@@ -470,6 +746,15 @@ An optional `[guard]` table configures [`relic guard`](/guides/leak-guard):
 [guard]
 allow = ["test/.env.test"]  # dotenv files that may be committed
 min_length = 8
+```
+
+An optional `[agent]` policy allows specific commands to run through the [MCP server](/development/mcp#agent-policy):
+
+```toml
+[[agent.commands]]
+command = ["bun", "test"]
+environment = "development"
+keys = ["DATABASE_URL", "stripe/SECRET_KEY"]
 ```
 
 ## Caching

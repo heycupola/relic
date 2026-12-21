@@ -1,0 +1,12 @@
+Relic Kubernetes provider {{ .Chart.AppVersion }} is installed in namespace {{ .Release.Namespace }}.
+
+The in-cluster webhook endpoint is:
+  http://{{ include "relic-kubernetes.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/v1/secrets
+
+Use it from an External Secrets Operator webhook SecretStore:
+  url: "http://{{ include "relic-kubernetes.fullname" . }}.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.service.port }}/v1/secrets?environment={{ "{{ .remoteRef.key }}" }}"
+
+Service token Secret: {{ include "relic-kubernetes.serviceTokenSecretName" . }}
+
+Check the provider logs with:
+  kubectl -n {{ .Release.Namespace }} logs deploy/{{ include "relic-kubernetes.fullname" . }}

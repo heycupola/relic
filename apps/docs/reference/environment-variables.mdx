@@ -29,6 +29,16 @@ Used by [`relic push`](/guides/platform-sync). Each one is optional when you're 
 | `GH_TOKEN`              | GitHub token read by the GitHub CLI for `--target github`.                                                   | Your `gh auth login` session             |
 | `FLY_API_TOKEN`         | Fly.io token read by flyctl for `--target fly`.                                                              | Your `fly auth login` session            |
 
+## Leak scanning
+
+Used by [`relic scan github`](/guides/leak-guard#scanning-github). Relic never sends secret values to GitHub.
+
+| Variable         | Description                                                                                                   | Default                                |
+| ---------------- | ------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| `GITHUB_TOKEN`   | GitHub token with read access to repository contents and Actions logs.                                        | Falls back to `GH_TOKEN`               |
+| `GH_TOKEN`       | Fallback GitHub token.                                                                                        | Falls back to `gh auth token`          |
+| `GITHUB_API_URL` | GitHub API base URL, for GitHub Enterprise Server.                                                            | `https://api.github.com`               |
+
 ## Server
 
 | Variable                | Description                                                          | Default                   |
@@ -88,7 +98,7 @@ Read by [`relic import vercel`](/guides/importing#vercel). Flags take precedence
 | Variable            | Description                                                                         |
 | ------------------- | ----------------------------------------------------------------------------------- |
 | `RELIC_SHELL`       | `1` inside a relic shell. Used to refuse nested shells unless `--force` is passed.  |
-| `RELIC_ENVIRONMENT` | Environment name of the active shell.                                               |
+| `RELIC_ENVIRONMENT` | Environment name of the active shell. `relic scan logs` and `relic scan github` use it when `-e` is omitted. |
 | `RELIC_PROJECT_ID`  | Project ID of the active shell. Not set when using a service token.                 |
 | `RELIC_FOLDER`      | Folder passed with `-f`, if any.                                                    |
 | `RELIC_SCOPE`       | Scope passed with `-s`, if any.                                                     |

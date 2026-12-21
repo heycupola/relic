@@ -1,9 +1,10 @@
-"use strict";
+import { site } from "./fill.js";
 
-// Must match the `name` in the installed native messaging host manifest.
-const NATIVE_HOST = "com.withrelic.browser_host";
+// Must match the `name` in the installed native messaging host manifests.
+const SAVE_HOST = "com.withrelic.browser_host";
 const SAVE_METHOD = "vault.save";
 const RESPONSE_TIMEOUT_MS = 30000;
+const FILL_UNSUPPORTED = "Open a fully loaded HTTPS login page and try again.";
 
 const LIMITS = { name: 128, value: 8192, username: 512, password: 4096, url: 2048 };
 // oxlint-disable-next-line no-control-regex
@@ -19,6 +20,7 @@ const HOST_ERRORS = {
   save_failed: "Relic could not save the entry. Make sure you are signed in to the Relic CLI.",
 };
 
+const tabButtons = Array.from(document.querySelectorAll(".tab"));
 const form = document.getElementById("save-form");
 const kindGroup = document.getElementById("kind-group");
 const commonFields = document.getElementById("common-fields");
@@ -35,9 +37,14 @@ const submitLabel = document.getElementById("submit-label");
 const idleLabel = submitLabel.textContent;
 const statusRegion = document.getElementById("status");
 const errorRegion = document.getElementById("error");
+const fillOrigin = document.getElementById("fill-origin");
+const fillHint = document.getElementById("fill-hint");
+const fillOpen = document.getElementById("fill-open");
+const fillOpenLabel = document.getElementById("fill-open-label");
 
 const URL_HINT = urlHint.textContent;
 let busy = false;
+let fillTab = null;
 
 function currentKind() {
   return form.elements.kind.value === "login" ? "login" : "api";
@@ -140,6 +147,7 @@ function setBusy(next) {
   if (next) hideSecrets();
   kindGroup.disabled = next;
   commonFields.disabled = next;
+  for (const tab of tabButtons) tab.disabled = next;
   const active = currentKind() === "login" ? loginFields : apiFields;
   active.disabled = next;
   submitButton.disabled = next || buildRequest() === null;
@@ -206,7 +214,7 @@ function sendOnce(request) {
       RESPONSE_TIMEOUT_MS,
     );
     try {
-      chrome.runtime.sendNativeMessage(NATIVE_HOST, request, (response) => {
+      chrome.runtime.sendNativeMessage(SAVE_HOST, request, (response) => {
         const lastError = chrome.runtime.lastError;
         if (lastError) finish({ ok: false, message: describeLastError(lastError.message) });
         else finish(interpretResponse(response));
@@ -216,6 +224,95 @@ function sendOnce(request) {
     }
   });
 }
+
+function setFillUnavailable(message) {
+  fillTab = null;
+  fillOrigin.textContent = "Not an HTTPS login page";
+  fillOrigin.classList.add("is-unsupported");
+  fillHint.textContent = message;
+  fillOpen.disabled = true;
+}
+
+async function refreshFillSite() {
+  fillTab = null;
+  fillOrigin.textContent = "Checking active site…";
+  fillOrigin.classList.remove("is-unsupported");
+  fillHint.textContent = "";
+  fillOpen.disabled = true;
+  if (typeof chrome === "undefined" || !chrome.tabs || !chrome.tabs.query) {
+    setFillUnavailable(FILL_UNSUPPORTED);
+    return;
+  }
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    const origin = site(tab);
+    if (!origin) {
+      setFillUnavailable(FILL_UNSUPPORTED);
+      return;
+    }
+    fillTab = tab;
+    fillOrigin.textContent = origin;
+    fillHint.textContent = "Opens a separate window that stays open while you approve on your Mac.";
+    fillOpen.disabled = false;
+  } catch {
+    setFillUnavailable(FILL_UNSUPPORTED);
+  }
+}
+
+function selectMode(mode) {
+  for (const tab of tabButtons) {
+    const selected = tab.dataset.mode === mode;
+    tab.setAttribute("aria-selected", String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    const panel = document.getElementById(`${tab.dataset.mode}-panel`);
+    if (panel) panel.hidden = !selected;
+  }
+  if (mode === "save") nameInput.focus();
+  else refreshFillSite();
+}
+
+for (const tab of tabButtons) {
+  tab.addEventListener("click", () => {
+    if (!tab.disabled) selectMode(tab.dataset.mode);
+  });
+  tab.addEventListener("keydown", (event) => {
+    if (tab.disabled) return;
+    const index = tabButtons.indexOf(tab);
+    let nextIndex;
+    if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabButtons.length) % tabButtons.length;
+    else if (event.key === "ArrowRight") nextIndex = (index + 1) % tabButtons.length;
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = tabButtons.length - 1;
+    else return;
+    event.preventDefault();
+    const next = tabButtons[nextIndex];
+    next.focus();
+    selectMode(next.dataset.mode);
+  });
+}
+
+fillOpen.addEventListener("click", async (event) => {
+  if (!event.isTrusted || fillOpen.disabled || !fillTab) return;
+  const tabId = fillTab.id;
+  fillOpen.disabled = true;
+  fillOpen.setAttribute("aria-busy", "true");
+  fillOpenLabel.textContent = "Opening…";
+  try {
+    await chrome.windows.create({
+      url: chrome.runtime.getURL(`fill.html#${tabId}`),
+      type: "popup",
+      width: 380,
+      height: 360,
+      focused: true,
+    });
+    window.close();
+  } catch {
+    fillOpen.disabled = false;
+    fillOpen.setAttribute("aria-busy", "false");
+    fillOpenLabel.textContent = "Open Fill window…";
+    fillHint.textContent = "Could not open the Fill window. Try again.";
+  }
+});
 
 form.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -273,4 +370,5 @@ for (const button of document.querySelectorAll(".reveal")) {
 window.addEventListener("pagehide", resetFields);
 
 setKind(currentKind());
+refreshFillSite();
 nameInput.focus();

@@ -8,9 +8,10 @@ import {
   prepareSecretsWithApiKey,
   prepareSecretsWithServiceToken,
   type RunOptions,
+  type SecretFetchOptions,
 } from "../commands/run";
 import { getCacheDb } from "../helpers/cache";
-import { getApi } from "../lib/api";
+import { getApi, type ProtectedApi } from "../lib/api";
 import {
   getErrorMessage,
   hasActiveSession,
@@ -18,8 +19,15 @@ import {
   NOT_LOGGED_IN_MESSAGE,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
-import { findConfig } from "../lib/config";
+import { type ConfigResult, findConfig } from "../lib/config";
 import { buildChildEnv } from "../lib/env";
+import {
+  bindingSource,
+  parseProfiles,
+  type Profile,
+  ProfileError,
+  projectProfile,
+} from "../lib/profiles";
 import { loadProjectTree } from "../lib/projects";
 import pkg from "../package.json";
 import {
@@ -30,6 +38,13 @@ import {
   reviewedEnvironment,
 } from "./agent";
 import { ApprovalGate, type CredentialSource, parseApprovalMode } from "./approval";
+import { listApprovalKeyNames } from "./key-names";
+import {
+  type AgentPolicyRequest,
+  type AgentPolicyResolution,
+  type AgentPolicySelection,
+  resolveAgentPolicyRequest,
+} from "./policy";
 import {
   assertEnvDumpAllowed,
   DEFAULT_TIMEOUT_SECONDS,
@@ -79,13 +94,20 @@ export interface RunWithSecretsDeps {
   requireAuth: () => Promise<string | null>;
   hasPassword: () => Promise<boolean>;
   resolveProjectId: (explicit?: string) => Promise<string | null>;
+  resolveAgentPolicy: (request: AgentPolicyRequest) => Promise<AgentPolicyResolution>;
   fetchSecrets: (
     source: CredentialSource,
     projectId: string | null,
     options: RunOptions,
-    keys?: ReadonlySet<string>,
+    selection?: SecretFetchOptions,
   ) => Promise<Record<string, string>>;
   runCommand: typeof runCommandCaptured;
+  /** Names-only lookup for the approval prompt; failures fall back to not listing names. */
+  listKeyNames?: (
+    source: CredentialSource,
+    projectId: string | null,
+    options: RunOptions,
+  ) => Promise<string[] | null>;
 }
 
 interface AgentDeps extends RunWithSecretsDeps {
@@ -106,20 +128,67 @@ const defaultRunDeps: AgentDeps = {
     });
     return secrets.map(({ key }) => key);
   },
-  async fetchSecrets(source, projectId, options, keys) {
+  resolveAgentPolicy: async (request) => resolveAgentPolicyRequest(await findConfig(), request),
+  async fetchSecrets(source, projectId, options, selection) {
     if (source === "service-token") {
-      return (await prepareSecretsWithServiceToken(options)).secrets;
+      return (await prepareSecretsWithServiceToken(options, selection)).secrets;
     }
     if (!projectId) throw new Error("No project ID resolved");
     if (source === "api-key") {
-      return (await prepareSecretsWithApiKey(projectId, options)).secrets;
+      return (await prepareSecretsWithApiKey(projectId, options, selection)).secrets;
     }
     const db = await getCacheDb(projectId);
     const userKeyDb = await getUserKeyCacheDb();
-    return (await prepareSecrets(projectId, options, db, userKeyDb, getApi(), { keys })).secrets;
+    return (await prepareSecrets(projectId, options, db, userKeyDb, getApi(), selection)).secrets;
   },
   runCommand: runCommandCaptured,
+  listKeyNames: (source, projectId, options) =>
+    listApprovalKeyNames(source, projectId, options, process.env),
 };
+
+/** Fetches only the keys or profile outputs selected by the agent policy. */
+async function fetchPolicySecrets(
+  selection: AgentPolicySelection,
+  source: CredentialSource,
+  projectId: string | null,
+  environment: string,
+  deps: RunWithSecretsDeps,
+): Promise<Record<string, string>> {
+  const profileEnvironment =
+    selection.kind === "profile" ? selection.profile.environment : environment;
+  const profile: Profile =
+    selection.kind === "profile"
+      ? selection.profile
+      : {
+          name: "agent policy",
+          environment: profileEnvironment,
+          bindings: [...selection.bindings],
+        };
+
+  const keysByFolder = new Map<string | undefined, Set<string>>();
+  for (const binding of profile.bindings) {
+    const keys = keysByFolder.get(binding.folder) ?? new Set<string>();
+    keys.add(binding.key);
+    keysByFolder.set(binding.folder, keys);
+  }
+
+  try {
+    return await projectProfile(profile, async (folder) => {
+      const secrets = await deps.fetchSecrets(
+        source,
+        projectId,
+        { environment: profileEnvironment, folder },
+        { keys: keysByFolder.get(folder), allowEmpty: true },
+      );
+      return new Map(Object.entries(secrets));
+    });
+  } catch (err) {
+    if (selection.kind === "keys" && err instanceof ProfileError) {
+      throw new Error(err.message.replace(/^Profile "agent policy"/, "Agent policy"));
+    }
+    throw err;
+  }
+}
 
 /**
  * With approval enabled, the operator sees the exact request after the local checks and
@@ -150,10 +219,23 @@ export async function runWithSecrets(
       throw err;
     }
 
+    // Reviewed runs already name their exact keys and need per-run approval, so the
+    // relic.toml agent policy governs only the unrestricted run-with-secrets tool.
+    const policy: AgentPolicyResolution = keys
+      ? { allowed: true, environment: args.environment }
+      : await deps.resolveAgentPolicy({
+          command: args.command,
+          environment: args.environment,
+          folder: args.folder,
+          scope: args.scope,
+          projectId: args.projectId,
+        });
+    if (!policy.allowed) return errorText(policy.message);
+
     const timeoutSeconds = args.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS;
     let command = args.command;
     let options: RunOptions = {
-      environment: args.environment,
+      environment: policy.environment,
       folder: args.folder,
       scope: args.scope,
     };
@@ -173,7 +255,7 @@ export async function runWithSecrets(
         return errorText(NO_PASSWORD_MESSAGE);
       }
 
-      projectId = await deps.resolveProjectId(args.projectId);
+      projectId = policy.projectId ?? (await deps.resolveProjectId(args.projectId));
       if (!projectId) {
         return errorText(
           "No project ID provided and no relic.toml found. Use the projectId parameter or run `relic init`.",
@@ -197,6 +279,14 @@ export async function runWithSecrets(
         );
       }
 
+      let keyNames: readonly string[] | null = keys ?? null;
+      if (!keys && deps.listKeyNames) {
+        try {
+          keyNames = await deps.listKeyNames(source, projectId, options);
+        } catch {
+          keyNames = null;
+        }
+      }
       const approved = Object.freeze({
         command: Object.freeze([...command]),
         cwd,
@@ -208,6 +298,7 @@ export async function runWithSecrets(
         credentialSource: source,
         allowDangerousEnvDump: !keys && args.allowDangerousEnvDump === true,
         timeoutSeconds,
+        keyNames,
       });
       const decision = await gate.authorize(approved, signal);
       if (!decision.approved) {
@@ -222,7 +313,9 @@ export async function runWithSecrets(
     }
 
     if (signal?.aborted) return errorText("Request cancelled. The command was not run.");
-    const secrets = await deps.fetchSecrets(source, projectId, options, keys && new Set(keys));
+    const secrets = policy.selection
+      ? await fetchPolicySecrets(policy.selection, source, projectId, options.environment, deps)
+      : await deps.fetchSecrets(source, projectId, options, keys && { keys: new Set(keys) });
     if (signal?.aborted) return errorText("Request cancelled. The command was not run.");
 
     const result = await deps.runCommand({
@@ -308,11 +401,22 @@ function registerAgentTools(
   );
 }
 
+export interface McpServerOptions {
+  runDeps?: Partial<AgentDeps>;
+  loadConfig?: () => Promise<ConfigResult | null>;
+  api?: () => ProtectedApi;
+  requireAuth?: () => Promise<string | null>;
+}
+
 export function createMcpServer(
   gate: ApprovalGate,
   target?: AgentTarget,
-  deps: AgentDeps = defaultRunDeps,
+  options: McpServerOptions = {},
 ): McpServer {
+  const deps: AgentDeps = { ...defaultRunDeps, ...options.runDeps };
+  const loadConfig = options.loadConfig ?? findConfig;
+  const apiClient = options.api ?? getApi;
+  const checkAuth = options.requireAuth ?? requireAuth;
   const server = new McpServer({
     name: "relic",
     version: pkg.version,
@@ -323,7 +427,6 @@ export function createMcpServer(
     registerAgentTools(server, target, gate, deps);
     return server;
   }
-
   server.registerTool(
     "whoami",
     {
@@ -331,11 +434,11 @@ export function createMcpServer(
       annotations: { readOnlyHint: true, destructiveHint: false },
     },
     async () => {
-      const authError = await requireAuth();
+      const authError = await checkAuth();
       if (authError) return errorText(authError);
 
       try {
-        const user = await getApi().getCurrentUser();
+        const user = await apiClient().getCurrentUser();
         return json({ name: user.name, email: user.email, plan: user.hasPro ? "Pro" : "Free" });
       } catch (err) {
         return failure("fetch user", err);
@@ -350,11 +453,11 @@ export function createMcpServer(
       annotations: { readOnlyHint: true, destructiveHint: false },
     },
     async () => {
-      const authError = await requireAuth();
+      const authError = await checkAuth();
       if (authError) return errorText(authError);
 
       try {
-        const projects = await loadProjectTree(getApi());
+        const projects = await loadProjectTree(apiClient());
         return json(
           projects.map((project) => ({
             id: project.id,
@@ -376,6 +479,41 @@ export function createMcpServer(
   );
 
   server.registerTool(
+    "list-environments",
+    {
+      description: "List environment names for a project. Returns names only, never secret values.",
+      annotations: { readOnlyHint: true, destructiveHint: false },
+      inputSchema: {
+        projectId: z
+          .string()
+          .optional()
+          .describe("Project ID (defaults to relic.toml or RELIC_PROJECT_ID)"),
+      },
+    },
+    async ({ projectId }) => {
+      const authError = await checkAuth();
+      if (authError) return errorText(authError);
+
+      try {
+        const resolvedProjectId = await resolveProjectIdWithConfig(projectId);
+        if (!resolvedProjectId) {
+          return errorText(
+            "No project ID provided and no relic.toml found. Use the projectId parameter or run `relic init`.",
+          );
+        }
+        const environments = await apiClient().getProjectEnvironments(resolvedProjectId);
+        return json({
+          projectId: resolvedProjectId,
+          count: environments.length,
+          environments: environments.map((env) => env.name),
+        });
+      } catch (err) {
+        return failure("list environments", err);
+      }
+    },
+  );
+
+  server.registerTool(
     "list-secrets",
     {
       description:
@@ -388,11 +526,11 @@ export function createMcpServer(
       },
     },
     async ({ projectId, environment, folder }) => {
-      const authError = await requireAuth();
+      const authError = await checkAuth();
       if (authError) return errorText(authError);
 
       try {
-        const api = getApi();
+        const api = apiClient();
         const environments = await api.getProjectEnvironments(projectId);
         const env = environments.find((e) => e.name.toLowerCase() === environment.toLowerCase());
 
@@ -438,6 +576,39 @@ export function createMcpServer(
   );
 
   server.registerTool(
+    "list-profiles",
+    {
+      description:
+        "List application profiles declared in relic.toml. Returns profile names and key names only, never secret values.",
+      annotations: { readOnlyHint: true, destructiveHint: false },
+    },
+    async () => {
+      try {
+        const config = await loadConfig();
+        if (!config) {
+          return errorText(
+            "No relic.toml found in the current directory or any parent. Run `relic init` to initialize.",
+          );
+        }
+        const profiles = parseProfiles(config.config);
+        return json({
+          count: profiles.length,
+          profiles: profiles.map((profile) => ({
+            name: profile.name,
+            environment: profile.environment ?? null,
+            keys: profile.bindings.map((binding) => ({
+              name: binding.as,
+              source: bindingSource(binding),
+            })),
+          })),
+        });
+      } catch (err) {
+        return failure("list profiles", err);
+      }
+    },
+  );
+
+  server.registerTool(
     "get-current-project",
     {
       description: "Get the project configuration from relic.toml in the current directory",
@@ -445,7 +616,7 @@ export function createMcpServer(
     },
     async () => {
       try {
-        const config = await findConfig();
+        const config = await loadConfig();
         if (!config) {
           return errorText(
             "No relic.toml found in the current directory or any parent. Run `relic init` to initialize.",
@@ -467,6 +638,7 @@ export function createMcpServer(
     {
       description:
         "Run a command with Relic secrets injected as environment variables and return its exit code, stdout and stderr. " +
+        "The command must match an [[agent.commands]] entry in relic.toml; only the keys or profile declared for that entry are injected. " +
         "Secret values are redacted from the returned output on a best-effort basis (verbatim matches of values with 4+ characters become [REDACTED:KEY]); " +
         "encoded, split, or transformed values are not caught. " +
         "Common env-dump commands (env, printenv, bare set, PowerShell Env:) are refused unless allowDangerousEnvDump=true. " +
@@ -507,7 +679,7 @@ export function createMcpServer(
           ),
       },
     },
-    async (args, extra) => runWithSecrets(args, gate, extra.signal),
+    async (args, extra) => runWithSecrets(args, gate, extra.signal, deps),
   );
 
   return server;

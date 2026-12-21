@@ -1,7 +1,29 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import type { EnvironmentData, Environment } from "../lib/api";
+import { generateAESKey } from "@repo/crypto";
+import { Command } from "commander";
+import { ConvexError } from "convex/values";
+import type {
+  Environment,
+  EnvironmentData,
+  FullUser,
+  Project,
+  ProtectedApi,
+  Secret,
+} from "../lib/api";
+import { decryptSecretValue, encryptSecretValue } from "../lib/crypto";
 import type { Profile } from "../lib/profiles";
-import secrets, { listProfileSecretNames, listSecretNames, SecretNamesError } from "./secrets";
+import secrets, {
+  listProfileSecretNames,
+  listSecretNames,
+  registerSecretsCommands,
+  SecretNamesError,
+  type SecretsDeps,
+  type SecretsTerminal,
+  secretsDelete,
+  secretsGet,
+  secretsSet,
+  toSecretsFailure,
+} from "./secrets";
 
 const CIPHERTEXT = "ciphertext-that-must-never-leak";
 
@@ -262,5 +284,736 @@ describe("secrets command", () => {
     const output = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
     expect(output.error.code).toBe("invalid_option");
     expect(output.error.message).toContain("--folder");
+  });
+});
+
+const VALUE = "synthetic-plaintext-123";
+const OTHER_VALUE = "synthetic-plaintext-456";
+const projectKey = await generateAESKey();
+
+async function seedEnvironmentData(
+  entries: Array<{
+    id: string;
+    key: string;
+    value: string;
+    folderId?: string;
+    scope?: Secret["scope"];
+    valueType?: Secret["valueType"];
+  }>,
+): Promise<EnvironmentData> {
+  const secrets: Secret[] = await Promise.all(
+    entries.map(async (entry): Promise<Secret> => ({
+      id: entry.id,
+      key: entry.key,
+      encryptedValue: await encryptSecretValue(projectKey, entry.value),
+      environmentId: "env_dev",
+      folderId: entry.folderId,
+      valueType: entry.valueType ?? "string",
+      scope: entry.scope ?? "shared",
+    })),
+  );
+  return {
+    folders: [{ id: "fld_db", name: "database", environmentId: "env_dev" }],
+    secrets,
+  };
+}
+
+interface RecordedCalls {
+  createSecret: Array<{
+    environmentId: string;
+    folderId?: string;
+    key: string;
+    encryptedValue: string;
+    valueType?: string;
+    scope?: string;
+    expectedKeyVersion?: number;
+  }>;
+  updateSecret: Array<{
+    secretId: string;
+    key?: string;
+    encryptedValue?: string;
+    valueType?: string;
+    scope?: string;
+    expectedKeyVersion?: number;
+  }>;
+  deleteSecret: string[];
+}
+
+function createFakeApi(
+  data: EnvironmentData,
+  options: {
+    project?: Partial<Project>;
+    user?: Partial<FullUser>;
+    share?: { encryptedProjectKey: string } | null;
+  } = {},
+) {
+  const calls: RecordedCalls = { createSecret: [], updateSecret: [], deleteSecret: [] };
+  const project: Project = {
+    id: "proj_1",
+    name: "app",
+    slug: "app",
+    encryptedProjectKey: "enc_project_key",
+    keyVersion: 3,
+    isArchived: false,
+    ownerId: "user_1",
+    ...options.project,
+  };
+  const user: FullUser = {
+    id: "user_1",
+    name: "Ada",
+    email: "ada@example.test",
+    hasPro: true,
+    encryptedPrivateKey: "enc_private_key",
+    salt: "salt",
+    ...options.user,
+  };
+  const api = {
+    getProjectEnvironments: async () => environments,
+    getEnvironmentData: async () => data,
+    getProject: async () => project,
+    getFullUser: async () => user,
+    getProjectShare: async () => options.share ?? null,
+    createSecret: async (args: RecordedCalls["createSecret"][number]) => {
+      calls.createSecret.push(args);
+      return { id: "new_secret" };
+    },
+    updateSecret: async (args: RecordedCalls["updateSecret"][number]) => {
+      calls.updateSecret.push(args);
+      return { success: true };
+    },
+    deleteSecret: async (secretId: string) => {
+      calls.deleteSecret.push(secretId);
+      return { success: true };
+    },
+  };
+  return { api: api as unknown as ProtectedApi, calls };
+}
+
+interface FakeTerminal extends SecretsTerminal {
+  answers: Array<string | boolean | undefined>;
+  prompts: string[];
+  written: string[];
+  stdin: string;
+}
+
+function createTerminal(overrides: Partial<FakeTerminal> = {}): FakeTerminal {
+  const terminal: FakeTerminal = {
+    stdinIsTTY: true,
+    stdoutIsTTY: true,
+    answers: [],
+    prompts: [],
+    written: [],
+    stdin: "",
+    readStdin: async () => terminal.stdin,
+    promptSecret: async (message) => {
+      terminal.prompts.push(`secret:${message}`);
+      return terminal.answers.shift() as string | undefined;
+    },
+    confirm: async (message) => {
+      terminal.prompts.push(message);
+      return terminal.answers.shift() as boolean;
+    },
+    writeValue: (value) => {
+      terminal.written.push(value);
+    },
+    ...overrides,
+  };
+  return terminal;
+}
+
+function createDeps(api: ProtectedApi, terminal: FakeTerminal) {
+  const exits: number[] = [];
+  const unlocked: string[] = [];
+  const deps: SecretsDeps = {
+    api: () => api,
+    hasSession: async () => true,
+    resolveProjectId: async (project) => project ?? "proj_1",
+    unlockProjectKey: async (encryptedProjectKey) => {
+      unlocked.push(encryptedProjectKey);
+      return projectKey;
+    },
+    terminal,
+    exit: async (code) => {
+      exits.push(code);
+      throw new Error(`exit ${code}`);
+    },
+  };
+  return { deps, exits, unlocked };
+}
+
+describe("secrets set, get, and delete", () => {
+  let logSpy: ReturnType<typeof spyOn>;
+  let errorSpy: ReturnType<typeof spyOn>;
+  let stderrSpy: ReturnType<typeof spyOn>;
+
+  beforeEach(() => {
+    logSpy = spyOn(console, "log").mockImplementation(() => {});
+    errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
+  });
+
+  afterEach(() => {
+    logSpy.mockRestore();
+    errorSpy.mockRestore();
+    stderrSpy.mockRestore();
+  });
+
+  function stdoutText(): string {
+    return logSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
+  }
+
+  function errorText(): string {
+    return errorSpy.mock.calls.map((call: unknown[]) => call.map(String).join(" ")).join("\n");
+  }
+
+  function stderrText(): string {
+    return stderrSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("");
+  }
+
+  function output(): string {
+    return [stdoutText(), errorText(), stderrText()].join("\n");
+  }
+
+  describe("secrets set", () => {
+    test("reads stdin, encrypts locally, and creates the secret with scope and folder", async () => {
+      const data = await seedEnvironmentData([]);
+      const { api, calls } = createFakeApi(data);
+      const terminal = createTerminal({
+        stdinIsTTY: false,
+        stdoutIsTTY: false,
+        stdin: `${VALUE}\n`,
+      });
+      const { deps, exits } = createDeps(api, terminal);
+
+      await secretsSet(
+        "NEW_KEY",
+        { environment: "development", folder: "database", scope: "server" },
+        deps,
+      );
+
+      expect(exits).toEqual([]);
+      expect(terminal.prompts).toEqual([]);
+      expect(calls.updateSecret).toEqual([]);
+      expect(calls.createSecret).toHaveLength(1);
+      const created = calls.createSecret[0]!;
+      expect(created).toMatchObject({
+        environmentId: "env_dev",
+        folderId: "fld_db",
+        key: "NEW_KEY",
+        valueType: "string",
+        scope: "server",
+        expectedKeyVersion: 3,
+      });
+      expect(created.encryptedValue).not.toContain(VALUE);
+      expect(await decryptSecretValue(projectKey, created.encryptedValue)).toBe(VALUE);
+      expect(output()).not.toContain(VALUE);
+    });
+
+    test("prompts with a hidden prompt on a TTY and updates an existing secret", async () => {
+      const data = await seedEnvironmentData([
+        {
+          id: "s1",
+          key: "STRIPE_KEY",
+          value: OTHER_VALUE,
+          scope: "server",
+          valueType: "number",
+        },
+      ]);
+      const { api, calls } = createFakeApi(data);
+      const terminal = createTerminal({
+        stdinIsTTY: true,
+        stdoutIsTTY: true,
+        answers: ["42"],
+      });
+      const { deps, exits } = createDeps(api, terminal);
+
+      await secretsSet("STRIPE_KEY", { environment: "DEVELOPMENT" }, deps);
+
+      expect(exits).toEqual([]);
+      expect(terminal.prompts).toEqual(["secret:Value for STRIPE_KEY (development)"]);
+      expect(calls.createSecret).toEqual([]);
+      expect(calls.updateSecret).toHaveLength(1);
+      const updated = calls.updateSecret[0]!;
+      expect(updated).toMatchObject({
+        secretId: "s1",
+        key: "STRIPE_KEY",
+        valueType: "number",
+        scope: "server",
+        expectedKeyVersion: 3,
+      });
+      expect(await decryptSecretValue(projectKey, updated.encryptedValue!)).toBe("42");
+      expect(output()).not.toContain("42");
+    });
+
+    test("uses the share key for a shared project", async () => {
+      const data = await seedEnvironmentData([]);
+      const { api, calls } = createFakeApi(data, {
+        project: { ownerId: "owner_1" },
+        user: { id: "user_2" },
+        share: { encryptedProjectKey: "share_project_key" },
+      });
+      const terminal = createTerminal({
+        stdinIsTTY: false,
+        stdoutIsTTY: false,
+        stdin: VALUE,
+      });
+      const { deps, unlocked } = createDeps(api, terminal);
+
+      await secretsSet("NEW_KEY", { environment: "development" }, deps);
+
+      expect(unlocked).toEqual(["share_project_key"]);
+      expect(calls.createSecret).toHaveLength(1);
+    });
+
+    test("rejects invalid keys, scopes, empty values, and cancelled prompts without mutating", async () => {
+      const data = await seedEnvironmentData([]);
+      const { api, calls } = createFakeApi(data);
+      const terminal = createTerminal({
+        stdinIsTTY: false,
+        stdoutIsTTY: false,
+        stdin: VALUE,
+      });
+
+      let setup = createDeps(api, terminal);
+      await expect(
+        secretsSet("bad-key", { environment: "development" }, setup.deps),
+      ).rejects.toThrow("exit 1");
+      expect(setup.exits).toEqual([1]);
+      expect(output()).toContain("Invalid key");
+
+      setup = createDeps(api, terminal);
+      await expect(
+        secretsSet("NEW_KEY", { environment: "development", scope: "everything" }, setup.deps),
+      ).rejects.toThrow("exit 1");
+      expect(output()).toContain("--scope must be: client, server, or shared");
+
+      const empty = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false, stdin: "" });
+      setup = createDeps(api, empty);
+      await expect(
+        secretsSet("NEW_KEY", { environment: "development" }, setup.deps),
+      ).rejects.toThrow("exit 1");
+      expect(output()).toContain("Secret value cannot be empty");
+
+      const tooLong = createTerminal({
+        stdinIsTTY: false,
+        stdoutIsTTY: false,
+        stdin: "x".repeat(10001),
+      });
+      setup = createDeps(api, tooLong);
+      await expect(
+        secretsSet("NEW_KEY", { environment: "development" }, setup.deps),
+      ).rejects.toThrow("exit 1");
+      expect(output()).toContain("at most 10000 characters");
+
+      const cancelled = createTerminal({
+        stdinIsTTY: true,
+        stdoutIsTTY: true,
+        answers: [undefined],
+      });
+      setup = createDeps(api, cancelled);
+      await secretsSet("NEW_KEY", { environment: "development" }, setup.deps);
+      expect(setup.exits).toEqual([]);
+      expect(errorText()).toContain("Cancelled");
+      expect(calls.createSecret).toEqual([]);
+      expect(calls.updateSecret).toEqual([]);
+    });
+  });
+
+  describe("secrets get", () => {
+    test("decrypts locally and writes the raw value when stdout is not a terminal", async () => {
+      const data = await seedEnvironmentData([
+        { id: "s1", key: "STRIPE_KEY", value: VALUE, scope: "server" },
+      ]);
+      const { api } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
+      const { deps, exits } = createDeps(api, terminal);
+
+      await secretsGet("STRIPE_KEY", { environment: "development" }, deps);
+
+      expect(exits).toEqual([]);
+      expect(terminal.prompts).toEqual([]);
+      expect(terminal.written).toEqual([VALUE]);
+      expect(stdoutText()).toBe("");
+      expect(errorText()).toBe("");
+    });
+
+    test("asks before printing to a terminal and prints nothing when declined", async () => {
+      const data = await seedEnvironmentData([
+        { id: "s1", key: "STRIPE_KEY", value: VALUE, scope: "server" },
+      ]);
+      const { api } = createFakeApi(data);
+      const terminal = createTerminal({
+        stdinIsTTY: true,
+        stdoutIsTTY: true,
+        answers: [false],
+      });
+      let setup = createDeps(api, terminal);
+
+      await secretsGet("STRIPE_KEY", { environment: "development" }, setup.deps);
+
+      expect(setup.exits).toEqual([]);
+      expect(terminal.prompts).toEqual([
+        "Print the value of STRIPE_KEY in development to this terminal?",
+      ]);
+      expect(terminal.written).toEqual([]);
+      expect(errorText()).toContain("Cancelled");
+
+      const accepted = createTerminal({
+        stdinIsTTY: true,
+        stdoutIsTTY: true,
+        answers: [true],
+      });
+      setup = createDeps(api, accepted);
+      await secretsGet("STRIPE_KEY", { environment: "development" }, setup.deps);
+      expect(accepted.written).toEqual([VALUE]);
+    });
+
+    test("skips the terminal confirmation with --yes", async () => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: true, stdoutIsTTY: true });
+      const { deps } = createDeps(api, terminal);
+
+      await secretsGet("STRIPE_KEY", { environment: "development", yes: true }, deps);
+
+      expect(terminal.prompts).toEqual([]);
+      expect(terminal.written).toEqual([VALUE]);
+    });
+
+    test("requires --yes when stdout is a terminal but stdin is not", async () => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: true });
+
+      let setup = createDeps(api, terminal);
+      await expect(
+        secretsGet("STRIPE_KEY", { environment: "development" }, setup.deps),
+      ).rejects.toThrow("exit 1");
+      expect(setup.exits).toEqual([1]);
+      expect(output()).toContain("--yes");
+      expect(terminal.written).toEqual([]);
+
+      setup = createDeps(api, terminal);
+      await secretsGet("STRIPE_KEY", { environment: "development", yes: true }, setup.deps);
+      expect(terminal.written).toEqual([VALUE]);
+    });
+
+    test("prints JSON with metadata and the decrypted value", async () => {
+      const data = await seedEnvironmentData([
+        {
+          id: "s2",
+          key: "DATABASE_URL",
+          value: VALUE,
+          folderId: "fld_db",
+          scope: "server",
+        },
+      ]);
+      const { api } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
+      const { deps, exits } = createDeps(api, terminal);
+
+      await secretsGet(
+        "DATABASE_URL",
+        { environment: "development", folder: "Database", json: true },
+        deps,
+      );
+
+      expect(exits).toEqual([]);
+      expect(terminal.written).toEqual([]);
+      expect(JSON.parse(stdoutText())).toEqual({
+        projectId: "proj_1",
+        environment: "development",
+        folder: "database",
+        key: "DATABASE_URL",
+        value: VALUE,
+        scope: "server",
+        valueType: "string",
+      });
+    });
+
+    test("applies --scope as a filter and prints JSON errors", async () => {
+      const data = await seedEnvironmentData([
+        { id: "s1", key: "STRIPE_KEY", value: VALUE, scope: "server" },
+      ]);
+      const { api } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
+      const { deps, exits } = createDeps(api, terminal);
+
+      await expect(
+        secretsGet("STRIPE_KEY", { environment: "development", scope: "client", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+
+      expect(exits).toEqual([1]);
+      expect(JSON.parse(stdoutText())).toEqual({
+        error: {
+          code: "secret_not_found",
+          message: 'Secret "STRIPE_KEY" not found in development with scope client.',
+        },
+      });
+      expect(terminal.written).toEqual([]);
+    });
+
+    test("uses the share key for a shared project", async () => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api } = createFakeApi(data, {
+        project: { ownerId: "owner_1" },
+        user: { id: "user_2" },
+        share: { encryptedProjectKey: "share_project_key" },
+      });
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
+      const { deps, unlocked } = createDeps(api, terminal);
+
+      await secretsGet("STRIPE_KEY", { environment: "development" }, deps);
+
+      expect(unlocked).toEqual(["share_project_key"]);
+      expect(terminal.written).toEqual([VALUE]);
+    });
+
+    test("reports a missing session as a JSON error", async () => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
+      const { deps, exits } = createDeps(api, terminal);
+      deps.hasSession = async () => false;
+
+      await expect(
+        secretsGet("STRIPE_KEY", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+
+      expect(exits).toEqual([1]);
+      expect(JSON.parse(stdoutText())).toMatchObject({
+        error: { code: "not_logged_in" },
+      });
+      expect(terminal.written).toEqual([]);
+    });
+  });
+
+  describe("secrets delete", () => {
+    test("confirms and deletes the secret by id", async () => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api, calls } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: true, answers: [true] });
+      const { deps, exits } = createDeps(api, terminal);
+
+      await secretsDelete("STRIPE_KEY", { environment: "development" }, deps);
+
+      expect(exits).toEqual([]);
+      expect(terminal.prompts).toEqual([
+        "Delete STRIPE_KEY from development? You can restore it from history.",
+      ]);
+      expect(calls.deleteSecret).toEqual(["s1"]);
+      expect(output()).not.toContain(VALUE);
+    });
+
+    test("does not delete when confirmation is declined", async () => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api, calls } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: true, answers: [false] });
+      const { deps, exits } = createDeps(api, terminal);
+
+      await secretsDelete("STRIPE_KEY", { environment: "development" }, deps);
+
+      expect(exits).toEqual([]);
+      expect(calls.deleteSecret).toEqual([]);
+      expect(errorText()).toContain("Cancelled");
+    });
+
+    test("requires --yes in non-interactive shells", async () => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api, calls } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false });
+
+      let setup = createDeps(api, terminal);
+      await expect(
+        secretsDelete("STRIPE_KEY", { environment: "development" }, setup.deps),
+      ).rejects.toThrow("exit 1");
+      expect(setup.exits).toEqual([1]);
+      expect(output()).toContain("--yes");
+      expect(calls.deleteSecret).toEqual([]);
+
+      setup = createDeps(api, terminal);
+      await secretsDelete("STRIPE_KEY", { environment: "development", yes: true }, setup.deps);
+      expect(calls.deleteSecret).toEqual(["s1"]);
+    });
+
+    test("targets a folder and applies the scope filter", async () => {
+      const data = await seedEnvironmentData([
+        { id: "s_root", key: "DATABASE_URL", value: OTHER_VALUE },
+        {
+          id: "s_folder",
+          key: "DATABASE_URL",
+          value: VALUE,
+          folderId: "fld_db",
+          scope: "server",
+        },
+      ]);
+      const { api, calls } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false });
+
+      let setup = createDeps(api, terminal);
+      await secretsDelete(
+        "DATABASE_URL",
+        { environment: "development", folder: "database", scope: "server", yes: true },
+        setup.deps,
+      );
+      expect(calls.deleteSecret).toEqual(["s_folder"]);
+
+      setup = createDeps(api, terminal);
+      await expect(
+        secretsDelete(
+          "DATABASE_URL",
+          { environment: "development", folder: "database", scope: "client", yes: true },
+          setup.deps,
+        ),
+      ).rejects.toThrow("exit 1");
+      expect(output()).toContain("with scope client");
+      expect(calls.deleteSecret).toEqual(["s_folder"]);
+    });
+
+    test("reports missing folders and environments without deleting", async () => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api, calls } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false });
+
+      let setup = createDeps(api, terminal);
+      await expect(
+        secretsDelete(
+          "STRIPE_KEY",
+          { environment: "development", folder: "cache", yes: true },
+          setup.deps,
+        ),
+      ).rejects.toThrow("exit 1");
+      expect(output()).toContain('Folder "cache" not found');
+
+      setup = createDeps(api, terminal);
+      await expect(
+        secretsDelete("STRIPE_KEY", { environment: "staging", yes: true }, setup.deps),
+      ).rejects.toThrow("exit 1");
+      expect(output()).toContain('Environment "staging" not found');
+      expect(calls.deleteSecret).toEqual([]);
+    });
+  });
+});
+
+describe("registerSecretsCommands", () => {
+  test("registers set, get, and delete without value flags", () => {
+    const program = new Command();
+    registerSecretsCommands(program);
+    const secretsCmd = program.commands.find((command) => command.name() === "secrets")!;
+
+    expect(secretsCmd.commands.map((command) => command.name())).toEqual(["set", "get", "delete"]);
+    expect(secretsCmd.options.map((option) => option.long)).toEqual(
+      expect.arrayContaining([
+        "--environment",
+        "--profile",
+        "--folder",
+        "--scope",
+        "--project",
+        "--json",
+      ]),
+    );
+
+    const set = secretsCmd.commands.find((command) => command.name() === "set")!;
+    expect(set.registeredArguments.map((argument) => argument.name())).toEqual(["key"]);
+    expect(set.options.filter((option) => option.mandatory).map((option) => option.long)).toEqual([
+      "--environment",
+    ]);
+    const flags = secretsCmd.commands.flatMap((command) =>
+      command.options.map((option) => option.long),
+    );
+    for (const forbidden of ["--value", "--secret", "--plaintext"]) {
+      expect(flags).not.toContain(forbidden);
+    }
+  });
+
+  test("rejects a secret value passed as an argument to set", async () => {
+    const program = new Command()
+      .enablePositionalOptions()
+      .exitOverride()
+      .configureOutput({ writeErr: () => {}, writeOut: () => {} });
+    registerSecretsCommands(program);
+    const set = program.commands[0]!.commands.find((command) => command.name() === "set")!;
+    set.action(() => {});
+
+    await expect(
+      program.parseAsync(["secrets", "set", "NEW_KEY", VALUE, "-e", "development"], {
+        from: "user",
+      }),
+    ).rejects.toThrow("too many arguments");
+  });
+
+  test("parses subcommand flags and keeps the listing flags", async () => {
+    const program = new Command().enablePositionalOptions().exitOverride();
+    registerSecretsCommands(program);
+    const secretsCmd = program.commands[0]!;
+    const calls: unknown[] = [];
+
+    for (const name of ["set", "get", "delete"]) {
+      const subcommand = secretsCmd.commands.find((command) => command.name() === name)!;
+      subcommand.action((key: string, options: unknown) => {
+        calls.push([name, key, options]);
+      });
+    }
+    secretsCmd.action((options: unknown) => {
+      calls.push(["list", options]);
+    });
+
+    await program.parseAsync(
+      [
+        "secrets",
+        "set",
+        "NEW_KEY",
+        "-e",
+        "development",
+        "-f",
+        "database",
+        "-p",
+        "proj_1",
+        "--scope",
+        "server",
+      ],
+      { from: "user" },
+    );
+    await program.parseAsync(["secrets", "get", "NEW_KEY", "-e", "development", "--json", "-y"], {
+      from: "user",
+    });
+    await program.parseAsync(["secrets", "delete", "NEW_KEY", "-e", "development", "--yes"], {
+      from: "user",
+    });
+    await program.parseAsync(["secrets", "-e", "development", "--json"], { from: "user" });
+
+    expect(calls).toEqual([
+      [
+        "set",
+        "NEW_KEY",
+        { environment: "development", folder: "database", project: "proj_1", scope: "server" },
+      ],
+      ["get", "NEW_KEY", { environment: "development", json: true, yes: true }],
+      ["delete", "NEW_KEY", { environment: "development", yes: true }],
+      ["list", { environment: "development", json: true }],
+    ]);
+  });
+});
+
+describe("toSecretsFailure", () => {
+  test("maps backend errors to JSON error codes", () => {
+    expect(
+      toSecretsFailure(
+        new ConvexError(JSON.stringify({ code: "ENVIRONMENT_NOT_FOUND", message: "missing env" })),
+      ),
+    ).toEqual({ code: "environment_not_found", message: "missing env" });
+    expect(
+      toSecretsFailure(
+        new ConvexError(JSON.stringify({ code: "FOLDER_NOT_FOUND", message: "missing folder" })),
+      ),
+    ).toEqual({ code: "folder_not_found", message: "missing folder" });
+    expect(
+      toSecretsFailure(
+        new ConvexError(JSON.stringify({ code: "SECRET_NOT_FOUND", message: "missing secret" })),
+      ),
+    ).toEqual({ code: "secret_not_found", message: "missing secret" });
+    expect(
+      toSecretsFailure(new ConvexError(JSON.stringify({ code: "UNAUTHORIZED", message: "nope" }))),
+    ).toMatchObject({ code: "not_logged_in" });
   });
 });

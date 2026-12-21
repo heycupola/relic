@@ -12,12 +12,25 @@ inputs:
     required: false
     default: "latest"
   service-token:
-    description: "Optional RELIC_SERVICE_TOKEN to export for subsequent steps in the job."
+    description: "Optional RELIC_SERVICE_TOKEN to export for subsequent steps in the job. Service accounts (including OIDC ones) need this token for decryption."
     required: false
   github-token:
     description: "GitHub token used when resolving the latest release tag to avoid API rate limits."
     required: false
     default: ${{ github.token }}
+  oidc:
+    description: "Require GitHub Actions OIDC for a service account with an OIDC trust policy. Fails early unless the job grants `id-token: write`; the Relic CLI requests the token automatically."
+    required: false
+    default: "false"
+  profile:
+    description: "Profile from relic.toml to pass to `relic run --profile` when `command` is set."
+    required: false
+  environment:
+    description: "Environment name to pass to `relic run -e` when `command` is set. Omit when the profile pins an environment."
+    required: false
+  command:
+    description: "Optional command to run through `relic run` with the selected profile and environment after installing Relic."
+    required: false
 
 outputs:
   version:
@@ -30,6 +43,15 @@ outputs:
 runs:
   using: "composite"
   steps:
+    - name: Verify GitHub OIDC
+      if: inputs.oidc == 'true'
+      shell: bash
+      run: |
+        if [ -z "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" ] || [ -z "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]; then
+          echo "::error::OIDC is enabled but this job cannot request a GitHub token. Add 'permissions: id-token: write' to the workflow or job."
+          exit 1
+        fi
+
     - name: Install Relic (Unix)
       id: install-unix
       if: runner.os != 'Windows'
@@ -175,3 +197,49 @@ runs:
           echo "version=${{ steps.install-unix.outputs.version }}" >> "${GITHUB_OUTPUT}"
           echo "bin-path=${{ steps.install-unix.outputs.bin-path }}" >> "${GITHUB_OUTPUT}"
         fi
+
+    - name: Run with Relic (Unix)
+      if: runner.os != 'Windows' && inputs.command != ''
+      shell: bash
+      env:
+        INPUT_PROFILE: ${{ inputs.profile }}
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_COMMAND: ${{ inputs.command }}
+      run: |
+        set -euo pipefail
+
+        args=(run)
+        if [ -n "${INPUT_PROFILE:-}" ]; then
+          args+=(--profile "${INPUT_PROFILE}")
+        fi
+        if [ -n "${INPUT_ENVIRONMENT:-}" ]; then
+          args+=(-e "${INPUT_ENVIRONMENT}")
+        fi
+
+        echo "::group::relic run"
+        status=0
+        relic "${args[@]}" -- bash -c "${INPUT_COMMAND}" || status=$?
+        echo "::endgroup::"
+        exit "${status}"
+
+    - name: Run with Relic (Windows)
+      if: runner.os == 'Windows' && inputs.command != ''
+      shell: pwsh
+      env:
+        INPUT_PROFILE: ${{ inputs.profile }}
+        INPUT_ENVIRONMENT: ${{ inputs.environment }}
+        INPUT_COMMAND: ${{ inputs.command }}
+      run: |
+        $ErrorActionPreference = "Stop"
+
+        $relicArgs = @("run")
+        if (-not [string]::IsNullOrWhiteSpace($env:INPUT_PROFILE)) {
+          $relicArgs += @("--profile", $env:INPUT_PROFILE)
+        }
+        if (-not [string]::IsNullOrWhiteSpace($env:INPUT_ENVIRONMENT)) {
+          $relicArgs += @("-e", $env:INPUT_ENVIRONMENT)
+        }
+        $relicArgs += @("--", "pwsh", "-NoLogo", "-NoProfile", "-Command", $env:INPUT_COMMAND)
+
+        & relic @relicArgs
+        exit $LASTEXITCODE

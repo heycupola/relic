@@ -55,6 +55,12 @@ body {
   padding: 20px;
 }
 
+.fill-window .popup {
+  width: 100%;
+  max-width: 380px;
+  margin: 0 auto;
+}
+
 .header {
   display: flex;
   align-items: center;
@@ -98,7 +104,7 @@ svg {
 }
 
 .note {
-  margin-top: 12px;
+  margin: 0;
   text-align: center;
 }
 
@@ -106,11 +112,61 @@ svg {
   display: none;
 }
 
+.tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 2px;
+  margin-bottom: 16px;
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+
+.tab {
+  padding: 7px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.tab[aria-selected="true"] {
+  background: var(--bg);
+  color: var(--text);
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.12);
+}
+
+.tab:hover:not(:disabled):not([aria-selected="true"]) {
+  color: var(--text);
+}
+
+.tab:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.tab:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.panel,
 .form,
 .group {
   display: flex;
   flex-direction: column;
   gap: 12px;
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.panel > .hint {
+  margin: 0;
 }
 
 fieldset {
@@ -277,11 +333,39 @@ input[aria-invalid="true"] {
   cursor: not-allowed;
 }
 
+.origin {
+  padding: 10px 12px;
+  border-radius: var(--radius);
+  background: var(--surface);
+  overflow-wrap: anywhere;
+  font-weight: 500;
+}
+
+.origin.is-unsupported {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.fill-notice {
+  margin: 10px 0 16px;
+  color: var(--text);
+  font-size: 13px;
+}
+
+.panel .fill-notice {
+  margin: 0;
+}
+
+.fill-window .submit {
+  margin-top: 0;
+}
+
 .submit {
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: 8px;
+  width: 100%;
   margin-top: 4px;
   height: 38px;
   border: 0;
@@ -360,8 +444,10 @@ input[aria-invalid="true"] {
   }
 
   .segmented input:checked + label,
+  .tab[aria-selected="true"],
   .submit,
-  .status {
+  .status,
+  .origin {
     border: 1px solid CanvasText;
   }
 }

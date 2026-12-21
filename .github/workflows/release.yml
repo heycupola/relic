@@ -222,6 +222,7 @@ jobs:
     permissions:
       contents: write
       id-token: write
+      attestations: write
     outputs:
       sha_darwin_arm64: ${{ steps.homebrew_shas.outputs.sha_darwin_arm64 }}
       sha_darwin_x64: ${{ steps.homebrew_shas.outputs.sha_darwin_x64 }}
@@ -246,6 +247,84 @@ jobs:
           for platform in darwin-arm64 darwin-x64 linux-x64 win32-x64; do
             cp artifacts/cli-$platform/relic-$platform.* dist/ 2>/dev/null || true
           done
+
+      - name: Install Syft
+        id: syft
+        uses: anchore/sbom-action/download-syft@v0
+        with:
+          syft-version: v1.57.1
+
+      - name: Generate SBOMs
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          set -euo pipefail
+          "$SYFT" scan dir:. \
+            --exclude './node_modules/**' \
+            --exclude '**/node_modules/**' \
+            --exclude './.git/**' \
+            -o "spdx-json@2.3=dist/relic-source.spdx.json"
+          for archive in dist/relic-*.tar.gz dist/relic-*.zip; do
+            [ -f "$archive" ] || continue
+            name=$(basename "$archive")
+            platform=${name#relic-}
+            platform=${platform%.tar.gz}
+            platform=${platform%.zip}
+            unpack="$RUNNER_TEMP/sbom-$platform"
+            rm -rf "$unpack"
+            mkdir -p "$unpack"
+            case "$archive" in
+              *.tar.gz) tar -xzf "$archive" -C "$unpack" ;;
+              *.zip) unzip -q "$archive" -d "$unpack" ;;
+            esac
+            "$SYFT" scan "dir:$unpack" -o "spdx-json@2.3=dist/relic-${platform}.spdx.json"
+          done
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v4
+        with:
+          cosign-release: "v3.1.5"
+
+      - name: Sign release artifacts with Sigstore
+        run: |
+          set -euo pipefail
+          for file in dist/relic-*.tar.gz dist/relic-*.zip dist/relic-*.spdx.json; do
+            [ -f "$file" ] || continue
+            cosign sign-blob --yes --bundle "${file}.sigstore.json" "$file"
+          done
+
+      - name: Attest build provenance
+        uses: actions/attest@v4
+        with:
+          subject-path: |
+            dist/relic-darwin-arm64.tar.gz
+            dist/relic-darwin-x64.tar.gz
+            dist/relic-linux-x64.tar.gz
+            dist/relic-win32-x64.zip
+
+      - name: Attest SBOM (darwin-arm64)
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/relic-darwin-arm64.tar.gz
+          sbom-path: dist/relic-darwin-arm64.spdx.json
+
+      - name: Attest SBOM (darwin-x64)
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/relic-darwin-x64.tar.gz
+          sbom-path: dist/relic-darwin-x64.spdx.json
+
+      - name: Attest SBOM (linux-x64)
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/relic-linux-x64.tar.gz
+          sbom-path: dist/relic-linux-x64.spdx.json
+
+      - name: Attest SBOM (win32-x64)
+        uses: actions/attest@v4
+        with:
+          subject-path: dist/relic-win32-x64.zip
+          sbom-path: dist/relic-win32-x64.spdx.json
 
       - name: Compute Homebrew and Scoop checksums
         id: homebrew_shas
@@ -310,6 +389,8 @@ jobs:
             dist/relic-darwin-x64.tar.gz
             dist/relic-linux-x64.tar.gz
             dist/relic-win32-x64.zip
+            dist/relic-*.spdx.json
+            dist/relic-*.sigstore.json
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 

@@ -1,5 +1,13 @@
-import { describe, expect, test } from "bun:test";
-import { sanitizeStack } from "./telemetry";
+import { afterEach, beforeEach, describe, expect, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  isOnboardingTelemetryEnabled,
+  recordLoginForOnboarding,
+  sanitizeStack,
+  trackFirstSuccessfulRun,
+} from "./telemetry";
 
 describe("sanitizeStack", () => {
   test("reduces absolute paths to file basenames", () => {
@@ -20,5 +28,101 @@ describe("sanitizeStack", () => {
 
   test("returns undefined without a stack", () => {
     expect(sanitizeStack(undefined)).toBeUndefined();
+  });
+});
+
+describe("first-run onboarding telemetry", () => {
+  let dir: string;
+
+  beforeEach(async () => {
+    dir = await mkdtemp(join(tmpdir(), "relic-onboarding-"));
+  });
+
+  afterEach(async () => {
+    await rm(dir, { recursive: true, force: true });
+  });
+
+  function collectEvents() {
+    const events: Array<{ event: string; properties?: Record<string, unknown> }> = [];
+    return {
+      events,
+      track: (event: string, properties?: Record<string, unknown>) => {
+        events.push({ event, properties });
+      },
+    };
+  }
+
+  test("sends only the elapsed time once after login", () => {
+    const { events, track } = collectEvents();
+
+    recordLoginForOnboarding({ configDir: dir, now: 1_000, enabled: true });
+    expect(trackFirstSuccessfulRun({ configDir: dir, now: 4_500, enabled: true, track })).toBe(
+      true,
+    );
+
+    expect(events).toEqual([
+      { event: "cli_first_run_completed", properties: { duration_ms: 3_500 } },
+    ]);
+    expect(Object.keys(events[0]!.properties!)).toEqual(["duration_ms"]);
+
+    expect(trackFirstSuccessfulRun({ configDir: dir, now: 9_000, enabled: true, track })).toBe(
+      false,
+    );
+    expect(events).toHaveLength(1);
+  });
+
+  test("measures from the most recent login before the first run", () => {
+    const { events, track } = collectEvents();
+
+    recordLoginForOnboarding({ configDir: dir, now: 1_000, enabled: true });
+    recordLoginForOnboarding({ configDir: dir, now: 2_000, enabled: true });
+    trackFirstSuccessfulRun({ configDir: dir, now: 4_500, enabled: true, track });
+
+    expect(events).toEqual([
+      { event: "cli_first_run_completed", properties: { duration_ms: 2_500 } },
+    ]);
+  });
+
+  test("does not send without a successful login", () => {
+    const { events, track } = collectEvents();
+
+    expect(trackFirstSuccessfulRun({ configDir: dir, now: 4_500, enabled: true, track })).toBe(
+      false,
+    );
+    expect(events).toHaveLength(0);
+  });
+
+  test("does not record a login or send when telemetry is disabled at login", () => {
+    const { events, track } = collectEvents();
+
+    recordLoginForOnboarding({ configDir: dir, now: 1_000, enabled: false });
+    expect(trackFirstSuccessfulRun({ configDir: dir, now: 4_500, enabled: true, track })).toBe(
+      false,
+    );
+    expect(events).toHaveLength(0);
+  });
+
+  test("does not send a stale event if telemetry is disabled before the first run", () => {
+    const { events, track } = collectEvents();
+
+    recordLoginForOnboarding({ configDir: dir, now: 1_000, enabled: true });
+    expect(trackFirstSuccessfulRun({ configDir: dir, now: 4_500, enabled: false, track })).toBe(
+      true,
+    );
+    expect(events).toHaveLength(0);
+
+    expect(trackFirstSuccessfulRun({ configDir: dir, now: 9_000, enabled: true, track })).toBe(
+      false,
+    );
+    expect(events).toHaveLength(0);
+  });
+
+  test("respects the existing telemetry preference and environment gates", () => {
+    expect(isOnboardingTelemetryEnabled({}, null)).toBe(true);
+    expect(isOnboardingTelemetryEnabled({}, true)).toBe(true);
+    expect(isOnboardingTelemetryEnabled({}, false)).toBe(false);
+    expect(isOnboardingTelemetryEnabled({ RELIC_TELEMETRY: "false" }, true)).toBe(false);
+    expect(isOnboardingTelemetryEnabled({ CI: "1" }, true)).toBe(false);
+    expect(isOnboardingTelemetryEnabled({ DEV: "true" }, true)).toBe(false);
   });
 });

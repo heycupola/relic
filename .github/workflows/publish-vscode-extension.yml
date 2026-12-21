@@ -1,3 +1,12 @@
+# Publishes apps/vscode-extension to the VS Code Marketplace and Open VSX.
+#
+# Repository secrets (none are configured in the repository yet; see
+# apps/vscode-extension/PUBLISHING.md):
+#   OVSX_PAT  Required. Open VSX access token for the cupola namespace.
+#   VSCE_PAT  Optional legacy Azure DevOps PAT. When unset, the Marketplace publish uses
+#             Trusted Publishing (vsce --oidc) with a policy for heycupola/relic and this
+#             workflow. Microsoft is retiring global Marketplace PATs, so prefer Trusted
+#             Publishing.
 name: Publish VS Code Extension
 
 on:
@@ -21,6 +30,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     if: github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
     outputs:
       changed: ${{ steps.version.outputs.changed }}
 
@@ -106,6 +119,71 @@ jobs:
                   print(f"missing: {name}")
               sys.exit(1)
           PY
+
+      - name: Install Syft
+        if: steps.version.outputs.changed == 'true'
+        id: syft
+        uses: anchore/sbom-action/download-syft@v0
+        with:
+          syft-version: v1.57.1
+
+      - name: Generate SBOM
+        if: steps.version.outputs.changed == 'true'
+        working-directory: apps/vscode-extension
+        env:
+          SYFT: ${{ steps.syft.outputs.cmd }}
+        run: |
+          set -euo pipefail
+          rm -rf "$RUNNER_TEMP/relic-vsix"
+          unzip -q relic-vscode.vsix -d "$RUNNER_TEMP/relic-vsix"
+          "$SYFT" scan "dir:$RUNNER_TEMP/relic-vsix" -o "spdx-json@2.3=relic-vscode.spdx.json"
+          "$SYFT" scan "dir:$GITHUB_WORKSPACE" \
+            --exclude './node_modules/**' \
+            --exclude '**/node_modules/**' \
+            --exclude './.git/**' \
+            -o "spdx-json@2.3=relic-vscode-source.spdx.json"
+
+      - name: Install cosign
+        if: steps.version.outputs.changed == 'true'
+        uses: sigstore/cosign-installer@v4
+        with:
+          cosign-release: "v3.1.5"
+
+      - name: Sign the VSIX and SBOM with Sigstore
+        if: steps.version.outputs.changed == 'true'
+        working-directory: apps/vscode-extension
+        run: |
+          set -euo pipefail
+          cosign sign-blob --yes --bundle relic-vscode.vsix.sigstore.json relic-vscode.vsix
+          cosign sign-blob --yes --bundle relic-vscode.spdx.json.sigstore.json relic-vscode.spdx.json
+          cosign sign-blob --yes --bundle relic-vscode-source.spdx.json.sigstore.json relic-vscode-source.spdx.json
+
+      - name: Attest build provenance
+        if: steps.version.outputs.changed == 'true'
+        uses: actions/attest@v4
+        with:
+          subject-path: apps/vscode-extension/relic-vscode.vsix
+
+      - name: Attest SBOM
+        if: steps.version.outputs.changed == 'true'
+        uses: actions/attest@v4
+        with:
+          subject-path: apps/vscode-extension/relic-vscode.vsix
+          sbom-path: apps/vscode-extension/relic-vscode.spdx.json
+
+      - name: Upload SBOM and signatures
+        if: steps.version.outputs.changed == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: relic-vscode-attestations
+          path: |
+            apps/vscode-extension/relic-vscode.spdx.json
+            apps/vscode-extension/relic-vscode-source.spdx.json
+            apps/vscode-extension/relic-vscode.vsix.sigstore.json
+            apps/vscode-extension/relic-vscode.spdx.json.sigstore.json
+            apps/vscode-extension/relic-vscode-source.spdx.json.sigstore.json
+          if-no-files-found: error
+          retention-days: 90
 
       - name: Upload the package
         if: steps.version.outputs.changed == 'true'

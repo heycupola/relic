@@ -38,7 +38,7 @@ Service accounts provide passwordless CI/CD integration. See the [Service Accoun
 
 ## GitHub Actions
 
-Use the `heycupola/relic` GitHub Action to install the prebuilt Relic CLI binary in seconds (no Node.js or Bun setup required):
+Use the `heycupola/relic` GitHub Action to install the prebuilt Relic CLI binary in seconds (no Node.js or Bun setup required). It can also run a command through `relic run` with a `relic.toml` profile:
 
 ```yaml
 name: Deploy
@@ -48,8 +48,8 @@ on:
     branches: [main]
 
 permissions:
-  id-token: write
   contents: read
+  id-token: write
 
 jobs:
   deploy:
@@ -61,15 +61,49 @@ jobs:
         uses: heycupola/relic@main
         with:
           service-token: ${{ secrets.RELIC_SERVICE_TOKEN }}
-
-      - name: Deploy with secrets
-        run: relic run -e production -- npm run deploy
+          oidc: true
+          profile: app
+          environment: production
+          command: npm run deploy
 ```
 
+The action installs Relic, exports `RELIC_SERVICE_TOKEN` for later steps, verifies the OIDC permission when `oidc: true`, and then runs:
+
+```bash
+relic run --profile app -e production -- bash -c "npm run deploy"
+```
+
+If you leave `command` empty, the action only installs Relic and exports the token. Run `relic run` yourself in a later step:
+
+```yaml
+      - name: Setup Relic
+        uses: heycupola/relic@main
+        with:
+          service-token: ${{ secrets.RELIC_SERVICE_TOKEN }}
+          oidc: true
+
+      - name: Deploy with secrets
+        run: relic run -e production --profile app -- npm run deploy
+```
+
+| Input          | Description                                                                                                  |
+| -------------- | ------------------------------------------------------------------------------------------------------------ |
+| `version`      | Relic version to install (`latest`, `0.10.2`, or `v0.10.2`). Defaults to `latest`.                           |
+| `service-token` | `RELIC_SERVICE_TOKEN` to export for the job. Service accounts still need this token for decryption.          |
+| `github-token` | Token used to resolve the latest release. Defaults to `${{ github.token }}`.                                 |
+| `oidc`         | Set `true` for a service account with an OIDC trust policy. Fails early unless the job grants `id-token: write`. |
+| `profile`      | Profile from `relic.toml` to pass to `relic run --profile` when `command` is set.                            |
+| `environment`  | Environment name for `relic run -e` when `command` is set. Omit when the profile pins an environment.        |
+| `command`      | Optional command to run through `relic run` with the selected profile and environment.                       |
+
 <Note>
-  The `id-token: write` permission is required if you configured OIDC on your service account.
-  Without OIDC, it can be omitted. You can also pin a specific CLI version with `version: "0.10.2"`
-  or pass `RELIC_SERVICE_TOKEN` directly on individual steps instead of `with: service-token`.
+  OIDC verifies the job's identity but does not replace the service token, which is still required
+  for client-side decryption. When `oidc: true`, the action checks that the job can request a
+  GitHub OIDC token and fails early with a reminder to add `permissions: id-token: write`. The CLI
+  then requests the token with audience `relic` automatically. Omit `oidc` if the service account
+  has no OIDC policy, pin a CLI version with `version: "0.10.2"`, or pass `RELIC_SERVICE_TOKEN`
+  directly on individual steps instead of `with: service-token`. Commit `relic.toml` and check out
+  the repository before using `profile`.
 </Note>
 
 ### Check for Missing Keys Before Deploying
@@ -125,6 +159,29 @@ relic run -e production --inherit-env -- npm run build
 ```
 
 `--inherit-env` excludes parent variables prefixed with `RELIC_` or `_RELIC_` on all platforms. It can still pass other CI credentials to the command. Use it only with trusted build steps.
+
+## Docker BuildKit Secret Mounts
+
+To pass secrets to a `docker build` without baking them into an image, use `relic run` with BuildKit's `--secret` flag and `RUN --mount=type=secret` in the Dockerfile. `relic run` injects the selected values into the `docker` process, and BuildKit mounts only the requested secrets for the duration of each `RUN` step:
+
+```bash
+relic run -e production -- docker build \
+  --secret id=npm_token,env=NPM_TOKEN \
+  -t acme/web .
+```
+
+```dockerfile
+# syntax=docker/dockerfile:1
+FROM node:22-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN --mount=type=secret,id=npm_token,required=true \
+    printf '//registry.npmjs.org/:_authToken=%s\n' "$(cat /run/secrets/npm_token)" > .npmrc && \
+    npm ci && \
+    rm -f .npmrc
+```
+
+See [Docker BuildKit secrets](/guides/docker) for multiple secrets, file-shaped secrets, profile examples, and the GitHub Action workflow.
 
 ## Running as PID 1
 

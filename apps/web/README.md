@@ -19,11 +19,14 @@ Pages are organized into `(protected)` and `(public)` route groups. Protected pa
 
 **Protected** (require auth):
 
-| Route                 | Description                  |
-| --------------------- | ---------------------------- |
-| `/dashboard`          | Projects, API keys, activity |
-| `/dashboard/settings` | Account settings             |
-| `/onboarding`         | Post-signup flow             |
+| Route                             | Description                                |
+| --------------------------------- | ------------------------------------------ |
+| `/dashboard`                      | Projects, API keys, activity               |
+| `/dashboard/projects`             | Browser vault for projects                 |
+| `/dashboard/projects/[projectId]` | View, add, and edit secrets in the browser |
+| `/dashboard/settings`             | Account settings                           |
+| `/onboarding`                     | Post-signup flow                           |
+| `/oauth/authorize`                | CLI device code authorization              |
 
 **Public** (no auth required):
 
