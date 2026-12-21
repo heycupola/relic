@@ -55,7 +55,7 @@ For the original tool set, start the server with `relic mcp --approval ask` to r
 - `ask` prompts on each run. Review the command, arguments, working directory, key names, credential source, project and environment.
 - `session` also lets you approve the exact request for up to 15 minutes in this server process. Changing the request requires another approval. Service token requests always require a fresh decision.
 
-On macOS, if [Relic Desktop](../../desktop/README.md) is running, it asks you to approve the request and requires Touch ID or your login password. If the app isn't running, Relic falls back to a native system dialog. Supported Unix systems use a controlling terminal. In approval modes, denial, timeout or an unavailable prompt prevents execution. Use `ask` when the assistant can change the files the command runs.
+On macOS, if [Relic Desktop](/guides/desktop-app) is running, it asks you to approve the request and requires Touch ID or your login password. If the app isn't running, Relic falls back to a native system dialog. Supported Unix systems use a controlling terminal. In approval modes, denial, timeout or an unavailable prompt prevents execution. Use `ask` when the assistant can change the files the command runs.
 
 <Warning>
   Approval covers the request, not the contents of scripts or executables. The command can read its injected values. Only approve commands and code you trust. Personal vault links aren't included in MCP selections.
