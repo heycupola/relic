@@ -11,32 +11,6 @@ interface CopyCommandProps {
   compact?: boolean;
 }
 
-function CommandText({ command }: { command: string }) {
-  return command.split(/(\s+)/).map((token, index) => {
-    if (!token) return null;
-    if (/^\s+$/.test(token)) return token;
-    if (token === "|") {
-      return (
-        <span key={index}>
-          <wbr />|
-        </span>
-      );
-    }
-
-    const parts = token.split(/(?<=\/)/).filter(Boolean);
-    return (
-      <span key={index}>
-        {parts.map((part, partIndex) => (
-          <span key={partIndex} className="whitespace-nowrap">
-            {part}
-            {part.endsWith("/") && partIndex < parts.length - 1 ? <wbr /> : null}
-          </span>
-        ))}
-      </span>
-    );
-  });
-}
-
 export function CopyCommand({
   command,
   label = `Copy "${command}"`,
@@ -48,20 +22,20 @@ export function CopyCommand({
     <div className="@container min-w-0">
       <div
         className={cn(
-          "flex items-start gap-2 border border-border bg-muted/30",
+          "flex items-center gap-2 border border-border bg-muted/30",
           compact ? "py-1 ps-3 pe-1" : "py-2 ps-3 pe-1 sm:ps-4 sm:pe-2",
         )}
       >
         <code
           className={cn(
-            "min-w-0 flex-1 py-2.5 font-mono text-xs leading-5 break-words",
+            "min-w-0 flex-1 overflow-x-auto py-2.5 font-mono text-xs leading-5 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
             !compact && "@lg:text-sm",
           )}
         >
           <span aria-hidden="true" className="me-3 select-none text-ink">
             $
           </span>
-          <CommandText command={command} />
+          {command}
         </code>
         <button
           type="button"

@@ -31,7 +31,7 @@ const publicNavLinks = [
   { href: ENTERPRISE_URL, label: "Enterprise", external: true },
 ];
 
-const navLink = `inline-flex min-h-11 min-w-11 items-center gap-1 py-2 text-foreground/65 transition-colors hover:text-foreground aria-[current=page]:text-ink ${focusRing}`;
+const navLink = `inline-flex min-h-11 items-center gap-1 py-2 text-foreground/65 transition-colors hover:text-foreground aria-[current=page]:text-ink ${focusRing}`;
 
 function GitHubLink() {
   const [stars, setStars] = useState<number | null>(null);
@@ -166,7 +166,7 @@ export function Header({ showLogout = false }: HeaderProps) {
           <>
             <nav
               aria-label="Primary"
-              className="ms-8 hidden items-center gap-5 md:flex lg:ms-12 lg:gap-7"
+              className="ms-8 hidden items-center gap-6 md:flex lg:ms-12 lg:gap-8"
             >
               {links}
             </nav>
