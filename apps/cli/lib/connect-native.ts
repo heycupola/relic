@@ -32,7 +32,7 @@ export interface ConnectRuntime {
   cleanup(directory: string): void;
 }
 
-const PSQL = [
+export const PSQL = [
   ...[19, 18, 17, 16].flatMap((version) => [
     `/usr/lib/postgresql/${version}/bin/psql`,
     `/usr/pgsql-${version}/bin/psql`,
@@ -42,8 +42,29 @@ const PSQL = [
   "/usr/local/bin/psql",
 ];
 
+/** Verified TLS, SCRAM authentication and no password, history or certificate files. */
+export function psqlEnvironment(
+  target: Extract<Connection, { kind: "database" }>,
+): Record<string, string> {
+  return {
+    HOME: "/dev/null",
+    PGHOST: target.host,
+    PGPORT: target.port,
+    PGUSER: target.username,
+    PGDATABASE: target.database,
+    PGPASSWORD: target.password,
+    PGPASSFILE: "/dev/null",
+    PGSSLMODE: "verify-full",
+    PGSSLROOTCERT: "system",
+    PGSSLCERTMODE: "disable",
+    PGGSSENCMODE: "disable",
+    PGREQUIREAUTH: "scram-sha-256",
+    PSQL_HISTORY: "/dev/null",
+  };
+}
+
 // Reject symlinks, writable paths, set-id programs and script wrappers (e.g. pg_wrapper).
-function trusted(path: string): boolean {
+export function trusted(path: string): boolean {
   try {
     for (let dir = dirname(path); ; dir = dirname(dir)) {
       const parent = lstatSync(dir);
@@ -169,22 +190,9 @@ export async function runClient(
     if (target.kind === "database") {
       const psql = PSQL.find(runtime.trusted);
       if (!psql) throw new ConnectError("No trusted native psql client was found.");
-      const env = {
-        HOME: "/dev/null",
-        PGHOST: target.host,
-        PGPORT: target.port,
-        PGUSER: target.username,
-        PGDATABASE: target.database,
-        PGPASSWORD: target.password,
-        PGPASSFILE: "/dev/null",
-        PGSSLMODE: "verify-full",
-        PGSSLROOTCERT: "system",
-        PGSSLCERTMODE: "disable",
-        PGGSSENCMODE: "disable",
-        PGREQUIREAUTH: "scram-sha-256",
-        PSQL_HISTORY: "/dev/null",
-      };
-      await successful(start([psql, "-X", "-w", "-n", "-P", "pager=off"], env, interactive));
+      await successful(
+        start([psql, "-X", "-w", "-n", "-P", "pager=off"], psqlEnvironment(target), interactive),
+      );
       return;
     }
 

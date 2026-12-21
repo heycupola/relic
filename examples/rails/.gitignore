@@ -1,0 +1,7 @@
+.bundle
+log
+tmp
+vendor/bundle
+.env
+.env.*
+!.env.example

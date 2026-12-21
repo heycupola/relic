@@ -1,0 +1,16 @@
+apiVersion: v2
+name: relic-kubernetes
+description: Relic secrets provider for External Secrets Operator
+type: application
+version: 0.1.0
+appVersion: "0.1.0"
+home: https://withrelic.com
+sources:
+  - https://github.com/heycupola/relic
+keywords:
+  - secrets
+  - external-secrets
+  - kubernetes
+maintainers:
+  - name: Relic
+    url: https://withrelic.com

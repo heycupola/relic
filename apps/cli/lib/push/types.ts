@@ -79,6 +79,7 @@ export interface PushOptions {
   scope?: string;
   project?: string;
   profile?: string;
+  grant?: string;
   dryRun?: boolean;
   prune?: boolean;
   yes?: boolean;

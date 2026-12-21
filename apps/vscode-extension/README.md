@@ -1,8 +1,13 @@
 # Relic for VS Code and Cursor
 
+[![VS Code Marketplace](https://img.shields.io/visual-studio-marketplace/v/cupola.relic-vscode)](https://marketplace.visualstudio.com/items?itemName=cupola.relic-vscode)
+[![Open VSX](https://img.shields.io/open-vsx/v/cupola/relic-vscode)](https://open-vsx.org/extension/cupola/relic-vscode)
+
 Run, debug, and test your code with [Relic](https://withrelic.com) secrets without needing a plaintext `.env` file.
 
 Relic encrypts secret values on your device before uploading them. The extension uses secret names for diagnostics. The `relic` CLI decrypts values locally and injects them into the processes it starts.
+
+Read the [security whitepaper](https://docs.withrelic.com/security/whitepaper) and [threat model](https://docs.withrelic.com/security/threat-model) for the encryption design and its limits.
 
 ## Install
 

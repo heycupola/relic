@@ -1,33 +1,76 @@
 #!/bin/sh
-# Builds a release binary and wraps it in an ad-hoc signed, menu-bar-only app bundle
-# at .build/Relic Desktop.app. Does not install, launch or notarize anything.
+# Builds a release binary and wraps it in a menu-bar-only app bundle at
+# .build/Relic Desktop.app. Does not install, launch, notarize or publish anything.
+#
+# Environment:
+#   VERSION         marketing version (default: apps/desktop/VERSION)
+#   BUILD_NUMBER    numeric CFBundleVersion (default: 1)
+#   SIGN_IDENTITY   codesign identity (default: "-", ad-hoc)
+#   ARCHS           space-separated architectures (default: host architecture)
+#   UPDATE_FEED_URL Sparkle feed URL (default: production; empty disables updates)
 set -eu
 
 cd "$(dirname "$0")/.."
-swift build -c release --product RelicDesktop
-BIN="$(swift build -c release --show-bin-path)/RelicDesktop"
-APP=".build/Relic Desktop.app"
 
+VERSION="${VERSION:-$(tr -d '[:space:]' < VERSION)}"
+BUILD_NUMBER="${BUILD_NUMBER:-1}"
+SIGN_IDENTITY="${SIGN_IDENTITY:--}"
+ARCHS="${ARCHS:-$(uname -m)}"
+FEED_URL="${UPDATE_FEED_URL-https://raw.githubusercontent.com/heycupola/relic/desktop-appcast/appcast.xml}"
+
+case "$VERSION" in
+  ''|*[!0-9A-Za-z._-]*) echo "Invalid VERSION: $VERSION" >&2; exit 1 ;;
+esac
+case "$BUILD_NUMBER" in
+  ''|*[!0-9]*) echo "Invalid BUILD_NUMBER: $BUILD_NUMBER" >&2; exit 1 ;;
+esac
+
+build_flags=""
+for arch in $ARCHS; do
+  build_flags="$build_flags --arch $arch"
+done
+
+# shellcheck disable=SC2086
+swift build -c release $build_flags --product RelicDesktop \
+  -Xlinker -rpath -Xlinker @loader_path/../Frameworks
+# shellcheck disable=SC2086
+BIN_DIR="$(swift build -c release $build_flags --show-bin-path)"
+BIN="$BIN_DIR/RelicDesktop"
+SPARKLE="$BIN_DIR/Sparkle.framework"
+if [ ! -d "$SPARKLE" ]; then
+  echo "Sparkle.framework was not produced by swift build." >&2
+  exit 1
+fi
+
+APP=".build/Relic Desktop.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
 cp "$BIN" "$APP/Contents/MacOS/RelicDesktop"
-cat > "$APP/Contents/Info.plist" <<'PLIST'
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-  <key>CFBundleIdentifier</key><string>com.relic.desktop</string>
-  <key>CFBundleName</key><string>Relic Desktop</string>
-  <key>CFBundleDisplayName</key><string>Relic Desktop</string>
-  <key>CFBundleExecutable</key><string>RelicDesktop</string>
-  <key>CFBundlePackageType</key><string>APPL</string>
-  <key>CFBundleShortVersionString</key><string>0.1.0</string>
-  <key>CFBundleVersion</key><string>1</string>
-  <key>LSMinimumSystemVersion</key><string>14.0</string>
-  <key>LSUIElement</key><true/>
-  <key>NSHighResolutionCapable</key><true/>
-</dict>
-</plist>
-PLIST
-codesign --force --sign - --options runtime "$APP"
-echo "Built $APP"
+ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
+
+sed -e "s|__VERSION__|$VERSION|g" \
+    -e "s|__BUILD_NUMBER__|$BUILD_NUMBER|g" \
+    -e "s|__FEED_URL__|$FEED_URL|g" \
+    Resources/Info.plist > "$APP/Contents/Info.plist"
+plutil -lint "$APP/Contents/Info.plist" >/dev/null
+
+FRAMEWORK="$APP/Contents/Frameworks/Sparkle.framework"
+NESTED="$FRAMEWORK/Versions/B"
+
+if [ "$SIGN_IDENTITY" = "-" ]; then
+  # Ad-hoc builds cannot use hardened runtime with the embedded framework.
+  for item in "$NESTED/Autoupdate" "$NESTED/Updater.app" \
+    "$NESTED/XPCServices/Downloader.xpc" "$NESTED/XPCServices/Installer.xpc" "$FRAMEWORK"; do
+    codesign --force --preserve-metadata=entitlements,identifier --sign - "$item"
+  done
+  codesign --force --sign - "$APP"
+else
+  for item in "$NESTED/Autoupdate" "$NESTED/Updater.app" \
+    "$NESTED/XPCServices/Downloader.xpc" "$NESTED/XPCServices/Installer.xpc" "$FRAMEWORK"; do
+    codesign --force --preserve-metadata=entitlements,identifier --options runtime --timestamp --sign "$SIGN_IDENTITY" "$item"
+  done
+  codesign --force --options runtime --timestamp --sign "$SIGN_IDENTITY" "$APP"
+fi
+
+codesign --verify --deep --strict "$APP"
+echo "Built $APP ($VERSION build $BUILD_NUMBER)"

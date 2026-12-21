@@ -13,6 +13,21 @@ const schema = defineSchema({
     .index("by_deviceCode", ["deviceCode"])
     .index("by_userCode", ["userCode"])
     .index("by_expiresAt", ["expiresAt"]),
+  member: tables.member
+    .index("by_organization_user", ["organizationId", "userId"])
+    .index("by_user_organization", ["userId", "organizationId"]),
+  invitation: tables.invitation.index("by_email_organization_status", [
+    "email",
+    "organizationId",
+    "status",
+  ]),
+  ssoProvider: tables.ssoProvider
+    .index("by_organization", ["organizationId"])
+    .index("by_domain", ["domain"])
+    .index("by_domain_verified", ["domainVerified"]),
+  scimProvider: tables.scimProvider
+    .index("by_organization_provider", ["organizationId", "providerId"])
+    .index("by_scim_token", ["scimToken"]),
 });
 
 export default schema;

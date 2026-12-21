@@ -1,0 +1,337 @@
+import { describe, expect, test } from "bun:test";
+import { randomBytes } from "node:crypto";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { createServer, type Server, type Socket } from "node:net";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  type ApprovalPrompt,
+  type ApprovalRequest,
+  ApprovalGate,
+  type PromptAnswer,
+  snapshotRequest,
+} from "./approval";
+import { PromptBusyError } from "./approval-errors";
+import {
+  createDesktopApprovalPrompt,
+  desktopApprovalMac,
+  inspectDesktopApprovalEndpoint,
+} from "./desktop-approval";
+
+function request(overrides: Partial<ApprovalRequest> = {}): ApprovalRequest {
+  return {
+    command: ["npm", "run", "test"],
+    cwd: "/work/app",
+    projectId: "proj_123",
+    environment: "development",
+    folder: "db",
+    scope: "server",
+    credentialSource: "session",
+    allowDangerousEnvDump: false,
+    timeoutSeconds: 120,
+    keyNames: ["API_KEY", "DATABASE_URL"],
+    ...overrides,
+  };
+}
+
+interface FakeDesktop {
+  dir: string;
+  socketPath: string;
+  token: string;
+  requests: Array<Record<string, any>>;
+  close(): Promise<void>;
+}
+
+async function startDesktop(
+  onRequest: (request: Record<string, any>, socket: Socket, token: string) => void,
+  options: { token?: string; dirMode?: number; skipToken?: boolean } = {},
+): Promise<FakeDesktop> {
+  const root = mkdtempSync(join(tmpdir(), "relic-desktop-test-"));
+  const dir = join(root, "desktop");
+  mkdirSync(dir, { mode: 0o700 });
+  chmodSync(dir, options.dirMode ?? 0o700);
+  const token = options.token ?? randomBytes(32).toString("hex");
+  if (!options.skipToken) {
+    writeFileSync(join(dir, "token"), `${token}\n`, { mode: 0o600 });
+    chmodSync(join(dir, "token"), 0o600);
+  }
+  const socketPath = join(dir, "approval.sock");
+  const requests: Array<Record<string, any>> = [];
+  const server: Server = createServer((socket) => {
+    let buffer = "";
+    socket.on("data", (chunk) => {
+      buffer += chunk.toString();
+      const newline = buffer.indexOf("\n");
+      if (newline === -1) return;
+      const parsed = JSON.parse(buffer.slice(0, newline));
+      requests.push(parsed);
+      onRequest(parsed, socket, token);
+    });
+  });
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject);
+    server.listen(socketPath, resolve);
+  });
+  return {
+    dir,
+    socketPath,
+    token,
+    requests,
+    async close() {
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+      rmSync(root, { recursive: true, force: true });
+    },
+  };
+}
+
+function respond(socket: Socket, token: string, id: string, decision: string) {
+  socket.end(
+    `${JSON.stringify({
+      v: 1,
+      type: "decision",
+      id,
+      decision,
+      mac: desktopApprovalMac(token, id, decision),
+    })}\n`,
+  );
+}
+
+function input(overrides: Record<string, unknown> = {}) {
+  return {
+    text: "An AI agent asked Relic to run a command with decrypted secrets.",
+    allowSession: true,
+    timeoutMs: 5_000,
+    signal: new AbortController().signal,
+    request: snapshotRequest(request()),
+    sessionTtlMs: 15 * 60_000,
+    ...overrides,
+  };
+}
+
+function fallbackPrompt(answer: PromptAnswer = "deny") {
+  const calls: number[] = [];
+  const prompt: ApprovalPrompt = {
+    kind: "fallback",
+    async ask() {
+      calls.push(1);
+      return answer;
+    },
+  };
+  return { prompt, calls };
+}
+
+describe("desktop approval channel", () => {
+  test("signs decisions with the MAC format the desktop app expects", () => {
+    const token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    expect(desktopApprovalMac(token, "abc", "allow-once")).toBe(
+      "7b79696d9bdb41f3c557c1ce2cdd2737a60d4d4e81281eb6dbc9c9cb60f516c3",
+    );
+  });
+
+  test("sends the structured request with key names and accepts a signed allow", async () => {
+    const desktop = await startDesktop((req, socket, token) => {
+      respond(socket, token, req.id, "allow-once");
+    });
+    try {
+      const { prompt, calls } = fallbackPrompt();
+      const desktopPrompt = createDesktopApprovalPrompt({
+        directory: desktop.dir,
+        fallback: prompt,
+      });
+      expect(desktopPrompt.kind).toBe("desktop app");
+      expect(await desktopPrompt.ask(input())).toBe("allow-once");
+      expect(calls).toHaveLength(0);
+      expect(desktop.requests).toHaveLength(1);
+      const sent = desktop.requests[0]!;
+      expect(sent.v).toBe(1);
+      expect(sent.type).toBe("approval");
+      expect(sent.token).toBe(desktop.token);
+      expect(sent.request).toMatchObject({
+        command: ["npm", "run", "test"],
+        cwd: "/work/app",
+        projectId: "proj_123",
+        environment: "development",
+        folder: "db",
+        scope: "server",
+        credentialSource: "session",
+        allowDangerousEnvDump: false,
+        timeoutSeconds: 120,
+        keyNames: ["API_KEY", "DATABASE_URL"],
+        allowSession: true,
+        sessionTtlMs: 15 * 60_000,
+        timeoutMs: 5_000,
+      });
+    } finally {
+      await desktop.close();
+    }
+  });
+
+  test("maps allow-session, deny and timeout decisions", async () => {
+    for (const decision of ["allow-session", "deny", "timeout"] as const) {
+      const desktop = await startDesktop((req, socket, token) => {
+        respond(socket, token, req.id, decision);
+      });
+      try {
+        const desktopPrompt = createDesktopApprovalPrompt({
+          directory: desktop.dir,
+          fallback: null,
+        });
+        expect(await desktopPrompt.ask(input())).toBe(decision);
+      } finally {
+        await desktop.close();
+      }
+    }
+  });
+
+  test("refuses a response whose MAC, id or decision is wrong", async () => {
+    const desktop = await startDesktop((req, socket, token) => {
+      socket.end(
+        `${JSON.stringify({
+          v: 1,
+          type: "decision",
+          id: req.id,
+          decision: "allow-once",
+          mac: "00".repeat(32),
+        })}\n`,
+      );
+      void token;
+    });
+    try {
+      const desktopPrompt = createDesktopApprovalPrompt({
+        directory: desktop.dir,
+        fallback: null,
+      });
+      await expect(desktopPrompt.ask(input())).rejects.toThrow("failed authentication");
+    } finally {
+      await desktop.close();
+    }
+
+    const otherId = await startDesktop((req, socket, token) => {
+      respond(socket, token, "not-the-request-id", "allow-once");
+    });
+    try {
+      const desktopPrompt = createDesktopApprovalPrompt({
+        directory: otherId.dir,
+        fallback: null,
+      });
+      await expect(desktopPrompt.ask(input())).rejects.toThrow("unexpected approval response");
+    } finally {
+      await otherId.close();
+    }
+  });
+
+  test("fails closed when the app sends an unknown decision or closes", async () => {
+    const unknown = await startDesktop((req, socket, token) => {
+      respond(socket, token, req.id, "approve-forever");
+    });
+    try {
+      const desktopPrompt = createDesktopApprovalPrompt({
+        directory: unknown.dir,
+        fallback: null,
+      });
+      await expect(desktopPrompt.ask(input())).rejects.toThrow("unknown approval decision");
+    } finally {
+      await unknown.close();
+    }
+
+    const closed = await startDesktop((_req, socket) => socket.destroy());
+    try {
+      const desktopPrompt = createDesktopApprovalPrompt({
+        directory: closed.dir,
+        fallback: null,
+      });
+      await expect(desktopPrompt.ask(input())).rejects.toThrow();
+    } finally {
+      await closed.close();
+    }
+  });
+
+  test("falls back to the current prompt when the app is not running", async () => {
+    const missingDir = join(tmpdir(), `relic-desktop-missing-${randomBytes(4).toString("hex")}`);
+    const { prompt, calls } = fallbackPrompt("allow-once");
+    const desktopPrompt = createDesktopApprovalPrompt({
+      directory: missingDir,
+      fallback: prompt,
+    });
+    expect(desktopPrompt.kind).toBe("fallback");
+    expect(await desktopPrompt.ask(input())).toBe("allow-once");
+    expect(calls).toHaveLength(1);
+  });
+
+  test("treats an unsafe directory or missing token as unavailable", async () => {
+    const worldReadable = await startDesktop(
+      (req, socket, token) => {
+        respond(socket, token, req.id, "allow-once");
+      },
+      { dirMode: 0o755 },
+    );
+    try {
+      expect(inspectDesktopApprovalEndpoint(worldReadable.dir)).toBeNull();
+      const { prompt, calls } = fallbackPrompt("deny");
+      const desktopPrompt = createDesktopApprovalPrompt({
+        directory: worldReadable.dir,
+        fallback: prompt,
+      });
+      expect(await desktopPrompt.ask(input())).toBe("deny");
+      expect(calls).toHaveLength(1);
+      expect(worldReadable.requests).toHaveLength(0);
+    } finally {
+      await worldReadable.close();
+    }
+
+    const noToken = await startDesktop(
+      (req, socket, token) => respond(socket, token, req.id, "allow-once"),
+      { skipToken: true },
+    );
+    try {
+      const { prompt, calls } = fallbackPrompt("deny");
+      const desktopPrompt = createDesktopApprovalPrompt({
+        directory: noToken.dir,
+        fallback: prompt,
+      });
+      expect(await desktopPrompt.ask(input())).toBe("deny");
+      expect(calls).toHaveLength(1);
+    } finally {
+      await noToken.close();
+    }
+  });
+
+  test("maps a busy app to the gate's busy refusal", async () => {
+    const desktop = await startDesktop((req, socket, token) => {
+      respond(socket, token, req.id, "busy");
+    });
+    try {
+      const desktopPrompt = createDesktopApprovalPrompt({
+        directory: desktop.dir,
+        fallback: null,
+      });
+      await expect(desktopPrompt.ask(input())).rejects.toBeInstanceOf(PromptBusyError);
+      const gate = new ApprovalGate({ mode: "ask", prompt: desktopPrompt });
+      expect(await gate.authorize(request())).toMatchObject({
+        approved: false,
+        reason: "busy",
+      });
+    } finally {
+      await desktop.close();
+    }
+  });
+
+  test("stops waiting when the request is cancelled", async () => {
+    const desktop = await startDesktop(() => {
+      // Never answer.
+    });
+    try {
+      const desktopPrompt = createDesktopApprovalPrompt({
+        directory: desktop.dir,
+        fallback: null,
+      });
+      const controller = new AbortController();
+      const pending = desktopPrompt.ask(input({ signal: controller.signal }));
+      await Bun.sleep(20);
+      controller.abort();
+      expect(await pending).toBe("deny");
+    } finally {
+      await desktop.close();
+    }
+  });
+});

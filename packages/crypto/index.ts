@@ -696,6 +696,18 @@ export async function unwrapProjectKeyWithServiceToken(
   return await unwrapAESKeyWithRSA(encryptedProjectKey, privateKey);
 }
 
+export {
+  buildRotationPayload,
+  reEncryptHistoryEntries,
+  wrapProjectKeyFor,
+  type RotationHistoryEntry,
+  type RotationInput,
+  type RotationPayload,
+  type RotationSecret,
+  type RotationServiceAccount,
+  type RotationShare,
+} from "./rotation";
+
 function arrayBufferToBase64(buffer: ArrayBuffer | Uint8Array): string {
   const bytes = buffer instanceof ArrayBuffer ? new Uint8Array(buffer) : buffer;
   return Buffer.from(bytes).toString("base64");

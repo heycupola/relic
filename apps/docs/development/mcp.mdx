@@ -52,10 +52,10 @@ Use [client setup](https://withrelic.com/agents) for project configurations, inc
 For the original tool set, start the server with `relic mcp --approval ask` to review each `run-with-secrets` request before Relic fetches the values. In your client's configuration, use `"args": ["mcp", "--approval", "ask"]`. This keeps the original output policy: the client receives logs with best-effort redaction.
 
 - `off` is the default and keeps the existing behavior.
-- `ask` prompts on each run. Review the command, arguments, working directory, credential source, project and environment.
+- `ask` prompts on each run. Review the command, arguments, working directory, key names, credential source, project and environment.
 - `session` also lets you approve the exact request for up to 15 minutes in this server process. Changing the request requires another approval. Service token requests always require a fresh decision.
 
-Relic uses a native dialog on macOS or a controlling terminal on supported Unix systems. In approval modes, denial, timeout or an unavailable prompt prevents execution. Use `ask` when the assistant can change the files the command runs.
+On macOS, if [Relic Desktop](../../desktop/README.md) is running, it asks you to approve the request and requires Touch ID or your login password. If the app isn't running, Relic falls back to a native system dialog. Supported Unix systems use a controlling terminal. In approval modes, denial, timeout or an unavailable prompt prevents execution. Use `ask` when the assistant can change the files the command runs.
 
 <Warning>
   Approval covers the request, not the contents of scripts or executables. The command can read its injected values. Only approve commands and code you trust. Personal vault links aren't included in MCP selections.
@@ -138,6 +138,33 @@ If the desktop client doesn't start in your project, the restricted modes won't 
 | macOS    | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 | Windows  | `%APPDATA%\Claude\claude_desktop_config.json`                     |
 
+## Agent policy
+
+Add `[[agent.commands]]` entries to `relic.toml` to limit which commands `run-with-secrets` may run and which keys each one receives. The MCP server reads the nearest `relic.toml` from its working directory. Once a policy exists, a call without a matching entry is refused before any secret is fetched. Without a policy, `run-with-secrets` works as before.
+
+```toml
+project_id = "your-project-id"
+
+[[agent.commands]]
+command = ["bun", "test"]
+environment = "development"
+keys = ["DATABASE_URL", "stripe/SECRET_KEY"]
+
+[[agent.commands]]
+command = ["bun", "dev"]
+profile = "api"
+```
+
+Each `[[agent.commands]]` entry allows one exact command and argument array. Matching is exact: `["bun", "test"]` does not allow `["bun", "test", "--watch"]`. Every entry must set either `keys` or `profile`:
+
+- `keys` is a non-empty list of `KEY` or `folder/KEY` sources. Only those values are fetched and injected. A `folder/KEY` source is injected as `KEY`. Names must be valid environment variable names and unique ignoring case.
+- `profile` names a `[profiles.<name>]` entry in the same `relic.toml`. The command receives the profile's output names. The profile must pin an environment or the command entry must set `environment`.
+- `environment` is the environment the command receives. It is required with `keys`. With a pinned profile it is optional, but if set it must match the profile's pin.
+
+The policy is tied to `project_id` in the same `relic.toml`; a request for another project is refused. Because the entry chooses the keys, `folder` and `scope` cannot be set on `run-with-secrets` while a policy is active. Invalid policy entries are refused with an error that names the entry without echoing its value. The declared keys or profile are fetched with only those names, and existing env-dump blocking, redaction, and approval behavior still apply.
+
+The policy governs the original `run-with-secrets` tool. The [restricted modes](#restricted-modes) don't read it, because each reviewed run already names its exact keys and needs your approval.
+
 ## Available tools
 
 The following tools belong to the original `relic mcp` server **without** `--mode`. The two restricted modes use the [smaller schemas above](#restricted-modes).
@@ -149,6 +176,18 @@ Returns the authenticated user's name, email, and plan.
 ### `list-projects`
 
 Lists all projects (owned and shared) with their environments and folders.
+
+### `list-environments`
+
+Lists environment names for a project. Returns names only, never secret values.
+
+| Parameter   | Required | Description                                                 |
+| ----------- | -------- | ----------------------------------------------------------- |
+| `projectId` | No       | Project ID (defaults to `relic.toml` or `RELIC_PROJECT_ID`) |
+
+### `list-profiles`
+
+Lists application profiles declared in `relic.toml` with their environment and key names. Returns names only, never secret values.
 
 ### `list-secrets`
 
@@ -168,18 +207,19 @@ Reads `relic.toml` from the current directory and returns the project ID and con
 
 ### `run-with-secrets`
 
-Runs a command with decrypted secrets injected as environment variables. Returns the command's exit code, stdout, and stderr, with secret values redacted on a best-effort basis.
+Runs a command with decrypted secrets injected as environment variables. Returns the command's exit code, stdout, and stderr, with secret values redacted on a best-effort basis. The command must match an `[[agent.commands]]` entry in `relic.toml`, and only the keys or profile declared for that entry are injected.
 
-| Parameter                | Required | Description                                                       |
-| ------------------------ | -------- | ----------------------------------------------------------------- |
-| `command`                | Yes      | Command and arguments (e.g. `["npm", "test"]`)                    |
-| `environment`            | Yes      | Environment name                                                  |
-| `folder`                 | No       | Folder name                                                       |
-| `scope`                  | No       | Scope filter: `client`, `server`, or `shared`                     |
-| `projectId`              | No       | Project ID (defaults to `relic.toml` or `RELIC_PROJECT_ID`)       |
-| `timeoutSeconds`         | No       | Kill the command after this many seconds (default `120`, max `600`) |
-| `allowDangerousEnvDump`  | No       | Opt in to run common env-dump commands (default `false`)          |
+| Parameter                | Required | Description                                                               |
+| ------------------------ | -------- | ------------------------------------------------------------------------- |
+| `command`                | Yes      | Command and arguments (e.g. `["npm", "test"]`)                            |
+| `environment`            | Yes      | Environment name (must match the policy entry)                            |
+| `folder`                 | No       | Folder name (not allowed while an agent policy is active)                 |
+| `scope`                  | No       | Scope filter: `client`, `server`, or `shared` (not allowed with a policy) |
+| `projectId`              | No       | Project ID (must match `project_id` in `relic.toml` with a policy)         |
+| `timeoutSeconds`         | No       | Kill the command after this many seconds (default `120`, max `600`)       |
+| `allowDangerousEnvDump`  | No       | Opt in to run common env-dump commands (default `false`)                  |
 
+- **Agent policy**: commands outside the `[agent]` policy are refused with an error before any secret is fetched. See [Agent policy](#agent-policy).
 - **Redaction**: every decrypted secret value of 4 or more characters is replaced with `[REDACTED:KEY]` in stdout and stderr before the output is returned.
 - **Env-dump gate**: bare `env` / `printenv` / `set`, shell prefixes (`exec` / `command` / `builtin`), process wrappers (`nice` / `stdbuf` / `busybox`), alternate builtins (`export -p`, `declare -x` / `-p`, `typeset -x`, `compgen -e`), `/proc/*/environ`, PowerShell `Env:` listings, and opaque PowerShell `-EncodedCommand` (including inside `sh -c` / `pwsh -c`) are refused unless `allowDangerousEnvDump` is `true`. `env FOO=bar cmd` is still allowed.
 - **Credentials**: the command inherits the MCP server's environment minus all `RELIC_*` variables, so `RELIC_PASSWORD`, `RELIC_API_KEY`, and `RELIC_SERVICE_TOKEN` are not visible to it.

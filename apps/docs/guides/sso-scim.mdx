@@ -1,0 +1,205 @@
+---
+title: Single Sign-On and SCIM
+description: Configure SAML 2.0 or OIDC single sign-on and SCIM provisioning with Okta or Microsoft Entra ID.
+---
+
+Organizations can use their identity provider for sign-in (SAML 2.0 or OIDC) and SCIM 2.0 for user provisioning and deprovisioning. Configure both from **Dashboard → Organization** in the Relic web dashboard.
+
+<Note>
+  **SSO replaces sign-in only.** Every member still sets a master password in the Relic CLI to
+  encrypt their private key on their device. Relic never sees the master password or private key.
+  SSO does not create, reset, or recover a member's encryption keys.
+</Note>
+
+## Before You Start
+
+- You need an organization in Relic and an **owner** or **admin** role in it. Create one from
+  **Dashboard → Organization → New organization**.
+- You need admin access to your identity provider (Okta or Microsoft Entra ID).
+- You need access to your email domain's DNS records. Relic requires a DNS TXT record to prove
+  domain ownership before SSO sign-in is enabled.
+- Choose a short lowercase **provider ID** for each identity provider, such as `okta` or
+  `entra-id`. It is part of the callback URLs. SCIM connections need their own provider ID (for
+  example `okta-scim`), because SSO and SCIM provider IDs cannot be the same.
+
+Relic uses these URLs (replace `<provider-id>` with your provider ID):
+
+| Purpose | URL |
+| --- | --- |
+| OIDC redirect URI | `https://withrelic.com/api/auth/sso/callback/<provider-id>` |
+| SAML ACS URL / Reply URL | `https://withrelic.com/api/auth/sso/saml2/sp/acs/<provider-id>` |
+| SAML SP Entity ID / Audience URI | `https://withrelic.com/api/auth/sso/saml2/sp/metadata?providerId=<provider-id>` |
+| SAML SP metadata | `https://withrelic.com/api/auth/sso/saml2/sp/metadata?providerId=<provider-id>` |
+| SCIM base URL | `https://withrelic.com/api/auth/scim/v2` |
+
+If you self-host Relic, replace `https://withrelic.com` with your `SITE_URL`.
+
+## Verify Your Email Domain
+
+After you add an identity provider, its status is **pending DNS** and SSO sign-in is blocked. Relic
+shows the exact TXT record to add:
+
+- **Record name:** `_better-auth-token-<provider-id>.<your-domain>` (for example
+  `_better-auth-token-okta.acme.com`)
+- **Record value:** `_better-auth-token-<provider-id>=<token>` (the token is shown in the dashboard)
+
+Add the TXT record at your DNS provider, wait for it to propagate, then click **Verify domain** in
+Relic. The record value may also be just `<token>`. Verification prevents another organization
+from claiming your email domain, and it lets SSO link to existing Relic accounts with the same
+verified email address.
+
+## Sign-In Behavior
+
+- Members sign in at the Relic login page with **Continue with SSO**, enter their work email, and
+  are redirected to your identity provider.
+- A new SSO user is added to the organization as a `member`. They still need to run `relic` in a
+  terminal to set their master password and create their encryption keys before they can decrypt
+  secrets or receive project shares.
+- An existing Relic user with a matching verified email is linked to the SSO provider and keeps
+  their existing master password and encrypted private key.
+- You can keep multiple providers for one organization (for example, Okta for one domain and Entra
+  ID for another), as long as each provider has a unique provider ID.
+
+## Okta
+
+### SAML 2.0 with Okta
+
+1. In the Okta Admin Console, go to **Applications → Applications → Create App Integration** and
+   choose **SAML 2.0**.
+2. On **General Settings**, name the app (for example `Relic`) and continue.
+3. On **SAML Settings**, enter:
+   - **Single sign-on URL:** the Relic ACS URL for your provider ID.
+   - **Audience URI (SP Entity ID):** the Relic SP Entity ID for your provider ID.
+   - **Name ID format:** `EmailAddress` (or `Persistent` with an email attribute).
+   - **Application username:** `Email`.
+4. Add attribute statements so Relic receives the member's profile:
+   - `email` → `user.email`
+   - `displayName` → `user.displayName`
+   - `givenName` → `user.firstName`
+   - `surname` → `user.lastName`
+5. Finish creating the app, then open **Sign On** and copy the **Identity Provider metadata** XML
+   (or note the **Sign on URL** and **Signing Certificate**).
+6. In Relic, open **Dashboard → Organization → Single sign-on → Add provider**, choose
+   **SAML 2.0**, and enter:
+   - **Provider ID:** for example `okta`
+   - **Email domain:** your company email domain
+   - **IdP metadata XML:** paste the metadata XML from Okta (recommended), or enter the **IdP SSO
+     URL** and **X.509 signing certificate**
+7. Add the DNS TXT record shown by Relic and click **Verify domain**.
+8. Assign users or groups to the Okta app. They can now sign in with SSO.
+
+### OIDC with Okta
+
+1. In the Okta Admin Console, go to **Applications → Applications → Create App Integration** and
+   choose **OIDC - OpenID Connect** and **Web Application**.
+2. Set **Sign-in redirect URIs** to the Relic OIDC redirect URI for your provider ID.
+3. Save the app, then copy the **Client ID** and **Client secret** from the **General** tab.
+4. In Relic, add an **OIDC / OAuth 2.0** provider with:
+   - **Provider ID:** for example `okta`
+   - **Email domain:** your company email domain
+   - **Issuer URL:** `https://<your-okta-domain>` (for example `https://acme.okta.com`). If you use
+     a custom authorization server, use `https://<your-okta-domain>/oauth2/<auth-server-id>`.
+   - **Client ID** and **Client secret** from Okta
+   - **Discovery endpoint:** leave blank unless Okta discovery is at a non-standard URL
+5. Add the DNS TXT record shown by Relic and click **Verify domain**.
+6. Assign users or groups to the Okta app.
+
+### SCIM with Okta
+
+1. In the Okta app, open the **Provisioning** tab and click **Configure API Integration**.
+2. Enable **Enable API integration** and enter:
+   - **SCIM connector base URL:** `https://withrelic.com/api/auth/scim/v2`
+   - **Unique identifier field for users:** `userName`
+   - **Supported provisioning actions:** enable **Import Users**, **Push New Users**, **Push
+     Profile Updates**, and **Push Groups** as needed.
+   - **Authentication Mode:** **HTTP Header**
+   - **Authorization / Bearer token:** generate a SCIM token in Relic and paste it here. The
+     token is shown only once. Give the SCIM token a provider ID that differs from your SSO
+     provider ID, such as `okta-scim`.
+3. Click **Test API Credentials**, then **Save**.
+4. Under **To App**, enable **Create Users**, **Update User Attributes**, and **Deactivate Users**.
+5. Assign users or groups to the app. Okta pushes new users into the Relic organization and
+   deactivates or deletes removed users automatically.
+
+## Microsoft Entra ID
+
+### SAML 2.0 with Microsoft Entra ID
+
+1. In the Microsoft Entra admin center, go to **Identity → Applications → Enterprise applications**
+   and choose **New application → Create your own application**. Name it `Relic` and choose
+   **Integrate any other application you don't find in the gallery (Non-gallery)**.
+2. Open the app, go to **Single sign-on → SAML**, and click **Edit** under **Basic SAML
+   Configuration**:
+   - **Identifier (Entity ID):** the Relic SP Entity ID for your provider ID.
+   - **Reply URL (Assertion Consumer Service URL):** the Relic ACS URL for your provider ID.
+   - **Sign on URL:** leave blank (Relic starts the SP-initiated flow).
+3. Under **Attributes & Claims**, set the **Unique User Identifier (Name ID)** to
+   `user.userprincipalname` (or `user.mail` if your users' UPNs are not email addresses). Add
+   claims:
+   - `email` → `user.mail`
+   - `displayName` → `user.displayname`
+   - `givenName` → `user.givenname`
+   - `surname` → `user.surname`
+4. Under **SAML Certificates**, download **Federation Metadata XML** (or copy the **App Federation
+   Metadata Url**).
+5. In Relic, add a **SAML 2.0** provider with:
+   - **Provider ID:** for example `entra-id`
+   - **Email domain:** your company email domain
+   - **IdP metadata XML:** paste the downloaded metadata XML (recommended), or enter the Entra
+     **Login URL** and the base64 signing certificate from **SAML Certificates**
+6. Add the DNS TXT record shown by Relic and click **Verify domain**.
+7. Under **Users and groups**, assign the users or groups that should use Relic.
+
+### OIDC with Microsoft Entra ID
+
+1. In the Entra admin center, go to **Identity → Applications → App registrations → New
+   registration**. Name it `Relic`.
+2. Under **Redirect URI**, choose **Web** and enter the Relic OIDC redirect URI for your provider
+   ID.
+3. After creating the registration, copy the **Application (client) ID** and **Directory (tenant)
+   ID**.
+4. Go to **Certificates & secrets → Client secrets → New client secret**, then copy the secret
+   value (it is shown only once).
+5. In Relic, add an **OIDC / OAuth 2.0** provider with:
+   - **Provider ID:** for example `entra-id`
+   - **Email domain:** your company email domain
+   - **Issuer URL:** `https://login.microsoftonline.com/<tenant-id>/v2.0`
+   - **Client ID:** the application (client) ID
+   - **Client secret:** the secret value from Entra
+   - **Discovery endpoint:** leave blank unless you need a custom endpoint
+6. Add the DNS TXT record shown by Relic and click **Verify domain**.
+7. In **Enterprise applications**, open the Relic application, assign users or groups, and enable
+   **Single sign-on** with **SAML** or **Linked** (OIDC) as appropriate.
+
+### SCIM with Microsoft Entra ID
+
+1. In the Entra admin center, open the Relic enterprise application and go to **Provisioning**.
+2. Set **Provisioning Mode** to **Automatic**, then under **Admin Credentials** enter:
+   - **Tenant URL:** `https://withrelic.com/api/auth/scim/v2`
+   - **Secret Token:** generate a SCIM token in Relic and paste it here. The token is shown only
+     once. Give the SCIM token a provider ID that differs from your SSO provider ID, such as
+     `entra-id-scim`.
+3. Click **Test Connection**, then **Save**.
+4. Under **Mappings**, review **Provision Microsoft Entra ID Users**. Relic accepts the standard
+   SCIM user attributes (`userName`, `emails[type eq "work"].value`, `name.givenName`,
+   `name.familyName`, and `active`).
+5. Set **Provisioning Status** to **On** and save. Entra provisions assigned users and sends
+   deactivation or deletion updates when they are unassigned or disabled.
+
+## Deprovisioning and Key Rotation
+
+When SCIM deactivates or deletes a user (or an organization admin removes a member), Relic:
+
+1. Removes the user's organization membership and signs out their sessions.
+2. Revokes every active project share held by that user and revokes their API keys.
+3. Queues a project key rotation for every affected project owner.
+
+Relic cannot re-encrypt secret values on the server because it never holds the project key or
+plaintext. The project owner completes the rotation on their device from the Relic TUI: open the
+affected project, press `R`, and Relic generates a new project key, re-encrypts secrets and
+history, and rewraps the remaining collaborators and service accounts. The pending rotation is
+also shown on **Dashboard → Organization** so owners know which projects need attention.
+
+Until the rotation completes, the removed user cannot fetch new encrypted secrets, but they may
+still have a cached copy of the old project key. Complete the pending rotation promptly to make
+that cached key useless.

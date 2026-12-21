@@ -1,0 +1,300 @@
+---
+title: Security Whitepaper
+description: How Relic encrypts secret values on your device, wraps keys for collaborators and service accounts, and injects values into processes.
+keywords: ["security", "encryption", "cryptography", "whitepaper", "argon2id", "aes-256-gcm", "rsa-oaep"]
+---
+
+Relic is an end-to-end encrypted secrets manager for developers and AI agents. Secret values are encrypted on your device before upload, and the server stores ciphertext alongside plaintext metadata such as secret names.
+
+This paper describes the design implemented in `packages/crypto`, `packages/runner`, the CLI, and the Convex backend. It covers the key hierarchy, what the server stores, how collaboration and CI credentials work, and how decrypted values reach a running process. For the threats this design does and does not address, see the [threat model](/security/threat-model).
+
+## Design goals
+
+- **Values are encrypted on the device.** The server receives AES-256-GCM ciphertext for secret values and never receives the master password or plaintext secret values.
+- **Projects have their own symmetric key.** Each project has a random AES-256-GCM key. Sharing wraps that key for each recipient's RSA public key.
+- **The master password protects the user's private key.** A password-derived key encrypts the RSA private key with Argon2id and AES-256-GCM. The password is never sent to the server.
+- **Commands receive secrets without a plaintext `.env` file.** `relic run` and `relic shell` decrypt locally and pass values through the process environment. On macOS and Linux the command replaces the CLI process with `exec`.
+- **Machines authenticate with their own credentials.** Service accounts have a separate RSA key pair and token, and can require an OIDC identity from the CI provider. API keys are scoped and hashed on the server.
+
+### Non-goals
+
+- **Metadata is not hidden.** Secret names, environments, folders, scopes, timestamps, user IDs, and audit events are stored in plaintext so Relic can search, organize, and audit them.
+- **A project key is all-or-nothing inside a project.** Anyone who holds a project key can decrypt every secret encrypted with that key in that project. Access checks happen at the API layer, not through per-secret cryptography.
+- **The device and the commands you run are trusted.** Relic does not protect secrets from malware on the device, from a command that logs its environment, or from an AI agent that is allowed to read command output. See [Limits](#limits) and the [threat model](/security/threat-model).
+
+## Cryptographic primitives
+
+Relic uses the Web Crypto API for RSA-OAEP, AES-GCM, HKDF, and random bytes, and `hash-wasm` for Argon2id. The implementations live in [`packages/crypto/index.ts`](https://github.com/heycupola/relic/blob/canary/packages/crypto/index.ts).
+
+| Purpose                      | Algorithm                       | Parameters and encoding                                                                                                           |
+| ---------------------------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------------- |
+| Random salt                  | Web Crypto `getRandomValues`    | 16 bytes, base64 encoded                                                                                                          |
+| Random IV                    | Web Crypto `getRandomValues`    | 12 bytes per encryption                                                                                                           |
+| User and service-account key | RSA-OAEP                        | 2048-bit modulus, exponent 65537, SHA-256. Public keys export as SPKI base64, private keys as PKCS#8 base64.                      |
+| Secret encryption            | AES-256-GCM                     | 256-bit key, fresh 12-byte random IV per encryption. Stored as base64 of IV followed by the Web Crypto ciphertext and GCM tag.     |
+| Password key derivation      | Argon2id (`hash-wasm`)          | 64 MiB memory, 3 iterations, parallelism 4, 32-byte output                                                                        |
+| Service token key derivation | HKDF-SHA256                     | Random salt, info string `relic-service-account`, 32-byte AES-256 key                                                              |
+| Key wrapping                 | RSA-OAEP                        | Wraps a 256-bit AES key to a recipient's RSA public key. The result is 256 bytes for a 2048-bit key, base64 encoded.              |
+| Key wrapping (AES)           | AES-256-GCM                     | Helper for wrapping one AES key with another AES key, with a fresh 12-byte IV prepended to the wrapped key                         |
+| Token hashing                | SHA-256                         | API keys and service tokens are stored as SHA-256 hashes with a short identifying prefix                                            |
+
+AES-GCM receives no additional authenticated data (AAD). The ciphertext authenticates that a value was encrypted with the project key and was not modified, but it is not cryptographically bound to the secret name, environment, folder, or key version.
+
+## Key hierarchy
+
+```text
+Master password + 16-byte salt
+        │
+        ▼
+  Argon2id (64 MiB, 3 iterations, parallelism 4)
+        │
+        ▼
+  Password-derived AES-256 key
+        │
+        │ AES-256-GCM (12-byte IV prepended)
+        ▼
+User RSA private key (PKCS#8)          User RSA public key (SPKI)
+        │                                      │
+        │ RSA-OAEP unwrap                      │ RSA-OAEP wrap
+        ▼                                      ▼
+Project AES-256 key  ◀───────────────────  Project key wrapped for the user
+        │
+        │ AES-256-GCM (fresh IV per value)
+        ▼
+Secret value ciphertext
+```
+
+Service accounts use a parallel path:
+
+```text
+Service token + 16-byte salt
+        │
+        ▼
+  HKDF-SHA256 (info: "relic-service-account")
+        │
+        ▼
+  Token-derived AES-256 key
+        │
+        │ AES-256-GCM (12-byte IV prepended)
+        ▼
+Service account RSA private key
+        │
+        │ RSA-OAEP unwrap
+        ▼
+Project AES-256 key (wrapped for the service account's public key)
+```
+
+## User keys and the master password
+
+When a user sets up encryption, `createUserKeys(password)`:
+
+1. Generates an RSA-OAEP 2048-bit key pair.
+2. Generates a random 16-byte salt.
+3. Derives an AES-256-GCM key from the password and salt with Argon2id.
+4. Exports the public key as SPKI base64 and the private key as PKCS#8 base64.
+5. Encrypts the private key with the derived AES key, using a fresh 12-byte IV prepended to the ciphertext.
+6. Returns `{ publicKey, encryptedPrivateKey, salt }`.
+
+The client uploads those three values. The password is not uploaded. To unwrap a project key, `unwrapProjectKey` decrypts the private key with the password and salt, then RSA-OAEP unwraps the project key.
+
+The backend stores the public key, encrypted private key, and salt on the user record. A password change (`updatePassword`) replaces the encrypted private key and salt with values re-encrypted under the new password. The public key and project keys do not change. The TUI can also rotate a user's RSA key pair: the client generates a new pair, rewraps owned project keys, active project shares, and optionally personal vault items for the new public key, and uploads the new encrypted private key, salt, and rewrapped values in one mutation.
+
+### Password requirements
+
+The client checks for at least 8 characters, one uppercase letter, one lowercase letter, one number, and one special character. This is a client-side policy check. The cryptographic protection against offline guessing comes from Argon2id with the parameters above.
+
+### Local password storage
+
+The CLI reads the master password in this order:
+
+1. The `RELIC_PASSWORD` environment variable.
+2. The system keychain through Bun's `secrets` API, with service `com.relic.tui` (`com.relic.tui.dev` in dev mode).
+3. The `password` file in the config directory.
+
+The config directory is `~/.config/relic` on macOS and Linux and `%APPDATA%\relic` on Windows, with `relic-dev` used when `DEV=true`. On Unix the directory is created with mode `0700`, and the fallback password file is written with mode `0600`. On Windows, Relic removes inherited permissions from the password file and grants access only to the current user's SID with `icacls`. If that fails, the file keeps the default `%APPDATA%` permissions.
+
+When a keychain write succeeds, Relic removes the fallback password file. If the keychain is unavailable, the fallback file holds the master password in plaintext. See the [security settings](/configuration/security#where-it-is-stored) for the operational trade-offs.
+
+### Local caches
+
+- **User key cache:** `relic.db` in the config directory stores the encrypted private key, salt, optional public key, and update timestamp. It does not store the password. `relic logout` clears the cached user keys, session, and stored password.
+- **Project cache:** `.relic/cache.db` next to `relic.toml`, or a per-project database in the config cache directory when there is no `relic.toml`, stores the wrapped project key and encrypted secret values plus names, scopes, and types. It does not store plaintext secret values.
+- **Session:** `session.json` in the config directory stores the session token and short-lived JWT. The JWT is valid for 15 minutes and is refreshed through the site API.
+
+## Projects, secrets, and what the server sees
+
+### Creating a project key
+
+`createProjectKey(userPublicKey)` generates a random AES-256-GCM key and wraps it with the user's RSA public key using RSA-OAEP. The server stores the wrapped key on the `project` record and assigns a key version.
+
+### Encrypting a secret
+
+`encryptSecret(projectKey, value)` calls `encryptWithAES` with the project key. Each call generates a fresh 12-byte random IV, encrypts the UTF-8 value with AES-256-GCM, prepends the IV, and base64 encodes the result. All secrets in a project share the same project key across environments and folders. Each secret and history row records the key version that encrypted it in `encryptionKeyVersion`.
+
+### What the server stores
+
+| Data                                    | Server sees                                                                                                                          |
+| --------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| Secret values and history               | AES-256-GCM ciphertext, base64 encoded                                                                                               |
+| Secret names                            | Plaintext, along with environment, folder, scope, value type, description, tags, and timestamps                                     |
+| Project key                             | RSA-OAEP ciphertext wrapped for the owner, each active collaborator, and each active service account                                 |
+| User private key                        | AES-256-GCM ciphertext under the password-derived key, plus the Argon2id salt                                                        |
+| User public key                         | Plaintext                                                                                                                            |
+| Master password                         | Never sent                                                                                                                           |
+| Service account private key             | AES-256-GCM ciphertext under the token-derived HKDF key, plus the salt                                                               |
+| Service token and API key               | SHA-256 hash and a short prefix. The raw token is shown once at creation.                                                            |
+| Audit log                               | Action type, user IDs, project and environment names, secret key names, counts, and timestamps in plaintext                         |
+| Environment share                       | A fresh snapshot key wrapped for the recipient's RSA public key, and the encrypted snapshot                                         |
+| Personal vault item                     | A per-item data key wrapped for the owner's RSA public key, and ciphertext containing the item and its links                         |
+| OIDC policy                             | Issuer, subject pattern, and audience in plaintext                                                                                   |
+
+The server also stores account records managed by Better Auth (email, passkeys, OAuth identities) and billing state. Those records are outside the secret encryption model.
+
+### Secret history
+
+Each change can write a `secretHistory` row containing the secret ID, key name, version, encrypted value, value type, scope, key version, change type, user ID, and timestamp. History entries are encrypted with the same project key as the current value. Retention is 10 versions on the free plan and 50 on the Pro plan; older rows are deleted.
+
+### Environment shares
+
+`relic env share` creates a read-only snapshot of selected environment keys. The owner decrypts the selected values locally, generates a new AES-256 snapshot key, wraps it with the recipient's RSA public key, and encrypts a JSON payload containing the format marker, descriptor, and values with the snapshot key. The snapshot key is separate from the project key. The recipient verifies the descriptor and public key fingerprint before decrypting. The published snapshot has no expiry, and already delivered values cannot be recalled.
+
+### Personal vault items
+
+A personal vault item is encrypted with a fresh data key per write. The data key is wrapped with the owner's RSA public key. The encrypted payload includes the owner ID, opaque item reference, revision, kind, name, fields, and links. The server stores the opaque reference, ciphertext, and wrapped key, and does not need the title, fields, or links. Personal vault access requires the user's own login and is rejected when a service token or API key is set.
+
+## Collaboration and key rotation
+
+### Sharing a project
+
+The project owner unwraps the project key with their private key and wraps it with the collaborator's RSA public key. The wrapped copy is stored in a `projectShare` row for that collaborator. The collaborator unwraps their copy with their own private key. Neither user needs the other's private key, and the server never sees the plaintext project key.
+
+### Revoking a collaborator
+
+Revocation marks the share as revoked and blocks API access. A collaborator who already fetched the project key still holds it, so revoking without rotation does not remove their ability to decrypt values they copied or fetched earlier.
+
+Relic also supports revoking with rotation in one server transaction:
+
+1. The client generates a new project key and wraps it for the owner.
+2. The client decrypts every active secret with the old key and re-encrypts it with the new key.
+3. The client re-encrypts the history entries it can decrypt with the new key.
+4. The client rewraps the new project key for every remaining active share and active service account.
+5. The server rejects the request unless every active secret, remaining share, and active service account is included.
+6. The server revokes the share, updates the project's wrapped key and increments `keyVersion`, updates each secret and history row, and deletes any `secretHistory` rows still marked with an older key version.
+7. The server blanks the `encryptedValue` of deleted secrets so no ciphertext remains under the old key in those rows.
+8. The server records a `keyRotation` entry and an audit log event.
+
+After rotation, stored current values and history use the new key. A rotation can shorten history because entries the client could not re-encrypt are deleted. The server deletes database rows, but copies in backups or external logs are outside what this code can erase.
+
+## Service accounts, API keys, and OIDC
+
+### Service accounts
+
+A service account is a machine identity bound to one project. `relic service-account create` runs on the user's device and:
+
+1. Generates a random service token.
+2. Hashes the token with SHA-256 and keeps a short prefix.
+3. Generates an RSA-2048 key pair and a 16-byte salt with `createServiceAccountKeys(token)`.
+4. Derives an AES-256 key from the token and salt with HKDF-SHA256, then encrypts the service account's PKCS#8 private key with AES-256-GCM.
+5. Unwraps the project key with the owner's credentials and wraps it with the service account's public key.
+6. Sends the public key, encrypted private key, salt, wrapped project key, token hash, token prefix, optional expiry, and optional OIDC policy to the server.
+
+The raw token is shown once. The server stores only its hash and prefix. At runtime, the CLI sends the token as a bearer credential. The server hashes it to find the account, checks expiry and revocation, and returns the encrypted secrets along with the service account's encrypted private key, salt, and wrapped project key. The CLI derives the key from the token, decrypts the private key, unwraps the project key, and decrypts values locally.
+
+### OIDC trust policies
+
+A service account can require an OIDC token in addition to its service token. When a policy is configured, the CLI resolves an OIDC token from `RELIC_OIDC_TOKEN`, from GitHub Actions (`ACTIONS_ID_TOKEN_REQUEST_URL` and `ACTIONS_ID_TOKEN_REQUEST_TOKEN`, requesting audience `relic`), or from the legacy GitLab `CI_JOB_JWT_V2` variable, and sends it in the `X-Oidc-Token` header.
+
+The server validates the OIDC token as follows:
+
+- The header algorithm must be `RS256`.
+- The issuer must be an HTTPS URL with no credentials, query, or fragment.
+- The server fetches the issuer's `/.well-known/openid-configuration` document and its `jwks_uri`, which must also use HTTPS.
+- The JWT signature is verified with RSASSA-PKCS1-v1_5 and SHA-256 using the matching JWKS key.
+- The token must have an `exp` claim. `exp`, `nbf`, and `iat` are checked with 60 seconds of clock skew.
+- The `iss` claim must match the configured issuer, ignoring a trailing slash.
+- The `sub` claim must match the configured subject pattern. `*` matches any characters except `:` and `/`; a trailing `:*` or `/*` matches any remainder. New wildcard patterns must follow a literal owner, for example `repo:my-org/my-repo:*`.
+- The `aud` claim must include the configured audience. New policies require an audience. Legacy policies without one log a warning and accept any audience.
+
+Both the service token and a valid OIDC token are required when a policy is set. The service token provides decryption capability; the OIDC token proves the request comes from an identity allowed by the policy. Revoking the service account blocks both. OIDC validation does not keep a replay cache; a captured OIDC token remains usable until it expires if an attacker also has the service token.
+
+### API keys
+
+API keys are random tokens stored on the server as a SHA-256 hash plus a short prefix. Each key has scopes (`secrets.read`, `user.keys.read`), an optional project restriction, an expiry of up to 365 days, and a revocation timestamp. API key mode (`RELIC_API_KEY` with `RELIC_PASSWORD`) fetches encrypted secrets and user keys through the API and decrypts them locally with the password. The CLI warns in CI environments that API key plus password is deprecated in favor of service accounts with OIDC.
+
+## Local execution and the runner
+
+`relic run` and `relic shell` use the Rust library in [`packages/runner/src/lib.rs`](https://github.com/heycupola/relic/blob/canary/packages/runner/src/lib.rs). The [runner guide](/development/runner) documents the platform behavior in more detail.
+
+### Flow
+
+1. The CLI authenticates, fetches encrypted secrets (or reads the encrypted cache after server validation), unwraps the project key, and decrypts the selected values in memory.
+2. The CLI builds the environment map. Without `--inherit-env` it contains only the selected secrets. With `--inherit-env`, the CLI adds parent variables except names starting with `RELIC_` or `_RELIC_` (case-insensitive), and secrets override inherited values.
+3. The CLI serializes the argument list and environment map as NUL-terminated UTF-8 JSON buffers and calls `run_with_secrets` through Bun FFI.
+4. The runner rejects an empty command array and rejects secret keys that are empty or contain a NUL byte or `=`.
+5. The runner wraps secret values in `Zeroizing<String>`, clears the environment with `env_clear()`, re-adds an allowlist of system variables, and applies the CLI's map last.
+6. On macOS and Linux, the runner sets `RLIMIT_CORE` to zero and calls `exec`. On success the command replaces the CLI process, keeps its PID, and receives signals and exit status directly from its parent. The function does not return. If the command cannot start, the runner returns `-1`, which the CLI reports as exit code `127`.
+7. On Windows, the runner resolves bare program names against the child's `PATH` and `PATHEXT` (restricted to `.com`, `.exe`, `.bat`, and `.cmd`, skipping the current directory), starts a child process, and waits for it. It installs a console control handler that ignores Ctrl+C and Ctrl+Break while the child runs so it can return the child's exit code. The full 32-bit exit code is returned as an `i32`; `-1` signals a launch error.
+
+### Environment allowlist
+
+On Unix, the runner keeps only `PATH`, `HOME`, `USER`, `SHELL`, `TERM`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TMPDIR`, and `TZ` from the parent environment, matched case-sensitively. On Windows, names are matched case-insensitively and the allowlist also includes `PATHEXT`, `SYSTEMROOT`, `SYSTEMDRIVE`, `WINDIR`, `COMSPEC`, `TEMP`, `TMP`, `USERPROFILE`, `USERNAME`, `USERDOMAIN`, `HOMEDRIVE`, `HOMEPATH`, `APPDATA`, `LOCALAPPDATA`, `PROGRAMDATA`, `ALLUSERSPROFILE`, `PUBLIC`, `PROGRAMFILES`, `PROGRAMFILES(X86)`, `PROGRAMW6432`, `COMMONPROGRAMFILES`, `COMMONPROGRAMFILES(X86)`, `COMMONPROGRAMW6432`, `COMPUTERNAME`, `OS`, `NUMBER_OF_PROCESSORS`, `PROCESSOR_ARCHITECTURE`, `PROCESSOR_IDENTIFIER`, `PROCESSOR_LEVEL`, `PROCESSOR_REVISION`, `PSMODULEPATH`, `TERM`, `LANG`, and `TZ`.
+
+### Memory and process lifetime
+
+- **Unix `exec`:** A successful `exec` replaces the CLI's address space, including the JavaScript heap. No separate Relic process remains alive with a copy of the decrypted values. Rust destructors and JavaScript `finally` blocks do not run after a successful `exec`. The CLI flushes queued telemetry before the call.
+- **Windows and launch errors:** When the call returns, Rust clears the `Zeroizing` values on drop and the CLI zero-fills both FFI buffers in a `finally` block.
+- **What is not erased:** JavaScript strings and other copies in the runtime, the OS, or swap are not guaranteed to be erased. The command receives plaintext values in its environment and can read, log, or pass them to its children.
+- **Core dumps:** On Unix the zero `RLIMIT_CORE` limit is inherited by the command. System crash collectors can apply their own policies. Windows has no per-process equivalent; Windows Error Reporting does not write local dumps unless `LocalDumps` is configured in the registry.
+- **Signals:** On Unix, signals sent to the CLI's PID reach the command directly. If the native CLI is PID 1 in a Linux container, so is the command; use `docker run --init` or handle `SIGTERM` in the command. On Windows, the console delivers Ctrl+C and Ctrl+Break to the child directly, and the runner waits for the child and returns its exit code.
+
+### MCP server
+
+The MCP server runs commands on a separate path so it can capture output for an AI assistant. Its `run-with-secrets` tool starts the command with `Bun.spawn`, captures up to 50,000 characters per stream (plus enough extra to catch a secret that straddles the limit), and kills the process group after the timeout (120 seconds by default, 600 maximum). Relic credentials (`RELIC_*`) are stripped from the child environment.
+
+- **Env-dump blocking:** Commands that dump the environment (`env`, `printenv`, bare `set`, PowerShell `Env:` listings, and common wrappers) are refused by default. The caller can opt in with `allowDangerousEnvDump=true`, which is shown in the approval prompt when approvals are enabled.
+- **Redaction:** After capture, verbatim occurrences of secret values with at least 4 characters are replaced with `[REDACTED:KEY]`, longest values first. If output was truncated, a trailing partial secret is dropped. Encoded, split, or transformed values are not caught. Redaction is best-effort and is not a security boundary.
+- **Approvals:** `relic mcp --approval <off|ask|session>` controls local operator approval. The default is `off`. When enabled, the operator sees the exact command, working directory, project, environment, folder, scope, credential source, timeout, and env-dump setting before any secret is fetched. Prompts use a macOS dialog or the controlling terminal, outside the model's input and output. A denial, timeout, or unavailable prompt refuses the request. Session approvals last 15 minutes, allow up to 32 entries, and allow up to 4 pending requests; a prompt times out after 120 seconds.
+- **Names only:** The MCP tools `whoami`, `list-projects`, `list-secrets`, `get-current-project`, and `run-with-secrets` never return secret values. `list-secrets` returns names, scopes, types, and folders.
+
+### Client-side checks
+
+- `relic check` compares required key names with the names in an environment and never fetches or decrypts values.
+- `relic guard scan` can decrypt the selected environment's values locally to build search patterns for non-trivial values (minimum length 8 by default, skipping common literals, numbers, single-character repeats, and local URLs) and scans files for those values. Values stay in local memory.
+- The VS Code and Cursor extension requests only secret names for missing-secret diagnostics. It invokes the `relic` CLI for tasks, debugging, and shells; it never reads, stores, or logs values.
+
+## Supply chain and release integrity
+
+The release workflows in `.github/workflows` attach verifiable supply chain data to published artifacts.
+
+- **SBOMs:** `release.yml` generates SPDX 2.3 JSON SBOMs with Syft for the source tree and for each extracted release archive (`relic-darwin-arm64`, `relic-darwin-x64`, `relic-linux-x64`, `relic-win32-x64`). `publish-vscode-extension.yml` generates an SPDX SBOM from the VSIX contents and a source SBOM from the repository manifests.
+- **Signatures:** Each release archive and SBOM, and the VSIX and its SBOMs, is signed with Sigstore cosign using keyless OIDC signing. The `.sigstore.json` bundle contains the signature, certificate, and transparency log proof. The signing identity is the GitHub Actions workflow that ran, and the signature is recorded in the public Rekor transparency log.
+- **Build provenance:** GitHub artifact attestations (`actions/attest`) bind the release archives and the VSIX to the workflow that built them. Separate SBOM attestations bind each platform SBOM to its archive.
+- **npm:** Platform packages and the `relic` package are published with `npm publish --provenance`.
+
+### Verifying a release
+
+```bash
+gh attestation verify relic-linux-x64.tar.gz --repo heycupola/relic
+
+cosign verify-blob relic-linux-x64.tar.gz \
+  --bundle relic-linux-x64.tar.gz.sigstore.json \
+  --certificate-identity-regexp '^https://github\.com/heycupola/relic/\.github/workflows/release\.yml@.*$' \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The SBOMs (`relic-*.spdx.json`) and their `.sigstore.json` bundles are attached to the same GitHub Release. They describe the files inside each archive and the source dependency manifests. Signatures and attestations prove which workflow built an artifact; they do not prove that the source code is free of bugs, and they do not replace reviewing the workflow and its dependencies.
+
+## Limits
+
+This design protects secret values from the Relic server and from network observers. It does not protect against:
+
+- A compromised device, OS account, keychain, or shell.
+- A malicious or careless command that reads, logs, or sends its environment.
+- Metadata disclosure to the server, including secret names, project structure, and access patterns.
+- A malicious server swapping or replaying ciphertext encrypted under the same project key, because AES-GCM ciphertext is not bound to secret metadata and the server controls stored rows.
+- A revoked collaborator who kept a copy of the old project key, unless the owner rotates the key.
+- A lost master password. There is no recovery path.
+- A service token leaked without an OIDC policy, or an OIDC token replayed before it expires when the service token is also known.
+- Best-effort redaction in the MCP server and `relic push` error handling. Encoded or transformed values can pass through.
+
+The [threat model](/security/threat-model) walks through each of these with the relevant code paths.

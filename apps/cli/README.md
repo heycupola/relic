@@ -15,6 +15,9 @@ See the [installation guide](https://docs.withrelic.com/introduction#installatio
 | `relic logout`                 | Clear session, cached keys, and password                        |
 | `relic whoami`                 | Show current user (name, email, plan); exits 1 if not logged in |
 | `relic projects`               | List projects with environments and folders                     |
+| `relic project`                | Create, rename, or archive a project                            |
+| `relic environment`            | Create, rename, or delete a project environment                 |
+| `relic folder`                 | Create, rename, or delete a folder in an environment            |
 | `relic init`                   | Create `relic.toml` and `.relic/` (with its own `.gitignore`)   |
 | `relic run`                    | Run a command with secrets injected                             |
 | `relic shell`                  | Open a subshell with secrets loaded                             |
@@ -24,10 +27,15 @@ See the [installation guide](https://docs.withrelic.com/introduction#installatio
 | `relic guard scan`             | Scan for leaked secrets and dotenv files                        |
 | `relic guard install`          | Add a pre-commit hook that runs the guard                       |
 | `relic guard uninstall`        | Remove the guard pre-commit hook                                |
-| `relic secrets`                | List secret names in an environment                             |
+| `relic scan logs`              | Scan a log file or stdin for leaked secret values               |
+| `relic scan github`            | Scan a GitHub repo's commits and Actions logs for leaks         |
+| `relic secrets`                | List, set, get, or delete secrets                               |
+| `relic browser install`        | Write the browser extension native hosts                        |
+| `relic browser uninstall`      | Remove the browser extension native hosts                       |
 | `relic history`                | List previous versions of a secret (values masked)              |
 | `relic rollback`               | Restore a previous version or a deleted secret                  |
 | `relic rotation`               | Check secret age and manage rotation policies                   |
+| `relic rotate`                 | Create a new credential at its provider and replace the secret  |
 | `relic service-account create` | Create a service account (CI/CD token, optional OIDC policy)    |
 | `relic service-account list`   | List service accounts for a project                             |
 | `relic service-account revoke` | Revoke a service account by `--name` or `--id`                  |
@@ -44,25 +52,31 @@ See the [installation guide](https://docs.withrelic.com/introduction#installatio
 relic run -e <environment> [options] -- <command>
 ```
 
-| Flag                | Description                                                |
-| ------------------- | ---------------------------------------------------------- |
-| `-e, --environment` | Environment name (required)                                |
-| `-f, --folder`      | Folder name                                                |
-| `-s, --scope`       | `client`, `server`, or `shared`                            |
-| `-p, --project`     | Project ID (overrides `RELIC_PROJECT_ID` and `relic.toml`) |
-| `--inherit-env`     | Inherit parent variables except `RELIC_*` and `_RELIC_*`   |
+| Flag                | Description                                                   |
+| ------------------- | ------------------------------------------------------------- |
+| `-e, --environment` | Environment name (required unless pinned by a profile)        |
+| `--profile <name>`  | Inject only the keys mapped by this profile in `relic.toml`   |
+| `--personal`        | Apply private vault links for this development selection      |
+| `-f, --folder`      | Folder name                                                   |
+| `-s, --scope`       | `client`, `server`, or `shared`                               |
+| `-p, --project`     | Project ID (overrides `RELIC_PROJECT_ID` and `relic.toml`)    |
+| `--inherit-env`     | Inherit parent variables except `RELIC_*` and `_RELIC_*`      |
+| `--db-lease <id>`   | Create a temporary PostgreSQL role from a personal vault item |
+| `--ttl <duration>`  | Lifetime for `--db-lease` (e.g. `1h`, between `1s` and `24h`) |
 
 ```bash
 relic run -e production -- npm run deploy
 relic run -e staging -f database -- ./migrate.sh
 relic run -e production -s client -- npm run build
 relic run -e production --inherit-env -- npm run build
+relic run --db-lease ITEM_ID --ttl 1h -- npm run migrate
 ```
 
 - Options after the command name belong to the command (`relic run -e prod node -e "..."` works). Use `--` to make the boundary explicit.
 - `relic.toml` is optional when `-p` or `RELIC_PROJECT_ID` is set.
 - By default the command gets the selected secrets and a [platform-specific allowlist](../../packages/runner/README.md#environment-isolation) of system variables. With `--inherit-env`, secrets still take precedence.
 - A missing command or a runner launch error returns `127`. Authentication, configuration, and decryption errors return `1`.
+- `--db-lease` requires an unexpired personal `database` item and `--ttl`. Relic creates a temporary PostgreSQL role, injects its URL as `DATABASE_URL`, and drops the role when the command exits; see [database leases](https://github.com/heycupola/relic/blob/canary/docs/connect.md#short-lived-database-leases).
 - After launch, the command's own status applies. On Unix the parent can distinguish a terminating signal from a normal exit. Bash and Zsh display `128 + N` for signal `N`.
 
 ### `relic shell`
@@ -143,6 +157,39 @@ relic push -e staging --target cloudflare --wrangler-env staging
 relic push -e production --target github --github-env production --yes
 ```
 
+### `relic rotate`
+
+```bash
+relic rotate <key> --provider <stripe|aws|postgres> -e <environment> [options]
+```
+
+Creates a replacement credential at the provider, stores it encrypted as a new secret version, optionally pushes the environment, and revokes the old credential only after confirmation. Rotation runs locally: values are decrypted and generated in memory, never printed, and never passed as process arguments.
+
+| Flag                   | Description                                                            |
+| ---------------------- | ---------------------------------------------------------------------- |
+| `--provider`           | `stripe`, `aws`, or `postgres` (required)                              |
+| `-e, --environment`    | Environment name (required)                                            |
+| `-f, --folder`         | Folder name                                                            |
+| `-p, --project`        | Project ID (overrides `relic.toml`)                                    |
+| `--push`               | Push to `[push] targets` in `relic.toml` after saving                  |
+| `--push-target <name>` | Push to this target after saving (repeatable or comma separated)       |
+| `-y, --yes`            | Confirm revoking the old credential without prompting (required in CI) |
+| `--stripe-key-name`    | Stripe key name (defaults to `relic-<key>`)                            |
+| `--stripe-key-id`      | Existing Stripe API key ID to revoke                                   |
+| `--stripe-permissions` | Comma-separated Stripe permissions for the new key                     |
+| `--stripe-context`     | Stripe account ID for `Stripe-Context`                                 |
+| `--aws-user-name`      | IAM user name (defaults to the caller)                                 |
+| `--aws-region`         | AWS signing region for custom endpoints (global IAM uses `us-east-1`)  |
+| `--postgres-role`      | PostgreSQL role name (defaults to the user in the secret URL)          |
+
+Provider adapters live in `lib/rotate/`. Each implements `RotationAdapter` (`create`, `revoke`, optional `discard`) and is registered in `lib/rotate/index.ts`. See the [automatic rotation guide](https://docs.withrelic.com/guides/automatic-rotation) for provider credentials, secret value formats, and required permissions.
+
+```bash
+relic rotate STRIPE_KEY --provider stripe -e production --stripe-key-name payments-key --push
+relic rotate AWS_CREDENTIALS --provider aws -e production --aws-user-name app-user
+relic rotate DATABASE_URL --provider postgres -e production
+```
+
 ### `relic check`
 
 ```bash
@@ -169,6 +216,23 @@ relic check -e production --scan src
 relic check -e staging --compare production
 ```
 
+### `relic secrets`
+
+```bash
+relic secrets -e <environment> [options]                  # List names only
+relic secrets set <KEY> -e <environment> [options]        # Value from stdin or hidden prompt
+relic secrets get <KEY> -e <environment> [options]        # Decrypt locally and print
+relic secrets delete <KEY> -e <environment> [options]     # Delete after confirmation
+```
+
+All four accept `-e, --environment`, `-f, --folder`, `-s, --scope`, and `-p, --project`. The listing action supports `--profile` and `--json`. `set` never accepts the value as an argument; pipe it or enter it at the hidden prompt. `get` prints the raw value when piped and asks for confirmation on a terminal unless `-y, --yes` is passed; `--json` returns the value with its metadata. `delete` asks for confirmation unless `-y, --yes` is passed, which is required in non-interactive shells.
+
+```bash
+printf '%s' "$STRIPE_KEY" | relic secrets set STRIPE_KEY -e production -s server
+VALUE=$(relic secrets get DATABASE_URL -e production -f database)
+relic secrets delete OLD_TOKEN -e staging --yes
+```
+
 ### `relic guard`
 
 ```bash
@@ -188,6 +252,43 @@ relic guard scan [paths...] [--staged | --range <rev-range>] [options]
 
 Flags committed or staged dotenv files and exact occurrences of decrypted secret values. Matching runs locally with an Aho-Corasick automaton; findings show the key name, file, line, and a masked preview only. Exits `1` on findings and `2` on errors. Skip a line with a `relic-guard-ignore` comment or paths with `.relicguardignore` (gitignore syntax).
 
+### `relic scan`
+
+Check CI logs and GitHub for the values of your Relic secrets. Matching runs locally; findings report only key names and line numbers, never values. On a hit, the command prints a **rotate now** hint naming the key and `relic rotation`.
+
+```bash
+relic scan logs <file|-> [options]
+relic scan github --repo <owner/name> [options]
+```
+
+| Flag                       | Description                                                                            |
+| -------------------------- | -------------------------------------------------------------------------------------- |
+| `--repo <owner/name>`      | GitHub repository to scan (required for `scan github`)                                 |
+| `-e, --environment <name>` | Environment whose values to match (repeatable, default: `RELIC_ENVIRONMENT`, then all) |
+| `-p, --project <id>`       | Project ID (overrides `relic.toml`)                                                    |
+| `--min-length <n>`         | Skip secret values shorter than this (default: `8`)                                    |
+| `--commits <n>`            | Recent commits to scan (default: `30`; `0` skips commits)                              |
+| `--runs <n>`               | Recent Actions workflow runs to scan (default: `10`; `0` skips logs)                   |
+| `--json`                   | Print results as JSON                                                                  |
+
+`relic scan logs` reads a file, or `-` for stdin. Without `-e`, it uses `RELIC_ENVIRONMENT` (set by `relic shell`) and otherwise every environment you can access. `relic scan github` checks lines added in recent commits and downloads recent Actions workflow logs using `GITHUB_TOKEN`, `GH_TOKEN`, or `gh auth token`; secret values are never sent to GitHub. Both commands exit `0` when clean, `1` on findings, and `2` on errors or when secret values can't be loaded.
+
+```bash
+relic scan logs ci.log
+cat ci.log | relic scan logs -
+relic scan logs build.log -e production --json
+relic scan github --repo acme/web --commits 50 --runs 20 -e production
+```
+
+### `relic browser`
+
+```bash
+relic browser install [--extension-id <id>]
+relic browser uninstall
+```
+
+Writes both native host wrappers and manifests (`com.withrelic.browser_host` and `com.withrelic.browser_fill`) for Chrome, Chromium, Brave and Edge on macOS and Linux, or `.bat` wrappers, manifests and per-browser registry entries on Windows. `--extension-id` defaults to the published Chrome Web Store ID. `relic browser uninstall` removes both hosts. Wrapper files are mode `700` on macOS and Linux, and the command prints every path and registry key it writes.
+
 ## Configuration
 
 `relic.toml` in project root:
@@ -203,6 +304,10 @@ ignore = ["NODE_ENV", "PORT"]
 [guard]
 allow = ["test/.env.test"]  # dotenv files that may be committed
 min_length = 8
+
+# Optional, used by relic rotate --push
+[push]
+targets = ["vercel", "github"]
 ```
 
 Created by `relic init`. The CLI walks up from the current directory to find it.
@@ -210,6 +315,8 @@ Created by `relic init`. The CLI walks up from the current directory to find it.
 ## Runner (FFI)
 
 `relic run` and `relic shell` load the [Rust runner](../../packages/runner/README.md) through Bun FFI (`dlopen`). The runner builds a clean environment and applies the CLI's overrides.
+
+The first successful `relic run` after a successful `relic login` sends one anonymous `cli_first_run_completed` event with the elapsed `duration_ms` only, when telemetry is enabled. It never includes secret names or values.
 
 - **macOS and Linux:** `runWithEnv` flushes queued telemetry before the runner calls `exec`. The command replaces the native CLI, keeps its PID, and receives signals directly. Code after the call runs only on launch failure.
 - **Windows:** The runner starts a child and waits for it. When the FFI call returns, Rust clears its `Zeroizing` strings and the CLI clears its FFI buffers.
@@ -252,10 +359,13 @@ steps:
   - uses: heycupola/relic@main
     with:
       service-token: ${{ secrets.RELIC_SERVICE_TOKEN }}
-
-  - name: Deploy with secrets
-    run: relic run -e production -- npm run deploy
+      oidc: true # verifies id-token: write for OIDC service accounts
+      profile: app # profile from relic.toml
+      environment: production # omit if the profile pins an environment
+      command: npm run deploy # runs through `relic run`
 ```
+
+Omit `command` to only install Relic and export `RELIC_SERVICE_TOKEN` for later steps. Service accounts still need `service-token` for decryption; OIDC adds identity verification. See the [CI/CD guide](https://docs.withrelic.com/guides/ci-cd-integration#github-actions).
 
 ### GitLab CI
 
@@ -283,7 +393,9 @@ deploy:
 ```text
 ├── index.ts            # Entry point (commander setup)
 ├── commands/
+│   ├── browser.ts      # relic browser install/uninstall
 │   ├── guard.ts        # relic guard scan/install/uninstall
+│   ├── scan.ts         # relic scan logs/github
 │   ├── init.ts         # relic init
 │   ├── login.ts        # relic login
 │   ├── logout.ts       # relic logout
@@ -292,6 +404,7 @@ deploy:
 │   ├── run.ts          # relic run
 │   ├── history.ts      # relic history and rollback
 │   ├── rotation.ts     # relic rotation status/set/clear
+│   ├── rotate.ts       # relic rotate
 │   ├── service-account.ts # relic service-account
 │   ├── upgrade.ts      # relic upgrade
 │   ├── shell.ts        # relic shell
@@ -301,18 +414,21 @@ deploy:
 │   └── telemetry.ts    # relic telemetry
 ├── lib/
 │   ├── api.ts          # Convex API client, secret export
+│   ├── browser-host-install.ts # Native host wrappers, manifests and registry entries
 │   ├── check.ts        # relic check report building and output
 │   ├── cli.ts          # Shared messages, auth/error helpers
 │   ├── config.ts       # relic.toml loading/saving
 │   ├── env.ts          # Filter parent variables before injection
 │   ├── env-keys.ts     # Env template parsing and source scanning
 │   ├── guard/          # Leak guard: git sources, matcher, ignores, hooks
+│   ├── scan/           # Log and GitHub scanning: text matcher, zip logs, GitHub API
 │   ├── telemetry.ts    # Sanitized error tracking, flush before exit or exec
 │   ├── crypto.ts       # Secret encryption/decryption helpers
 │   ├── import-plan.ts  # Import plan, conflict handling, batched upload
 │   ├── import-sources.ts # File, stdin, and provider readers for relic import
 │   ├── oidc.ts         # CI OIDC token resolution
 │   ├── push/           # relic push plan, adapters (vercel, cloudflare, github, fly)
+│   ├── rotate/         # relic rotate adapters (stripe, aws, postgres) and orchestration
 │   └── types.ts        # SecretScope type
 ├── mcp/
 │   ├── agent.ts        # Pinned targets, key selection, reviewed environment

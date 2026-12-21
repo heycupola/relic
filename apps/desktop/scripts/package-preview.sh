@@ -33,29 +33,20 @@ for binary in relic librelic_runner.dylib libopentui.dylib; do
   /usr/bin/lipo -verify_arch "$arch" "$kit/bin/$binary"
 done
 
-sh "$desktop/scripts/bundle.sh"
+UPDATE_FEED_URL= sh "$desktop/scripts/bundle.sh"
 /usr/bin/ditto "$desktop/.build/Relic Desktop.app" "$kit/Relic Desktop.app"
 /usr/bin/codesign --verify --deep --strict "$kit/Relic Desktop.app"
 
-# Keep the two distinct privilege sets. Never archive a developer checkout, a
-# configured host manifest, browser storage, local credentials or a test fixture.
-for extension in browser-extension browser-fill; do
-  source="$root/apps/$extension"
-  target="$kit/apps/$extension"
-  mkdir -p "$target/native-host"
-  for asset in README.md manifest.json popup.css popup.html popup.js; do
-    cp "$source/$asset" "$target/"
-  done
-  if [ "$extension" = browser-fill ]; then
-    cp "$source/fill.js" "$target/"
-    host=com.withrelic.browser_fill
-    wrapper=relic-browser-fill
-  else
-    host=com.withrelic.browser_host
-    wrapper=relic-browser-host
-  fi
-  cp "$source/native-host/$host.json.template" "$source/native-host/$wrapper.sh.template" "$target/native-host/"
+# Keep the save-only and fill native hosts distinct. Never archive a developer
+# checkout, a configured host manifest, browser storage, local credentials or a test fixture.
+source="$root/apps/browser-extension"
+target="$kit/apps/browser-extension"
+mkdir -p "$target/native-host" "$target/icons"
+for asset in README.md PRIVACY.md manifest.json popup.css popup.html popup.js fill.html fill-window.js fill.js; do
+  cp "$source/$asset" "$target/"
 done
+cp "$source"/icons/*.png "$target/icons/"
+cp "$source"/native-host/*.template "$target/native-host/"
 cp "$root/LICENSE" "$kit/"
 cp "$desktop/PREVIEW.md" "$kit/README.md"
 

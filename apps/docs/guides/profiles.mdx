@@ -39,6 +39,8 @@ relic run --profile api -- bun dev
 relic shell -e staging --profile worker
 ```
 
+In GitHub Actions, pass the profile to the Relic action's `profile` input together with `command` (and `environment` if the profile is not pinned). The action runs `relic run --profile <name>` for that command. See [CI/CD Integration](/guides/ci-cd-integration#github-actions).
+
 By default, `where` reads the local configuration. It reports declared references, not live process usage. It returns exit code `1` if nothing matches.
 
 <Note>

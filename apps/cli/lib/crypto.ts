@@ -1,6 +1,7 @@
 import { getPasswordFromStorage } from "@repo/auth";
 import { decryptSecret, encryptSecret, unwrapProjectKey } from "@repo/crypto";
 import { NO_PASSWORD_MESSAGE } from "./cli";
+import { resolveSecretReferences, type SecretReferenceOptions } from "./references";
 import { trackCliError } from "./telemetry";
 
 export class ProjectKeyError extends Error {
@@ -66,6 +67,7 @@ export interface DecryptedSecret {
 export async function decryptSecrets(
   projectKey: CryptoKey,
   secrets: Array<{ key: string; encryptedValue: string }>,
+  references?: SecretReferenceOptions,
 ): Promise<DecryptedSecret[]> {
   const decrypted: DecryptedSecret[] = [];
 
@@ -79,5 +81,22 @@ export async function decryptSecrets(
     }
   }
 
-  return decrypted;
+  if (!references || decrypted.length === 0) return decrypted;
+
+  return await resolveSecretReferences(decrypted, {
+    location: references.location,
+    load: async (target) => {
+      const encrypted = await references.load(target);
+      if (!encrypted) return undefined;
+      try {
+        return await decryptSecretValue(projectKey, encrypted.encryptedValue);
+      } catch (error) {
+        throw new Error(
+          `Failed to decrypt referenced secret "${target.key}": ${
+            error instanceof Error ? error.message : String(error)
+          }`,
+        );
+      }
+    },
+  });
 }

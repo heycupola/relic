@@ -3,6 +3,7 @@ export type JsonErrorCode =
   | "no_config"
   | "environment_not_found"
   | "folder_not_found"
+  | "secret_not_found"
   | "project_not_found"
   | "invalid_option"
   | "failed";

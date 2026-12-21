@@ -42,6 +42,7 @@ export async function loadProfileSecrets(
   profile: ResolvedProfile,
   load: SourceLoader,
   project?: string,
+  grant?: string,
 ): Promise<PrepareSecretsResult> {
   const keysByFolder = new Map<string | undefined, Set<string>>();
   for (const { folder, key } of profile.bindings) {
@@ -51,7 +52,12 @@ export async function loadProfileSecrets(
   }
   const secrets = await projectProfile(profile, async (folder) => {
     const result = await load(
-      { environment: profile.environment, folder, project },
+      {
+        environment: profile.environment,
+        folder,
+        project,
+        ...(grant === undefined ? {} : { grant }),
+      },
       { keys: keysByFolder.get(folder), allowEmpty: true },
     );
     return new Map(Object.entries(result.secrets));
@@ -139,7 +145,7 @@ export async function deliverSecrets(
     source.project = project;
   }
   const result = profile
-    ? await loadProfileSecrets(profile, load, source.project)
+    ? await loadProfileSecrets(profile, load, source.project, source.grant)
     : await load(source, personal ? { allowEmpty: true } : undefined);
   if (!personal) return result;
 

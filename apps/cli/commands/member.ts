@@ -1,0 +1,742 @@
+import * as p from "@clack/prompts";
+import { api, type Id } from "@repo/backend";
+import {
+  buildRotationPayload,
+  type RotationInput,
+  type RotationPayload,
+  wrapProjectKeyFor,
+} from "@repo/crypto";
+import { trackEvent } from "@repo/logger";
+import { ConvexError } from "convex/values";
+import type { Command } from "commander";
+import ora, { type Ora } from "ora";
+import pc from "picocolors";
+import { getApi, type FullUser, type Project, type ServiceAccount } from "../lib/api";
+import {
+  hasActiveSession,
+  isAuthError,
+  NO_KEYS_MESSAGE,
+  NOT_LOGGED_IN_MESSAGE,
+  PROJECT_ID_REQUIRED_MESSAGE,
+  parseConvexError,
+  resolveProjectIdWithConfig,
+} from "../lib/cli";
+import { getProjectKey } from "../lib/crypto";
+import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { exitWithTelemetry } from "../lib/telemetry";
+
+const MAX_ROTATION_ATTEMPTS = 3;
+
+export interface MemberRecord {
+  id: string;
+  email: string;
+  name: string;
+  publicKey: string | null;
+  sharedAt: number;
+}
+
+export interface ShareLimits {
+  hasPro: boolean;
+  freeShareLimit: number;
+  purchasedSharesCount: number;
+  totalSharesCount: number;
+  unusedShares: number;
+}
+
+export type ShareProjectResult =
+  | { success: true; shareId: string }
+  | { success: false; requiresProPlan: true; checkoutUrl: string | null; message: string }
+  | { success: false; requiresConfirmation: true; freeLimit: number; message: string }
+  | { success: false; message: string }
+  | { status: "success"; shareId?: string; message?: string }
+  | { status: "requiresProPlan"; checkoutUrl: string | null; message?: string }
+  | { status: "requiresConfirmation"; freeLimit?: number; message?: string };
+
+export interface MemberApi {
+  listMembers(projectId: string): Promise<MemberRecord[]>;
+  getShareLimits(projectId: string): Promise<ShareLimits>;
+  getProPlan(): Promise<{ url: string; hasPro: boolean }>;
+  getUserPublicKeyByEmail(email: string): Promise<{ publicKey: string } | null>;
+  getFullUser(): Promise<FullUser>;
+  getProject(projectId: string): Promise<Project>;
+  shareProject(args: {
+    projectId: string;
+    userEmail: string;
+    encryptedProjectKey: string;
+    confirmPayment: boolean;
+  }): Promise<ShareProjectResult>;
+  revokeShare(shareId: string): Promise<void>;
+  revokeShareWithRotation(args: { shareId: string } & RotationPayload): Promise<void>;
+  listServiceAccounts(projectId: string): Promise<ServiceAccount[]>;
+  getAllSecretsForProject(
+    projectId: string,
+  ): Promise<Array<{ id: string; environmentId: string; encryptedValue: string }>>;
+  getAllSecretHistoryForProject(
+    projectId: string,
+  ): Promise<Array<{ id: string; encryptedValue: string }>>;
+}
+
+export interface MemberDeps {
+  api: MemberApi;
+  hasSession(): Promise<boolean>;
+  resolveProjectId(project?: string): Promise<string | null>;
+  unlockProjectKey(
+    encryptedProjectKey: string,
+    encryptedPrivateKey: string,
+    salt: string,
+  ): Promise<CryptoKey>;
+  wrapProjectKeyFor(projectKey: CryptoKey, publicKey: string): Promise<string>;
+  buildRotationPayload(input: RotationInput): Promise<RotationPayload>;
+  confirm(message: string): Promise<boolean>;
+  isInteractive(): boolean;
+  sleep(ms: number): Promise<void>;
+  exit(code: number): Promise<never>;
+}
+
+export class MemberCommandError extends Error {
+  constructor(
+    message: string,
+    readonly code: JsonErrorCode = "failed",
+  ) {
+    super(message);
+    this.name = "MemberCommandError";
+  }
+}
+
+export function createMemberApi(): MemberApi {
+  const client = () => getApi();
+  return {
+    async listMembers(projectId) {
+      const result = await client().withClient((convex) =>
+        convex.query(api.projectShare.listActiveProjectSharesByProject, {
+          projectId: projectId as Id<"project">,
+        }),
+      );
+      return result.shares.map((share) => ({
+        id: String(share.id),
+        email: share.userEmail,
+        name: share.userName,
+        publicKey: share.userPublicKey,
+        sharedAt: share.sharedAt,
+      }));
+    },
+    async getShareLimits(projectId) {
+      return await client().withClient((convex) =>
+        convex.action(api.projectShare.getShareLimits, {
+          projectId: projectId as Id<"project">,
+        }),
+      );
+    },
+    async getProPlan() {
+      const result = await client().withClient((convex) => convex.action(api.user.getProPlan, {}));
+      return { url: result.checkoutLink ?? "", hasPro: result.hasPro };
+    },
+    async getUserPublicKeyByEmail(email) {
+      return await client().withClient((convex) =>
+        convex.query(api.user.getUserPublicKeyByEmail, { email }),
+      );
+    },
+    getFullUser: () => client().getFullUser(),
+    getProject: (projectId) => client().getProject(projectId),
+    async shareProject(args) {
+      const result: unknown = await client().withClient((convex) =>
+        convex.action(api.projectShare.shareProject, {
+          projectId: args.projectId as Id<"project">,
+          userEmail: args.userEmail,
+          encryptedProjectKey: args.encryptedProjectKey,
+          confirmPayment: args.confirmPayment,
+        }),
+      );
+      return result as ShareProjectResult;
+    },
+    async revokeShare(shareId) {
+      await client().withClient((convex) =>
+        convex.action(api.projectShare.revokeShare, {
+          shareId: shareId as Id<"projectShare">,
+        }),
+      );
+    },
+    async revokeShareWithRotation(args) {
+      await client().withClient((convex) =>
+        convex.action(api.projectShare.revokeShareWithRotation, {
+          shareId: args.shareId as Id<"projectShare">,
+          newEncryptedProjectKey: args.newEncryptedProjectKey,
+          rewrappedShares: args.rewrappedShares.map((share) => ({
+            shareId: share.shareId as Id<"projectShare">,
+            newEncryptedProjectKey: share.newEncryptedProjectKey,
+          })),
+          reEncryptedSecrets: args.reEncryptedSecrets.map((secret) => ({
+            secretId: secret.secretId as Id<"secret">,
+            newEncryptedValue: secret.newEncryptedValue,
+          })),
+          rewrappedServiceAccounts: args.rewrappedServiceAccounts.map((account) => ({
+            serviceAccountId: account.serviceAccountId as Id<"serviceAccount">,
+            newEncryptedProjectKey: account.newEncryptedProjectKey,
+          })),
+          reEncryptedHistory: args.reEncryptedHistory.map((entry) => ({
+            historyId: entry.historyId as Id<"secretHistory">,
+            newEncryptedValue: entry.newEncryptedValue,
+          })),
+        }),
+      );
+    },
+    listServiceAccounts: (projectId) => client().listServiceAccounts(projectId),
+    async getAllSecretsForProject(projectId) {
+      const result = await client().withClient((convex) =>
+        convex.query(api.secret.getAllSecretsForProject, {
+          projectId: projectId as Id<"project">,
+        }),
+      );
+      return result.map((secret) => ({
+        id: String(secret.id),
+        environmentId: String(secret.environmentId),
+        encryptedValue: secret.encryptedValue,
+      }));
+    },
+    async getAllSecretHistoryForProject(projectId) {
+      const entries: Array<{ id: string; encryptedValue: string }> = [];
+      let cursor: string | null = null;
+      let isDone = false;
+      while (!isDone) {
+        const result = await client().withClient((convex) =>
+          convex.query(api.secretHistory.getSecretHistoryForRotation, {
+            projectId: projectId as Id<"project">,
+            paginationOpts: { numItems: 500, cursor },
+          }),
+        );
+        for (const entry of result.page) {
+          entries.push({ id: String(entry.id), encryptedValue: entry.encryptedValue });
+        }
+        cursor = result.continueCursor;
+        isDone = result.isDone;
+      }
+      return entries;
+    },
+  };
+}
+
+export const defaultMemberDeps: MemberDeps = {
+  api: createMemberApi(),
+  hasSession: hasActiveSession,
+  resolveProjectId: resolveProjectIdWithConfig,
+  unlockProjectKey: (encryptedProjectKey, encryptedPrivateKey, salt) =>
+    getProjectKey(encryptedProjectKey, encryptedPrivateKey, salt),
+  wrapProjectKeyFor,
+  buildRotationPayload,
+  confirm: async (message) => {
+    const answer = await p.confirm({ message, initialValue: false });
+    return !p.isCancel(answer) && answer === true;
+  },
+  isInteractive: () => !!process.stdin.isTTY && !!process.stdout.isTTY,
+  sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  exit: exitWithTelemetry,
+};
+
+export interface MemberListOptions {
+  project?: string;
+  json?: boolean;
+}
+
+export interface MemberAddOptions {
+  project?: string;
+  yes?: boolean;
+  json?: boolean;
+}
+
+export interface MemberRemoveOptions {
+  project?: string;
+  yes?: boolean;
+  rotate?: boolean;
+  json?: boolean;
+}
+
+export function resolveMember(
+  members: MemberRecord[],
+  identifier: string,
+): MemberRecord | undefined {
+  const trimmed = identifier.trim();
+  if (!trimmed) return undefined;
+  const byId = members.find((member) => member.id === trimmed);
+  if (byId) return byId;
+  const email = trimmed.toLowerCase();
+  return members.find((member) => member.email.toLowerCase() === email);
+}
+
+export function buildMemberListJson(projectId: string, members: MemberRecord[]) {
+  return {
+    projectId,
+    members: members.map((member) => ({
+      id: member.id,
+      email: member.email,
+      name: member.name,
+      sharedAt: new Date(member.sharedAt).toISOString(),
+    })),
+  };
+}
+
+export function formatMemberList(members: MemberRecord[]): string {
+  if (members.length === 0) {
+    return `\n  ${pc.dim("No collaborators in this project.")}\n`;
+  }
+  const rows = members.map((member) => ({
+    email: member.email,
+    name: member.name,
+    id: member.id,
+    sharedAt: new Date(member.sharedAt).toISOString().slice(0, 10),
+  }));
+  const width = (values: string[], header: string) =>
+    Math.max(header.length, ...values.map((value) => value.length));
+  const emailWidth = width(
+    rows.map((row) => row.email),
+    "EMAIL",
+  );
+  const nameWidth = width(
+    rows.map((row) => row.name),
+    "NAME",
+  );
+  const idWidth = width(
+    rows.map((row) => row.id),
+    "SHARE ID",
+  );
+  return [
+    "",
+    pc.dim(
+      `  ${"EMAIL".padEnd(emailWidth)}  ${"NAME".padEnd(nameWidth)}  ${"SHARE ID".padEnd(idWidth)}  SHARED`,
+    ),
+    ...rows.map(
+      (row) =>
+        `  ${pc.bold(row.email.padEnd(emailWidth))}  ${pc.dim(row.name.padEnd(nameWidth))}  ${pc.dim(row.id.padEnd(idWidth))}  ${pc.dim(row.sharedAt)}`,
+    ),
+    "",
+  ].join("\n");
+}
+
+function toMemberFailure(err: unknown): { code: JsonErrorCode; message: string } {
+  if (err instanceof MemberCommandError) return { code: err.code, message: err.message };
+  if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
+  const parsed = parseConvexError(err);
+  const code: JsonErrorCode =
+    parsed.code === "PROJECT_NOT_FOUND"
+      ? "project_not_found"
+      : parsed.code === "INVALID_ARGUMENTS"
+        ? "invalid_option"
+        : "failed";
+  return { code, message: parsed.message };
+}
+
+async function fail(
+  spinner: Ora | null,
+  json: boolean,
+  err: unknown,
+  deps: MemberDeps,
+): Promise<never> {
+  const failure = toMemberFailure(err);
+  if (json) printJsonError(failure.code, failure.message);
+  else spinner?.fail(pc.red(failure.message));
+  return await deps.exit(1);
+}
+
+async function requireSession(deps: MemberDeps): Promise<void> {
+  if (!(await deps.hasSession())) {
+    throw new MemberCommandError(NOT_LOGGED_IN_MESSAGE, "not_logged_in");
+  }
+}
+
+async function requireProjectId(deps: MemberDeps, project?: string): Promise<string> {
+  const projectId = await deps.resolveProjectId(project);
+  if (!projectId) throw new MemberCommandError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
+  return projectId;
+}
+
+type AddOutcome =
+  | { kind: "success"; shareId: string }
+  | { kind: "requiresProPlan"; message: string; checkoutUrl: string | null }
+  | { kind: "requiresConfirmation"; message: string; freeLimit: number }
+  | { kind: "failed"; message: string };
+
+function normalizeShareResult(result: ShareProjectResult): AddOutcome {
+  if ("status" in result) {
+    if (result.status === "success") {
+      return { kind: "success", shareId: result.shareId ?? "" };
+    }
+    if (result.status === "requiresConfirmation") {
+      return {
+        kind: "requiresConfirmation",
+        message: result.message ?? "Confirmation required to add this collaborator.",
+        freeLimit: result.freeLimit ?? 0,
+      };
+    }
+    return {
+      kind: "requiresProPlan",
+      message: result.message ?? "Pro plan required to add collaborators.",
+      checkoutUrl: result.checkoutUrl,
+    };
+  }
+  if (result.success) return { kind: "success", shareId: result.shareId };
+  if ("requiresConfirmation" in result) {
+    return {
+      kind: "requiresConfirmation",
+      message: result.message,
+      freeLimit: result.freeLimit,
+    };
+  }
+  if ("requiresProPlan" in result) {
+    return {
+      kind: "requiresProPlan",
+      message: result.message,
+      checkoutUrl: result.checkoutUrl,
+    };
+  }
+  return { kind: "failed", message: result.message };
+}
+
+async function withTransientRetry(
+  fn: () => Promise<void>,
+  sleep: (ms: number) => Promise<void>,
+): Promise<void> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      await fn();
+      return;
+    } catch (error) {
+      if (error instanceof ConvexError || attempt >= MAX_ROTATION_ATTEMPTS) throw error;
+      await sleep(1000 * 2 ** (attempt - 1));
+    }
+  }
+}
+
+export async function memberList(
+  options: MemberListOptions,
+  deps: MemberDeps = defaultMemberDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
+  try {
+    await requireSession(deps);
+    const projectId = await requireProjectId(deps, options.project);
+    spinner.text = "Loading collaborators...";
+    const members = await deps.api.listMembers(projectId);
+    spinner.stop();
+    trackEvent("cli_command_executed", {
+      command: "member",
+      action: "list",
+      count: members.length,
+      json,
+    });
+    if (json) {
+      printJson(buildMemberListJson(projectId, members));
+    } else {
+      console.log(formatMemberList(members));
+    }
+  } catch (err) {
+    await fail(spinner, json, err, deps);
+  }
+}
+
+export async function memberAdd(
+  email: string,
+  options: MemberAddOptions,
+  deps: MemberDeps = defaultMemberDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
+  try {
+    await requireSession(deps);
+    const projectId = await requireProjectId(deps, options.project);
+    const userEmail = email.trim();
+    if (!userEmail) throw new MemberCommandError("Email is required.", "invalid_option");
+
+    spinner.text = "Checking collaborator limits...";
+    const limits = await deps.api.getShareLimits(projectId);
+    if (!limits.hasPro) {
+      const plan = await deps.api.getProPlan();
+      if (!plan.hasPro) {
+        throw new MemberCommandError(
+          plan.url
+            ? `Pro plan required to add collaborators. Upgrade at ${plan.url}`
+            : "Pro plan required to add collaborators.",
+        );
+      }
+    }
+
+    spinner.text = "Looking up collaborator...";
+    const collaborator = await deps.api.getUserPublicKeyByEmail(userEmail);
+    if (!collaborator) {
+      throw new MemberCommandError("User not found or hasn't set up their account yet.");
+    }
+
+    spinner.text = "Loading project key...";
+    const [user, project] = await Promise.all([
+      deps.api.getFullUser(),
+      deps.api.getProject(projectId),
+    ]);
+    if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
+      throw new MemberCommandError(NO_KEYS_MESSAGE);
+    }
+    const projectKey = await deps.unlockProjectKey(
+      project.encryptedProjectKey,
+      user.encryptedPrivateKey,
+      user.salt,
+    );
+    const encryptedProjectKey = await deps.wrapProjectKeyFor(projectKey, collaborator.publicKey);
+
+    spinner.text = "Adding collaborator...";
+    let outcome = normalizeShareResult(
+      await deps.api.shareProject({
+        projectId,
+        userEmail,
+        encryptedProjectKey,
+        confirmPayment: false,
+      }),
+    );
+
+    let confirmedPayment = false;
+    if (outcome.kind === "requiresConfirmation") {
+      if (!options.yes) {
+        if (json || !deps.isInteractive()) {
+          throw new MemberCommandError(
+            `${outcome.message} Re-run with --yes to confirm.`,
+            "invalid_option",
+          );
+        }
+        spinner.stop();
+        const confirmed = await deps.confirm(`${outcome.message} Add ${userEmail}?`);
+        if (!confirmed) throw new MemberCommandError("Cancelled. Nothing was added.");
+        spinner.start("Adding collaborator...");
+      }
+      confirmedPayment = true;
+      outcome = normalizeShareResult(
+        await deps.api.shareProject({
+          projectId,
+          userEmail,
+          encryptedProjectKey,
+          confirmPayment: true,
+        }),
+      );
+    }
+
+    if (outcome.kind === "requiresProPlan") {
+      throw new MemberCommandError(
+        outcome.checkoutUrl
+          ? `${outcome.message} Upgrade at ${outcome.checkoutUrl}`
+          : outcome.message,
+      );
+    }
+    if (outcome.kind === "requiresConfirmation") {
+      throw new MemberCommandError(`${outcome.message} Re-run with --yes to confirm.`);
+    }
+    if (outcome.kind === "failed") {
+      throw new MemberCommandError(outcome.message || "Failed to add collaborator.");
+    }
+
+    trackEvent("cli_command_executed", {
+      command: "member",
+      action: "add",
+      json,
+      confirmed_payment: confirmedPayment,
+    });
+    if (json) {
+      spinner.stop();
+      printJson({
+        status: "added",
+        projectId,
+        email: userEmail,
+        shareId: outcome.shareId,
+      });
+    } else {
+      spinner.succeed(pc.green(`Added ${userEmail} as a collaborator`));
+      if (outcome.shareId) console.log(pc.dim(`  Share ID: ${outcome.shareId}`));
+    }
+  } catch (err) {
+    await fail(spinner, json, err, deps);
+  }
+}
+
+export async function memberRemove(
+  identifier: string,
+  options: MemberRemoveOptions,
+  deps: MemberDeps = defaultMemberDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
+  try {
+    await requireSession(deps);
+    const projectId = await requireProjectId(deps, options.project);
+    spinner.text = "Loading collaborators...";
+    const members = await deps.api.listMembers(projectId);
+    const target = resolveMember(members, identifier);
+    if (!target) {
+      throw new MemberCommandError(`Collaborator "${identifier}" not found in this project.`);
+    }
+
+    const rotate = options.rotate !== false;
+    if (!options.yes) {
+      if (json || !deps.isInteractive()) {
+        throw new MemberCommandError(
+          "Confirmation required. Re-run with --yes to remove this collaborator.",
+          "invalid_option",
+        );
+      }
+      spinner.stop();
+      const confirmed = await deps.confirm(
+        rotate
+          ? `Remove ${target.email} and rotate the project key? This re-encrypts all secrets and cannot be undone.`
+          : `Remove ${target.email}? They keep the project key they already received.`,
+      );
+      if (!confirmed) throw new MemberCommandError("Cancelled. Nothing was removed.");
+      spinner.start("Removing collaborator...");
+    }
+
+    if (!rotate) {
+      await deps.api.revokeShare(target.id);
+      trackEvent("cli_command_executed", {
+        command: "member",
+        action: "remove",
+        json,
+        rotated: false,
+      });
+      if (json) {
+        spinner.stop();
+        printJson({
+          status: "removed",
+          projectId,
+          member: { id: target.id, email: target.email },
+          rotated: false,
+        });
+      } else {
+        spinner.succeed(pc.green(`Removed ${target.email}`));
+        console.log(
+          pc.yellow(
+            "  The project key was not rotated. Run a removal without --no-rotate to rotate it.",
+          ),
+        );
+      }
+      return;
+    }
+
+    spinner.text = "Loading project keys...";
+    const [user, project, serviceAccounts, secrets, history] = await Promise.all([
+      deps.api.getFullUser(),
+      deps.api.getProject(projectId),
+      deps.api.listServiceAccounts(projectId),
+      deps.api.getAllSecretsForProject(projectId),
+      deps.api.getAllSecretHistoryForProject(projectId),
+    ]);
+    if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
+      throw new MemberCommandError(NO_KEYS_MESSAGE);
+    }
+    const currentProjectKey = await deps.unlockProjectKey(
+      project.encryptedProjectKey,
+      user.encryptedPrivateKey,
+      user.salt,
+    );
+
+    spinner.text = "Rotating project key...";
+    const payload = await deps.buildRotationPayload({
+      revokedShareId: target.id,
+      currentProjectKey,
+      ownerPublicKey: user.publicKey,
+      shares: members,
+      serviceAccounts,
+      secrets,
+      history,
+    });
+    await withTransientRetry(
+      () => deps.api.revokeShareWithRotation({ shareId: target.id, ...payload }),
+      deps.sleep,
+    );
+
+    trackEvent("cli_command_executed", {
+      command: "member",
+      action: "remove",
+      json,
+      rotated: true,
+    });
+    if (json) {
+      spinner.stop();
+      printJson({
+        status: "removed",
+        projectId,
+        member: { id: target.id, email: target.email },
+        rotated: true,
+      });
+    } else {
+      spinner.succeed(pc.green(`Removed ${target.email} and rotated the project key`));
+    }
+  } catch (err) {
+    await fail(spinner, json, err, deps);
+  }
+}
+
+export interface MemberHandlers {
+  list(options: MemberListOptions): Promise<void>;
+  add(email: string, options: MemberAddOptions): Promise<void>;
+  remove(identifier: string, options: MemberRemoveOptions): Promise<void>;
+}
+
+const defaultHandlers: MemberHandlers = {
+  list: memberList,
+  add: memberAdd,
+  remove: memberRemove,
+};
+
+const MEMBER_HELP = `
+Collaborators can read a project's secrets with their own Relic account. Adding a
+member wraps the project key with their public key. Removing one revokes their
+share and, by default, rotates the project key exactly like the TUI: every secret,
+remaining collaborator key, active service account, and history entry is
+re-encrypted on this device before the change is sent.
+
+Examples:
+  $ relic member list --json
+  $ relic member add alice@example.com
+  $ relic member add alice@example.com --yes
+  $ relic member remove alice@example.com --yes
+  $ relic member remove share_123 --yes --no-rotate`;
+
+export function registerMemberCommands(
+  program: Command,
+  handlers: MemberHandlers = defaultHandlers,
+): void {
+  const member = program
+    .command("member")
+    .description("Manage project collaborators")
+    .addHelpText("after", MEMBER_HELP);
+
+  member
+    .command("list")
+    .description("List collaborators for a project")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .option("--json", "Output machine-readable JSON")
+    .action((options: MemberListOptions) => handlers.list(options));
+
+  member
+    .command("add")
+    .description("Add a collaborator by email, wrapping the project key for their public key")
+    .argument("<email>", "Collaborator email address")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .option("-y, --yes", "Confirm adding a collaborator beyond the included share limit")
+    .option("--json", "Output machine-readable JSON")
+    .action((email: string, options: MemberAddOptions) => handlers.add(email, options));
+
+  member
+    .command("remove")
+    .description("Remove a collaborator by email or share ID, rotating the project key by default")
+    .argument("<member>", "Collaborator email address or share ID from `relic member list`")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .option("-y, --yes", "Skip the confirmation prompt (required in non-interactive shells)")
+    .option("--no-rotate", "Revoke the share without rotating the project key")
+    .option("--json", "Output machine-readable JSON")
+    .action((identifier: string, options: MemberRemoveOptions) =>
+      handlers.remove(identifier, options),
+    );
+}

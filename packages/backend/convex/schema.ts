@@ -90,6 +90,9 @@ export default defineSchema({
     color: v.optional(v.string()),
     sortOrder: v.number(),
     rotateEveryDays: v.optional(v.number()),
+    isProtected: v.optional(v.boolean()),
+    protectedAt: v.optional(v.number()),
+    protectedBy: v.optional(v.string()),
     createdBy: v.string(),
     createdAt: v.number(),
     updatedAt: v.number(),
@@ -200,6 +203,7 @@ export default defineSchema({
       v.literal("environment.created"),
       v.literal("environment.updated"),
       v.literal("environment.deleted"),
+      v.literal("environment.protection_updated"),
       v.literal("folder.created"),
       v.literal("folder.updated"),
       v.literal("folder.deleted"),
@@ -215,6 +219,10 @@ export default defineSchema({
       v.literal("serviceaccount.revoked"),
       v.literal("serviceaccount.oidc_updated"),
       v.literal("rotation.policy_updated"),
+      v.literal("access.grant_approved"),
+      v.literal("access.grant_used"),
+      v.literal("access.grant_revoked"),
+      v.literal("access.override_created"),
     ),
     metadata: v.optional(
       v.object({
@@ -246,6 +254,15 @@ export default defineSchema({
         pushDestination: v.optional(v.string()),
         pushDryRun: v.optional(v.boolean()),
         rotateEveryDays: v.optional(v.number()),
+        isProtected: v.optional(v.boolean()),
+        accessRequestId: v.optional(v.id("accessRequest")),
+        accessKind: v.optional(v.union(v.literal("secrets"), v.literal("protected_read"))),
+        requesterId: v.optional(v.string()),
+        approverId: v.optional(v.string()),
+        accessVia: v.optional(v.union(v.literal("approval"), v.literal("break_glass"))),
+        allKeys: v.optional(v.boolean()),
+        keyCount: v.optional(v.number()),
+        grantExpiresAt: v.optional(v.number()),
       }),
     ),
     timestamp: v.number(),
@@ -303,6 +320,30 @@ export default defineSchema({
   })
     .index("by_eventId_source", ["eventId", "source"])
     .index("by_processedAt", ["processedAt"]),
+  auditWebhook: defineTable({
+    userId: v.string(),
+    url: v.string(),
+    secret: v.string(),
+    enabled: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    lastDeliveryAt: v.optional(v.number()),
+    lastDeliveryStatus: v.optional(v.union(v.literal("success"), v.literal("failed"))),
+    lastDeliveryError: v.optional(v.string()),
+  }).index("by_user", ["userId"]),
+  auditWebhookDelivery: defineTable({
+    webhookId: v.id("auditWebhook"),
+    userId: v.string(),
+    eventId: v.string(),
+    payload: v.string(),
+    createdAt: v.number(),
+    attempts: v.number(),
+    nextAttemptAt: v.number(),
+    lastError: v.optional(v.string()),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_webhook_event", ["webhookId", "eventId"])
+    .index("by_next_attempt", ["nextAttemptAt"]),
   billingSync: defineTable({
     userId: v.string(),
     dirty: v.boolean(),
@@ -325,4 +366,19 @@ export default defineSchema({
     lastSentAt: v.optional(v.number()),
     createdAt: v.number(),
   }).index("by_user", ["userId"]),
+  // A server-side collaborator removal (SCIM) cannot re-encrypt secrets, so it revokes
+  // shares immediately and queues the project key rotation for the owner's device.
+  pendingKeyRotation: defineTable({
+    projectId: v.id("project"),
+    ownerId: v.string(),
+    revokedUserId: v.string(),
+    revokedUserEmail: v.optional(v.string()),
+    shareId: v.optional(v.id("projectShare")),
+    reason: v.union(v.literal("deprovisioned"), v.literal("deactivated")),
+    requestedBy: v.string(),
+    requestedAt: v.number(),
+  })
+    .index("by_project", ["projectId"])
+    .index("by_owner", ["ownerId"])
+    .index("by_project_revoked_user", ["projectId", "revokedUserId"]),
 });

@@ -8,7 +8,7 @@ import {
 import { createLogger, trackEvent } from "@repo/logger";
 import ora from "ora";
 import pc from "picocolors";
-import { exitWithTelemetry } from "../lib/telemetry";
+import { exitWithTelemetry, recordLoginForOnboarding } from "../lib/telemetry";
 
 const log = createLogger("cli");
 
@@ -83,6 +83,7 @@ export default async function login() {
     });
 
     if (result.success) {
+      recordLoginForOnboarding();
       trackEvent("cli_login_completed", { success: true });
       spinner.succeed(pc.green("Login successful!"));
     } else if (result.error) {

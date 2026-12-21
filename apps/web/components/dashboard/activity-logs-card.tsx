@@ -36,9 +36,11 @@ import {
   tone,
 } from "./primitives";
 
-interface ActionLog {
+export interface ActionLog {
   _id: string;
   action: string;
+  userId?: string;
+  actorLabel?: string;
   projectName?: string;
   environmentName?: string;
   timestamp: number;
@@ -71,11 +73,15 @@ interface ActivityLogsCardProps {
   isLoadingMore?: boolean;
   onLoadMore?: () => void;
   className?: string;
+  title?: string;
+  description?: string;
+  emptyTitle?: string;
+  emptyDescription?: string;
 }
 
 type Category = "all" | "secrets" | "projects" | "team" | "access";
 
-interface Described {
+export interface Described {
   text: string;
   /** Rendered in mono after the text, e.g. a secret key or an email. */
   subject?: string;
@@ -96,7 +102,11 @@ const PUSH_TARGET_LABELS: Record<string, string> = {
   fly: "Fly.io",
 };
 
-function describe(log: ActionLog, t: Translate, formatDays: (days: number) => string): Described {
+export function describe(
+  log: ActionLog,
+  t: Translate,
+  formatDays: (days: number) => string,
+): Described {
   const m = log.metadata ?? {};
   switch (log.action) {
     case "secret.created":
@@ -407,6 +417,10 @@ export function ActivityLogsCard({
   isLoadingMore,
   onLoadMore,
   className,
+  title,
+  description,
+  emptyTitle,
+  emptyDescription,
 }: ActivityLogsCardProps) {
   const { t } = useI18n();
   const format = useFormat();
@@ -444,14 +458,15 @@ export function ActivityLogsCard({
 
   return (
     <DashboardCard
-      title={t("dashboard.activity.title")}
+      title={title ?? t("dashboard.activity.title")}
+      description={description}
       className={className}
       bodyClassName="flex min-h-0 flex-col p-0 sm:p-0"
     >
       {logs.length === 0 ? (
         <div className="flex flex-1 items-center justify-center p-4 sm:p-5">
-          <EmptyState icon={Activity} title={t("dashboard.activity.empty")}>
-            {t("dashboard.activity.emptyDescription")}
+          <EmptyState icon={Activity} title={emptyTitle ?? t("dashboard.activity.empty")}>
+            {emptyDescription ?? t("dashboard.activity.emptyDescription")}
           </EmptyState>
         </div>
       ) : (
@@ -554,9 +569,11 @@ function ActivityRow({
             </>
           )}
         </p>
-        {context && (
+        {(context || log.actorLabel) && (
           <p className="truncate text-xs leading-5 text-muted-foreground">
-            <bdi dir="ltr">{context}</bdi>
+            {context && <bdi dir="ltr">{context}</bdi>}
+            {context && log.actorLabel && " · "}
+            {log.actorLabel && <bdi dir="auto">{log.actorLabel}</bdi>}
           </p>
         )}
       </div>

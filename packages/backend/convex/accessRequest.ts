@@ -8,13 +8,16 @@ import {
   ACCESS_REQUEST_LIST_LIMIT,
   type AccessRequestEndReason,
   accessRequestEndReasonValidator,
+  DEFAULT_BREAK_GLASS_DURATION_MS,
   DEFAULT_GRANT_DURATION_MS,
   type EffectiveAccessRequestStatus,
   fingerprintPublicKey,
   GRANT_EXPIRY_SKEW_MS,
   GRANT_PURGE_BATCH_SIZE,
   isKeyFingerprint,
+  isValidBreakGlassDuration,
   isValidGrantDuration,
+  MAX_BREAK_GLASS_DURATION_MS,
   MAX_GRANT_DURATION_MS,
   MAX_GRANT_PAYLOAD_LENGTH,
   MAX_PENDING_REQUESTS_PER_PROJECT,
@@ -23,11 +26,20 @@ import {
   MIN_GRANT_DURATION_MS,
   PENDING_REQUEST_TTL_MS,
   validateLocationName,
-  validateRequestKeys,
+  validateOverrideReason,
   validateRequestReason,
+  validateRequestSelection,
 } from "./lib/accessRequestSchema";
 import { hashKey } from "./lib/crypto";
-import { findActiveShare, findUser, loadUser, type User } from "./lib/data";
+import {
+  type ActionLogEntry,
+  findActiveShare,
+  findUser,
+  insertActionLog,
+  listActiveSharesByUser,
+  loadUser,
+  type User,
+} from "./lib/data";
 import {
   type CredentialFailure,
   createError,
@@ -40,8 +52,14 @@ import { generateSlug } from "./lib/helpers";
 import { createLogger } from "./lib/logger";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
 import { getPlanState, hasPaidAccess } from "./lib/plans";
+import { isEnvironmentProtected, projectOwnerIds, requestKind } from "./lib/protectedEnvironment";
 import { checkRateLimit } from "./lib/rateLimit";
-import { ErrorSeverity, type ProtectedMutationCtx, type ProtectedQueryCtx } from "./lib/types";
+import {
+  EmailKind,
+  ErrorSeverity,
+  type ProtectedMutationCtx,
+  type ProtectedQueryCtx,
+} from "./lib/types";
 
 const log = createLogger("accessRequest");
 
@@ -122,21 +140,110 @@ async function loadRequest(ctx: Pick<QueryCtx, "db">, requestId: string): Promis
   return request;
 }
 
-/** Owner-only access; the requester learns only that they can't act, anyone else sees not found. */
-async function loadRequestAsOwner(
+/**
+ * A sealed snapshot request is reviewed only by the project owner. A protected-environment
+ * read is reviewed by any other active project member (owner or collaborator). The requester
+ * learns only that they can't act, anyone else sees not found.
+ */
+async function loadRequestAsReviewer(
   ctx: Actor,
   requestId: string,
   action: string,
 ): Promise<{ request: AccessRequest; project: Doc<"project"> }> {
   const request = await loadRequest(ctx, requestId);
-  if (request.ownerId === ctx.userId) {
-    const project = await ctx.db.get(request.projectId);
-    if (project && project.ownerId === ctx.userId) return { request, project };
+  const project = await ctx.db.get(request.projectId);
+  if (project) {
+    if (requestKind(request) === "protected_read" && request.requesterId === ctx.userId) {
+      permissionError(`${action}; a second project member must approve it`, ErrorSeverity.Medium);
+    }
+    if (request.ownerId === ctx.userId && project.ownerId === ctx.userId) {
+      return { request, project };
+    }
+    if (
+      requestKind(request) === "protected_read" &&
+      (await findActiveShare(ctx, project._id, ctx.userId))
+    ) {
+      return { request, project };
+    }
   }
   if (request.requesterId === ctx.userId) {
     permissionError(`${action}; only the project owner can`, ErrorSeverity.Medium);
   }
   requestNotFound();
+}
+
+async function isActiveMember(
+  ctx: Pick<QueryCtx, "db">,
+  project: Doc<"project">,
+  userId: string,
+): Promise<boolean> {
+  if (project.ownerId === userId) return true;
+  return (await findActiveShare(ctx, project._id, userId)) !== null;
+}
+
+/** Resolves an environment/folder for a project member who knows the project's names. */
+async function resolveMemberLocation(
+  ctx: Pick<QueryCtx, "db">,
+  project: Doc<"project">,
+  environmentName: string,
+  folderName: string | undefined,
+): Promise<{
+  environment: Doc<"environment">;
+  folder: Doc<"folder"> | null;
+} | null> {
+  const environment = await ctx.db
+    .query("environment")
+    .withIndex("by_project_and_slug", (q) =>
+      q.eq("projectId", project._id).eq("slug", generateSlug(environmentName)),
+    )
+    .first();
+  if (!environment || !namesMatch(environmentName, environment)) return null;
+
+  let folder: Doc<"folder"> | null = null;
+  if (folderName !== undefined) {
+    const matches = (
+      await ctx.db
+        .query("folder")
+        .withIndex("by_environment_and_slug", (q) =>
+          q.eq("environmentId", environment._id).eq("slug", generateSlug(folderName)),
+        )
+        .take(2)
+    ).filter((candidate) => namesMatch(folderName, candidate));
+    if (matches.length !== 1) return null;
+    folder = matches[0]!;
+  }
+  return { environment, folder };
+}
+
+function auditGrant(
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
+  project: Doc<"project">,
+  action: "access.grant_approved" | "access.grant_revoked" | "access.override_created",
+  request: AccessRequest,
+  actorId: string,
+  environmentName: string,
+  environmentId: Id<"environment"> | undefined,
+  metadata: Partial<NonNullable<ActionLogEntry["metadata"]>> = {},
+): Promise<void> {
+  return insertActionLog(ctx, {
+    projectId: project._id,
+    projectName: project.name,
+    userId: actorId,
+    action,
+    environmentId,
+    environmentName,
+    metadata: {
+      accessRequestId: request._id,
+      accessKind: requestKind(request),
+      requesterId: request.requesterId,
+      approverId: request.approvedBy ?? request.ownerId,
+      accessVia: request.via ?? "approval",
+      allKeys: request.allKeys === true,
+      keyCount: request.keys.length,
+      grantExpiresAt: request.expiresAt,
+      ...metadata,
+    },
+  });
 }
 
 type Scope =
@@ -192,7 +299,7 @@ async function loadGrant(ctx: Pick<QueryCtx, "db">, requestId: Id<"accessRequest
 }
 
 async function deleteGrants(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   requestId: Id<"accessRequest">,
 ): Promise<number> {
   const grants = await ctx.db
@@ -286,6 +393,11 @@ async function resolveRequestedSource(
       );
     }
     folder = matches[0]!;
+  }
+
+  // A protected read authorizes names in a location; those names may be deleted or all keys.
+  if (requestKind(request) === "protected_read") {
+    return { ok: true, environment, folder, secrets: [] };
   }
 
   const { secrets, missingKeys } = await loadSelectedSecrets(
@@ -388,7 +500,7 @@ function appendEvent(
 }
 
 async function invalidate(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   request: AccessRequest,
   reason: AccessRequestEndReason,
   now: number,
@@ -419,6 +531,10 @@ const summaryFields = {
   environment: v.string(),
   folder: v.union(v.string(), v.null()),
   keys: v.array(v.string()),
+  kind: v.union(v.literal("secrets"), v.literal("protected_read")),
+  allKeys: v.boolean(),
+  approvedBy: v.union(v.string(), v.null()),
+  via: v.union(v.literal("approval"), v.literal("break_glass"), v.null()),
   reason: v.union(v.string(), v.null()),
   status: effectiveStatusValidator,
   endReason: v.union(accessRequestEndReasonValidator, v.null()),
@@ -452,6 +568,10 @@ function toSummary(request: AccessRequest, now: number) {
     environment: request.environmentName,
     folder: request.folderName ?? null,
     keys: request.keys,
+    kind: requestKind(request),
+    allKeys: request.allKeys === true,
+    approvedBy: request.approvedBy ?? null,
+    via: request.via ?? null,
     reason: request.reason ?? null,
     status: effectiveStatus(request, now),
     endReason: request.endReason ?? null,
@@ -517,6 +637,7 @@ export const create = protectedMutation({
     environment: v.string(),
     folder: v.optional(v.string()),
     keys: v.array(v.string()),
+    allKeys: v.optional(v.boolean()),
     durationMs: v.optional(v.number()),
     reason: v.optional(v.string()),
   },
@@ -528,6 +649,7 @@ export const create = protectedMutation({
       environment: string;
       folder?: string;
       keys: string[];
+      allKeys?: boolean;
       durationMs?: number;
       reason?: string;
     },
@@ -538,8 +660,9 @@ export const create = protectedMutation({
       const folderError = validateLocationName(args.folder, "Folder");
       if (folderError) invalidArguments(folderError);
     }
-    const keysError = validateRequestKeys(args.keys);
-    if (keysError) invalidArguments(keysError);
+    const allKeys = args.allKeys === true;
+    const selectionError = validateRequestSelection(args.keys, allKeys);
+    if (selectionError) invalidArguments(selectionError);
     const durationMs = args.durationMs ?? DEFAULT_GRANT_DURATION_MS;
     if (!isValidGrantDuration(durationMs)) {
       invalidArguments(
@@ -569,17 +692,43 @@ export const create = protectedMutation({
     const projectId = ctx.db.normalizeId("project", args.projectId);
     const project = projectId ? await ctx.db.get(projectId) : null;
     if (!project || project.isArchived) projectUnavailable();
-    if (project.ownerId === ctx.userId) invalidOperation("You own this project");
-    if (await findActiveShare(ctx, project._id, ctx.userId)) {
-      invalidOperation("You already have access to this project");
-    }
-    const owner = await findUser(ctx, project.ownerId);
-    if (!owner?.publicKey || !getPlanState(owner).limits.canShare) projectUnavailable();
 
     const now = Date.now();
     const environmentName = args.environment.trim();
     const folderName = args.folder?.trim();
-    const keys = [...args.keys].sort();
+    const keys = allKeys ? [] : [...args.keys].sort();
+
+    const isMember =
+      project.ownerId === ctx.userId ||
+      (await findActiveShare(ctx, project._id, ctx.userId)) !== null;
+    let kind: "secrets" | "protected_read" = "secrets";
+    let resolvedEnvironmentId: Id<"environment"> | undefined;
+    let resolvedFolderId: Id<"folder"> | undefined;
+
+    if (isMember) {
+      const location = await resolveMemberLocation(ctx, project, environmentName, folderName);
+      if (!location) {
+        createError({
+          code: ErrorCode.ENVIRONMENT_NOT_FOUND,
+          message: "Environment or folder not found",
+          severity: ErrorSeverity.Low,
+        });
+      }
+      if (!isEnvironmentProtected(location.environment)) {
+        invalidOperation(
+          project.ownerId === ctx.userId
+            ? "You own this project"
+            : "You already have access to this project",
+        );
+      }
+      kind = "protected_read";
+      resolvedEnvironmentId = location.environment._id;
+      resolvedFolderId = location.folder?._id;
+    } else {
+      if (allKeys) invalidArguments("Select at least one key");
+      const owner = await findUser(ctx, project.ownerId);
+      if (!owner?.publicKey || !getPlanState(owner).limits.canShare) projectUnavailable();
+    }
 
     const today = await ctx.db
       .query("accessRequest")
@@ -610,6 +759,8 @@ export const create = protectedMutation({
     const duplicate = pending.find(
       (r) =>
         r.projectId === project._id &&
+        requestKind(r) === kind &&
+        (r.allKeys === true) === allKeys &&
         r.environmentName.toLowerCase() === environmentName.toLowerCase() &&
         (r.folderName ?? "").toLowerCase() === (folderName ?? "").toLowerCase() &&
         r.keys.join("\n") === keys.join("\n"),
@@ -642,6 +793,10 @@ export const create = protectedMutation({
       environmentName,
       folderName,
       keys,
+      kind,
+      allKeys,
+      environmentId: resolvedEnvironmentId,
+      folderId: resolvedFolderId,
       reason,
       requestedDurationMs: durationMs,
       status: "pending",
@@ -657,8 +812,172 @@ export const create = protectedMutation({
       requestId: id,
       projectId: project._id,
       keyCount: keys.length,
+      kind,
     });
     return toSummary((await ctx.db.get(id))!, now);
+  },
+});
+
+export const createOverride = protectedMutation({
+  args: {
+    projectId: v.string(),
+    environment: v.string(),
+    folder: v.optional(v.string()),
+    keys: v.array(v.string()),
+    allKeys: v.optional(v.boolean()),
+    durationMs: v.optional(v.number()),
+    reason: v.string(),
+  },
+  returns: requesterSummaryValidator,
+  handler: async (
+    ctx: ProtectedMutationCtx,
+    args: {
+      projectId: string;
+      environment: string;
+      folder?: string;
+      keys: string[];
+      allKeys?: boolean;
+      durationMs?: number;
+      reason: string;
+    },
+  ) => {
+    const environmentError = validateLocationName(args.environment, "Environment");
+    if (environmentError) invalidArguments(environmentError);
+    if (args.folder !== undefined) {
+      const folderError = validateLocationName(args.folder, "Folder");
+      if (folderError) invalidArguments(folderError);
+    }
+    const allKeys = args.allKeys === true;
+    const selectionError = validateRequestSelection(args.keys, allKeys);
+    if (selectionError) invalidArguments(selectionError);
+    const reasonError = validateOverrideReason(args.reason);
+    if (reasonError) invalidArguments(reasonError);
+    const durationMs = args.durationMs ?? DEFAULT_BREAK_GLASS_DURATION_MS;
+    if (!isValidBreakGlassDuration(durationMs)) {
+      invalidArguments(
+        `Break-glass duration must be between ${MIN_GRANT_DURATION_MS / 60_000} minutes and ${MAX_BREAK_GLASS_DURATION_MS / 3_600_000} hours`,
+      );
+    }
+
+    await checkRateLimit(ctx, "write");
+
+    const requester = await loadUser(ctx, ctx.userId);
+    if (!requester.emailVerified) {
+      createError({
+        code: ErrorCode.INSUFFICIENT_PERMISSION,
+        message: "Verify your email address before overriding a protected environment",
+        severity: ErrorSeverity.Low,
+      });
+    }
+    if (!requester.publicKey) {
+      invalidState(
+        "Set up your encryption keys before overriding a protected environment. Run `relic` first.",
+      );
+    }
+
+    const projectId = ctx.db.normalizeId("project", args.projectId);
+    const project = projectId ? await ctx.db.get(projectId) : null;
+    if (!project || project.isArchived) projectUnavailable();
+    if (!(await isActiveMember(ctx, project, ctx.userId))) {
+      permissionError(
+        "override a protected environment; only project members can",
+        ErrorSeverity.Medium,
+      );
+    }
+
+    const environmentName = args.environment.trim();
+    const folderName = args.folder?.trim();
+    const location = await resolveMemberLocation(ctx, project, environmentName, folderName);
+    if (!location) {
+      createError({
+        code: ErrorCode.ENVIRONMENT_NOT_FOUND,
+        message: "Environment or folder not found",
+        severity: ErrorSeverity.Low,
+      });
+    }
+    if (!isEnvironmentProtected(location.environment)) {
+      invalidOperation("This environment is not protected");
+    }
+
+    const now = Date.now();
+    const expiresAt = now + durationMs;
+    const keys = allKeys ? [] : [...args.keys].sort();
+    const reason = args.reason.trim();
+    const id = await ctx.db.insert("accessRequest", {
+      projectId: project._id,
+      ownerId: project.ownerId,
+      requesterId: ctx.userId,
+      recipientKeyFingerprint: await fingerprintPublicKey(requester.publicKey),
+      environmentName: location.environment.name,
+      folderName: location.folder?.name,
+      keys,
+      kind: "protected_read",
+      allKeys,
+      environmentId: location.environment._id,
+      folderId: location.folder?._id,
+      approvedBy: ctx.userId,
+      via: "break_glass",
+      reason,
+      requestedDurationMs: durationMs,
+      status: "approved",
+      pendingUntil: now,
+      expiresAt,
+      openUntil: expiresAt,
+      events: [
+        { type: "requested", actorId: ctx.userId, at: now },
+        { type: "break_glass", actorId: ctx.userId, at: now },
+      ],
+      fetchCount: 0,
+      createdAt: now,
+      updatedAt: now,
+    });
+    const request = (await ctx.db.get(id))!;
+
+    await auditGrant(
+      ctx,
+      project,
+      "access.override_created",
+      request,
+      ctx.userId,
+      location.environment.name,
+      location.environment._id,
+      {
+        isProtected: true,
+        reason,
+        folderId: location.folder?._id,
+        folderName: location.folder?.name,
+      },
+    );
+
+    const owners = projectOwnerIds(project);
+    for (const ownerId of owners) {
+      const owner = await findUser(ctx, ownerId);
+      if (!owner?.email) continue;
+      await ctx.scheduler.runAfter(0, internal.emails._send, {
+        userId: ownerId,
+        to: owner.email,
+        data: {
+          kind: EmailKind.ProtectedEnvironmentOverride,
+          userName: owner.name || "there",
+          projectName: project.name,
+          environmentName: location.environment.name,
+          folderName: location.folder?.name,
+          requesterName: requester.name || requester.email || ctx.userId,
+          requesterEmail: requester.email || "",
+          reason,
+          expiresAt,
+        },
+      });
+    }
+
+    log.info("Protected environment override created", {
+      requestId: id,
+      projectId: project._id,
+      environment: location.environment.name,
+      keyCount: keys.length,
+      notifiedOwners: owners.length,
+    });
+    return toSummary(request, now);
   },
 });
 
@@ -688,22 +1007,31 @@ export const listForOwner = protectedQuery({
     args: { projectId?: string; includeClosed?: boolean },
   ) => {
     const now = Date.now();
+    const sharedProjects = new Set<Id<"project">>();
+    const shared = await listActiveSharesByUser(ctx, ctx.userId);
+    for (const share of shared) sharedProjects.add(share.projectId);
+
     let requests: AccessRequest[];
+    let scopedProjectId: Id<"project"> | undefined;
     if (args.projectId !== undefined) {
       const projectId = ctx.db.normalizeId("project", args.projectId);
       const project = projectId ? await ctx.db.get(projectId) : null;
-      if (!project || project.ownerId !== ctx.userId) {
-        if (project && (await findActiveShare(ctx, project._id, ctx.userId))) {
-          permissionError("review access requests; only the project owner can", ErrorSeverity.Low);
-        }
+      if (!project || (project.ownerId !== ctx.userId && !sharedProjects.has(project._id))) {
         projectUnavailable();
       }
+      scopedProjectId = project._id;
       requests = await listRequests(
         ctx,
         { kind: "project", id: project._id },
         !!args.includeClosed,
         now,
       );
+      if (project.ownerId !== ctx.userId) {
+        requests = requests.filter(
+          (request) =>
+            requestKind(request) === "protected_read" && request.requesterId !== ctx.userId,
+        );
+      }
     } else {
       requests = await listRequests(
         ctx,
@@ -711,6 +1039,21 @@ export const listForOwner = protectedQuery({
         !!args.includeClosed,
         now,
       );
+      const sharedIds = [...sharedProjects].slice(0, 20);
+      for (const projectId of sharedIds) {
+        const open = await listRequests(
+          ctx,
+          { kind: "project", id: projectId },
+          !!args.includeClosed,
+          now,
+        );
+        requests.push(
+          ...open.filter(
+            (request) =>
+              requestKind(request) === "protected_read" && request.requesterId !== ctx.userId,
+          ),
+        );
+      }
     }
 
     const projects = new Map<Id<"project">, Promise<Doc<"project"> | null>>();
@@ -722,7 +1065,15 @@ export const listForOwner = protectedQuery({
     const rows = await Promise.all(
       withinListBudget(requests, (request) => request.createdAt).map(async (request) => {
         const project = await getProject(request.projectId);
-        if (!project || project.ownerId !== ctx.userId) return null;
+        if (!project) return null;
+        const isOwner = project.ownerId === ctx.userId;
+        if (
+          !isOwner &&
+          !(sharedProjects.has(project._id) && requestKind(request) === "protected_read")
+        ) {
+          return null;
+        }
+        if (scopedProjectId !== undefined && project._id !== scopedProjectId) return null;
         if (project.isArchived && args.projectId === undefined) return null;
         return await toOwnerSummary(request, project, getUser, now);
       }),
@@ -757,7 +1108,7 @@ export const getForReview = protectedQuery({
     }),
   }),
   handler: async (ctx: ProtectedQueryCtx, args: { requestId: string }) => {
-    const { request, project } = await loadRequestAsOwner(
+    const { request, project } = await loadRequestAsReviewer(
       ctx,
       args.requestId,
       "review this request",
@@ -768,6 +1119,10 @@ export const getForReview = protectedQuery({
     const requesterPublicKey = requester?.publicKey ?? null;
     const owner = await loadUser(ctx, ctx.userId);
     const source = await resolveRequestedSource(ctx, project, request);
+    const protectedRead = requestKind(request) === "protected_read";
+    const requesterIsMember =
+      request.requesterId === project.ownerId ||
+      (await findActiveShare(ctx, project._id, request.requesterId)) !== null;
 
     return {
       request: await toOwnerSummary(request, project, getUser, now),
@@ -776,7 +1131,9 @@ export const getForReview = protectedQuery({
         requesterPublicKey !== null &&
         (await fingerprintPublicKey(requesterPublicKey)) === request.recipientKeyFingerprint,
       projectKeyVersion: project.keyVersion,
-      ownerCanApprove: getPlanState(owner, now).limits.canShare && !project.isArchived,
+      ownerCanApprove: protectedRead
+        ? !project.isArchived && requesterIsMember
+        : getPlanState(owner, now).limits.canShare && !project.isArchived,
       source: {
         ready: source.ok,
         problem: source.ok ? null : source.problem,
@@ -811,11 +1168,16 @@ export const getApprovalSource = protectedMutation({
     secrets: v.array(v.object({ key: v.string(), encryptedValue: v.string() })),
   }),
   handler: async (ctx: ProtectedMutationCtx, args: { requestId: string }) => {
-    const { request, project } = await loadRequestAsOwner(
+    const { request, project } = await loadRequestAsReviewer(
       ctx,
       args.requestId,
       "approve this request",
     );
+    if (requestKind(request) === "protected_read") {
+      invalidOperation(
+        "Protected environment grants don't need a sealed snapshot; approve them directly.",
+      );
+    }
     await checkRateLimit(ctx, "read");
     await assertApprovable(ctx, request, project, Date.now());
 
@@ -890,11 +1252,14 @@ export const approve = protectedMutation({
       invalidArguments("Invalid fingerprint");
     }
 
-    const { request, project } = await loadRequestAsOwner(
+    const { request, project } = await loadRequestAsReviewer(
       ctx,
       args.requestId,
       "approve this request",
     );
+    if (requestKind(request) === "protected_read") {
+      invalidOperation("This is a protected environment request; approve it directly instead.");
+    }
     await checkRateLimit(ctx, "write");
 
     const now = Date.now();
@@ -950,11 +1315,112 @@ export const approve = protectedMutation({
       sourceFingerprint: fingerprint,
       expiresAt,
       openUntil: expiresAt,
+      approvedBy: ctx.userId,
+      via: "approval",
       events: appendEvent(request, "approved", ctx.userId, now),
       updatedAt: now,
     });
+    await auditGrant(
+      ctx,
+      project,
+      "access.grant_approved",
+      (await ctx.db.get(request._id))!,
+      ctx.userId,
+      source.environment.name,
+      source.environment._id,
+      { folderId, folderName: source.folder?.name, grantExpiresAt: expiresAt },
+    );
 
     log.info("Access request approved", {
+      requestId: request._id,
+      projectId: project._id,
+      keyCount: request.keys.length,
+      durationMs: expiresAt - now,
+    });
+    return { expiresAt };
+  },
+});
+
+/** Approves a protected-environment read; any other active project member can approve it. */
+export const approveProtectedRead = protectedMutation({
+  args: { requestId: v.string(), expiresAt: v.number() },
+  returns: v.object({ expiresAt: v.number() }),
+  handler: async (ctx: ProtectedMutationCtx, args: { requestId: string; expiresAt: number }) => {
+    const { request, project } = await loadRequestAsReviewer(
+      ctx,
+      args.requestId,
+      "approve this request",
+    );
+    if (requestKind(request) !== "protected_read") {
+      invalidOperation("This request is for a sealed secret grant; use approve instead");
+    }
+    await checkRateLimit(ctx, "write");
+
+    const now = Date.now();
+    const remainingMs = args.expiresAt - now;
+    if (
+      !Number.isSafeInteger(args.expiresAt) ||
+      remainingMs < MIN_GRANT_DURATION_MS - GRANT_EXPIRY_SKEW_MS ||
+      remainingMs > MAX_GRANT_DURATION_MS + GRANT_EXPIRY_SKEW_MS
+    ) {
+      invalidArguments(
+        `Grants must expire between ${MIN_GRANT_DURATION_MS / 60_000} minutes and ${MAX_GRANT_DURATION_MS / 3_600_000} hours from now`,
+      );
+    }
+
+    const status = effectiveStatus(request, now);
+    if (status === "expired" && request.status === "pending") {
+      invalidState("This request expired before it was approved. Ask for a new request.");
+    }
+    if (status !== "pending") invalidOperation(`This request is already ${status}`);
+    if (project.isArchived) {
+      createError({
+        code: ErrorCode.PROJECT_INACCESSIBLE,
+        message: "This project is archived",
+        severity: ErrorSeverity.Medium,
+      });
+    }
+    if (
+      request.requesterId !== project.ownerId &&
+      !(await findActiveShare(ctx, project._id, request.requesterId))
+    ) {
+      invalidState("The requester no longer has access to this project. Deny this request.");
+    }
+
+    const source = await resolveRequestedSource(ctx, project, request);
+    if (!source.ok) invalidState(`${source.problem}. Deny this request or fix the source first.`);
+    if (!isEnvironmentProtected(source.environment)) {
+      invalidState("This environment is no longer protected. Deny this request instead.");
+    }
+
+    const expiresAt = Math.min(args.expiresAt, now + MAX_GRANT_DURATION_MS);
+    await ctx.db.patch(request._id, {
+      status: "approved",
+      environmentId: source.environment._id,
+      folderId: source.folder?._id,
+      expiresAt,
+      openUntil: expiresAt,
+      approvedBy: ctx.userId,
+      via: "approval",
+      events: appendEvent(request, "approved", ctx.userId, now),
+      updatedAt: now,
+    });
+    await auditGrant(
+      ctx,
+      project,
+      "access.grant_approved",
+      (await ctx.db.get(request._id))!,
+      ctx.userId,
+      source.environment.name,
+      source.environment._id,
+      {
+        folderId: source.folder?._id,
+        folderName: source.folder?.name,
+        grantExpiresAt: expiresAt,
+      },
+    );
+
+    log.info("Protected environment access approved", {
       requestId: request._id,
       projectId: project._id,
       keyCount: request.keys.length,
@@ -968,7 +1434,11 @@ export const deny = protectedMutation({
   args: { requestId: v.string() },
   returns: v.object({ status: v.literal("denied") }),
   handler: async (ctx: ProtectedMutationCtx, args: { requestId: string }) => {
-    const { request } = await loadRequestAsOwner(ctx, args.requestId, "deny this request");
+    const { request, project } = await loadRequestAsReviewer(
+      ctx,
+      args.requestId,
+      "deny this request",
+    );
     await checkRateLimit(ctx, "write");
     if (request.status !== "pending") invalidOperation(`This request is already ${request.status}`);
 
@@ -978,6 +1448,16 @@ export const deny = protectedMutation({
       events: appendEvent(request, "denied", ctx.userId, now),
       updatedAt: now,
     });
+    await auditGrant(
+      ctx,
+      project,
+      "access.grant_revoked",
+      (await ctx.db.get(request._id))!,
+      ctx.userId,
+      request.environmentName,
+      request.environmentId,
+      { reason: "denied" },
+    );
     log.info("Access request denied", { requestId: request._id });
     return { status: "denied" as const };
   },
@@ -995,10 +1475,10 @@ export const revoke = protectedMutation({
   handler: async (ctx: ProtectedMutationCtx, args: { requestId: string }) => {
     const request = await loadRequest(ctx, args.requestId);
     const isRequester = request.requesterId === ctx.userId;
-    let isOwner = false;
-    if (!isRequester && request.ownerId === ctx.userId) {
-      const project = await ctx.db.get(request.projectId);
-      isOwner = project?.ownerId === ctx.userId;
+    const project = await ctx.db.get(request.projectId);
+    let isOwner = request.ownerId === ctx.userId && project?.ownerId === ctx.userId;
+    if (!isRequester && !isOwner && project && requestKind(request) === "protected_read") {
+      isOwner = (await findActiveShare(ctx, project._id, ctx.userId)) !== null;
     }
     if (!isRequester && !isOwner) requestNotFound();
     await checkRateLimit(ctx, "write");
@@ -1025,6 +1505,18 @@ export const revoke = protectedMutation({
       events: appendEvent(request, status, ctx.userId, now),
       updatedAt: now,
     });
+    if (project) {
+      await auditGrant(
+        ctx,
+        project,
+        "access.grant_revoked",
+        (await ctx.db.get(request._id))!,
+        ctx.userId,
+        request.environmentName,
+        request.environmentId,
+        { reason: status },
+      );
+    }
     log.info("Access request closed", { requestId: request._id, status });
     return { status };
   },
@@ -1081,6 +1573,12 @@ export const fetchGrant = protectedMutation({
     const request = await loadRequest(ctx, args.requestId);
     if (request.requesterId !== ctx.userId) requestNotFound();
     await checkRateLimit(ctx, "read");
+    if (requestKind(request) === "protected_read") {
+      return credentialFailure(
+        ErrorCode.INVALID_OPERATION,
+        "Protected environment grants are used directly by run, shell, push and history --reveal.",
+      );
+    }
 
     if (request.status === "invalidated") {
       return closed(INVALIDATED_MESSAGES[request.endReason ?? "source_changed"]);
@@ -1155,6 +1653,26 @@ export const fetchGrant = protectedMutation({
       lastFetchedAt: now,
       updatedAt: now,
     });
+    await insertActionLog(ctx, {
+      projectId: project._id,
+      projectName: project.name,
+      userId: ctx.userId,
+      action: "access.grant_used",
+      environmentId,
+      environmentName: request.environmentName,
+      metadata: {
+        accessRequestId: request._id,
+        accessKind: "secrets",
+        requesterId: request.requesterId,
+        approverId: request.approvedBy ?? request.ownerId,
+        accessVia: "approval",
+        allKeys: false,
+        keyCount: request.keys.length,
+        grantExpiresAt: expiresAt,
+        folderId: request.folderId,
+        folderName: request.folderName,
+      },
+    });
     log.info("Access grant fetched", { requestId: request._id, keyCount: request.keys.length });
 
     return {
@@ -1168,7 +1686,7 @@ export const fetchGrant = protectedMutation({
         folder: request.folderName ?? null,
         keys: request.keys,
         requesterId: request.requesterId,
-        approverId: request.ownerId,
+        approverId: request.approvedBy ?? request.ownerId,
         recipientKeyFingerprint: request.recipientKeyFingerprint,
         projectKeyVersion,
         expiresAt,
@@ -1184,7 +1702,7 @@ export const fetchGrant = protectedMutation({
  * the count one past it). A result below `limit` means nothing is left; otherwise call again.
  */
 async function deleteRequestsWithGrants(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   requests: AccessRequest[],
   limit: number,
 ): Promise<number> {
@@ -1200,7 +1718,7 @@ async function deleteRequestsWithGrants(
 
 /** Deletes up to `limit` requests and grants for a project. For the project deletion cascade. */
 export async function deleteAccessRequestsForProject(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   projectId: Id<"project">,
   limit = CASCADE_DEFAULT_LIMIT,
 ): Promise<number> {
@@ -1213,7 +1731,7 @@ export async function deleteAccessRequestsForProject(
 
 /** Deletes up to `limit` requests and grants an account filed. For the account deletion cascade. */
 export async function deleteAccessRequestsForRequester(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   requesterId: string,
   limit = CASCADE_DEFAULT_LIMIT,
 ): Promise<number> {

@@ -1,9 +1,11 @@
 ---
 title: Leak Guard
-description: Block commits that contain dotenv files or the values of your Relic secrets.
+description: Block commits that contain dotenv files or secret values, and scan CI logs and GitHub for leaks.
 ---
 
-`relic guard` stops secrets from reaching your git history. It runs two checks:
+`relic guard` stops secrets from reaching your git history, and `relic scan` checks CI logs and GitHub after the fact. All matching happens on your device.
+
+`relic guard` runs two checks:
 
 - **Dotenv files**: flags committed or staged `.env`, `.env.local`, `.env.production`, `*.env`, and `.dev.vars` files.
 - **Relic values**: decrypts your linked project's secrets on your device and searches for exact occurrences of their values in the content being committed.
@@ -115,7 +117,103 @@ Value loading times out after 20 seconds so a slow network can't hang your commi
   flag costs one request, so pass at most three environments per CI run.
 </Note>
 
+## Scanning CI logs
+
+`relic scan logs` checks a CI log or any other text for the values of your Relic secrets. Matching runs locally; the file or stdin is never uploaded, and findings show only key names and line numbers, never values or previews.
+
+```bash
+relic scan logs <file|-> [options]
+```
+
+| Flag                       | Description                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| `-e, --environment <name>` | Environment whose values to match. Repeatable. Defaults to `RELIC_ENVIRONMENT`, then all |
+| `-p, --project <id>`       | Project ID (overrides `relic.toml` and `RELIC_PROJECT_ID`)                               |
+| `--min-length <n>`         | Skip secret values shorter than `n` characters (default: `8`)                            |
+| `--json`                   | Print machine-readable results                                                          |
+
+Pass `-` to read from stdin, for example `cat build.log | relic scan logs -`. The environment comes from `-e`, then `RELIC_ENVIRONMENT` (set inside `relic shell`), then every environment you can access. Service tokens and API keys still need an explicit environment.
+
+**Examples:**
+
+```bash
+relic scan logs ci.log
+cat ci.log | relic scan logs -
+relic scan logs build.log -e production
+relic scan logs ci.log -e production --json
+```
+
+On a hit, the output lists each line and key, then prints a **rotate now** hint naming the key and `relic rotation`:
+
+```text
+  ✗ relic scan logs  1 finding in ci.log (4 lines)
+
+  ci.log:2
+    STRIPE_SECRET_KEY (production)
+
+  Matched 14 secret values from: production
+
+  ! Rotate now: STRIPE_SECRET_KEY was exposed. Rotate it, then run `relic rotation status -e production` to check its age.
+```
+
+Exit codes are `0` when clean, `1` on findings, and `2` when the file can't be read or secret values can't be loaded. Unlike `relic guard`, a scan never reports "clean" if values couldn't be loaded.
+
+With `--json`, each finding includes `line` and `secrets` (key and environment), and `rotateNow` lists the hints.
+
+## Scanning GitHub
+
+`relic scan github` checks a repository's recent commits and Actions workflow logs for your secret values. It reads commits and downloads log archives from the GitHub API, then matches locally. Secret values are never sent to GitHub.
+
+```bash
+relic scan github --repo <owner/name> [options]
+```
+
+| Flag                       | Description                                                                             |
+| -------------------------- | --------------------------------------------------------------------------------------- |
+| `--repo <owner/name>`      | Repository to scan (required)                                                           |
+| `-e, --environment <name>` | Environment whose values to match. Repeatable. Defaults to `RELIC_ENVIRONMENT`, then all |
+| `-p, --project <id>`       | Project ID (overrides `relic.toml` and `RELIC_PROJECT_ID`)                               |
+| `--min-length <n>`         | Skip secret values shorter than `n` characters (default: `8`)                            |
+| `--commits <n>`            | Recent commits to scan (default: `30`; `0` skips commits)                                |
+| `--runs <n>`               | Recent Actions workflow runs to scan (default: `10`; `0` skips logs)                     |
+| `--json`                   | Print machine-readable results                                                          |
+
+Relic uses `GITHUB_TOKEN`, then `GH_TOKEN`, then `gh auth token`. For private repositories, the token needs read access to repository contents and Actions logs. `GITHUB_API_URL` overrides the API base URL for GitHub Enterprise Server.
+
+Commits are scanned on the lines they add, like `relic guard scan --range`, so existing history doesn't repeat every run. Actions scans the logs of recent completed workflow runs; expired or in-progress runs are skipped and reported as warnings.
+
+**Examples:**
+
+```bash
+relic scan github --repo acme/web
+relic scan github --repo acme/web --commits 50 --runs 20 -e production
+relic scan github --repo acme/web --runs 0 --json
+```
+
+Findings name the commit, file, and line, or the workflow run, log file, and line, followed by the same **rotate now** hints:
+
+```text
+  ✗ relic scan github  2 findings in acme/web (30 commits, 10 workflow runs)
+
+  Commits
+    abc1234 src/config.ts:2
+      STRIPE_SECRET_KEY (production)
+
+  Actions logs
+    run 42 (CI) build/1_Test.txt:2
+      DATABASE_URL (production)
+
+  Matched 14 secret values from: production
+
+  ! Rotate now: STRIPE_SECRET_KEY was exposed. Rotate it, then run `relic rotation status -e production` to check its age.
+  ! Rotate now: DATABASE_URL was exposed. Rotate it, then run `relic rotation status -e production` to check its age.
+```
+
+Exit codes match `relic scan logs`: `0` clean, `1` findings, `2` error or values couldn't be loaded. With `--json`, findings include `type` (`commit` or `log`), `line`, and `secrets`; commit findings add `sha` and `file`, and log findings add `runId`, `runName`, and `entry`.
+
 ## Ignoring Findings
+
+Inline ignores and `.relicguardignore` apply to `relic guard`. `relic scan logs` and `relic scan github` report every match so a leaked value in a log or remote repository isn't hidden.
 
 Add a `relic-guard-ignore` comment anywhere on a line to skip value findings on that line:
 
@@ -147,7 +245,7 @@ min_length = 12
 | Key          | Description                                                                                     |
 | ------------ | ----------------------------------------------------------------------------------------------- |
 | `allow`      | Gitignore-style patterns for dotenv files that may be committed. Value matching still applies   |
-| `min_length` | Minimum secret length to match. `--min-length` overrides it                                     |
+| `min_length` | Minimum secret length to match for guard and scan. `--min-length` overrides it                 |
 
 `.env.example`, `.env.sample`, and `.env.template` (and names like `.env.local.example`) are always allowed.
 

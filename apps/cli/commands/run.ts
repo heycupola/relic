@@ -31,6 +31,7 @@ import {
   exportSecretsViaServiceToken,
   fetchUserKeysViaApiKey,
   getApi,
+  MissingSelectedSecretsError,
   ProPlanRequiredError,
   type ProtectedApi,
   type PushAuditInfo,
@@ -39,19 +40,30 @@ import {
 import {
   failWithUpgradePrompt,
   formatRunErrorMessage,
+  hasActiveSession,
   NO_KEYS_MESSAGE,
   NO_PASSWORD_MESSAGE,
   NOT_LOGGED_IN_MESSAGE,
+  parseConvexError,
   PROJECT_ID_REQUIRED_MESSAGE,
   resolveProjectIdFromEnv,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { decryptSecrets, getProjectKey, ProjectKeyError } from "../lib/crypto";
+import {
+  createDatabaseLease,
+  type DatabaseLease,
+  DbLeaseError,
+  isDatabaseLeaseId,
+  parseLeaseTtl,
+  runChildWithLease,
+} from "../lib/db-lease";
 import { deliverSecrets } from "../lib/delivery";
-import { buildChildEnv } from "../lib/env";
+import { buildChildEnv, minimalEnv } from "../lib/env";
 import { resolveOidcToken } from "../lib/oidc";
 import type { ResolvedProfile } from "../lib/profiles";
-import { exitWithTelemetry, flushQueuedTelemetry } from "../lib/telemetry";
+import type { EncryptedSecretLoader, SecretReferenceOptions } from "../lib/references";
+import { exitWithTelemetry, flushQueuedTelemetry, trackFirstSuccessfulRun } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
 
 const log = createLogger("cli");
@@ -70,6 +82,10 @@ export interface RunOptions {
   inheritEnv?: boolean;
   profile?: ResolvedProfile;
   personal?: boolean;
+  dbLease?: string;
+  ttl?: string;
+  /** Explicit access grant for a protected environment. */
+  grant?: string;
 }
 
 export interface SecretFetchOptions {
@@ -123,15 +139,97 @@ export function injectedMessage(count: number): string {
   return `Injected ${count} secret${count !== 1 ? "s" : ""}`;
 }
 
+function isMissingReferenceTarget(err: unknown): boolean {
+  if (err instanceof MissingSelectedSecretsError) return true;
+  if (err instanceof Error && err.name === "MissingSelectedSecretsError") return true;
+  const parsed = parseConvexError(err);
+  if (
+    parsed.code === "ENVIRONMENT_NOT_FOUND" ||
+    parsed.code === "FOLDER_NOT_FOUND" ||
+    parsed.code === "SECRET_NOT_FOUND"
+  ) {
+    return true;
+  }
+  return /\b(?:environment|folder|secret) not found\b/i.test(parsed.message);
+}
+
+async function loadReferenceSecret(
+  load: () => Promise<{ secrets: Array<{ key: string; encryptedValue: string }> }>,
+  key: string,
+): Promise<{ encryptedValue: string } | undefined> {
+  try {
+    const result = await load();
+    const secret = result.secrets.find((candidate) => candidate.key === key);
+    return secret ? { encryptedValue: secret.encryptedValue } : undefined;
+  } catch (err) {
+    if (isMissingReferenceTarget(err)) return undefined;
+    throw err;
+  }
+}
+
+function createSessionReferenceLoader(api: ProtectedApi, projectId: string): EncryptedSecretLoader {
+  return (target) =>
+    loadReferenceSecret(
+      () =>
+        api.exportSecrets({
+          projectId,
+          environmentName: target.environment,
+          folderName: target.folder,
+          keys: [target.key],
+        }),
+      target.key,
+    );
+}
+
+function createApiKeyReferenceLoader(apiKey: string, projectId: string): EncryptedSecretLoader {
+  return (target) =>
+    loadReferenceSecret(
+      () =>
+        exportSecretsViaApiKey(apiKey, {
+          projectId,
+          environmentName: target.environment,
+          folderName: target.folder,
+          keys: [target.key],
+        }),
+      target.key,
+    );
+}
+
+function createServiceTokenReferenceLoader(
+  serviceToken: string,
+  oidcToken: string | undefined,
+): EncryptedSecretLoader {
+  return (target) =>
+    loadReferenceSecret(
+      () =>
+        exportSecretsViaServiceToken(
+          serviceToken,
+          {
+            environmentName: target.environment,
+            folderName: target.folder,
+            keys: [target.key],
+          },
+          oidcToken,
+        ),
+      target.key,
+    );
+}
+
+function referenceLocation(options: RunOptions): SecretReferenceOptions["location"] {
+  return { environment: options.environment, folder: options.folder };
+}
+
 async function decryptSelection(
   projectKey: CryptoKey,
   secrets: Array<{ key: string; encryptedValue: string }>,
   keys?: ReadonlySet<string>,
+  references?: SecretReferenceOptions,
 ): Promise<PrepareSecretsResult> {
   const selected = keys ? secrets.filter((s) => keys.has(s.key)) : secrets;
   const decryptedSecrets = await decryptSecrets(
     projectKey,
     selected.map((s) => ({ key: s.key, encryptedValue: s.encryptedValue })),
+    references,
   );
 
   return {
@@ -193,6 +291,7 @@ export async function prepareSecretsWithApiKey(
     scopes: fetchOptions.scopes,
     keys: fetchOptions.keys && [...fetchOptions.keys],
     push: fetchOptions.push,
+    ...(options.grant === undefined ? {} : { authorizationId: options.grant }),
   });
 
   if (result.count === 0 && !fetchOptions.allowEmpty) {
@@ -215,7 +314,10 @@ export async function prepareSecretsWithApiKey(
     projectKey = await unwrap(await fetchAndCacheUserKeysViaApiKey(userKeyDb, apiKey));
   }
 
-  return decryptSelection(projectKey, result.secrets, fetchOptions.keys);
+  return decryptSelection(projectKey, result.secrets, fetchOptions.keys, {
+    location: referenceLocation(options),
+    load: createApiKeyReferenceLoader(apiKey, projectId),
+  });
 }
 
 export async function prepareSecretsWithServiceToken(
@@ -254,7 +356,10 @@ export async function prepareSecretsWithServiceToken(
     result.salt,
   );
 
-  return decryptSelection(projectKey, result.secrets, fetchOptions.keys);
+  return decryptSelection(projectKey, result.secrets, fetchOptions.keys, {
+    location: referenceLocation(options),
+    load: createServiceTokenReferenceLoader(serviceToken, oidcToken),
+  });
 }
 
 export async function resolveUserKeys(userKeyDb: Database, api: ProtectedApi): Promise<UserKeys> {
@@ -309,6 +414,7 @@ async function resolveSecrets(
       scopes: fetchOptions.scopes,
       keys: fetchOptions.keys && [...fetchOptions.keys],
       push: fetchOptions.push,
+      ...(options.grant === undefined ? {} : { authorizationId: options.grant }),
     });
     if (result.count === 0 && !fetchOptions.allowEmpty) {
       throw new Error("No secrets found");
@@ -335,7 +441,11 @@ async function resolveSecrets(
         cachedFolderId,
       );
 
-      if (validation?.updatedAt && lastCachedAt >= validation.updatedAt) {
+      if (
+        validation?.updatedAt &&
+        !validation.isProtected &&
+        lastCachedAt >= validation.updatedAt
+      ) {
         const cached = loadValidCachedSecrets(
           db,
           projectId,
@@ -352,27 +462,31 @@ async function resolveSecrets(
     projectId,
     environmentName: options.environment,
     folderName: options.folder,
+    ...(options.grant === undefined ? {} : { authorizationId: options.grant }),
   });
 
   if (result.count === 0) {
     throw new Error("No secrets found");
   }
 
-  cacheProject(db, projectId, result.encryptedProjectKey);
-  cacheEnvironments(db, projectId, [{ id: result.environmentId, name: options.environment }]);
-  if (result.folderId && options.folder) {
-    cacheFolders(db, projectId, [
-      { id: result.folderId, environmentId: result.environmentId, name: options.folder },
-    ]);
+  // Protected reads are authorized for one use and never written to the local cache.
+  if (!result.authorization) {
+    cacheProject(db, projectId, result.encryptedProjectKey);
+    cacheEnvironments(db, projectId, [{ id: result.environmentId, name: options.environment }]);
+    if (result.folderId && options.folder) {
+      cacheFolders(db, projectId, [
+        { id: result.folderId, environmentId: result.environmentId, name: options.folder },
+      ]);
+    }
+    cacheSecrets(
+      db,
+      projectId,
+      result.environmentId,
+      result.folderId ?? undefined,
+      result.secrets,
+      Date.now(),
+    );
   }
-  cacheSecrets(
-    db,
-    projectId,
-    result.environmentId,
-    result.folderId ?? undefined,
-    result.secrets,
-    Date.now(),
-  );
 
   const secrets = options.scope
     ? result.secrets.filter((s) => s.scope === options.scope)
@@ -419,7 +533,10 @@ export async function prepareSecrets(
   );
   const projectKey = await resolveProjectKey(encryptedProjectKey, userKeys, userKeyDb, api);
 
-  return decryptSelection(projectKey, secrets, fetchOptions.keys);
+  return decryptSelection(projectKey, secrets, fetchOptions.keys, {
+    location: referenceLocation(options),
+    load: createSessionReferenceLoader(api, projectId),
+  });
 }
 
 export function resolveProjectId(options: RunOptions): string | null {
@@ -518,10 +635,20 @@ export function loadSecrets(
   );
 }
 
-/** Exits with 1 when `--environment` is missing or `--scope` is invalid; normalizes the scope. */
+/** Exits with 1 for a missing selection, invalid `--db-lease` pairing or invalid `--scope`; normalizes the scope. */
 export async function validateRunOptions(options: RunOptions): Promise<void> {
-  if (!options.environment) {
+  if (!options.environment && !options.dbLease) {
     console.error(pc.red("Error: -e, --environment is required"));
+    await exitWithTelemetry(1);
+  }
+
+  if (options.ttl !== undefined && !options.dbLease) {
+    console.error(pc.red("Error: --ttl requires --db-lease"));
+    await exitWithTelemetry(1);
+  }
+
+  if (options.dbLease && options.ttl === undefined) {
+    console.error(pc.red("Error: --db-lease requires --ttl"));
     await exitWithTelemetry(1);
   }
 
@@ -615,6 +742,92 @@ async function executeCommand(
   return exitWithTelemetry(processExitCode);
 }
 
+const LEASE_CLEANUP_WARNING =
+  "Could not drop the temporary PostgreSQL role. It expires at its VALID UNTIL time and Relic will retry on the next lease.";
+
+function warnLeaseCleanup(): void {
+  console.error(pc.yellow(`  ⚠ ${LEASE_CLEANUP_WARNING}`));
+}
+
+async function runWithDatabaseLease(
+  command: string[],
+  options: RunOptions,
+  mode: AuthMode,
+  startTime: number,
+): Promise<never> {
+  const spinner = ora();
+  let lease: DatabaseLease | undefined;
+  try {
+    if (mode !== "session") {
+      throw new DbLeaseError(
+        "Database leases require your own local login. Unset RELIC_SERVICE_TOKEN and RELIC_API_KEY.",
+      );
+    }
+    if (!options.environment) spinner.start("Checking authentication...");
+    if (!(await hasActiveSession())) throw new Error(NOT_LOGGED_IN_MESSAGE);
+    if (
+      !options.environment &&
+      (options.profile || options.personal || options.folder || options.scope)
+    ) {
+      throw new DbLeaseError("Project secret options require -e, --environment.");
+    }
+    const ttlMs = parseLeaseTtl(options.ttl ?? "");
+    const id = options.dbLease ?? "";
+    if (!isDatabaseLeaseId(id)) {
+      throw new DbLeaseError("Use one personal vault database item UUID with --db-lease.");
+    }
+
+    let secrets: Record<string, string> = {};
+    if (options.environment) {
+      secrets = (await loadSecrets(spinner, options, mode)).secrets;
+    }
+
+    spinner.start("Creating temporary database role...");
+    const { getVaultItem } = await import("../lib/vault-store");
+    const item = await getVaultItem(id);
+    const created = await createDatabaseLease(item, id, ttlMs);
+    lease = created;
+    if (created.staleCleanupFailed) warnLeaseCleanup();
+    secrets = { ...secrets, DATABASE_URL: created.url };
+    const count = Object.keys(secrets).length;
+
+    const childEnv = options.inheritEnv
+      ? buildChildEnv(process.env, secrets)
+      : { ...minimalEnv(process.env), ...secrets };
+    const program = command[0]!;
+    if (!commandExists(program, childEnv.PATH ?? process.env.PATH)) {
+      const dropped = await created.drop().catch(() => false);
+      lease = undefined;
+      if (!dropped) warnLeaseCleanup();
+      spinner.fail(pc.red(`command not found: ${program}`));
+      trackEvent("cli_run_completed", {
+        success: false,
+        exit_code: COMMAND_NOT_FOUND_EXIT_CODE,
+        duration_ms: Date.now() - startTime,
+      });
+      await exitWithTelemetry(COMMAND_NOT_FOUND_EXIT_CODE);
+    }
+
+    spinner.succeed(pc.green(injectedMessage(count)));
+    const result = await runChildWithLease(command, childEnv, created);
+    lease = undefined;
+    if (!result.dropped) warnLeaseCleanup();
+    trackEvent("cli_run_completed", {
+      exit_code: result.exitCode,
+      duration_ms: Date.now() - startTime,
+    });
+    return exitWithTelemetry(result.exitCode);
+  } catch (err) {
+    if (lease) {
+      const dropped = await lease.drop().catch(() => false);
+      if (!dropped) warnLeaseCleanup();
+    }
+    log.error("Run failed", err);
+    trackEvent("cli_run_completed", { success: false, duration_ms: Date.now() - startTime });
+    return failRun(spinner, err);
+  }
+}
+
 export default async function run(command: string[], options: RunOptions) {
   await validateRunOptions(options);
 
@@ -629,8 +842,13 @@ export default async function run(command: string[], options: RunOptions) {
     has_folder: !!options.folder,
     has_scope: !!options.scope,
     inherit_env: !!options.inheritEnv,
+    has_db_lease: !!options.dbLease,
     mode,
   });
+
+  if (options.dbLease !== undefined) {
+    return runWithDatabaseLease(command, options, mode, startTime);
+  }
 
   const spinner = ora();
 
@@ -650,6 +868,7 @@ export default async function run(command: string[], options: RunOptions) {
     }
 
     spinner.succeed(pc.green(injectedMessage(count)));
+    trackFirstSuccessfulRun();
     await executeCommand(command, childEnv, count, startTime);
   } catch (err) {
     log.error("Run failed", err);

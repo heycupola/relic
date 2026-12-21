@@ -22,7 +22,13 @@ import {
   loadUser,
   type User,
 } from "./lib/data";
-import { alreadyExistsError, createError, ErrorCode, notFoundError } from "./lib/errors";
+import {
+  alreadyExistsError,
+  createError,
+  ErrorCode,
+  notFoundError,
+  permissionError,
+} from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { inferValueChangedAt } from "./lib/rotation";
 import { loadKeyRotationTimestamps } from "./lib/rotationData";
@@ -304,8 +310,7 @@ export const revokeShare = protectedAction({
   },
 });
 
-const rotationArgs = {
-  shareId: v.id("projectShare"),
+export const rotationPayloadArgs = {
   newEncryptedProjectKey: v.string(),
   rewrappedShares: v.array(
     v.object({ shareId: v.id("projectShare"), newEncryptedProjectKey: v.string() }),
@@ -321,6 +326,22 @@ const rotationArgs = {
   reEncryptedHistory: v.optional(
     v.array(v.object({ historyId: v.id("secretHistory"), newEncryptedValue: v.string() })),
   ),
+};
+
+const rotationArgs = {
+  shareId: v.id("projectShare"),
+  ...rotationPayloadArgs,
+};
+
+type RotationPayload = {
+  newEncryptedProjectKey: string;
+  rewrappedShares: Array<{ shareId: Id<"projectShare">; newEncryptedProjectKey: string }>;
+  reEncryptedSecrets: Array<{ secretId: Id<"secret">; newEncryptedValue: string }>;
+  rewrappedServiceAccounts?: Array<{
+    serviceAccountId: Id<"serviceAccount">;
+    newEncryptedProjectKey: string;
+  }>;
+  reEncryptedHistory?: Array<{ historyId: Id<"secretHistory">; newEncryptedValue: string }>;
 };
 
 function assertCovers(expected: string[], provided: string[], what: string) {
@@ -341,6 +362,116 @@ function assertCovers(expected: string[], provided: string[], what: string) {
   }
 }
 
+/**
+ * Applies a client-computed project key rotation. The caller supplies every remaining
+ * share, live secret, active service account, and history entry so the server can
+ * reject partial rotations before writing anything.
+ */
+export async function rotateProjectKeyWithPayload(
+  ctx: MutationCtx,
+  args: {
+    project: Doc<"project">;
+    actorUserId: string;
+    remainingShares: Doc<"projectShare">[];
+    payload: RotationPayload;
+  },
+) {
+  const { project, actorUserId, remainingShares, payload } = args;
+  const serviceAccounts = await ctx.db
+    .query("serviceAccount")
+    .withIndex("by_project_revoked", (q) =>
+      q.eq("projectId", project._id).eq("revokedAt", undefined),
+    )
+    .collect();
+  const secrets = await ctx.db
+    .query("secret")
+    .withIndex("by_project_deleted", (q) => q.eq("projectId", project._id).eq("isDeleted", false))
+    .collect();
+
+  const rewrappedServiceAccounts = payload.rewrappedServiceAccounts ?? [];
+  assertCovers(
+    secrets.map((s) => s._id),
+    payload.reEncryptedSecrets.map((s) => s.secretId),
+    "secret(s)",
+  );
+  assertCovers(
+    remainingShares.map((s) => s._id),
+    payload.rewrappedShares.map((s) => s.shareId),
+    "collaborator key(s)",
+  );
+  assertCovers(
+    serviceAccounts.map((s) => s._id),
+    rewrappedServiceAccounts.map((s) => s.serviceAccountId),
+    "service account key(s)",
+  );
+
+  const now = Date.now();
+  const oldKeyVersion = project.keyVersion;
+  const newKeyVersion = oldKeyVersion + 1;
+  const secretsById = new Map(secrets.map((s) => [s._id, s]));
+  const keyRotationTimestamps = secrets.some((s) => s.valueChangedAt === undefined)
+    ? await loadKeyRotationTimestamps(ctx, project._id)
+    : [];
+
+  await ctx.db.patch(project._id, {
+    encryptedProjectKey: payload.newEncryptedProjectKey,
+    keyVersion: newKeyVersion,
+    updatedAt: now,
+  });
+
+  for (const { shareId, newEncryptedProjectKey } of payload.rewrappedShares) {
+    await ctx.db.patch(shareId, { encryptedProjectKey: newEncryptedProjectKey, updatedAt: now });
+  }
+  for (const { serviceAccountId, newEncryptedProjectKey } of rewrappedServiceAccounts) {
+    await ctx.db.patch(serviceAccountId, {
+      encryptedProjectKey: newEncryptedProjectKey,
+      updatedAt: now,
+    });
+  }
+  for (const { secretId, newEncryptedValue } of payload.reEncryptedSecrets) {
+    // Re-encryption keeps the plaintext, so pin the value age before updatedAt moves.
+    const existing = secretsById.get(secretId);
+    await ctx.db.patch(secretId, {
+      encryptedValue: newEncryptedValue,
+      encryptionKeyVersion: newKeyVersion,
+      valueChangedAt:
+        existing?.valueChangedAt ??
+        (existing ? inferValueChangedAt(existing, keyRotationTimestamps) : undefined),
+      updatedAt: now,
+      updatedBy: actorUserId,
+    });
+  }
+
+  const { historyReEncrypted, historyPurged } = await rotateProjectHistory(
+    ctx,
+    project._id,
+    payload.reEncryptedHistory ?? [],
+    newKeyVersion,
+  );
+
+  await invalidateProjectCache(ctx, project._id);
+
+  // A completed rotation invalidates the old project key for every queued deprovisioning.
+  const pendingRotations = await ctx.db
+    .query("pendingKeyRotation")
+    .withIndex("by_project", (q) => q.eq("projectId", project._id))
+    .collect();
+  for (const pending of pendingRotations) {
+    await ctx.db.delete(pending._id);
+  }
+
+  return {
+    now,
+    oldKeyVersion,
+    newKeyVersion,
+    secretsReEncrypted: payload.reEncryptedSecrets.length,
+    sharesUpdated: payload.rewrappedShares.length,
+    serviceAccountsRewrapped: rewrappedServiceAccounts.length,
+    historyReEncrypted,
+    historyPurged,
+  };
+}
+
 /** Revokes a share and rotates the project key in a single transaction, so no state is ever half-rotated. */
 export const _revokeShareWithRotation = internalMutation({
   args: { userId: v.string(), ...rotationArgs },
@@ -355,92 +486,26 @@ export const _revokeShareWithRotation = internalMutation({
     const remainingShares = (await listActiveSharesByProject(ctx, project._id)).filter(
       (s) => s._id !== share._id,
     );
-    const serviceAccounts = await ctx.db
-      .query("serviceAccount")
-      .withIndex("by_project_revoked", (q) =>
-        q.eq("projectId", project._id).eq("revokedAt", undefined),
-      )
-      .collect();
-    const secrets = await ctx.db
-      .query("secret")
-      .withIndex("by_project_deleted", (q) => q.eq("projectId", project._id).eq("isDeleted", false))
-      .collect();
-
-    const rewrappedServiceAccounts = args.rewrappedServiceAccounts ?? [];
-    assertCovers(
-      secrets.map((s) => s._id),
-      args.reEncryptedSecrets.map((s) => s.secretId),
-      "secret(s)",
-    );
-    assertCovers(
-      remainingShares.map((s) => s._id),
-      args.rewrappedShares.map((s) => s.shareId),
-      "collaborator key(s)",
-    );
-    assertCovers(
-      serviceAccounts.map((s) => s._id),
-      rewrappedServiceAccounts.map((s) => s.serviceAccountId),
-      "service account key(s)",
-    );
-
-    const now = Date.now();
-    const oldKeyVersion = project.keyVersion;
-    const newKeyVersion = oldKeyVersion + 1;
-    const secretsById = new Map(secrets.map((s) => [s._id, s]));
-    const keyRotationTimestamps = secrets.some((s) => s.valueChangedAt === undefined)
-      ? await loadKeyRotationTimestamps(ctx, project._id)
-      : [];
 
     await revokeAndCount(ctx, share);
-    await ctx.db.patch(project._id, {
-      encryptedProjectKey: args.newEncryptedProjectKey,
-      keyVersion: newKeyVersion,
-      updatedAt: now,
+    const rotation = await rotateProjectKeyWithPayload(ctx, {
+      project,
+      actorUserId: args.userId,
+      remainingShares,
+      payload: args,
     });
-
-    for (const { shareId, newEncryptedProjectKey } of args.rewrappedShares) {
-      await ctx.db.patch(shareId, { encryptedProjectKey: newEncryptedProjectKey, updatedAt: now });
-    }
-    for (const { serviceAccountId, newEncryptedProjectKey } of rewrappedServiceAccounts) {
-      await ctx.db.patch(serviceAccountId, {
-        encryptedProjectKey: newEncryptedProjectKey,
-        updatedAt: now,
-      });
-    }
-    for (const { secretId, newEncryptedValue } of args.reEncryptedSecrets) {
-      // Re-encryption keeps the plaintext, so pin the value age before updatedAt moves.
-      const existing = secretsById.get(secretId);
-      await ctx.db.patch(secretId, {
-        encryptedValue: newEncryptedValue,
-        encryptionKeyVersion: newKeyVersion,
-        valueChangedAt:
-          existing?.valueChangedAt ??
-          (existing ? inferValueChangedAt(existing, keyRotationTimestamps) : undefined),
-        updatedAt: now,
-        updatedBy: args.userId,
-      });
-    }
-
-    const { historyReEncrypted, historyPurged } = await rotateProjectHistory(
-      ctx,
-      project._id,
-      args.reEncryptedHistory ?? [],
-      newKeyVersion,
-    );
-
-    await invalidateProjectCache(ctx, project._id);
 
     await ctx.db.insert("keyRotation", {
       projectId: project._id,
-      oldKeyVersion,
-      newKeyVersion,
+      oldKeyVersion: rotation.oldKeyVersion,
+      newKeyVersion: rotation.newKeyVersion,
       rotatedBy: args.userId,
       reason: "share_revoked",
-      secretsReEncrypted: args.reEncryptedSecrets.length,
-      sharesUpdated: args.rewrappedShares.length,
-      historyReEncrypted,
-      historyPurged,
-      createdAt: now,
+      secretsReEncrypted: rotation.secretsReEncrypted,
+      sharesUpdated: rotation.sharesUpdated,
+      historyReEncrypted: rotation.historyReEncrypted,
+      historyPurged: rotation.historyPurged,
+      createdAt: rotation.now,
     });
 
     const revokedUser = await findUser(ctx, share.userId);
@@ -453,12 +518,12 @@ export const _revokeShareWithRotation = internalMutation({
         sharedUserId: share.userId,
         sharedUserEmail: revokedUser?.email,
         keyRotated: true,
-        oldKeyVersion,
-        newKeyVersion,
-        secretsReEncrypted: args.reEncryptedSecrets.length,
-        sharesUpdated: args.rewrappedShares.length,
-        historyReEncrypted,
-        historyPurged,
+        oldKeyVersion: rotation.oldKeyVersion,
+        newKeyVersion: rotation.newKeyVersion,
+        secretsReEncrypted: rotation.secretsReEncrypted,
+        sharesUpdated: rotation.sharesUpdated,
+        historyReEncrypted: rotation.historyReEncrypted,
+        historyPurged: rotation.historyPurged,
       },
     });
     await requestUsageSync(ctx, args.userId);
@@ -466,11 +531,11 @@ export const _revokeShareWithRotation = internalMutation({
     log.info("Share revoked with key rotation", {
       shareId: share._id,
       projectId: project._id,
-      secretsReEncrypted: args.reEncryptedSecrets.length,
-      sharesRewrapped: args.rewrappedShares.length,
-      serviceAccountsRewrapped: rewrappedServiceAccounts.length,
-      historyReEncrypted,
-      historyPurged,
+      secretsReEncrypted: rotation.secretsReEncrypted,
+      sharesRewrapped: rotation.sharesUpdated,
+      serviceAccountsRewrapped: rotation.serviceAccountsRewrapped,
+      historyReEncrypted: rotation.historyReEncrypted,
+      historyPurged: rotation.historyPurged,
     });
     return { success: true };
   },
@@ -481,6 +546,95 @@ export const revokeShareWithRotation = protectedAction({
   handler: async (ctx, args): Promise<{ success: boolean }> => {
     await checkRateLimit(ctx, "write");
     return await ctx.runMutation(internal.projectShare._revokeShareWithRotation, {
+      userId: ctx.userId,
+      ...args,
+    });
+  },
+});
+
+/**
+ * Completes a key rotation queued by SCIM deprovisioning. The revoked share is already
+ * gone, so this applies the same client-computed payload as revoking a collaborator.
+ */
+export const _completePendingKeyRotation = internalMutation({
+  args: {
+    userId: v.string(),
+    pendingRotationId: v.id("pendingKeyRotation"),
+    ...rotationPayloadArgs,
+  },
+  handler: async (ctx, args) => {
+    const pending = await ctx.db.get(args.pendingRotationId);
+    if (!pending) {
+      createError({
+        code: ErrorCode.REQUEST_NOT_FOUND,
+        message: "Key rotation request not found or already completed",
+        severity: ErrorSeverity.High,
+      });
+    }
+    const project = await getProjectOrThrow(ctx, pending.projectId);
+    if (project.ownerId !== args.userId) {
+      permissionError("rotate this project key");
+    }
+
+    const remainingShares = await listActiveSharesByProject(ctx, project._id);
+    const rotation = await rotateProjectKeyWithPayload(ctx, {
+      project,
+      actorUserId: args.userId,
+      remainingShares,
+      payload: args,
+    });
+
+    await ctx.db.insert("keyRotation", {
+      projectId: project._id,
+      oldKeyVersion: rotation.oldKeyVersion,
+      newKeyVersion: rotation.newKeyVersion,
+      rotatedBy: args.userId,
+      reason: pending.reason,
+      secretsReEncrypted: rotation.secretsReEncrypted,
+      sharesUpdated: rotation.sharesUpdated,
+      historyReEncrypted: rotation.historyReEncrypted,
+      historyPurged: rotation.historyPurged,
+      createdAt: rotation.now,
+    });
+
+    await insertActionLog(ctx, {
+      projectId: project._id,
+      projectName: project.name,
+      userId: args.userId,
+      action: "project.key_rotated",
+      metadata: {
+        reason: pending.reason,
+        oldKeyVersion: rotation.oldKeyVersion,
+        newKeyVersion: rotation.newKeyVersion,
+        secretsReEncrypted: rotation.secretsReEncrypted,
+        sharesUpdated: rotation.sharesUpdated,
+        historyReEncrypted: rotation.historyReEncrypted,
+        historyPurged: rotation.historyPurged,
+        sharedUserId: pending.revokedUserId,
+        sharedUserEmail: pending.revokedUserEmail,
+      },
+    });
+    await requestUsageSync(ctx, args.userId);
+
+    log.info("Completed pending key rotation", {
+      pendingRotationId: pending._id,
+      projectId: project._id,
+      reason: pending.reason,
+      secretsReEncrypted: rotation.secretsReEncrypted,
+      sharesRewrapped: rotation.sharesUpdated,
+    });
+    return { success: true };
+  },
+});
+
+export const completePendingKeyRotation = protectedAction({
+  args: {
+    pendingRotationId: v.id("pendingKeyRotation"),
+    ...rotationPayloadArgs,
+  },
+  handler: async (ctx, args): Promise<{ success: boolean }> => {
+    await checkRateLimit(ctx, "keyRotation");
+    return await ctx.runMutation(internal.projectShare._completePendingKeyRotation, {
       userId: ctx.userId,
       ...args,
     });

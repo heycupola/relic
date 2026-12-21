@@ -43,6 +43,7 @@ export const getProjectEnvironments = protectedQuery({
       color: v.optional(v.string()),
       sortOrder: v.number(),
       rotateEveryDays: v.optional(v.number()),
+      isProtected: v.optional(v.boolean()),
       createdBy: v.string(),
       createdAt: v.number(),
       updatedAt: v.number(),
@@ -69,6 +70,7 @@ export const getProjectEnvironments = protectedQuery({
         color: environment.color,
         sortOrder: environment.sortOrder,
         rotateEveryDays: environment.rotateEveryDays,
+        isProtected: environment.isProtected === true,
         createdBy: environment.createdBy,
         createdAt: environment.createdAt,
         updatedAt: environment.updatedAt,
@@ -288,6 +290,7 @@ export const getEnvironmentData = protectedQuery({
       color: v.optional(v.string()),
       sortOrder: v.number(),
       rotateEveryDays: v.optional(v.number()),
+      isProtected: v.optional(v.boolean()),
       createdBy: v.string(),
       createdAt: v.number(),
       updatedAt: v.number(),
@@ -368,6 +371,7 @@ export const getEnvironmentData = protectedQuery({
         color: environment.color,
         sortOrder: environment.sortOrder,
         rotateEveryDays: environment.rotateEveryDays,
+        isProtected: environment.isProtected === true,
         createdBy: environment.createdBy,
         createdAt: environment.createdAt,
         updatedAt: environment.updatedAt,
@@ -391,7 +395,8 @@ export const getEnvironmentData = protectedQuery({
         environmentId: secret.environmentId,
         folderId: secret.folderId,
         key: secret.key,
-        encryptedValue: secret.encryptedValue,
+        // Protected environments release ciphertext only through an approved read path.
+        encryptedValue: environment.isProtected === true ? "" : secret.encryptedValue,
         valueType: secret.valueType,
         scope: secret.scope,
         description: secret.description,
@@ -431,7 +436,14 @@ export const getSecretsCacheValidation = protectedQuery({
           severity: ErrorSeverity.Medium,
         });
       }
-      return { updatedAt: folder.updatedAt };
+      const folderEnvironment: Doc<"environment"> = await ctx.runQuery(
+        internal.environment._loadEnvironmentById,
+        { environmentId: folder.environmentId },
+      );
+      return {
+        updatedAt: folder.updatedAt,
+        isProtected: folderEnvironment.isProtected === true,
+      };
     }
     if (args.environmentId) {
       const environment: Doc<"environment"> = await ctx.runQuery(
@@ -447,9 +459,52 @@ export const getSecretsCacheValidation = protectedQuery({
           severity: ErrorSeverity.Medium,
         });
       }
-      return { updatedAt: environment.updatedAt };
+      return { updatedAt: environment.updatedAt, isProtected: environment.isProtected === true };
     }
     return null;
+  },
+});
+
+/** Marks or unmarks an environment as protected. Only the project owner can change it. */
+export const setEnvironmentProtection = protectedMutation({
+  args: {
+    environmentId: v.id("environment"),
+    isProtected: v.boolean(),
+  },
+  returns: v.object({ success: v.boolean(), isProtected: v.boolean() }),
+  handler: async (
+    ctx: ProtectedMutationCtx,
+    args: { environmentId: Id<"environment">; isProtected: boolean },
+  ) => {
+    const environment: Doc<"environment"> = await ctx.runQuery(
+      internal.environment._loadEnvironmentById,
+      { environmentId: args.environmentId },
+    );
+    const project = await getProjectOrThrow(ctx, environment.projectId);
+    await assertProjectWriteAccess(ctx, project);
+    await checkRateLimit(ctx, "write");
+
+    const isProtected = args.isProtected;
+    if ((environment.isProtected === true) !== isProtected) {
+      const now = Date.now();
+      await ctx.db.patch(environment._id, {
+        isProtected,
+        protectedAt: isProtected ? now : undefined,
+        protectedBy: isProtected ? ctx.userId : undefined,
+        updatedAt: now,
+      });
+      await ctx.runMutation(internal.actionLog._insertActionLog, {
+        projectId: project._id,
+        projectName: project.name,
+        userId: ctx.userId,
+        action: "environment.protection_updated",
+        environmentId: environment._id,
+        environmentName: environment.name,
+        metadata: { isProtected },
+      });
+    }
+
+    return { success: true, isProtected };
   },
 });
 

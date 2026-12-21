@@ -28,7 +28,7 @@ import { resolveOidcToken } from "../lib/oidc";
 import { type Profile, projectProfile, readProfile, type ResolvedProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
-import type { AuthMode } from "./run";
+import { type AuthMode, getAuthMode, loadSecrets, type RunOptions } from "./run";
 
 export interface CheckOptions {
   environment: string;
@@ -42,6 +42,20 @@ export interface CheckOptions {
   profile?: string;
   strict?: boolean;
   json?: boolean;
+  resolveReferences?: boolean;
+}
+
+function silentSpinner(): ReturnType<typeof ora> {
+  const spinner = {
+    start() {
+      return spinner;
+    },
+    stop() {},
+    succeed() {},
+    fail() {},
+    set text(_value: string) {},
+  };
+  return spinner as unknown as ReturnType<typeof ora>;
 }
 
 type FetchNames = (environmentName: string, folderName: string | undefined) => Promise<string[]>;
@@ -179,18 +193,57 @@ async function runCheck(
     );
   }
 
-  if (spinner) spinner.text = "Fetching secret names...";
-  const { mode, fetchNames } = await createNameFetcher(options, configResult?.config.project_id);
   const environment = profiles?.base.environment ?? options.environment;
   const compareEnvironment = profiles?.compare?.environment ?? options.compare;
-  const fetchAvailable = (env: string, profile: ResolvedProfile | undefined) =>
-    profile ? fetchProfileNames(profile, env, fetchNames) : fetchNames(env, options.folder);
-  const [available, compareAvailable] = await Promise.all([
-    fetchAvailable(environment, profiles?.base),
-    compareEnvironment
-      ? fetchAvailable(compareEnvironment, profiles?.compare ?? undefined)
-      : Promise.resolve(null),
-  ]);
+
+  let mode: AuthMode;
+  let available: string[];
+  let compareAvailable: string[] | null;
+
+  if (options.resolveReferences) {
+    if (spinner) spinner.text = "Resolving secret references...";
+    mode = getAuthMode();
+    const loaderSpinner = spinner ?? silentSpinner();
+    const fetchResolved = async (
+      env: string,
+      profile: ResolvedProfile | undefined,
+    ): Promise<string[]> => {
+      const runOptions: RunOptions = profile
+        ? { environment: profile.environment, profile, project: options.project }
+        : {
+            environment: env,
+            folder: options.folder,
+            scope: options.scope,
+            project: options.project,
+          };
+      try {
+        const result = await loadSecrets(loaderSpinner, runOptions, mode);
+        return Object.keys(result.secrets);
+      } catch (err) {
+        if (err instanceof Error && err.message === "No secrets found") return [];
+        throw err;
+      }
+    };
+
+    available = await fetchResolved(environment, profiles?.base);
+    compareAvailable = compareEnvironment
+      ? await fetchResolved(compareEnvironment, profiles?.compare ?? undefined)
+      : null;
+  } else {
+    if (spinner) spinner.text = "Fetching secret names...";
+    const fetcher = await createNameFetcher(options, configResult?.config.project_id);
+    mode = fetcher.mode;
+    const fetchAvailable = (env: string, profile: ResolvedProfile | undefined) =>
+      profile
+        ? fetchProfileNames(profile, env, fetcher.fetchNames)
+        : fetcher.fetchNames(env, options.folder);
+    [available, compareAvailable] = await Promise.all([
+      fetchAvailable(environment, profiles?.base),
+      compareEnvironment
+        ? fetchAvailable(compareEnvironment, profiles?.compare ?? undefined)
+        : Promise.resolve(null),
+    ]);
+  }
 
   const report = buildCheckReport({
     environment,

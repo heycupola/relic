@@ -1,0 +1,201 @@
+---
+title: Threat Model
+description: Assets, trust boundaries, adversaries, and residual risks for Relic's encryption, runner, backend, and release pipeline.
+keywords: ["security", "threat model", "adversary", "encryption", "runner", "supply chain"]
+---
+
+This threat model describes what Relic's design protects, which attackers it assumes, and where the limits are. It is based on the implementation in `packages/crypto`, `packages/runner`, the CLI and MCP server, the Convex backend, the editor extension, and the release workflows. The [security whitepaper](/security/whitepaper) describes the mechanisms in detail.
+
+## Scope and assumptions
+
+### In scope
+
+- `packages/crypto`: key generation, key derivation, wrapping, and secret encryption.
+- `packages/runner`: process launch, environment isolation, and the FFI handoff from the CLI.
+- `apps/cli`: authentication, local caches, decryption, `relic run` and `relic shell`, `relic mcp`, imports, push adapters, `relic check`, and `relic guard`.
+- `packages/backend`: Convex queries, mutations, HTTP routes, authentication, authorization, service accounts, OIDC validation, project sharing, environment shares, personal vault, and audit logging.
+- `apps/vscode-extension`: the editor integration. It handles secret names and invokes the CLI; it does not handle values.
+- `.github/workflows`: release, signing, SBOM, and extension publishing.
+
+The web dashboard manages accounts, billing, onboarding, and project metadata. It does not decrypt secret values.
+
+### Assumptions
+
+- The user's device, operating system account, and installed binaries are trusted. The OS provides correct random numbers, process isolation, and file permissions.
+- Transport between clients and the Relic backend uses TLS, and the client validates the server certificate.
+- Users choose a master password that is not easily guessed. Argon2id slows offline guessing but does not make a weak password strong.
+- Code run with secrets is trusted. Relic cannot prevent a command from reading, logging, or sending its environment.
+- The Relic backend is honest-but-curious for confidentiality. It may be breached, operated by an insider, or compelled to disclose stored data, but it does not know the user's password or plaintext secret values.
+- GitHub, GitLab, the CI provider's OIDC issuer, and the identity provider behind Better Auth are trusted for authentication and signing identity.
+- Third-party deploy platforms (Vercel, Cloudflare, GitHub, Fly) and the CLIs used by `relic push` are trusted with the values deliberately sent to them.
+
+### Out of scope
+
+- A compromised device, OS account, kernel, keychain, browser, or editor process.
+- Malware, a debugger, or another process running as the same user.
+- A malicious command or script run with secrets, or an AI agent that is granted access to a command that can exfiltrate them.
+- Physical access, hardware side channels, and fault injection.
+- Denial of service, resource exhaustion, and spam.
+- Vulnerabilities in third-party dependencies or services without a Relic-specific exploit.
+- Social engineering and phishing.
+
+## Assets
+
+| Asset                                     | Where it lives                                                             | Why it matters                                                        |
+| ----------------------------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Secret values and history                | AES-256-GCM ciphertext on the server and in the local cache; plaintext only in client memory and the launched process environment | Disclosure breaks the core confidentiality promise                    |
+| Master password                           | User's memory, `RELIC_PASSWORD`, system keychain, or fallback password file | Unlocks the user's private key and every project key shared with them |
+| User RSA private key                      | Encrypted with Argon2id-derived AES key on the server and in `relic.db`     | Unwraps project keys                                                  |
+| Project AES-256 keys                      | RSA-OAEP wrapped copies on the server; plaintext in client memory           | Decrypts every secret in the project                                  |
+| Service tokens and API keys               | Hash and prefix on the server; raw value in CI secrets or user storage      | Authenticate machines and, for service tokens, derive the SA key      |
+| OIDC tokens                               | CI provider; sent to the Relic server in a request header                   | Prove the CI workload identity                                        |
+| Session tokens and JWTs                   | `session.json` in the config directory; server-side session records         | Authenticate the CLI to the Relic API                                 |
+| Environment share snapshots               | Recipient-wrapped snapshot key and ciphertext on the server                 | Expose a read-only copy of selected environment values                |
+| Personal vault items                      | Owner-wrapped per-item key and ciphertext on the server                     | Hold private credentials outside project keys                         |
+| Metadata and audit logs                   | Plaintext on the server                                                     | Reveal secret names, project structure, users, and access patterns    |
+| Release artifacts and signing identities  | GitHub Releases, npm, VS Code Marketplace, Open VSX, Sigstore/Rekor         | Compromise lets an attacker distribute a malicious client             |
+
+## Trust boundaries
+
+| Boundary                              | What crosses it                                                                 | Trust level                                                                                   |
+| ------------------------------------- | ------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------- |
+| User device to Relic backend          | Ciphertext, wrapped keys, plaintext metadata, auth tokens, OIDC tokens          | Backend is semi-trusted; it must not learn plaintext values or the master password            |
+| User device to CI provider            | OIDC token request, service token, repository contents                          | CI provider is trusted for OIDC identity; its logs and runners are part of the attack surface |
+| Relic backend to OIDC issuer          | Discovery document and JWKS fetches for the configured issuer                   | Issuer is trusted for the configured policy; the fetch is an outbound network dependency     |
+| User device to third-party platforms  | Plaintext values on `relic push`, `relic connect`, and provider import flows    | Platform and its CLI are trusted with the values the user chooses to send                    |
+| AI assistant to MCP server            | Tool arguments and returned command output                                      | Assistant is untrusted and may be prompt-injected; the MCP server mediates access             |
+| Release pipeline to users             | Signed archives, VSIX, SBOMs, attestations, npm packages                        | GitHub Actions OIDC, Sigstore, and GitHub attestations are trust anchors                      |
+
+## Threats and mitigations
+
+### Compromised or malicious backend
+
+A breach or insider on the Relic backend exposes the database, logs, and server code.
+
+- **Confidentiality:** The server stores AES-256-GCM ciphertext for values and history, RSA-OAEP wrapped project keys, and the user's AES-256-GCM encrypted private key. It never receives the master password. Without a user password or a service token, the attacker cannot unwrap a project key or decrypt values.
+- **Offline password guessing:** If the attacker steals the encrypted private key and salt, they can guess passwords offline. Each guess costs an Argon2id run with 64 MiB of memory, 3 iterations, and parallelism 4. The minimum password policy is 8 characters with mixed classes, which is not a strong bound against a determined offline attacker. Use a long, unique password from a password manager.
+- **Integrity and freshness:** AES-GCM detects modification of a ciphertext without the project key, but the ciphertext is not bound to the secret name, environment, folder, or key version through AAD. A server that can write the database can swap ciphertexts between secrets in the same project, replay an older ciphertext that was encrypted under the same key version, or change plaintext metadata such as names, scopes, deletion flags, and timestamps. The CLI decrypts and injects whatever value the server returns for a key. The CLI does not verify `encryptionKeyVersion` against the project key version.
+- **Availability:** The server can withhold secrets, deny requests, or delete data.
+- **Audit logs:** `actionLog` entries are written by the server and are not tamper-evident or cryptographically chained. An operator with database access can alter or delete them.
+- **What the server learns:** Secret names, project and environment names, folder paths, scopes, value types, descriptions, tags, user IDs, email addresses, token prefixes, counts, timestamps, OIDC policy fields, and access patterns. Secret names can themselves be sensitive.
+- **Mitigations:** Client-side encryption, RSA-wrapped project keys, Argon2id password derivation, HTTPS, key rotation after suspected compromise, and verifying release signatures. Self-hosting moves the backend trust decision to the operator.
+- **Residual risk:** Metadata disclosure, ciphertext substitution or replay within a project, rollback to an older valid ciphertext, and denial of service remain possible against a malicious server.
+
+### Compromised user device or local account
+
+Malware or another process running as the same user can read the process environment through `/proc/<pid>/environ` or `ps e`, inspect memory, attach a debugger, read the keychain, or modify the CLI, runner, or editor extension.
+
+- **At rest:** The local caches store encrypted private keys, salts, wrapped project keys, and encrypted secret values, not plaintext secret values. The session file and config directory rely on OS permissions: `0700` on the config directory on Unix and ACL restriction on the fallback password file on Windows.
+- **Master password storage:** The password is read from `RELIC_PASSWORD`, then the system keychain, then the fallback `password` file. The fallback file is plaintext. It is `0600` on Unix and ACL-restricted on Windows when `icacls` succeeds; if it fails, default `%APPDATA%` permissions remain. A local attacker who can read the keychain or the fallback file and the user's account can decrypt.
+- **During execution:** Decrypted values exist in the CLI or MCP server memory and in the child process environment. On Unix, a successful `exec` replaces the CLI process, but the command still holds the values. The runner sets `RLIMIT_CORE` to zero on Unix; Windows crash dumps depend on Windows Error Reporting settings. Swap, hibernation, and other copies in the OS or JavaScript runtime are not controlled.
+- **Buffer cleanup:** Rust zeroizes `Zeroizing<String>` values on return, and the CLI zero-fills its FFI buffers when the call returns. On a successful Unix `exec` the function never returns, and the OS replaces the address space instead. Neither path guarantees erasure of every copy.
+- **Mitigations:** Full-disk encryption, a locked OS account, keychain storage instead of the fallback file, avoiding `RELIC_PASSWORD` in shell profiles, `relic logout`, and short-lived sessions.
+- **Residual risk:** A compromised endpoint can observe secrets when they are used. This is outside the protection boundary.
+
+### Malicious or vulnerable command receiving secrets
+
+`relic run` and `relic shell` deliver plaintext values in the child environment. A command can print them, write them to disk, send them over the network, or pass them to its children.
+
+- **Environment scope:** By default the runner clears the environment and adds only an allowlist of system variables plus the selected secrets. `--inherit-env` adds the rest of the parent environment except `RELIC_*` and `_RELIC_*`, and secrets still override inherited values. This limits accidental leakage of unrelated shell variables, but it does not limit what the command does with the secrets it receives.
+- **Arguments and process listing:** Relic passes secrets through the environment, not command arguments. Arguments chosen by the user are still visible in process listings. The command's own process environment is readable by the same user.
+- **Signals and exit:** On Unix the command replaces the CLI and receives signals and exit status directly. On Windows the runner waits for the child and returns its exit code. Neither changes the command's ability to leak values.
+- **Mitigations:** Run only trusted code, select the smallest environment, folder, scope, or profile that the command needs, use a project-specific service account in CI, and avoid printing environments. `relic run` and `relic shell` do not redact terminal output.
+- **Residual risk:** Any command that receives a value can disclose it.
+
+### AI agent and MCP prompt injection
+
+An AI assistant connected to `relic mcp` can list project metadata and secret names and can ask Relic to run a command with secrets. The assistant can be manipulated by prompt injection from repository content, web pages, or tool output.
+
+- **What the agent sees:** `list-projects`, `list-secrets`, `whoami`, and `get-current-project` return names, scopes, types, folders, and account information. They never return secret values. `run-with-secrets` returns the command's exit code, stdout, and stderr after redaction.
+- **Env-dump blocking:** The MCP server refuses common environment dump commands (`env`, `printenv`, bare `set`, PowerShell `Env:` listings, and common wrappers) by default. This is pattern matching, not a sandbox. Other commands can read the environment (for example an interpreter reading `os.environ` or `/proc/self/environ`), and the caller can set `allowDangerousEnvDump=true`. The flag is shown to the operator in approval prompts, but it is still available to the agent.
+- **Redaction limits:** `redactSecrets` replaces verbatim occurrences of secret values with at least 4 characters with `[REDACTED:KEY]`. It does not catch values shorter than 4 characters, encoded values (base64, URL encoding, JSON escaping that changes the text), split or transformed values, or values that never appear verbatim in the captured output. If output is truncated, a trailing partial secret is dropped, but a secret split across the capture boundary in other ways may survive. Redaction is best-effort.
+- **Approvals:** `relic mcp` defaults to `--approval off`. With `ask` or `session`, the operator sees the exact command, arguments, working directory, project, environment, folder, scope, credential source, timeout, and env-dump setting before Relic fetches any secret. Prompts use a macOS dialog or the controlling terminal outside the model's input and output. Denial, timeout, or an unavailable prompt prevents execution. Session approvals last 15 minutes and are keyed to the exact request; service-token requests always require a fresh decision. Approval covers the request, not the behavior of the script or executable it starts.
+- **Credential scope:** The MCP server uses the same local credentials as the CLI. A service token is bound to one project; profiles, folders, and scopes narrow what a command receives. Personal vault links are not included in MCP selections.
+- **Mitigations:** Use `--approval ask` when the assistant can modify files or commands, prefer a dedicated service account with an OIDC policy and minimal project access, avoid exposing production environments to agents, and treat all MCP output as untrusted.
+- **Residual risk:** A prompt-injected agent can request a command that prints or exfiltrates the secrets it is allowed to receive, within the scope of the credentials and approvals granted. Redaction and env-dump blocking reduce accidental leaks, not a determined exfiltration.
+
+### Revoked collaborator or malicious insider
+
+Project keys are shared by wrapping them for each collaborator's RSA public key.
+
+- **Shared access:** Any collaborator with a copy of the project key can decrypt every secret and history entry in that project. The server enforces who can fetch ciphertext, but it does not enforce per-secret cryptographic access inside the project.
+- **Revocation without rotation:** Marking a share revoked blocks API access immediately. A collaborator who already holds the project key can still decrypt anything they copied or fetched before revocation. Revoking without rotation does not revoke knowledge of the key.
+- **Revocation with rotation:** The client generates a new project key, re-encrypts active secrets and decryptable history, rewraps the new key for remaining shares and active service accounts, and submits the whole set in one transaction. The server rejects the rotation unless every active secret, remaining share, and active service account is included, increments `keyVersion`, deletes history rows still on an older key version, and blanks the ciphertext of deleted secrets. After the transaction, database rows use the new key.
+- **Rotation limits:** History entries the client cannot decrypt are deleted, so rotation can shorten history. Rows deleted from the database may still exist in backups, replicas, or logs outside the code's control. A collaborator who kept plaintext values still has those values.
+- **User key rotation:** A user can rotate their RSA key pair. The client rewraps owned project keys and active shares (and optionally vault items) for the new public key and uploads the new encrypted private key and salt.
+- **Environment shares:** A recipient of `relic env share` receives a separate snapshot key wrapped for their public key, not the project key. The snapshot has no expiry and delivered values cannot be recalled. Publishing again creates a new revision with a fresh snapshot key.
+- **Personal vault:** Items are encrypted with per-item keys wrapped only for the owner's RSA public key and require an interactive login. The server stores an opaque reference and ciphertext.
+- **Mitigations:** Rotate after removing a collaborator when the collaborator may have retained the key, prefer short-lived access requests and profiles for sensitive environments, and review collaborators and service accounts regularly.
+- **Residual risk:** A malicious insider with the project key can leak data. Backups and external copies are not erased by rotation.
+
+### CI/CD credential theft
+
+CI jobs hold service tokens, API keys, passwords, or OIDC tokens. A compromised job, malicious dependency, debug log, or artifact can expose them.
+
+- **Service tokens:** A token is random 32-byte data, hashed with SHA-256 on the server, and shown once at creation. The service account's private key is encrypted with an HKDF-SHA256 key derived from the token and salt. If the token leaks and the account has no OIDC policy, an attacker who can reach the API can fetch the encrypted project key and secrets and decrypt them until the account is revoked or expires. Token hashing does not help if the attacker has the raw token.
+- **OIDC policies:** When configured, the server requires both a valid service token and a valid OIDC JWT. It validates the RS256 signature against the issuer's JWKS, the issuer, expiry and not-before with 60 seconds of clock skew, the subject pattern, and the audience. New policies require an audience; legacy policies without an audience accept any audience and log a warning. There is no replay cache, so a captured OIDC token remains usable until it expires if the service token is also known. Subject patterns can still be broad if the owner chooses a trailing wildcard such as `repo:org/repo:*`; pin a branch or environment where possible.
+- **API keys:** API keys are hashed on the server, scoped to `secrets.read` and `user.keys.read`, optionally restricted to one project, and expire after at most 365 days. API key mode also needs `RELIC_PASSWORD` to decrypt, so a leaked API key alone exposes metadata and encrypted user keys, while a leaked key plus password exposes secrets. The CLI warns in CI that this mode is deprecated in favor of service accounts.
+- **Sessions:** A session token in `session.json` authenticates API calls. A JWT lasts 15 minutes. Decrypting secrets still requires the master password or a service token.
+- **Environment leakage:** The runner strips `RELIC_*` and `_RELIC_*` from inherited environments and its default allowlist excludes them. `relic push` sends values to platform APIs in memory or to platform CLIs on stdin, not in command arguments or temp files, and redacts secret values from error messages on a best-effort basis. CI logs, crash reports, and debug output can still capture environment variables.
+- **Release workflow secrets:** `OVSX_PAT` (required) and `VSCE_PAT` (optional legacy fallback) are repository secrets used by the extension publish workflow. None are configured in the repository yet. The workflow uses Marketplace Trusted Publishing (`--oidc`) when `VSCE_PAT` is unset, which avoids a long-lived Marketplace token. An Open VSX PAT remains a long-lived secret until the workflow migrates to Open VSX trusted publishing.
+- **Mitigations:** Use service accounts with OIDC policies instead of API key plus password, pin subject patterns to branches or protected environments, revoke unused accounts and keys, store tokens in CI secret storage, mask them in logs, and use `--inherit-env` only when needed.
+- **Residual risk:** A stolen service token without an OIDC policy grants decryption. A stolen OIDC token can be replayed until it expires. A compromised CI runner can read every credential available to that job.
+
+### Network attacker
+
+- **Transport:** Clients talk to the Relic site and backend over HTTPS. Secret values are encrypted before upload, so a network observer sees ciphertext, metadata, auth tokens, and traffic patterns, not plaintext secret values. OIDC and service tokens are sent as bearer credentials and rely on TLS.
+- **Device login:** `relic login` uses a device code flow. An attacker who intercepts the verification code could try to have a victim approve it; users should confirm the browser flow matches the login they started.
+- **Third-party platforms:** `relic push` sends plaintext values to the selected platform, `relic connect` passes a database password to a database client in its environment, and provider imports fetch plaintext values from the provider. Those exchanges rely on the third party's TLS and access controls.
+- **Mitigations:** TLS, certificate validation, short-lived tokens, device-code login, and encrypted payloads.
+- **Residual risk:** Compromised TLS endpoints, a malicious proxy on the device, or a compromised third-party platform.
+
+### Supply chain and release pipeline
+
+Users install the CLI, runner library, editor extension, and desktop and browser builds from releases and registries.
+
+- **Signed releases:** The release workflow generates SPDX SBOMs for the source tree and each release archive, signs archives and SBOMs with Sigstore cosign keyless signing, and creates GitHub artifact attestations for build provenance and SBOMs. npm packages publish with `npm publish --provenance`. The VS Code extension workflow generates an SBOM, signs the VSIX and SBOM with cosign, and creates provenance and SBOM attestations.
+- **What signatures prove:** A valid signature or attestation ties an artifact to the workflow, repository, commit, and workflow run recorded in the Sigstore certificate and Rekor entry. It does not prove that the source code is correct or that dependencies are safe.
+- **Trust anchors and attack surface:** GitHub Actions OIDC, Fulcio, Rekor, the GitHub attestations API, npm, the VS Code Marketplace, and Open VSX. A compromised repository, workflow, maintainer account, or dependency can produce a validly signed malicious artifact. Workflow files and branch protection are part of the security boundary.
+- **SBOM limits:** Syft catalogs what it can identify in the source tree, extracted archives, and VSIX contents. A Bun-compiled executable may not expose every bundled JavaScript dependency to the cataloger. An SBOM is an inventory, not a proof of completeness.
+- **Mitigations:** Verify attestations and signatures before deploying or installing manually, review workflow changes, keep secrets minimal, prefer OIDC trusted publishing over long-lived tokens, and monitor dependency advisories.
+- **Residual risk:** Compromise of the build pipeline or a dependency produces trusted-looking artifacts.
+
+### Local process and environment observers
+
+- On Unix and Windows, other processes running as the same user can inspect the launched command's environment or attach to its memory, subject to OS restrictions. Root, administrators, kernel debuggers, and some endpoint security agents can do more.
+- Swap, hibernation, crash collectors, and core dumps can capture process memory. The runner requests a zero `RLIMIT_CORE` on Unix, but system crash collectors may have separate policies. Windows writes local crash dumps only when Windows Error Reporting `LocalDumps` is configured.
+- Shell history, terminal scrollback, and logs can record commands and output. `relic run` does not log secret values, but the command may print them.
+- **Mitigations:** OS account isolation, disk encryption, no debuggers on production machines, and `relic logout` when done.
+- **Residual risk:** Same-user observation is outside the cryptographic protection.
+
+### Metadata and privacy
+
+- The server sees secret names, environments, folders, scopes, types, descriptions, tags, project names, user identities, email addresses, token prefixes, OIDC policies, audit events, timestamps, and request patterns. It can infer how many secrets a project has and when they change.
+- Audit logs and timelines are stored in plaintext on the server. Secret values in history are encrypted, but the fact that a key changed and who changed it is visible.
+- Telemetry is documented in [Telemetry](/configuration/telemetry). It is optional and excludes secrets, secret names, project names, and account details when enabled, but it still reveals usage events to the telemetry endpoint.
+- **Mitigations:** Choose non-sensitive secret names where possible, self-host if metadata privacy matters, and disable telemetry.
+- **Residual risk:** Metadata is not confidential from the backend.
+
+### Key loss, recovery, and availability
+
+- **Lost master password:** The server stores only the encrypted private key. There is no password reset or recovery path for secret values. Losing the password means losing access to every project key wrapped for that user.
+- **Lost device:** Re-authenticating on a new device and entering the password restores access from the server. Service tokens and API keys should be revoked if a device is lost.
+- **Revoked or expired credentials:** Revoked shares, service accounts, and API keys are blocked at the API layer. A revoked service account still holds no server-side plaintext; its token cannot fetch ciphertext after revocation, and the project key should be rotated if the token may have been used to decrypt data.
+- **Server availability:** If the backend is unavailable or the server withholds data, clients cannot fetch fresh secrets. Cached ciphertext still requires the project key and password to decrypt.
+- **Mitigations:** Store the master password in a password manager, keep backups of recovery material outside Relic, rotate keys after suspected credential compromise, and monitor active service accounts and API keys.
+- **Residual risk:** Lost passwords and lost devices cannot be recovered by Relic.
+
+## Summary
+
+| Threat                              | Protected? | Primary controls                                                                                   | Residual risk                                                                 |
+| ----------------------------------- | ---------- | -------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| Backend breach or malicious server  | Partly     | Client-side AES-256-GCM, RSA-wrapped project keys, Argon2id, no password upload                    | Metadata disclosure, ciphertext swap or replay, rollback, availability        |
+| Compromised device or local account | No         | Local caches store ciphertext, keychain, file permissions, core-dump limit, buffer zeroing          | Plaintext is observable during use; fallback password file is plaintext       |
+| Malicious command                   | No         | Minimal environment, explicit `--inherit-env`, allowlisted system variables                        | Any command can read and exfiltrate its environment                           |
+| AI agent or prompt injection        | Partly     | Names-only tools, env-dump blocking, best-effort redaction, optional local approvals                | Approved commands and transformed output can leak secrets                     |
+| Revoked collaborator                | Partly     | Share revocation, optional rotation with re-encryption and old-key history purge                   | Old copies, backups, and plaintext already seen remain                         |
+| CI/CD credential theft              | Partly     | Hashed tokens, expiry and revocation, OIDC binding, audience and subject checks, scoped API keys    | Stolen token without OIDC, OIDC replay until expiry, compromised runner        |
+| Network attacker                    | Yes        | TLS, encrypted values before upload, short-lived JWTs                                              | Compromised TLS endpoint or third-party platform                              |
+| Supply chain compromise             | Partly     | SBOMs, cosign keyless signatures, GitHub build provenance, npm provenance, trusted publishing       | Compromised workflow, maintainer, or dependency can sign malicious artifacts   |
+| Metadata privacy                    | No         | Encryption of values and wrapped keys                                                              | Names, structure, users, and access patterns are visible to the server        |
+| Key loss                            | No         | No recovery by design; password change re-encrypts the private key                                 | Forgotten password or lost key material is unrecoverable                      |

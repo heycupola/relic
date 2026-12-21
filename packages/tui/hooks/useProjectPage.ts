@@ -112,13 +112,13 @@ export function useProjectPage(projectId: string) {
     setSecretRotationPolicy,
   } = useSecrets(projectKey, encryptedPrivateKey, salt, reloadProjectKey);
 
-  const { shareProject, revokeShare, revokeShareWithRotation } = useSharing(
-    projectId,
-    projectKey,
-    encryptedPrivateKey,
-    salt,
-    shareLimits,
-  );
+  const { shareProject, revokeShare, revokeShareWithRotation, completePendingRotation } =
+    useSharing(projectId, projectKey, encryptedPrivateKey, salt, shareLimits);
+
+  const pendingRotations = useQuery(api.organization.listPendingKeyRotations);
+  const pendingRotation = isOwner
+    ? (pendingRotations?.rotations.find((rotation) => rotation.projectId === projectId) ?? null)
+    : null;
 
   const isLoading = isLoadingProject || isLoadingEnvs || isLoadingSecrets;
 
@@ -161,5 +161,7 @@ export function useProjectPage(projectId: string) {
     shareProject,
     revokeShare,
     revokeShareWithRotation,
+    completePendingRotation,
+    pendingRotation,
   };
 }

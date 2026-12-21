@@ -18,8 +18,14 @@ export interface RelicConfig {
     ignore?: string[];
   };
   guard?: GuardConfig;
+  /** Targets `relic rotate --push` pushes to after saving a new version. */
+  push?: {
+    targets?: string[];
+  };
   /** Validated by `parseProfiles` in `lib/profiles.ts`. */
   profiles?: unknown;
+  /** Validated by `parseAgentPolicy` in `mcp/policy.ts`. */
+  agent?: unknown;
 }
 
 export interface ConfigResult {

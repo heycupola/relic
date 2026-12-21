@@ -4,6 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { parse } from "smol-toml";
+import type { SecretFetchOptions } from "../commands/run";
+import type { ProtectedApi } from "../lib/api";
+import type { ConfigResult, RelicConfig } from "../lib/config";
 import { type AgentTarget, resolveAgentTarget } from "./agent";
 import {
   type ApprovalMode,
@@ -14,7 +18,13 @@ import {
   quoteForDisplay,
 } from "./approval";
 import {
+  type AgentPolicyRequest,
+  type AgentPolicyResolution,
+  resolveAgentPolicyRequest,
+} from "./policy";
+import {
   createMcpServer,
+  type McpServerOptions,
   type RunWithSecretsArgs,
   type RunWithSecretsDeps,
   runWithSecrets,
@@ -22,14 +32,23 @@ import {
 
 const SECRET = "sk_live_super_secret_value";
 
-function harness(options: { env?: NodeJS.ProcessEnv; cwd?: string; loggedIn?: boolean } = {}) {
+function harness(
+  options: {
+    env?: NodeJS.ProcessEnv;
+    cwd?: string;
+    loggedIn?: boolean;
+    policy?:
+      | AgentPolicyResolution
+      | ((request: AgentPolicyRequest) => AgentPolicyResolution | Promise<AgentPolicyResolution>);
+  } = {},
+) {
   const events: string[] = [];
   const runs: Array<Parameters<RunWithSecretsDeps["runCommand"]>[0]> = [];
   const fetches: Array<{
     source: string;
     projectId: string | null;
     options: unknown;
-    keys?: ReadonlySet<string>;
+    selection?: SecretFetchOptions;
   }> = [];
   const deps: RunWithSecretsDeps = {
     env: options.env ?? { PATH: "/usr/bin" },
@@ -37,10 +56,26 @@ function harness(options: { env?: NodeJS.ProcessEnv; cwd?: string; loggedIn?: bo
     requireAuth: async () => (options.loggedIn === false ? "Not logged in" : null),
     hasPassword: async () => true,
     resolveProjectId: async (explicit) => explicit ?? "proj_from_config",
-    fetchSecrets: async (source, projectId, fetchOptions, keys) => {
+    resolveAgentPolicy: async (request) => {
+      if (typeof options.policy === "function") return await options.policy(request);
+      if (options.policy) return options.policy;
+      return { allowed: true, environment: request.environment ?? "development" };
+    },
+    fetchSecrets: async (source, projectId, fetchOptions, selection) => {
       events.push("fetch");
-      fetches.push({ source, projectId, options: fetchOptions, keys });
-      return { API_KEY: SECRET };
+      fetches.push({
+        source,
+        projectId,
+        options: fetchOptions,
+        ...(selection ? { selection } : {}),
+      });
+      const requested = selection?.keys ? [...selection.keys] : ["API_KEY"];
+      // Keys named ABSENT* don't exist in the fake project.
+      return Object.fromEntries(
+        requested
+          .filter((key) => !key.startsWith("ABSENT"))
+          .map((key) => [key, key === "API_KEY" ? SECRET : `${key}-value`]),
+      );
     },
     runCommand: async (run) => {
       events.push("run");
@@ -248,6 +283,26 @@ describe("runWithSecrets with approval on", () => {
     expect(isError(changed)).toBe(true);
     expect(h.runs).toHaveLength(2);
   });
+  test("passes names-only key names to the approval prompt", async () => {
+    const h = harness();
+    h.deps.listKeyNames = async () => ["API_KEY", "DATABASE_URL"];
+    const { gate, calls } = gateWith("ask", ["deny"], h.events);
+    await runWithSecrets(args(), gate, undefined, h.deps);
+    expect(calls[0]!.request?.keyNames).toEqual(["API_KEY", "DATABASE_URL"]);
+    expect(calls[0]!.text).toContain('Key names: "API_KEY", "DATABASE_URL"');
+  });
+
+  test("still prompts when the key-name lookup fails", async () => {
+    const h = harness();
+    h.deps.listKeyNames = async () => {
+      throw new Error("offline");
+    };
+    const { gate, calls } = gateWith("ask", ["allow-once"], h.events);
+    const result = await runWithSecrets(args(), gate, undefined, h.deps);
+    expect(isError(result)).toBe(false);
+    expect(calls[0]!.request?.keyNames).toBeNull();
+    expect(calls[0]!.text).toContain("Key names: (not listed)");
+  });
 });
 
 describe("createMcpServer", () => {
@@ -291,11 +346,13 @@ describe("restricted agent modes", () => {
       gate,
       { ...target, mode },
       {
-        ...h.deps,
-        listNames: async (selection) => {
-          expect(selection).toEqual({ ...target, mode });
-          h.events.push("names");
-          return ["API_KEY", "UNRELATED_KEY"];
+        runDeps: {
+          ...h.deps,
+          listNames: async (selection) => {
+            expect(selection).toEqual({ ...target, mode });
+            h.events.push("names");
+            return ["API_KEY", "UNRELATED_KEY"];
+          },
         },
       },
     );
@@ -418,7 +475,7 @@ describe("restricted agent modes", () => {
       expect(calls[0]!.text).toContain('Only these keys: "API_KEY"');
       expect(calls[0]!.text).toContain("exit status only");
       expect(calls[0]!.text).not.toContain(SECRET);
-      expect(fetches[0]!.keys).toEqual(new Set(["API_KEY"]));
+      expect(fetches[0]!.selection?.keys).toEqual(new Set(["API_KEY"]));
       expect(fetches[0]!.projectId).toBe("linked");
       expect(fetches[0]!.options).toMatchObject({ environment: "development", folder: "api" });
       expect(runs[0]!.env).toEqual({ PATH: "/bin", API_KEY: SECRET });
@@ -444,5 +501,236 @@ describe("restricted agent modes", () => {
     const off = new ApprovalGate({ mode: "off" });
     expect(isError(await runWithSecrets(args(), off, undefined, h.deps, ["API_KEY"]))).toBe(true);
     expect(h.runs).toHaveLength(0);
+  });
+});
+
+const POLICY_CONFIG: ConfigResult = {
+  config: parse(`
+project_id = "proj_policy"
+
+[profiles.api]
+environment = "development"
+
+[profiles.api.keys]
+DATABASE_URL = "database/URL"
+
+[[agent.commands]]
+command = ["bun", "test"]
+environment = "development"
+keys = ["TOKEN", "database/URL"]
+
+[[agent.commands]]
+command = ["bun", "dev"]
+profile = "api"
+`) as unknown as RelicConfig,
+  configPath: "/repo/relic.toml",
+  rootDir: "/repo",
+};
+
+function toolText(result: unknown): string {
+  const content = (result as { content?: Array<{ text?: string }> }).content ?? [];
+  return content.map((block) => block.text ?? "").join("");
+}
+
+function toolError(result: unknown): boolean {
+  return (result as { isError?: boolean }).isError === true;
+}
+
+describe("runWithSecrets with agent policy", () => {
+  test("fetches and injects only the keys selected by the matching policy entry", async () => {
+    const h = harness({
+      policy: (request) => resolveAgentPolicyRequest(POLICY_CONFIG, request),
+    });
+    const { gate } = gateWith("off", []);
+    const result = await runWithSecrets(
+      args({ command: ["bun", "test"], environment: "development" }),
+      gate,
+      undefined,
+      h.deps,
+    );
+    expect(isError(result)).toBe(false);
+    expect(h.fetches).toHaveLength(2);
+    expect(h.fetches[0]!.projectId).toBe("proj_policy");
+    expect(h.fetches[0]!.options).toEqual({ environment: "development", folder: undefined });
+    expect([...h.fetches[0]!.selection!.keys!]).toEqual(["TOKEN"]);
+    expect(h.fetches[0]!.selection!.allowEmpty).toBe(true);
+    expect(h.fetches[1]!.options).toEqual({ environment: "development", folder: "database" });
+    expect([...h.fetches[1]!.selection!.keys!]).toEqual(["URL"]);
+    expect(h.runs).toHaveLength(1);
+    expect(h.runs[0]!.env.TOKEN).toBe("TOKEN-value");
+    expect(h.runs[0]!.env.URL).toBe("URL-value");
+    expect(h.runs[0]!.env.API_KEY).toBeUndefined();
+  });
+
+  test("a profile policy entry delivers only the profile's aliased outputs", async () => {
+    const h = harness({
+      policy: (request) => resolveAgentPolicyRequest(POLICY_CONFIG, request),
+    });
+    const { gate } = gateWith("off", []);
+    const result = await runWithSecrets(
+      args({ command: ["bun", "dev"], environment: "development" }),
+      gate,
+      undefined,
+      h.deps,
+    );
+    expect(isError(result)).toBe(false);
+    expect(h.fetches).toHaveLength(1);
+    expect(h.fetches[0]!.options).toEqual({ environment: "development", folder: "database" });
+    expect([...h.fetches[0]!.selection!.keys!]).toEqual(["URL"]);
+    expect(h.runs[0]!.env.DATABASE_URL).toBe("URL-value");
+    expect(h.runs[0]!.env.URL).toBeUndefined();
+  });
+
+  test("refuses a command outside the policy before prompting or fetching", async () => {
+    const h = harness({
+      policy: (request) => resolveAgentPolicyRequest(POLICY_CONFIG, request),
+    });
+    const { gate, calls } = gateWith("ask", ["allow-once"], h.events);
+    const result = await runWithSecrets(
+      args({ command: ["bun", "test", "--watch"], environment: "development" }),
+      gate,
+      undefined,
+      h.deps,
+    );
+    expect(isError(result)).toBe(true);
+    expect(resultText(result)).toContain("not allowed by the agent policy");
+    expect(calls).toHaveLength(0);
+    expect(h.events).toEqual([]);
+  });
+
+  test("env-dump blocking still runs before the policy check", async () => {
+    const h = harness({ policy: { allowed: false, message: "policy refusal" } });
+    const { gate } = gateWith("off", []);
+    const result = await runWithSecrets(args({ command: ["env"] }), gate, undefined, h.deps);
+    expect(isError(result)).toBe(true);
+    expect(resultText(result)).toContain("Refusing env-dump command");
+  });
+});
+
+describe("createMcpServer listing tools", () => {
+  async function connect(options: McpServerOptions = {}) {
+    const server = createMcpServer(
+      new ApprovalGate({ mode: "off", prompt: null }),
+      undefined,
+      options,
+    );
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "0.0.0" });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    return {
+      client,
+      close: async () => {
+        await client.close();
+      },
+    };
+  }
+
+  test("keeps existing tools and exposes the new listing tools", async () => {
+    const { client, close } = await connect();
+    try {
+      const { tools } = await client.listTools();
+      expect(tools.map((tool) => tool.name)).toEqual(
+        expect.arrayContaining([
+          "whoami",
+          "list-projects",
+          "list-environments",
+          "list-secrets",
+          "list-profiles",
+          "get-current-project",
+          "run-with-secrets",
+        ]),
+      );
+    } finally {
+      await close();
+    }
+  });
+
+  test("list-profiles returns names only from relic.toml", async () => {
+    const configResult: ConfigResult = {
+      config: parse(`
+project_id = "proj_123"
+[profiles.api]
+environment = "development"
+[profiles.api.keys]
+DATABASE_URL = "database/URL"
+`) as unknown as RelicConfig,
+      configPath: "/repo/relic.toml",
+      rootDir: "/repo",
+    };
+    const { client, close } = await connect({ loadConfig: async () => configResult });
+    try {
+      const result = await client.callTool({ name: "list-profiles", arguments: {} });
+      expect(toolError(result)).toBe(false);
+      expect(JSON.parse(toolText(result))).toEqual({
+        count: 1,
+        profiles: [
+          {
+            name: "api",
+            environment: "development",
+            keys: [{ name: "DATABASE_URL", source: "database/URL" }],
+          },
+        ],
+      });
+    } finally {
+      await close();
+    }
+  });
+
+  test("list-environments returns environment names only", async () => {
+    const api = {
+      getProjectEnvironments: async (projectId: string) => [
+        { id: "env_1", name: "development", projectId },
+        { id: "env_2", name: "production", projectId },
+      ],
+    } as unknown as ProtectedApi;
+    const { client, close } = await connect({
+      api: () => api,
+      requireAuth: async () => null,
+    });
+    try {
+      const result = await client.callTool({
+        name: "list-environments",
+        arguments: { projectId: "proj_123" },
+      });
+      expect(toolError(result)).toBe(false);
+      const payload = JSON.parse(toolText(result));
+      expect(payload).toEqual({
+        projectId: "proj_123",
+        count: 2,
+        environments: ["development", "production"],
+      });
+      expect(toolText(result)).not.toContain("env_1");
+    } finally {
+      await close();
+    }
+  });
+
+  test("run-with-secrets enforces the policy through the MCP handler", async () => {
+    const h = harness({
+      policy: (request) => resolveAgentPolicyRequest(POLICY_CONFIG, request),
+    });
+    const { client, close } = await connect({ runDeps: h.deps });
+    try {
+      const allowed = await client.callTool({
+        name: "run-with-secrets",
+        arguments: { command: ["bun", "test"], environment: "development" },
+      });
+      expect(toolError(allowed)).toBe(false);
+      expect(h.runs).toHaveLength(1);
+      expect(h.runs[0]!.env.TOKEN).toBe("TOKEN-value");
+      expect(h.runs[0]!.env.URL).toBe("URL-value");
+      expect(h.runs[0]!.env.API_KEY).toBeUndefined();
+
+      const denied = await client.callTool({
+        name: "run-with-secrets",
+        arguments: { command: ["bun", "test", "--watch"], environment: "development" },
+      });
+      expect(toolError(denied)).toBe(true);
+      expect(toolText(denied)).toContain("not allowed by the agent policy");
+      expect(h.runs).toHaveLength(1);
+      expect(h.fetches).toHaveLength(2);
+    } finally {
+      await close();
+    }
   });
 });

@@ -10,6 +10,7 @@ const pendingLabels = {
   google: "account.login.connectingGoogle",
   github: "account.login.connectingGithub",
   passkey: "account.passkey.waiting",
+  sso: "account.login.connectingSso",
 } as const;
 
 interface OAuthButtonProps {

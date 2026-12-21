@@ -1,0 +1,44 @@
+name: Terraform Provider
+
+on:
+  push:
+    branches: [main, canary]
+    paths:
+      - 'apps/terraform-provider/**'
+      - '.github/workflows/terraform-provider.yml'
+  pull_request:
+    branches: [main, canary]
+    paths:
+      - 'apps/terraform-provider/**'
+      - '.github/workflows/terraform-provider.yml'
+
+jobs:
+  test:
+    name: Test
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: apps/terraform-provider
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: apps/terraform-provider/go.mod
+          cache-dependency-path: apps/terraform-provider/go.sum
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build
+        run: go build -o terraform-provider-relic .

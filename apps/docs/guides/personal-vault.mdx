@@ -73,6 +73,20 @@ From a local macOS or Linux terminal, run `relic connect ITEM_ID`. Check the des
 
 See [client requirements and connection limits](https://github.com/heycupola/relic/blob/canary/docs/connect.md) before connecting.
 
+## Lease a temporary PostgreSQL role
+
+Run a command with a short-lived PostgreSQL role created from an admin `database` item:
+
+```bash
+relic run --db-lease ITEM_ID --ttl 1h -- npm run migrate
+```
+
+`--ttl` is required and accepts `s`, `m`, `h` or `d` units up to 24 hours. Relic creates a random role with a random password and `VALID UNTIL`, injects its connection URL as `DATABASE_URL`, and drops the role when the command exits. Use an admin account that can create roles and grant its own role membership; PostgreSQL 16 and later require a superuser for that. Without `-e`, only the lease URL and the default system variables are injected. Relic uses the same host, TLS, executable and expiry checks as `relic connect`. A missed cleanup is retried on the next lease for the same item, and the role also expires at `VALID UNTIL`.
+
+<Warning>
+  The temporary URL is in the command's environment and its children can read it. The role has the admin account's privileges until it expires or is dropped.
+</Warning>
+
 ## Use a field in local development
 
 From a linked project, bind an API credential's `value` field to a new environment variable:
@@ -107,5 +121,6 @@ The CLI encrypts the title, type, fields and links together on your device. Each
 Each client requires the CLI on the same device. Install only the capabilities you want:
 
 - The [macOS menu bar client](https://github.com/heycupola/relic/tree/canary/apps/desktop) searches metadata and adds credentials. Press **⌘5** to review expired items, credentials due within 30 days and unreadable certificates. Select **Set expiration** on a new entry to set its deadline in local time.
-- [Relic Save](https://github.com/heycupola/relic/tree/canary/apps/browser-extension) saves an API key or login you enter. It can't read your vault or access a page.
-- [Relic Fill](https://github.com/heycupola/relic/tree/canary/apps/browser-fill) is a separate, optional Chrome extension for macOS. It needs its own extension ID and native host. The login's saved URL must match the active HTTPS origin, including its port. Choose a login in the macOS prompt and approve each fill. The site can read both fields once filled. Relic doesn't submit the form.
+- [Relic for Chrome](https://github.com/heycupola/relic/tree/canary/apps/browser-extension) saves an API key or login you enter and, on macOS, fills a supported login form after you approve it. It has one extension ID and separate save-only and fill native hosts. Save can't read your vault or access a page. Fill requires the login's saved URL to match the active HTTPS origin, including its port. Choose a login in the macOS prompt and approve each fill. The site can read both fields once filled. Relic doesn't submit the form.
+
+Run `relic browser install` to write both native host wrappers and manifests for Chrome, Chromium, Brave and Edge. On Windows it writes `.bat` wrappers and per-browser registry entries. Pass `--extension-id <id>` for an unpacked build. `relic browser uninstall` removes both hosts.

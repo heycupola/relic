@@ -1,8 +1,9 @@
 # Relic local preview
 
 This macOS build is for local testing. It is ad-hoc signed, not notarized or
-published. Nothing installs itself. Keep the extracted folder in a private
-location you control, with the executable and both libraries together in `bin`.
+published, and automatic updates are disabled. Nothing installs itself. Keep
+the extracted folder in a private location you control, with the executable
+and both libraries together in `bin`.
 
 ## Try the CLI
 
@@ -31,20 +32,22 @@ backend, not development overrides from your terminal.
 5. Press **⌘5** to see expired credentials, items due in the next 30 days and
    unreadable certificates. **⌘R** reloads the list and **⌘L** locks it.
 
-## Optional Chrome extensions
+## Optional Chrome extension
 
-Both extensions work independently. Leave either or both uninstalled.
-Each has a different extension ID, host manifest and wrapper. Never reuse
-the Save ID for Fill.
+One extension provides both Save and Fill; leave it uninstalled if you don't
+need it. It has one extension ID and two separate native hosts: a save-only
+host and a macOS fill host, each with its own host manifest and wrapper. Never
+reuse the extension ID for another extension.
 
-- [Relic Save](apps/browser-extension/README.md) saves a login or API key
-  you enter. It has no page or autofill permissions.
-- [Relic Fill](apps/browser-fill/README.md) fills a supported empty login
-  form after you check the HTTPS origin and approve on your Mac. The page
-  can read filled values. Relic doesn't submit the form.
+- **Save** saves a login or API key you enter. It has no page or autofill
+  permissions.
+- **Fill** fills a supported empty login form on macOS after you check the
+  HTTPS origin and approve on your Mac. The page can read filled values. Relic
+  doesn't submit the form.
 
-Follow the respective guide for manual native messaging setup. When replacing
-`__ABSOLUTE_RELIC_PATH__`, use the full path to this preview's **bin/relic**,
-not an older installed version. The compiled binary includes its own runtime,
-so `__BUN_BIN_DIR__` can be replaced with `/usr/bin`. Install the host files
-outside the extension directories.
+Run this preview's `./bin/relic browser install --extension-id <id>` to write
+both native hosts for an unpacked extension ID, or `./bin/relic browser uninstall`
+to remove them. It uses the full path to this preview's **bin/relic** rather
+than an older installed version. The compiled binary includes its own runtime,
+so no separate Bun directory is needed. Install the host files outside the
+extension directory. See [the extension guide](apps/browser-extension/README.md).

@@ -1,0 +1,10 @@
+# Replace with your Relic project ID (`relic projects --json` shows it).
+project_id = "YOUR_PROJECT_ID"
+
+# `relic run -e development --profile app -- python manage.py runserver` injects these outputs.
+# Map OUTPUT = "KEY" for a root secret, or OUTPUT = "folder/KEY" for a folder secret.
+[profiles.app.keys]
+DATABASE_URL = "DATABASE_URL"
+DJANGO_SECRET_KEY = "DJANGO_SECRET_KEY"
+DJANGO_DEBUG = "DJANGO_DEBUG"
+DJANGO_ALLOWED_HOSTS = "DJANGO_ALLOWED_HOSTS"

@@ -437,4 +437,51 @@ describe("prepareSecrets", () => {
     expect(result.count).toBe(1);
     expect(result.secrets).toEqual({ API_KEY: "my-api-key" });
   });
+
+  test("should bypass the cache for a protected environment and pass the pinned grant", async () => {
+    cacheUserKeys(userKeyDb, MOCK_USER_KEYS);
+    seedSecretCache(db);
+
+    const api = createMockApi({
+      getSecretsCacheValidation: mock(() => Promise.resolve({ updatedAt: 1, isProtected: true })),
+    });
+
+    const result = await prepareSecrets(
+      PROJECT_ID,
+      { ...DEFAULT_OPTIONS, grant: "req_protected" },
+      db,
+      userKeyDb,
+      api,
+    );
+
+    expect(api.exportSecrets).toHaveBeenCalledTimes(1);
+    expect(api.exportSecrets).toHaveBeenCalledWith({
+      projectId: PROJECT_ID,
+      environmentName: "development",
+      folderName: undefined,
+      authorizationId: "req_protected",
+    });
+    expect(result.count).toBe(2);
+  });
+
+  test("should not cache values released by a protected-environment grant", async () => {
+    const api = createMockApi({
+      exportSecrets: mock(() =>
+        Promise.resolve({
+          ...MOCK_EXPORT_RESULT,
+          authorization: {
+            id: "req_protected",
+            via: "approval" as const,
+            approverId: "user_other",
+            expiresAt: Date.now() + 60_000,
+          },
+        }),
+      ),
+    });
+
+    await prepareSecrets(PROJECT_ID, DEFAULT_OPTIONS, db, userKeyDb, api);
+
+    expect(api.exportSecrets).toHaveBeenCalledTimes(1);
+    expect(getCachedSecrets(db, PROJECT_ID, "env_123", undefined, undefined)).toBeNull();
+  });
 });

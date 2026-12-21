@@ -1,6 +1,9 @@
 {
   "dashboard.nav.skip": "Skip to dashboard content",
   "dashboard.nav.overview": "Overview",
+  "dashboard.nav.projects": "Projects",
+  "dashboard.nav.activity": "Activity",
+  "dashboard.nav.organization": "Organization",
   "dashboard.nav.settings": "Settings",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "We couldn’t load your dashboard",

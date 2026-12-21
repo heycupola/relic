@@ -1,0 +1,279 @@
+name: Release Relic Desktop
+
+on:
+  push:
+    tags:
+      - 'desktop-v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Version without the desktop-v prefix (must match apps/desktop/VERSION)
+        required: true
+        type: string
+
+concurrency:
+  group: desktop-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  SPARKLE_VERSION: 2.11.0
+  SPARKLE_SHA256: 34940e60a4f8a0b1c3bcbb8a6ecc15a0708b55d0b667e9a3bfc732df354bb89e
+
+jobs:
+  test:
+    name: Test Relic Desktop
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Run Swift tests
+        working-directory: apps/desktop
+        run: swift test
+
+  release:
+    name: Build, sign, notarize, and publish
+    needs: test
+    runs-on: macos-latest
+    timeout-minutes: 60
+
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Resolve and validate version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            version="$INPUT_VERSION"
+            tag="desktop-v${version}"
+          else
+            tag="$REF_NAME"
+            version="${tag#desktop-v}"
+          fi
+          if ! printf '%s' "$version" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "Invalid desktop version: $version" >&2
+            exit 1
+          fi
+          file_version="$(tr -d '[:space:]' < apps/desktop/VERSION)"
+          if [ "$version" != "$file_version" ]; then
+            echo "Tag/input version $version does not match apps/desktop/VERSION ($file_version)." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      - name: Validate required secrets and Sparkle public key
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for name in MACOS_CERTIFICATE MACOS_CERTIFICATE_PASSWORD \
+            APP_STORE_CONNECT_API_KEY_ID APP_STORE_CONNECT_API_ISSUER_ID \
+            APP_STORE_CONNECT_API_PRIVATE_KEY SPARKLE_PRIVATE_KEY HOMEBREW_TAP_TOKEN; do
+            if [ -z "${!name:-}" ]; then
+              missing+=("$name")
+            fi
+          done
+          if [ "${#missing[@]}" -gt 0 ]; then
+            echo "Missing repository secrets: ${missing[*]}" >&2
+            exit 1
+          fi
+          if grep -q "REPLACE_WITH_SPARKLE_EDDSA_PUBLIC_KEY" apps/desktop/Resources/Info.plist; then
+            echo "Set SUPublicEDKey in apps/desktop/Resources/Info.plist to the public key matching SPARKLE_PRIVATE_KEY." >&2
+            exit 1
+          fi
+
+      - name: Import Developer ID certificate
+        env:
+          MACOS_CERTIFICATE: ${{ secrets.MACOS_CERTIFICATE }}
+          MACOS_CERTIFICATE_PASSWORD: ${{ secrets.MACOS_CERTIFICATE_PASSWORD }}
+        run: |
+          set -euo pipefail
+          KEYCHAIN="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASSWORD="$(openssl rand -hex 32)"
+          printf '%s' "$MACOS_CERTIFICATE" | python3 -c 'import base64, sys; sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))' > "$RUNNER_TEMP/certificate.p12"
+          security create-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN"
+          security unlock-keychain -p "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security import "$RUNNER_TEMP/certificate.p12" -P "$MACOS_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$KEYCHAIN"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASSWORD" "$KEYCHAIN"
+          security list-keychains -d user -s "$KEYCHAIN" $(security list-keychains -d user | tr -d '"')
+          rm -f "$RUNNER_TEMP/certificate.p12"
+
+          SIGN_IDENTITY="$(security find-identity -v -p codesigning "$KEYCHAIN" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)"
+          if [ -z "$SIGN_IDENTITY" ]; then
+            echo "No Developer ID Application identity found in the imported certificate." >&2
+            security find-identity -v -p codesigning "$KEYCHAIN" >&2 || true
+            exit 1
+          fi
+          echo "SIGN_IDENTITY=$SIGN_IDENTITY" >> "$GITHUB_ENV"
+          echo "Imported signing identity: $SIGN_IDENTITY"
+
+      - name: Prepare App Store Connect API key
+        env:
+          APP_STORE_CONNECT_API_KEY_ID: ${{ secrets.APP_STORE_CONNECT_API_KEY_ID }}
+          APP_STORE_CONNECT_API_ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_API_ISSUER_ID }}
+          APP_STORE_CONNECT_API_PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_API_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          KEY_PATH="$RUNNER_TEMP/AuthKey_${APP_STORE_CONNECT_API_KEY_ID}.p8"
+          printf '%s' "$APP_STORE_CONNECT_API_PRIVATE_KEY" | python3 -c 'import base64, sys; sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))' > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          {
+            echo "NOTARY_KEY_PATH=$KEY_PATH"
+            echo "NOTARY_KEY_ID=$APP_STORE_CONNECT_API_KEY_ID"
+            echo "NOTARY_ISSUER_ID=$APP_STORE_CONNECT_API_ISSUER_ID"
+          } >> "$GITHUB_ENV"
+
+      - name: Prepare Sparkle signing key
+        env:
+          SPARKLE_PRIVATE_KEY: ${{ secrets.SPARKLE_PRIVATE_KEY }}
+        run: |
+          set -euo pipefail
+          KEY_PATH="$RUNNER_TEMP/sparkle_private_key.txt"
+          printf '%s' "$SPARKLE_PRIVATE_KEY" | python3 -c 'import base64, sys; sys.stdout.buffer.write(base64.b64decode(sys.stdin.read()))' > "$KEY_PATH"
+          chmod 600 "$KEY_PATH"
+          echo "SPARKLE_PRIVATE_KEY_FILE=$KEY_PATH" >> "$GITHUB_ENV"
+
+      - name: Download Sparkle tools
+        run: |
+          set -euo pipefail
+          ARCHIVE="$RUNNER_TEMP/Sparkle-${SPARKLE_VERSION}.tar.xz"
+          curl -fsSL -o "$ARCHIVE" \
+            "https://github.com/sparkle-project/Sparkle/releases/download/${SPARKLE_VERSION}/Sparkle-${SPARKLE_VERSION}.tar.xz"
+          echo "${SPARKLE_SHA256}  ${ARCHIVE}" | shasum -a 256 -c -
+          mkdir -p "$RUNNER_TEMP/sparkle"
+          tar -xJf "$ARCHIVE" -C "$RUNNER_TEMP/sparkle"
+          echo "SPARKLE_TOOLS=$RUNNER_TEMP/sparkle" >> "$GITHUB_ENV"
+
+      - name: Build, sign, notarize, and staple
+        working-directory: apps/desktop
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          BUILD_NUMBER: ${{ github.run_number }}
+        run: sh scripts/release.sh
+
+      - name: Extract release notes
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          python3 - "$VERSION" "$RUNNER_TEMP/Relic-Desktop-${VERSION}.md" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          version, output = sys.argv[1], sys.argv[2]
+          changelog = Path("apps/desktop/CHANGELOG.md")
+          text = changelog.read_text(encoding="utf-8") if changelog.exists() else ""
+          match = re.search(rf"^## {re.escape(version)}[^\n]*$\n(.*?)(?=^## |\Z)", text, re.M | re.S)
+          body = (match.group(1).strip() if match else "") or f"Relic Desktop {version}"
+          Path(output).write_text(body + "\n", encoding="utf-8")
+          PY
+
+      - name: Prepare appcast directory
+        run: |
+          set -euo pipefail
+          mkdir -p appcast
+          if git fetch --depth=1 origin desktop-appcast; then
+            git show FETCH_HEAD:appcast.xml > appcast/appcast.xml
+          fi
+
+      - name: Generate signed appcast
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          sh apps/desktop/scripts/update-appcast.sh \
+            "apps/desktop/dist/Relic-Desktop-${VERSION}.zip" \
+            appcast \
+            "$RUNNER_TEMP/Relic-Desktop-${VERSION}.md"
+
+      - name: Create GitHub release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: Relic Desktop ${{ steps.version.outputs.version }}
+          body_path: ${{ runner.temp }}/Relic-Desktop-${{ steps.version.outputs.version }}.md
+          draft: false
+          prerelease: false
+          files: |
+            apps/desktop/dist/Relic-Desktop-${{ steps.version.outputs.version }}.zip
+            appcast/appcast.xml
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Publish appcast branch
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p appcast-repo
+          cd appcast-repo
+          git init -q
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          if git fetch -q --depth=1 origin desktop-appcast; then
+            git checkout -q -B desktop-appcast FETCH_HEAD
+          else
+            git checkout -q --orphan desktop-appcast
+          fi
+          cp ../appcast/appcast.xml appcast.xml
+          cp "../appcast/Relic-Desktop-${VERSION}.md" "Relic-Desktop-${VERSION}.md"
+          git add appcast.xml "Relic-Desktop-${VERSION}.md"
+          if git diff --cached --quiet; then
+            echo "Appcast is already up to date."
+          else
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+              commit -m "chore: publish Relic Desktop ${VERSION} appcast"
+            git push origin HEAD:refs/heads/desktop-appcast
+          fi
+
+      - name: Checkout Homebrew tap
+        uses: actions/checkout@v5
+        with:
+          repository: heycupola/homebrew-tap
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+
+      - name: Update Homebrew cask
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          SHA="$(shasum -a 256 "apps/desktop/dist/Relic-Desktop-${VERSION}.zip" | awk '{print $1}')"
+          mkdir -p homebrew-tap/Casks
+          python3 - "$VERSION" "$SHA" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          version, sha = sys.argv[1], sys.argv[2]
+          text = Path("homebrew/relic-desktop.rb").read_text(encoding="utf-8")
+          text = re.sub(r'version "[^"]+"', f'version "{version}"', text, count=1)
+          text = re.sub(r'sha256 "[^"]+"', f'sha256 "{sha}"', text, count=1)
+          Path("homebrew-tap/Casks/relic-desktop.rb").write_text(text, encoding="utf-8")
+          PY
+          cd homebrew-tap
+          git add Casks/relic-desktop.rb
+          if git diff --cached --quiet; then
+            echo "Cask is already up to date."
+            exit 0
+          fi
+          git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
+            commit -m "chore: update relic-desktop to v${VERSION}"
+          git push

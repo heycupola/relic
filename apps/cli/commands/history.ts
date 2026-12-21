@@ -29,6 +29,7 @@ export interface HistoryOptions {
   reveal?: boolean;
   json?: boolean;
   yes?: boolean;
+  grant?: string;
 }
 
 export interface RollbackOptions {
@@ -117,7 +118,15 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
         `Decrypt and print ${rows.length} value${rows.length !== 1 ? "s" : ""} of ${key} to this terminal?`,
         options.yes,
       );
-      values = await decryptRows(api, result, rows);
+      // Revealing goes through the audited mutation, which also enforces protected environments.
+      const revealed = await api.revealSecretHistory({
+        projectId,
+        environmentName: options.environment,
+        folderName: options.folder,
+        key,
+        authorizationId: options.grant,
+      });
+      values = await decryptRows(api, revealed, buildHistoryRows(revealed));
     }
 
     trackEvent("cli_command_executed", {

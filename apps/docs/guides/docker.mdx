@@ -1,0 +1,142 @@
+---
+title: Docker BuildKit secrets
+description: Pass Relic secrets to docker build with BuildKit secret mounts instead of build arguments or image layers.
+---
+
+`relic run` can inject secrets into a `docker build` command. Use BuildKit secret mounts (`docker build --secret`) and `RUN --mount=type=secret` so a secret is available only to the `RUN` instruction that needs it. It never becomes an image layer, a build argument, or an `ENV` value in the image.
+
+BuildKit is the default builder in current Docker versions. On older Docker installations, set `DOCKER_BUILDKIT=1` or use `docker buildx build` with the same flags.
+
+## Pass a secret from Relic
+
+Use `--secret id=<id>,env=<VAR>` to read a value from the environment that `relic run` injects into the `docker` process:
+
+```bash
+relic run -e production -- docker build \
+  --secret id=npm_token,env=NPM_TOKEN \
+  -t acme/web .
+```
+
+In the Dockerfile, mount that secret for one `RUN` step. By default it is available as a file at `/run/secrets/<id>`:
+
+```dockerfile
+# syntax=docker/dockerfile:1
+FROM node:22-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+
+RUN --mount=type=secret,id=npm_token,required=true \
+    printf '//registry.npmjs.org/:_authToken=%s\n' "$(cat /run/secrets/npm_token)" > .npmrc && \
+    npm ci && \
+    rm -f .npmrc
+
+COPY . .
+RUN npm run build
+```
+
+`required=true` makes the build fail if the secret is missing instead of continuing with an empty value. Because the secret is mounted during the `RUN` step only, it is not stored in the image. Delete any file you generate from it in the same `RUN` instruction.
+
+## Mount a secret as an environment variable
+
+If your Dockerfile uses a recent Dockerfile frontend (v1.10.0 or newer), `RUN --mount=type=secret` can also expose the value as an environment variable:
+
+```dockerfile
+# syntax=docker/dockerfile:1
+FROM node:22-bookworm-slim AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN --mount=type=secret,id=npm_token,env=NPM_TOKEN \
+    npm ci
+```
+
+Build it with the same command:
+
+```bash
+relic run -e production -- docker build \
+  --secret id=npm_token,env=NPM_TOKEN \
+  -t acme/web .
+```
+
+If your builder does not support the `env` option on `RUN --mount`, read the file from `/run/secrets/npm_token` as in the first example.
+
+## Pass several secrets
+
+Repeat `--secret` for each value and mount only the secrets each step needs. `relic run --profile` selects exactly the keys a profile maps, so the build receives only those values:
+
+```bash
+relic run -e production --profile build -- docker build \
+  --secret id=bundle_token,env=BUNDLE_GITHUB_TOKEN \
+  --secret id=db_url,env=DATABASE_URL \
+  --secret id=secret_key_base,env=SECRET_KEY_BASE \
+  -t acme/app .
+```
+
+```dockerfile
+# syntax=docker/dockerfile:1
+FROM ruby:3.3-slim AS build
+WORKDIR /app
+COPY Gemfile Gemfile.lock ./
+
+RUN --mount=type=secret,id=bundle_token,required=true \
+    BUNDLE_GITHUB__COM="x-access-token:$(cat /run/secrets/bundle_token)" \
+    bundle install
+
+COPY . .
+
+RUN --mount=type=secret,id=db_url,required=true \
+    --mount=type=secret,id=secret_key_base,required=true \
+    DATABASE_URL="$(cat /run/secrets/db_url)" \
+    SECRET_KEY_BASE="$(cat /run/secrets/secret_key_base)" \
+    bundle exec rails assets:precompile
+```
+
+## File-shaped secrets
+
+Some tools expect a file such as `.npmrc`, `.netrc`, or `pip.conf`. Store the file contents as one Relic secret and copy it inside a single `RUN` step, then remove it before the layer is committed:
+
+```dockerfile
+RUN --mount=type=secret,id=npmrc,required=true \
+    cp /run/secrets/npmrc .npmrc && \
+    npm ci && \
+    rm -f .npmrc
+```
+
+```bash
+relic run -e production -- docker build \
+  --secret id=npmrc,env=NPMRC \
+  -t acme/web .
+```
+
+## Use in GitHub Actions
+
+The Relic action can run `docker build` with the profile's secrets already in the environment:
+
+```yaml
+permissions:
+  contents: read
+  id-token: write
+
+steps:
+  - uses: actions/checkout@v4
+
+  - uses: heycupola/relic@main
+    with:
+      service-token: ${{ secrets.RELIC_SERVICE_TOKEN }}
+      oidc: true
+      profile: build
+      environment: production
+      command: >-
+        docker build
+        --secret id=npm_token,env=NPM_TOKEN
+        -t acme/web .
+```
+
+The action runs the command through `relic run`, so `docker build` reads `NPM_TOKEN` from the injected environment and forwards it to BuildKit as a secret mount. See [CI/CD Integration](/guides/ci-cd-integration#github-actions) for service accounts and OIDC setup.
+
+## Security notes
+
+- Do not pass secrets with `--build-arg`, `ARG`, or `ENV`. Build arguments and environment variables can persist in image history and provenance metadata.
+- Secret mounts are supported by `RUN`, not `COPY` or `ADD`. Never copy a secret into the image or leave a generated file in a layer.
+- `relic run` passes the selected values to the `docker` client process. Only build Dockerfiles you trust, and avoid `--inherit-env` unless the build needs other CI variables.
+- BuildKit mounts each secret only for the matching `RUN` step. Keep the mount and any cleanup in that same step so the value is not written to a layer.
+- Store the service token in your CI provider's secret storage. Use an OIDC trust policy so a leaked service token is useless outside the trusted job.

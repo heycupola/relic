@@ -1,13 +1,17 @@
 import { api, type Id } from "@repo/backend";
 import {
   fingerprintPublicKey,
+  isValidBreakGlassDuration,
   isValidGrantDuration,
+  MAX_BREAK_GLASS_DURATION_MS,
   MAX_GRANT_DURATION_MS,
   MAX_GRANT_PAYLOAD_LENGTH,
   MIN_GRANT_DURATION_MS,
   validateLocationName,
+  validateOverrideReason,
   validateRequestKeys,
   validateRequestReason,
+  validateRequestSelection,
 } from "@repo/backend/convex/lib/accessRequestSchema";
 import {
   decryptWithAES,
@@ -46,12 +50,19 @@ export type AccessStatus =
   | "invalidated"
   | "expired";
 
+export type AccessRequestKind = "secrets" | "protected_read";
+export type AccessVia = "approval" | "break_glass";
+
 export interface AccessRequestSummary {
   id: string;
   projectId: string;
   environment: string;
   folder: string | null;
   keys: string[];
+  kind?: AccessRequestKind;
+  allKeys?: boolean;
+  approvedBy?: string | null;
+  via?: AccessVia | null;
   reason: string | null;
   status: AccessStatus;
   endReason: string | null;
@@ -139,12 +150,24 @@ export interface AccessRequestInput {
   environment: string;
   folder?: string;
   keys: string[];
+  allKeys?: boolean;
   durationMs?: number;
   reason?: string;
 }
 
+export interface AccessOverrideInput {
+  projectId: string;
+  environment: string;
+  folder?: string;
+  keys: string[];
+  allKeys?: boolean;
+  durationMs?: number;
+  reason: string;
+}
+
 export interface AccessRequestApi {
   create(input: AccessRequestInput): Promise<AccessRequestSummary>;
+  createOverride(input: AccessOverrideInput): Promise<AccessRequestSummary>;
   listMine(includeClosed: boolean): Promise<AccessRequestSummary[]>;
   listForOwner(args: {
     projectId?: string;
@@ -153,6 +176,7 @@ export interface AccessRequestApi {
   getForReview(requestId: string): Promise<AccessReview>;
   getApprovalSource(requestId: string): Promise<ApprovalSource>;
   approve(submission: ApprovalSubmission): Promise<{ expiresAt: number }>;
+  approveProtectedRead(requestId: string, expiresAt: number): Promise<{ expiresAt: number }>;
   deny(requestId: string): Promise<{ status: "denied" }>;
   revoke(requestId: string): Promise<{ status: "denied" | "revoked" | "cancelled" }>;
   fetchGrant(requestId: string): Promise<FetchGrantResult>;
@@ -166,6 +190,8 @@ export function createAccessRequestApi(provider: ClientProvider): AccessRequestA
   const functions = api.accessRequest;
   return {
     create: (input) => provider.withClient((client) => client.mutation(functions.create, input)),
+    createOverride: (input) =>
+      provider.withClient((client) => client.mutation(functions.createOverride, input)),
     listMine: (includeClosed) =>
       provider.withClient((client) => client.query(functions.listMine, { includeClosed })),
     listForOwner: (args) =>
@@ -181,6 +207,10 @@ export function createAccessRequestApi(provider: ClientProvider): AccessRequestA
           environmentId: submission.environmentId as Id<"environment">,
           folderId: submission.folderId as Id<"folder"> | undefined,
         }),
+      ),
+    approveProtectedRead: (requestId, expiresAt) =>
+      provider.withClient((client) =>
+        client.mutation(functions.approveProtectedRead, { requestId, expiresAt }),
       ),
     deny: (requestId) =>
       provider.withClient((client) => client.mutation(functions.deny, { requestId })),
@@ -220,6 +250,21 @@ export function parseDuration(input: string | undefined): number | undefined {
   return ms;
 }
 
+export function parseOverrideDuration(input: string | undefined): number | undefined {
+  if (input === undefined) return undefined;
+  const match = DURATION_PATTERN.exec(input.trim());
+  const ms =
+    match && (match[1] || match[2])
+      ? Number(match[1] ?? 0) * HOUR_MS + Number(match[2] ?? 0) * MINUTE_MS
+      : Number.NaN;
+  if (!isValidBreakGlassDuration(ms)) {
+    throw new AccessRequestError(
+      `--duration must be between ${formatDuration(MIN_GRANT_DURATION_MS)} and ${formatDuration(MAX_BREAK_GLASS_DURATION_MS)}, e.g. 30m or 2h`,
+    );
+  }
+  return ms;
+}
+
 export function formatDuration(ms: number): string {
   const totalMinutes = Math.max(0, Math.round(ms / MINUTE_MS));
   const hours = Math.floor(totalMinutes / 60);
@@ -240,10 +285,11 @@ export function toTerminalText(value: string): string {
 }
 
 export function validateRequestInput(input: AccessRequestInput): void {
+  const allKeys = input.allKeys === true;
   const errors = [
     validateLocationName(input.environment, "Environment"),
     input.folder === undefined ? null : validateLocationName(input.folder, "Folder"),
-    validateRequestKeys(input.keys),
+    validateRequestSelection(input.keys, allKeys),
     input.durationMs === undefined || isValidGrantDuration(input.durationMs)
       ? null
       : "Invalid duration",
@@ -259,6 +305,29 @@ export async function submitAccessRequest(
 ): Promise<AccessRequestSummary> {
   validateRequestInput(input);
   return await accessApi.create(input);
+}
+
+export function validateOverrideInput(input: AccessOverrideInput): void {
+  const allKeys = input.allKeys === true;
+  const errors = [
+    validateLocationName(input.environment, "Environment"),
+    input.folder === undefined ? null : validateLocationName(input.folder, "Folder"),
+    validateRequestSelection(input.keys, allKeys),
+    input.durationMs === undefined || isValidBreakGlassDuration(input.durationMs)
+      ? null
+      : "Invalid duration",
+    validateOverrideReason(input.reason),
+  ];
+  const error = errors.find((message) => message !== null);
+  if (error) throw new AccessRequestError(error);
+}
+
+export async function submitOverride(
+  accessApi: AccessRequestApi,
+  input: AccessOverrideInput,
+): Promise<AccessRequestSummary> {
+  validateOverrideInput(input);
+  return await accessApi.createOverride({ ...input, reason: input.reason.trim() });
 }
 
 export interface GrantPayload {
@@ -455,8 +524,10 @@ export async function prepareReview(deps: AccessDeps, requestId: string): Promis
   }
   if (!review.ownerCanApprove) {
     throw new AccessRequestError(
-      "Approving access requests needs a Pro plan and an active (not archived) project",
-      "PRO_PLAN_REQUIRED",
+      request.kind === "protected_read"
+        ? "Only another active project member can approve this protected-environment request"
+        : "Approving access requests needs a Pro plan and an active (not archived) project",
+      request.kind === "protected_read" ? undefined : "PRO_PLAN_REQUIRED",
     );
   }
   if (!review.source.ready) {
@@ -474,7 +545,10 @@ export async function prepareReview(deps: AccessDeps, requestId: string): Promis
     throw new AccessRequestError("The requested environment couldn't be resolved");
   }
   const fingerprint = await fingerprintPublicKey(review.requesterPublicKey);
-  if (!review.requesterKeyMatches || fingerprint !== request.recipientKeyFingerprint) {
+  if (
+    request.kind !== "protected_read" &&
+    (!review.requesterKeyMatches || fingerprint !== request.recipientKeyFingerprint)
+  ) {
     throw new AccessRequestError(
       "The requester's encryption key doesn't match the key they requested with. Deny this request.",
       "RECIPIENT_KEY_MISMATCH",
@@ -509,6 +583,15 @@ export async function approveAccessRequest(
   if (!isValidGrantDuration(durationMs)) throw new AccessRequestError("Invalid grant duration");
 
   if (!(await options.confirm({ ...verified, durationMs }))) return { approved: false };
+
+  if (request.kind === "protected_read") {
+    const result = await deps.api.approveProtectedRead(request.id, deps.now() + durationMs);
+    return {
+      approved: true,
+      expiresAt: result.expiresAt,
+      keyCount: request.allKeys ? 0 : request.keys.length,
+    };
+  }
 
   const identity = await deps.identity();
   const source = await deps.api.getApprovalSource(request.id);

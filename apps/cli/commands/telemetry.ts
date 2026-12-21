@@ -19,6 +19,11 @@ export async function telemetryStatus() {
   );
   console.log(
     pc.dim(
+      "The time from `relic login` to your first successful `relic run` is sent once when telemetry is enabled.",
+    ),
+  );
+  console.log(
+    pc.dim(
       "Error reports include the error message and stack trace. CLI stack traces are reduced to",
     ),
   );

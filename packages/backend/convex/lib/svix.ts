@@ -2,6 +2,35 @@ import { createLogger } from "./logger";
 
 const log = createLogger("svixSignature");
 
+/** Signs an outgoing webhook with the same `v1,<base64>` scheme verifySvixSignature accepts. */
+export async function signSvixPayload(
+  payload: string,
+  svixId: string,
+  timestampSeconds: number | string,
+  secret: string,
+): Promise<string> {
+  const signedContent = `${svixId}.${timestampSeconds}.${payload}`;
+  const secretWithoutPrefix = secret.startsWith("whsec_") ? secret.substring(6) : secret;
+  const secretBytes = base64ToBytes(secretWithoutPrefix);
+  const secretBuffer = new ArrayBuffer(secretBytes.length);
+  new Uint8Array(secretBuffer).set(secretBytes);
+
+  const key = await crypto.subtle.importKey(
+    "raw",
+    secretBuffer,
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const signatureBytes = await crypto.subtle.sign(
+    "HMAC",
+    key,
+    new TextEncoder().encode(signedContent),
+  );
+  const signatureBase64 = btoa(String.fromCharCode(...Array.from(new Uint8Array(signatureBytes))));
+  return `v1,${signatureBase64}`;
+}
+
 export async function verifySvixSignature(
   payload: string,
   headers: {

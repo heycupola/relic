@@ -115,6 +115,21 @@ publish and fetch. Require an explicit owner refresh after changes; don't publis
 future keys implicitly. Remove copies on revocation, environment deletion or
 account deletion. This leaves existing project access and legacy clients intact.
 
+### 3b. Protected environments
+
+An owner can mark an environment as protected. Reading a protected environment
+through `run`, `shell`, `push` or `history --reveal` then requires either a
+time-limited protected-read grant approved by a second active project member
+or a break-glass override with a written reason that notifies every owner.
+Both reuse the existing access request and scoped grant records and approval
+surface rather than adding a parallel permission system. Enforcement happens
+where ciphertext and wrapped keys are released: session and API-key exports,
+history reveal, environment data reads, service accounts, previews and
+environment publications. Grants, uses and overrides are recorded in the
+project audit log, protected reads bypass the local CLI cache, and service
+tokens are refused. See [protected environments](https://docs.withrelic.com/guides/protected-environments)
+for the CLI workflow, scope rules and limits.
+
 ### 4. Development lifecycle
 
 - **Previews:** private, expiring selections of live development sources, not

@@ -232,6 +232,13 @@ export const create = protectedMutation({
         severity: ErrorSeverity.Low,
       });
     }
+    if (environment.isProtected === true) {
+      createError({
+        code: ErrorCode.INVALID_RESOURCE_STATE,
+        message: "Protected environments can't be used as a preview source",
+        severity: ErrorSeverity.Medium,
+      });
+    }
 
     let folder: Doc<"folder"> | null = null;
     if (args.folder !== undefined) {
@@ -383,6 +390,9 @@ export const resolve = protectedMutation({
       !isPreviewSourceEnvironment(environment.slug)
     ) {
       refusePreview("The source environment was removed, renamed or replaced");
+    }
+    if (environment.isProtected === true) {
+      refusePreview("The source environment is protected. Request a grant instead.");
     }
 
     if (preview.sourceFolderId) {

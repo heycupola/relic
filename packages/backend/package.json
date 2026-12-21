@@ -23,6 +23,8 @@
   },
   "dependencies": {
     "@better-auth/passkey": "catalog:",
+    "@better-auth/scim": "1.6.33",
+    "@better-auth/sso": "1.6.33",
     "@convex-dev/better-auth": "catalog:",
     "@convex-dev/rate-limiter": "^0.4.1",
     "@convex-dev/resend": "^0.2.8",

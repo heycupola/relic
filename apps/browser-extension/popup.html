@@ -5,164 +5,213 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
     <meta name="referrer" content="no-referrer" />
-    <title>Save to Relic</title>
+    <title>Relic</title>
     <link rel="stylesheet" href="popup.css" />
-    <script src="popup.js" defer></script>
+    <script type="module" src="popup.js"></script>
   </head>
   <body>
     <main class="popup">
       <header class="header">
-        <svg class="vault" width="40" height="40" viewBox="0 0 24 24" aria-hidden="true">
-          <rect x="4" y="10" width="16" height="11" rx="3" />
-          <path d="M7.5 10V7a4.5 4.5 0 0 1 9 0v3M12 14v3" />
-        </svg>
-        <div>
-          <h1 class="title">Save to Relic</h1>
-          <p class="subtitle">Personal vault</p>
-        </div>
+        <img class="mark" src="relic-logo-dark.svg" width="30" height="30" alt="" />
+        <h1 class="title">Relic</h1>
       </header>
 
-      <form
-        id="save-form"
-        class="form"
-        novalidate
-        autocomplete="off"
-        aria-describedby="privacy-note"
-      >
-        <fieldset class="kind" id="kind-group">
-          <legend class="visually-hidden">Item type</legend>
-          <div class="segmented">
-            <input type="radio" id="kind-api" name="kind" value="api" checked />
-            <label for="kind-api">
-              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="16" cy="8" r="5.5" />
-                <path d="m12 12-9 9v-4l7-7M6 18l2 2M17.5 6.5h.01" />
-              </svg>
-              API key
-            </label>
-            <input type="radio" id="kind-login" name="kind" value="login" />
-            <label for="kind-login">
-              <svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true">
-                <circle cx="12" cy="7" r="4" />
-                <path d="M4 21v-2a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v2" />
-              </svg>
-              Login
-            </label>
-          </div>
-        </fieldset>
+      <nav class="tabs" role="tablist" aria-label="Relic mode">
+        <button
+          id="tab-save"
+          class="tab"
+          type="button"
+          role="tab"
+          aria-selected="true"
+          aria-controls="save-panel"
+          data-mode="save"
+          tabindex="0"
+        >
+          Save
+        </button>
+        <button
+          id="tab-fill"
+          class="tab"
+          type="button"
+          role="tab"
+          aria-selected="false"
+          aria-controls="fill-panel"
+          data-mode="fill"
+          tabindex="-1"
+        >
+          Fill
+        </button>
+      </nav>
 
-        <fieldset id="common-fields" class="group">
-          <legend class="visually-hidden">Details</legend>
-          <div class="field">
-            <label for="name">Name</label>
-            <input
-              id="name"
-              name="name"
-              type="text"
-              maxlength="128"
-              required
-              autocomplete="off"
-              spellcheck="false"
-              placeholder="Stripe sandbox"
-            />
-          </div>
-        </fieldset>
+      <section id="save-panel" class="panel" role="tabpanel" aria-labelledby="tab-save">
+        <form
+          id="save-form"
+          class="form"
+          novalidate
+          autocomplete="off"
+          aria-describedby="privacy-note"
+        >
+          <fieldset class="kind" id="kind-group">
+            <legend class="visually-hidden">Item type</legend>
+            <div class="segmented">
+              <input type="radio" id="kind-api" name="kind" value="api" checked />
+              <label for="kind-api">API key</label>
+              <input type="radio" id="kind-login" name="kind" value="login" />
+              <label for="kind-login">Login</label>
+            </div>
+          </fieldset>
 
-        <fieldset id="api-fields" class="group">
-          <legend class="visually-hidden">API key</legend>
-          <div class="field">
-            <label for="api-value">API key</label>
-            <div class="secret">
+          <fieldset id="common-fields" class="group">
+            <legend class="visually-hidden">Details</legend>
+            <div class="field">
+              <label for="name">Name</label>
               <input
-                id="api-value"
-                name="value"
-                type="password"
-                maxlength="8192"
+                id="name"
+                name="name"
+                type="text"
+                maxlength="128"
                 required
-                placeholder="Enter key"
+                autocomplete="off"
+                spellcheck="false"
+                placeholder="Stripe sandbox"
+              />
+            </div>
+          </fieldset>
+
+          <fieldset id="api-fields" class="group">
+            <legend class="visually-hidden">API key</legend>
+            <div class="field">
+              <label for="api-value">API key</label>
+              <div class="secret">
+                <input
+                  id="api-value"
+                  name="value"
+                  type="password"
+                  maxlength="8192"
+                  required
+                  placeholder="Enter key"
+                  autocomplete="off"
+                  autocapitalize="off"
+                  spellcheck="false"
+                />
+                <button
+                  type="button"
+                  class="reveal"
+                  data-target="api-value"
+                  aria-controls="api-value"
+                  aria-pressed="false"
+                  aria-label="Show API key"
+                >
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="eye-open" d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+                    <circle class="eye-open" cx="12" cy="12" r="3" />
+                    <path
+                      class="eye-off"
+                      d="M3 3l18 18M10.6 6.2A10.4 10.4 0 0 1 12 6c6.5 0 10 6 10 6a17.7 17.7 0 0 1-3.3 4.1M6.5 7.9A17.7 17.7 0 0 0 2 12s3.5 6 10 6c1.2 0 2.3-.2 3.3-.6"
+                    />
+                  </svg>
+                  <span class="visually-hidden reveal-label">Show</span>
+                </button>
+              </div>
+            </div>
+          </fieldset>
+
+          <fieldset id="login-fields" class="group" hidden disabled>
+            <legend class="visually-hidden">Login</legend>
+            <div class="field">
+              <label for="username">Username or email</label>
+              <input
+                id="username"
+                name="username"
+                type="text"
+                maxlength="512"
+                required
                 autocomplete="off"
                 autocapitalize="off"
                 spellcheck="false"
               />
-              <button
-                type="button"
-                class="reveal"
-                data-target="api-value"
-                aria-controls="api-value"
-                aria-pressed="false"
-              >
-                Show
-              </button>
             </div>
-          </div>
-        </fieldset>
-
-        <fieldset id="login-fields" class="group" hidden disabled>
-          <legend class="visually-hidden">Login</legend>
-          <div class="field">
-            <label for="username">Username or email</label>
-            <input
-              id="username"
-              name="username"
-              type="text"
-              maxlength="512"
-              required
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-            />
-          </div>
-          <div class="field">
-            <label for="password">Password</label>
-            <div class="secret">
+            <div class="field">
+              <label for="password">Password</label>
+              <div class="secret">
+                <input
+                  id="password"
+                  name="password"
+                  type="password"
+                  maxlength="4096"
+                  required
+                  autocomplete="off"
+                  spellcheck="false"
+                />
+                <button
+                  type="button"
+                  class="reveal"
+                  data-target="password"
+                  aria-controls="password"
+                  aria-pressed="false"
+                  aria-label="Show Password"
+                >
+                  <svg class="icon" viewBox="0 0 24 24" aria-hidden="true">
+                    <path class="eye-open" d="M2 12s3.5-6 10-6 10 6 10 6-3.5 6-10 6S2 12 2 12Z" />
+                    <circle class="eye-open" cx="12" cy="12" r="3" />
+                    <path
+                      class="eye-off"
+                      d="M3 3l18 18M10.6 6.2A10.4 10.4 0 0 1 12 6c6.5 0 10 6 10 6a17.7 17.7 0 0 1-3.3 4.1M6.5 7.9A17.7 17.7 0 0 0 2 12s3.5 6 10 6c1.2 0 2.3-.2 3.3-.6"
+                    />
+                  </svg>
+                  <span class="visually-hidden reveal-label">Show</span>
+                </button>
+              </div>
+            </div>
+            <div class="field">
+              <label for="url">Website <span class="optional">(optional)</span></label>
               <input
-                id="password"
-                name="password"
-                type="password"
-                maxlength="4096"
-                required
+                id="url"
+                name="url"
+                type="url"
+                maxlength="2048"
+                inputmode="url"
                 autocomplete="off"
+                autocapitalize="off"
                 spellcheck="false"
+                placeholder="https://"
+                aria-describedby="url-hint"
               />
-              <button
-                type="button"
-                class="reveal"
-                data-target="password"
-                aria-controls="password"
-                aria-pressed="false"
-              >
-                Show
-              </button>
+              <p id="url-hint" class="hint"></p>
             </div>
-          </div>
-          <div class="field">
-            <label for="url">Website <span class="optional">(optional)</span></label>
-            <input
-              id="url"
-              name="url"
-              type="url"
-              maxlength="2048"
-              inputmode="url"
-              autocomplete="off"
-              autocapitalize="off"
-              spellcheck="false"
-              placeholder="https://"
-              aria-describedby="url-hint"
-            />
-            <p id="url-hint" class="hint"></p>
-          </div>
-        </fieldset>
+          </fieldset>
 
-        <button id="submit" class="submit" type="submit" disabled>
-          <span class="spinner" aria-hidden="true"></span>
-          <span id="submit-label">Save to vault</span>
+          <button id="submit" class="submit" type="submit" disabled aria-busy="false">
+            <span id="submit-label">Save to vault</span>
+          </button>
+
+          <div id="status" class="status status-success" role="status" aria-live="polite"></div>
+          <div id="error" class="status status-error" role="alert"></div>
+          <p id="privacy-note" class="note">Relic CLI encrypts this item on your device.</p>
+        </form>
+      </section>
+
+      <section id="fill-panel" class="panel" role="tabpanel" aria-labelledby="tab-fill" hidden>
+        <p class="field-label">Active HTTPS site</p>
+        <div id="fill-origin" class="origin is-checking" dir="ltr">Checking active site…</div>
+        <p class="fill-notice">
+          Opens a separate window that stays open while you approve on your Mac.
+        </p>
+        <button
+          id="fill-open"
+          class="submit"
+          type="button"
+          aria-describedby="fill-origin fill-hint"
+          aria-busy="false"
+          disabled
+        >
+          <span id="fill-open-label">Open Fill window</span>
+          <svg class="icon external" viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M7 17 17 7M9 7h8v8" />
+          </svg>
         </button>
-
-        <div id="status" class="status status-success" role="status" aria-live="polite"></div>
-        <div id="error" class="status status-error" role="alert"></div>
-      </form>
-
-      <p id="privacy-note" class="note">Relic CLI encrypts this item on your device.</p>
+        <p id="fill-hint" class="status" role="status" aria-live="polite"></p>
+      </section>
     </main>
   </body>
 </html>

@@ -3,6 +3,7 @@ import { components } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Id as BetterAuthId } from "../betterAuth/_generated/dataModel";
+import { enqueueAuditWebhook } from "./audit";
 import { notFoundError } from "./errors";
 
 export type User = FunctionReturnType<typeof components.betterAuth.user.loadUserById>;
@@ -78,8 +79,10 @@ export async function findActiveShare(
 export type ActionLogEntry = Omit<WithoutSystemFields<Doc<"actionLog">>, "timestamp">;
 
 export async function insertActionLog(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   entry: ActionLogEntry,
 ): Promise<void> {
-  await ctx.db.insert("actionLog", { ...entry, timestamp: Date.now() });
+  const timestamp = Date.now();
+  const actionLogId = await ctx.db.insert("actionLog", { ...entry, timestamp });
+  await enqueueAuditWebhook(ctx, { _id: actionLogId, timestamp, ...entry });
 }

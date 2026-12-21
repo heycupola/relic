@@ -39,7 +39,9 @@ struct AddCredentialView: View {
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Text("New Credential").font(.headline)
+                Text("New Credential")
+                    .font(RelicTheme.titleFont)
+                    .tracking(RelicTheme.titleTracking)
                 Spacer()
                 Picker("Kind", selection: $kind) {
                     ForEach(CredentialKind.allCases, id: \.self) { kind in
@@ -83,19 +85,19 @@ struct AddCredentialView: View {
                         }
                     }
                 } footer: {
-                    VStack(alignment: .leading, spacing: 4) {
+                    VStack(alignment: .leading, spacing: 6) {
                         if let errorMessage {
-                            Label(errorMessage, systemImage: "exclamationmark.circle.fill")
-                                .foregroundStyle(.red)
+                            StatusBanner(kind: .error, symbol: "exclamationmark.circle.fill", message: errorMessage)
                                 .accessibilityLabel("Error: \(errorMessage)")
                         } else if let generatedNote {
                             Label(generatedNote, systemImage: "checkmark.shield")
+                                .font(RelicTheme.metaFont)
                                 .foregroundStyle(.secondary)
                         }
                         Text("Sent to the Relic CLI over stdin. Nothing is saved by this app, logged or copied.")
+                            .font(RelicTheme.metaFont)
                             .foregroundStyle(.secondary)
                     }
-                    .font(.caption)
                 }
 
                 Section {
@@ -114,7 +116,9 @@ struct AddCredentialView: View {
             .formStyle(.grouped)
             .disabled(store.isSaving)
 
-            HStack {
+            Divider()
+
+            HStack(spacing: 8) {
                 Button("Cancel", action: cancel)
                 Spacer()
                 if store.isSaving {
@@ -123,11 +127,14 @@ struct AddCredentialView: View {
                 Button(action: save) {
                     HStack(spacing: 6) {
                         Text(store.isSaving ? "Saving…" : "Save")
-                        KeyCap(text: "⌘↩")
+                        Text("⌘↩")
+                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .opacity(0.85)
                     }
                     .fixedSize()
                 }
                 .buttonStyle(.borderedProminent)
+                .tint(RelicTheme.electric)
                 .fixedSize(horizontal: true, vertical: false)
                 .disabled(!canSave)
                 .accessibilityHint("Shortcut Command Return")
@@ -191,9 +198,14 @@ struct AddCredentialView: View {
             Button {
                 generate()
             } label: {
-                Image(systemName: "wand.and.stars")
+                HStack(spacing: 4) {
+                    Text("Generate")
+                    Text("⌘G")
+                        .font(.system(size: 11, weight: .medium, design: .rounded))
+                        .foregroundStyle(.secondary)
+                }
             }
-            .buttonStyle(.borderless)
+            .controlSize(.small)
             .help("Generate with the system random generator (⌘G)")
             .accessibilityLabel("Generate \(title.lowercased())")
         }

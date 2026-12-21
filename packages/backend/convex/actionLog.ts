@@ -2,7 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { assertProjectAccess } from "./lib/access";
-import { getProjectOrThrow } from "./lib/data";
+import { getProjectOrThrow, insertActionLog } from "./lib/data";
 import { notFoundError } from "./lib/errors";
 import { protectedQuery } from "./lib/middleware";
 export const _insertActionLog = internalMutation({
@@ -30,6 +30,7 @@ export const _insertActionLog = internalMutation({
       v.literal("environment.created"),
       v.literal("environment.updated"),
       v.literal("environment.deleted"),
+      v.literal("environment.protection_updated"),
       v.literal("folder.created"),
       v.literal("folder.updated"),
       v.literal("folder.deleted"),
@@ -45,6 +46,10 @@ export const _insertActionLog = internalMutation({
       v.literal("serviceaccount.revoked"),
       v.literal("serviceaccount.oidc_updated"),
       v.literal("rotation.policy_updated"),
+      v.literal("access.grant_approved"),
+      v.literal("access.grant_used"),
+      v.literal("access.grant_revoked"),
+      v.literal("access.override_created"),
     ),
     environmentId: v.optional(v.id("environment")),
     environmentName: v.optional(v.string()),
@@ -78,18 +83,26 @@ export const _insertActionLog = internalMutation({
         pushDestination: v.optional(v.string()),
         pushDryRun: v.optional(v.boolean()),
         rotateEveryDays: v.optional(v.number()),
+        isProtected: v.optional(v.boolean()),
+        accessRequestId: v.optional(v.id("accessRequest")),
+        accessKind: v.optional(v.union(v.literal("secrets"), v.literal("protected_read"))),
+        requesterId: v.optional(v.string()),
+        approverId: v.optional(v.string()),
+        accessVia: v.optional(v.union(v.literal("approval"), v.literal("break_glass"))),
+        allKeys: v.optional(v.boolean()),
+        keyCount: v.optional(v.number()),
+        grantExpiresAt: v.optional(v.number()),
       }),
     ),
   },
   returns: v.object({ success: v.boolean() }),
   handler: async (ctx, args) => {
-    await ctx.db.insert("actionLog", {
+    await insertActionLog(ctx, {
       action: args.action,
       projectId: args.projectId,
       projectName: args.projectName,
       environmentId: args.environmentId,
       environmentName: args.environmentName,
-      timestamp: Date.now(),
       userId: args.userId,
       metadata: args.metadata,
     });

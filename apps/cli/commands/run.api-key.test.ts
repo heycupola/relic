@@ -225,6 +225,18 @@ describe("prepareSecretsWithApiKey", () => {
     expect(err.upgradeUrl).toBe("https://withrelic.com/dashboard?action=upgrade");
   });
 
+  test("passes a pinned protected-environment grant to the API key export", async () => {
+    await prepareSecretsWithApiKey("project_123", {
+      ...DEFAULT_OPTIONS,
+      grant: "req_protected",
+    });
+
+    expect(mockExportSecretsViaApiKey).toHaveBeenCalledWith(
+      "test-api-key",
+      expect.objectContaining({ authorizationId: "req_protected" }),
+    );
+  });
+
   test("propagates ProPlanRequiredError from user keys fetch", async () => {
     mockFetchUserKeysViaApiKey.mockImplementation(() =>
       Promise.reject(

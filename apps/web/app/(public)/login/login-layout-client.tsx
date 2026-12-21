@@ -60,7 +60,7 @@ export function LoginLayoutClient({ children }: LoginLayoutClientProps) {
         draggable={false}
         unoptimized
         loading="eager"
-        className="order-first mx-auto h-auto w-20 select-none [filter:invert(1)_hue-rotate(180deg)_brightness(0.74)_saturate(1.1)] max-md:[@media(max-height:600px)]:hidden md:order-last md:w-full md:max-w-56 lg:max-w-64 dark:[filter:saturate(0.78)]"
+        className="mx-auto hidden h-auto select-none [filter:invert(1)_hue-rotate(180deg)_brightness(0.74)_saturate(1.1)] md:order-last md:block md:w-full md:max-w-56 lg:max-w-64 dark:[filter:saturate(0.78)]"
       />
     </AccountShell>
   );

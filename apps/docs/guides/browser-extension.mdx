@@ -1,0 +1,38 @@
+---
+title: Chrome extension
+description: Save an API key or login to your personal vault from the browser, and fill a saved login on macOS after you approve it.
+keywords: ["chrome", "extension", "browser", "save", "fill", "native messaging"]
+---
+
+The Relic Chrome extension talks only to the Relic CLI on the same device, through Chrome native messaging. It has two parts:
+
+- **Save** stores an API key or login you type into your [personal vault](/guides/personal-vault). It can't read your vault or any web page.
+- **Fill** (macOS only) fills one saved login on its exact HTTPS site after you choose it and approve on your Mac. Relic doesn't submit the form, and the site can read both fields once they're filled.
+
+The extension requests only `nativeMessaging`, `activeTab`, and `scripting`. It has no background worker, no content scripts, no remote code, and no browser storage.
+
+## Install
+
+<Steps>
+  <Step title="Install the extension">
+    Install it from the Chrome Web Store once the listing is live. Until then, or for a development build, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select `apps/browser-extension`.
+  </Step>
+  <Step title="Install the native hosts">
+    ```bash
+    relic browser install
+    ```
+
+    This writes the save host and the macOS fill host for Chrome, Chromium, Brave, and Edge, and prints every file and registry key it writes. Pass `--extension-id <id>` with the ID shown on the extension card. It's required until the store listing is live. On Windows it writes `.bat` wrappers and registry entries.
+  </Step>
+  <Step title="Sign in">
+    Run `relic login` if you haven't already.
+  </Step>
+</Steps>
+
+Run `relic browser uninstall` to remove both hosts. If the extension ID changes, run `relic browser install --extension-id <id>` again.
+
+## Fill rules
+
+Fill only works for a personal `login` item whose saved URL matches the active page's scheme, host, and port. It needs a simple sign-in form with an empty username field and an empty password field. Fill opens in its own window, so the window stays open while macOS asks you to choose and confirm the login. Nothing fills automatically on page load.
+
+See the [extension README](https://github.com/heycupola/relic/tree/canary/apps/browser-extension) for the full message protocol and security notes.

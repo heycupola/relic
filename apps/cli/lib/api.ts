@@ -4,6 +4,7 @@ import {
   type Id,
   type RotationPolicySource,
   type RotationStatus,
+  SecretValueType as BackendSecretValueType,
   type TableNames,
 } from "@repo/backend";
 import { ConvexHttpClient } from "convex/browser";
@@ -74,6 +75,7 @@ export interface Environment {
   projectId: string;
   color?: string;
   rotateEveryDays?: number;
+  isProtected?: boolean;
 }
 
 export interface SecretRotationEntry {
@@ -137,6 +139,11 @@ export interface Project {
   isArchived: boolean;
   ownerId: string;
 }
+
+export type CreateProjectResult =
+  | { status: "success"; projectId: string; message?: string }
+  | { status: "requiresProPlan"; checkoutUrl: string | null; message?: string }
+  | { status: "requiresConfirmation"; balance: number; freeLimit: number; message?: string };
 
 export interface BulkSecretInput {
   secretId?: string;
@@ -229,6 +236,12 @@ export interface ExportSecretsResult {
   encryptedProjectKey: string;
   environmentId: string;
   folderId: string | null;
+  authorization?: {
+    id: string;
+    via: "approval" | "break_glass";
+    approverId: string;
+    expiresAt: number;
+  };
 }
 
 export interface PushAuditInfo {
@@ -372,7 +385,20 @@ export class ProtectedApi {
       projectId: String(e.projectId),
       color: e.color,
       rotateEveryDays: e.rotateEveryDays,
+      isProtected: e.isProtected === true,
     }));
+  }
+
+  async setEnvironmentProtection(
+    environmentId: string,
+    isProtected: boolean,
+  ): Promise<{ success: boolean; isProtected: boolean }> {
+    return await this.withAuth(() =>
+      this.client.mutation(api.environment.setEnvironmentProtection, {
+        environmentId: toId<"environment">(environmentId),
+        isProtected,
+      }),
+    );
   }
 
   async getRotationStatus(
@@ -465,6 +491,95 @@ export class ProtectedApi {
     };
   }
 
+  async createProject(args: {
+    name: string;
+    encryptedProjectKey: string;
+    confirmPayment?: boolean;
+  }): Promise<CreateProjectResult> {
+    const result = await this.withAuth(() =>
+      this.client.action(api.project.createProject, {
+        name: args.name,
+        encryptedProjectKey: args.encryptedProjectKey,
+        confirmPayment: args.confirmPayment,
+      }),
+    );
+    if (result.status === "success") {
+      return { ...result, projectId: String(result.projectId) };
+    }
+    return result;
+  }
+
+  async updateProject(args: { projectId: string; name: string }): Promise<void> {
+    await this.withAuth(() =>
+      this.client.mutation(api.project.updateProject, {
+        projectId: toId<"project">(args.projectId),
+        name: args.name,
+      }),
+    );
+  }
+
+  async archiveProject(projectId: string): Promise<void> {
+    await this.withAuth(() =>
+      this.client.action(api.project.archiveProject, {
+        projectId: toId<"project">(projectId),
+      }),
+    );
+  }
+
+  async createEnvironment(args: { projectId: string; name: string }): Promise<{ id: string }> {
+    const result = await this.withAuth(() =>
+      this.client.mutation(api.environment.createEnvironment, {
+        projectId: toId<"project">(args.projectId),
+        name: args.name,
+      }),
+    );
+    return { id: String(result.id) };
+  }
+
+  async updateEnvironment(args: { environmentId: string; name: string }): Promise<void> {
+    await this.withAuth(() =>
+      this.client.mutation(api.environment.updateEnvironment, {
+        environmentId: toId<"environment">(args.environmentId),
+        name: args.name,
+      }),
+    );
+  }
+
+  async deleteEnvironment(environmentId: string): Promise<void> {
+    await this.withAuth(() =>
+      this.client.mutation(api.environment.deleteEnvironment, {
+        environmentId: toId<"environment">(environmentId),
+      }),
+    );
+  }
+
+  async createFolder(args: { environmentId: string; name: string }): Promise<{ id: string }> {
+    const result = await this.withAuth(() =>
+      this.client.mutation(api.folder.createFolder, {
+        environmentId: toId<"environment">(args.environmentId),
+        name: args.name,
+      }),
+    );
+    return { id: String(result.id) };
+  }
+
+  async updateFolder(args: { folderId: string; name: string }): Promise<void> {
+    await this.withAuth(() =>
+      this.client.mutation(api.folder.updateFolder, {
+        folderId: toId<"folder">(args.folderId),
+        name: args.name,
+      }),
+    );
+  }
+
+  async deleteFolder(folderId: string): Promise<void> {
+    await this.withAuth(() =>
+      this.client.mutation(api.folder.deleteFolder, {
+        folderId: toId<"folder">(folderId),
+      }),
+    );
+  }
+
   async updateSecretBulk(args: {
     environmentId: string;
     folderId?: string;
@@ -491,6 +606,59 @@ export class ProtectedApi {
     };
   }
 
+  async createSecret(args: {
+    environmentId: string;
+    folderId?: string;
+    key: string;
+    encryptedValue: string;
+    valueType?: "string" | "number" | "boolean";
+    scope?: SecretScope;
+    expectedKeyVersion?: number;
+  }): Promise<{ id: string }> {
+    const result = await this.withAuth(() =>
+      this.client.mutation(api.secret.createSecret, {
+        environmentId: toId<"environment">(args.environmentId),
+        folderId: toOptionalId<"folder">(args.folderId),
+        key: args.key,
+        encryptedValue: args.encryptedValue,
+        valueType: args.valueType ?? "string",
+        scope: args.scope,
+        expectedKeyVersion: args.expectedKeyVersion,
+      }),
+    );
+    return { id: String(result.id) };
+  }
+
+  async updateSecret(args: {
+    secretId: string;
+    key?: string;
+    encryptedValue?: string;
+    valueType?: "string" | "number" | "boolean";
+    scope?: SecretScope;
+    expectedKeyVersion?: number;
+  }): Promise<{ success: boolean }> {
+    return await this.withAuth(() =>
+      this.client.mutation(api.secret.updateSecret, {
+        secretId: toId<"secret">(args.secretId),
+        updates: {
+          key: args.key,
+          encryptedValue: args.encryptedValue,
+          valueType: (args.valueType ?? "string") as BackendSecretValueType,
+          scope: args.scope,
+        },
+        expectedKeyVersion: args.expectedKeyVersion,
+      }),
+    );
+  }
+
+  async deleteSecret(secretId: string): Promise<{ success: boolean }> {
+    return await this.withAuth(() =>
+      this.client.mutation(api.secret.deleteSecret, {
+        secretId: toId<"secret">(secretId),
+      }),
+    );
+  }
+
   async getProjectShare(projectId: string): Promise<{ encryptedProjectKey: string } | null> {
     const result = await this.withAuth(() =>
       this.client.query(api.projectShare.getProjectShareByProjectForCurrentUser, {
@@ -513,7 +681,7 @@ export class ProtectedApi {
     projectId: string,
     environmentId?: string,
     folderId?: string,
-  ): Promise<{ updatedAt: number } | null> {
+  ): Promise<{ updatedAt: number; isProtected?: boolean } | null> {
     return await this.withAuth(() =>
       this.client.query(api.environment.getSecretsCacheValidation, {
         projectId: toId<"project">(projectId),
@@ -533,6 +701,7 @@ export class ProtectedApi {
     scopes?: SecretScope[];
     keys?: string[];
     push?: PushAuditInfo;
+    authorizationId?: string;
   }): Promise<ExportSecretsResult> {
     const result = await this.withAuth(() =>
       this.client.mutation(api.secret.exportSecrets, {
@@ -545,6 +714,7 @@ export class ProtectedApi {
         scopes: args.scopes,
         ...(args.keys === undefined ? {} : { keys: args.keys }),
         push: args.push,
+        ...(args.authorizationId === undefined ? {} : { authorizationId: args.authorizationId }),
       }),
     );
 
@@ -555,6 +725,14 @@ export class ProtectedApi {
         encryptedProjectKey: result.encryptedProjectKey,
         environmentId: String(result.environmentId),
         folderId: result.folderId ? String(result.folderId) : null,
+        ...(result.authorization
+          ? {
+              authorization: {
+                ...result.authorization,
+                id: String(result.authorization.id),
+              },
+            }
+          : {}),
       },
       args.keys,
     );
@@ -584,6 +762,30 @@ export class ProtectedApi {
         environmentName: args.environmentName,
         folderName: args.folderName,
         key: args.key,
+      }),
+    );
+    return {
+      secret: { ...result.secret, id: String(result.secret.id) },
+      versions: result.versions.map((entry) => ({ ...entry, id: String(entry.id) })),
+      encryptedProjectKey: result.encryptedProjectKey,
+      retentionLimit: result.retentionLimit,
+    };
+  }
+
+  async revealSecretHistory(args: {
+    projectId: string;
+    environmentName: string;
+    folderName?: string;
+    key: string;
+    authorizationId?: string;
+  }): Promise<SecretHistory> {
+    const result = await this.withAuth(() =>
+      this.client.mutation(api.secretHistory.revealSecretHistoryByKey, {
+        projectId: toId<"project">(args.projectId),
+        environmentName: args.environmentName,
+        folderName: args.folderName,
+        key: args.key,
+        ...(args.authorizationId === undefined ? {} : { authorizationId: args.authorizationId }),
       }),
     );
     return {
@@ -746,6 +948,7 @@ export async function exportSecretsViaApiKey(
     scopes?: string[];
     keys?: string[];
     push?: PushAuditInfo;
+    authorizationId?: string;
   },
 ): Promise<ExportSecretsHttpResponse> {
   const { keys, ...rest } = body;

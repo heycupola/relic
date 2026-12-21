@@ -2,9 +2,11 @@
 
 import { cn } from "@repo/ui/lib/utils";
 import { FolderKanban, Search } from "lucide-react";
+import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useFormat } from "@/lib/format";
 import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
+import { focusRing } from "@/lib/styles";
 import {
   CopyButton,
   DashboardCard,
@@ -186,6 +188,7 @@ function ProjectRow({ project, date }: { project: DashboardProject; date?: strin
   const { t } = useI18n();
   const meta = STATUS_META[project.status];
   const shortId = project.id.length > 10 ? `${project.id.slice(0, 10)}…` : project.id;
+  const canOpen = project.status === "shared" || (project.isOwner && project.status !== "archived");
 
   const details: string[] = [];
   if (!project.isOwner && project.ownerName)
@@ -203,9 +206,20 @@ function ProjectRow({ project, date }: { project: DashboardProject; date?: strin
     <li className="flex items-center gap-3 px-4 py-3 transition-colors focus-within:bg-muted/30 hover:bg-muted/30 sm:px-5">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-3">
-          <span dir="auto" className="truncate text-sm font-medium" title={project.name}>
-            {project.name}
-          </span>
+          {canOpen ? (
+            <Link
+              href={`/dashboard/projects/${project.id}`}
+              dir="auto"
+              title={project.name}
+              className={`truncate text-sm font-medium text-foreground underline-offset-4 hover:underline ${focusRing}`}
+            >
+              {project.name}
+            </Link>
+          ) : (
+            <span dir="auto" className="truncate text-sm font-medium" title={project.name}>
+              {project.name}
+            </span>
+          )}
           <StatusLabel status={t(meta.label)} toneName={meta.tone} />
         </div>
         {details.length > 0 && (

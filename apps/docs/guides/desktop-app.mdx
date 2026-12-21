@@ -1,0 +1,40 @@
+---
+title: Desktop app
+description: Find and add personal vault items from a macOS menu bar palette, and approve AI agent requests with Touch ID.
+keywords: ["desktop", "macos", "menu bar", "palette", "touch id", "approval", "mcp"]
+---
+
+Relic Desktop is a small macOS app (macOS 14 or later) that sits in the menu bar. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
+
+## Install
+
+```bash
+brew install --cask heycupola/tap/relic-desktop
+```
+
+<Note>
+  The cask and signed downloads arrive with the first desktop release. Until then, build a local
+  preview from [`apps/desktop`](https://github.com/heycupola/relic/tree/canary/apps/desktop).
+</Note>
+
+Open the app, choose your `relic` binary in **Settings**, check the path, and click **Trust**. Sign in with `relic login` first if you haven't.
+
+## Find and add credentials
+
+Press **⌃⌥R** to open the palette from anywhere. It lists your [personal vault](/guides/personal-vault) items by name and never shows values.
+
+- **⌘N** adds an API key, login, or secret. **⌘G** generates a value. **⌘↩** saves.
+- **⌘5** shows expired items, items due in the next 30 days, and unreadable certificates.
+- **⌘R** reloads and **⌘L** locks.
+
+The palette unlocks with Touch ID or your Mac password.
+
+## Approve agent requests
+
+When an AI agent asks [`relic mcp`](/development/mcp) to run a command that needs approval, the request appears in a Relic panel. It shows the exact command, working directory, environment, and key names. Choose **Allow once**, **Allow for session**, or **Deny**. Allowing always asks for Touch ID or your Mac password first, and the agent never sees the decision step.
+
+If the app isn't running, the CLI falls back to its usual approval prompt.
+
+## Updates
+
+Release builds check for updates with Sparkle. The app only installs updates that carry a valid signature. Turn automatic checks on or off in **Settings**, or choose **Check for Updates…**.

@@ -1,0 +1,9 @@
+# Replace with your Relic project ID (`relic projects --json` shows it).
+project_id = "YOUR_PROJECT_ID"
+
+# `relic run -e development --profile app -- npm run dev` injects these outputs.
+# Map OUTPUT = "KEY" for a root secret, or OUTPUT = "folder/KEY" for a folder secret.
+[profiles.app.keys]
+DATABASE_URL = "DATABASE_URL"
+NEXT_PUBLIC_API_URL = "NEXT_PUBLIC_API_URL"
+SESSION_SECRET = "SESSION_SECRET"

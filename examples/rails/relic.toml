@@ -1,0 +1,10 @@
+# Replace with your Relic project ID (`relic projects --json` shows it).
+project_id = "YOUR_PROJECT_ID"
+
+# `relic run -e development --profile app -- bin/rails server` injects these outputs.
+# Map OUTPUT = "KEY" for a root secret, or OUTPUT = "folder/KEY" for a folder secret.
+[profiles.app.keys]
+RAILS_ENV = "RAILS_ENV"
+DATABASE_URL = "DATABASE_URL"
+SECRET_KEY_BASE = "SECRET_KEY_BASE"
+APP_API_TOKEN = "APP_API_TOKEN"

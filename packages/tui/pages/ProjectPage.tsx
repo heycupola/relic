@@ -100,6 +100,8 @@ export function ProjectPage({
     shareProject,
     revokeShare,
     revokeShareWithRotation,
+    completePendingRotation,
+    pendingRotation,
     refetchProject,
     reloadProjectKey,
   } = useProjectPage(projectId);
@@ -323,6 +325,19 @@ export function ProjectPage({
     else setActiveModal("manageCollaborators");
   };
 
+  const completeRotation = () => {
+    if (!pendingRotation || !isOwner) return;
+    void (async () => {
+      const done = await attemptTask("Completing pending key rotation...", () =>
+        completePendingRotation(pendingRotation.id),
+      );
+      if (!done) return;
+      showSuccess("Project key rotated");
+      refetchProject();
+      reloadProjectKey();
+    })();
+  };
+
   const openHistory = () => {
     if (selectedSecret) setActiveModal("secretHistory");
   };
@@ -471,6 +486,14 @@ export function ProjectPage({
         );
       }
     }
+    if (pendingRotation && isOwner) {
+      cmds.push({
+        key: "R",
+        description: "Complete pending key rotation",
+        category: "Manage",
+        disabled: isRestricted,
+      });
+    }
     cmds.push(
       {
         key: "c",
@@ -519,6 +542,9 @@ export function ProjectPage({
         break;
       case "r":
         openPolicyEditor();
+        break;
+      case "R":
+        completeRotation();
         break;
       case "g":
         void openUrl(DASHBOARD_URL);
@@ -596,6 +622,8 @@ export function ProjectPage({
       openHistory();
     } else if (key.name === "y") {
       copySecret(key.shift);
+    } else if (key.name === "r" && key.shift && pendingRotation && isOwner) {
+      completeRotation();
     } else if (key.name === "r") {
       openPolicyEditor();
     } else if (key.name === "q") {
@@ -665,6 +693,9 @@ export function ProjectPage({
           ];
 
     const secondary: Shortcut[] = [
+      ...(pendingRotation && isOwner
+        ? [{ key: "R", description: "rotate key", disabled: isRestricted }]
+        : []),
       ...(isOwner ? [{ key: "c", description: "collaborators", disabled }] : []),
       { key: "g", description: "dashboard", disabled: isDisabled },
       { key: "esc", description: "back", disabled: isDisabled },
@@ -834,6 +865,11 @@ export function ProjectPage({
                   </text>
                 </box>
               )
+            )}
+            {pendingRotation && isOwner && (
+              <box height={1} width={CONTENT_WIDTH}>
+                <text fg={THEME_COLORS.warning}>Key rotation pending · press R to rotate</text>
+              </box>
             )}
           </box>
 
