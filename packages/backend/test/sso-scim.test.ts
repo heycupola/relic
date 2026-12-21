@@ -330,7 +330,8 @@ async function setupComponent() {
 }
 
 describe("organization SSO", () => {
-  test("registers OIDC and SAML providers, hides secrets, verifies DNS, and enables SSO sign-in", async () => {
+  // Skipped while the SSO plugin is off in convex/auth.ts; re-enable together with it.
+  test.skip("registers OIDC and SAML providers, hides secrets, verifies DNS, and enables SSO sign-in", async () => {
     await setupComponent();
     const owner = await createAccount("owner@acme.test");
     const admin = await createAccount("admin@acme.test");
@@ -882,7 +883,8 @@ describe("SCIM provisioning and deprovisioning", () => {
     ).toBe(true);
   });
 
-  test("SCIM links existing users only when they are members or match a verified SSO domain", async () => {
+  // Skipped while the SSO plugin is off in convex/auth.ts; re-enable together with it.
+  test.skip("SCIM links existing users only when they are members or match a verified SSO domain", async () => {
     await setupComponent();
     const owner = await createAccount("owner@acme.test");
     const existing = await createAccount("existing@acme.test");

@@ -33,7 +33,7 @@ Your tests need `DATABASE_URL`. A coding agent investigating a failure might onl
 - **Direct platform sync (`relic push`):** Decrypt locally and sync straight to Vercel, Cloudflare Workers, GitHub Actions, Fly.io, and more with diff plans (`+`, `~`, `-`).
 - **Shift-left protection (`relic guard`, `relic scan` & `relic check`):** Block accidental `.env` or secret leaks in pre-commit hooks, scan CI logs and GitHub for leaked values, and validate missing keys in your IDE or CI.
 - **Encrypted team sharing & OIDC CI/CD:** Share projects using per-collaborator public keys, and run pipelines with passwordless OIDC service accounts.
-- **Protected environments, SSO & SCIM:** Require a second member's approval or a recorded break-glass reason before anyone reads production, and provision teams from Okta or Microsoft Entra ID.
+- **Protected environments & SCIM:** Require a second member's approval or a recorded break-glass reason before anyone reads production, and provision teams from Okta or Microsoft Entra ID. SSO sign-in is coming soon.
 - **Credential lifecycle:** Reference one secret from another (`${{ shared.DATABASE_URL }}`), rotate Stripe, AWS, and PostgreSQL credentials with `relic rotate`, and lease short-lived PostgreSQL roles with `relic run --db-lease`.
 - **Scriptable end to end:** Project, environment, folder, member, password, and secret operations all have CLI commands with `--json` output for scripts and agents.
 - **Everywhere you work:** A web vault for teammates without a terminal, a Chrome extension, a macOS menu bar app with Touch ID approvals for agents, a VS Code and Cursor extension, a Kubernetes provider, and a Terraform provider.
