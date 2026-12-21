@@ -149,4 +149,4 @@ After `cargo build --release`, run the FFI smoke test from the repository root o
 DEV=true RELIC_SMOKE_PARENT_ONLY=1 bun apps/cli/scripts/runner-smoke.ts
 ```
 
-Pull request and branch CI run the smoke test from source and as a compiled Bun executable on Linux. macOS and Windows runner builds stay on the Release workflow. The Unix tests call the runner in a helper process so a successful `exec` replaces only that helper.
+CI runs the smoke test from source and as a compiled Bun executable on Linux, macOS, and Windows. The Unix tests call the runner in a helper process so a successful `exec` replaces only that helper.
