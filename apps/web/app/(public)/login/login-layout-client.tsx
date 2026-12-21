@@ -1,10 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { AccountHeading, AccountLoading, AccountShell } from "@/components/account-shell";
 import { AuthFooter } from "@/components/auth-footer";
+import { HeroCanvas } from "@/components/hero-art/canvas";
 import { authClient } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { getSafeReturnPath } from "@/lib/url";
@@ -52,16 +52,9 @@ export function LoginLayoutClient({ children }: LoginLayoutClientProps) {
         </Suspense>
         <AuthFooter />
       </div>
-      <Image
-        src="/relic-lock.webp"
-        alt=""
-        width={900}
-        height={1080}
-        draggable={false}
-        unoptimized
-        loading="eager"
-        className="mx-auto hidden h-auto select-none [filter:invert(1)_hue-rotate(180deg)_brightness(0.74)_saturate(1.1)] md:order-last md:block md:w-full md:max-w-56 lg:max-w-64 dark:[filter:saturate(0.78)]"
-      />
+      <div className="hidden w-full md:order-last md:block">
+        <HeroCanvas variant="hybrid-refined" />
+      </div>
     </AccountShell>
   );
 }

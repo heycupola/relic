@@ -70,18 +70,17 @@ export default function TeamActivityPage() {
       <StatStrip stats={stats} isLoading={isLoading} />
 
       <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-5">
-        <div className="min-w-0 lg:col-span-3">
+        <div className="min-w-0 space-y-3 lg:col-span-3">
           <ActivityProjectsCard projects={projects} isLoading={isLoading} />
+          <p className="px-1 text-xs leading-relaxed text-muted-foreground text-pretty">
+            Timelines record actions, secret names, environments, counts, and collaborator emails.
+            Secret values are encrypted on your device and never appear here or in exports.
+          </p>
         </div>
         <div className="min-w-0 lg:col-span-2">
           <AuditExportCard />
         </div>
       </div>
-
-      <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
-        Audit timelines record actions, secret names, environments, counts, and collaborator emails.
-        Secret values are encrypted on your device and are never shown here or included in exports.
-      </p>
     </div>
   );
 }

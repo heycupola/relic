@@ -6,6 +6,10 @@ keywords: ["desktop", "macos", "menu bar", "palette", "touch id", "approval", "m
 
 Relic Desktop is a small macOS app (macOS 14 or later) that sits in the menu bar. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
 
+<Frame caption="The palette lists vault items by name, with expiry and link counts. Values never appear.">
+  <img src="/assets/desktop-palette.png" alt="Relic Desktop palette listing personal vault items" />
+</Frame>
+
 ## Install
 
 ```bash
@@ -29,9 +33,17 @@ Press **⌃⌥R** to open the palette from anywhere. It lists your [personal vau
 
 The palette unlocks with Touch ID or your Mac password.
 
+<Frame caption="New Credential sends the value to the Relic CLI over stdin. The app never stores it.">
+  <img src="/assets/desktop-add.png" alt="New Credential form with a generated API key" />
+</Frame>
+
 ## Approve agent requests
 
 When an AI agent asks [`relic mcp`](/development/mcp) to run a command that needs approval, the request appears in a Relic panel. It shows the exact command, working directory, environment, and key names. Choose **Allow once**, **Allow for session**, or **Deny**. Allowing always asks for Touch ID or your Mac password first, and the agent never sees the decision step.
+
+<Frame caption="An agent asked to run a migration against production. Nothing is decrypted until you allow it.">
+  <img src="/assets/desktop-approval.png" alt="Approval panel showing the command, key names, and environment" />
+</Frame>
 
 If the app isn't running, the CLI falls back to its usual approval prompt.
 
