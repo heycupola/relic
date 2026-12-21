@@ -25,9 +25,11 @@ const schema = defineSchema({
     .index("by_organization", ["organizationId"])
     .index("by_domain", ["domain"])
     .index("by_domain_verified", ["domainVerified"]),
-  scimProvider: tables.scimProvider
-    .index("by_organization_provider", ["organizationId", "providerId"])
-    .index("by_scim_token", ["scimToken"]),
+  // generatedSchema already indexes scimToken; Convex rejects two indexes on the same fields.
+  scimProvider: tables.scimProvider.index("by_organization_provider", [
+    "organizationId",
+    "providerId",
+  ]),
 });
 
 export default schema;
