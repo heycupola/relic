@@ -5,7 +5,8 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 import { cache } from "react";
-import { SITE_AUTHOR } from "./site";
+import { releaseSummary, releaseText } from "./release-text";
+import { ogImagePath, SITE_AUTHOR } from "./site";
 
 export type ContentCollection = "blog" | "changelog";
 
@@ -20,6 +21,7 @@ interface BaseContentEntry {
   ogImagePath: string;
   date: string;
   isoDate: string;
+  modifiedDate: string;
   formattedDate: string;
   sortDate: number;
   published: boolean;
@@ -38,16 +40,12 @@ export interface BlogPost extends BaseContentEntry {
 
 export type ReleaseType = "major" | "minor" | "patch";
 
-/** Plain-text length above which changelog entries collapse with “View all”. */
-export const CHANGELOG_COLLAPSE_PLAIN_TEXT_LIMIT = 720;
-
 export interface ChangelogEntry extends BaseContentEntry {
   collection: "changelog";
   version: string;
+  searchText: string;
   releaseType?: ReleaseType;
   deprecated: boolean;
-  bodyPlainLength: number;
-  collapsible: boolean;
   releaseUrl?: string;
   githubTag?: string;
 }
@@ -63,25 +61,11 @@ const DATE_FORMATTER = new Intl.DateTimeFormat("en-US", {
   year: "numeric",
   month: "long",
   day: "numeric",
+  timeZone: "UTC",
 });
 
 function getCollectionHref(collection: ContentCollection, slug: string): string {
   return collection === "blog" ? `/blog/${slug}` : `/changelog/${slug}`;
-}
-
-function getCollectionOgImagePath(
-  collection: ContentCollection,
-  title: string,
-  description: string,
-  footer?: string,
-): string {
-  const params = new URLSearchParams({
-    type: `${collection}-entry`,
-    title,
-    description,
-  });
-  if (footer) params.set("footer", footer);
-  return `/og?${params.toString()}`;
 }
 
 function ensureString(value: unknown, field: string, slug: string): string {
@@ -205,16 +189,17 @@ function normalizeBaseEntry(
   slug: string,
   data: CollectionFrontmatter,
   body: string,
-): BaseContentEntry {
+): Omit<BaseContentEntry, "ogImagePath"> {
   const title = ensureString(data.title, "title", slug);
   const description = ensureString(data.description, "description", slug);
   const normalizedDate = normalizeDateInput(data.date, slug);
+  const modified = data.updated
+    ? normalizeDateInput(data.updated, slug).parsed
+    : normalizedDate.parsed;
   const readingTimeMinutes = getReadingTimeMinutes(body);
 
   const formattedDate = DATE_FORMATTER.format(normalizedDate.parsed);
   const readingTimeText = formatReadingTime(readingTimeMinutes);
-  const ogFooter =
-    collection === "blog" ? `${formattedDate}  ·  ${readingTimeText}` : formattedDate;
 
   return {
     slug,
@@ -222,9 +207,9 @@ function normalizeBaseEntry(
     description,
     body: body.trim(),
     href: getCollectionHref(collection, slug),
-    ogImagePath: getCollectionOgImagePath(collection, title, description, ogFooter),
     date: normalizedDate.raw,
     isoDate: normalizedDate.parsed.toISOString(),
+    modifiedDate: modified.toISOString(),
     formattedDate,
     sortDate: normalizedDate.parsed.getTime(),
     published: toBoolean(data.published, true),
@@ -298,10 +283,16 @@ function parseEntry(collection: ContentCollection, fileName: string, source: str
   const base = normalizeBaseEntry(collection, slug, data, content);
 
   if (collection === "blog") {
+    const author = toOptionalString(data.author) ?? SITE_AUTHOR;
     return {
       ...base,
       collection: "blog",
-      author: toOptionalString(data.author) ?? SITE_AUTHOR,
+      author,
+      ogImagePath: ogImagePath("blog-entry", {
+        title: base.title,
+        description: base.description,
+        footer: `${author} · ${base.formattedDate}`,
+      }),
       category: toOptionalString(data.category) ?? "Journal",
     };
   }
@@ -309,18 +300,26 @@ function parseEntry(collection: ContentCollection, fileName: string, source: str
   const version =
     toOptionalString(data.version) ?? base.title.replace(DEPRECATED_TITLE_PATTERN, "");
   const changelogBody = normalizeChangelogBody(base.body);
-  const bodyPlainLength = stripMarkdown(changelogBody).length;
+  const deprecated =
+    DEPRECATED_TITLE_PATTERN.test(base.title) || DEPRECATION_NOTICE_PATTERN.test(content);
+  const searchText = releaseText(changelogBody);
+  const description =
+    releaseSummary(deprecated ? null : base.description, searchText) || base.description;
 
   return {
     ...base,
     collection: "changelog",
     body: changelogBody,
+    searchText,
+    description,
+    ogImagePath: ogImagePath("changelog-entry", {
+      title: `Relic ${version}${deprecated ? " (deprecated)" : ""}`,
+      description,
+      footer: base.formattedDate,
+    }),
     version,
     releaseType: getReleaseType(version),
-    deprecated:
-      DEPRECATED_TITLE_PATTERN.test(base.title) || DEPRECATION_NOTICE_PATTERN.test(content),
-    bodyPlainLength,
-    collapsible: bodyPlainLength > CHANGELOG_COLLAPSE_PLAIN_TEXT_LIMIT,
+    deprecated,
     releaseUrl: toOptionalString(data.releaseUrl),
     githubTag: toOptionalString(data.githubTag),
   };
@@ -392,10 +391,4 @@ export async function getAdjacentChangelogEntries(slug: string): Promise<{
     previous: entries[index + 1],
     next: entries[index - 1],
   };
-}
-
-export async function getAllPublicContentRoutes(): Promise<string[]> {
-  const [blogPosts, changelogEntries] = await Promise.all([getBlogPosts(), getChangelogEntries()]);
-
-  return [...blogPosts.map((post) => post.href), ...changelogEntries.map((entry) => entry.href)];
 }

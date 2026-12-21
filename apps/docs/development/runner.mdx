@@ -3,7 +3,7 @@ title: Runner
 description: How relic run and relic shell pass secrets to your command on macOS, Linux, and Windows.
 ---
 
-[`relic run`](/guides/cli#relic-run) and [`relic shell`](/guides/local-development) use a native Rust library to start your command with secrets in its environment. The [MCP server](/development/mcp) uses a separate execution path so it can capture and redact output.
+[`relic run`](/guides/cli#relic-run) and [`relic shell`](/guides/local-development) use a native Rust library to start your command with secrets in its environment. The [MCP server](/development/mcp) starts a separate subprocess. It discards output in review mode and applies best-effort redaction in the original tool set.
 
 <Note>
   The Unix `exec` behavior described here is on `canary` after v0.11.2. In v0.11.2 the CLI

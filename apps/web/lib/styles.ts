@@ -1,24 +1,15 @@
-export const authHeadingStyle = {
-  fontFamily: "var(--font-space-grotesk, sans-serif)",
-  lineHeight: "1.1",
-} as const;
-
-export const authSubtitleStyle = {
-  lineHeight: "1.4",
-} as const;
-
 export const focusRing =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 
 const disabledState = "disabled:opacity-50 disabled:cursor-not-allowed";
 
-export const primaryButton = `border-2 border-foreground bg-foreground text-background font-medium hover:bg-foreground/90 transition-colors ${disabledState} ${focusRing}`;
+export const primaryButton = `border border-foreground bg-foreground text-background font-medium hover:bg-foreground/90 active:bg-foreground/80 transition-colors ${disabledState} ${focusRing}`;
 
-export const secondaryButton = `border-2 border-border bg-background text-foreground hover:bg-muted/50 transition-colors ${disabledState} ${focusRing}`;
+export const secondaryButton = `border border-foreground/20 bg-background text-foreground hover:bg-muted/50 hover:border-foreground/40 active:bg-muted transition-colors ${disabledState} ${focusRing}`;
 
-export const dangerButton = `border-2 border-red-600 bg-red-600 text-white font-medium hover:border-red-700 hover:bg-red-700 transition-colors ${disabledState} ${focusRing}`;
+export const dangerButton = `border border-red-700 bg-red-700 text-white font-medium hover:border-red-800 hover:bg-red-800 transition-colors ${disabledState} ${focusRing}`;
 
-const rowActionBase = `flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium border border-border text-foreground transition-colors ${disabledState} ${focusRing}`;
+const rowActionBase = `inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-1.5 text-[13px] font-medium border border-foreground/15 text-foreground transition-colors ${disabledState} ${focusRing}`;
 
 /** Small bordered action used in card headers and list rows. */
 export const rowActionButton = `${rowActionBase} hover:border-foreground hover:bg-muted/50 disabled:hover:border-border disabled:hover:bg-transparent`;

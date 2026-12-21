@@ -208,6 +208,21 @@ describe("buildChildEnv", () => {
 describe("runCommandCaptured", () => {
   const baseEnv = { PATH: process.env.PATH ?? "/usr/bin:/bin" };
 
+  test("status-only execution discards both streams and preserves failure status", async () => {
+    const result = await runCommandCaptured({
+      command: [
+        process.execPath,
+        "-e",
+        'console.log("output"); console.error("diagnostic"); process.exit(7)',
+      ],
+      env: baseEnv,
+      secrets: {},
+      discardOutput: true,
+      timeoutMs: 10_000,
+    });
+    expect(result).toMatchObject({ exitCode: 7, stdout: "", stderr: "", timedOut: false });
+  });
+
   test("redacts secrets from stdout and stderr", async () => {
     const secrets = { MY_SECRET: "super-secret-value" };
     const result = await runCommandCaptured({

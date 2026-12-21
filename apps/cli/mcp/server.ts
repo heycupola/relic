@@ -23,11 +23,13 @@ import { buildChildEnv } from "../lib/env";
 import { loadProjectTree } from "../lib/projects";
 import pkg from "../package.json";
 import {
-  ApprovalGate,
-  type ApprovalMode,
-  type CredentialSource,
-  parseApprovalMode,
-} from "./approval";
+  agentKeys,
+  type AgentTarget,
+  type McpOptions,
+  resolveAgentTarget,
+  reviewedEnvironment,
+} from "./agent";
+import { ApprovalGate, type CredentialSource, parseApprovalMode } from "./approval";
 import {
   assertEnvDumpAllowed,
   DEFAULT_TIMEOUT_SECONDS,
@@ -35,6 +37,8 @@ import {
   MAX_TIMEOUT_SECONDS,
   runCommandCaptured,
 } from "./run-command";
+
+export { McpSetupError } from "./agent";
 
 function text(value: string) {
   return { content: [{ type: "text" as const, text: value }] };
@@ -79,17 +83,30 @@ export interface RunWithSecretsDeps {
     source: CredentialSource,
     projectId: string | null,
     options: RunOptions,
+    keys?: ReadonlySet<string>,
   ) => Promise<Record<string, string>>;
   runCommand: typeof runCommandCaptured;
 }
 
-const defaultRunDeps: RunWithSecretsDeps = {
+interface AgentDeps extends RunWithSecretsDeps {
+  listNames: (target: AgentTarget) => Promise<string[]>;
+}
+
+const defaultRunDeps: AgentDeps = {
   env: process.env,
   cwd: () => process.cwd(),
   requireAuth,
   hasPassword,
   resolveProjectId: resolveProjectIdWithConfig,
-  async fetchSecrets(source, projectId, options) {
+  async listNames({ projectId, environment, folder }) {
+    const { secrets } = await getApi().listSecretNames({
+      projectId,
+      environmentName: environment,
+      folderName: folder,
+    });
+    return secrets.map(({ key }) => key);
+  },
+  async fetchSecrets(source, projectId, options, keys) {
     if (source === "service-token") {
       return (await prepareSecretsWithServiceToken(options)).secrets;
     }
@@ -99,7 +116,7 @@ const defaultRunDeps: RunWithSecretsDeps = {
     }
     const db = await getCacheDb(projectId);
     const userKeyDb = await getUserKeyCacheDb();
-    return (await prepareSecrets(projectId, options, db, userKeyDb, getApi())).secrets;
+    return (await prepareSecrets(projectId, options, db, userKeyDb, getApi(), { keys })).secrets;
   },
   runCommand: runCommandCaptured,
 };
@@ -113,12 +130,23 @@ export async function runWithSecrets(
   gate: ApprovalGate,
   signal?: AbortSignal,
   deps: RunWithSecretsDeps = defaultRunDeps,
+  reviewKeys?: readonly string[],
 ) {
   try {
+    // A restricted request may never fall back to the full environment, an approval
+    // cache, or credentials supplied by the parent process.
+    const keys = reviewKeys === undefined ? undefined : Object.freeze(agentKeys.parse(reviewKeys));
+    if (keys && (gate.mode !== "ask" || deps.env.RELIC_API_KEY || deps.env.RELIC_SERVICE_TOKEN)) {
+      return errorText("Reviewed runs require a local login and per-command approval.");
+    }
     try {
-      assertEnvDumpAllowed(args.command, args.allowDangerousEnvDump === true);
+      assertEnvDumpAllowed(args.command, !keys && args.allowDangerousEnvDump === true);
     } catch (err) {
-      if (err instanceof EnvDumpBlockedError) return errorText(err.message);
+      if (err instanceof EnvDumpBlockedError) {
+        return errorText(
+          keys ? "Environment dumps are not available in review mode." : err.message,
+        );
+      }
       throw err;
     }
 
@@ -176,8 +204,9 @@ export async function runWithSecrets(
         environment: options.environment,
         folder: options.folder ?? null,
         scope: options.scope ?? null,
+        keys,
         credentialSource: source,
-        allowDangerousEnvDump: args.allowDangerousEnvDump === true,
+        allowDangerousEnvDump: !keys && args.allowDangerousEnvDump === true,
         timeoutSeconds,
       });
       const decision = await gate.authorize(approved, signal);
@@ -192,11 +221,14 @@ export async function runWithSecrets(
       };
     }
 
-    const secrets = await deps.fetchSecrets(source, projectId, options);
+    if (signal?.aborted) return errorText("Request cancelled. The command was not run.");
+    const secrets = await deps.fetchSecrets(source, projectId, options, keys && new Set(keys));
+    if (signal?.aborted) return errorText("Request cancelled. The command was not run.");
 
     const result = await deps.runCommand({
       command,
-      env: buildChildEnv(deps.env, secrets),
+      env: keys ? reviewedEnvironment(deps.env, secrets, keys) : buildChildEnv(deps.env, secrets),
+      discardOutput: !!keys,
       secrets,
       timeoutMs: timeoutSeconds * 1000,
       ...(cwd ? { cwd } : {}),
@@ -206,19 +238,91 @@ export async function runWithSecrets(
       exitCode: result.exitCode,
       ...(result.signal ? { signal: result.signal } : {}),
       ...(result.timedOut ? { timedOut: true, timeoutSeconds } : {}),
-      stdout: result.stdout,
-      stderr: result.stderr,
+      ...(!keys && { stdout: result.stdout, stderr: result.stderr }),
     });
   } catch (err) {
+    // Backend and process-launch errors can contain details that don't belong in a prompt.
+    if (reviewKeys)
+      return errorText("Reviewed run failed. Check the requested keys and command locally.");
     return failure("run command", err);
   }
 }
 
-export function createMcpServer(gate: ApprovalGate): McpServer {
+function registerAgentTools(
+  server: McpServer,
+  target: AgentTarget,
+  gate: ApprovalGate,
+  deps: AgentDeps,
+) {
+  server.registerTool(
+    "check-keys",
+    {
+      description:
+        "Check required environment variable names in the linked project. Returns the number checked and only the missing names. Does not request values or run code.",
+      annotations: { readOnlyHint: true, destructiveHint: false, idempotentHint: true },
+      inputSchema: z.strictObject({ keys: agentKeys }),
+    },
+    async ({ keys }) => {
+      try {
+        const authError = await deps.requireAuth();
+        if (authError) return errorText(authError);
+        const names = new Set(await deps.listNames(target));
+        const missing = keys.filter((key) => !names.has(key));
+        return json({ ok: missing.length === 0, checked: keys.length, missing });
+      } catch {
+        return errorText(
+          "Could not check keys. Verify your login, project and environment locally.",
+        );
+      }
+    },
+  );
+
+  if (target.mode !== "review") return;
+
+  server.registerTool(
+    "run-with-secrets",
+    {
+      description:
+        "Request a trusted command with exactly the named keys. The local operator must approve each run. Returns exit status only, never stdout or stderr. Stop on refusal.",
+      annotations: { readOnlyHint: false, destructiveHint: true },
+      inputSchema: z.strictObject({
+        keys: agentKeys,
+        command: z.array(z.string()).min(1).describe('Exact argument list, e.g. ["npm", "test"]'),
+        timeoutSeconds: z.number().int().min(1).max(MAX_TIMEOUT_SECONDS).optional(),
+      }),
+    },
+    async ({ keys, command, timeoutSeconds }, extra) =>
+      runWithSecrets(
+        {
+          command,
+          timeoutSeconds,
+          projectId: target.projectId,
+          environment: target.environment,
+          folder: target.folder,
+        },
+        gate,
+        extra.signal,
+        deps,
+        keys,
+      ),
+  );
+}
+
+export function createMcpServer(
+  gate: ApprovalGate,
+  target?: AgentTarget,
+  deps: AgentDeps = defaultRunDeps,
+): McpServer {
   const server = new McpServer({
     name: "relic",
     version: pkg.version,
   });
+
+  // Restricted sessions never register the account, project or enumeration tools.
+  if (target) {
+    registerAgentTools(server, target, gate, deps);
+    return server;
+  }
 
   server.registerTool(
     "whoami",
@@ -409,12 +513,17 @@ export function createMcpServer(gate: ApprovalGate): McpServer {
   return server;
 }
 
-export async function startMcpServer(mode: ApprovalMode = "off"): Promise<void> {
-  const gate = new ApprovalGate({ mode: parseApprovalMode(mode) });
-  const server = createMcpServer(gate);
+export async function startMcpServer(options: McpOptions = {}): Promise<void> {
+  const target = await resolveAgentTarget(options);
+  const gate = new ApprovalGate({
+    mode: target?.mode === "review" ? "ask" : parseApprovalMode(options.approval ?? "off"),
+  });
+  const server = createMcpServer(gate, target);
   const transport = new StdioServerTransport();
   await server.connect(transport);
-  console.error(`Relic MCP server v${pkg.version} started`);
+  console.error(
+    `Relic MCP server v${pkg.version} started${target ? ` (${target.mode} mode)` : ""}`,
+  );
   if (gate.enabled) {
     console.error(
       gate.promptKind

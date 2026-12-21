@@ -1,0 +1,66 @@
+---
+title: "Work with a coding agent"
+sidebarTitle: "Coding agents"
+description: "Connect a local MCP client, check missing environment variables by name, and review a test run without sending logs to the model."
+keywords: ["MCP", "coding agents", "Cursor", "Claude Code", "Codex", "Wrapper"]
+---
+
+A test fails after you add a cache. Before giving a command access to your database, ask a smaller question: is `REDIS_URL` missing?
+
+Use your own project or the [example project](https://github.com/heycupola/relic/tree/canary/examples/agent-handoff). The example uses fictional URLs and makes no database connections.
+
+## Connect the client
+
+In a private terminal, [install Relic](/introduction#installation) and check that `relic mcp --help` lists `--mode`. Sign in with `relic login`. If you don't have a project yet, run `relic` to create one with a `development` environment. Run `relic init` in the directory your agent opens.
+
+Choose **Check keys** in [client setup](https://withrelic.com/agents). For example, to add a project-local server to Claude Code:
+
+```bash
+claude mcp add --scope local relic -- relic mcp --mode check
+```
+
+If you already have a Relic entry, edit it instead of adding a second one. Restart the client. Under Relic you should see just `check-keys`. If you see `list-projects` or a command tool, check the server arguments before continuing.
+
+## Find the missing key
+
+<Prompt description="Check the database and cache configuration by name.">
+  Use Relic's check-keys for DATABASE_URL and REDIS_URL. Report only missing names. Don't read .env or run a command.
+</Prompt>
+
+With only `DATABASE_URL` configured, the tool returns:
+
+```json
+{ "ok": false, "checked": 2, "missing": ["REDIS_URL"] }
+```
+
+Add `REDIS_URL` yourself in the [terminal editor](/guides/tui), then ask for the same check. An empty `missing` list means the names exist. It doesn't tell you whether the values work.
+
+In VS Code or Cursor, you can also [copy a task from an environment reference](/guides/editor#copy-a-key-check-for-an-agent). For clients that support skills, review the [Relic skill](https://withrelic.com/skill.md) before installing it. The skill explains the workflow; it doesn't configure MCP or grant permissions.
+
+## Review one run
+
+If you need to test the values, change the existing server arguments to `mcp --mode review` and restart it. For the example project, inspect `verify.mjs` first, then ask:
+
+<Prompt description="Validate the two example URLs and report the exit status.">
+  Use Relic to check DATABASE_URL and REDIS_URL. If both exist, request node verify.mjs through run-with-secrets with only those keys. Stop if declined or unavailable. Report the exit status.
+</Prompt>
+
+Check the directory, project, environment, argument list, and key names in the local approval prompt. On success, the agent receives `{"exitCode":0}`. If the check fails, investigate in a private terminal. Relic discards both output streams in review mode.
+
+<Warning>
+  Only approve code you trust. The program and its children can read the selected values, write files, and make network requests. Relic controls its own MCP tools, not the agent's other shell or file access. A missing or declined approval stops the run.
+</Warning>
+
+Approval requires a macOS system dialog or a controlling Unix terminal. In clients without a prompt, use check mode. See [MCP modes and tool inputs](/development/mcp#restricted-modes) for environment and folder selection.
+
+## Follow the session with Wrapper
+
+[Wrapper](https://wrapper.sh) lets you follow your terminal on a paired phone or laptop. Relic handles the key check on the computer running your agent. Neither product needs a connection to the other.
+
+For example, configure Codex in check mode, then start it from the linked project in a clean terminal:
+
+```bash
+wrapper share -- codex
+```
+
+Paired devices can see the terminal's contents. Don't launch the agent inside `relic shell` or wrap the agent itself in `relic run`. Keep sign-in, value editing, and approvals in a private session. The agent still sends its own context to its model provider.

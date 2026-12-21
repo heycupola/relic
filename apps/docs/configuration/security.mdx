@@ -327,6 +327,11 @@ When a project key is rotated (e.g., after revoking a collaborator with rotation
 
 <Warning>
   The command can read, log, or save the plaintext values and pass them to its children. Only run
-  trusted code. The CLI doesn't redact terminal output. The [MCP server](/development/mcp) captures
-  output separately and redacts matching values on a best-effort basis.
+  trusted code. The CLI doesn't redact terminal output.
 </Warning>
+
+## Coding agent access
+
+The [MCP server](/development/mcp#restricted-modes) controls what Relic sends back to an agent. In check mode, it compares names without requesting values. In review mode, you approve a command and an explicit key list before Relic loads the values. The server discards stdout and stderr. The original tool set returns captured output with best-effort redaction.
+
+Approval covers the request, not the code on disk. Review recent changes to scripts and dependencies. Restrict the agent's separate file, shell, and network permissions in its client.

@@ -8,7 +8,7 @@ import { toggleTheme } from "@/lib/theme";
 import { HeroTransition } from "./hero-art/transition";
 
 const control =
-  "group grid h-9 w-10 place-items-center text-foreground/65 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground sm:h-8 sm:w-9";
+  "group grid size-11 shrink-0 place-items-center text-foreground/65 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground";
 
 function switchTheme() {
   if (
@@ -21,16 +21,11 @@ function switchTheme() {
   }
 }
 
-export function ViewControls() {
-  const router = useRouter();
-  const transition = useContext(HeroTransition);
-  const markdown = usePathname() === "/llms";
-  const label = markdown ? "Return to the website" : "View site as Markdown for LLMs";
-
+export function ViewControls({ themeOnly = false }: { themeOnly?: boolean }) {
   return (
     <div
       role="group"
-      aria-label="Theme and view"
+      aria-label={themeOnly ? "Theme" : "Theme and view"}
       className="flex divide-x divide-border border border-border"
     >
       <button type="button" onClick={switchTheme} className={control} title="Switch theme">
@@ -43,36 +38,47 @@ export function ViewControls() {
           <span className="sr-only">Switch to light theme</span>
         </span>
       </button>
-      <Link
-        href={markdown ? "/" : "/index.md"}
-        prefetch={false}
-        onNavigate={(event) => {
-          // Keep a real Markdown URL for crawlers, new tabs, and copy-link.
-          if (markdown) return;
-          event.preventDefault();
-          const openReader = () => router.push("/llms");
-          if (transition?.current?.(openReader)) router.prefetch("/llms");
-          else openReader();
-        }}
-        title={label}
-        aria-label={label}
-        data-active={markdown}
-        className={`${control} data-[active=true]:bg-muted/70 data-[active=true]:text-foreground`}
-      >
-        <svg viewBox="0 0 20 20" className="size-[18px]" aria-hidden="true" fill="currentColor">
-          <path
-            d="M4 3h3v6H4zm9 0h3v6h-3z"
-            className="origin-[50%_30%] transition-transform group-active:scale-y-25"
-          />
-          <path
-            d="M2 12h2v1.5h2V15h8v-1.5h2V12h2"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.6"
-            strokeLinecap="square"
-          />
-        </svg>
-      </Link>
+      {!themeOnly && <MarkdownSwitch />}
     </div>
+  );
+}
+
+function MarkdownSwitch() {
+  const router = useRouter();
+  const transition = useContext(HeroTransition);
+  const markdown = usePathname() === "/llms";
+  const label = markdown ? "Return to the website" : "View site as Markdown for LLMs";
+
+  return (
+    <Link
+      href={markdown ? "/" : "/index.md"}
+      prefetch={false}
+      onNavigate={(event) => {
+        // Keep a real Markdown URL for crawlers, new tabs, and copy-link.
+        if (markdown) return;
+        event.preventDefault();
+        const openReader = () => router.push("/llms");
+        if (transition?.current?.(openReader)) router.prefetch("/llms");
+        else openReader();
+      }}
+      title={label}
+      aria-label={label}
+      data-active={markdown}
+      className={`${control} data-[active=true]:bg-muted/70 data-[active=true]:text-foreground`}
+    >
+      <svg viewBox="0 0 20 20" className="size-[18px]" aria-hidden="true" fill="currentColor">
+        <path
+          d="M4 3h3v6H4zm9 0h3v6h-3z"
+          className="origin-[50%_30%] transition-transform group-active:scale-y-25"
+        />
+        <path
+          d="M2 12h2v1.5h2V15h8v-1.5h2V12h2"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.6"
+          strokeLinecap="square"
+        />
+      </svg>
+    </Link>
   );
 }

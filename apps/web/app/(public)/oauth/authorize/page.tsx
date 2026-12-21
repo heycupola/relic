@@ -2,20 +2,14 @@
 
 import { api } from "@repo/backend";
 import { useConvexAuth, useMutation, useQuery } from "convex/react";
-import Image from "next/image";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Component, type ReactNode, Suspense, useEffect, useState } from "react";
+import { AccountHeading, AccountLoading, AccountShell } from "@/components/account-shell";
 import { StatusBox } from "@/components/status-box";
 import { authClient } from "@/lib/auth";
+import { Trans, useI18n, type MessageKey } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
-import {
-  authHeadingStyle,
-  authSubtitleStyle,
-  focusRing,
-  primaryButton,
-  secondaryButton,
-} from "@/lib/styles";
+import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 
 type AuthStatus = "loading" | "ready" | "approving" | "denying" | "approved" | "denied" | "error";
 
@@ -67,66 +61,55 @@ class ConvexErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundarySta
   }
 }
 
-function AuthShell({ children }: { children: ReactNode }) {
-  return (
-    <div className="min-h-dvh bg-background text-foreground flex items-center justify-center">
-      <div className="w-full max-w-md px-4 py-10 sm:px-6 sm:py-16">
-        <div className="flex flex-col gap-8">
-          <Link href="/" className={`flex w-fit items-center ${focusRing}`}>
-            <Image
-              src="/relic-logo-dark.svg"
-              alt="Relic"
-              width={40}
-              height={40}
-              className="h-10 w-auto dark:hidden"
-            />
-            <Image
-              src="/relic-logo-light.svg"
-              alt="Relic"
-              width={40}
-              height={40}
-              className="h-10 w-auto hidden dark:block"
-            />
-          </Link>
-          {children}
-        </div>
-      </div>
-    </div>
-  );
-}
+function LoadingHeading({ switching = false }: { switching?: boolean }) {
+  const { t } = useI18n();
 
-function LoadingHeading() {
   return (
-    <div className="space-y-3" aria-busy="true">
-      <h1 className="text-2xl font-medium text-foreground" style={authHeadingStyle}>
-        Loading…
-      </h1>
+    <div className="space-y-4" aria-busy="true">
+      <AccountHeading title={t("account.authorize.title")} />
+      <AccountLoading>
+        {switching ? t("account.authorize.switching") : t("account.authorize.checking")}
+      </AccountLoading>
     </div>
   );
 }
 
 function ErrorContent({ message, onRetry }: { message: string; onRetry: () => void }) {
+  const { t } = useI18n();
+
   return (
-    <div className="space-y-6">
-      <h1 className="text-2xl font-medium text-foreground" style={authHeadingStyle}>
-        Authorization failed
-      </h1>
+    <>
+      <AccountHeading title={t("account.authorize.failed")} />
       <StatusBox variant="error">{message}</StatusBox>
-      <div className="space-y-3">
-        <button type="button" onClick={onRetry} className={`w-full h-11 sm:h-12 ${primaryButton}`}>
-          Try again
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={onRetry}
+          className={`min-h-11 w-full text-sm ${primaryButton}`}
+        >
+          {t("account.authorize.retry")}
         </button>
-        <p className="text-xs text-muted-foreground text-pretty">
-          If the code has expired, run{" "}
-          <code className="font-mono text-foreground">relic login</code> in your terminal to get a
-          new one.
+        <p className="text-sm leading-relaxed text-pretty text-foreground/65">
+          <Trans
+            id="account.authorize.expiredHelp"
+            values={{
+              command: (
+                <code dir="ltr" className="font-mono text-ink">
+                  relic login
+                </code>
+              ),
+            }}
+          />
         </p>
       </div>
-    </div>
+    </>
   );
 }
 
+const detailRow = "grid gap-1.5 py-3.5 wrap-anywhere sm:grid-cols-[6rem_minmax(0,1fr)] sm:gap-4";
+
 function AuthorizeContent() {
+  const { t } = useI18n();
   const router = useRouter();
   const searchParams = useSearchParams();
   const userCode = searchParams.get("user_code") || "";
@@ -134,8 +117,9 @@ function AuthorizeContent() {
   const { data: session, isPending: sessionPending } = authClient.useSession();
 
   const [status, setStatus] = useState<AuthStatus>("loading");
-  const [errorMessage, setErrorMessage] = useState<string>("");
+  const [errorKey, setErrorKey] = useState<MessageKey | null>(null);
   const [isSwitching, setIsSwitching] = useState(false);
+  const errorMessage = errorKey ? t(errorKey) : "";
 
   const shouldQuery =
     userCode && status !== "approved" && status !== "denied" && status !== "error";
@@ -158,7 +142,7 @@ function AuthorizeContent() {
 
     if (!userCode) {
       setStatus("error");
-      setErrorMessage("No user code provided");
+      setErrorKey("account.authorize.missingCode");
       return;
     }
 
@@ -171,7 +155,7 @@ function AuthorizeContent() {
       setStatus("loading");
     } else if (deviceCodeInfo === null) {
       setStatus("error");
-      setErrorMessage("Invalid or expired device code");
+      setErrorKey("account.authorize.invalidCode");
     } else if (deviceCodeInfo.status === "approved") {
       setStatus("approved");
     } else if (deviceCodeInfo.status === "denied") {
@@ -195,32 +179,32 @@ function AuthorizeContent() {
 
   const handleApprove = async () => {
     setStatus("approving");
-    setErrorMessage("");
+    setErrorKey(null);
     try {
       await approveDevice({ user_code: userCode });
       trackWebEvent("web_device_approved");
       setStatus("approved");
     } catch (error) {
       setStatus("error");
-      setErrorMessage(error instanceof Error ? error.message : "Failed to approve");
+      setErrorKey(authorizationErrorKey(error, "account.authorize.approveFailed"));
     }
   };
 
   const handleDeny = async () => {
     setStatus("denying");
-    setErrorMessage("");
+    setErrorKey(null);
     try {
       await denyDevice({ user_code: userCode });
       trackWebEvent("web_device_denied");
       setStatus("denied");
     } catch (error) {
       setStatus("error");
-      setErrorMessage(error instanceof Error ? error.message : "Failed to deny");
+      setErrorKey(authorizationErrorKey(error, "account.authorize.denyFailed"));
     }
   };
 
   const handleRetry = () => {
-    setErrorMessage("");
+    setErrorKey(null);
     setStatus("loading");
   };
 
@@ -238,7 +222,7 @@ function AuthorizeContent() {
 
   const renderContent = () => {
     if (status === "loading" || isSwitching) {
-      return <LoadingHeading />;
+      return <LoadingHeading switching={isSwitching} />;
     }
 
     if (status === "error") {
@@ -247,92 +231,91 @@ function AuthorizeContent() {
 
     if (status === "approved") {
       return (
-        <div className="space-y-6">
-          <h1 className="text-2xl font-medium text-foreground" style={authHeadingStyle}>
-            Access granted
-          </h1>
-          <StatusBox variant="success">
-            You can close this window and return to your terminal.
-          </StatusBox>
-        </div>
+        <>
+          <AccountHeading title={t("account.authorize.granted")} />
+          <StatusBox variant="success">{t("account.authorize.grantedDescription")}</StatusBox>
+        </>
       );
     }
 
     if (status === "denied") {
       return (
-        <div className="space-y-6">
-          <h1 className="text-2xl font-medium text-foreground" style={authHeadingStyle}>
-            Access denied
-          </h1>
-          <StatusBox variant="info">You can close this window.</StatusBox>
-        </div>
+        <>
+          <AccountHeading title={t("account.authorize.denied")} />
+          <StatusBox variant="info">{t("account.authorize.deniedDescription")}</StatusBox>
+        </>
       );
     }
 
     return (
-      <div className="space-y-8">
-        <div className="space-y-2">
-          <h1 className="text-2xl font-medium text-foreground" style={authHeadingStyle}>
-            Authorize CLI access
-          </h1>
-          <p className="text-sm text-muted-foreground" style={authSubtitleStyle}>
-            The Relic CLI is requesting access to your account.
-          </p>
-        </div>
+      <>
+        <AccountHeading
+          title={t("account.authorize.title")}
+          description={t("account.authorize.description")}
+        />
 
-        <StatusBox variant="info">
-          Make sure the code below matches the one shown in your terminal.
-        </StatusBox>
-
-        <dl className="ph-no-capture bg-muted/20 border-2 border-border p-4 space-y-4 sm:p-6">
-          <div className="space-y-2">
-            <dt className="text-xs font-medium text-muted-foreground uppercase">User code</dt>
-            <dd className="text-2xl font-mono font-medium text-foreground">{userCode}</dd>
+        <dl className="ph-no-capture divide-y divide-border border-y border-border text-sm">
+          <div className="py-5">
+            <dt className="font-medium">{t("account.authorize.userCode")}</dt>
+            <dd>
+              <p role="status" className="mt-1 leading-relaxed text-pretty text-foreground/75">
+                {t("account.authorize.verifyCode")}
+              </p>
+              <p className="mt-3 font-mono text-2xl font-medium tracking-[0.08em] wrap-anywhere text-ink sm:text-3xl">
+                <bdi dir="ltr">{userCode}</bdi>
+              </p>
+            </dd>
           </div>
 
           {session?.user.email && (
-            <div className="space-y-2">
-              <dt className="text-xs font-medium text-muted-foreground uppercase">Signed in as</dt>
-              <dd className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-                <span className="font-mono text-sm text-foreground break-all">
+            <div className={detailRow}>
+              <dt className="text-foreground/65">{t("account.authorize.signedInAs")}</dt>
+              <dd className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-2">
+                <bdi dir="ltr" className="min-w-0 font-medium wrap-anywhere">
                   {session.user.email}
-                </span>
+                </bdi>
                 <button
                   type="button"
                   onClick={() => void handleSwitchAccount()}
                   disabled={isBusy}
-                  className={`text-xs text-muted-foreground underline underline-offset-4 decoration-border hover:text-foreground hover:decoration-foreground transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${focusRing}`}
+                  className={`-my-1 py-1 text-start text-foreground/70 underline decoration-foreground/30 underline-offset-4 transition-colors hover:text-foreground hover:decoration-current disabled:cursor-not-allowed disabled:opacity-50 ${focusRing}`}
                 >
-                  Not you? Switch account
+                  {t("account.authorize.switchAccount")}
                 </button>
               </dd>
             </div>
           )}
 
           {deviceCodeInfo?.clientId && (
-            <div className="space-y-2">
-              <dt className="text-xs font-medium text-muted-foreground uppercase">Client</dt>
-              <dd className="text-sm text-foreground">{deviceCodeInfo.clientId}</dd>
+            <div className={detailRow}>
+              <dt className="text-foreground/65">{t("account.authorize.client")}</dt>
+              <dd>
+                <bdi dir="ltr">{deviceCodeInfo.clientId}</bdi>
+              </dd>
             </div>
           )}
 
           {deviceCodeInfo?.scope && (
-            <div className="space-y-2">
-              <dt className="text-xs font-medium text-muted-foreground uppercase">Permissions</dt>
-              <dd className="text-sm text-foreground">{deviceCodeInfo.scope}</dd>
+            <div className={detailRow}>
+              <dt className="text-foreground/65">{t("account.authorize.permissions")}</dt>
+              <dd>
+                <bdi dir="ltr">{deviceCodeInfo.scope}</bdi>
+              </dd>
             </div>
           )}
         </dl>
 
-        <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="grid grid-cols-2 gap-3 text-sm wrap-anywhere">
           <button
             type="button"
             onClick={handleApprove}
             disabled={isBusy}
             aria-busy={status === "approving"}
-            className={`flex-1 h-11 sm:h-12 ${primaryButton}`}
+            className={`min-h-11 ${primaryButton}`}
           >
-            {status === "approving" ? "Approving…" : "Approve"}
+            {status === "approving"
+              ? t("account.authorize.approving")
+              : t("account.authorize.approve")}
           </button>
 
           <button
@@ -340,56 +323,61 @@ function AuthorizeContent() {
             onClick={handleDeny}
             disabled={isBusy}
             aria-busy={status === "denying"}
-            className={`flex-1 h-11 font-medium sm:h-12 ${secondaryButton}`}
+            className={`min-h-11 font-medium ${secondaryButton}`}
           >
-            {status === "denying" ? "Denying…" : "Deny"}
+            {status === "denying" ? t("account.authorize.denying") : t("account.authorize.deny")}
           </button>
         </div>
-      </div>
+      </>
     );
   };
 
   return (
     <>
       <output className="sr-only" aria-live="polite" aria-atomic="true">
-        {status === "approved" && "Device access approved successfully"}
-        {status === "denied" && "Device access denied"}
+        {status === "approved" && t("account.authorize.approvedAnnouncement")}
+        {status === "denied" && t("account.authorize.deniedAnnouncement")}
         {status === "error" && errorMessage}
       </output>
-      <AuthShell>{renderContent()}</AuthShell>
+      {renderContent()}
     </>
   );
 }
 
-function getBoundaryMessage(error: Error) {
-  try {
-    const parsed = JSON.parse(error.message);
-    if (parsed.message) return String(parsed.message);
-  } catch {
-    if (error.message.includes("DEVICE_CODE_NOT_FOUND")) return "Invalid or expired device code";
-    if (error.message) return error.message;
+const AUTHORIZATION_ERRORS = {
+  DEVICE_CODE_NOT_FOUND: "account.authorize.invalidCode",
+  DEVICE_CODE_EXPIRED: "account.authorize.expiredCode",
+  DEVICE_CODE_ALREADY_USED: "account.authorize.usedCode",
+  RATE_LIMIT_EXCEEDED: "account.authorize.rateLimited",
+  UNAUTHORIZED: "account.authorize.signInRequired",
+} as const;
+
+function authorizationErrorKey(error: unknown, fallback: MessageKey): MessageKey {
+  // Convex can serialize a code into the boundary error. Never render the raw diagnostic.
+  const code = (error as { data?: { code?: unknown } } | null)?.data?.code;
+  for (const [id, key] of Object.entries(AUTHORIZATION_ERRORS)) {
+    if (code === id || (error instanceof Error && error.message.includes(id))) return key;
   }
-  return "Invalid or expired device code";
+  return fallback;
 }
 
 export default function AuthorizePage() {
+  const { t } = useI18n();
+
   return (
-    <Suspense
-      fallback={
-        <AuthShell>
-          <LoadingHeading />
-        </AuthShell>
-      }
-    >
-      <ConvexErrorBoundary
-        fallback={(error, reset) => (
-          <AuthShell>
-            <ErrorContent message={getBoundaryMessage(error)} onRetry={reset} />
-          </AuthShell>
-        )}
-      >
-        <AuthorizeContent />
-      </ConvexErrorBoundary>
-    </Suspense>
+    <AccountShell>
+      <Suspense fallback={<LoadingHeading />}>
+        <ConvexErrorBoundary
+          fallback={(error, reset) => (
+            <ErrorContent
+              message={t(authorizationErrorKey(error, "account.authorize.invalidCode"))}
+              onRetry={reset}
+            />
+          )}
+        >
+          <AuthorizeContent />
+        </ConvexErrorBoundary>
+      </Suspense>
+    </AccountShell>
   );
 }

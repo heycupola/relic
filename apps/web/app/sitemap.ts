@@ -1,42 +1,35 @@
 import type { MetadataRoute } from "next";
 import { getBlogPosts, getChangelogEntries } from "@/lib/content";
-import { getAbsoluteUrl, PUBLIC_SITE_ROUTES } from "@/lib/site";
+import {
+  AGENTS_PATH,
+  BLOG_PATH,
+  CHANGELOG_PATH,
+  getAbsoluteUrl,
+  PUBLIC_SITE_ROUTES,
+} from "@/lib/site";
+import { AGENTS_UPDATED, LEGAL_PAGES } from "@/lib/site-copy";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  // Changelog entries redirect to anchors on /changelog, so only blog posts get their own URLs.
-  const [blogPosts, changelogEntries] = await Promise.all([getBlogPosts(), getChangelogEntries()]);
+  const [posts, releases] = await Promise.all([getBlogPosts(), getChangelogEntries()]);
+  const supported = releases.filter((release) => !release.deprecated);
+  const dates = new Map<string, string>();
+  dates.set(AGENTS_PATH, AGENTS_UPDATED);
 
-  const contentDates = new Map<string, string>();
-  for (const post of blogPosts) {
-    contentDates.set(post.href, post.isoDate);
+  for (const [slug, page] of Object.entries(LEGAL_PAGES)) {
+    dates.set(`/${slug}`, page.updated);
+  }
+  // Use actual content dates, never the build timestamp. The homepage links
+  // to the newest supported release and changes alongside it.
+  if (supported[0]) dates.set("/", supported[0].isoDate);
+  for (const entry of [...posts, ...supported]) {
+    dates.set(entry.href, entry.modifiedDate);
+    const index = entry.collection === "blog" ? BLOG_PATH : CHANGELOG_PATH;
+    if (entry.modifiedDate > (dates.get(index) ?? "")) dates.set(index, entry.modifiedDate);
   }
 
-  const latestBlogDate = blogPosts[0]?.isoDate;
-  const latestChangelogDate = changelogEntries[0]?.isoDate;
-  if (latestBlogDate) contentDates.set("/blog", latestBlogDate);
-  if (latestChangelogDate) contentDates.set("/changelog", latestChangelogDate);
-
-  const routes = [...new Set([...PUBLIC_SITE_ROUTES, ...blogPosts.map((p) => p.href)])];
-
-  return routes.map((path) => {
-    const lastModified = contentDates.get(path);
-    return {
-      url: getAbsoluteUrl(path),
-      ...(lastModified && { lastModified }),
-      changeFrequency:
-        path === "/"
-          ? "weekly"
-          : path.startsWith("/blog") || path.startsWith("/changelog")
-            ? "monthly"
-            : "yearly",
-      priority:
-        path === "/"
-          ? 1
-          : path === "/blog" || path === "/changelog"
-            ? 0.7
-            : path.startsWith("/blog/")
-              ? 0.5
-              : 0.2,
-    };
-  });
+  const paths = new Set([...PUBLIC_SITE_ROUTES, ...dates.keys()]);
+  return Array.from(paths, (path) => ({
+    url: getAbsoluteUrl(path),
+    lastModified: dates.get(path),
+  }));
 }

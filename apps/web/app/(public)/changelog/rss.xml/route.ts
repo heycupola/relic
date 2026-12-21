@@ -19,7 +19,7 @@ export async function GET() {
     siteUrl: getAbsoluteUrl("/changelog"),
     feedUrl: getAbsoluteUrl(CHANGELOG_FEED_PATH),
     items: entries.map((entry) => ({
-      title: entry.version,
+      title: entry.deprecated ? `${entry.version} (deprecated)` : entry.version,
       url: getAbsoluteUrl(entry.href),
       description: entry.description,
       date: entry.isoDate,

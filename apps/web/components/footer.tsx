@@ -2,6 +2,7 @@ import { ArrowUpRight } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import {
+  AGENTS_PATH,
   BLOG_PATH,
   CHANGELOG_PATH,
   ENTERPRISE_URL,
@@ -18,6 +19,7 @@ import { focusRing } from "@/lib/styles";
 const groups = {
   Product: [
     ["Docs", SITE_DOCS_URL],
+    ["Agents", AGENTS_PATH],
     ["Pricing", "/#pricing"],
     ["Changelog", CHANGELOG_PATH],
     ["Blog", BLOG_PATH],
@@ -41,10 +43,14 @@ const groups = {
 
 export function Footer() {
   return (
-    <footer className="relative mt-auto">
+    <footer className="relative mt-auto pb-[env(safe-area-inset-bottom)]">
       <div className="site-container grid grid-cols-3 gap-y-8 py-10 text-sm text-foreground/65 sm:grid-cols-[2fr_1fr_1fr_1fr] sm:py-12">
         <div className="col-span-3 flex flex-wrap items-center justify-between gap-4 sm:col-span-1 sm:flex-col sm:items-start sm:justify-start">
-          <Link href="/" aria-label="Relic home" className={focusRing}>
+          <Link
+            href="/"
+            aria-label="Relic home"
+            className={`inline-flex min-h-11 items-center ${focusRing}`}
+          >
             <Image
               src="/relic-logo-wordmark-dark.svg"
               alt="Relic"
@@ -55,7 +61,10 @@ export function Footer() {
           </Link>
           <span className="text-[13px]">
             © {new Date().getFullYear()} Relic by{" "}
-            <a href={SITE_AUTHOR_URL} className={`hover:text-foreground ${focusRing}`}>
+            <a
+              href={SITE_AUTHOR_URL}
+              className={`inline-flex min-h-11 items-center hover:text-foreground ${focusRing}`}
+            >
               {SITE_AUTHOR}
             </a>
           </span>
@@ -63,7 +72,7 @@ export function Footer() {
             href={SITE_STATUS_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-flex items-center gap-1 transition-colors hover:text-foreground ${focusRing}`}
+            className={`inline-flex min-h-11 items-center gap-1 transition-colors hover:text-foreground ${focusRing}`}
           >
             System status <ArrowUpRight className="size-3.5" aria-hidden="true" />
           </a>
@@ -77,7 +86,7 @@ export function Footer() {
                 href={href}
                 target={href.startsWith("https:") ? "_blank" : undefined}
                 rel={href.startsWith("https:") ? "noopener noreferrer" : undefined}
-                className={`transition-colors hover:text-foreground ${focusRing}`}
+                className={`inline-flex min-h-11 min-w-11 items-center transition-colors hover:text-foreground ${focusRing}`}
               >
                 {label}
               </Link>

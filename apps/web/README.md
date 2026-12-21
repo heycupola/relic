@@ -19,22 +19,24 @@ Pages are organized into `(protected)` and `(public)` route groups. Protected pa
 
 **Protected** (require auth):
 
-| Route                 | Description                   |
-| --------------------- | ----------------------------- |
-| `/dashboard`          | Projects, API keys, activity  |
-| `/dashboard/settings` | Account settings              |
-| `/onboarding`         | Post-signup flow              |
-| `/oauth/authorize`    | CLI device code authorization |
+| Route                 | Description                  |
+| --------------------- | ---------------------------- |
+| `/dashboard`          | Projects, API keys, activity |
+| `/dashboard/settings` | Account settings             |
+| `/onboarding`         | Post-signup flow             |
 
 **Public** (no auth required):
 
 | Route                   | Description                                           |
 | ----------------------- | ----------------------------------------------------- |
 | `/`                     | Landing page                                          |
+| `/agents`               | Choose a coding client, MCP access and sample prompt  |
+| `/skill.md`             | Raw instructions from `skills/relic/SKILL.md`         |
 | `/llms`                 | Read and copy the Markdown version of the site        |
 | `/index.md`             | Raw site overview, CLI commands, pricing, and FAQ     |
 | `/llms.txt`             | Index of public resources for LLMs                    |
 | `/login`                | Sign in (Google, GitHub)                              |
+| `/oauth/authorize`      | CLI authorization (sign-in required for approval)     |
 | `/blog`                 | Blog index                                            |
 | `/blog/[slug]`          | Blog post                                             |
 | `/changelog`            | Changelog index                                       |
@@ -46,7 +48,13 @@ Pages are organized into `(protected)` and `(public)` route groups. Protected pa
 | `/dpa`                  | Data processing agreement                             |
 | `/og`                   | Proxies OG image requests to the standalone OG worker |
 
-RSS feeds available at `/blog/rss.xml` and `/changelog/rss.xml`.
+## Search and sharing
+
+The root layout defaults to `noindex`. Public pages use `lib/content-seo.ts` for their canonical URL, social cards and indexing policy. `/robots.txt` points to `/sitemap.xml`, which includes the homepage, agent setup, blog, changelog, legal documents, published posts and supported releases. The Markdown reader and raw `/index.md` refer back to the homepage as canonical.
+
+`/agents` generates local client configuration and prompts without collecting project or credential data. Keep `lib/agent-setup.ts` aligned with the CLI modes. `/skill.md` is generated at build time from the repository skill, not a separate copy.
+
+RSS feeds are available at `/blog/rss.xml` and `/changelog/rss.xml`. Each release has a permanent detail URL. Deprecated releases remain readable and in RSS, but are excluded from the sitemap and marked `noindex`. Old `/changelog#<slug>` links still point to the corresponding row.
 
 ## Environment
 
@@ -84,6 +92,7 @@ Blog posts are MDX files in `content/blog/*.mdx`:
 title: Post title
 description: Short summary
 date: 2026-03-07
+updated: 2026-03-08 # Optional; omit until a substantive edit
 author: Can Vardar
 category: Product
 tags:
@@ -102,8 +111,8 @@ bun run sync:changelog
 
 ```
 ├── app/
-│   ├── (protected)/    # Auth guard layout, dashboard, onboarding, oauth
-│   ├── (public)/       # Landing, login, blog, changelog, legal, subscription
+│   ├── (protected)/    # Auth guard layout, dashboard, onboarding
+│   ├── (public)/       # Landing, login, OAuth, blog, changelog, legal, subscription
 │   ├── api/            # Auth API, GitHub stars
 │   ├── og/             # Proxy route for the standalone OG worker
 │   ├── layout.tsx      # Root layout
@@ -137,9 +146,14 @@ bun run dev
 Useful local URLs:
 
 - `http://localhost:3000/`
+- `http://localhost:3000/agents`
+- `http://localhost:3000/skill.md`
 - `http://localhost:3000/og?type=home`
 - `http://localhost:3000/og?type=blog-index`
 - `http://localhost:3000/og?type=changelog-index`
+- `http://localhost:3000/sitemap.xml`
+
+Run `bun test lib/` from `apps/web` to check client setup, the sitemap, entry metadata, release previews and Markdown endpoints against the local content.
 
 ### Homepage artwork
 

@@ -7,8 +7,8 @@
 </p>
 
 <p align="center">
-  End-to-end encrypted secrets for developers and AI agents.<br>
-  Manage, share, and inject environment variables. Relic encrypts values on your device and redacts command output for AI agents on a best-effort basis.
+  <strong>Secrets for your code, not your prompts.</strong><br>
+  An open-source, end-to-end encrypted secret manager for developers, teams, and coding agents.
 </p>
 
 <p align="center">
@@ -25,11 +25,11 @@
 
 ### What is Relic?
 
-Relic is a CLI-first, end-to-end encrypted secret manager built for developers, teams, and AI coding workflows.
+Your tests need `DATABASE_URL`. A coding agent investigating a failure might only need to know whether it’s missing. Relic lets you make that distinction.
 
 - **Encrypted on your device:** Relic encrypts secret values with AES-256-GCM before upload. Secret names stay visible so you can search and organize them.
 - **Run without a plaintext `.env` file:** Paste `.env` content into the TUI or import from Doppler, Infisical, Vercel, and 1Password. Use `relic run` for one command or `relic shell` for an interactive session.
-- **MCP server (`relic mcp`):** Let Cursor, Claude Code, Codex, and Zed list secret names and run trusted commands. Relic blocks common environment dumps by default and redacts matching values from captured output on a best-effort basis.
+- **Built-in MCP server:** [Check names or review a run](#work-with-a-coding-agent) from a local project.
 - **Direct platform sync (`relic push`):** Decrypt locally and sync straight to Vercel, Cloudflare Workers, GitHub Actions, Fly.io, and more with diff plans (`+`, `~`, `-`).
 - **Shift-left protection (`relic guard` & `relic check`):** Block accidental `.env` or secret leaks in pre-commit hooks, and validate missing keys in your IDE or CI.
 - **Encrypted team sharing & OIDC CI/CD:** Share projects using per-collaborator public keys, and run pipelines with passwordless OIDC service accounts.
@@ -72,13 +72,23 @@ relic run -e production -- npm run deploy      # Run any command with secrets in
 relic push -e production --target vercel       # Sync directly to Vercel, Cloudflare, GitHub, or Fly
 ```
 
-### Use with AI Agents (MCP)
+### Work with a coding agent
 
-Add Relic to Cursor, Claude Code, Codex, or Zed so your AI assistant can run tests and scripts without reading a `.env` file:
+After `relic login` and `relic init`, connect an MCP client in your project. Start with **check** mode. For example, in Claude Code:
 
 ```bash
-claude mcp add relic -- relic mcp
+claude mcp add --scope local relic -- relic mcp --mode check
 ```
+
+> Use Relic to check whether DATABASE_URL and REDIS_URL are present. Tell me only what's missing.
+
+The only tool is `check-keys`. It checks names in `development` by default. If the agent also needs to run tests, change the server arguments to `mcp --mode review`. You approve each command and its exact key list locally. The command receives those values; the agent gets the exit status without logs.
+
+Check `relic mcp --help` for `--mode` first. Omitting it enables the original, broader tool set with best-effort output redaction. An approved program can still read its environment. Review the code it runs.
+
+Using [Wrapper](https://wrapper.sh) to follow your agent from a phone? Share the agent’s terminal in check mode. Keep sign-in and secret editing in a private terminal.
+
+[Client setup](https://withrelic.com/agents) · [Example project](./examples/agent-handoff) · [Agent skill](./skills/relic/SKILL.md) · [MCP reference](https://docs.withrelic.com/development/mcp)
 
 ### How It Works
 

@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import type { Translate } from "@/lib/i18n";
+import english from "./i18n/en/account.json";
 
 // Don't check for a platform authenticator: phones and external security keys also work.
 export function usePasskeySupport() {
@@ -20,39 +22,49 @@ export function validPasskeyName(name: string): boolean {
   return !!name.trim() && name.trim().length <= PASSKEY_NAME_LIMIT && !/[\p{Cc}\p{Cf}]/u.test(name);
 }
 
+type PasskeyAction = "sign-in" | "add" | "rename" | "remove" | "list";
+
 /** Never forward WebAuthn responses or browser-specific exception messages into the page. */
-export function passkeyMessage(
-  error: unknown,
-  action: "sign-in" | "add" | "rename" | "remove" | "list",
-): string {
+export function passkeyMessageKey(error: unknown, action: PasskeyAction): keyof typeof english {
   const failure = error as { code?: unknown; status?: unknown; name?: unknown } | null;
   switch (failure?.code) {
     case "SESSION_NOT_FRESH":
     case "SESSION_REQUIRED":
-      return "For your security, sign out and sign back in before managing passkeys.";
+      return "account.passkey.refreshSession";
     case "ERROR_AUTHENTICATOR_PREVIOUSLY_REGISTERED":
     case "PREVIOUSLY_REGISTERED":
-      return "This passkey is already registered. Try a different device or password manager.";
+      return "account.passkey.alreadyRegistered";
     case "USER_VERIFICATION_REQUIRED":
-      return "Verify your identity on your device with a PIN, fingerprint or face scan, then try again.";
+      return "account.passkey.verifyIdentity";
     case "CHALLENGE_NOT_FOUND":
-      return "The passkey request expired. Please try again.";
+      return "account.passkey.expired";
     case "ERROR_INVALID_RP_ID":
     case "ERROR_INVALID_DOMAIN":
-      return "Passkeys aren't available on this domain. Open Relic on its configured sign-in domain.";
+      return "account.passkey.unavailableDomain";
     case "AUTH_CANCELLED":
     case "REGISTRATION_CANCELLED":
     case "ERROR_CEREMONY_ABORTED":
     case "ERROR_PASSTHROUGH_SEE_CAUSE":
-      return "The passkey request was cancelled or timed out. Try again when you're ready.";
+      return "account.passkey.cancelled";
   }
   if (failure?.name === "NotAllowedError" || failure?.name === "AbortError") {
-    return "The passkey request was cancelled or timed out. Try again when you're ready.";
+    return "account.passkey.cancelled";
   }
-  if (action === "sign-in") {
-    return "Couldn't sign in with a passkey. Try again or use Google or GitHub.";
+  if (action === "sign-in") return "account.passkey.signInFailed";
+  if (failure?.status === 401) return "account.passkey.signInRequired";
+  switch (action) {
+    case "list":
+      return "account.passkey.listFailed";
+    case "add":
+      return "account.passkey.addFailed";
+    case "rename":
+      return "account.passkey.renameFailed";
+    case "remove":
+      return "account.passkey.removeFailed";
   }
-  if (failure?.status === 401) return "Sign in again to manage your passkeys.";
-  if (action === "list") return "Couldn't load your passkeys.";
-  return `Couldn't ${action} this passkey. Please try again.`;
+}
+
+export function passkeyMessage(error: unknown, action: PasskeyAction, t?: Translate): string {
+  const key = passkeyMessageKey(error, action);
+  return t ? t(key) : english[key];
 }

@@ -1,6 +1,6 @@
 # @repo/runner
 
-The Rust dynamic library used by `relic run` and `relic shell`. The CLI handles authentication and decryption, then calls the runner through Bun FFI to launch the command with a filtered environment. The MCP server runs commands separately to capture and redact output.
+The Rust dynamic library used by `relic run` and `relic shell`. The CLI handles authentication and decryption, then calls the runner through Bun FFI to launch the command with a filtered environment. The [MCP server](../../apps/cli/mcp/server.ts) uses a separate subprocess path: review mode discards both streams, while the original tools capture and redact output on a best-effort basis.
 
 ## FFI Interface
 

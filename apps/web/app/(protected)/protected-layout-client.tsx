@@ -2,7 +2,19 @@
 
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
+import { AccountLoading, AccountShell } from "@/components/account-shell";
 import { authClient } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n";
+
+function SessionLoading() {
+  const { t } = useI18n();
+
+  return (
+    <AccountShell className="items-center">
+      <AccountLoading>{t("account.checkingSession")}</AccountLoading>
+    </AccountShell>
+  );
+}
 
 function ProtectedContent({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -20,7 +32,7 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
   }, [session, isPending, router, pathname, searchParams]);
 
   if (isPending || !session?.user) {
-    return null;
+    return <SessionLoading />;
   }
 
   return <>{children}</>;
@@ -32,7 +44,7 @@ interface ProtectedLayoutClientProps {
 
 export function ProtectedLayoutClient({ children }: ProtectedLayoutClientProps) {
   return (
-    <Suspense fallback={null}>
+    <Suspense fallback={<SessionLoading />}>
       <ProtectedContent>{children}</ProtectedContent>
     </Suspense>
   );

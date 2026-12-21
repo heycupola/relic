@@ -1,173 +1,213 @@
-import { ArrowLeft, ArrowRight } from "lucide-react";
+import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
 import Link from "next/link";
-import type React from "react";
-import type { BlogPost } from "@/lib/content";
+import type { ReactNode } from "react";
+import type { ContentEntry } from "@/lib/content";
+import { Trans } from "@/lib/i18n";
 import type { MdxHeading } from "@/lib/mdx";
-import { getAbsoluteUrl } from "@/lib/site";
+import { BLOG_PATH, CHANGELOG_PATH, getAbsoluteUrl } from "@/lib/site";
 import { focusRing, rowActionButton } from "@/lib/styles";
 import { ContentCta } from "./content-cta";
+import { ContentDate, ContentRegion } from "./content-hero";
+import { CopyCommand } from "./copy-command";
 import { CopyLinkButton } from "./copy-link-button";
+import { PostCategory } from "./post-list";
 import { TableOfContents } from "./table-of-contents";
 
-const ARTICLE_BODY_ID = "article-body";
-
 interface ArticleLayoutProps {
-  post: BlogPost;
-  headings: MdxHeading[];
-  previous?: BlogPost;
-  next?: BlogPost;
-  children: React.ReactNode;
+  entry: ContentEntry;
+  headings?: MdxHeading[];
+  previous?: ContentEntry;
+  next?: ContentEntry;
+  children: ReactNode;
 }
 
-function getInitials(name: string): string {
-  return name
-    .split(/\s+/)
-    .slice(0, 2)
-    .map((part) => part[0]?.toUpperCase() ?? "")
-    .join("");
-}
-
-function AdjacentPostLink({ post, direction }: { post: BlogPost; direction: "previous" | "next" }) {
-  const isNext = direction === "next";
+function AdjacentLink({ entry, newer }: { entry: ContentEntry; newer?: boolean }) {
+  const blog = entry.collection === "blog";
+  const Arrow = newer ? ArrowRight : ArrowLeft;
+  const label = blog
+    ? newer
+      ? "editorial.newerPost"
+      : "editorial.olderPost"
+    : newer
+      ? "editorial.newerRelease"
+      : "editorial.olderRelease";
 
   return (
     <Link
-      href={post.href}
-      className={`group flex h-full flex-col gap-2 border-2 border-border bg-card p-5 transition-colors hover:border-foreground/40 hover:bg-muted/40 sm:p-6 ${isNext ? "sm:col-start-2 sm:items-end sm:text-right" : ""} ${focusRing}`}
+      href={entry.href}
+      className={`group flex min-w-0 flex-col gap-2 py-5 transition-colors hover:text-ink ${newer ? "items-end text-end sm:col-start-2" : "items-start"} ${focusRing}`}
     >
-      <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-[0.2em] text-muted-foreground">
-        {!isNext && (
-          <ArrowLeft
-            className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5"
-            aria-hidden="true"
-          />
-        )}
-        {isNext ? "Newer post" : "Older post"}
-        {isNext && (
-          <ArrowRight
-            className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5"
-            aria-hidden="true"
-          />
-        )}
+      <span
+        className={`inline-flex items-center gap-2 text-sm text-foreground/65 ${newer ? "flex-row-reverse" : ""}`}
+      >
+        <Arrow aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
+        <Trans id={label} />
       </span>
-      <span className="font-semibold tracking-tight text-foreground text-balance">
-        {post.title}
+      <span className={blog ? "font-medium text-balance" : "font-mono"}>
+        <bdi lang="en-US" dir="ltr">
+          {blog ? entry.title : entry.version}
+        </bdi>
       </span>
-      <span className="font-mono text-xs text-muted-foreground">{post.formattedDate}</span>
     </Link>
   );
 }
 
-export function ArticleLayout({ post, headings, previous, next, children }: ArticleLayoutProps) {
-  const url = getAbsoluteUrl(post.href);
-  const shareOnXUrl = `https://x.com/intent/post?${new URLSearchParams({ text: post.title, url })}`;
+export function ArticleLayout({ entry, headings, previous, next, children }: ArticleLayoutProps) {
+  const url = getAbsoluteUrl(entry.href);
+  const blog = entry.collection === "blog";
+  const title = blog ? entry.title : `Relic ${entry.version}`;
 
   return (
     <>
-      <header className="border-b border-border">
-        <div className="mx-auto max-w-5xl px-4 pt-8 pb-12 sm:px-6 sm:pt-10 sm:pb-16 md:pb-20 lg:px-12">
-          <nav aria-label="Breadcrumb">
-            <Link
-              href="/blog"
-              className={`group -ml-1 inline-flex items-center gap-1.5 px-1 py-1 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
-            >
-              <ArrowLeft
-                className="h-3.5 w-3.5 transition-transform group-hover:-translate-x-0.5"
-                aria-hidden="true"
-              />
-              All posts
-            </Link>
-          </nav>
-
-          <div className="mt-10 sm:mt-14">
-            <p className="flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs text-foreground/60 sm:text-sm">
-              <span>{post.category}</span>
-              <span aria-hidden="true">·</span>
-              <time dateTime={post.isoDate}>{post.formattedDate}</time>
-              <span aria-hidden="true">·</span>
-              <span>{post.readingTimeText}</span>
-            </p>
-            <h1 className="mt-4 max-w-3xl text-3xl font-semibold tracking-tight text-balance text-foreground sm:text-4xl md:text-5xl">
-              {post.title}
-            </h1>
-            <p className="mt-5 max-w-2xl text-base text-foreground/60 text-pretty sm:mt-6 sm:text-lg">
-              {post.description}
-            </p>
-            <div className="mt-8 flex items-center gap-3">
-              <span
-                aria-hidden="true"
-                className="flex h-9 w-9 shrink-0 items-center justify-center bg-foreground font-mono text-xs font-bold text-background"
+      <article className="border-b border-border">
+        <header className="border-b border-border">
+          <div className="site-container site-enter pt-7 pb-9 sm:pt-10 sm:pb-12">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <Link
+                href={blog ? BLOG_PATH : CHANGELOG_PATH}
+                className={`group inline-flex min-h-11 items-center gap-2 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
               >
-                {getInitials(post.author)}
-              </span>
-              <span className="text-sm">
-                <span className="sr-only">Written by </span>
-                <span className="font-medium text-foreground">{post.author}</span>
-              </span>
+                <ArrowLeft
+                  className="size-4 transition-transform group-hover:-translate-x-0.5 rtl:rotate-180 rtl:group-hover:translate-x-0.5"
+                  aria-hidden="true"
+                />
+                <Trans id={blog ? "editorial.allPosts" : "editorial.allReleases"} />
+              </Link>
+              <CopyLinkButton url={url} />
             </div>
+            <p className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-foreground/65 sm:mt-10 sm:text-sm">
+              <span className="text-ink">
+                {blog ? (
+                  <PostCategory category={entry.category} />
+                ) : (
+                  <Trans
+                    id={entry.deprecated ? "editorial.deprecatedRelease" : "editorial.releaseNotes"}
+                  />
+                )}
+              </span>
+              <ContentDate dateTime={entry.isoDate} />
+              {blog && (
+                <span>
+                  <Trans
+                    id="editorial.readingTime"
+                    values={{ minutes: entry.readingTimeMinutes }}
+                  />
+                </span>
+              )}
+            </p>
+            <h1 lang="en-US" dir="ltr" className="site-title mt-4 max-w-[52rem] text-balance">
+              {title}
+            </h1>
+            {blog && (
+              <>
+                <p
+                  lang="en-US"
+                  dir="ltr"
+                  className="mt-5 max-w-2xl text-base leading-relaxed text-pretty text-foreground/65 sm:text-lg"
+                >
+                  {entry.description}
+                </p>
+                <p className="mt-5 text-sm text-foreground/65">
+                  <Trans
+                    id="editorial.byAuthor"
+                    values={{
+                      author: (
+                        <bdi lang="en-US" dir="ltr" className="font-medium text-foreground">
+                          {entry.author}
+                        </bdi>
+                      ),
+                    }}
+                  />
+                </p>
+              </>
+            )}
           </div>
-        </div>
-      </header>
+        </header>
 
-      <div className="border-b border-border">
-        <div className="mx-auto grid max-w-5xl grid-cols-1 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_240px] lg:px-12">
-          <article id={ARTICLE_BODY_ID} className="min-w-0 py-10 sm:py-14 lg:pr-12">
-            <div className="content-prose">{children}</div>
-          </article>
-          {headings.length > 0 && (
-            <aside className="hidden border-l border-border py-14 pl-8 lg:block">
-              <div className="sticky top-28">
-                <TableOfContents headings={headings} />
+        <div className="site-container reading-layout">
+          {blog && headings && <TableOfContents headings={headings} />}
+          <div className="min-w-0 py-8 sm:py-10 lg:col-start-1 lg:row-start-1 lg:py-0">
+            {!blog && entry.deprecated && (
+              <p className="mb-8 border-s-2 border-electric-ink bg-electric-ink/5 px-4 py-3 text-sm leading-relaxed">
+                <Trans
+                  id="editorial.unsupportedRelease"
+                  values={{
+                    latestRelease: (
+                      <Link
+                        href={CHANGELOG_PATH}
+                        className="font-medium underline underline-offset-4"
+                      >
+                        <Trans id="editorial.latestRelease" />
+                      </Link>
+                    ),
+                  }}
+                />
+              </p>
+            )}
+            <div id="article-body" lang="en-US" dir="ltr" className="content-prose">
+              {children}
+            </div>
+            {blog && (
+              <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
+                <ContentRegion
+                  as="ul"
+                  ariaLabelId="editorial.tags"
+                  className="flex flex-wrap gap-x-3 gap-y-2 font-mono text-xs text-foreground/65"
+                >
+                  {entry.tags.map((tag) => (
+                    <li key={tag} lang="en-US" dir="ltr">
+                      #{tag}
+                    </li>
+                  ))}
+                </ContentRegion>
+                <a
+                  href={`https://x.com/intent/post?${new URLSearchParams({ text: title, url })}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={rowActionButton}
+                >
+                  <Trans id="editorial.shareOnX" />{" "}
+                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                </a>
               </div>
+            )}
+          </div>
+          {!blog && (
+            <aside className="space-y-5 border-t border-border py-6 lg:sticky lg:top-28 lg:self-start lg:border-0 lg:py-0">
+              <div className="space-y-3">
+                <h2 className="text-sm font-medium">
+                  <Trans id="editorial.updateToLatest" />
+                </h2>
+                <CopyCommand command="relic upgrade" compact />
+              </div>
+              {entry.releaseUrl && (
+                <a
+                  href={entry.releaseUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/70 hover:text-foreground ${focusRing}`}
+                >
+                  <Trans id="editorial.viewOnGithub" />{" "}
+                  <ArrowUpRight aria-hidden="true" className="size-4" />
+                </a>
+              )}
             </aside>
           )}
         </div>
-      </div>
-
-      <div className="border-b border-border">
-        <div className="mx-auto flex max-w-5xl flex-col gap-5 px-4 py-6 sm:flex-row sm:items-center sm:justify-between sm:px-6 lg:px-12">
-          {post.tags.length > 0 ? (
-            <ul aria-label="Tags" className="flex flex-wrap gap-2">
-              {post.tags.map((tag) => (
-                <li
-                  key={tag}
-                  className="border border-border px-2 py-1 font-mono text-[11px] text-muted-foreground"
-                >
-                  #{tag}
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <span />
-          )}
-          <div className="flex flex-wrap gap-2">
-            <CopyLinkButton url={url} />
-            <a
-              href={shareOnXUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              className={rowActionButton}
-            >
-              <span aria-hidden="true">𝕏</span>
-              Share on X
-            </a>
-          </div>
-        </div>
-      </div>
-
+      </article>
       {(previous || next) && (
-        <nav aria-label="More posts" className="border-b border-border">
-          <div className="mx-auto grid max-w-5xl grid-cols-1 gap-3 px-4 py-10 sm:grid-cols-2 sm:gap-4 sm:px-6 sm:py-12 lg:px-12">
-            {previous && <AdjacentPostLink post={previous} direction="previous" />}
-            {next && <AdjacentPostLink post={next} direction="next" />}
+        <ContentRegion
+          as="nav"
+          ariaLabelId={blog ? "editorial.morePosts" : "editorial.moreReleases"}
+          className="border-b border-border"
+        >
+          <div className="site-container grid gap-x-12 divide-y divide-border py-2 sm:grid-cols-2 sm:divide-none sm:py-4">
+            {previous && <AdjacentLink entry={previous} />}
+            {next && <AdjacentLink entry={next} newer />}
           </div>
-        </nav>
+        </ContentRegion>
       )}
-
-      <ContentCta
-        title="Keep secrets out of plaintext"
-        description="Install the CLI, import your .env, and run anything with secrets injected in memory. Free and open source."
-      />
+      <ContentCta titleId="editorial.getStarted" descriptionId="editorial.getStartedDescription" />
     </>
   );
 }

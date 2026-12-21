@@ -1,9 +1,11 @@
 ---
 title: Introduction
-description: Encrypt and share environment variables, run commands without plaintext .env files, and sync secrets to deployment platforms.
+description: Manage end-to-end encrypted environment variables, run your app without a plaintext .env file, and connect a coding agent.
 ---
 
-Relic is an end-to-end encrypted secrets manager for developers, teams, and AI coding agents. Manage values in the terminal UI, run commands without creating a plaintext `.env` file, or sync secrets to your deployment platform. The [MCP server](/development/mcp) lets agents list names and run trusted commands with best-effort output redaction.
+Relic encrypts secret values on your device. Manage them in the terminal, share them with teammates, and inject them into a command without a plaintext `.env` file.
+
+For a [coding agent](/guides/coding-agents), start with a name check. If the agent needs to test a change, you can review the command and choose which keys it receives.
 
 ![Relic TUI](/assets/tui-overview.png)
 
@@ -179,8 +181,7 @@ Use `relic run -e production -- npm start` to start a program with the environme
     Relic decrypts values locally and passes them to the command through its environment.
     Use `relic shell -e development` for an [interactive session](/guides/local-development).
 
-    See the [CLI guide](/guides/cli) for options and the [runner guide](/development/runner)
-    for how the command starts on each platform.
+    See the [CLI guide](/guides/cli) for options and [how the runner works](/development/runner) on each platform.
 
   </Step>
 </Steps>

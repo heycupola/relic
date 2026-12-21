@@ -1,8 +1,10 @@
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ContainerLines } from "@/components/container-lines";
 import { Header } from "@/components/header";
 import { MinifiedFooter } from "@/components/minified-footer";
+import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 
 export const metadata: Metadata = {
   title: "Page not found",
@@ -11,38 +13,41 @@ export const metadata: Metadata = {
 
 export default function NotFound() {
   return (
-    <div className="min-h-dvh bg-background text-foreground">
+    <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <ContainerLines />
-      <div className="flex flex-col min-h-dvh">
-        <Header />
-        <main className="flex-1 flex items-center justify-center px-4 sm:px-6">
-          <div className="max-w-2xl w-full text-center space-y-6">
-            <div className="space-y-3">
-              <h1 className="text-5xl font-bold text-foreground font-mono sm:text-6xl">404</h1>
-              <h2 className="text-xl font-semibold text-foreground sm:text-2xl">Page not found</h2>
-              <p className="text-sm text-foreground/60 sm:text-base">
-                The page you're looking for doesn't exist or has been moved.
-              </p>
-            </div>
-
-            <div className="flex flex-col items-center justify-center gap-3 pt-4 sm:flex-row sm:gap-4">
-              <Link
-                href="/"
-                className="w-full px-6 py-3 border-2 border-foreground bg-foreground text-background font-medium hover:bg-foreground/90 transition-colors text-center sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-              >
-                Go home
-              </Link>
-              <Link
-                href="/dashboard"
-                className="w-full px-6 py-3 border-2 border-border bg-background text-foreground font-medium hover:bg-muted/50 transition-colors text-center sm:w-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-              >
-                Dashboard
-              </Link>
-            </div>
+      <Header />
+      <main className="site-container site-enter grid flex-1 items-center gap-6 py-12 sm:py-20 md:grid-cols-[1fr_auto]">
+        <div>
+          <h1 className="site-title">Page not found</h1>
+          <p className="mt-4 max-w-md leading-relaxed text-pretty text-foreground/65 sm:text-lg">
+            This page has moved or the address is incorrect.
+          </p>
+          <div className="mt-7 flex flex-wrap gap-3 text-sm">
+            <Link
+              href="/"
+              className={`inline-flex min-h-11 items-center gap-2 px-4 ${primaryButton}`}
+            >
+              <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" /> Go home
+            </Link>
+            <Link
+              href="/dashboard"
+              className={`inline-flex min-h-11 items-center gap-2 px-4 ${secondaryButton}`}
+            >
+              Dashboard
+            </Link>
           </div>
-        </main>
-        <MinifiedFooter />
-      </div>
+          <Link
+            href="/changelog"
+            className={`mt-5 inline-flex min-h-11 items-center gap-1 py-2 text-sm text-foreground/65 hover:text-foreground ${focusRing}`}
+          >
+            Browse release notes <ArrowUpRight className="size-4" aria-hidden="true" />
+          </Link>
+        </div>
+        <div className="row-start-1 font-mono text-[clamp(6rem,15vw,11rem)] leading-none font-semibold tracking-[-0.09em] text-ink select-none [mask-image:radial-gradient(circle,black_1px,transparent_1.5px)] [mask-size:3.5px_3.5px] md:col-start-2 md:pr-5">
+          404
+        </div>
+      </main>
+      <MinifiedFooter />
     </div>
   );
 }

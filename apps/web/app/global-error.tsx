@@ -2,6 +2,8 @@
 
 import "./globals.css";
 import { useEffect } from "react";
+import { primaryButton, secondaryButton } from "@/lib/styles";
+import { themeScript } from "@/lib/theme";
 
 export default function GlobalError({
   error,
@@ -14,43 +16,46 @@ export default function GlobalError({
     console.error("Unhandled error:", error);
   }, [error]);
 
-  useEffect(() => {
-    if (window.matchMedia("(prefers-color-scheme: dark)").matches) {
-      document.documentElement.classList.add("dark");
-    }
-  }, []);
-
   return (
-    <html lang="en">
+    <html lang="en" suppressHydrationWarning>
       <head>
         <title>Something went wrong - Relic</title>
+        <meta name="robots" content="noindex, nofollow" />
+        <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      <body className="min-h-dvh bg-background text-foreground font-sans antialiased">
-        <main className="flex min-h-dvh items-center justify-center px-4 py-10 sm:px-6">
-          <div role="alert" className="w-full max-w-md space-y-6">
-            <p className="font-mono text-xs text-muted-foreground">Relic</p>
-            <div className="space-y-2">
-              <h1 className="text-2xl font-semibold text-foreground">Something went wrong</h1>
-              <p className="text-sm text-foreground/70 leading-relaxed text-pretty">
-                An unexpected error stopped this page from loading. Your secrets are encrypted and
-                unaffected.
+      <body className="bg-background text-foreground antialiased">
+        <main className="site-container flex min-h-dvh items-center justify-center py-10 lg:border-x">
+          <div role="alert" className="w-full max-w-md space-y-8">
+            <img
+              src="/relic-logo-wordmark-dark.svg"
+              width="65"
+              height="26"
+              alt="Relic"
+              className="dark:invert"
+            />
+            <div className="space-y-3">
+              <h1 className="text-3xl font-medium tracking-tight">Something went wrong</h1>
+              <p className="leading-relaxed text-pretty text-foreground/70">
+                This page couldn’t load. Try again or return to the homepage.
               </p>
               {error.digest && (
-                <p className="font-mono text-xs text-muted-foreground">Reference: {error.digest}</p>
+                <p className="font-mono text-xs wrap-anywhere text-foreground/65">
+                  Reference: {error.digest}
+                </p>
               )}
             </div>
-            <div className="flex flex-col gap-3 sm:flex-row">
+            <div className="flex flex-wrap gap-3">
               <button
                 type="button"
                 onClick={reset}
-                className="px-4 py-3 text-sm border-2 border-foreground bg-foreground text-background font-medium hover:bg-foreground/90 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                className={`min-h-11 px-4 py-2.5 text-sm ${primaryButton}`}
               >
                 Try again
               </button>
               {/* Plain anchor: the router may be the thing that failed. */}
               <a
                 href="/"
-                className="px-4 py-3 text-sm text-center border-2 border-border bg-background text-foreground hover:bg-muted/50 transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                className={`inline-flex min-h-11 items-center justify-center px-4 py-2.5 text-sm text-center ${secondaryButton}`}
               >
                 Go home
               </a>

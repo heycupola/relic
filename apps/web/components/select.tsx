@@ -20,7 +20,7 @@ interface SelectProps extends Omit<
 
 export function Select({ value, onChange, options, className, onKeyDown, ...props }: SelectProps) {
   return (
-    <div className={cn("relative", className)}>
+    <div className={cn("relative min-w-0", className)}>
       <select
         {...props}
         value={value}
@@ -30,7 +30,7 @@ export function Select({ value, onChange, options, className, onKeyDown, ...prop
           if (e.key === "Escape") e.preventDefault();
           onKeyDown?.(e);
         }}
-        className="w-full appearance-none p-2.5 pr-9 border border-border bg-background text-sm text-foreground hover:border-foreground focus:border-foreground transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:opacity-50 disabled:cursor-not-allowed"
+        className="min-h-11 w-full cursor-pointer appearance-none truncate border border-foreground/20 bg-background px-3 py-2 pe-9 text-sm text-foreground transition-colors hover:border-foreground/40 focus:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>
@@ -39,7 +39,7 @@ export function Select({ value, onChange, options, className, onKeyDown, ...prop
         ))}
       </select>
       <ChevronDown
-        className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
+        className="pointer-events-none absolute end-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"
         aria-hidden="true"
       />
     </div>

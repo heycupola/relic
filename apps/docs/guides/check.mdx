@@ -8,6 +8,8 @@ description: Catch missing environment variables before a deploy fails with reli
 
 The command reads secret **names** only. Values are never requested, decrypted, or printed, so `relic check` works without your password and without `RELIC_PASSWORD`.
 
+If a [coding agent](/guides/coding-agents) already knows the names it needs, use `check-keys` over MCP. It checks just those names without returning your other keys or scanning files.
+
 ```bash
 relic check -e production
 ```

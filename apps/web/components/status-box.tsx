@@ -3,26 +3,10 @@ import { AlertCircle, CheckCircle, Info, XCircle } from "lucide-react";
 import type { ReactNode } from "react";
 
 const variants = {
-  info: {
-    icon: Info,
-    iconClass: "text-foreground/60",
-    boxClass: "bg-muted/20",
-  },
-  warning: {
-    icon: AlertCircle,
-    iconClass: "text-yellow-500/70",
-    boxClass: "bg-yellow-500/5",
-  },
-  error: {
-    icon: XCircle,
-    iconClass: "text-red-400/70",
-    boxClass: "bg-red-500/5",
-  },
-  success: {
-    icon: CheckCircle,
-    iconClass: "text-electric-ink/70",
-    boxClass: "bg-electric-ink/5",
-  },
+  info: { icon: Info, iconClass: "text-foreground/65" },
+  warning: { icon: AlertCircle, iconClass: "text-amber-700 dark:text-amber-400" },
+  error: { icon: XCircle, iconClass: "text-red-700 dark:text-red-400" },
+  success: { icon: CheckCircle, iconClass: "text-ink" },
 } as const;
 
 type Variant = keyof typeof variants;
@@ -34,16 +18,19 @@ interface StatusBoxProps {
 }
 
 export function StatusBox({ variant = "info", children, className }: StatusBoxProps) {
-  const { icon: Icon, iconClass, boxClass } = variants[variant];
+  const { icon: Icon, iconClass } = variants[variant];
 
   return (
     <div
       role={variant === "error" ? "alert" : "status"}
-      className={cn("border-2 border-border p-4", boxClass, className)}
+      className={cn(
+        "flex items-start gap-3 border border-border bg-muted/20 px-4 py-3.5",
+        className,
+      )}
     >
-      <div className="flex items-start gap-3">
-        <Icon className={cn("h-4 w-4 shrink-0 mt-0.5", iconClass)} aria-hidden="true" />
-        <div className="text-sm text-foreground/70">{children}</div>
+      <Icon className={cn("mt-0.5 size-4 shrink-0", iconClass)} aria-hidden="true" />
+      <div className="min-w-0 text-sm leading-relaxed text-pretty wrap-anywhere text-foreground/75">
+        {children}
       </div>
     </div>
   );

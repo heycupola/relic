@@ -24,7 +24,8 @@ import {
   UserX,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { formatClockTime, formatDateTime, formatDayLabel, formatTimeAgo } from "@/lib/format";
+import { useFormat } from "@/lib/format";
+import { type Translate, useI18n } from "@/lib/i18n";
 import { focusRing } from "@/lib/styles";
 import {
   DashboardCard,
@@ -78,13 +79,10 @@ interface Described {
   text: string;
   /** Rendered in mono after the text, e.g. a secret key or an email. */
   subject?: string;
+  countLabel?: string;
   icon: LucideIcon;
   tone: Tone;
   category: Exclude<Category, "all">;
-}
-
-function count(n: number | undefined, noun: string) {
-  return n ? `${n} ${noun}${n === 1 ? "" : "s"}` : undefined;
 }
 
 function prefix(p: string | undefined) {
@@ -98,12 +96,12 @@ const PUSH_TARGET_LABELS: Record<string, string> = {
   fly: "Fly.io",
 };
 
-function describe(log: ActionLog): Described {
+function describe(log: ActionLog, t: Translate, formatDays: (days: number) => string): Described {
   const m = log.metadata ?? {};
   switch (log.action) {
     case "secret.created":
       return {
-        text: "Secret created",
+        text: t("dashboard.activity.secretCreated"),
         subject: m.key,
         icon: Plus,
         tone: "success",
@@ -111,7 +109,7 @@ function describe(log: ActionLog): Described {
       };
     case "secret.updated":
       return {
-        text: "Secret updated",
+        text: t("dashboard.activity.secretUpdated"),
         subject: m.newKey ?? m.key,
         icon: Pencil,
         tone: "warning",
@@ -119,7 +117,7 @@ function describe(log: ActionLog): Described {
       };
     case "secret.deleted":
       return {
-        text: "Secret deleted",
+        text: t("dashboard.activity.secretDeleted"),
         subject: m.key,
         icon: Trash2,
         tone: "danger",
@@ -127,12 +125,18 @@ function describe(log: ActionLog): Described {
       };
     case "secret.restored":
       return {
-        text: [
-          m.wasDeleted ? "Deleted secret restored" : "Secret restored",
-          m.restoredVersion && `to v${m.restoredVersion}`,
-        ]
-          .filter(Boolean)
-          .join(" "),
+        text: m.restoredVersion
+          ? t(
+              m.wasDeleted
+                ? "dashboard.activity.deletedSecretRestoredVersion"
+                : "dashboard.activity.secretRestoredVersion",
+              { version: m.restoredVersion },
+            )
+          : t(
+              m.wasDeleted
+                ? "dashboard.activity.deletedSecretRestored"
+                : "dashboard.activity.secretRestored",
+            ),
         subject: m.key,
         icon: RotateCcw,
         tone: "success",
@@ -141,8 +145,8 @@ function describe(log: ActionLog): Described {
     case "rotation.policy_updated":
       return {
         text: m.rotateEveryDays
-          ? `Rotation policy set to every ${m.rotateEveryDays}d`
-          : "Rotation policy cleared",
+          ? t("dashboard.activity.rotationSet", { duration: formatDays(m.rotateEveryDays) })
+          : t("dashboard.activity.rotationCleared"),
         subject: m.key,
         icon: RefreshCw,
         tone: "info",
@@ -151,18 +155,29 @@ function describe(log: ActionLog): Described {
     case "secret.exported":
     case "secrets.bulk_exported":
       return {
-        text: "Secrets exported",
-        subject: count(m.exportCount, "item"),
+        text: t("dashboard.activity.secretsExported"),
+        countLabel: m.exportCount
+          ? t("dashboard.activity.itemCount", { count: m.exportCount })
+          : undefined,
         icon: FileDown,
         tone: "accent",
         category: "secrets",
       };
     case "secrets.pushed": {
       const target = m.pushTarget && (PUSH_TARGET_LABELS[m.pushTarget] ?? m.pushTarget);
-      const verb = m.pushDryRun ? "Push planned (dry run)" : "Secrets pushed";
       return {
-        text: target ? `${verb} to ${target}` : verb,
-        subject: m.pushDestination ?? count(m.exportCount, "item"),
+        text: target
+          ? t(
+              m.pushDryRun
+                ? "dashboard.activity.pushPlannedTarget"
+                : "dashboard.activity.pushedTarget",
+              { target },
+            )
+          : t(m.pushDryRun ? "dashboard.activity.pushPlanned" : "dashboard.activity.pushed"),
+        subject: m.pushDestination,
+        countLabel: m.exportCount
+          ? t("dashboard.activity.itemCount", { count: m.exportCount })
+          : undefined,
         icon: Upload,
         tone: "accent",
         category: "secrets",
@@ -170,23 +185,27 @@ function describe(log: ActionLog): Described {
     }
     case "secrets.bulk.updated":
       return {
-        text: "Bulk update",
-        subject: count(m.affectedValueCount, "secret"),
+        text: t("dashboard.activity.bulkUpdated"),
+        countLabel: m.affectedValueCount
+          ? t("dashboard.activity.secretCount", { count: m.affectedValueCount })
+          : undefined,
         icon: Layers,
         tone: "warning",
         category: "secrets",
       };
     case "secrets.bulk_deleted":
       return {
-        text: "Bulk delete",
-        subject: count(m.deleteCount, "secret"),
+        text: t("dashboard.activity.bulkDeleted"),
+        countLabel: m.deleteCount
+          ? t("dashboard.activity.secretCount", { count: m.deleteCount })
+          : undefined,
         icon: Trash2,
         tone: "danger",
         category: "secrets",
       };
     case "share.added":
       return {
-        text: "Collaborator added",
+        text: t("dashboard.activity.collaboratorAdded"),
         subject: m.sharedUserEmail,
         icon: UserPlus,
         tone: "info",
@@ -194,32 +213,72 @@ function describe(log: ActionLog): Described {
       };
     case "share.revoked":
       return {
-        text: "Collaborator removed",
+        text: t("dashboard.activity.collaboratorRemoved"),
         subject: m.sharedUserEmail,
         icon: UserMinus,
         tone: "danger",
         category: "team",
       };
     case "share.key_updated":
-      return { text: "Collaborator key updated", icon: Key, tone: "warning", category: "team" };
+      return {
+        text: t("dashboard.activity.collaboratorKeyUpdated"),
+        icon: Key,
+        tone: "warning",
+        category: "team",
+      };
     case "project.created":
-      return { text: "Project created", icon: Plus, tone: "success", category: "projects" };
+      return {
+        text: t("dashboard.activity.projectCreated"),
+        icon: Plus,
+        tone: "success",
+        category: "projects",
+      };
     case "project.updated":
-      return { text: "Project updated", icon: Pencil, tone: "warning", category: "projects" };
+      return {
+        text: t("dashboard.activity.projectUpdated"),
+        icon: Pencil,
+        tone: "warning",
+        category: "projects",
+      };
     case "project.archived":
-      return { text: "Project archived", icon: Archive, tone: "muted", category: "projects" };
+      return {
+        text: t("dashboard.activity.projectArchived"),
+        icon: Archive,
+        tone: "muted",
+        category: "projects",
+      };
     case "project.unarchived":
-      return { text: "Project restored", icon: Archive, tone: "success", category: "projects" };
+      return {
+        text: t("dashboard.activity.projectRestored"),
+        icon: Archive,
+        tone: "success",
+        category: "projects",
+      };
     case "project.key_rotated":
     case "keys.rotated":
-      return { text: "Keys rotated", icon: Key, tone: "warning", category: "projects" };
+      return {
+        text: t("dashboard.activity.keysRotated"),
+        icon: Key,
+        tone: "warning",
+        category: "projects",
+      };
     case "environment.created":
-      return { text: "Environment created", icon: Plus, tone: "success", category: "projects" };
+      return {
+        text: t("dashboard.activity.environmentCreated"),
+        icon: Plus,
+        tone: "success",
+        category: "projects",
+      };
     case "environment.updated":
-      return { text: "Environment updated", icon: Pencil, tone: "warning", category: "projects" };
+      return {
+        text: t("dashboard.activity.environmentUpdated"),
+        icon: Pencil,
+        tone: "warning",
+        category: "projects",
+      };
     case "environment.deleted":
       return {
-        text: "Environment deleted",
+        text: t("dashboard.activity.environmentDeleted"),
         subject: m.environmentName,
         icon: Trash2,
         tone: "danger",
@@ -227,7 +286,7 @@ function describe(log: ActionLog): Described {
       };
     case "folder.created":
       return {
-        text: "Folder created",
+        text: t("dashboard.activity.folderCreated"),
         subject: m.folderName && `${m.folderName}/`,
         icon: FolderPlus,
         tone: "success",
@@ -235,7 +294,7 @@ function describe(log: ActionLog): Described {
       };
     case "folder.updated":
       return {
-        text: "Folder updated",
+        text: t("dashboard.activity.folderUpdated"),
         subject: m.folderName && `${m.folderName}/`,
         icon: Pencil,
         tone: "warning",
@@ -243,7 +302,7 @@ function describe(log: ActionLog): Described {
       };
     case "folder.deleted":
       return {
-        text: "Folder deleted",
+        text: t("dashboard.activity.folderDeleted"),
         subject: m.folderName && `${m.folderName}/`,
         icon: Trash2,
         tone: "danger",
@@ -251,7 +310,7 @@ function describe(log: ActionLog): Described {
       };
     case "apikey.created":
       return {
-        text: "API key created",
+        text: t("dashboard.activity.apiKeyCreated"),
         subject: prefix(m.apiKeyPrefix),
         icon: KeyRound,
         tone: "success",
@@ -259,7 +318,7 @@ function describe(log: ActionLog): Described {
       };
     case "apikey.revoked":
       return {
-        text: "API key revoked",
+        text: t("dashboard.activity.apiKeyRevoked"),
         subject: prefix(m.apiKeyPrefix),
         icon: KeyRound,
         tone: "danger",
@@ -267,7 +326,7 @@ function describe(log: ActionLog): Described {
       };
     case "serviceaccount.created":
       return {
-        text: "Service account created",
+        text: t("dashboard.activity.serviceAccountCreated"),
         subject: prefix(m.apiKeyPrefix),
         icon: Bot,
         tone: "success",
@@ -275,7 +334,7 @@ function describe(log: ActionLog): Described {
       };
     case "serviceaccount.revoked":
       return {
-        text: "Service account revoked",
+        text: t("dashboard.activity.serviceAccountRevoked"),
         subject: prefix(m.apiKeyPrefix),
         icon: Bot,
         tone: "danger",
@@ -283,20 +342,40 @@ function describe(log: ActionLog): Described {
       };
     case "serviceaccount.oidc_updated":
       return {
-        text: "OIDC policy updated",
+        text: t("dashboard.activity.oidcUpdated"),
         subject: prefix(m.apiKeyPrefix),
         icon: Shield,
         tone: "accent",
         category: "access",
       };
     case "user.keys_created":
-      return { text: "Encryption keys created", icon: Key, tone: "success", category: "access" };
+      return {
+        text: t("dashboard.activity.keysCreated"),
+        icon: Key,
+        tone: "success",
+        category: "access",
+      };
     case "user.password_changed":
-      return { text: "Password changed", icon: Key, tone: "warning", category: "access" };
+      return {
+        text: t("dashboard.activity.passwordChanged"),
+        icon: Key,
+        tone: "warning",
+        category: "access",
+      };
     case "account.deleted":
-      return { text: "Account deleted", icon: UserX, tone: "danger", category: "access" };
+      return {
+        text: t("dashboard.activity.accountDeleted"),
+        icon: UserX,
+        tone: "danger",
+        category: "access",
+      };
     case "onboarding.completed":
-      return { text: "Onboarding completed", icon: Check, tone: "success", category: "access" };
+      return {
+        text: t("dashboard.activity.onboardingCompleted"),
+        icon: Check,
+        tone: "success",
+        category: "access",
+      };
     default: {
       const text = log.action.replace(/[._]/g, " ");
       return {
@@ -329,6 +408,8 @@ export function ActivityLogsCard({
   onLoadMore,
   className,
 }: ActivityLogsCardProps) {
+  const { t } = useI18n();
+  const format = useFormat();
   const [category, setCategory] = useState<Category>("all");
   const observerTarget = useRef<HTMLDivElement>(null);
 
@@ -349,44 +430,43 @@ export function ActivityLogsCard({
     const now = Date.now();
     const result: { label: string; items: { log: ActionLog; d: Described }[] }[] = [];
     for (const log of logs) {
-      const d = describe(log);
+      const d = describe(log, t, format.formatDays);
       if (category !== "all" && d.category !== category) continue;
-      const label = formatDayLabel(log.timestamp, now);
+      const label = format.formatDayLabel(log.timestamp, now);
       const last = result[result.length - 1];
       if (last?.label === label) last.items.push({ log, d });
       else result.push({ label, items: [{ log, d }] });
     }
     return result;
-  }, [logs, category]);
+  }, [logs, category, format, t]);
 
   if (isLoading) return null;
 
   return (
     <DashboardCard
-      title="Recent activity"
-      description="An audit trail of changes across your projects."
+      title={t("dashboard.activity.title")}
       className={className}
       bodyClassName="flex min-h-0 flex-col p-0 sm:p-0"
     >
       {logs.length === 0 ? (
         <div className="flex flex-1 items-center justify-center p-4 sm:p-5">
-          <EmptyState icon={Activity} title="No activity yet">
-            Changes to secrets, projects, collaborators, and keys will appear here.
+          <EmptyState icon={Activity} title={t("dashboard.activity.empty")}>
+            {t("dashboard.activity.emptyDescription")}
           </EmptyState>
         </div>
       ) : (
         <>
-          <div className="border-b border-border px-4 py-3 sm:px-5">
+          <div className="border-b border-border p-2 sm:px-3">
             <SegmentedTabs
-              label="Filter activity"
+              label={t("dashboard.activity.filter")}
               value={category}
               onChange={setCategory}
               options={[
-                { value: "all", label: "All" },
-                { value: "secrets", label: "Secrets" },
-                { value: "projects", label: "Projects" },
-                { value: "team", label: "Team" },
-                { value: "access", label: "Keys & access" },
+                { value: "all", label: t("dashboard.filter.all") },
+                { value: "secrets", label: t("dashboard.activity.secrets") },
+                { value: "projects", label: t("dashboard.projects.title") },
+                { value: "team", label: t("dashboard.activity.team") },
+                { value: "access", label: t("dashboard.activity.access") },
               ]}
             />
           </div>
@@ -398,34 +478,39 @@ export function ActivityLogsCard({
             )}
           >
             {groups.length === 0 ? (
-              <p className="px-4 py-8 text-center text-sm text-muted-foreground sm:px-5">
-                No matching activity in what's loaded so far.
+              <p
+                role="status"
+                className="px-4 py-8 text-center text-sm text-muted-foreground sm:px-5"
+              >
+                {t("dashboard.activity.noMatches")}
               </p>
             ) : (
               groups.map((group) => (
                 <section key={group.label} aria-label={group.label}>
-                  <h3 className="sticky top-0 z-10 border-b border-border bg-card/95 px-4 py-1.5 font-mono text-[11px] text-muted-foreground backdrop-blur-sm sm:px-5">
+                  <h3 className="sticky top-0 z-10 border-b border-border bg-card px-4 py-2 font-mono text-xs text-muted-foreground sm:px-5">
                     {group.label}
                   </h3>
-                  <ul className="divide-y divide-border/70">
+                  <ul className="divide-y divide-border">
                     {group.items.map(({ log, d }) => (
-                      <ActivityRow key={log._id} log={log} d={d} />
+                      <ActivityRow key={log._id} log={log} d={d} format={format} />
                     ))}
                   </ul>
                 </section>
               ))
             )}
             {canLoadMore && (
-              <div ref={observerTarget} className="border-t border-border py-3 text-center">
+              <div ref={observerTarget} className="border-t border-border py-2 text-center text-sm">
                 {isLoadingMore ? (
-                  <span className="text-xs text-muted-foreground">Loading more…</span>
+                  <span role="status" className="inline-block py-1.5 text-muted-foreground">
+                    {t("dashboard.activity.loadingMore")}
+                  </span>
                 ) : (
                   <button
                     type="button"
                     onClick={onLoadMore}
-                    className={`text-xs text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
+                    className={`px-3 py-1.5 text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
                   >
-                    Load older activity
+                    {t("dashboard.activity.loadOlder")}
                   </button>
                 )}
               </div>
@@ -437,37 +522,50 @@ export function ActivityLogsCard({
   );
 }
 
-function ActivityRow({ log, d }: { log: ActionLog; d: Described }) {
+function ActivityRow({
+  log,
+  d,
+  format,
+}: {
+  log: ActionLog;
+  d: Described;
+  format: ReturnType<typeof useFormat>;
+}) {
   const Icon = d.icon;
   const context = contextOf(log);
   const isRecent = Date.now() - log.timestamp < DAY_MS;
+  const detail = d.subject ?? d.countLabel;
 
   return (
-    <li className="flex items-start gap-3 px-4 py-2.5 sm:px-5">
-      <span
-        className="mt-0.5 flex size-6 shrink-0 items-center justify-center border border-border bg-muted/20"
-        aria-hidden="true"
-      >
-        <Icon className={cn("size-3", tone[d.tone])} />
-      </span>
-      <div className="min-w-0 flex-1">
-        <p className="text-sm text-foreground">
+    <li className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/30 sm:px-5">
+      <Icon className={cn("mt-0.5 size-4 shrink-0", tone[d.tone])} aria-hidden="true" />
+      <div className="min-w-0 flex-1 space-y-0.5">
+        <p className="text-sm wrap-anywhere text-foreground">
           {d.text}
-          {d.subject && (
+          {detail && (
             <>
               {" "}
-              <code className="break-all font-mono text-xs text-foreground/70">{d.subject}</code>
+              <code
+                dir={d.subject ? "ltr" : undefined}
+                className="font-mono text-xs text-foreground/70"
+              >
+                {detail}
+              </code>
             </>
           )}
         </p>
-        {context && <p className="truncate text-xs text-muted-foreground">{context}</p>}
+        {context && (
+          <p className="truncate text-xs leading-5 text-muted-foreground">
+            <bdi dir="ltr">{context}</bdi>
+          </p>
+        )}
       </div>
       <time
         dateTime={new Date(log.timestamp).toISOString()}
-        title={formatDateTime(log.timestamp)}
-        className="mt-0.5 shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground"
+        title={format.formatDateTime(log.timestamp)}
+        className="shrink-0 font-mono text-xs leading-5 tabular-nums text-muted-foreground"
       >
-        {isRecent ? formatTimeAgo(log.timestamp) : formatClockTime(log.timestamp)}
+        {isRecent ? format.formatTimeAgo(log.timestamp) : format.formatClockTime(log.timestamp)}
       </time>
     </li>
   );

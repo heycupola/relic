@@ -1,9 +1,10 @@
 import Link from "next/link";
 import type React from "react";
 import { CodeBlock } from "@/components/code-block";
+import { wrapInlineCode } from "@/components/command-tokens";
 
 const linkClassName =
-  "font-medium text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors hover:decoration-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
+  "font-medium text-foreground underline decoration-electric-ink/50 underline-offset-4 transition-colors hover:text-ink hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
 
 function Anchor({ href = "#", children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
   if (href.startsWith("/")) {
@@ -47,14 +48,9 @@ function Code({
     );
   }
 
-  const isShort = typeof children === "string" && children.length <= 24;
-
   return (
-    <code
-      className={`border border-border bg-muted/60 px-1 py-px font-mono text-[0.85em] text-foreground ${isShort ? "whitespace-nowrap" : ""}`}
-      {...props}
-    >
-      {children}
+    <code className="bg-muted/60 px-1 py-px font-mono text-[0.86em] text-foreground" {...props}>
+      {wrapInlineCode(children)}
     </code>
   );
 }
@@ -75,7 +71,7 @@ function createAnchoredHeading(Tag: "h2" | "h3") {
           {children}
           <span
             aria-hidden="true"
-            className="ml-2 font-mono text-[0.7em] font-normal text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100"
+            className="ms-2 font-mono text-[0.7em] font-normal text-ink opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100"
           >
             #
           </span>
@@ -86,7 +82,7 @@ function createAnchoredHeading(Tag: "h2" | "h3") {
 }
 
 function SectionLabel({ children }: { children?: React.ReactNode }) {
-  return <h3 className="changelog-label">{children}</h3>;
+  return <h2 className="changelog-label">{children}</h2>;
 }
 
 const sharedComponents = {
@@ -98,7 +94,7 @@ const sharedComponents = {
       {...props}
       loading={props.loading || "lazy"}
       decoding="async"
-      className="block h-auto w-full border-2 border-border bg-muted"
+      className="block h-auto w-full border border-border bg-muted"
       alt={props.alt || ""}
     />
   ),
@@ -110,17 +106,17 @@ const sharedComponents = {
   ),
   hr: () => <hr className="border-0 border-t border-border" />,
   blockquote: ({ children }: { children?: React.ReactNode }) => (
-    <blockquote className="border-l-2 border-foreground pl-4 text-foreground/70">
+    <blockquote className="border-s-2 border-electric-ink ps-5 text-foreground/75">
       {children}
     </blockquote>
   ),
   table: ({ children }: { children?: React.ReactNode }) => (
-    <div className="overflow-x-auto border-2 border-border">
-      <table className="w-full border-collapse text-left text-sm">{children}</table>
+    <div className="overflow-x-auto border border-border">
+      <table className="w-full min-w-md border-collapse text-start text-sm">{children}</table>
     </div>
   ),
   thead: ({ children }: { children?: React.ReactNode }) => (
-    <thead className="border-b-2 border-border bg-muted/40">{children}</thead>
+    <thead className="border-b border-border bg-muted/40">{children}</thead>
   ),
   tbody: ({ children }: { children?: React.ReactNode }) => <tbody>{children}</tbody>,
   tr: ({ children }: { children?: React.ReactNode }) => (

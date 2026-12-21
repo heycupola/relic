@@ -2,13 +2,12 @@
 
 import { api } from "@repo/backend";
 import { useAction, useConvexAuth } from "convex/react";
-import { Check } from "lucide-react";
-import Image from "next/image";
-import Link from "next/link";
+import { Check, CheckCircle, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { PRO_FEATURES } from "@/lib/plans";
+import { AccountHeading, AccountLink, AccountShell } from "@/components/account-shell";
+import { Trans, useI18n, type MessageKey } from "@/lib/i18n";
+import { useLocalizedPlans } from "@/lib/i18n/plans";
 import { trackWebEvent } from "@/lib/posthog";
-import { authHeadingStyle, authSubtitleStyle, focusRing, primaryButton } from "@/lib/styles";
 
 type Activation = "pending" | "active" | "delayed" | "signed_out";
 
@@ -68,26 +67,31 @@ function useShowPendingStatus(activation: Activation) {
   return show;
 }
 
-// Reaching this page means checkout succeeded, so the heading stays the same while the plan activates.
-const PAID_COPY = {
-  title: "Welcome to Relic Pro",
-  subtitle: "Thanks for upgrading. Here's what you can do now.",
-};
-
-const COPY: Record<Activation, { title: string; subtitle: string; status?: string }> = {
-  pending: { ...PAID_COPY, status: "Activating your plan…" },
-  active: { ...PAID_COPY, status: "Your Pro plan is active." },
+const COPY: Record<Activation, { title: MessageKey; subtitle: MessageKey; status?: MessageKey }> = {
+  pending: {
+    title: "account.subscription.pending.title",
+    subtitle: "account.subscription.pending.description",
+    status: "account.subscription.pending.status",
+  },
+  active: {
+    title: "account.subscription.active.title",
+    subtitle: "account.subscription.active.description",
+    status: "account.subscription.active.status",
+  },
   delayed: {
-    ...PAID_COPY,
-    status: "Your payment went through. Pro features will unlock in a moment.",
+    title: "account.subscription.delayed.title",
+    subtitle: "account.subscription.delayed.description",
+    status: "account.subscription.delayed.status",
   },
   signed_out: {
-    title: "Check your subscription",
-    subtitle: "Sign in to see your plan and manage your subscription.",
+    title: "account.subscription.signedOut.title",
+    subtitle: "account.subscription.signedOut.description",
   },
 };
 
 export default function SubscriptionSuccessPage() {
+  const { t } = useI18n();
+  const { proFeatures } = useLocalizedPlans();
   const activation = usePlanActivation();
   const tracked = useRef(false);
   const copy = COPY[activation];
@@ -102,77 +106,50 @@ export default function SubscriptionSuccessPage() {
   }, [activation]);
 
   return (
-    <div className="min-h-dvh bg-background text-foreground flex items-center justify-center">
-      <div className="w-full max-w-md px-4 py-10 sm:px-6 sm:py-16">
-        <div className="flex flex-col gap-8">
-          <Link href="/" className={`flex w-fit items-center ${focusRing}`}>
-            <Image
-              src="/relic-logo-dark.svg"
-              alt="Relic"
-              width={40}
-              height={40}
-              className="h-10 w-auto dark:hidden"
-            />
-            <Image
-              src="/relic-logo-light.svg"
-              alt="Relic"
-              width={40}
-              height={40}
-              className="h-10 w-auto hidden dark:block"
-            />
-          </Link>
-
-          <div className="space-y-3">
-            <h1 className="text-2xl font-medium text-foreground" style={authHeadingStyle}>
-              {copy.title}
-            </h1>
-            <p className="text-sm text-muted-foreground" style={authSubtitleStyle}>
-              {copy.subtitle}
-            </p>
-            {!signedOut && (
-              <p
-                role="status"
-                className="flex min-h-4 items-center gap-1.5 text-xs text-foreground/60"
-              >
-                {isPending && !showPendingStatus ? null : (
-                  <>
-                    {isPending ? (
-                      <span
-                        className="size-3 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground motion-reduce:animate-none"
-                        aria-hidden="true"
-                      />
-                    ) : activation === "active" ? (
-                      <Check className="size-3.5 text-electric-ink" aria-hidden="true" />
-                    ) : null}
-                    {copy.status}
-                  </>
-                )}
-              </p>
+    <AccountShell className="max-w-lg">
+      <div className="space-y-3">
+        <AccountHeading title={t(copy.title)} description={t(copy.subtitle)} />
+        {copy.status && (
+          <p role="status" className="flex min-h-5 items-start gap-2 text-sm text-foreground/75">
+            {isPending && !showPendingStatus ? null : (
+              <>
+                {isPending ? (
+                  <LoaderCircle
+                    className="mt-0.5 size-4 shrink-0 text-ink motion-safe:animate-spin"
+                    aria-hidden="true"
+                  />
+                ) : activation === "active" ? (
+                  <CheckCircle className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden="true" />
+                ) : null}
+                <span className="wrap-anywhere">
+                  <Trans
+                    id={copy.status}
+                    values={{ email: <bdi dir="ltr">support@withrelic.com</bdi> }}
+                  />
+                </span>
+              </>
             )}
-          </div>
-
-          {!signedOut && (
-            <ul className="space-y-3 text-sm">
-              {PRO_FEATURES.map((feature) => (
-                <li key={feature.id} className="flex items-start gap-2">
-                  <Check className="h-4 w-4 text-electric-ink shrink-0 mt-0.5" aria-hidden="true" />
-                  <span className="text-foreground">
-                    <strong>{feature.highlight}</strong>
-                    {feature.rest}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          )}
-
-          <Link
-            href={signedOut ? "/login?returnUrl=/dashboard" : "/dashboard"}
-            className={`w-full p-3 text-sm text-center ${primaryButton}`}
-          >
-            {signedOut ? "Sign in" : "Go to dashboard"}
-          </Link>
-        </div>
+          </p>
+        )}
       </div>
-    </div>
+
+      {activation === "active" && (
+        <ul className="space-y-3 border-y border-border py-5 text-sm leading-relaxed">
+          {proFeatures.map((feature) => (
+            <li key={feature.id} className="flex items-start gap-3">
+              <Check className="mt-1 size-4 shrink-0 text-ink" aria-hidden="true" />
+              <span className="text-pretty text-foreground/70">
+                <strong className="font-medium text-foreground">{feature.highlight}</strong>
+                {feature.rest}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <AccountLink href={signedOut ? "/login?returnUrl=/dashboard" : "/dashboard"}>
+        {signedOut ? t("account.signIn") : t("account.goToDashboard")}
+      </AccountLink>
+    </AccountShell>
   );
 }

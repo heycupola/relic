@@ -5,9 +5,11 @@ import { useAction } from "convex/react";
 import { ArrowRight, Check, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useProCheckout } from "@/hooks/useProCheckout";
-import { ADD_ONS, MAX_API_KEYS, PRO_FEATURES, PRO_PRICE_LABEL } from "@/lib/plans";
+import { useI18n } from "@/lib/i18n";
+import { useLocalizedPlans } from "@/lib/i18n/plans";
+import { MAX_API_KEYS } from "@/lib/plans";
 import { primaryButton, secondaryButton } from "@/lib/styles";
-import { DashboardCard, Meter, PlanBadge, tone } from "./primitives";
+import { DashboardCard, Meter, tone } from "./primitives";
 
 interface PlanCardProps {
   hasPro: boolean;
@@ -17,6 +19,7 @@ interface PlanCardProps {
 }
 
 export function useBillingPortal() {
+  const { t } = useI18n();
   const getBillingPortal = useAction(api.user.getBillingPortalUrl);
   const [isPending, setIsPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,10 +29,10 @@ export function useBillingPortal() {
     setError(null);
     try {
       const result = await getBillingPortal({});
-      if (!result.url) throw new Error("Billing portal is unavailable right now");
+      if (!result.url) throw new Error(t("settings.plan.portalUnavailable"));
       window.location.assign(result.url);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not open the billing portal");
+      setError(err instanceof Error ? err.message : t("settings.plan.portalError"));
       setIsPending(false);
     }
   };
@@ -38,23 +41,25 @@ export function useBillingPortal() {
 }
 
 export function PlanCard({ hasPro, projectsUsed, projectsIncluded, activeApiKeys }: PlanCardProps) {
+  const { t } = useI18n();
+  const { addOns, proFeatures, proPriceLabel } = useLocalizedPlans();
   const portal = useBillingPortal();
   const checkout = useProCheckout();
 
   return (
     <DashboardCard
-      title={
-        <span className="flex items-center gap-2">
-          {hasPro ? "Relic Pro" : "Relic Free"}
-          <PlanBadge hasPro={hasPro} />
-        </span>
+      title={hasPro ? t("settings.plan.proTitle") : t("settings.plan.freeTitle")}
+      action={
+        hasPro && <span className="text-sm tabular-nums text-foreground/65">{proPriceLabel}</span>
       }
-      description={hasPro ? PRO_PRICE_LABEL : "Personal secrets, fully encrypted."}
+      className="bg-muted/20"
     >
-      <div className="space-y-4">
-        <div className="space-y-3">
-          <Meter label="Projects" used={projectsUsed} limit={projectsIncluded} />
-          {hasPro ? <Meter label="API keys" used={activeApiKeys} limit={MAX_API_KEYS} /> : null}
+      <div className="space-y-5">
+        <div className="space-y-4">
+          <Meter label={t("settings.plan.projects")} used={projectsUsed} limit={projectsIncluded} />
+          {hasPro ? (
+            <Meter label={t("settings.apiKeys.title")} used={activeApiKeys} limit={MAX_API_KEYS} />
+          ) : null}
         </div>
 
         {hasPro ? (
@@ -66,26 +71,28 @@ export function PlanCard({ hasPro, projectsUsed, projectsIncluded, activeApiKeys
               aria-busy={portal.isPending}
               className={`flex w-full items-center justify-between gap-2 px-3 py-2.5 text-sm ${secondaryButton}`}
             >
-              {portal.isPending ? "Opening billing portal…" : "Manage billing"}
+              {portal.isPending
+                ? t("settings.plan.openingPortal")
+                : t("settings.plan.manageBilling")}
               <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden="true" />
             </button>
-            <p className="text-xs text-muted-foreground tabular-nums">
-              Add-ons: {ADD_ONS.join(" · ")}
+            <p className="text-xs leading-5 text-muted-foreground tabular-nums">
+              {t("settings.plan.addOns", { items: addOns.join(" · ") })}
             </p>
             {portal.error && (
-              <p role="alert" className={`text-xs ${tone.danger}`}>
+              <p role="alert" className={`text-sm wrap-anywhere ${tone.danger}`}>
                 {portal.error}
               </p>
             )}
           </div>
         ) : (
           <div className="space-y-3 border-t border-border pt-4">
-            <p className="text-xs font-medium text-foreground">Upgrade to Pro to unlock</p>
-            <ul className="space-y-1.5 text-xs">
-              {PRO_FEATURES.map((feature) => (
+            <h3 className="text-sm font-medium">{t("settings.plan.included")}</h3>
+            <ul className="space-y-2 text-[13px] leading-5">
+              {proFeatures.map((feature) => (
                 <li key={feature.id} className="flex items-start gap-2">
-                  <Check className="mt-px size-3.5 shrink-0 text-electric-ink" aria-hidden="true" />
-                  <span className="text-foreground/80">
+                  <Check className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden="true" />
+                  <span className="text-foreground/70">
                     <strong className="font-medium text-foreground">{feature.highlight}</strong>
                     {feature.rest}
                   </span>
@@ -99,16 +106,18 @@ export function PlanCard({ hasPro, projectsUsed, projectsIncluded, activeApiKeys
               aria-busy={checkout.isPending}
               className={`group flex w-full items-center justify-center gap-2 px-3 py-2.5 text-sm tabular-nums ${primaryButton}`}
             >
-              {checkout.isPending ? "Redirecting to checkout…" : `Upgrade · ${PRO_PRICE_LABEL}`}
+              {checkout.isPending
+                ? t("settings.checkout.redirectingToCheckout")
+                : t("settings.plan.upgrade", { price: proPriceLabel })}
               {!checkout.isPending && (
                 <ArrowRight
-                  className="size-4 transition-transform group-hover:translate-x-0.5"
+                  className="size-4 motion-safe:transition-transform rtl:rotate-180 motion-safe:ltr:group-hover:translate-x-0.5 motion-safe:rtl:group-hover:-translate-x-0.5"
                   aria-hidden="true"
                 />
               )}
             </button>
             {checkout.error && (
-              <p role="alert" className={`text-xs ${tone.danger}`}>
+              <p role="alert" className={`text-sm wrap-anywhere ${tone.danger}`}>
                 {checkout.error}
               </p>
             )}

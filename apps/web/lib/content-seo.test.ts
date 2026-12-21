@@ -1,0 +1,101 @@
+import { describe, expect, mock, test } from "bun:test";
+import { resolve } from "node:path";
+import robots from "../app/robots";
+import { entrySchema, getEntryMetadata } from "./content-seo";
+import { matchingExcerpt, releaseSummary, releaseText } from "./release-text";
+import { getAbsoluteUrl, PUBLIC_SITE_ROUTES, SITE_URL } from "./site";
+
+mock.module("server-only", () => ({}));
+
+// Next runs in apps/web. Resolve the same content directory when Bun starts at the repo root.
+async function loadContent() {
+  const cwd = process.cwd();
+  try {
+    process.chdir(resolve(import.meta.dir, ".."));
+    return await import("./content");
+  } finally {
+    process.chdir(cwd);
+  }
+}
+
+const { getBlogPosts, getChangelogEntries } = await loadContent();
+const { default: sitemap } = await import("../app/sitemap");
+const [posts, releases] = await Promise.all([getBlogPosts(), getChangelogEntries()]);
+const supported = releases.filter((entry) => !entry.deprecated);
+
+describe("Public content discovery", () => {
+  test("robots links to a unique sitemap of canonical pages and supported entries", async () => {
+    expect(robots().sitemap).toBe(`${SITE_URL}/sitemap.xml`);
+    expect(posts.length).toBeGreaterThan(0);
+    expect(supported.length).toBeGreaterThan(0);
+    const entries = [...posts, ...supported];
+    const expected = [...PUBLIC_SITE_ROUTES, ...entries.map((entry) => entry.href)].map(
+      getAbsoluteUrl,
+    );
+    const pages = await sitemap();
+    const urls = pages.map((page) => page.url);
+    expect(urls.toSorted()).toEqual(expected.toSorted());
+    expect(new Set(urls).size).toBe(urls.length);
+    for (const url of urls) {
+      expect(url).not.toMatch(/[#?]|\/(dashboard|onboarding|login|subscription|oauth|llms|api)\b/);
+    }
+    for (const entry of entries) {
+      expect(pages).toContainEqual({
+        url: getEntryMetadata(entry).alternates?.canonical,
+        lastModified: entry.modifiedDate,
+      });
+    }
+  });
+
+  test("metadata, social cards, article schema and breadcrumbs point to the same document", () => {
+    for (const entry of [...posts, ...releases]) {
+      const url = getAbsoluteUrl(entry.href);
+      const image = getAbsoluteUrl(entry.ogImagePath);
+      const metadata = getEntryMetadata(entry);
+      const index = entry.collection === "blog" || !entry.deprecated;
+      expect(metadata.alternates?.canonical).toBe(url);
+      expect(metadata.robots).toMatchObject({ index, follow: true });
+      expect(metadata.openGraph).toMatchObject({
+        url,
+        type: "article",
+        images: [{ url: image, width: 1200, height: 630 }],
+      });
+      expect(metadata.twitter?.images).toEqual(metadata.openGraph?.images);
+      const [article, trail] = entrySchema(entry);
+      expect(article).toMatchObject({
+        "@type": entry.collection === "blog" ? "BlogPosting" : "TechArticle",
+        url,
+        image,
+        datePublished: entry.isoDate,
+        dateModified: entry.modifiedDate,
+      });
+      expect(trail?.itemListElement?.at(-1)).toMatchObject({ item: url, position: 3 });
+    }
+  });
+});
+
+describe("Release previews", () => {
+  const lead = "Select an application profile from the command line.";
+  const notes = releaseText(
+    `## Features\n- **${lead}**\n- Read \`RELIC_SITE_URL\` from the [vault](https://example.org).`,
+  );
+
+  test("repairs cut-off summaries without replacing an editor's description", () => {
+    expect(releaseSummary("Select an application prof...", notes)).toBe(lead);
+    expect(releaseSummary("**New** profiles.", notes)).toBe("New profiles.");
+  });
+
+  test("archived releases use the actual notes even without a summary", () => {
+    expect(releaseSummary(null, notes)).toBe(lead);
+    expect(releaseSummary(null, "Fix packaging on Windows")).toBe("Fix packaging on Windows");
+    const long = releaseSummary(null, "Restore RELIC_SITE_URL ".repeat(10));
+    expect(long.length).toBeLessThanOrEqual(180);
+    expect(long).toEndWith("…");
+  });
+
+  test("search finds words beyond the summary and preserves literal names", () => {
+    expect(matchingExcerpt(notes, "vault")).toContain("Read RELIC_SITE_URL from the vault.");
+    expect(matchingExcerpt(notes, "relic_site_url")).toContain("RELIC_SITE_URL");
+    expect(matchingExcerpt(notes, "example.org")).toBeNull();
+  });
+});

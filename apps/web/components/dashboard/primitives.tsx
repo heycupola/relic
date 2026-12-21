@@ -4,58 +4,60 @@ import { cn } from "@repo/ui/lib/utils";
 import { Check, Copy, type LucideIcon, X } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { useI18n } from "@/lib/i18n";
 import { focusRing } from "@/lib/styles";
 
 /** Scrollbar styling shared by the scrollable lists on the dashboard. */
 export const thinScrollbar =
   "[&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-foreground/15 [&::-webkit-scrollbar-thumb]:hover:bg-foreground/30";
 
+export const dashboardInput = `w-full min-w-0 border border-border bg-background px-3 py-2 text-base text-foreground placeholder:text-muted-foreground transition-colors enabled:hover:border-foreground/35 focus-visible:border-foreground disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-red-600 sm:text-sm ${focusRing}`;
+
+export const credentialRow =
+  "flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30 focus-within:bg-muted/30 sm:flex-row sm:items-center sm:gap-4 sm:px-5";
+
 export const tone = {
   success: "text-green-700 dark:text-green-400",
-  info: "text-blue-700 dark:text-blue-400",
-  warning: "text-yellow-700 dark:text-yellow-400",
+  info: "text-ink",
+  warning: "text-amber-700 dark:text-amber-400",
   danger: "text-red-700 dark:text-red-400",
-  accent: "text-electric-ink",
+  accent: "text-ink",
   muted: "text-muted-foreground",
 } as const;
 
 export type Tone = keyof typeof tone;
 
-const dotTone: Record<Tone, string> = {
-  success: "bg-green-600 dark:bg-green-400",
-  info: "bg-blue-600 dark:bg-blue-400",
-  warning: "bg-yellow-500",
-  danger: "bg-red-600 dark:bg-red-400",
-  accent: "bg-electric-ink",
-  muted: "bg-muted-foreground/60",
-};
-
 /** Mono, lowercase status label with a square dot, e.g. `■ active`. */
 export function StatusLabel({ status, toneName }: { status: string; toneName: Tone }) {
   return (
-    <span className={cn("inline-flex items-center gap-1.5 font-mono text-xs", tone[toneName])}>
-      <span className={cn("size-1.5 shrink-0", dotTone[toneName])} aria-hidden="true" />
+    <span
+      className={cn("inline-flex shrink-0 items-center gap-1.5 font-mono text-xs", tone[toneName])}
+    >
+      <span className="size-1.5 shrink-0 bg-current" aria-hidden="true" />
       {status}
     </span>
   );
 }
 
 export function PlanBadge({ hasPro, className }: { hasPro: boolean; className?: string }) {
+  const { t } = useI18n();
+
   return (
     <span
       className={cn(
-        "inline-flex items-center px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide",
-        hasPro ? "bg-foreground text-background" : "border border-border text-muted-foreground",
+        "inline-flex shrink-0 items-center px-1.5 py-0.5 font-mono text-xs font-normal tracking-normal",
+        hasPro ? "bg-electric-ink/10 text-ink" : "bg-muted text-foreground/70",
         className,
       )}
     >
-      {hasPro ? "Pro" : "Free"}
+      {hasPro ? t("dashboard.plan.pro") : t("common.free")}
     </span>
   );
 }
 
 interface DashboardCardProps {
   title: ReactNode;
+  heading?: "h2" | "h3";
   description?: ReactNode;
   action?: ReactNode;
   footer?: ReactNode;
@@ -67,6 +69,7 @@ interface DashboardCardProps {
 
 export function DashboardCard({
   title,
+  heading: Heading = "h2",
   description,
   action,
   footer,
@@ -81,25 +84,22 @@ export function DashboardCard({
   return (
     <section
       aria-labelledby={headingId}
-      className={cn("flex flex-col border-2 border-border bg-card", className)}
+      className={cn("flex min-w-0 flex-col border border-border bg-card", className)}
     >
-      <header className="flex items-start justify-between gap-3 border-b border-border px-4 py-3.5 sm:px-5">
-        <div className="min-w-0 space-y-0.5">
-          <h2
-            id={headingId}
-            className="truncate font-[family-name:var(--font-heading)] text-base font-semibold text-foreground"
-          >
-            {title}
-          </h2>
-          {description && (
-            <p className="text-xs text-muted-foreground text-pretty sm:text-sm">{description}</p>
-          )}
-        </div>
+      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-3.5 sm:px-5">
+        <Heading id={headingId} className="text-lg font-medium tracking-tight text-foreground">
+          {title}
+        </Heading>
         {action && <div className="flex shrink-0 items-center gap-2">{action}</div>}
+        {description && (
+          <p className="w-full text-sm leading-relaxed text-pretty text-foreground/65">
+            {description}
+          </p>
+        )}
       </header>
-      <div className={cn("flex-1 p-4 sm:p-5", bodyClassName)}>{children}</div>
+      <div className={cn("min-w-0 flex-1 p-4 sm:p-5", bodyClassName)}>{children}</div>
       {footer && (
-        <footer className="border-t border-border bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground sm:px-5">
+        <footer className="border-t border-border bg-muted/20 px-4 py-2.5 text-xs leading-5 text-foreground/65 sm:px-5">
           {footer}
         </footer>
       )}
@@ -107,22 +107,59 @@ export function DashboardCard({
   );
 }
 
+export function SettingsSection({
+  title,
+  children,
+  className,
+  id,
+}: Pick<DashboardCardProps, "title" | "children" | "className" | "id">) {
+  const fallbackId = useId();
+  const headingId = id ?? fallbackId;
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className={cn(
+        "grid gap-4 py-6 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-8 md:py-8",
+        className,
+      )}
+    >
+      <h2 id={headingId} className="text-lg font-medium tracking-tight">
+        {title}
+      </h2>
+      <div className="min-w-0 space-y-3 text-sm leading-relaxed text-foreground/70">{children}</div>
+    </section>
+  );
+}
+
+export function ListSkeleton({ label, rows }: { label: string; rows: number }) {
+  const { t } = useI18n();
+
+  return (
+    <div aria-busy="true" role="status">
+      <span className="sr-only">{t("dashboard.section.loading", { label })}</span>
+      <div aria-hidden="true" className="divide-y divide-border motion-safe:animate-pulse">
+        {Array.from({ length: rows }, (_, i) => (
+          <div key={i} className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+            <div className="flex-1 space-y-2">
+              <div className="h-3 w-1/3 bg-muted" />
+              <div className="h-2.5 w-2/3 bg-muted" />
+            </div>
+            <div className="h-3 w-12 bg-muted" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 export function CardSkeleton({ label, rows = 3 }: { label: string; rows?: number }) {
   return (
-    <div className="border-2 border-border bg-card" aria-busy="true">
-      <span className="sr-only">Loading {label}…</span>
-      <div aria-hidden="true" className="animate-pulse motion-reduce:animate-none">
-        <div className="space-y-2 border-b border-border px-4 py-3.5 sm:px-5">
-          <div className="h-2.5 w-16 bg-muted" />
-          <div className="h-4 w-32 bg-muted" />
-        </div>
-        <div className="space-y-2.5 p-4 sm:p-5">
-          {Array.from({ length: rows }, (_, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: static skeleton rows never reorder
-            <div key={i} className="h-10 w-full bg-muted/70" />
-          ))}
-        </div>
+    <div className="border border-border bg-card">
+      <div aria-hidden="true" className="border-b border-border px-4 py-5 sm:px-5">
+        <div className="h-4 w-32 bg-muted motion-safe:animate-pulse" />
       </div>
+      <ListSkeleton label={label} rows={rows} />
     </div>
   );
 }
@@ -136,13 +173,13 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon: Icon, title, children, action }: EmptyStateProps) {
   return (
-    <div className="flex flex-col items-center px-2 py-8 text-center">
-      <div className="mb-3 flex size-10 items-center justify-center border-2 border-dashed border-border">
-        <Icon className="size-4 text-foreground/40" aria-hidden="true" />
-      </div>
-      <p className="text-sm font-medium text-foreground">{title}</p>
+    <div className="flex min-w-0 flex-col items-center py-4 text-center">
+      <Icon className="mb-3 size-5 text-muted-foreground" aria-hidden="true" />
+      <p className="text-sm font-medium text-balance wrap-anywhere text-foreground">{title}</p>
       {children && (
-        <div className="mt-1 max-w-xs text-xs text-muted-foreground text-pretty">{children}</div>
+        <div className="mt-1 max-w-sm text-sm leading-relaxed text-pretty text-foreground/65">
+          {children}
+        </div>
       )}
       {action && <div className="mt-4">{action}</div>}
     </div>
@@ -158,6 +195,7 @@ interface CopyButtonProps {
 
 /** Icon button (or labelled button when `children` is set) that copies `value`. */
 export function CopyButton({ value, label, className, children }: CopyButtonProps) {
+  const { t } = useI18n();
   const { state, copy } = useCopyToClipboard();
   const Icon = state === "copied" ? Check : state === "failed" ? X : Copy;
 
@@ -166,9 +204,9 @@ export function CopyButton({ value, label, className, children }: CopyButtonProp
       type="button"
       onClick={() => void copy(value)}
       aria-label={label}
-      title={state === "failed" ? "Couldn't copy" : label}
+      title={state === "failed" ? t("common.copyFailed") : label}
       className={cn(
-        "inline-flex shrink-0 items-center gap-1.5 text-muted-foreground transition-colors hover:text-foreground",
+        "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center gap-1.5 text-muted-foreground transition-colors hover:bg-muted/60 hover:text-foreground",
         focusRing,
         className,
       )}
@@ -183,8 +221,8 @@ export function CopyButton({ value, label, className, children }: CopyButtonProp
         aria-hidden="true"
       />
       <span className="sr-only" aria-live="polite">
-        {state === "copied" && "Copied"}
-        {state === "failed" && "Couldn't copy"}
+        {state === "copied" && t("common.copied")}
+        {state === "failed" && t("common.copyFailed")}
       </span>
     </button>
   );
@@ -192,22 +230,27 @@ export function CopyButton({ value, label, className, children }: CopyButtonProp
 
 /** A copyable `$ command` line in the style of the install widget. */
 export function CommandLine({ command, className }: { command: string; className?: string }) {
+  const { t } = useI18n();
+
   return (
     <div
+      dir="ltr"
       className={cn(
-        "group flex items-center gap-2 border border-border bg-muted/20 px-3 py-2 transition-colors hover:border-foreground/30",
+        "flex items-center gap-2 border border-border bg-muted/20 py-1 pe-1 ps-3 font-mono text-[13px] transition-colors focus-within:border-foreground/35 hover:border-foreground/35",
         className,
       )}
     >
-      <span className="select-none font-mono text-xs text-muted-foreground" aria-hidden="true">
+      <span className="select-none text-ink" aria-hidden="true">
         $
       </span>
-      <code
-        className={`min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground scrollbar-none`}
-      >
+      <code className="min-w-0 flex-1 whitespace-pre-wrap wrap-anywhere text-foreground">
         {command}
       </code>
-      <CopyButton value={command} label={`Copy command: ${command}`} className="p-1" />
+      <CopyButton
+        value={command}
+        label={t("dashboard.commands.copy", { command })}
+        className="p-1"
+      />
     </div>
   );
 }
@@ -226,12 +269,13 @@ export function Meter({ label, used, limit, valueLabel }: MeterProps) {
   const isFull = limit > 0 && used >= limit;
 
   return (
-    <div className="space-y-1.5">
-      <div className="flex items-baseline justify-between gap-3 text-xs">
-        <span className="text-foreground/70">{label}</span>
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-3 text-sm">
+        <span className="text-foreground/75">{label}</span>
         <span
+          dir={valueLabel == null ? "ltr" : undefined}
           className={cn(
-            "font-mono tabular-nums",
+            "font-mono text-xs tabular-nums",
             isOver ? tone.warning : isFull ? "text-foreground" : "text-muted-foreground",
           )}
         >
@@ -248,8 +292,8 @@ export function Meter({ label, used, limit, valueLabel }: MeterProps) {
       >
         <div
           className={cn(
-            "h-full transition-[width] duration-500",
-            isOver ? "bg-yellow-500" : "bg-foreground",
+            "h-full motion-safe:transition-[width] motion-safe:duration-300",
+            isOver ? "bg-amber-500" : "bg-electric-ink",
           )}
           style={{ width: `${percent}%` }}
         />
@@ -272,41 +316,35 @@ export function SegmentedTabs<T extends string>({
   onChange,
   options,
 }: SegmentedTabsProps<T>) {
+  const groupName = useId();
+
   return (
-    <div
-      role="radiogroup"
-      aria-label={label}
-      className={`-mx-1 flex gap-1 overflow-x-auto px-1 scrollbar-none`}
-    >
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1">
       {options.map((option) => {
         const selected = option.value === value;
         return (
-          <button
+          <label
             key={option.value}
-            type="button"
-            role="radio"
-            aria-checked={selected}
-            onClick={() => onChange(option.value)}
             className={cn(
-              "inline-flex shrink-0 items-center gap-1.5 border px-2.5 py-1 text-xs transition-colors",
-              focusRing,
+              "relative inline-flex min-h-8 cursor-pointer items-center gap-1.5 px-2 text-[13px] font-medium transition-colors",
               selected
-                ? "border-foreground bg-foreground text-background"
-                : "border-border text-foreground/70 hover:border-foreground/50 hover:text-foreground",
+                ? "bg-electric-ink/10 text-ink"
+                : "text-foreground/65 hover:bg-muted/60 hover:text-foreground",
             )}
           >
+            <input
+              type="radio"
+              name={groupName}
+              value={option.value}
+              checked={selected}
+              onChange={() => onChange(option.value)}
+              className={`absolute inset-0 size-full cursor-pointer appearance-none ${focusRing}`}
+            />
             {option.label}
             {option.count !== undefined && (
-              <span
-                className={cn(
-                  "font-mono tabular-nums",
-                  selected ? "text-background/70" : "text-muted-foreground",
-                )}
-              >
-                {option.count}
-              </span>
+              <span className="font-mono text-xs font-normal tabular-nums">{option.count}</span>
             )}
-          </button>
+          </label>
         );
       })}
     </div>

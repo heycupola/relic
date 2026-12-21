@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
 import { DEBUG_TYPES, debugCurrentFile, RelicDebugProvider } from "./debug";
 import {
+  copyKeyCheckForAgent,
   copySecretGuidance,
   ignoreVariable,
   MissingSecretActions,
@@ -167,6 +168,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
       await vscode.env.openExternal(vscode.Uri.parse(DOCS_URL));
     }),
 
+    vscode.commands.registerCommand("relic.copyKeyCheckForAgent", copyKeyCheckForAgent),
     vscode.commands.registerCommand("relic.copySecretGuidance", copySecretGuidance),
     vscode.commands.registerCommand("relic.ignoreVariable", ignoreVariable),
     vscode.commands.registerCommand(TASK_ENVIRONMENT_COMMAND, () => taskEnvironment(relic)),

@@ -7,8 +7,10 @@ import { Check, Copy } from "lucide-react";
 import { useId, useState } from "react";
 import { Dialog } from "@/components/dialog";
 import { Select } from "@/components/select";
+import { useI18n } from "@/lib/i18n";
 import { MAX_API_KEYS } from "@/lib/plans";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
+import { dashboardInput } from "./primitives";
 
 interface CreateApiKeyDialogProps {
   open: boolean;
@@ -16,27 +18,23 @@ interface CreateApiKeyDialogProps {
   activeKeyCount: number;
 }
 
-const EXPIRATION_OPTIONS = [
-  { value: "30", label: "30 days" },
-  { value: "60", label: "60 days" },
-  { value: "90", label: "90 days" },
-  { value: "365", label: "1 year" },
-];
+const EXPIRATION_DAYS = ["30", "60", "90", "365"];
 
 const AVAILABLE_SCOPES = [
   {
     id: ApiKeyScope.SecretsRead,
     label: "secrets.read",
-    description: "Read and export secrets via API",
+    description: "settings.apiKeys.secretsRead",
   },
   {
     id: ApiKeyScope.UserKeysRead,
     label: "user.keys.read",
-    description: "Read user encryption keys for decryption",
+    description: "settings.apiKeys.userKeysRead",
   },
-];
+] as const;
 
 export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiKeyDialogProps) {
+  const { t, locale } = useI18n();
   const titleId = useId();
   const createApiKey = useMutation(api.apiKey.createApiKey);
   const projectsData = useQuery(api.project.listUserProjects, open ? {} : "skip");
@@ -57,11 +55,18 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
     name.trim().length > 0 && selectedScopes.size > 0 && activeKeyCount < MAX_API_KEYS;
 
   const projectOptions = [
-    { value: "", label: "All projects" },
+    { value: "", label: t("settings.apiKeys.allProjectsOption") },
     ...(projectsData?.projects ?? [])
       .filter((p) => p.status === "owned" && !p.isArchived)
       .map((p) => ({ value: String(p.id), label: p.name })),
   ];
+  const expirationOptions = EXPIRATION_DAYS.map((value) => ({
+    value,
+    label:
+      value === "365"
+        ? t("settings.apiKeys.oneYear")
+        : t("settings.apiKeys.days", { count: Number(value).toLocaleString(locale) }),
+  }));
 
   const toggleScope = (scopeId: string) => {
     setSelectedScopes((prev) => {
@@ -107,7 +112,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
       setCreatedKey(result.apiKey);
       setStep("reveal");
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to create API key");
+      setError(err instanceof Error ? err.message : t("settings.apiKeys.createError"));
     } finally {
       setIsCreating(false);
     }
@@ -150,32 +155,35 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
         >
           <div className="p-5 space-y-4">
             <div className="space-y-2">
-              <h2 id={titleId} className="text-base font-semibold text-foreground">
-                Create API key
+              <h2 id={titleId} className="text-lg font-medium tracking-tight">
+                {t("settings.apiKeys.createTitle")}
               </h2>
               <p className="text-sm text-foreground/70 leading-relaxed">
-                Generate a key to access your secrets programmatically via the API.
+                {t("settings.apiKeys.createDescription")}
               </p>
             </div>
 
             <div className="space-y-1.5">
-              <label htmlFor="api-key-name" className="text-sm text-foreground/70">
-                Name
+              <label htmlFor="api-key-name" className="block text-sm text-foreground/70">
+                {t("settings.name")}
               </label>
               <input
                 id="api-key-name"
                 type="text"
+                dir="auto"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. GitHub Actions"
+                placeholder={t("settings.apiKeys.namePlaceholder")}
                 autoFocus
                 autoComplete="off"
-                className="w-full p-2.5 border border-border bg-background text-sm text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground"
+                className={dashboardInput}
               />
             </div>
 
             <fieldset className="space-y-1.5">
-              <legend className="text-sm text-foreground/70 mb-1.5">Permissions</legend>
+              <legend className="text-sm text-foreground/70 mb-1.5">
+                {t("settings.apiKeys.permissions")}
+              </legend>
               <div className="border border-border divide-y divide-border">
                 {AVAILABLE_SCOPES.map((scope) => {
                   const checked = selectedScopes.has(scope.id);
@@ -183,7 +191,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                   return (
                     <label
                       key={scope.id}
-                      className="flex items-center gap-3 w-full p-3 text-left hover:bg-muted/50 has-[:focus-visible]:bg-muted/50 transition-colors cursor-pointer"
+                      className="flex items-center gap-3 w-full p-3 text-start hover:bg-muted/50 has-[:focus-visible]:bg-muted/50 transition-colors cursor-pointer"
                     >
                       <input
                         type="checkbox"
@@ -195,21 +203,23 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "h-4 w-4 shrink-0 border-2 flex items-center justify-center transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground",
+                          "flex size-4 shrink-0 items-center justify-center border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground",
                           checked
-                            ? "bg-foreground border-foreground"
+                            ? "border-electric-ink bg-electric-ink"
                             : "bg-transparent border-foreground/40",
                         )}
                       >
-                        {checked && <Check className="h-3 w-3 text-background" />}
+                        {checked && <Check className="size-3 text-white" />}
                       </span>
                       <span className="flex-1 min-w-0">
-                        <span className="text-sm text-foreground font-mono">{scope.label}</span>
+                        <span dir="ltr" className="font-mono text-sm wrap-anywhere text-foreground">
+                          {scope.label}
+                        </span>
                         <span
                           id={descriptionId}
-                          className="block text-xs text-muted-foreground mt-0.5"
+                          className="mt-0.5 block text-xs leading-5 text-muted-foreground"
                         >
-                          {scope.description}
+                          {t(scope.description)}
                         </span>
                       </span>
                     </label>
@@ -220,7 +230,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
 
             <div className="space-y-1.5">
               <label htmlFor="api-key-project" className="block text-sm text-foreground/70">
-                Project scope
+                {t("settings.apiKeys.projectScope")}
               </label>
               <Select
                 id="api-key-project"
@@ -231,20 +241,20 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
               />
               <p id="api-key-project-hint" className="text-xs text-muted-foreground">
                 {selectedProjectId
-                  ? "This key can only access the selected project."
-                  : "This key can access all your projects."}
+                  ? t("settings.apiKeys.selectedProjectHint")
+                  : t("settings.apiKeys.allProjectsHint")}
               </p>
             </div>
 
             <div className="space-y-1.5">
               <label htmlFor="api-key-expiration" className="block text-sm text-foreground/70">
-                Expiration
+                {t("settings.apiKeys.expiration")}
               </label>
               <Select
                 id="api-key-expiration"
                 value={expiration}
                 onChange={setExpiration}
-                options={EXPIRATION_OPTIONS}
+                options={expirationOptions}
               />
             </div>
 
@@ -261,7 +271,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                 disabled={isCreating}
                 className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="submit"
@@ -269,32 +279,34 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                 aria-busy={isCreating}
                 className={`flex-1 p-2.5 text-sm ${primaryButton}`}
               >
-                {isCreating ? "Creating…" : "Create key"}
+                {isCreating ? t("settings.apiKeys.creating") : t("settings.apiKeys.create")}
               </button>
             </div>
           </div>
         </form>
       ) : (
-        <div className="p-5 space-y-4">
+        <div className="space-y-5 p-5">
           <div className="space-y-2">
-            <h2 id={titleId} className="text-base font-semibold text-foreground">
-              API key created
+            <h2 id={titleId} className="text-lg font-medium tracking-tight">
+              {t("settings.apiKeys.created")}
             </h2>
             <p className="text-sm text-foreground/70 leading-relaxed">
-              Copy this key now. It will only be shown once and cannot be retrieved later.
+              {t("settings.apiKeys.copyWarning")}
             </p>
           </div>
 
           <div className="relative">
-            <div className="p-3 border border-border bg-muted/30 font-mono text-xs text-foreground break-all pr-10 leading-relaxed select-all">
-              {createdKey}
+            <div className="p-3 border border-border bg-muted/30 font-mono text-xs text-foreground break-all pe-10 leading-relaxed select-all">
+              <span dir="ltr" className="block">
+                {createdKey}
+              </span>
             </div>
             <button
               type="button"
               onClick={handleCopy}
               autoFocus
-              className={`absolute top-2.5 right-2.5 p-1 text-muted-foreground hover:text-foreground transition-colors ${focusRing}`}
-              aria-label={copied ? "Copied" : "Copy API key"}
+              className={`absolute top-1.5 end-1.5 p-2 text-muted-foreground transition-colors hover:bg-muted hover:text-foreground ${focusRing}`}
+              aria-label={copied ? t("common.copied") : t("settings.apiKeys.copy")}
             >
               {copied ? (
                 <Check className="h-4 w-4 text-green-700 dark:text-green-400" aria-hidden="true" />
@@ -303,7 +315,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
               )}
             </button>
             <span className="sr-only" aria-live="polite">
-              {copied && "API key copied to clipboard"}
+              {copied && t("settings.apiKeys.copied")}
             </span>
           </div>
 
@@ -313,7 +325,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
               onClick={handleClose}
               className={`flex-1 p-2.5 text-sm ${primaryButton}`}
             >
-              Done
+              {t("settings.apiKeys.done")}
             </button>
           </div>
         </div>

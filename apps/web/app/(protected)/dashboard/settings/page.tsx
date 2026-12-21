@@ -16,32 +16,73 @@ import { PageHeader } from "@/components/dashboard/page-header";
 import { PasskeysCard } from "@/components/dashboard/passkeys-card";
 import { useBillingPortal } from "@/components/dashboard/plan-card";
 import {
-  CardSkeleton,
   CopyButton,
-  DashboardCard,
   PlanBadge,
+  SettingsSection,
   StatusLabel,
+  dashboardInput,
   tone,
 } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { authClient } from "@/lib/auth";
-import { formatDate } from "@/lib/format";
-import { ADD_ONS, PRO_PRICE_LABEL } from "@/lib/plans";
+import { useFormat } from "@/lib/format";
+import { Trans, useI18n } from "@/lib/i18n";
+import { useLocalizedPlans } from "@/lib/i18n/plans";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { trackWebEvent } from "@/lib/posthog";
 import { dangerButton, focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 
+const settingWithAction =
+  "flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6";
+const settingButton =
+  "inline-flex min-h-11 shrink-0 items-center justify-center gap-2 px-4 py-2 text-sm";
+
 function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div className="grid grid-cols-1 gap-1 py-3 first:pt-0 last:pb-0 sm:grid-cols-3 sm:gap-4">
-      <dt className="text-xs text-muted-foreground sm:pt-0.5">{label}</dt>
-      <dd className="min-w-0 text-sm text-foreground sm:col-span-2">{children}</dd>
+    <div className="grid gap-0.5 sm:grid-cols-[8rem_minmax(0,1fr)] sm:items-center sm:gap-4">
+      <dt className="text-[13px] text-muted-foreground sm:text-sm">{label}</dt>
+      <dd className="min-w-0 wrap-anywhere text-foreground">{children}</dd>
+    </div>
+  );
+}
+
+function SettingsSkeleton() {
+  const { t } = useI18n();
+  const sections = [
+    "settings.account.title",
+    "settings.passkeys.title",
+    "settings.plan.title",
+    "settings.encryption.title",
+  ] as const;
+  return (
+    <div role="status" aria-busy="true">
+      <span className="sr-only">{t("settings.loading")}</span>
+      <div aria-hidden="true" className="divide-y divide-border">
+        {sections.map((title) => (
+          <SettingsSection key={title} title={t(title)}>
+            <div className="space-y-5 py-1.5 motion-safe:animate-pulse">
+              <div className="h-3 w-1/2 bg-muted" />
+              <div className="h-3 w-3/4 bg-muted" />
+              {title === "settings.account.title" && (
+                <>
+                  <div className="h-3 w-1/3 bg-muted" />
+                  <div className="h-3 w-2/3 bg-muted" />
+                </>
+              )}
+            </div>
+          </SettingsSection>
+        ))}
+      </div>
     </div>
   );
 }
 
 export default function SettingsPage() {
+  const { t } = useI18n();
+  const { formatDate } = useFormat();
+  const { addOns, proPriceLabel } = useLocalizedPlans();
+
   useEffect(() => {
     trackWebEvent("web_page_viewed", { page: "settings" });
   }, []);
@@ -57,19 +98,19 @@ export default function SettingsPage() {
   );
   const setDigestPreference = useMutation(api.rotation.setRotationDigestPreference);
   const [isSavingDigest, setIsSavingDigest] = useState(false);
-  const [digestError, setDigestError] = useState("");
+  const [digestError, setDigestError] = useState(false);
 
   const handleToggleDigest = useCallback(async () => {
     if (!digestPreference) return;
     const enabled = !digestPreference.enabled;
     setIsSavingDigest(true);
-    setDigestError("");
+    setDigestError(false);
     try {
       await setDigestPreference({ enabled });
       trackWebEvent("web_rotation_digest_toggled", { enabled });
     } catch (error) {
       console.error("Failed to update rotation digest:", error);
-      setDigestError("Failed to update notifications. Please try again.");
+      setDigestError(true);
     } finally {
       setIsSavingDigest(false);
     }
@@ -78,20 +119,20 @@ export default function SettingsPage() {
   const [showDeleteDialog, setShowDeleteDialog] = useState(false);
   const [deleteConfirmEmail, setDeleteConfirmEmail] = useState("");
   const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState("");
+  const [deleteError, setDeleteError] = useState(false);
 
   const email = userData?.email || "";
 
   const handleDeleteAccount = useCallback(async () => {
     if (deleteConfirmEmail !== email) return;
     setIsDeleting(true);
-    setDeleteError("");
+    setDeleteError(false);
     try {
       await deleteAccountAction({});
       window.location.assign("/");
     } catch (error) {
       console.error("Failed to delete account:", error);
-      setDeleteError("Failed to delete account. Please try again.");
+      setDeleteError(true);
       setIsDeleting(false);
     }
   }, [deleteConfirmEmail, email, deleteAccountAction]);
@@ -99,261 +140,273 @@ export default function SettingsPage() {
   const openDeleteDialog = () => {
     setShowDeleteDialog(true);
     setDeleteConfirmEmail("");
-    setDeleteError("");
+    setDeleteError(false);
   };
 
   const closeDeleteDialog = () => {
     setShowDeleteDialog(false);
     setDeleteConfirmEmail("");
-    setDeleteError("");
+    setDeleteError(false);
   };
 
   const hasKeys = !!userData?.publicKey;
   const keysDate = userData?.keysUpdatedAt ?? userData?.createdAt;
+  const command = (
+    <code dir="ltr" className="font-mono text-foreground">
+      relic
+    </code>
+  );
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:space-y-8 sm:px-6 sm:py-10 lg:px-12">
-      <PageHeader
-        eyebrow="~/dashboard/settings"
-        title="Settings"
-        description="Your account, passkeys, plan, notifications, and encryption keys."
-      />
+    <div className="site-enter space-y-6 sm:space-y-8">
+      <PageHeader title={t("settings.title")} description={t("settings.description")} />
 
-      {userData === undefined ? (
-        <div className="space-y-5">
-          <CardSkeleton label="account" rows={3} />
-          <CardSkeleton label="plan" rows={1} />
-        </div>
-      ) : (
-        <div className="space-y-4 sm:space-y-5">
-          <DashboardCard title="Account">
-            <dl className="divide-y divide-border">
-              <Field label="Name">{userData.name || "—"}</Field>
-              <Field label="Email">
-                <span className="flex items-center gap-2">
-                  <span className="break-all font-mono text-sm">{email}</span>
-                  {userData.emailVerified && <StatusLabel status="verified" toneName="success" />}
+      <div className="divide-y divide-border border-y border-border">
+        {userData === undefined ? (
+          <SettingsSkeleton />
+        ) : (
+          <>
+            <SettingsSection title={t("settings.account.title")}>
+              <dl className="space-y-3">
+                <Field label={t("settings.name")}>
+                  <bdi>{userData.name || "—"}</bdi>
+                </Field>
+                <Field label={t("settings.account.email")}>
+                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                    <span dir="ltr">{email}</span>
+                    {userData.emailVerified && (
+                      <StatusLabel status={t("settings.account.verified")} toneName="success" />
+                    )}
+                  </span>
+                </Field>
+                <Field label={t("settings.account.memberSince")}>
+                  {formatDate(userData.createdAt)}
+                </Field>
+                <Field label={t("settings.account.userId")}>
+                  <span className="-my-1 flex items-center gap-1">
+                    <code dir="ltr" className="min-w-0 font-mono text-[13px] text-foreground/80">
+                      {userData.id}
+                    </code>
+                    <CopyButton value={userData.id} label={t("settings.account.copyUserId")} />
+                  </span>
+                </Field>
+              </dl>
+            </SettingsSection>
+
+            <PasskeysCard key={userData.id} userId={userData.id} />
+
+            <SettingsSection
+              title={
+                <span className="flex items-center gap-2.5">
+                  {t("settings.plan.title")}
+                  <PlanBadge hasPro={userData.hasPro} />
                 </span>
-              </Field>
-              <Field label="Member since">{formatDate(userData.createdAt)}</Field>
-              <Field label="User ID">
-                <span className="flex items-center gap-2">
-                  <code className="truncate font-mono text-xs text-foreground/70">
-                    {userData.id}
-                  </code>
-                  <CopyButton value={userData.id} label="Copy user ID" className="p-1" />
-                </span>
-              </Field>
-            </dl>
-          </DashboardCard>
-
-          <PasskeysCard key={userData.id} userId={userData.id} />
-
-          <DashboardCard
-            title={
-              <span className="flex items-center gap-2">
-                Plan
-                <PlanBadge hasPro={userData.hasPro} />
-              </span>
-            }
-            description={
-              userData.hasPro
-                ? `You're on Pro at ${PRO_PRICE_LABEL}. Invoices, payment method, and cancellation live in the billing portal.`
-                : "You're on the Free plan. Upgrade for collaboration, more projects, and CI/CD."
-            }
-          >
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-xs text-muted-foreground tabular-nums">
-                Add-ons: {ADD_ONS.join(" · ")}
-              </p>
-              {userData.hasPro ? (
-                <button
-                  type="button"
-                  onClick={() => void portal.open()}
-                  disabled={portal.isPending}
-                  aria-busy={portal.isPending}
-                  className={`flex items-center justify-center gap-2 px-4 py-2 text-sm ${secondaryButton}`}
-                >
-                  {portal.isPending ? "Opening…" : "Open billing portal"}
-                  <ExternalLink className="size-3.5" aria-hidden="true" />
-                </button>
-              ) : (
-                <button
-                  type="button"
-                  onClick={() => void checkout.startCheckout()}
-                  disabled={checkout.isPending}
-                  aria-busy={checkout.isPending}
-                  className={`flex items-center justify-center gap-2 px-4 py-2 text-sm tabular-nums ${primaryButton}`}
-                >
-                  {checkout.isPending ? "Redirecting…" : `Upgrade · ${PRO_PRICE_LABEL}`}
-                  <ArrowRight className="size-4" aria-hidden="true" />
-                </button>
-              )}
-            </div>
-            {(portal.error || checkout.error) && (
-              <p role="alert" className={`mt-3 text-xs ${tone.danger}`}>
-                {portal.error ?? checkout.error}
-              </p>
-            )}
-          </DashboardCard>
-
-          <DashboardCard
-            title="Encryption"
-            description="Secrets are encrypted on your device before they reach Relic. We can't read them."
-          >
-            <div className="space-y-4">
-              <div className="flex items-start gap-3 border border-border bg-muted/20 p-3">
-                {hasKeys ? (
-                  <ShieldCheck
-                    className={`mt-0.5 size-4 shrink-0 ${tone.success}`}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <KeyRound
-                    className={`mt-0.5 size-4 shrink-0 ${tone.warning}`}
-                    aria-hidden="true"
-                  />
-                )}
-                <div className="space-y-0.5 text-sm">
-                  <p className="font-medium text-foreground">
-                    {hasKeys ? "Encryption keys are set up" : "Encryption keys not created yet"}
+              }
+            >
+              <div className={settingWithAction}>
+                <div className="space-y-2 text-pretty">
+                  <p>
+                    {userData.hasPro
+                      ? t("settings.plan.proDescription", { price: proPriceLabel })
+                      : t("settings.plan.freeDescription")}
                   </p>
-                  <p className="text-xs text-muted-foreground text-pretty">
-                    {hasKeys
-                      ? `Your private key is protected by your password${keysDate ? `, last updated ${formatDate(keysDate)}` : ""}. Relic never sees the password.`
-                      : "Your keys are generated when you set a password in the CLI. You'll need them before creating projects."}
+                  <p className="text-[13px] tabular-nums text-muted-foreground">
+                    {t("settings.plan.addOns", { items: addOns.join(" · ") })}
                   </p>
                 </div>
-              </div>
-              <p className="text-xs leading-relaxed text-foreground/70 text-pretty">
-                {hasKeys ? (
-                  <>
-                    To change your password, run{" "}
-                    <code className="font-mono text-foreground">relic</code> and press{" "}
-                    <kbd className="border border-border bg-muted/40 px-1.5 py-px font-mono text-[11px] text-foreground">
-                      p
-                    </kbd>
-                    . Your keys are re-encrypted on your device.
-                  </>
+                {userData.hasPro ? (
+                  <button
+                    type="button"
+                    onClick={() => void portal.open()}
+                    disabled={portal.isPending}
+                    aria-busy={portal.isPending}
+                    className={`${settingButton} ${secondaryButton}`}
+                  >
+                    {portal.isPending ? t("settings.plan.opening") : t("settings.plan.openPortal")}
+                    <ExternalLink className="size-3.5" aria-hidden="true" />
+                  </button>
                 ) : (
-                  <>
-                    Run <code className="font-mono text-foreground">relic</code> in your terminal
-                    and you'll be asked to choose a password.{" "}
-                    <a
-                      href={SITE_DOCS_URL}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`inline-flex items-center gap-1 text-foreground underline decoration-border underline-offset-2 transition-colors hover:decoration-foreground ${focusRing}`}
-                    >
-                      Install the CLI
-                      <ExternalLink className="size-3" aria-hidden="true" />
-                      <span className="sr-only"> (opens in a new tab)</span>
-                    </a>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => void checkout.startCheckout()}
+                    disabled={checkout.isPending}
+                    aria-busy={checkout.isPending}
+                    className={`${settingButton} tabular-nums ${primaryButton}`}
+                  >
+                    {checkout.isPending
+                      ? t("settings.checkout.redirecting")
+                      : t("settings.plan.upgrade", { price: proPriceLabel })}
+                    <ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" />
+                  </button>
                 )}
-              </p>
-            </div>
-          </DashboardCard>
-
-          <DashboardCard
-            title="Rotation digest"
-            description="Weekly email on Mondays listing secrets that are overdue for rotation. It includes secret, project, and environment names, never values."
-          >
-            <button
-              type="button"
-              onClick={() => void handleToggleDigest()}
-              disabled={digestPreference === undefined || isSavingDigest}
-              aria-pressed={digestPreference?.enabled ?? false}
-              aria-busy={isSavingDigest}
-              className={`flex items-center justify-center gap-2 px-4 py-2 text-sm ${secondaryButton}`}
-            >
-              {digestPreference?.enabled ? (
-                <BellOff className="size-3.5" aria-hidden="true" />
-              ) : (
-                <Bell className="size-3.5" aria-hidden="true" />
+              </div>
+              {(portal.error || checkout.error) && (
+                <p role="alert" className={`wrap-anywhere ${tone.danger}`}>
+                  {portal.error ?? checkout.error}
+                </p>
               )}
-              {digestPreference?.enabled
-                ? "Turn off weekly rotation digest"
-                : "Turn on weekly rotation digest"}
-            </button>
-            {digestError && (
-              <p role="alert" className={`mt-3 text-xs ${tone.danger}`}>
-                {digestError}
-              </p>
-            )}
-          </DashboardCard>
+            </SettingsSection>
 
-          <section
-            aria-labelledby="danger-zone-heading"
-            className="border-2 border-red-500/30 bg-card"
-          >
-            <div className="flex flex-col gap-4 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5">
-              <div className="space-y-1">
-                <h2
-                  id="danger-zone-heading"
-                  className="font-[family-name:var(--font-heading)] text-base font-semibold text-foreground"
-                >
-                  Delete account
-                </h2>
-                <p className="text-sm text-foreground/60 text-pretty">
-                  Permanently delete your account, projects, secrets, shares, and keys. This can't
-                  be undone.
+            <SettingsSection title={t("settings.encryption.title")}>
+              <div className="space-y-1.5">
+                <p className="flex items-center gap-2 font-medium text-foreground">
+                  {hasKeys ? (
+                    <ShieldCheck className={`size-4 shrink-0 ${tone.success}`} aria-hidden="true" />
+                  ) : (
+                    <KeyRound className={`size-4 shrink-0 ${tone.warning}`} aria-hidden="true" />
+                  )}
+                  {hasKeys ? t("settings.encryption.ready") : t("settings.encryption.notReady")}
+                </p>
+                <p className="text-pretty">
+                  {t("settings.encryption.description")}{" "}
+                  {hasKeys
+                    ? keysDate
+                      ? t("settings.encryption.updated", { date: formatDate(keysDate) })
+                      : t("settings.encryption.protected")
+                    : t("settings.encryption.setup")}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={openDeleteDialog}
-                className={`flex shrink-0 items-center justify-center gap-2 border-2 border-red-600/40 px-4 py-2 text-sm text-red-700 transition-colors hover:border-red-600/60 hover:bg-red-500/10 dark:text-red-400 ${focusRing}`}
-              >
-                <AlertTriangle className="size-4" aria-hidden="true" />
-                Delete account
-              </button>
-            </div>
-          </section>
-        </div>
-      )}
+              <p className="text-pretty">
+                {hasKeys ? (
+                  <Trans
+                    id="settings.encryption.changePassword"
+                    values={{
+                      command,
+                      key: (
+                        <kbd
+                          dir="ltr"
+                          className="border border-border bg-muted/40 px-1.5 py-px font-mono text-xs text-foreground"
+                        >
+                          p
+                        </kbd>
+                      ),
+                    }}
+                  />
+                ) : (
+                  <Trans
+                    id="settings.encryption.choosePassword"
+                    values={{
+                      command,
+                      install: (
+                        <a
+                          href={SITE_DOCS_URL}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`inline-flex items-center gap-1 text-ink underline-offset-4 hover:underline ${focusRing}`}
+                        >
+                          {t("settings.encryption.install")}
+                          <ExternalLink className="size-3" aria-hidden="true" />
+                          <span className="sr-only"> {t("settings.newTab")}</span>
+                        </a>
+                      ),
+                    }}
+                  />
+                )}
+              </p>
+            </SettingsSection>
+
+            <SettingsSection title={t("settings.digest.title")}>
+              <div className={settingWithAction}>
+                <p className="text-pretty">{t("settings.digest.description")}</p>
+                <button
+                  type="button"
+                  onClick={() => void handleToggleDigest()}
+                  disabled={digestPreference === undefined || isSavingDigest}
+                  aria-pressed={digestPreference?.enabled ?? false}
+                  aria-busy={isSavingDigest}
+                  className={`${settingButton} ${secondaryButton}`}
+                >
+                  {digestPreference?.enabled ? (
+                    <BellOff className="size-3.5" aria-hidden="true" />
+                  ) : (
+                    <Bell className="size-3.5" aria-hidden="true" />
+                  )}
+                  {digestPreference === undefined
+                    ? t("common.loading")
+                    : isSavingDigest
+                      ? t("settings.saving")
+                      : digestPreference?.enabled
+                        ? t("settings.digest.disable")
+                        : t("settings.digest.enable")}
+                </button>
+              </div>
+              {digestError && (
+                <p role="alert" className={tone.danger}>
+                  {t("settings.digest.error")}
+                </p>
+              )}
+            </SettingsSection>
+
+            <SettingsSection title={t("settings.delete.title")} id="danger-zone-heading">
+              <div className={settingWithAction}>
+                <p className="text-pretty">{t("settings.delete.description")}</p>
+                <button
+                  type="button"
+                  onClick={openDeleteDialog}
+                  className={`${settingButton} border border-red-600/40 transition-colors hover:border-red-600/60 hover:bg-red-500/10 ${tone.danger} ${focusRing}`}
+                >
+                  <AlertTriangle className="size-4" aria-hidden="true" />
+                  {t("settings.delete.title")}
+                </button>
+              </div>
+            </SettingsSection>
+          </>
+        )}
+      </div>
 
       <Dialog open={showDeleteDialog} onClose={closeDeleteDialog} closeOnBackdrop={!isDeleting}>
-        <div className="space-y-4 p-5">
+        <div className="space-y-5 p-5">
           <div className="space-y-2">
-            <h2 className="text-base font-semibold text-foreground">Delete account</h2>
+            <h2 className="text-lg font-medium tracking-tight">{t("settings.delete.title")}</h2>
             <p className="text-sm leading-relaxed text-foreground/70">
-              This action is permanent and cannot be undone. All your projects, secrets,
-              collaborator shares, and API keys will be permanently deleted.
+              {t("settings.delete.warning")}
             </p>
           </div>
 
           <div className="space-y-2">
-            <label htmlFor="delete-confirm-email" className="text-sm text-foreground/70">
-              Type <span className="font-mono font-medium text-foreground">{email}</span> to confirm
+            <label
+              htmlFor="delete-confirm-email"
+              className="block text-sm wrap-anywhere text-foreground/70"
+            >
+              <Trans
+                id="settings.delete.confirmEmail"
+                values={{
+                  email: (
+                    <span dir="ltr" className="font-mono font-medium text-foreground">
+                      {email}
+                    </span>
+                  ),
+                }}
+              />
             </label>
             <input
               id="delete-confirm-email"
               type="email"
+              dir="ltr"
               value={deleteConfirmEmail}
               onChange={(e) => setDeleteConfirmEmail(e.target.value)}
               placeholder={email}
               autoComplete="off"
               spellCheck={false}
               aria-invalid={deleteConfirmEmail.length > 0 && deleteConfirmEmail !== email}
-              className="w-full border border-border bg-background p-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:outline-none"
+              className={dashboardInput}
             />
           </div>
 
           {deleteError && (
             <p role="alert" className={`text-sm ${tone.danger}`}>
-              {deleteError}
+              {t("settings.delete.error")}
             </p>
           )}
 
-          <div className="flex gap-3 pt-1">
+          <div className="flex flex-col gap-3 sm:flex-row">
             <button
               type="button"
               onClick={closeDeleteDialog}
               disabled={isDeleting}
               className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               type="button"
@@ -362,7 +415,7 @@ export default function SettingsPage() {
               aria-busy={isDeleting}
               className={`flex-1 p-2.5 text-sm ${dangerButton}`}
             >
-              {isDeleting ? "Deleting…" : "Delete my account"}
+              {isDeleting ? t("settings.delete.deleting") : t("settings.delete.confirm")}
             </button>
           </div>
         </div>

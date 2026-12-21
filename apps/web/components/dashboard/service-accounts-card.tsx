@@ -7,11 +7,19 @@ import { useQuery } from "convex/react";
 import { Bot, ExternalLink, FolderKanban, Lock, Plus, Shield, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Select } from "@/components/select";
-import { formatDate, formatTimeAgo } from "@/lib/format";
+import { useFormat } from "@/lib/format";
+import { Trans, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
-import { focusRing, primaryButton, rowActionButton, rowDangerButton } from "@/lib/styles";
+import { focusRing, rowActionButton, rowDangerButton, secondaryButton } from "@/lib/styles";
 import { OidcPolicyDialog } from "./oidc-policy-dialog";
-import { CommandLine, DashboardCard, EmptyState, StatusLabel } from "./primitives";
+import {
+  CommandLine,
+  DashboardCard,
+  EmptyState,
+  ListSkeleton,
+  StatusLabel,
+  credentialRow,
+} from "./primitives";
 import { RevokeServiceAccountDialog } from "./revoke-service-account-dialog";
 import { UpgradeToProDialog } from "./upgrade-pro-dialog";
 
@@ -45,6 +53,8 @@ function issuerLabel(issuer: string) {
 }
 
 export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardProps) {
+  const { t } = useI18n();
+  const { formatDate, formatTimeAgo } = useFormat();
   const selectId = useId();
   const [selectedId, setSelectedId] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -67,13 +77,19 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
   return (
     <>
       <DashboardCard
-        title="Service accounts"
-        description="Passwordless access for CI/CD pipelines, optionally locked to an OIDC identity."
+        heading="h3"
+        title={t("settings.serviceAccounts.title")}
+        description={hasPro && t("settings.serviceAccounts.description")}
         action={
           <button
             type="button"
             onClick={() => (canCreate ? setShowCreate((v) => !v) : setShowUpgradeDialog(true))}
             disabled={hasPro && !project}
+            aria-label={
+              showCreate
+                ? t("settings.serviceAccounts.closeInstructions")
+                : t("settings.serviceAccounts.newLabel")
+            }
             aria-expanded={canCreate ? showCreate : undefined}
             className={rowActionButton}
           >
@@ -84,42 +100,45 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
             ) : (
               <Plus className="size-3" aria-hidden="true" />
             )}
-            {showCreate ? "Close" : "New"}
+            {showCreate ? t("common.close") : t("settings.serviceAccounts.new")}
           </button>
         }
-        bodyClassName="p-0 sm:p-0"
+        bodyClassName={canCreate ? "p-0 sm:p-0" : undefined}
       >
         {!hasPro ? (
-          <div className="p-4 sm:p-5">
-            <EmptyState
-              icon={Lock}
-              title="Service accounts are a Pro feature"
-              action={
-                <button
-                  type="button"
-                  onClick={() => setShowUpgradeDialog(true)}
-                  className={`px-3 py-1.5 text-xs ${primaryButton}`}
-                >
-                  See Pro plan
-                </button>
-              }
-            >
-              Inject secrets into GitHub Actions, GitLab CI, and other pipelines without sharing
-              your password.
-            </EmptyState>
-          </div>
+          <EmptyState
+            icon={Bot}
+            title={t("settings.serviceAccounts.proTitle")}
+            action={
+              <button
+                type="button"
+                onClick={() => setShowUpgradeDialog(true)}
+                className={`min-h-11 px-3 py-2 text-sm ${secondaryButton}`}
+              >
+                {t("settings.plan.viewPro")}
+              </button>
+            }
+          >
+            {t("settings.serviceAccounts.proDescription")}
+          </EmptyState>
         ) : !project ? (
-          <div className="p-4 sm:p-5">
-            <EmptyState icon={FolderKanban} title="Create a project first">
-              Service accounts belong to a project you own. Run{" "}
-              <code className="font-mono text-foreground">relic</code> to create one.
-            </EmptyState>
-          </div>
+          <EmptyState icon={FolderKanban} title={t("settings.serviceAccounts.createProject")}>
+            <Trans
+              id="settings.serviceAccounts.projectRequired"
+              values={{
+                command: (
+                  <code dir="ltr" className="font-mono text-foreground">
+                    relic
+                  </code>
+                ),
+              }}
+            />
+          </EmptyState>
         ) : (
           <>
             <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-5">
-              <label htmlFor={selectId} className="shrink-0 text-xs text-muted-foreground">
-                Project
+              <label htmlFor={selectId} className="shrink-0 text-sm text-foreground/65">
+                {t("settings.project")}
               </label>
               {projects.length > 1 ? (
                 <Select
@@ -133,30 +152,31 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
                   className="sm:w-64"
                 />
               ) : (
-                <span id={selectId} className="text-sm font-medium text-foreground">
+                <bdi id={selectId} className="text-sm font-medium wrap-anywhere text-foreground">
                   {project.name}
-                </span>
+                </bdi>
               )}
             </div>
 
             {showCreate && (
-              <div className="space-y-3 border-b border-border bg-muted/20 px-4 py-4 sm:px-5">
-                <div className="space-y-0.5">
-                  <h3 className="text-sm font-medium text-foreground">
-                    Create a service account from the CLI
-                  </h3>
-                  <p className="text-xs text-muted-foreground text-pretty">
-                    The token is generated and encrypted on your machine, so creation happens in the
-                    terminal. It appears here once created.
+              <div className="space-y-4 border-b border-border bg-muted/20 p-4 sm:p-5">
+                <div className="space-y-1">
+                  <h4 className="text-sm font-medium text-foreground">
+                    {t("settings.serviceAccounts.createTitle")}
+                  </h4>
+                  <p className="text-sm leading-relaxed text-pretty text-foreground/65">
+                    {t("settings.serviceAccounts.createDescription")}
                   </p>
                 </div>
                 <div className="space-y-2">
-                  <p className="text-[11px] text-muted-foreground">Basic token</p>
+                  <p className="text-[13px] text-foreground/70">
+                    {t("settings.serviceAccounts.basicToken")}
+                  </p>
                   <CommandLine
                     command={`relic service-account create --name "ci" --project ${project.id}`}
                   />
-                  <p className="pt-1 text-[11px] text-muted-foreground">
-                    Locked to a GitHub repo with OIDC (recommended)
+                  <p className="pt-1 text-[13px] text-foreground/70">
+                    {t("settings.serviceAccounts.githubToken")}
                   </p>
                   <CommandLine
                     command={`relic service-account create --name "github-ci" --project ${project.id} --github my-org/my-repo`}
@@ -166,29 +186,33 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
                   href={`${SITE_DOCS_URL}/guides/service-accounts`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className={`inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
+                  className={`inline-flex items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
                 >
-                  Service account guide
+                  {t("settings.serviceAccounts.guide")}
                   <ExternalLink className="size-3" aria-hidden="true" />
-                  <span className="sr-only"> (opens in a new tab)</span>
+                  <span className="sr-only"> {t("settings.newTab")}</span>
                 </a>
               </div>
             )}
 
             {accounts === undefined ? (
-              <div
-                className="space-y-2 p-4 animate-pulse motion-reduce:animate-none sm:p-5"
-                aria-busy="true"
-              >
-                <span className="sr-only">Loading service accounts…</span>
-                <div className="h-10 bg-muted/70" aria-hidden="true" />
-                <div className="h-10 bg-muted/70" aria-hidden="true" />
-              </div>
+              <ListSkeleton label={t("settings.serviceAccounts.loadingLabel")} rows={2} />
             ) : visibleAccounts.length === 0 ? (
               <div className="p-4 sm:p-5">
-                <EmptyState icon={Bot} title={`No service accounts in ${project.name}`}>
-                  Use <span className="font-medium text-foreground">New</span> to see the command
-                  for creating one.
+                <EmptyState
+                  icon={Bot}
+                  title={t("settings.serviceAccounts.empty", { project: project.name })}
+                >
+                  <Trans
+                    id="settings.serviceAccounts.emptyDescription"
+                    values={{
+                      action: (
+                        <span className="font-medium text-foreground">
+                          {t("settings.serviceAccounts.new")}
+                        </span>
+                      ),
+                    }}
+                  />
                 </EmptyState>
               </div>
             ) : (
@@ -196,62 +220,75 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
                 {visibleAccounts.map((sa) => {
                   const expired = !!sa.expiresAt && sa.expiresAt < Date.now();
                   const meta = [
-                    `created ${formatDate(sa.createdAt)}`,
-                    sa.lastUsedAt ? `used ${formatTimeAgo(sa.lastUsedAt)}` : "never used",
+                    t("settings.credentials.created", { date: formatDate(sa.createdAt) }),
+                    sa.lastUsedAt
+                      ? t("settings.credentials.used", { time: formatTimeAgo(sa.lastUsedAt) })
+                      : t("settings.credentials.neverUsed"),
                   ];
-                  if (sa.expiresAt && !expired) meta.push(`expires ${formatDate(sa.expiresAt)}`);
+                  if (sa.expiresAt && !expired) {
+                    meta.push(
+                      t("settings.credentials.expires", { date: formatDate(sa.expiresAt) }),
+                    );
+                  }
 
                   return (
-                    <li
-                      key={sa.id}
-                      className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-5"
-                    >
-                      <div className="min-w-0 flex-1 space-y-1">
+                    <li key={sa.id} className={credentialRow}>
+                      <div className="min-w-0 flex-1 space-y-1.5">
                         <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                          <span className="truncate text-sm font-medium text-foreground">
+                          <bdi className="text-sm font-medium wrap-anywhere text-foreground">
                             {sa.name}
-                          </span>
-                          <code className="font-mono text-xs text-muted-foreground">
+                          </bdi>
+                          <code dir="ltr" className="font-mono text-xs text-muted-foreground">
                             {sa.tokenPrefix}…
                           </code>
                           <StatusLabel
-                            status={expired ? "expired" : "active"}
+                            status={
+                              expired
+                                ? t("settings.credentials.expired")
+                                : t("settings.credentials.active")
+                            }
                             toneName={expired ? "warning" : "success"}
                           />
                         </div>
-                        <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
+                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted-foreground">
                           <span
+                            dir={sa.oidcIssuer ? "ltr" : undefined}
                             className={cn(
-                              "inline-flex items-center gap-1 border px-1.5 py-px font-mono text-[10px]",
+                              "inline-flex items-center gap-1.5 px-1.5 font-mono wrap-anywhere",
                               sa.oidcIssuer
-                                ? "border-electric-ink/30 bg-electric-ink/5 text-electric-ink"
-                                : "border-border text-foreground/60",
+                                ? "bg-electric-ink/10 text-ink"
+                                : "bg-muted text-foreground/65",
                             )}
                             title={sa.oidcSubjectPattern}
                           >
-                            <Shield className="size-2.5" aria-hidden="true" />
-                            {sa.oidcIssuer ? `OIDC · ${issuerLabel(sa.oidcIssuer)}` : "token only"}
+                            <Shield className="size-3 shrink-0" aria-hidden="true" />
+                            {sa.oidcIssuer
+                              ? `OIDC · ${issuerLabel(sa.oidcIssuer)}`
+                              : t("settings.serviceAccounts.tokenOnly")}
                           </span>
                           <span>{meta.join(" · ")}</span>
                         </div>
                       </div>
                       {!expired && (
-                        <div className="flex shrink-0 gap-2 self-start sm:self-auto">
+                        <div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-auto">
                           <button
                             type="button"
                             onClick={() => setSaToConfigOidc(sa)}
-                            aria-label={`${sa.oidcIssuer ? "Edit" : "Add"} OIDC policy for ${sa.name}`}
+                            aria-label={t(
+                              sa.oidcIssuer ? "settings.oidc.editLabel" : "settings.oidc.addLabel",
+                              { name: sa.name },
+                            )}
                             className={rowActionButton}
                           >
-                            {sa.oidcIssuer ? "Edit OIDC" : "Add OIDC"}
+                            {sa.oidcIssuer ? t("settings.oidc.edit") : t("settings.oidc.add")}
                           </button>
                           <button
                             type="button"
                             onClick={() => setSaToRevoke(sa)}
-                            aria-label={`Revoke ${sa.name}`}
+                            aria-label={t("settings.credentials.revokeNamed", { name: sa.name })}
                             className={rowDangerButton}
                           >
-                            Revoke
+                            {t("settings.credentials.revoke")}
                           </button>
                         </div>
                       )}

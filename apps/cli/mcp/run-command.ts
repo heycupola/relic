@@ -365,6 +365,8 @@ export interface RunCapturedOptions {
   secrets: Record<string, string>;
   timeoutMs: number;
   maxOutputChars?: number;
+  /** Reviewed runs send both streams to the null device, never into model context. */
+  discardOutput?: boolean;
   cwd?: string;
 }
 
@@ -411,8 +413,8 @@ export async function runCommandCaptured(options: RunCapturedOptions): Promise<R
     env: options.env,
     cwd: options.cwd,
     stdin: "ignore",
-    stdout: "pipe",
-    stderr: "pipe",
+    stdout: options.discardOutput ? "ignore" : "pipe",
+    stderr: options.discardOutput ? "ignore" : "pipe",
     detached: IS_POSIX,
   });
 
@@ -446,21 +448,21 @@ export async function runCommandCaptured(options: RunCapturedOptions): Promise<R
 
   try {
     const [stdout, stderr] = await Promise.all([
-      captureStream(proc.stdout, captureLimit, registerCancel),
-      captureStream(proc.stderr, captureLimit, registerCancel),
+      proc.stdout && captureStream(proc.stdout, captureLimit, registerCancel),
+      proc.stderr && captureStream(proc.stderr, captureLimit, registerCancel),
     ]);
     await proc.exited;
 
-    const out = finalizeOutput(stdout, options.secrets, maxChars);
-    const err = finalizeOutput(stderr, options.secrets, maxChars);
+    const out = stdout && finalizeOutput(stdout, options.secrets, maxChars);
+    const err = stderr && finalizeOutput(stderr, options.secrets, maxChars);
     return {
       exitCode: proc.exitCode,
       signal: proc.signalCode == null ? null : String(proc.signalCode),
       timedOut,
-      stdout: out.text,
-      stderr: err.text,
-      stdoutTruncated: out.truncated,
-      stderrTruncated: err.truncated,
+      stdout: out?.text ?? "",
+      stderr: err?.text ?? "",
+      stdoutTruncated: out?.truncated ?? false,
+      stderrTruncated: err?.truncated ?? false,
     };
   } finally {
     clearTimeout(timeoutTimer);

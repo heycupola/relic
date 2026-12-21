@@ -16,7 +16,7 @@ export function HashAwareDetails({ className, summary, children }: HashAwareDeta
   useEffect(() => {
     const openForHash = () => {
       const details = ref.current;
-      const id = decodeURIComponent(window.location.hash.slice(1));
+      const id = window.location.hash.slice(1);
       if (!details || !id) return;
       const target = document.getElementById(id);
       if (!target || !details.contains(target) || details.open) return;
