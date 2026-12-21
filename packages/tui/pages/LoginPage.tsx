@@ -157,7 +157,7 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           </box>
 
           <box height={1} marginBottom={0} justifyContent="center" alignItems="center">
-            <text fg={THEME_COLORS.textMuted}>End-to-end encrypted secrets</text>
+            <text fg={THEME_COLORS.textMuted}>Secrets for your code, not your prompts.</text>
           </box>
 
           <box flexDirection="column" width={52} marginTop={1} gap={0}>

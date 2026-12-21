@@ -5,6 +5,7 @@ import { api } from "@repo/backend";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { Dialog } from "@/components/dialog";
+import { Trans, useI18n } from "@/lib/i18n";
 import { dangerButton, secondaryButton } from "@/lib/styles";
 
 interface RevokeApiKeyDialogProps {
@@ -20,6 +21,7 @@ export function RevokeApiKeyDialog({
   apiKeyId,
   apiKeyName,
 }: RevokeApiKeyDialogProps) {
+  const { t } = useI18n();
   const revokeApiKey = useMutation(api.apiKey.revokeApiKey);
   const [isRevoking, setIsRevoking] = useState(false);
   const [error, setError] = useState("");
@@ -36,7 +38,7 @@ export function RevokeApiKeyDialog({
       await revokeApiKey({ apiKeyId });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to revoke API key");
+      setError(err instanceof Error ? err.message : t("settings.apiKeys.revokeError"));
     } finally {
       setIsRevoking(false);
     }
@@ -44,14 +46,16 @@ export function RevokeApiKeyDialog({
 
   return (
     <Dialog open={open} onClose={handleClose} closeOnBackdrop={!isRevoking}>
-      <div className="p-5 space-y-4">
+      <div className="space-y-5 p-5">
         <div className="space-y-2">
-          <h2 className="text-base font-semibold text-foreground">Revoke API key</h2>
-          <p className="text-sm text-foreground/70 leading-relaxed">
-            Are you sure you want to revoke{" "}
-            <span className="font-medium text-foreground">&ldquo;{apiKeyName}&rdquo;</span>? Any
-            applications or CI/CD pipelines using this key will lose access immediately. This action
-            cannot be undone.
+          <h2 className="text-lg font-medium tracking-tight">
+            {t("settings.apiKeys.revokeTitle")}
+          </h2>
+          <p className="text-sm leading-relaxed wrap-anywhere text-foreground/70">
+            <Trans
+              id="settings.apiKeys.revokeDescription"
+              values={{ name: <bdi className="font-medium text-foreground">{apiKeyName}</bdi> }}
+            />
           </p>
         </div>
 
@@ -61,14 +65,14 @@ export function RevokeApiKeyDialog({
           </p>
         )}
 
-        <div className="flex gap-3 pt-1">
+        <div className="flex gap-3">
           <button
             type="button"
             onClick={handleClose}
             disabled={isRevoking}
             className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
           >
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="button"
@@ -77,7 +81,7 @@ export function RevokeApiKeyDialog({
             aria-busy={isRevoking}
             className={`flex-1 p-2.5 text-sm ${dangerButton}`}
           >
-            {isRevoking ? "Revoking…" : "Revoke"}
+            {isRevoking ? t("settings.credentials.revoking") : t("settings.credentials.revoke")}
           </button>
         </div>
       </div>

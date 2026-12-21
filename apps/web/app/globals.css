@@ -1,9 +1,12 @@
 @import "@repo/ui/globals.css";
 @source "../**/*.{ts,tsx}";
 
-/* The next/font variables live on <html>, so this resolves at :root. */
+@theme inline {
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+}
+
 :root {
-  --font-heading: var(--font-space-grotesk), ui-sans-serif, system-ui, sans-serif;
   color-scheme: light;
 }
 
@@ -16,11 +19,31 @@ html:has(dialog:modal) {
 }
 
 @utility site-container {
-  @apply mx-auto w-full max-w-5xl px-5 sm:px-8 lg:px-12;
+  @apply mx-auto w-full max-w-5xl;
+  padding-left: max(1.25rem, env(safe-area-inset-left));
+  padding-right: max(1.25rem, env(safe-area-inset-right));
+
+  @media (width >= 40rem) {
+    padding-left: max(2rem, env(safe-area-inset-left));
+    padding-right: max(2rem, env(safe-area-inset-right));
+  }
+
+  @media (width >= 64rem) {
+    padding-left: max(3rem, env(safe-area-inset-left));
+    padding-right: max(3rem, env(safe-area-inset-right));
+  }
 }
 
 @utility site-heading {
   @apply text-2xl font-medium tracking-[-0.035em] sm:text-[1.75rem] sm:leading-tight;
+}
+
+@utility site-title {
+  @apply text-[clamp(2rem,8vw,2.5rem)] leading-[1.1] font-[550] tracking-[-0.045em] sm:text-[2.75rem] lg:text-5xl;
+}
+
+@utility reading-layout {
+  @apply grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_14rem] lg:gap-14 lg:py-12;
 }
 
 @utility text-ink {
@@ -61,10 +84,72 @@ html:has(dialog:modal) {
   }
 }
 
-.content-prose {
-  color: color-mix(in oklab, var(--foreground) 82%, transparent);
-  font-size: 1.0625rem;
+.content-prose,
+.legal-prose {
+  color: color-mix(in oklab, var(--foreground) 80%, transparent);
+  font-size: clamp(1rem, 1.75vw, 1.0625rem);
   line-height: 1.75;
+  overflow-wrap: break-word;
+}
+
+.legal-prose {
+  font-size: 1rem;
+}
+
+.legal-prose > * + section {
+  margin-top: 2rem;
+  border-top: 1px solid var(--border);
+  padding-top: 2rem;
+}
+
+.legal-prose section > * + * {
+  margin-top: 1rem;
+}
+
+.legal-prose h3 {
+  color: var(--foreground);
+  font-weight: 550;
+  margin-top: 1.5rem;
+  margin-bottom: 0.375rem;
+}
+
+.legal-prose :is(p, li) a {
+  color: var(--foreground);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--electric-ink) 55%, transparent);
+  text-underline-offset: 0.25rem;
+}
+
+.legal-prose a:hover {
+  @apply text-ink;
+}
+
+.legal-prose table {
+  width: 100%;
+  text-align: start;
+  font-size: clamp(0.8125rem, 2.5vw, 0.9375rem);
+  line-height: 1.6;
+  overflow-wrap: break-word;
+}
+
+.legal-prose tr {
+  border-bottom: 1px solid var(--border);
+}
+
+.legal-prose th {
+  font-weight: 500;
+  color: var(--foreground);
+}
+
+.legal-prose :is(th, td) {
+  padding-block: 0.75rem;
+  padding-inline: 0 0.75rem;
+  vertical-align: top;
+}
+
+.legal-prose :is(th, td):last-child {
+  padding-inline-end: 0;
+  white-space: nowrap;
 }
 
 .content-prose > :first-child {
@@ -77,18 +162,22 @@ html:has(dialog:modal) {
 
 .content-prose h2,
 .content-prose h3,
-.content-prose h4 {
+.content-prose h4,
+.legal-prose h2 {
   color: var(--foreground);
-  font-family: var(--font-heading);
-  font-weight: 600;
-  letter-spacing: -0.02em;
+  font-weight: 550;
+  letter-spacing: -0.03em;
   text-wrap: balance;
+}
+
+.legal-prose h2,
+.content-prose h2 {
+  font-size: clamp(1.25rem, 3vw, 1.5rem);
+  line-height: 1.25;
 }
 
 .content-prose h2 {
   margin-top: 3rem;
-  font-size: 1.625rem;
-  line-height: 1.25;
 }
 
 .content-prose h3 {
@@ -114,11 +203,26 @@ html:has(dialog:modal) {
 }
 
 .content-prose ul,
-.content-prose ol {
-  padding-left: 1.25rem;
+.content-prose ol,
+.legal-prose ul {
+  padding-inline-start: 1.25rem;
 }
 
-.content-prose ul {
+.content-prose pre,
+.legal-prose pre {
+  overflow-wrap: anywhere;
+}
+
+.content-prose :not(pre) > code,
+.legal-prose :not(pre) > code {
+  overflow-wrap: normal;
+  word-break: normal;
+  hyphens: none;
+  white-space: normal;
+}
+
+.content-prose ul,
+.legal-prose ul {
   list-style: square;
 }
 
@@ -126,16 +230,19 @@ html:has(dialog:modal) {
   list-style: decimal;
 }
 
-.content-prose li + li {
+.content-prose li + li,
+.legal-prose li + li {
   margin-top: 0.5rem;
 }
 
-.content-prose li::marker {
-  color: var(--muted-foreground);
+.content-prose li::marker,
+.legal-prose li::marker {
+  @apply text-ink;
 }
 
 .content-prose li > ul,
-.content-prose li > ol {
+.content-prose li > ol,
+.content-prose li > p + p {
   margin-top: 0.5rem;
 }
 
@@ -144,29 +251,13 @@ html:has(dialog:modal) {
   margin-bottom: 1.5rem;
 }
 
-.content-prose-compact {
-  font-size: 0.9375rem;
-  line-height: 1.7;
-}
-
-.content-prose-compact > * + * {
-  margin-top: 1rem;
-}
-
-.content-prose-compact > ul > li + li,
-.content-prose-compact > ol > li + li {
-  margin-top: 0.875rem;
-}
-
 .content-prose .changelog-label {
   margin-top: 2rem;
-  font-family: var(--font-mono);
-  font-size: 0.6875rem;
-  font-weight: 500;
-  letter-spacing: 0.22em;
-  line-height: 1.4;
-  text-transform: uppercase;
-  color: var(--muted-foreground);
+  font-size: 1.25rem;
+}
+
+.content-prose .changelog-label + ul > li + li {
+  margin-top: 1.25rem;
 }
 
 .content-prose strong {

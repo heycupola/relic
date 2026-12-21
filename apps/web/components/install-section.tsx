@@ -49,8 +49,8 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
         role="tablist"
         aria-label="Installation methods"
         className={cn(
-          "flex flex-wrap justify-between gap-x-1 font-mono text-xs",
-          !compact && "@sm:justify-start @sm:gap-x-6 @sm:text-sm",
+          "flex flex-wrap justify-start gap-x-1 overflow-visible font-mono text-xs",
+          !compact && "@sm:gap-x-6 @sm:text-sm",
         )}
       >
         {INSTALL_METHODS.map(({ name }, index) => (
@@ -65,9 +65,8 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
             onKeyDown={navigate}
             onClick={() => setSelected(index)}
             className={cn(
-              "relative -mb-px h-11 border-b-2 border-transparent px-1 text-foreground/60 transition-colors hover:text-foreground aria-selected:border-current aria-selected:text-foreground",
+              "relative -mb-px inline-flex min-h-11 min-w-11 items-center justify-center border-b-2 border-transparent px-1.5 text-foreground/60 transition-colors hover:text-foreground aria-selected:border-current aria-selected:text-foreground",
               focusRing,
-              compact && "h-9",
             )}
           >
             {name}
@@ -96,7 +95,7 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
             href={`${SITE_DOCS_URL}/introduction#installation`}
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-flex items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground md:mt-2 ${focusRing}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground md:mt-2 ${focusRing}`}
           >
             Installation guide <ArrowUpRight className="size-4" aria-hidden="true" />
           </a>

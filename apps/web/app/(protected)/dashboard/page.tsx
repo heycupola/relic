@@ -2,7 +2,7 @@
 
 import { api } from "@repo/backend";
 import { useQuery } from "convex/react";
-import { Activity, FolderKanban, Share2, Users } from "lucide-react";
+import { LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityLogsCard } from "@/components/dashboard/activity-logs-card";
 import { ApiKeysCard } from "@/components/dashboard/api-keys-card";
@@ -23,7 +23,8 @@ import { StatusBox } from "@/components/status-box";
 import { usePaginatedActionLogs } from "@/hooks/usePaginatedActionLogs";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { authClient } from "@/lib/auth";
-import { formatTimeAgo, pluralize } from "@/lib/format";
+import { useFormat } from "@/lib/format";
+import { type Translate, useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 
@@ -85,15 +86,22 @@ function useGetStartedDismissed() {
   return [dismissed, dismiss] as const;
 }
 
-function greeting() {
+function greeting(t: Translate, name?: string) {
   const hour = new Date().getHours();
-  if (hour < 5) return "Working late";
-  if (hour < 12) return "Good morning";
-  if (hour < 18) return "Good afternoon";
-  return "Good evening";
+  if (hour < 5)
+    return name ? t("dashboard.greeting.lateNamed", { name }) : t("dashboard.greeting.late");
+  if (hour < 12)
+    return name ? t("dashboard.greeting.morningNamed", { name }) : t("dashboard.greeting.morning");
+  if (hour < 18)
+    return name
+      ? t("dashboard.greeting.afternoonNamed", { name })
+      : t("dashboard.greeting.afternoon");
+  return name ? t("dashboard.greeting.eveningNamed", { name }) : t("dashboard.greeting.evening");
 }
 
 export default function DashboardPage() {
+  const { t } = useI18n();
+  const { formatTimeAgo } = useFormat();
   useEffect(() => {
     trackWebEvent("web_page_viewed", { page: "dashboard" });
   }, []);
@@ -186,61 +194,72 @@ export default function DashboardPage() {
 
   const stats: Stat[] = [
     {
-      label: "Projects",
-      icon: FolderKanban,
+      label: t("dashboard.projects.title"),
       value: ownedActive.length,
-      hint: billing ? `${billing.projects.active} of ${billing.projects.included} included` : "",
+      hint: billing
+        ? t("dashboard.stats.included", {
+            active: billing.projects.active,
+            included: billing.projects.included,
+          })
+        : "",
       hintTone: excessProjects > 0 ? "warning" : undefined,
     },
     {
-      label: "Shared with you",
-      icon: Share2,
+      label: t("dashboard.stats.shared"),
       value: sharedWithMe.length,
-      hint: sharedWithMe.length > 0 ? `from ${pluralize(sharers, "person", "people")}` : "none yet",
+      hint:
+        sharedWithMe.length > 0
+          ? t("dashboard.stats.sharers", { count: sharers })
+          : t("dashboard.stats.noneYet"),
     },
     {
-      label: "Collaborators",
-      icon: Users,
+      label: t("dashboard.stats.collaborators"),
       value: collaborators,
-      hint: hasPro ? "across your projects" : "Pro feature",
+      hint: hasPro ? t("dashboard.stats.acrossProjects") : t("dashboard.stats.proFeature"),
     },
     {
-      label: "Last activity",
-      icon: Activity,
+      label: t("dashboard.stats.lastActivity"),
       value: lastLog ? formatTimeAgo(lastLog.timestamp) : "—",
-      hint: lastLog ? (lastLog.projectName ?? "latest change") : "no changes yet",
+      hint: lastLog
+        ? (lastLog.projectName ?? t("dashboard.stats.latestChange"))
+        : t("dashboard.stats.noChanges"),
     },
   ];
 
   const summary = isLoading
-    ? "Loading your workspace…"
+    ? t("dashboard.summary.loading")
     : isNewUser
-      ? "Welcome to Relic. Let's get your first secrets encrypted."
-      : `${pluralize(ownedUnlocked.length, "active project")}${
-          sharedWithMe.length > 0 ? `, ${sharedWithMe.length} shared with you` : ""
-        }. Everything is end-to-end encrypted.`;
+      ? t("dashboard.summary.welcome")
+      : sharedWithMe.length > 0
+        ? t("dashboard.summary.withShared", {
+            active: ownedUnlocked.length,
+            shared: sharedWithMe.length,
+          })
+        : t("dashboard.summary.active", { active: ownedUnlocked.length });
 
   return (
     <>
       <Dialog open={upgradeState === "redirecting"} onClose={() => void 0} closeOnBackdrop={false}>
         <div className="space-y-4 p-6 text-center">
-          <div
-            className="mx-auto size-6 animate-spin rounded-full border-2 border-foreground/20 border-t-foreground motion-reduce:animate-none"
+          <LoaderCircle
+            className="mx-auto size-6 text-ink motion-safe:animate-spin"
             aria-hidden="true"
           />
           <div className="space-y-1" role="status">
-            <h2 className="text-base font-semibold text-foreground">Upgrading to Pro</h2>
-            <p className="text-sm text-foreground/60">Redirecting you to checkout…</p>
+            <h2 className="text-lg font-medium tracking-tight">{t("dashboard.upgrade.title")}</h2>
+            <p className="text-sm text-foreground/65">{t("dashboard.upgrade.redirecting")}</p>
           </div>
         </div>
       </Dialog>
 
       <Dialog open={upgradeState === "already_pro"} onClose={() => setUpgradeState("idle")}>
-        <div className="space-y-4 p-5">
+        <div className="space-y-5 p-5">
           <div className="space-y-2">
-            <h2 className="text-base font-semibold text-foreground">You're already on Pro</h2>
+            <h2 className="text-lg font-medium tracking-tight">
+              {t("dashboard.upgrade.alreadyPro")}
+            </h2>
             <p className="text-sm leading-relaxed text-foreground/70">
-              All Pro features are unlocked on your account.
+              {t("dashboard.upgrade.unlocked")}
             </p>
           </div>
           <button
@@ -248,17 +267,17 @@ export default function DashboardPage() {
             onClick={() => setUpgradeState("idle")}
             className={`w-full p-2.5 text-sm ${primaryButton}`}
           >
-            Got it
+            {t("dashboard.upgrade.acknowledge")}
           </button>
         </div>
       </Dialog>
 
       <Dialog open={upgradeState === "error"} onClose={() => setUpgradeState("idle")}>
-        <div className="space-y-4 p-5">
+        <div className="space-y-5 p-5">
           <div className="space-y-2">
-            <h2 className="text-base font-semibold text-foreground">Checkout failed</h2>
+            <h2 className="text-lg font-medium tracking-tight">{t("dashboard.upgrade.failed")}</h2>
             <p className="text-sm leading-relaxed text-foreground/70">
-              We couldn't start checkout. Please try again in a moment.
+              {t("dashboard.upgrade.retry")}
             </p>
           </div>
           <button
@@ -266,37 +285,39 @@ export default function DashboardPage() {
             onClick={() => setUpgradeState("idle")}
             className={`w-full p-2.5 text-sm ${secondaryButton}`}
           >
-            Close
+            {t("common.close")}
           </button>
         </div>
       </Dialog>
 
-      <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:space-y-8 sm:px-6 sm:py-10 lg:px-12">
-        <PageHeader
-          eyebrow={`~/dashboard`}
-          title={firstName ? `${greeting()}, ${firstName}` : greeting()}
-          description={summary}
-        />
+      <div className="site-enter space-y-6 sm:space-y-8">
+        <PageHeader title={greeting(t, firstName)} description={summary} />
 
         {(showGraceNotice || showRestrictedNotice) && (
           <div className="space-y-3">
             {showGraceNotice && (
               <StatusBox variant="warning">
-                <h2 className="text-sm font-medium text-foreground">Your Pro plan has ended</h2>
+                <h2 className="text-sm font-medium text-foreground">
+                  {t("dashboard.billing.ended")}
+                </h2>
                 <p className="mt-1 text-pretty">
-                  Everything stays unlocked for{" "}
-                  {pluralize(billing.gracePeriodDaysRemaining, "more day")}. After that only your
-                  newest project stays available. Archive {pluralize(excessProjects, "project")} or
-                  upgrade to keep full access.
+                  {t("dashboard.billing.grace", {
+                    days: billing.gracePeriodDaysRemaining,
+                    count: excessProjects,
+                  })}
                 </p>
               </StatusBox>
             )}
             {showRestrictedNotice && (
               <StatusBox variant="warning">
-                <h2 className="text-sm font-medium text-foreground">Some projects are locked</h2>
+                <h2 className="text-sm font-medium text-foreground">
+                  {t("dashboard.billing.locked")}
+                </h2>
                 <p className="mt-1 text-pretty">
-                  The Free plan includes {pluralize(billing.projects.included, "project")}. Archive{" "}
-                  {pluralize(excessProjects, "project")} or upgrade to Pro to unlock them again.
+                  {t("dashboard.billing.restricted", {
+                    included: billing.projects.included,
+                    count: excessProjects,
+                  })}
                 </p>
               </StatusBox>
             )}
@@ -305,23 +326,22 @@ export default function DashboardPage() {
 
         <StatStrip stats={stats} isLoading={isLoading || logsLoading} />
 
-        {showGetStarted && (
-          <GetStartedCard
-            hasProject={projects.length > 0}
-            hasSecrets={hasSecrets}
-            onDismiss={dismissGetStarted}
-          />
-        )}
-
-        <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3">
-          <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:col-span-2">
+        <div className="grid gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="flex min-w-0 flex-col gap-5 sm:gap-6">
+            {showGetStarted && (
+              <GetStartedCard
+                hasProject={projects.length > 0}
+                hasSecrets={hasSecrets}
+                onDismiss={dismissGetStarted}
+              />
+            )}
             {isLoading ? (
-              <CardSkeleton label="projects" rows={3} />
+              <CardSkeleton label={t("dashboard.section.projects")} rows={3} />
             ) : (
               !isNewUser && <ProjectsOverviewCard projects={projects} />
             )}
             {logsLoading ? (
-              <CardSkeleton label="activity" rows={5} />
+              <CardSkeleton label={t("dashboard.section.activity")} rows={5} />
             ) : (
               <ActivityLogsCard
                 logs={actionLogs}
@@ -332,9 +352,12 @@ export default function DashboardPage() {
               />
             )}
           </div>
-          <aside className="flex min-w-0 flex-col gap-4 sm:gap-5" aria-label="Plan and rotation">
+          <aside
+            className="grid min-w-0 gap-5 sm:gap-6 md:grid-cols-2 lg:flex lg:flex-col"
+            aria-label={t("dashboard.section.planAndRotation")}
+          >
             {isLoading ? (
-              <CardSkeleton label="plan" rows={2} />
+              <CardSkeleton label={t("dashboard.section.plan")} rows={2} />
             ) : (
               <PlanCard
                 hasPro={hasPro}
@@ -344,7 +367,7 @@ export default function DashboardPage() {
               />
             )}
             {rotationAlerts === undefined ? (
-              <CardSkeleton label="rotation" rows={2} />
+              <CardSkeleton label={t("dashboard.section.rotation")} rows={2} />
             ) : (
               <RotationCard alerts={rotationAlerts} className="lg:flex-1" />
             )}
@@ -353,24 +376,21 @@ export default function DashboardPage() {
 
         {!showGetStarted && <QuickActionsCard />}
 
-        <section aria-labelledby="machine-access-heading" className="space-y-4 sm:space-y-5">
-          <div className="flex items-center gap-4">
-            <div className="space-y-0.5">
-              <h2
-                id="machine-access-heading"
-                className="font-[family-name:var(--font-heading)] text-lg font-semibold text-foreground"
-              >
-                Machine access
-              </h2>
-              <p className="text-sm text-foreground/60">
-                Credentials for CI/CD, scripts, and integrations.
-              </p>
-            </div>
-            <div className="h-px flex-1 bg-border" aria-hidden="true" />
+        <section
+          aria-labelledby="machine-access-heading"
+          className="space-y-5 pt-2 sm:space-y-6 sm:pt-4"
+        >
+          <div className="space-y-1.5">
+            <h2 id="machine-access-heading" className="site-heading">
+              {t("dashboard.machine.title")}
+            </h2>
+            <p className="text-sm text-foreground/65">{t("dashboard.machine.description")}</p>
           </div>
-          <div className="grid grid-cols-1 gap-4 sm:gap-5">
+          <div
+            className={`grid gap-5 sm:gap-6 ${!hasPro && apiKeysData?.length === 0 ? "md:grid-cols-2" : ""}`}
+          >
             {isLoading ? (
-              <CardSkeleton label="service accounts" rows={2} />
+              <CardSkeleton label={t("dashboard.section.serviceAccounts")} rows={2} />
             ) : (
               <ServiceAccountsCard
                 hasPro={hasPro}

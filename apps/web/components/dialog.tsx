@@ -2,6 +2,7 @@
 
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { useI18n } from "@/lib/i18n";
 
 interface DialogProps {
   open: boolean;
@@ -26,6 +27,7 @@ export function Dialog({
   labelledBy,
   label,
 }: DialogProps) {
+  const { locale } = useI18n();
   const [mounted, setMounted] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
   const fallbackHeadingId = useId();
@@ -93,9 +95,9 @@ export function Dialog({
   if (!mounted || !open) return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-end justify-center p-0 sm:items-center sm:p-4">
+    <div className="fixed inset-0 z-[70] flex items-end justify-center p-0 pt-[env(safe-area-inset-top)] sm:items-center sm:p-4">
       <div
-        className="fixed inset-0 bg-black/50"
+        className="fixed inset-0 bg-black/55 backdrop-blur-xs"
         onClick={() => {
           if (dismissibleRef.current) onClose();
         }}
@@ -103,8 +105,9 @@ export function Dialog({
       />
       <div
         ref={panelRef}
-        className="relative z-10 w-full max-w-md border-2 border-border bg-background max-h-[85dvh] overflow-y-auto overscroll-contain outline-none sm:max-h-none sm:overflow-y-visible"
+        className="site-enter relative z-10 w-full max-w-md border border-border bg-background max-h-[90dvh] overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] shadow-xl outline-none sm:max-h-[calc(100dvh-3rem)] sm:pb-0"
         role="dialog"
+        lang={locale}
         aria-modal="true"
         aria-labelledby={labelledBy}
         aria-label={labelledBy ? undefined : label}

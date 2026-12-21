@@ -1,6 +1,6 @@
 # Relic CLI
 
-End-to-end encrypted secrets CLI for developers and AI agents. Fetches encrypted secrets from the server, decrypts them locally on your device, and injects them into processes without writing `.env` files to disk.
+Use the same end-to-end encrypted project from your terminal and your coding agent. `relic run` starts a program with its environment. `relic mcp` exposes tools to an agent over stdio.
 
 ## Installation
 
@@ -31,7 +31,7 @@ See the [installation guide](https://docs.withrelic.com/introduction#installatio
 | `relic service-account create` | Create a service account (CI/CD token, optional OIDC policy)    |
 | `relic service-account list`   | List service accounts for a project                             |
 | `relic service-account revoke` | Revoke a service account by `--name` or `--id`                  |
-| `relic mcp`                    | Start the MCP server (stdio) for AI assistants                  |
+| `relic mcp`                    | Configure key checks, reviewed runs, or the original MCP tools  |
 | `relic upgrade`                | Upgrade via Homebrew, npm, Bun, or the `curl` install script    |
 | `relic version`                | Print the installed version                                     |
 | `relic telemetry status`       | Show telemetry status                                           |
@@ -76,6 +76,21 @@ Accepts the same flags as `relic run`, plus `--force` to open a nested shell. Th
 ```bash
 relic shell -e development
 ```
+
+### `relic mcp`
+
+Choose one command for your MCP client to launch. The restricted modes require a local `relic login` and a linked `relic.toml`. They bind to that project at startup, with the `development` root as the default.
+
+```bash
+relic mcp --mode check
+relic mcp --mode review -e development -f api
+```
+
+- `check` exposes only `check-keys`. The names-only API answers whether requested keys exist. The result contains `ok`, `checked`, and `missing`.
+- `review` adds `run-with-secrets`. Each request needs an explicit list of keys and fresh local approval before Relic loads their values. The process receives the selected values plus a small set of system variables. Both output streams are discarded.
+- Without `--mode`, the original tools remain available. `--approval ask` or `--approval session` adds local confirmation to that tool set; the default is `off`. Neither setting changes the original output policy.
+
+See the [tool schemas](https://docs.withrelic.com/development/mcp) and [example project](../../examples/agent-handoff).
 
 ### `relic import`
 
@@ -199,7 +214,7 @@ Created by `relic init`. The CLI walks up from the current directory to find it.
 - **macOS and Linux:** `runWithEnv` flushes queued telemetry before the runner calls `exec`. The command replaces the native CLI, keeps its PID, and receives signals directly. Code after the call runs only on launch failure.
 - **Windows:** The runner starts a child and waits for it. When the FFI call returns, Rust clears its `Zeroizing` strings and the CLI clears its FFI buffers.
 
-The command and its descendants can read injected values. `relic run` and `relic shell` don't redact output. The [MCP server](https://docs.withrelic.com/development/mcp) uses a separate capture and redaction path.
+The command and its descendants can read injected values. `relic run` and `relic shell` don't redact output. MCP uses a separate subprocess path.
 
 ## Caching
 
@@ -300,8 +315,10 @@ deploy:
 │   ├── push/           # relic push plan, adapters (vercel, cloudflare, github, fly)
 │   └── types.ts        # SecretScope type
 ├── mcp/
+│   ├── agent.ts        # Pinned targets, key selection, reviewed environment
+│   ├── approval.ts     # Operator prompts and session approvals
 │   ├── server.ts       # relic mcp (MCP tools)
-│   └── run-command.ts  # run-with-secrets: redaction, timeout, output cap
+│   └── run-command.ts  # Discard or redact output, enforce timeouts
 ├── ffi/
 │   ├── bridge.ts       # RunnerBridge FFI wrapper
 │   ├── helper.ts       # Library loading (dlopen)

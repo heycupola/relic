@@ -37,6 +37,12 @@ The status bar also tells you when something needs attention:
 | `Relic: upgrade CLI`      | Your CLI predates `relic secrets` and `relic projects --json`. Run `relic upgrade`. |
 | `Relic: select environment` | Click to pick an environment.                                                    |
 
+## Copy a key check for an agent
+
+Put your cursor on `DATABASE_URL` in `process.env.DATABASE_URL` or `os.getenv("DATABASE_URL")`. Run **Relic: Copy Key Check for Agent** from the Command Palette. Review the text, then paste it into your agent.
+
+The command copies a task containing just that key name, not its value, the surrounding code, or your project details. It doesn't call a model. Your [agent's MCP server](/guides/coding-agents) determines where to check, independently of the editor's environment picker.
+
 ## Run commands
 
 **Relic: Run with Secrets** asks for a command and runs it in a terminal:

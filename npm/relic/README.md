@@ -1,6 +1,6 @@
 # Relic
 
-End-to-end encrypted secrets for developers and AI agents. Manage, share, and inject environment variables without creating plaintext `.env` files. The MCP server lists names and redacts captured output on a best-effort basis.
+Run your app with end-to-end encrypted environment variables instead of a plaintext `.env` file. The same CLI includes a local MCP server for coding agents.
 
 ## Installation
 
@@ -47,6 +47,22 @@ relic push -e production --target vercel --dry-run
 relic guard install
 relic guard scan --staged
 ```
+
+## Connect a coding agent
+
+In a linked project, configure your client to start `relic mcp --mode check`. For example, add this entry to Cursor’s `.cursor/mcp.json`:
+
+```json
+{
+  "mcpServers": {
+    "relic": { "command": "relic", "args": ["mcp", "--mode", "check"] }
+  }
+}
+```
+
+Ask which required keys are missing. The server checks names only. For locally approved commands that return status without logs, switch to `--mode review`. Check `relic mcp --help` for support before connecting. Omitting `--mode` enables a broader set of tools.
+
+[Client configurations](https://withrelic.com/agents) · [MCP reference](https://docs.withrelic.com/development/mcp)
 
 ## Commands
 

@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { keyCheckForAgentAt } from "./core/agent";
 import { findEnvReferences, scanLanguageFor } from "./core/scanner";
 import type { RelicService } from "./relic";
 
@@ -174,6 +175,46 @@ export async function copySecretGuidance(name: string, environment?: string): Pr
     "Open Relic TUI",
   );
   if (action) await vscode.commands.executeCommand("relic.openTui");
+}
+
+export async function copyKeyCheckForAgent(): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) {
+    void vscode.window.showInformationMessage("Relic: Open a source file to copy a key check.");
+    return;
+  }
+
+  const { document, selection } = editor;
+  const language = scanLanguageFor(document.languageId);
+  if (!language || document.uri.scheme !== "file") {
+    void vscode.window.showInformationMessage(
+      "Relic: Key checks support JavaScript, TypeScript, Vue, Svelte, Astro, and Python files.",
+    );
+    return;
+  }
+
+  const task =
+    editor.selections.length === 1 &&
+    keyCheckForAgentAt(
+      document.getText(),
+      language,
+      document.offsetAt(selection.start),
+      document.offsetAt(selection.end),
+    );
+  if (!task) {
+    void vscode.window.showInformationMessage(
+      'Relic: Place one cursor on the name in a static read like process.env.DATABASE_URL or os.getenv("DATABASE_URL").',
+    );
+    return;
+  }
+
+  try {
+    await vscode.env.clipboard.writeText(task);
+  } catch {
+    void vscode.window.showErrorMessage("Relic: Could not copy the key check to the clipboard.");
+    return;
+  }
+  vscode.window.setStatusBarMessage("Relic: Key check copied. Paste it into your agent.", 4000);
 }
 
 export async function ignoreVariable(name: string, uri?: vscode.Uri): Promise<void> {

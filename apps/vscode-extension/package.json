@@ -3,7 +3,7 @@
   "displayName": "Relic",
   "version": "0.2.0",
   "private": true,
-  "description": "Manage, run, debug, and test your code with end-to-end encrypted Relic secrets injected. No plaintext .env files needed on disk.",
+  "description": "Run and debug with Relic secrets, spot missing environment variables, and copy a key check for your coding agent.",
   "categories": [
     "Debuggers",
     "Linters",
@@ -93,6 +93,11 @@
         "icon": "$(refresh)"
       },
       {
+        "command": "relic.copyKeyCheckForAgent",
+        "title": "Copy Key Check for Agent",
+        "category": "Relic"
+      },
+      {
         "command": "relic.login",
         "title": "Log In",
         "category": "Relic"
@@ -127,6 +132,10 @@
         },
         {
           "command": "relic.refresh",
+          "when": "relic.hasProject"
+        },
+        {
+          "command": "relic.copyKeyCheckForAgent",
           "when": "relic.hasProject"
         }
       ],

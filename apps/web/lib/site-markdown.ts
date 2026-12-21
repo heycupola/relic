@@ -7,7 +7,13 @@ import {
   PRO_PROJECTS,
 } from "./plans";
 import {
+  AGENT_EXAMPLE_URL,
+  AGENT_GUIDE_URL,
+  AGENT_SKILL_PATH,
+  AGENTS_PATH,
+  BLOG_FEED_PATH,
   BLOG_PATH,
+  CHANGELOG_FEED_PATH,
   CHANGELOG_PATH,
   getAbsoluteUrl,
   SITE_DESCRIPTION,
@@ -21,7 +27,11 @@ import { INSTALL_METHODS, WORKFLOWS } from "./site-copy";
 
 const resources = `- [Documentation](${SITE_DOCS_URL}/introduction)
 - [CLI reference](${SITE_DOCS_URL}/guides/cli)
-- [MCP setup](${SITE_DOCS_URL}/development/mcp)
+- [MCP tools and permissions](${SITE_DOCS_URL}/development/mcp)
+- [Application profiles](${SITE_DOCS_URL}/guides/profiles)
+- [Personal vault](${SITE_DOCS_URL}/guides/personal-vault)
+- [Temporary access](${SITE_DOCS_URL}/guides/temporary-access)
+- [Environment sharing](${SITE_DOCS_URL}/guides/environment-sharing)
 - [Security model](${SITE_DOCS_URL}/configuration/security)
 - [Team sharing](${SITE_DOCS_URL}/guides/project-collaboration)
 - [CI/CD](${SITE_DOCS_URL}/guides/ci-cd-integration)
@@ -39,9 +49,22 @@ export const LLMS_TXT = `# Relic
 - [Relic in Markdown](${getAbsoluteUrl("/index.md")}): Installation, usage, pricing, and FAQ.
 - [Website](${SITE_URL})
 
+## Coding agents
+
+- [Relic skill](${getAbsoluteUrl(AGENT_SKILL_PATH)}): Instructions for checking names and requesting approved runs.
+- [MCP configuration](${getAbsoluteUrl(AGENTS_PATH)}): Choose a client and access mode.
+- [Agent guide](${AGENT_GUIDE_URL}): Setup, trust boundaries, and shared terminals.
+- [Example project](${AGENT_EXAMPLE_URL}): Test a configuration with fictional URLs.
+
 ## Resources
 
 ${resources}
+
+## Updates
+
+- [Release feed](${getAbsoluteUrl(CHANGELOG_FEED_PATH)})
+- [Blog feed](${getAbsoluteUrl(BLOG_FEED_PATH)})
+- [Public sitemap](${getAbsoluteUrl("/sitemap.xml")})
 `;
 
 export const INDEX_MARKDOWN = `# Relic
@@ -62,8 +85,8 @@ Run these commands in your project directory:
 
 \`\`\`sh
 relic login
-relic init
-relic             # Create a development environment and add secrets
+relic             # Create a project, a development environment, and a test key
+relic init        # Link this directory to the project
 relic run -e development -- echo ok
 \`\`\`
 
@@ -73,15 +96,13 @@ ${WORKFLOWS.map(({ command, title, description, docs }) => `- [${title}](${SITE_
 
 ## AI agents
 
-After signing in, configure your MCP client to run \`relic mcp\` over stdio.
-For example, to add Relic to Claude Code in the current project:
+Use the [Relic skill](${getAbsoluteUrl(AGENT_SKILL_PATH)}) with a [configured MCP client](${getAbsoluteUrl(AGENTS_PATH)}).
+The operator starts the server inside a linked project and chooses the mode:
 
-\`\`\`sh
-claude mcp add --scope project relic -- relic mcp
-\`\`\`
+- \`relic mcp --mode check\`: call \`check-keys\` with names only, e.g. \`{"keys":["DATABASE_URL"]}\`. Report missing names and stop.
+- \`relic mcp --mode review\`: also request \`run-with-secrets\` with an argument array and the exact key names. Each command needs local approval. Only the exit status, signal or timeout comes back.
 
-Agents can list key names. Output redaction is best effort. Only run trusted commands.
-See [MCP setup](${SITE_DOCS_URL}/development/mcp) for Cursor, Codex, Claude Code, and Zed.
+Both modes default to the development environment root. Check the available tools first. Never ask for values, open a .env file, or switch modes to bypass a refusal. If the CLI lacks \`--mode\`, upgrade it before connecting.
 
 ## Pricing
 

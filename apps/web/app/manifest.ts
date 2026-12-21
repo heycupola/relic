@@ -10,7 +10,7 @@ export default function manifest(): MetadataRoute.Manifest {
     scope: "/",
     display: "standalone",
     background_color: "#0E0E0E",
-    theme_color: "#252525",
+    theme_color: "#0a0a0a",
     categories: ["developer tools", "security", "productivity"],
     icons: [
       {
@@ -26,6 +26,11 @@ export default function manifest(): MetadataRoute.Manifest {
       {
         src: "/apple-icon.png",
         sizes: "180x180",
+        type: "image/png",
+      },
+      {
+        src: "/relic-logo-light.png",
+        sizes: "512x512",
         type: "image/png",
       },
     ],

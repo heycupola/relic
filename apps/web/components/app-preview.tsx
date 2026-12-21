@@ -68,7 +68,7 @@ export function AppPreview() {
             type="button"
             onClick={() => dialog.current?.close()}
             aria-label="Close demo"
-            className={`grid size-9 place-items-center text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
+            className={`grid size-11 place-items-center text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
           >
             <X className="size-5" aria-hidden="true" />
           </button>

@@ -1,16 +1,16 @@
 "use client";
 
 import { api } from "@repo/backend";
-import { cn } from "@repo/ui/lib/utils";
 import { useMutation, useQuery } from "convex/react";
-import Image from "next/image";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
+import { AccountHeading, AccountLoading, AccountShell } from "@/components/account-shell";
 import { InstallSection } from "@/components/install-section";
+import { StatusBox } from "@/components/status-box";
 import { authClient } from "@/lib/auth";
+import { useI18n, type MessageKey } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
-import { authHeadingStyle, authSubtitleStyle, focusRing, primaryButton } from "@/lib/styles";
+import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 
 type Source =
   | "google_search"
@@ -25,49 +25,54 @@ type Source =
 
 type TeamSize = "1" | "2-5" | "6-20" | "21-50" | "50+";
 
-const SOURCE_OPTIONS: { value: Source; label: string }[] = [
-  { value: "google_search", label: "Google" },
-  { value: "github", label: "GitHub" },
-  { value: "reddit", label: "Reddit" },
-  { value: "x", label: "X (Twitter)" },
-  { value: "youtube", label: "YouTube" },
-  { value: "discord", label: "Discord" },
-  { value: "friend", label: "Friend / Colleague" },
-  { value: "blog_post", label: "Blog / Article" },
-  { value: "other", label: "Other" },
-];
-
-const TEAM_SIZE_OPTIONS: { value: TeamSize; label: string }[] = [
-  { value: "1", label: "Just me" },
-  { value: "2-5", label: "2\u20135" },
-  { value: "6-20", label: "6\u201320" },
-  { value: "21-50", label: "21\u201350" },
-  { value: "50+", label: "50+" },
+const SOURCE_OPTIONS: { value: Source; label: MessageKey }[] = [
+  { value: "google_search", label: "account.onboarding.source.google" },
+  { value: "github", label: "account.onboarding.source.github" },
+  { value: "reddit", label: "account.onboarding.source.reddit" },
+  { value: "x", label: "account.onboarding.source.x" },
+  { value: "youtube", label: "account.onboarding.source.youtube" },
+  { value: "discord", label: "account.onboarding.source.discord" },
+  { value: "friend", label: "account.onboarding.source.friend" },
+  { value: "blog_post", label: "account.onboarding.source.blog" },
+  { value: "other", label: "account.onboarding.source.other" },
 ];
 
 const TOTAL_STEPS = 3;
 
+const choiceButton = `min-h-12 border border-border px-2 py-2.5 text-sm font-medium wrap-anywhere transition-colors hover:border-foreground/40 aria-pressed:border-foreground aria-pressed:bg-foreground aria-pressed:text-background max-sm:last:col-span-2 ${focusRing}`;
+const mainAction = `min-h-11 flex-1 px-3 text-sm wrap-anywhere ${primaryButton}`;
+const secondaryAction = `min-h-11 px-3 text-sm font-medium wrap-anywhere sm:px-5 ${secondaryButton}`;
+
 function StepBar({ currentStep }: { currentStep: number }) {
+  const { t, locale } = useI18n();
   const progress = (currentStep / TOTAL_STEPS) * 100;
+  const label = t("account.onboarding.step", {
+    current: currentStep.toLocaleString(locale),
+    total: TOTAL_STEPS.toLocaleString(locale),
+  });
 
   return (
     <div
-      className="w-full h-0.5 bg-border"
+      className="flex items-center gap-4 text-ink"
       role="progressbar"
       aria-valuenow={currentStep}
       aria-valuemin={1}
       aria-valuemax={TOTAL_STEPS}
-      aria-label={`Step ${currentStep} of ${TOTAL_STEPS}`}
+      aria-label={label}
     >
-      <div
-        className="h-full bg-foreground transition-all duration-300 ease-out"
-        style={{ width: `${progress}%` }}
-      />
+      <span className="font-mono text-xs">{label}</span>
+      <div className="h-px flex-1 bg-border">
+        <div
+          className="h-full bg-current motion-safe:transition-[width] motion-safe:duration-300"
+          style={{ width: `${progress}%` }}
+        />
+      </div>
     </div>
   );
 }
 
 export default function OnboardingPage() {
+  const { t, locale } = useI18n();
   const router = useRouter();
   const { data: session } = authClient.useSession();
   const userData = useQuery(api.user.getCurrentUser, session?.user ? {} : "skip");
@@ -78,7 +83,7 @@ export default function OnboardingPage() {
   const [sourceOther, setSourceOther] = useState("");
   const [selectedTeamSize, setSelectedTeamSize] = useState<TeamSize | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitFailed, setSubmitFailed] = useState(false);
 
   useEffect(() => {
     if (userData === undefined) return;
@@ -106,7 +111,7 @@ export default function OnboardingPage() {
 
   const handleComplete = async () => {
     setIsSubmitting(true);
-    setSubmitError(null);
+    setSubmitFailed(false);
     try {
       await completeOnboardingMutation({
         source: selectedSource ?? undefined,
@@ -120,221 +125,155 @@ export default function OnboardingPage() {
       router.replace("/dashboard");
     } catch (error) {
       console.error("Failed to complete onboarding:", error);
-      setSubmitError("Couldn't save your answers. Please try again.");
+      setSubmitFailed(true);
       setIsSubmitting(false);
     }
   };
 
-  if (userData === undefined) {
-    return null;
+  if (userData?.hasCompletedOnboarding !== false) {
+    return (
+      <AccountShell className="items-center">
+        <AccountLoading>{t("account.onboarding.loading")}</AccountLoading>
+      </AccountShell>
+    );
   }
 
-  if (userData.hasCompletedOnboarding !== false) {
-    return null;
-  }
+  const { format } = new Intl.NumberFormat(locale);
+  const teamSizeOptions: { value: TeamSize; label: string }[] = [
+    { value: "1", label: t("account.onboarding.team.solo") },
+    { value: "2-5", label: `${format(2)}–${format(5)}` },
+    { value: "6-20", label: `${format(6)}–${format(20)}` },
+    { value: "21-50", label: `${format(21)}–${format(50)}` },
+    { value: "50+", label: `${format(50)}+` },
+  ];
 
   return (
-    <div className="min-h-dvh bg-background text-foreground flex items-center justify-center">
-      <div className="w-full max-w-lg px-4 py-8 sm:px-6 sm:py-16">
-        <div className="flex flex-col gap-8">
-          <Link
-            href="/"
-            className="flex w-fit items-center focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+    <AccountShell className="max-w-lg gap-6">
+      <StepBar currentStep={currentStep} />
+
+      {currentStep === 1 && (
+        <>
+          <AccountHeading
+            id="onboarding-source-heading"
+            title={t("account.onboarding.source.title")}
+            description={t("account.onboarding.source.description")}
+          />
+          <div className="space-y-3">
+            <div
+              role="group"
+              aria-labelledby="onboarding-source-heading"
+              className="grid grid-cols-2 gap-2.5 sm:grid-cols-3"
+            >
+              {SOURCE_OPTIONS.map((option) => (
+                <button
+                  key={option.value}
+                  type="button"
+                  onClick={() => setSelectedSource(option.value)}
+                  aria-pressed={selectedSource === option.value}
+                  className={choiceButton}
+                >
+                  {t(option.label)}
+                </button>
+              ))}
+            </div>
+            {selectedSource === "other" && (
+              <input
+                type="text"
+                dir="auto"
+                value={sourceOther}
+                onChange={(e) => setSourceOther(e.target.value)}
+                placeholder={t("account.onboarding.source.placeholder")}
+                aria-label={t("account.onboarding.source.details")}
+                className={`w-full border border-border bg-background px-4 py-3 text-base transition-colors placeholder:text-foreground/60 focus:border-foreground sm:text-sm ${focusRing}`}
+              />
+            )}
+          </div>
+          <div className="flex gap-3">
+            <button
+              type="button"
+              onClick={handleNext}
+              disabled={!selectedSource}
+              className={mainAction}
+            >
+              {t("common.continue")}
+            </button>
+            <button type="button" onClick={handleNext} className={secondaryAction}>
+              {t("common.skip")}
+            </button>
+          </div>
+        </>
+      )}
+
+      {currentStep === 2 && (
+        <>
+          <AccountHeading
+            id="onboarding-team-heading"
+            title={t("account.onboarding.team.title")}
+            description={t("account.onboarding.team.description")}
+          />
+          <div
+            role="group"
+            aria-labelledby="onboarding-team-heading"
+            className="grid grid-cols-2 gap-2.5 sm:grid-cols-5"
           >
-            <Image
-              src="/relic-logo-dark.svg"
-              alt="Relic"
-              width={40}
-              height={40}
-              className="h-10 w-auto dark:hidden"
-            />
-            <Image
-              src="/relic-logo-light.svg"
-              alt="Relic"
-              width={40}
-              height={40}
-              className="h-10 w-auto hidden dark:block"
-            />
-          </Link>
-
-          <StepBar currentStep={currentStep} />
-
-          {currentStep === 1 && (
-            <div className="flex flex-col gap-6">
-              <div>
-                <h1
-                  id="onboarding-source-heading"
-                  className="text-2xl font-medium text-foreground"
-                  style={authHeadingStyle}
-                >
-                  How did you hear about us?
-                </h1>
-                <p className="mt-2 text-sm text-muted-foreground" style={authSubtitleStyle}>
-                  This helps us understand our community better.
-                </p>
-              </div>
-
-              <div
-                role="group"
-                aria-labelledby="onboarding-source-heading"
-                className="grid grid-cols-2 sm:grid-cols-3 gap-2"
+            {teamSizeOptions.map((option) => (
+              <button
+                key={option.value}
+                type="button"
+                dir={option.value === "1" ? undefined : "ltr"}
+                onClick={() => setSelectedTeamSize(option.value)}
+                aria-pressed={selectedTeamSize === option.value}
+                className={choiceButton}
               >
-                {SOURCE_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setSelectedSource(option.value)}
-                    aria-pressed={selectedSource === option.value}
-                    className={cn(
-                      "px-3 py-2.5 text-sm font-medium border-2 transition-colors",
-                      focusRing,
-                      selectedSource === option.value
-                        ? "bg-foreground text-background border-foreground"
-                        : "border-border bg-background text-foreground hover:bg-muted",
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
+                {option.label}
+              </button>
+            ))}
+          </div>
+          <div className="flex gap-3">
+            <button type="button" onClick={handleBack} className={secondaryAction}>
+              {t("common.back")}
+            </button>
+            <button
+              type="button"
+              onClick={handleNext}
+              disabled={!selectedTeamSize}
+              className={mainAction}
+            >
+              {t("common.continue")}
+            </button>
+            <button type="button" onClick={handleNext} className={secondaryAction}>
+              {t("common.skip")}
+            </button>
+          </div>
+        </>
+      )}
 
-              {selectedSource === "other" && (
-                <input
-                  type="text"
-                  value={sourceOther}
-                  onChange={(e) => setSourceOther(e.target.value)}
-                  placeholder="Tell us more…"
-                  aria-label="Tell us more about where you heard about Relic"
-                  className="w-full px-4 py-3 text-sm border-2 border-border bg-background text-foreground placeholder:text-muted-foreground focus:outline-none focus:border-foreground transition-colors"
-                />
-              )}
-
-              <div className="flex flex-col-reverse gap-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  disabled={!selectedSource}
-                  className={`flex-1 px-6 py-3 text-sm ${primaryButton}`}
-                >
-                  Continue
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className={`px-6 py-3 text-sm font-medium text-muted-foreground border-2 border-border bg-background transition-colors hover:text-foreground hover:bg-muted/50 ${focusRing}`}
-                >
-                  Skip
-                </button>
-              </div>
-            </div>
+      {currentStep === 3 && (
+        <>
+          <AccountHeading
+            title={t("common.install")}
+            description={t("account.onboarding.installDescription")}
+          />
+          <InstallSection showWrapper={false} />
+          <div className="flex gap-3">
+            <button type="button" onClick={handleBack} className={secondaryAction}>
+              {t("common.back")}
+            </button>
+            <button
+              type="button"
+              onClick={handleComplete}
+              disabled={isSubmitting}
+              aria-busy={isSubmitting}
+              className={mainAction}
+            >
+              {isSubmitting ? t("account.onboarding.completing") : t("account.goToDashboard")}
+            </button>
+          </div>
+          {submitFailed && (
+            <StatusBox variant="error">{t("account.onboarding.saveFailed")}</StatusBox>
           )}
-
-          {currentStep === 2 && (
-            <div className="flex flex-col gap-6">
-              <div>
-                <h1
-                  id="onboarding-team-heading"
-                  className="text-2xl font-medium text-foreground"
-                  style={authHeadingStyle}
-                >
-                  What's your team size?
-                </h1>
-                <p className="mt-2 text-sm text-muted-foreground" style={authSubtitleStyle}>
-                  We'll tailor your experience accordingly.
-                </p>
-              </div>
-
-              <div
-                role="group"
-                aria-labelledby="onboarding-team-heading"
-                className="grid grid-cols-2 sm:grid-cols-3 gap-2"
-              >
-                {TEAM_SIZE_OPTIONS.map((option) => (
-                  <button
-                    key={option.value}
-                    type="button"
-                    onClick={() => setSelectedTeamSize(option.value)}
-                    aria-pressed={selectedTeamSize === option.value}
-                    className={cn(
-                      "px-3 py-2.5 text-sm font-medium border-2 transition-colors",
-                      focusRing,
-                      selectedTeamSize === option.value
-                        ? "bg-foreground text-background border-foreground"
-                        : "border-border bg-background text-foreground hover:bg-muted",
-                    )}
-                  >
-                    {option.label}
-                  </button>
-                ))}
-              </div>
-
-              <div className="flex flex-col-reverse gap-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={handleBack}
-                  className={`px-6 py-3 text-sm font-medium text-muted-foreground border-2 border-border bg-background transition-colors hover:text-foreground hover:bg-muted/50 ${focusRing}`}
-                >
-                  Back
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  disabled={!selectedTeamSize}
-                  className={`flex-1 px-6 py-3 text-sm ${primaryButton}`}
-                >
-                  Continue
-                </button>
-                <button
-                  type="button"
-                  onClick={handleNext}
-                  className={`px-6 py-3 text-sm font-medium text-muted-foreground border-2 border-border bg-background transition-colors hover:text-foreground hover:bg-muted/50 ${focusRing}`}
-                >
-                  Skip
-                </button>
-              </div>
-            </div>
-          )}
-
-          {currentStep === 3 && (
-            <div className="flex flex-col gap-6">
-              <div>
-                <h1 className="text-2xl font-medium text-foreground" style={authHeadingStyle}>
-                  Install Relic
-                </h1>
-                <p className="mt-2 text-sm text-muted-foreground" style={authSubtitleStyle}>
-                  Get started by installing the CLI on your machine.
-                </p>
-              </div>
-
-              <InstallSection showWrapper={false} />
-
-              <div className="flex flex-col-reverse gap-3 sm:flex-row">
-                <button
-                  type="button"
-                  onClick={handleBack}
-                  className={`px-6 py-3 text-sm font-medium text-muted-foreground border-2 border-border bg-background transition-colors hover:text-foreground hover:bg-muted/50 ${focusRing}`}
-                >
-                  Back
-                </button>
-                <button
-                  type="button"
-                  onClick={handleComplete}
-                  disabled={isSubmitting}
-                  aria-busy={isSubmitting}
-                  className={`flex-1 px-6 py-3 text-sm ${primaryButton}`}
-                >
-                  {isSubmitting ? "Completing\u2026" : "Go to dashboard"}
-                </button>
-              </div>
-              {submitError && (
-                <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-                  {submitError}
-                </p>
-              )}
-            </div>
-          )}
-        </div>
-      </div>
-    </div>
+        </>
+      )}
+    </AccountShell>
   );
 }

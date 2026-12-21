@@ -1,7 +1,8 @@
 "use client";
 
-import { formatRotationAge } from "@repo/backend";
 import { AlertTriangle, Clock, RefreshCw } from "lucide-react";
+import { useFormat } from "@/lib/format";
+import { Trans, type Translate, useI18n } from "@/lib/i18n";
 import { DashboardCard, EmptyState, thinScrollbar, tone } from "./primitives";
 
 interface RotationAlert {
@@ -28,47 +29,68 @@ interface RotationCardProps {
   className?: string;
 }
 
-function formatDue(alert: RotationAlert) {
+function formatDue(alert: RotationAlert, t: Translate, formatDays: (days: number) => string) {
   if (alert.daysUntilDue === null) return null;
-  if (alert.daysUntilDue < 0) return `${-alert.daysUntilDue}d overdue`;
-  if (alert.daysUntilDue === 0) return "due today";
-  return `due in ${alert.daysUntilDue}d`;
+  if (alert.daysUntilDue < 0)
+    return t("dashboard.rotation.overdueBy", { duration: formatDays(-alert.daysUntilDue) });
+  if (alert.daysUntilDue === 0) return t("dashboard.rotation.dueToday");
+  return t("dashboard.rotation.dueIn", { duration: formatDays(alert.daysUntilDue) });
 }
 
 export function RotationCard({ alerts, className }: RotationCardProps) {
+  const { t } = useI18n();
+  const { formatDays } = useFormat();
   const { items, overdueCount, dueSoonCount, truncated } = alerts;
 
   return (
     <DashboardCard
-      title="Secret rotation"
-      action={
+      title={t("dashboard.rotation.title")}
+      description={
         items.length > 0 && (
-          <span className="flex items-center gap-2 font-mono text-xs tabular-nums">
-            <span className={tone.danger}>{overdueCount} overdue</span>
-            <span className="text-foreground/20">·</span>
-            <span className={tone.warning}>{dueSoonCount} due soon</span>
+          <span className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs tabular-nums">
+            <span className={overdueCount ? tone.danger : tone.muted}>
+              {t("dashboard.rotation.overdue", { count: overdueCount })}
+            </span>
+            <span className={dueSoonCount ? tone.warning : tone.muted}>
+              {t("dashboard.rotation.dueSoon", { count: dueSoonCount })}
+            </span>
           </span>
         )
       }
       footer={
         truncated && (
-          <>
-            Showing the first {items.length}. Run{" "}
-            <code className="font-mono text-foreground">relic rotation status</code> per project for
-            the full list.
-          </>
+          <Trans
+            id="dashboard.rotation.truncated"
+            values={{
+              count: items.length,
+              command: (
+                <code dir="ltr" className="font-mono text-foreground">
+                  relic rotation status
+                </code>
+              ),
+            }}
+          />
         )
       }
       className={className}
       bodyClassName={items.length > 0 ? "p-0 sm:p-0" : "flex items-center justify-center"}
     >
       {items.length === 0 ? (
-        <EmptyState icon={RefreshCw} title="Nothing due for rotation">
-          Set a policy with
-          <code className="mt-1 block font-mono text-foreground/70">
-            <span className="whitespace-nowrap">relic rotation set</span>{" "}
-            <span className="whitespace-nowrap">-e production --every 90</span>
-          </code>
+        <EmptyState icon={RefreshCw} title={t("dashboard.rotation.empty")}>
+          <Trans
+            id="dashboard.rotation.setPolicy"
+            values={{
+              command: (
+                <code
+                  dir="ltr"
+                  className="mt-2 block font-mono text-xs leading-5 text-foreground/80"
+                >
+                  <span className="whitespace-nowrap">relic rotation set</span>{" "}
+                  <span className="whitespace-nowrap">-e production --every 90</span>
+                </code>
+              ),
+            }}
+          />
         </EmptyState>
       ) : (
         <ul className={`max-h-[320px] divide-y divide-border overflow-y-auto ${thinScrollbar}`}>
@@ -78,39 +100,43 @@ export function RotationCard({ alerts, className }: RotationCardProps) {
             return (
               <li
                 key={alert.secretId}
-                className="flex items-center justify-between gap-3 px-4 py-2.5 sm:px-5"
+                className="space-y-1 px-4 py-3 text-xs leading-5 text-muted-foreground transition-colors hover:bg-muted/30 sm:px-5"
               >
-                <div className="min-w-0">
-                  <span className="block truncate font-mono text-sm text-foreground">
-                    {alert.folderName ? `${alert.folderName}/${alert.key}` : alert.key}
-                  </span>
-                  <div className="mt-0.5 flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-                    <span className="truncate">{alert.projectName}</span>
-                    <span className="text-foreground/20">·</span>
-                    <span className="truncate">{alert.environmentName}</span>
-                    {alert.rotateEveryDays !== null && (
-                      <>
-                        <span className="text-foreground/20">·</span>
-                        <span className="whitespace-nowrap">
-                          every {alert.rotateEveryDays}d
-                          {alert.policySource === "environment" ? " (env)" : ""}
-                        </span>
-                      </>
-                    )}
-                  </div>
-                </div>
-                <div className="flex shrink-0 flex-col items-end text-xs">
+                <code
+                  dir="ltr"
+                  className="block font-mono text-[13px] wrap-anywhere text-foreground"
+                >
+                  {alert.folderName ? `${alert.folderName}/${alert.key}` : alert.key}
+                </code>
+                <p className="wrap-anywhere">
+                  <bdi dir="ltr">
+                    {alert.projectName} / {alert.environmentName}
+                  </bdi>
+                </p>
+                <div className="flex flex-wrap items-baseline gap-x-3 tabular-nums">
                   <span
-                    className={`flex items-center gap-1 whitespace-nowrap ${
+                    className={`inline-flex items-center gap-1 ${
                       isOverdue ? tone.danger : tone.warning
                     }`}
                   >
                     <StatusIcon className="size-3 shrink-0" aria-hidden="true" />
-                    {formatDue(alert)}
+                    {formatDue(alert, t, formatDays)}
                   </span>
-                  <span className="mt-0.5 tabular-nums text-muted-foreground">
-                    age {formatRotationAge(alert.ageDays)}
+                  <span>
+                    {alert.ageDays < 1
+                      ? t("dashboard.rotation.ageUnder", { duration: formatDays(1) })
+                      : t("dashboard.rotation.age", { duration: formatDays(alert.ageDays) })}
                   </span>
+                  {alert.rotateEveryDays !== null && (
+                    <span>
+                      {t(
+                        alert.policySource === "environment"
+                          ? "dashboard.rotation.everyEnvironment"
+                          : "dashboard.rotation.every",
+                        { duration: formatDays(alert.rotateEveryDays) },
+                      )}
+                    </span>
+                  )}
                 </div>
               </li>
             );

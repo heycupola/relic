@@ -1,8 +1,8 @@
 # Relic for VS Code and Cursor
 
-Run, debug, and test your code with [Relic](https://withrelic.com) secrets injected, without leaving plaintext `.env` files on disk.
+Run, debug, and test your code with [Relic](https://withrelic.com) secrets without needing a plaintext `.env` file.
 
-Relic is an end-to-end encrypted secrets manager for developers and AI agents. Everything is encrypted on your device before reaching the server, and this extension never reads, shows, stores, or logs secret values. Everything that needs a value goes through the `relic` CLI, which decrypts on your machine and injects secrets straight into the process it starts. The extension only ever sees secret **names**.
+Relic encrypts secret values on your device before uploading them. The extension uses secret names for diagnostics. The `relic` CLI decrypts values locally and injects them into the processes it starts.
 
 ## Install
 
@@ -20,7 +20,7 @@ The extension activates when your workspace contains a `relic.toml`.
 
 ### Environment picker
 
-The status bar shows the Relic environment used for everything below. Click it (or run **Relic: Select Environment**) to choose from the environments of the linked project. The choice is saved per workspace.
+The status bar shows the default Relic environment for runs, tasks, shells, debugging, and missing-secret warnings. Click it (or run **Relic: Select Environment**) to choose from the environments of the linked project. The choice is saved per workspace.
 
 ### Run with secrets
 
@@ -119,6 +119,12 @@ Run **Relic: Debug Current File with Secrets** (also in the editor's run menu) t
 ### Missing-secret warnings
 
 The extension warns when JavaScript or TypeScript (`process.env.X`, `process.env["X"]`, `import.meta.env.X`, `Bun.env.X`) or Python (`os.environ["X"]`, `os.getenv("X")`, `os.environ.get("X")`) reads a variable that isn't a secret in the selected environment. Quick fixes open the Relic TUI to add it, copy the name, or ignore the variable for the workspace.
+
+### Copy a key check for your agent
+
+Place the cursor on `DATABASE_URL` in `process.env.DATABASE_URL`, run **Relic: Copy Key Check for Agent** from the Command Palette, and paste the task into your coding agent. It asks the agent to call `check-keys` with `{"keys":["DATABASE_URL"]}` and report missing names only. The command copies no other source text and makes no calls to the agent or server.
+
+The agent needs a [Relic MCP connection](https://withrelic.com/agents) launched with `relic mcp --mode check` or `relic mcp --mode review`. The MCP server determines the target, independently of the editor's environment picker.
 
 ## Settings
 

@@ -1,16 +1,19 @@
 {
   "name": "relic",
   "version": "0.5.0",
-  "description": "End-to-end encrypted secrets for developers and AI agents. Manage, share, and inject environment variables, sync to Vercel, Cloudflare, and more, and keep secrets out of AI prompts.",
+  "description": "End-to-end encrypted secret manager with a CLI for local development and CI, plus an MCP server for coding agents.",
   "keywords": [
+    "ai-agents",
     "claude-code",
     "cli",
+    "codex",
     "cursor",
     "dotenv",
     "encryption",
     "end-to-end-encryption",
     "environment-variables",
     "mcp",
+    "mcp-server",
     "secrets",
     "security",
     "tui"

@@ -4,11 +4,12 @@ import type { Id } from "@repo/backend";
 import { cn } from "@repo/ui/lib/utils";
 import { KeyRound, Lock, Plus } from "lucide-react";
 import { useId, useState } from "react";
-import { formatDate, formatTimeAgo } from "@/lib/format";
+import { useFormat } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import { MAX_API_KEYS } from "@/lib/plans";
-import { primaryButton, rowActionButton, rowDangerButton } from "@/lib/styles";
+import { primaryButton, rowActionButton, rowDangerButton, secondaryButton } from "@/lib/styles";
 import { CreateApiKeyDialog } from "./create-api-key-dialog";
-import { CardSkeleton, DashboardCard, EmptyState, StatusLabel } from "./primitives";
+import { CardSkeleton, DashboardCard, EmptyState, StatusLabel, credentialRow } from "./primitives";
 import { RevokeApiKeyDialog } from "./revoke-api-key-dialog";
 import { UpgradeToProDialog } from "./upgrade-pro-dialog";
 
@@ -38,12 +39,14 @@ function isExpired(key: ApiKeyItem) {
 }
 
 export function ApiKeysCard({ apiKeys, projectNames, isLoading, hasPro }: ApiKeysCardProps) {
+  const { t, locale } = useI18n();
+  const { formatDate, formatTimeAgo } = useFormat();
   const limitHintId = useId();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showUpgradeDialog, setShowUpgradeDialog] = useState(false);
   const [keyToRevoke, setKeyToRevoke] = useState<ApiKeyItem | null>(null);
 
-  if (isLoading) return <CardSkeleton label="API keys" rows={2} />;
+  if (isLoading) return <CardSkeleton label={t("settings.apiKeys.title")} rows={2} />;
 
   const visibleKeys = apiKeys.filter((k) => !k.revokedAt).sort((a, b) => b.createdAt - a.createdAt);
   const activeKeyCount = visibleKeys.filter((k) => !isExpired(k)).length;
@@ -54,8 +57,9 @@ export function ApiKeysCard({ apiKeys, projectNames, isLoading, hasPro }: ApiKey
   return (
     <>
       <DashboardCard
-        title="API keys"
-        description="Personal tokens for scripts and integrations that read secrets over the API."
+        heading="h3"
+        title={t("settings.apiKeys.title")}
+        description={hasPro && t("settings.apiKeys.description")}
         action={
           <button
             type="button"
@@ -69,14 +73,16 @@ export function ApiKeysCard({ apiKeys, projectNames, isLoading, hasPro }: ApiKey
             ) : (
               <Lock className="size-3" aria-hidden="true" />
             )}
-            New key
+            {t("settings.apiKeys.new")}
           </button>
         }
         footer={
           hasPro ? (
             <span id={limitHintId} className="tabular-nums">
-              {activeKeyCount} of {MAX_API_KEYS} active keys
-              {atLimit && " · revoke one to create another"}
+              {t(atLimit ? "settings.apiKeys.atLimit" : "settings.apiKeys.count", {
+                count: activeKeyCount.toLocaleString(locale),
+                limit: MAX_API_KEYS.toLocaleString(locale),
+              })}
             </span>
           ) : undefined
         }
@@ -86,90 +92,101 @@ export function ApiKeysCard({ apiKeys, projectNames, isLoading, hasPro }: ApiKey
           hasPro ? (
             <EmptyState
               icon={KeyRound}
-              title="No API keys yet"
+              title={t("settings.apiKeys.empty")}
               action={
                 <button
                   type="button"
                   onClick={openCreate}
-                  className={`px-3 py-1.5 text-xs ${primaryButton}`}
+                  className={`min-h-11 px-3 py-2 text-sm ${primaryButton}`}
                 >
-                  Create your first key
+                  {t("settings.apiKeys.createFirst")}
                 </button>
               }
             >
-              Keys can be limited to one project, scoped to read-only, and set to expire.
+              {t("settings.apiKeys.emptyDescription")}
             </EmptyState>
           ) : (
             <EmptyState
-              icon={Lock}
-              title="API keys are a Pro feature"
+              icon={KeyRound}
+              title={t("settings.apiKeys.proTitle")}
               action={
                 <button
                   type="button"
                   onClick={() => setShowUpgradeDialog(true)}
-                  className={`px-3 py-1.5 text-xs ${primaryButton}`}
+                  className={`min-h-11 px-3 py-2 text-sm ${secondaryButton}`}
                 >
-                  See Pro plan
+                  {t("settings.plan.viewPro")}
                 </button>
               }
             >
-              Read secrets programmatically from your own tools and scripts.
+              {t("settings.apiKeys.proDescription")}
             </EmptyState>
           )
         ) : (
-          <ul className={cn("divide-y divide-border", !hasPro && "opacity-60")}>
+          <ul className={cn("divide-y divide-border", !hasPro && "bg-muted/20")}>
             {visibleKeys.map((key) => {
               const expired = isExpired(key);
               const expiringSoon =
                 !expired && !!key.expiresAt && key.expiresAt - Date.now() < EXPIRING_SOON_MS;
+              const project = key.projectId
+                ? (projectNames?.[key.projectId] ?? t("settings.apiKeys.oneProject"))
+                : t("settings.apiKeys.allProjects");
               const meta = [
-                key.projectId ? (projectNames?.[key.projectId] ?? "one project") : "all projects",
-                `created ${formatDate(key.createdAt)}`,
-                key.lastUsedAt ? `used ${formatTimeAgo(key.lastUsedAt)}` : "never used",
+                t("settings.credentials.created", { date: formatDate(key.createdAt) }),
+                key.lastUsedAt
+                  ? t("settings.credentials.used", { time: formatTimeAgo(key.lastUsedAt) })
+                  : t("settings.credentials.neverUsed"),
               ];
 
               return (
-                <li
-                  key={key.id}
-                  className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4 sm:px-5"
-                >
-                  <div className="min-w-0 flex-1 space-y-1">
+                <li key={key.id} className={credentialRow}>
+                  <div className="min-w-0 flex-1 space-y-1.5">
                     <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <span className="truncate text-sm font-medium text-foreground">
+                      <bdi className="text-sm font-medium wrap-anywhere text-foreground">
                         {key.name}
-                      </span>
-                      <code className="font-mono text-xs text-muted-foreground">{key.prefix}…</code>
+                      </bdi>
+                      <code dir="ltr" className="font-mono text-xs text-muted-foreground">
+                        {key.prefix}…
+                      </code>
                       {expired ? (
-                        <StatusLabel status="expired" toneName="warning" />
+                        <StatusLabel
+                          status={t("settings.credentials.expired")}
+                          toneName="warning"
+                        />
                       ) : expiringSoon ? (
                         <StatusLabel
-                          status={`expires ${formatDate(key.expiresAt!)}`}
+                          status={t("settings.credentials.expires", {
+                            date: formatDate(key.expiresAt!),
+                          })}
                           toneName="warning"
                         />
                       ) : (
-                        <StatusLabel status="active" toneName="success" />
+                        <StatusLabel status={t("settings.credentials.active")} toneName="success" />
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5">
+                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted-foreground">
                       {key.scopes.map((scope) => (
                         <span
                           key={scope}
-                          className="border border-border bg-muted/30 px-1.5 py-px font-mono text-[10px] text-foreground/70"
+                          dir="ltr"
+                          className="bg-muted px-1.5 font-mono wrap-anywhere text-foreground/70"
                         >
                           {scope}
                         </span>
                       ))}
-                      <span className="text-xs text-muted-foreground">{meta.join(" · ")}</span>
+                      <span className="wrap-anywhere">
+                        <bdi>{project}</bdi> · {meta.join(" · ")}
+                      </span>
                     </div>
                   </div>
                   {!expired && (
                     <button
                       type="button"
                       onClick={() => setKeyToRevoke(key)}
-                      aria-label={`Revoke ${key.name}`}
+                      aria-label={t("settings.credentials.revokeNamed", { name: key.name })}
                       className={`self-start sm:self-auto ${rowDangerButton}`}
                     >
-                      Revoke
+                      {t("settings.credentials.revoke")}
                     </button>
                   )}
                 </li>

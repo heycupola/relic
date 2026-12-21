@@ -2,23 +2,29 @@
 
 import { Check, Copy } from "lucide-react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { focusRing } from "@/lib/styles";
+import { useI18n } from "@/lib/i18n";
+import { primaryButton } from "@/lib/styles";
 
 export function CopyMarkdown({ text }: { text: string }) {
+  const { t } = useI18n();
   const { state, copy } = useCopyToClipboard();
   return (
     <button
       type="button"
       onClick={() => copy(text)}
-      className={`inline-flex min-h-10 items-center gap-2 py-1 text-foreground/70 transition-colors hover:text-foreground ${focusRing}`}
+      className={`inline-flex min-h-11 min-w-36 items-center justify-center gap-2 px-3 ${primaryButton}`}
     >
       {state === "copied" ? (
-        <Check className="size-4 text-ink" aria-hidden="true" />
+        <Check className="size-4" aria-hidden="true" />
       ) : (
         <Copy className="size-4" aria-hidden="true" />
       )}
       <span aria-live="polite">
-        {state === "copied" ? "Copied" : state === "failed" ? "Copy failed" : "Copy Markdown"}
+        {state === "copied"
+          ? t("common.copied")
+          : state === "failed"
+            ? t("common.copyFailed")
+            : t("editorial.copyMarkdown")}
       </span>
     </button>
   );

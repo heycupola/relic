@@ -12,7 +12,7 @@ export function ContentPageShell({ children }: ContentPageShellProps) {
     <div data-smooth-scroll className="flex min-h-dvh flex-col bg-background text-foreground">
       <a
         href="#main-content"
-        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-foreground focus:text-background focus:outline-2 focus:outline-offset-2 focus:outline-foreground"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-4 focus:start-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-foreground focus:text-background focus:outline-2 focus:outline-offset-2 focus:outline-foreground"
       >
         Skip to main content
       </a>

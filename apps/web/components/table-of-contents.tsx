@@ -1,13 +1,19 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { useEffect, useState } from "react";
+import { ChevronDown } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { useI18n } from "@/lib/i18n";
 import type { MdxHeading } from "@/lib/mdx";
+import { focusRing } from "@/lib/styles";
 
 const ACTIVE_OFFSET_PX = 120;
 
 export function TableOfContents({ headings }: { headings: MdxHeading[] }) {
+  const { t } = useI18n();
   const [activeId, setActiveId] = useState<string | undefined>(headings[0]?.id);
+  const mobile = useRef<HTMLDetailsElement>(null);
+  const desktop = useRef<HTMLElement>(null);
 
   useEffect(() => {
     const elements = headings
@@ -41,35 +47,75 @@ export function TableOfContents({ headings }: { headings: MdxHeading[] }) {
     };
   }, [headings]);
 
+  useEffect(() => {
+    const nav = desktop.current;
+    const link = nav?.querySelector<HTMLElement>('a[aria-current="location"]');
+    if (!nav || !link || !nav.clientHeight) return;
+    const bounds = nav.getBoundingClientRect();
+    const current = link.getBoundingClientRect();
+    if (current.top < bounds.top) nav.scrollTop -= bounds.top - current.top;
+    if (current.bottom > bounds.bottom) nav.scrollTop += current.bottom - bounds.bottom;
+  }, [activeId]);
+
   if (headings.length === 0) return null;
 
-  return (
-    <nav aria-label="On this page">
-      <p className="mb-3 font-mono text-[11px] uppercase tracking-[0.22em] text-muted-foreground">
-        On this page
-      </p>
-      <ol className="space-y-px border-l-2 border-border">
-        {headings.map((heading) => {
-          const isActive = heading.id === activeId;
-          return (
-            <li key={heading.id}>
-              <a
-                href={`#${heading.id}`}
-                aria-current={isActive ? "location" : undefined}
-                className={cn(
-                  "-ml-0.5 block border-l-2 py-1.5 pr-2 text-[13px] leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground",
-                  heading.level === 3 ? "pl-6" : "pl-3",
-                  isActive
-                    ? "border-foreground font-medium text-foreground"
-                    : "border-transparent text-muted-foreground hover:text-foreground",
-                )}
-              >
+  const label = t("editorial.onThisPage");
+  const links = (
+    <ol className="space-y-0.5 border-s border-border">
+      {headings.map((heading) => {
+        const isActive = heading.id === activeId;
+        return (
+          <li key={heading.id}>
+            <a
+              href={`#${heading.id}`}
+              aria-current={isActive ? "location" : undefined}
+              onClick={() => {
+                if (mobile.current) mobile.current.open = false;
+              }}
+              className={cn(
+                "-ms-px flex min-h-11 items-center border-s py-1.5 pe-2 text-sm leading-snug text-pretty transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground",
+                heading.level === 3 ? "ps-7" : "ps-4",
+                isActive
+                  ? "border-current font-medium text-ink"
+                  : "border-transparent text-foreground/65 hover:text-foreground",
+              )}
+            >
+              <bdi lang="en-US" dir="ltr">
                 {heading.text}
-              </a>
-            </li>
-          );
-        })}
-      </ol>
-    </nav>
+              </bdi>
+            </a>
+          </li>
+        );
+      })}
+    </ol>
+  );
+
+  return (
+    <aside className="min-w-0 lg:col-start-2 lg:row-start-1">
+      <details ref={mobile} className="group border-b border-border lg:hidden">
+        <summary
+          className={`flex min-h-11 cursor-pointer list-none items-center justify-between py-4 text-sm font-medium [&::-webkit-details-marker]:hidden ${focusRing}`}
+        >
+          {label}
+          <ChevronDown
+            className="size-4 transition-transform group-open:rotate-180"
+            aria-hidden="true"
+          />
+        </summary>
+        <nav className="pb-5" aria-label={label}>
+          {links}
+        </nav>
+      </details>
+      <div className="sticky top-28 hidden lg:block">
+        <h2 className="mb-4 text-sm font-medium">{label}</h2>
+        <nav
+          ref={desktop}
+          aria-label={label}
+          className="max-h-[calc(100dvh-11rem)] overflow-y-auto overscroll-contain [scrollbar-width:thin]"
+        >
+          {links}
+        </nav>
+      </div>
+    </aside>
   );
 }

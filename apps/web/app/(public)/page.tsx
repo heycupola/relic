@@ -5,67 +5,74 @@ import { Features } from "@/components/features";
 import { Hero } from "@/components/hero";
 import { HeroTransitionProvider } from "@/components/hero-art/transition";
 import { InstallSection } from "@/components/install-section";
+import { JsonLd } from "@/components/json-ld";
 import { Pricing } from "@/components/pricing";
+import { pageMetadata, publisher } from "@/lib/content-seo";
 import { FREE_PRICE_USD, PRO_PRICE_USD } from "@/lib/plans";
 import {
   getAbsoluteUrl,
+  ogImagePath,
   SITE_BRAND_NAME,
   SITE_DESCRIPTION,
   SITE_FAQS,
+  SITE_GITHUB_URL,
   SITE_NAME,
+  SITE_RELEASES_URL,
+  SITE_SLOGAN,
+  SITE_TITLE,
   SITE_URL,
+  SITE_X_URL,
 } from "@/lib/site";
 
-export const metadata: Metadata = {
+const imagePath = ogImagePath("home");
+
+export const metadata: Metadata = pageMetadata({
+  path: "/",
+  title: SITE_TITLE,
   description: SITE_DESCRIPTION,
-  alternates: {
-    canonical: "/",
-    types: { "text/markdown": "/index.md" },
-  },
-};
+  imagePath,
+});
 
 const structuredData = {
   "@context": "https://schema.org",
   "@graph": [
     {
-      "@type": "Organization",
-      "@id": `${SITE_URL}#organization`,
-      name: SITE_BRAND_NAME,
-      url: SITE_URL,
-      logo: getAbsoluteUrl("/apple-icon.png"),
-      sameAs: [
-        "https://github.com/heycupola/relic",
-        "https://x.com/heycupola",
-        "https://docs.withrelic.com",
-      ],
+      ...publisher,
+      slogan: SITE_SLOGAN,
+      sameAs: [SITE_GITHUB_URL, SITE_X_URL],
     },
     {
       "@type": "WebSite",
-      "@id": `${SITE_URL}#website`,
+      "@id": `${SITE_URL}/#website`,
       name: SITE_NAME,
       url: SITE_URL,
       description: SITE_DESCRIPTION,
       inLanguage: "en-US",
       publisher: {
-        "@id": `${SITE_URL}#organization`,
+        "@id": publisher["@id"],
       },
     },
     {
       "@type": "SoftwareApplication",
-      "@id": `${SITE_URL}#software-application`,
+      "@id": `${SITE_URL}/#software-application`,
       name: SITE_BRAND_NAME,
       url: SITE_URL,
       description: SITE_DESCRIPTION,
       applicationCategory: "DeveloperApplication",
       operatingSystem: "Web, macOS, Linux, Windows",
+      image: getAbsoluteUrl(imagePath),
+      downloadUrl: SITE_RELEASES_URL,
+      releaseNotes: getAbsoluteUrl("/changelog"),
+      license: `${SITE_GITHUB_URL}/blob/HEAD/LICENSE`,
       featureList: [
         "End-to-end encrypted secrets management on your device",
         "Memory-safe Rust runner with zero .env files on disk",
-        "Built-in MCP server for Cursor, Claude Code, Codex, and Zed",
+        "MCP for coding agents with key checks and locally approved, status-only runs",
         "Direct secret sync to Vercel, Cloudflare Workers, GitHub Actions, and Fly.io",
         "Leak guard pre-commit hooks, secret history, rollback, and key rotation",
         "CLI, TUI, VS Code / Cursor extension, and web dashboard",
         "Encrypted secret sharing for teams and OIDC CI/CD pipelines",
+        "Personal vault, application profiles, and time-limited access",
       ],
       offers: [
         {
@@ -89,12 +96,12 @@ const structuredData = {
         },
       ],
       publisher: {
-        "@id": `${SITE_URL}#organization`,
+        "@id": publisher["@id"],
       },
     },
     {
       "@type": "FAQPage",
-      "@id": `${SITE_URL}#faq`,
+      "@id": `${SITE_URL}/#faq`,
       mainEntity: SITE_FAQS.map((faq) => ({
         "@type": "Question",
         name: faq.question,
@@ -107,16 +114,11 @@ const structuredData = {
   ],
 };
 
-const structuredDataJson = JSON.stringify(structuredData).replace(/</g, "\\u003c");
-
 export default function Home() {
   return (
     <HeroTransitionProvider>
       <ContentPageShell>
-        <script
-          type="application/ld+json"
-          dangerouslySetInnerHTML={{ __html: structuredDataJson }}
-        />
+        <JsonLd data={structuredData} />
         <Hero artwork="hybrid-refined" />
         <InstallSection />
         <Features />

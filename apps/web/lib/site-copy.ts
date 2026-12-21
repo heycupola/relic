@@ -1,7 +1,46 @@
-export const SITE_SLOGAN = "End-to-end encrypted secrets for developers and AI agents";
+export const HERO_LINES = ["Secrets for your code,", "not your prompts."] as const;
+export const SITE_SLOGAN = HERO_LINES.join(" ");
 export const SITE_DESCRIPTION =
-  "Relic is an open-source, end-to-end encrypted secret manager. Share and inject environment variables without plaintext .env files.";
-export const SITE_TITLE = `Relic - ${SITE_SLOGAN}`;
+  "Relic is an end-to-end encrypted secret manager. Share values with your team and let coding agents run tests with your approval.";
+export const SITE_TITLE = "Relic — Open-source secret manager for developers and AI agents";
+
+// Change with the artwork, template or static copy to refresh both the edge and link previews.
+export const OG_VERSION = "9";
+
+export const AGENTS_TITLE = "Coding agents";
+export const AGENTS_DESCRIPTION =
+  "Connect your coding agent to Relic over MCP. Check for missing keys or approve a command and return just its exit status.";
+export const AGENTS_UPDATED = "2026-12-20";
+export const BLOG_DESCRIPTION =
+  "Engineering notes on encryption, developer tools, and running AI agents with secrets.";
+export const CHANGELOG_DESCRIPTION =
+  "New features, fixes, and upgrade notes for the Relic CLI, terminal UI, and MCP server.";
+
+export const LEGAL_PAGES = {
+  "privacy-policy": {
+    title: "Privacy Policy",
+    label: "Privacy",
+    description:
+      "How Relic handles your account information, encrypted data, cookies, and privacy rights.",
+    updated: "2026-03-08",
+  },
+  "terms-of-service": {
+    title: "Terms of Service",
+    label: "Terms",
+    description:
+      "The terms for using Relic, including account security, acceptable use, subscriptions, and cancellation.",
+    updated: "2026-03-08",
+  },
+  dpa: {
+    title: "Data Processing Agreement",
+    label: "DPA",
+    description:
+      "Relic’s data processing agreement covers personal data, sub-processors, security measures, and data subject requests.",
+    updated: "2026-03-08",
+  },
+} as const;
+
+export type LegalSlug = keyof typeof LEGAL_PAGES;
 
 export const INSTALL_METHODS = [
   { name: "curl", command: "curl -fsSL https://withrelic.com/install | bash" },
@@ -26,9 +65,9 @@ export const WORKFLOWS = [
   },
   {
     command: "relic mcp",
-    title: "Work with agents",
-    description: "Let agents list key names and run commands through MCP.",
-    docs: "/development/mcp",
+    title: "Connect an agent",
+    description: "Choose what your coding agent can check and run.",
+    docs: "/guides/coding-agents",
   },
   {
     command: "relic guard",

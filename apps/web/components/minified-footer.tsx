@@ -1,65 +1,49 @@
 import Link from "next/link";
 import { SITE_DOCS_URL, SITE_RELEASES_URL, SITE_STATUS_URL } from "@/lib/site";
+import { focusRing } from "@/lib/styles";
 
-const footerLinks: ReadonlyArray<{ href: string; label: string; external?: boolean }> = [
-  { href: SITE_DOCS_URL, label: "Docs", external: true },
-  { href: SITE_RELEASES_URL, label: "Binaries", external: true },
-  { href: SITE_STATUS_URL, label: "Status", external: true },
+const externalLinks = [
+  { href: SITE_DOCS_URL, label: "Docs" },
+  { href: SITE_RELEASES_URL, label: "Binaries" },
+  { href: SITE_STATUS_URL, label: "Status" },
 ];
+
+const footerLink = `inline-flex min-h-11 items-center py-1 transition-colors hover:text-foreground ${focusRing}`;
 
 export function MinifiedFooter() {
   return (
-    <footer className="border-t border-border">
-      <div className="mx-auto flex max-w-5xl flex-col gap-3 px-4 py-4 text-xs text-muted-foreground sm:flex-row sm:items-center sm:justify-between sm:px-6 sm:py-5 lg:px-12">
+    <footer className="border-t border-border pb-[env(safe-area-inset-bottom)]">
+      <div className="site-container flex flex-col gap-2 py-5 text-[13px] text-foreground/65 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:py-6">
         <p>
           © {new Date().getFullYear()} Relic by{" "}
           <a
             href="https://cupo.la"
             target="_blank"
             rel="noopener noreferrer"
-            className="transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+            className={footerLink}
           >
             Cupola
           </a>
         </p>
-        <nav aria-label="Footer navigation" className="flex flex-wrap items-center gap-x-4 gap-y-2">
-          {footerLinks.map((link) =>
-            link.external ? (
-              <Link
-                key={link.href}
-                href={link.href}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-              >
-                {link.label}
-              </Link>
-            ) : (
-              <Link
-                key={link.href}
-                href={link.href}
-                className="transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-              >
-                {link.label}
-              </Link>
-            ),
-          )}
-          <a
-            href="mailto:support@withrelic.com"
-            className="transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          >
+        <nav aria-label="Footer navigation" className="flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-5">
+          {externalLinks.map(({ href, label }) => (
+            <a
+              key={href}
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={footerLink}
+            >
+              {label}
+            </a>
+          ))}
+          <a href="mailto:support@withrelic.com" className={footerLink}>
             Support
           </a>
-          <Link
-            href="/privacy-policy"
-            className="transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          >
+          <Link href="/privacy-policy" className={footerLink}>
             Privacy
           </Link>
-          <Link
-            href="/terms-of-service"
-            className="transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
-          >
+          <Link href="/terms-of-service" className={footerLink}>
             Terms
           </Link>
         </nav>

@@ -34,7 +34,8 @@ import whoami from "./commands/whoami";
 import { type LaunchFlags, resolveLaunchFlags } from "./lib/delivery";
 import { ProfileError } from "./lib/profiles";
 import type { PushOptions } from "./lib/push/types";
-import { APPROVAL_MODES, type ApprovalMode } from "./mcp/approval";
+import type { McpOptions } from "./mcp/agent";
+import { APPROVAL_MODES } from "./mcp/approval";
 import pkg from "./package.json";
 
 // Chrome owns stdout on this path. Do not initialize the interactive CLI or its telemetry.
@@ -56,7 +57,7 @@ await initLogger();
 if (isFirstRun()) {
   console.error();
   console.error(`  ${pc.bold("relic")} ${pc.dim(`v${pkg.version}`)}`);
-  console.error(`  ${pc.dim("End-to-end encrypted secrets for your projects")}`);
+  console.error(`  ${pc.dim(pkg.description)}`);
   console.error();
   console.error(`  ${pc.green("✓")} ${pc.dim("Ready to use")}`);
   console.error();
@@ -64,8 +65,9 @@ if (isFirstRun()) {
   console.error(
     `    ${pc.dim("$")} ${pc.cyan("relic login")}       ${pc.dim("Sign in to your account")}`,
   );
+  console.error(`    ${pc.dim("$")} ${pc.cyan("relic")}             ${pc.dim("Create a project")}`);
   console.error(
-    `    ${pc.dim("$")} ${pc.cyan("relic init")}        ${pc.dim("Initialize in your project")}`,
+    `    ${pc.dim("$")} ${pc.cyan("relic init")}        ${pc.dim("Link this directory")}`,
   );
   console.error(`    ${pc.dim("$")} ${pc.cyan("relic --help")}      ${pc.dim("See all commands")}`);
   console.error();
@@ -116,7 +118,7 @@ function formatCustomHelp(): string {
 
   lines.push("");
   lines.push(`  ${pc.bold("relic")} ${pc.dim(`v${pkg.version}`)}`);
-  lines.push(`  ${pc.dim("End-to-end encrypted secrets for your projects")}`);
+  lines.push(`  ${pc.dim(pkg.description)}`);
   lines.push("");
   lines.push(`  ${pc.white("Usage")}  ${pc.dim("$")} relic ${pc.dim("<command> [options]")}`);
   lines.push("");
@@ -151,6 +153,7 @@ function formatCustomHelp(): string {
   lines.push(`    ${pc.dim("$")} relic shell -e development`);
   lines.push(`    ${pc.dim("$")} relic push -e production --target vercel --dry-run`);
   lines.push(`    ${pc.dim("$")} relic check -e production --scan`);
+  lines.push(`    ${pc.dim("$")} relic mcp --mode check`);
   lines.push("");
 
   lines.push(`  ${pc.dim("https://docs.withrelic.com")}`);
@@ -180,7 +183,7 @@ async function loadTui() {
 
 const program = new Command()
   .name("relic")
-  .description("End-to-end encrypted secrets for your projects")
+  .description(pkg.description)
   .version(pkg.version)
   .enablePositionalOptions()
   .exitOverride()
@@ -319,15 +322,40 @@ rotationCmd
 
 program
   .command("mcp")
-  .description("Start the Relic MCP server for AI assistants")
+  .description("Connect coding agents to Relic over MCP (stdio)")
   .addOption(
-    new Option("--approval <mode>", "Local operator approval for run-with-secrets")
-      .choices([...APPROVAL_MODES])
-      .default("off"),
+    new Option(
+      "--mode <mode>",
+      "Check key names only, or also review each run and return status only",
+    ).choices(["check", "review"]),
   )
-  .action(async ({ approval }: { approval: ApprovalMode }) => {
-    const { startMcpServer } = await import("./mcp/server");
-    await startMcpServer(approval);
+  .option("-e, --environment <name>", "Pin agent mode to an environment (default: development)")
+  .option("-f, --folder <name>", "Pin agent mode to a folder (default: environment root)")
+  .addOption(
+    new Option(
+      "--approval <policy>",
+      "Original tool set only: local approval for runs (default: off)",
+    ).choices([...APPROVAL_MODES]),
+  )
+  .addHelpText(
+    "after",
+    `
+Start in a linked project after 'relic login':
+  relic mcp --mode check                 Check only the names an agent asks about
+  relic mcp --mode review -f api         Approve the exact command and keys before each run
+
+Without --mode, the original tools can list projects and run commands with best-effort
+output redaction. Configure your client at https://withrelic.com/agents`,
+  )
+  .action(async (options: McpOptions) => {
+    const { startMcpServer, McpSetupError } = await import("./mcp/server");
+    try {
+      await startMcpServer(options);
+    } catch (err) {
+      if (!(err instanceof McpSetupError)) throw err;
+      console.error(pc.red(`Relic MCP: ${err.message}`));
+      process.exitCode = 1;
+    }
   });
 
 const RUN_HELP = `
@@ -344,7 +372,7 @@ Examples:
   $ relic run -e production -- npm start
   $ relic run --profile api -- bun dev
   $ relic run -e development --personal -- bun dev
-  $ relic run -e staging -f api -- node -e "console.log(process.env.API_URL)"
+  $ relic run -e staging -f api -- npm test
   $ relic run -e production --inherit-env -- npm run build`;
 
 program

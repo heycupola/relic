@@ -13,7 +13,7 @@ export function FAQ() {
             href={SITE_X_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-flex items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground md:mt-3 ${focusRing}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground md:mt-3 ${focusRing}`}
           >
             Ask us on X <ArrowUpRight className="size-4" aria-hidden="true" />
           </a>
@@ -22,7 +22,7 @@ export function FAQ() {
           {SITE_FAQS.map(({ question, answer }) => (
             <details key={question} name="faq" className="group">
               <summary
-                className={`flex cursor-pointer list-none items-center justify-between gap-6 py-4 font-medium tracking-[-0.01em] transition-colors hover:text-foreground/70 [&::-webkit-details-marker]:hidden ${focusRing}`}
+                className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-6 py-4 font-medium tracking-[-0.01em] transition-colors hover:text-foreground/70 [&::-webkit-details-marker]:hidden ${focusRing}`}
               >
                 {question}
                 <Plus
@@ -30,7 +30,7 @@ export function FAQ() {
                   aria-hidden="true"
                 />
               </summary>
-              <p className="site-enter pb-5 pr-6 text-[0.9375rem] leading-relaxed text-pretty text-foreground/70">
+              <p className="site-enter pb-5 pe-6 text-[0.9375rem] leading-relaxed text-pretty text-foreground/70">
                 {answer}
               </p>
             </details>

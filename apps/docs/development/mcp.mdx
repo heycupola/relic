@@ -1,21 +1,55 @@
 ---
-title: MCP Server
-description: Use Relic with AI assistants through the Model Context Protocol.
+title: MCP server
+description: Configure Relic’s local Model Context Protocol server, select an access mode, and inspect the tool inputs and results.
 ---
 
-Relic includes a built-in [MCP](https://modelcontextprotocol.io) server that lets AI assistants list secret names and run commands with injected values. Output redaction is best effort. Run `relic mcp` to start the server over stdio.
+Your [MCP](https://modelcontextprotocol.io) client starts `relic mcp` as a local process and communicates over stdio. The arguments you configure determine which tools the client can call. For a walkthrough, see [Work with a coding agent](/guides/coding-agents).
+
+## Restricted modes
+
+Use a CLI that lists `--mode` in `relic mcp --help`. Start the server from a directory linked with `relic init`, after a local `relic login`. Choose one configuration:
 
 ```bash
-relic mcp
+relic mcp --mode check
+relic mcp --mode review -e development -f api
 ```
+
+- `check` exposes only `check-keys`. It can't run commands or list your account, projects, or other keys.
+- `review` exposes `check-keys` and a restricted `run-with-secrets`. It requires a fresh local decision for every run.
+
+The server reads the nearest `relic.toml` at startup. `-e, --environment` defaults to `development`. `-f, --folder` selects a folder instead of the environment root. The agent can't change these settings through a tool call. Restart the server to change targets.
+
+These modes reject `--approval`, service tokens, API keys, and a `RELIC_PROJECT_ID` that conflicts with the linked project. They don't resolve personal vault links.
+
+### `check-keys`
+
+Pass 1–32 distinct environment variable names. Use letters, digits, and underscores, starting with a letter or underscore. Names are case-sensitive, at most 128 characters, and must not differ only by case within a request. System and Relic control variables are reserved.
+
+```json
+{ "keys": ["DATABASE_URL", "REDIS_URL"] }
+```
+
+The server uses the names-only API. It returns `ok`, `checked`, and `missing` for the requested names. It doesn't need a decryption password or read your source files. A missing key is a normal result; a failed lookup is a tool error.
+
+### Reviewed commands
+
+In review mode, `run-with-secrets` requires `keys` and `command`. The only other input is `timeoutSeconds` (1–600, default 120).
+
+```json
+{ "keys": ["DATABASE_URL"], "command": ["npm", "test"] }
+```
+
+Relic shows the exact arguments, location, key list, and timeout to the operator before fetching any values. A missing source key stops the run. The command gets the approved values plus a small set of system variables. The tool returns `exitCode` and, when applicable, `signal`, `timedOut` and `timeoutSeconds`. It discards stdout and stderr instead of redacting them.
+
+Review uses a macOS dialog or a controlling Unix terminal. If no prompt is available, including on Windows, approval fails and the command doesn't run. The client's own tool timeout can be shorter than the approval and execution time combined.
 
 ## Setup
 
-You must be authenticated before using the MCP server. Run `relic login` if you haven't already.
+Use [client setup](https://withrelic.com/agents) for project configurations, including Copilot. Replace an existing registration rather than leaving two Relic servers connected. Omitting `--mode` enables the [original tool set](#available-tools).
 
 ### Require local approval
 
-Start the server with `relic mcp --approval ask` to review every `run-with-secrets` request before Relic fetches the values. In your client's configuration, use `"args": ["mcp", "--approval", "ask"]`. The assistant can't set the approval mode through a tool argument.
+For the original tool set, start the server with `relic mcp --approval ask` to review each `run-with-secrets` request before Relic fetches the values. In your client's configuration, use `"args": ["mcp", "--approval", "ask"]`. This keeps the original output policy: the client receives logs with best-effort redaction.
 
 - `off` is the default and keeps the existing behavior.
 - `ask` prompts on each run. Review the command, arguments, working directory, credential source, project and environment.
@@ -29,14 +63,14 @@ Relic uses a native dialog on macOS or a controlling terminal on supported Unix 
 
 ### Cursor
 
-Add this to `.cursor/mcp.json` in your project root or global Cursor settings. This applies to both Cursor IDE and Cursor CLI.
+Add this entry to `.cursor/mcp.json` in your project root:
 
 ```json
 {
   "mcpServers": {
     "relic": {
       "command": "relic",
-      "args": ["mcp"]
+      "args": ["mcp", "--mode", "check"]
     }
   }
 }
@@ -45,29 +79,19 @@ Add this to `.cursor/mcp.json` in your project root or global Cursor settings. T
 ### Claude Code
 
 ```bash
-claude mcp add relic -- relic mcp
+claude mcp add --scope local relic -- relic mcp --mode check
 ```
 
-This registers the server globally in `~/.claude.json`. To scope it to the current project, add the `--scope project` flag:
-
-```bash
-claude mcp add --scope project relic -- relic mcp
-```
+Local scope keeps the registration private to you in this project. Project scope writes a shared `.mcp.json`.
 
 ### Codex
 
-Run the CLI command:
-
-```bash
-codex mcp add relic -- relic mcp
-```
-
-Or add it manually to `~/.codex/config.toml` (global) or `.codex/config.toml` (project-scoped):
+Add this table to `.codex/config.toml` in a trusted project:
 
 ```toml
 [mcp_servers.relic]
 command = "relic"
-args = ["mcp"]
+args = ["mcp", "--mode", "check"]
 ```
 
 ### Zed
@@ -80,42 +104,30 @@ Add this to your Zed `settings.json`:
     "relic": {
       "source": "custom",
       "command": "relic",
-      "args": ["mcp"]
+      "args": ["mcp", "--mode", "check"]
     }
   }
 }
 ```
 
-<Note>
-  Zed supports MCP Tools and Prompts only. Resources and Sampling are not yet implemented.
-</Note>
-
 ### OpenCode
 
-Add this to your `opencode.jsonc` or `opencode.json`:
+Run from the linked directory:
 
-```json
-{
-  "mcp": {
-    "relic": {
-      "type": "local",
-      "command": ["relic", "mcp"],
-      "enabled": true
-    }
-  }
-}
+```bash
+opencode mcp add relic -- relic mcp --mode check
 ```
 
 ### Claude Desktop
 
-Add this to `claude_desktop_config.json`:
+If the desktop client doesn't start in your project, the restricted modes won't find `relic.toml`. The following `claude_desktop_config.json` example uses the **original tools** with local approval. It allows project discovery and returns captured output.
 
 ```json
 {
   "mcpServers": {
     "relic": {
       "command": "relic",
-      "args": ["mcp"]
+      "args": ["mcp", "--approval", "ask"]
     }
   }
 }
@@ -126,7 +138,9 @@ Add this to `claude_desktop_config.json`:
 | macOS    | `~/Library/Application Support/Claude/claude_desktop_config.json` |
 | Windows  | `%APPDATA%\Claude\claude_desktop_config.json`                     |
 
-## Available Tools
+## Available tools
+
+The following tools belong to the original `relic mcp` server **without** `--mode`. The two restricted modes use the [smaller schemas above](#restricted-modes).
 
 ### `whoami`
 
@@ -146,10 +160,7 @@ Lists secret key names, and scopes for a given project environment.
 | `environment` | Yes      | Environment name (e.g. `production`, `staging`) |
 | `folder`      | No       | Folder name                                     |
 
-<Warning>
-  This tool returns secret **names only**, never decrypted values. This is by design. Because Relic
-  is end-to-end encrypted on your device, secret values should never appear in an AI context window.
-</Warning>
+This tool returns key names, scopes, types and folder metadata, not decrypted values. Use `check-keys` in a restricted mode to avoid sending a full inventory.
 
 ### `get-current-project`
 
@@ -183,26 +194,8 @@ Runs a command with decrypted secrets injected as environment variables. Returns
   output of — Relic does not claim that AI agents never see secret values.
 </Warning>
 
-## Security Model
+## Security model
 
-The MCP server inherits Relic's client-side encryption. All decryption happens locally on your machine, and the server communicates with the AI assistant over stdio (no network exposure).
+The MCP transport is local. Relic contacts its backend for authentication and project data. Your client can send tool results to a model provider. Neither MCP nor command approval limits the agent's other tools.
 
-| Guarantee                        | How                                                                                                            |
-| -------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| Secret values are kept from the AI | `list-secrets` returns names only; `run-with-secrets` redacts secret values from command output (best effort) |
-| Client-side decryption           | Secrets are decrypted on your device using your password and keys                                              |
-| No disk writes                   | Secrets are held in memory for the duration of the command                                                     |
-| Session-based auth               | The MCP server reuses your existing `relic login` session                                                      |
-| Service token support            | Set `RELIC_SERVICE_TOKEN` for CI-like environments. OIDC: automatic in GitHub Actions, else `RELIC_OIDC_TOKEN`.                             |
-| API key support (deprecated)     | `RELIC_API_KEY` + `RELIC_PASSWORD` still works but [service tokens](/guides/service-accounts) are recommended. |
-
-## Example Usage
-
-Once configured, you can ask your AI assistant things like:
-
-- _"What secrets are in my production environment?"_
-- _"List all my Relic projects"_
-- _"Run my test suite with staging secrets"_
-- _"Which project is this directory linked to?"_
-
-The assistant will use the appropriate MCP tool and return the results with secret values redacted.
+The original tools normally use your `relic login` session. The original run tool also supports [service accounts](/guides/service-accounts) with optional OIDC and the deprecated API key flow. Keep credentials out of shared MCP configuration and prompts. Decryption happens locally; a command can read, save, or transmit any values it receives.

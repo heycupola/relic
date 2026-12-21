@@ -70,7 +70,7 @@ export function Pricing() {
             href={ENTERPRISE_URL}
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-flex items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
           >
             Enterprise <ArrowUpRight className="size-4" aria-hidden="true" />
           </a>

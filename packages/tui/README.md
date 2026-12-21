@@ -2,6 +2,8 @@
 
 Terminal UI for Relic. Built with OpenTUI and React. Provides interactive secret and project operations from the terminal.
 
+When a [coding agent](https://docs.withrelic.com/guides/coding-agents) reports a missing key, add its value here in a private terminal. Ask the agent to repeat the name check.
+
 ## Tech Stack
 
 - **OpenTUI** (`@opentui/core`, `@opentui/react`) -- Terminal UI framework

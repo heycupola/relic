@@ -1,49 +1,70 @@
 import { cache, ImageResponse } from "@cf-wasm/og/workerd";
+import {
+  AGENTS_DESCRIPTION,
+  AGENTS_TITLE,
+  BLOG_DESCRIPTION,
+  CHANGELOG_DESCRIPTION,
+  LEGAL_PAGES,
+  type LegalSlug,
+  OG_VERSION,
+  SITE_DESCRIPTION,
+  SITE_SLOGAN,
+} from "../../web/lib/site-copy";
+import book from "../../web/public/relic-book.png";
+import keycap from "../../web/public/relic-keycap.png";
+import layers from "../../web/public/relic-layers.png";
 import geistSans400 from "../assets/geist-sans-400.bin";
 import geistSans600 from "../assets/geist-sans-600.bin";
+import lock from "../assets/lock.bin";
 
 const OG_SIZE = {
   width: 1200,
   height: 630,
 } as const;
 
-const BG = "#0e0e0e";
+const BG = "#0a0a0a";
 const FG = "#fafaf9";
-const MUTED = "rgba(250, 250, 249, 0.52)";
-const HAIRLINE = "rgba(250, 250, 249, 0.08)";
+const MUTED = "#b4b4b7";
+const INK = "#baa7ff";
+const RULE = "1px solid #29292c";
 const CACHE_CONTROL = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800";
-const CACHE_NAME = "relic-og-v6";
+const CACHE_NAME = `relic-og-v${OG_VERSION}`;
 
 const FONTS = [
   { name: "Geist", data: geistSans400, weight: 400, style: "normal" },
   { name: "Geist", data: geistSans600, weight: 600, style: "normal" },
 ] as const;
 
-type StaticPageType = "home" | "blog-index" | "changelog-index";
+type StaticPageType = "home" | "agents" | "blog-index" | "changelog-index" | LegalSlug;
 type EntryPageType = "blog-entry" | "changelog-entry";
 
 interface OgImageOptions {
   type: StaticPageType | EntryPageType;
   title: string;
   description: string;
+  footer?: string;
 }
 
-const STATIC_IMAGES: Record<StaticPageType, OgImageOptions> = {
+const STATIC_IMAGES: Record<Exclude<StaticPageType, LegalSlug>, OgImageOptions> = {
   home: {
     type: "home",
-    title: "End-to-end encrypted secrets for developers and AI agents",
-    description:
-      "Manage, share, and inject environment variables, encrypted on your device. Sync to Vercel, Cloudflare, and more, and keep secrets out of AI prompts.",
+    title: SITE_SLOGAN,
+    description: SITE_DESCRIPTION,
+  },
+  agents: {
+    type: "agents",
+    title: AGENTS_TITLE,
+    description: AGENTS_DESCRIPTION,
   },
   "blog-index": {
     type: "blog-index",
     title: "Blog",
-    description: "Product notes, design decisions, and technical writing about building relic.",
+    description: BLOG_DESCRIPTION,
   },
   "changelog-index": {
     type: "changelog-index",
     title: "Changelog",
-    description: "Release notes, product improvements, and shipping updates from relic.",
+    description: CHANGELOG_DESCRIPTION,
   },
 };
 
@@ -59,7 +80,12 @@ function normalizeText(value: string | null, maxLength: number, fallback = ""): 
     .replace(/\s+/g, " ")
     .trim();
   if (!normalized) return fallback;
-  return normalized.slice(0, maxLength).trim();
+  const points = Array.from(normalized);
+  if (points.length <= maxLength) return normalized;
+  return `${points
+    .slice(0, maxLength - 1)
+    .join("")
+    .trimEnd()}…`;
 }
 
 function createBadRequest(message: string): Response {
@@ -76,8 +102,12 @@ function resolveImageOptions(url: URL): OgImageOptions | Response {
   const type = url.searchParams.get("type");
   if (!type) return createBadRequest("Missing type");
 
-  if (type === "home" || type === "blog-index" || type === "changelog-index") {
+  if (type === "home" || type === "agents" || type === "blog-index" || type === "changelog-index") {
     return STATIC_IMAGES[type];
+  }
+
+  if (type === "privacy-policy" || type === "terms-of-service" || type === "dpa") {
+    return { type, ...LEGAL_PAGES[type] };
   }
 
   if (type === "blog-entry" || type === "changelog-entry") {
@@ -87,7 +117,8 @@ function resolveImageOptions(url: URL): OgImageOptions | Response {
     return {
       type,
       title,
-      description: normalizeText(url.searchParams.get("description"), 220),
+      description: normalizeText(url.searchParams.get("description"), 180),
+      footer: normalizeText(url.searchParams.get("footer"), 58),
     };
   }
 
@@ -95,10 +126,10 @@ function resolveImageOptions(url: URL): OgImageOptions | Response {
 }
 
 function getTitleFontSize(title: string): number {
-  if (title.length <= 24) return 96;
-  if (title.length <= 48) return 76;
-  if (title.length <= 80) return 64;
-  return 54;
+  if (title.length <= 16) return 82;
+  if (title.length <= 44) return 60;
+  if (title.length <= 75) return 52;
+  return 44;
 }
 
 function Wordmark({ height }: { height: number }) {
@@ -125,7 +156,27 @@ function Wordmark({ height }: { height: number }) {
   );
 }
 
-function renderCard({ title, description }: OgImageOptions) {
+function renderCard({ type, title, description, footer }: OgImageOptions) {
+  const section = type.startsWith("blog")
+    ? "Blog"
+    : type.startsWith("changelog")
+      ? "Changelog"
+      : null;
+  const illustration =
+    type === "agents"
+      ? keycap
+      : section === "Blog"
+        ? book
+        : section === "Changelog"
+          ? layers
+          : lock;
+  const label = type.endsWith("-entry")
+    ? section
+    : Object.hasOwn(LEGAL_PAGES, type)
+      ? "Legal"
+      : null;
+  const imageUrl = `data:image/png;base64,${new Uint8Array(illustration).toBase64()}`;
+
   return (
     <div
       style={{
@@ -133,58 +184,99 @@ function renderCard({ title, description }: OgImageOptions) {
         flexDirection: "column",
         width: "100%",
         height: "100%",
-        padding: "72px 80px",
+        padding: "0 48px",
         backgroundColor: BG,
-        backgroundImage:
-          "radial-gradient(circle at 100% 0%, rgba(250, 250, 249, 0.07) 0%, rgba(250, 250, 249, 0) 55%)",
         fontFamily: "Geist",
         color: FG,
       }}
     >
-      <div style={{ display: "flex" }}>
-        <Wordmark height={30} />
-      </div>
-
       <div
         style={{
           display: "flex",
-          flexDirection: "column",
-          justifyContent: "flex-end",
-          flexGrow: 1,
+          alignItems: "center",
+          height: 124,
+          padding: "0 48px",
+          borderLeft: RULE,
+          borderRight: RULE,
         }}
       >
-        <div
-          style={{
-            display: "block",
-            maxWidth: "980px",
-            fontSize: `${getTitleFontSize(title)}px`,
-            fontWeight: 600,
-            letterSpacing: "-0.04em",
-            lineHeight: 1.04,
-            lineClamp: 3,
-            paddingBottom: "0.08em",
-          }}
-        >
-          {title}
+        <Wordmark height={37} />
+        {label && (
+          <div
+            style={{
+              display: "flex",
+              marginLeft: 28,
+              paddingLeft: 28,
+              borderLeft: RULE,
+              fontSize: 24,
+              color: INK,
+            }}
+          >
+            {label}
+          </div>
+        )}
+        <div style={{ display: "flex", marginLeft: "auto", fontSize: 23, color: MUTED }}>
+          withrelic.com
         </div>
-
-        {description ? (
+      </div>
+      <div style={{ display: "flex", margin: "0 -48px", borderTop: RULE }} />
+      <div
+        style={{
+          display: "flex",
+          flexGrow: 1,
+          alignItems: "center",
+          padding: "0 36px 20px 48px",
+          borderLeft: RULE,
+          borderRight: RULE,
+        }}
+      >
+        <div style={{ display: "flex", flexDirection: "column", width: 640 }}>
           <div
             style={{
               display: "block",
-              maxWidth: "820px",
-              marginTop: "24px",
-              paddingTop: "24px",
-              borderTop: `1px solid ${HAIRLINE}`,
-              fontSize: "26px",
-              lineHeight: 1.45,
-              color: MUTED,
-              lineClamp: 2,
+              fontSize: getTitleFontSize(title),
+              fontWeight: 600,
+              letterSpacing: "-0.045em",
+              lineHeight: 1.09,
+              lineClamp: 4,
+              wordBreak: "break-word",
+              paddingBottom: "0.08em",
             }}
           >
-            {description}
+            {title}
           </div>
-        ) : null}
+          {description && (
+            <div
+              style={{
+                display: "block",
+                width: 604,
+                marginTop: 20,
+                fontSize: 26,
+                lineHeight: 1.42,
+                letterSpacing: "-0.01em",
+                color: MUTED,
+                lineClamp: title.length > 75 ? 2 : 3,
+              }}
+            >
+              {description}
+            </div>
+          )}
+          {footer && (
+            <div
+              style={{ display: "block", marginTop: 32, fontSize: 21, color: INK, lineClamp: 1 }}
+            >
+              {footer}
+            </div>
+          )}
+        </div>
+        <div style={{ display: "flex", flexGrow: 1, justifyContent: "center" }}>
+          <img
+            src={imageUrl}
+            width={illustration === lock ? 304 : 348}
+            height={illustration === lock ? 365 : 348}
+            alt=""
+          />
+        </div>
       </div>
     </div>
   );

@@ -60,6 +60,7 @@
         "pages": [
           "guides/cli",
           "guides/local-development",
+          "guides/coding-agents",
           "guides/profiles",
           "guides/personal-vault",
           "guides/environment-sharing",

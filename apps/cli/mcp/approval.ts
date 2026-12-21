@@ -26,6 +26,8 @@ export interface ApprovalRequest {
   environment: string;
   folder: string | null;
   scope: string | null;
+  /** Present only for reviewed, status-only runs. Never reuse their approvals. */
+  keys?: readonly string[];
   credentialSource: CredentialSource;
   allowDangerousEnvDump: boolean;
   timeoutSeconds: number;
@@ -144,6 +146,10 @@ export function snapshotRequest(request: ApprovalRequest): Readonly<ApprovalRequ
   }
   const environment = requireString(request.environment, "environment");
   if (environment.length === 0) throw new InvalidRequestError("environment is empty");
+  const keys = request.keys;
+  if (keys !== undefined && (!Array.isArray(keys) || keys.length === 0)) {
+    throw new InvalidRequestError("keys must be a non-empty array");
+  }
   if (!Number.isFinite(request.timeoutSeconds)) {
     throw new InvalidRequestError("timeoutSeconds must be finite");
   }
@@ -154,6 +160,7 @@ export function snapshotRequest(request: ApprovalRequest): Readonly<ApprovalRequ
     environment,
     folder: optionalString(request.folder, "folder"),
     scope: optionalString(request.scope, "scope"),
+    ...(keys && { keys: Object.freeze(keys.map((key) => requireString(key, "key"))) }),
     credentialSource,
     allowDangerousEnvDump: request.allowDangerousEnvDump === true,
     timeoutSeconds: request.timeoutSeconds,
@@ -162,7 +169,7 @@ export function snapshotRequest(request: ApprovalRequest): Readonly<ApprovalRequ
 
 /** Session reuse needs a locally known project; service-token projects are resolved remotely. */
 export function sessionKey(request: Readonly<ApprovalRequest>): string | null {
-  if (request.projectId === null) return null;
+  if (request.projectId === null || request.keys) return null;
   return JSON.stringify([
     1,
     request.command,
@@ -194,6 +201,7 @@ export function formatApprovalRequest(
 ): string {
   const values = [
     ...request.command,
+    ...(request.keys ?? []),
     request.cwd,
     request.projectId ?? "",
     request.environment,
@@ -213,8 +221,14 @@ export function formatApprovalRequest(
         : quoteForDisplay(request.projectId)
     }`,
     `Environment: ${quoteForDisplay(request.environment)}`,
-    `Folder: ${request.folder === null ? "(all)" : quoteForDisplay(request.folder)}`,
+    `Folder: ${request.folder === null ? (request.keys ? "(root)" : "(all)") : quoteForDisplay(request.folder)}`,
     `Scope: ${request.scope === null ? "(all)" : quoteForDisplay(request.scope)}`,
+    ...(request.keys
+      ? [
+          `Only these keys: ${request.keys.map(quoteForDisplay).join(", ")}`,
+          "MCP result: exit status only. Command output is discarded.",
+        ]
+      : []),
     `Credentials: ${CREDENTIAL_LABELS[request.credentialSource]}`,
     `Env-dump check: ${
       request.allowDangerousEnvDump ? "TURNED OFF by the agent (allowDangerousEnvDump)" : "on"

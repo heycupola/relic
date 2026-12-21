@@ -38,7 +38,7 @@ const PYTHON_PATTERN = new RegExp(
  * Replaces comments with spaces so offsets stay aligned. Strings are kept
  * because `process.env.X` inside a template literal is still a real read.
  */
-export function maskComments(text: string, language: ScanLanguage): string {
+export function maskComments(text: string, language: ScanLanguage, quoted?: Uint8Array): string {
   const out = text.split("");
   let i = 0;
   let quote: string | null = null;
@@ -53,7 +53,9 @@ export function maskComments(text: string, language: ScanLanguage): string {
     const ch = text[i]!;
 
     if (quote) {
+      if (quoted) quoted[i] = 1;
       if (ch === "\\") {
+        if (quoted) quoted[i + 1] = 1;
         i += 2;
         continue;
       }
@@ -112,13 +114,25 @@ export function maskComments(text: string, language: ScanLanguage): string {
   return out.join("");
 }
 
-export function findEnvReferences(text: string, language: ScanLanguage): EnvReference[] {
-  const source = maskComments(text, language);
+export function findEnvReferences(
+  text: string,
+  language: ScanLanguage,
+  { staticReadsOnly = false } = {},
+): EnvReference[] {
+  // For clipboard use the read itself must start in code, even if its key is quoted.
+  const quoted = staticReadsOnly ? new Uint8Array(text.length) : undefined;
+  const source = maskComments(text, language, quoted);
   const pattern = language === "js" ? JS_PATTERN : PYTHON_PATTERN;
   const references: EnvReference[] = [];
 
   pattern.lastIndex = 0;
   for (const match of source.matchAll(pattern)) {
+    if (quoted) {
+      if (quoted[match.index]) continue;
+      const after = source.slice(match.index + match[0].length);
+      if (/^\s*=(?!=)/.test(after)) continue;
+      if (language === "python" && match[4] && !/^\s*[,)]/.test(after)) continue;
+    }
     const name = language === "js" ? (match[1] ?? match[3]) : (match[2] ?? match[4]);
     if (!name) continue;
     const start = match.index + match[0].lastIndexOf(name);

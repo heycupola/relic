@@ -73,9 +73,9 @@ export function AnalyticsConsentBanner({ onAccept, onReject }: AnalyticsConsentB
     <section
       aria-labelledby={titleId}
       aria-describedby={descriptionId}
-      className="fixed bottom-0 left-0 right-0 z-[60] border-t-2 border-border bg-background"
+      className="fixed inset-x-0 bottom-0 z-[60] border-t border-border bg-background pb-[env(safe-area-inset-bottom)]"
     >
-      <div className="mx-auto max-w-5xl px-4 py-3 sm:px-6 lg:px-12">
+      <div className="site-container py-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-0.5">
             <h2 id={titleId} className="text-sm font-medium text-foreground">
@@ -99,14 +99,14 @@ export function AnalyticsConsentBanner({ onAccept, onReject }: AnalyticsConsentB
             <button
               type="button"
               onClick={onReject}
-              className={`flex-1 px-4 py-2 text-sm sm:flex-none ${secondaryButton}`}
+              className={`min-h-11 flex-1 px-4 py-2 text-sm sm:flex-none ${secondaryButton}`}
             >
               Reject
             </button>
             <button
               type="button"
               onClick={onAccept}
-              className={`flex-1 px-4 py-2 text-sm sm:flex-none ${primaryButton}`}
+              className={`min-h-11 flex-1 px-4 py-2 text-sm sm:flex-none ${primaryButton}`}
             >
               Accept
             </button>

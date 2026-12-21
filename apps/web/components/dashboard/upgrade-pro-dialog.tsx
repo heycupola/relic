@@ -4,7 +4,9 @@ import { Check } from "lucide-react";
 import { useId } from "react";
 import { Dialog } from "@/components/dialog";
 import { useProCheckout } from "@/hooks/useProCheckout";
-import { ADD_ONS, PRO_FEATURES, PRO_PRICE_LABEL, planFeatureText } from "@/lib/plans";
+import { useI18n } from "@/lib/i18n";
+import { useLocalizedPlans } from "@/lib/i18n/plans";
+import { planFeatureText } from "@/lib/plans";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 
 interface UpgradeToProDialogProps {
@@ -13,6 +15,8 @@ interface UpgradeToProDialogProps {
 }
 
 export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
+  const { t } = useI18n();
+  const { addOns, proFeatures, proPriceLabel } = useLocalizedPlans();
   const { startCheckout, isPending, error, clearError } = useProCheckout();
   const titleId = useId();
 
@@ -28,27 +32,27 @@ export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
 
   return (
     <Dialog open={open} onClose={handleClose} labelledBy={titleId} closeOnBackdrop={!isPending}>
-      <div className="p-5 space-y-4">
+      <div className="space-y-5 p-5">
         <div className="space-y-2">
-          <h2 id={titleId} className="text-base font-semibold text-foreground text-balance">
-            Pro plan required
+          <h2 id={titleId} className="text-lg font-medium tracking-tight">
+            {t("settings.upgrade.title")}
           </h2>
           <p className="text-sm text-foreground/70 leading-relaxed text-pretty">
-            Upgrade to Pro to unlock CI/CD integration and more.
+            {t("settings.upgrade.description")}
           </p>
         </div>
 
-        <div className="space-y-2.5 border border-border bg-muted/20 p-3 text-xs">
-          <ul className="space-y-2.5">
-            {PRO_FEATURES.map((feature) => (
-              <li key={feature.id} className="flex items-center gap-2">
-                <Check className="h-3.5 w-3.5 text-electric-ink shrink-0" aria-hidden="true" />
-                <span className="text-foreground/80">{planFeatureText(feature)}</span>
+        <div className="space-y-3 border-y border-border py-4 text-sm">
+          <ul className="space-y-2">
+            {proFeatures.map((feature) => (
+              <li key={feature.id} className="flex items-start gap-2.5">
+                <Check className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden="true" />
+                <span className="text-foreground/75">{planFeatureText(feature)}</span>
               </li>
             ))}
           </ul>
-          <p className="border-t border-border pt-2.5 text-foreground/60 tabular-nums">
-            Need more? {ADD_ONS.join(" · ")}
+          <p className="text-[13px] leading-5 tabular-nums text-foreground/65">
+            {t("settings.upgrade.addOns", { items: addOns.join(" · ") })}
           </p>
         </div>
 
@@ -58,14 +62,14 @@ export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
           </p>
         )}
 
-        <div className="flex gap-3 pt-1">
+        <div className="flex flex-col gap-3 sm:flex-row">
           <button
             type="button"
             onClick={handleClose}
             disabled={isPending}
-            className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+            className={`px-5 py-2.5 text-sm ${secondaryButton}`}
           >
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="button"
@@ -74,7 +78,9 @@ export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
             aria-busy={isPending}
             className={`flex-1 p-2.5 text-sm tabular-nums ${primaryButton}`}
           >
-            {isPending ? "Redirecting…" : `Upgrade to Pro · ${PRO_PRICE_LABEL}`}
+            {isPending
+              ? t("settings.checkout.redirecting")
+              : t("settings.upgrade.action", { price: proPriceLabel })}
           </button>
         </div>
       </div>

@@ -1,6 +1,13 @@
 import { EXTRA_COLLABORATOR_PRICE_USD, PRO_COLLABORATORS_PER_PROJECT } from "./plans";
+import { LEGAL_PAGES, OG_VERSION } from "./site-copy";
 
-export { SITE_DESCRIPTION, SITE_SLOGAN, SITE_TITLE } from "./site-copy";
+export {
+  BLOG_DESCRIPTION,
+  CHANGELOG_DESCRIPTION,
+  SITE_DESCRIPTION,
+  SITE_SLOGAN,
+  SITE_TITLE,
+} from "./site-copy";
 
 export const SITE_NAME = "Relic";
 export const SITE_BRAND_NAME = "Relic";
@@ -11,6 +18,10 @@ export const SITE_TWITTER_HANDLE = "@heycupola";
 export const SITE_GITHUB_URL = "https://github.com/heycupola/relic";
 export const SITE_RELEASES_URL = `${SITE_GITHUB_URL}/releases`;
 export const SITE_DOCS_URL = "https://docs.withrelic.com";
+export const AGENTS_PATH = "/agents";
+export const AGENT_SKILL_PATH = "/skill.md";
+export const AGENT_GUIDE_URL = `${SITE_DOCS_URL}/guides/coding-agents`;
+export const AGENT_EXAMPLE_URL = `${SITE_GITHUB_URL}/tree/canary/examples/agent-handoff`;
 export const SITE_X_URL = "https://x.com/heycupola";
 export const SITE_DISCORD_URL = "https://discord.gg/2vNRzRMY6K";
 export const SITE_STATUS_URL = "https://status.withrelic.com";
@@ -19,48 +30,21 @@ export const ENTERPRISE_URL =
 export const BLOG_PATH = "/blog";
 export const CHANGELOG_PATH = "/changelog";
 export const BLOG_TITLE = "Blog";
-export const BLOG_DESCRIPTION =
-  "Product notes, design decisions, and technical writing about building Relic.";
 export const CHANGELOG_TITLE = "Changelog";
-export const CHANGELOG_DESCRIPTION =
-  "Release notes, product improvements, and shipping updates from Relic.";
 export const BLOG_FEED_PATH = "/blog/rss.xml";
 export const CHANGELOG_FEED_PATH = "/changelog/rss.xml";
-export const SITE_KEYWORDS = [
-  "secret manager",
-  "secrets management",
-  "end-to-end encrypted secrets",
-  "client-side encryption",
-  "zero-knowledge",
-  "encryption",
-  "environment variables",
-  "dotenv alternative",
-  "no .env files",
-  "MCP server",
-  "AI agent secrets",
-  "Cursor secrets",
-  "Claude Code secrets",
-  "Vercel env sync",
-  "Cloudflare Workers secrets",
-  "Doppler alternative",
-  "Infisical alternative",
-  "dotenvx alternative",
-  "CLI",
-  "TUI",
-  "CI/CD",
-  "OIDC",
-  "AES-256",
-  "Argon2id",
-  "dotenv",
-] as const;
 export const PUBLIC_SITE_ROUTES = [
   "/",
+  AGENTS_PATH,
   BLOG_PATH,
   CHANGELOG_PATH,
-  "/privacy-policy",
-  "/terms-of-service",
-  "/dpa",
+  ...Object.keys(LEGAL_PAGES).map((slug) => `/${slug}`),
 ] as const;
+
+export function ogImagePath(type: string, fields: Record<string, string> = {}) {
+  return `/og?${new URLSearchParams({ type, v: OG_VERSION, ...fields })}`;
+}
+
 export const SITE_FAQS = [
   {
     question: "Can Relic read my secrets?",
@@ -75,7 +59,7 @@ export const SITE_FAQS = [
   {
     question: "What can my AI agent see?",
     answer:
-      "Relic’s MCP server lists key names, not values. It can run commands with secrets injected and tries to redact values from the output. Redaction is best effort, so only run commands you trust.",
+      "In check mode, Relic reports which names are missing. In review mode, you approve each command and its keys, and the agent gets the exit status without logs. The default MCP server returns output with best-effort redaction. Only run code you trust.",
   },
   {
     question: "How is this different from a .env file?",
