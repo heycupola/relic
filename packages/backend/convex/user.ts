@@ -506,6 +506,22 @@ export const _cascadeDeleteUserData = internalMutation({
         .first();
       if (rotationDigest) await ctx.db.delete(rotationDigest._id);
 
+      const auditWebhook = await ctx.db
+        .query("auditWebhook")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .first();
+      if (auditWebhook) {
+        const deliveryBudget = budget;
+        const deliveries = await ctx.db
+          .query("auditWebhookDelivery")
+          .withIndex("by_webhook", (q) => q.eq("webhookId", auditWebhook._id))
+          .take(deliveryBudget);
+        await deleteDocs(deliveries);
+        budget -= deliveries.length;
+        if (budget <= 0 || deliveries.length === deliveryBudget) return await continueLater();
+        await ctx.db.delete(auditWebhook._id);
+      }
+
       phase = "ownLogs";
     }
 

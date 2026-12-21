@@ -122,7 +122,7 @@ async function assertApproverStillMember(
  * Returns null when the environment is not protected.
  */
 export async function consumeProtectedRead(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   input: {
     userId: string;
     project: Doc<"project">;

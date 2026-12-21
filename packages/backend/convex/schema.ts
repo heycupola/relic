@@ -320,6 +320,30 @@ export default defineSchema({
   })
     .index("by_eventId_source", ["eventId", "source"])
     .index("by_processedAt", ["processedAt"]),
+  auditWebhook: defineTable({
+    userId: v.string(),
+    url: v.string(),
+    secret: v.string(),
+    enabled: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+    lastDeliveryAt: v.optional(v.number()),
+    lastDeliveryStatus: v.optional(v.union(v.literal("success"), v.literal("failed"))),
+    lastDeliveryError: v.optional(v.string()),
+  }).index("by_user", ["userId"]),
+  auditWebhookDelivery: defineTable({
+    webhookId: v.id("auditWebhook"),
+    userId: v.string(),
+    eventId: v.string(),
+    payload: v.string(),
+    createdAt: v.number(),
+    attempts: v.number(),
+    nextAttemptAt: v.number(),
+    lastError: v.optional(v.string()),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_webhook_event", ["webhookId", "eventId"])
+    .index("by_next_attempt", ["nextAttemptAt"]),
   billingSync: defineTable({
     userId: v.string(),
     dirty: v.boolean(),

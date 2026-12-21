@@ -12,6 +12,7 @@ import { PlanBadge } from "./primitives";
 const TABS = [
   { href: "/dashboard", label: "dashboard.nav.overview" },
   { href: "/dashboard/projects", label: "dashboard.nav.projects" },
+  { href: "/dashboard/activity", label: "dashboard.nav.activity" },
   { href: "/dashboard/organization", label: "dashboard.nav.organization" },
   { href: "/dashboard/settings", label: "dashboard.nav.settings" },
 ] as const;
@@ -25,7 +26,10 @@ export function DashboardNav() {
   return (
     <div className="border-b border-border">
       <div className="site-container flex items-center justify-between gap-5">
-        <nav aria-label={t("common.dashboard")} className="-mb-px flex shrink-0 gap-6 sm:gap-8">
+        <nav
+          aria-label={t("common.dashboard")}
+          className="-mb-px flex min-w-0 gap-6 overflow-x-auto sm:gap-8"
+        >
           {TABS.map(({ href, label }) => (
             <Link
               key={href}

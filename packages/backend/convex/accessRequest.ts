@@ -216,7 +216,7 @@ async function resolveMemberLocation(
 }
 
 function auditGrant(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   project: Doc<"project">,
   action: "access.grant_approved" | "access.grant_revoked" | "access.override_created",
   request: AccessRequest,
@@ -299,7 +299,7 @@ async function loadGrant(ctx: Pick<QueryCtx, "db">, requestId: Id<"accessRequest
 }
 
 async function deleteGrants(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   requestId: Id<"accessRequest">,
 ): Promise<number> {
   const grants = await ctx.db
@@ -500,7 +500,7 @@ function appendEvent(
 }
 
 async function invalidate(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   request: AccessRequest,
   reason: AccessRequestEndReason,
   now: number,
@@ -1702,7 +1702,7 @@ export const fetchGrant = protectedMutation({
  * the count one past it). A result below `limit` means nothing is left; otherwise call again.
  */
 async function deleteRequestsWithGrants(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   requests: AccessRequest[],
   limit: number,
 ): Promise<number> {
@@ -1718,7 +1718,7 @@ async function deleteRequestsWithGrants(
 
 /** Deletes up to `limit` requests and grants for a project. For the project deletion cascade. */
 export async function deleteAccessRequestsForProject(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   projectId: Id<"project">,
   limit = CASCADE_DEFAULT_LIMIT,
 ): Promise<number> {
@@ -1731,7 +1731,7 @@ export async function deleteAccessRequestsForProject(
 
 /** Deletes up to `limit` requests and grants an account filed. For the account deletion cascade. */
 export async function deleteAccessRequestsForRequester(
-  ctx: Pick<MutationCtx, "db">,
+  ctx: Pick<MutationCtx, "db" | "scheduler">,
   requesterId: string,
   limit = CASCADE_DEFAULT_LIMIT,
 ): Promise<number> {

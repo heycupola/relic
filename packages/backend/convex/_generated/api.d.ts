@@ -11,6 +11,7 @@
 import type * as accessRequest from "../accessRequest.js";
 import type * as actionLog from "../actionLog.js";
 import type * as apiKey from "../apiKey.js";
+import type * as audit from "../audit.js";
 import type * as auth from "../auth.js";
 import type * as billing from "../billing.js";
 import type * as crons from "../crons.js";
@@ -74,6 +75,7 @@ declare const fullApi: ApiFromModules<{
   accessRequest: typeof accessRequest;
   actionLog: typeof actionLog;
   apiKey: typeof apiKey;
+  audit: typeof audit;
   auth: typeof auth;
   billing: typeof billing;
   crons: typeof crons;

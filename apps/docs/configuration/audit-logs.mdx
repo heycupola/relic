@@ -138,3 +138,10 @@ Every audit log entry contains:
 | `timestamp`       | Unix timestamp of when the action occurred |
 
 <Warning>Audit logs cannot be deleted or modified. They are append-only by design.</Warning>
+
+## Export to Datadog or Splunk
+
+Open **Activity** in the [dashboard](https://withrelic.com/dashboard/activity) to see each project's audit timeline and members, and to send audit events to your SIEM. Exports contain metadata only, never secret values.
+
+- **Download** a JSON Lines file of recent events. Each line carries both Datadog log fields (`message`, `ddsource`, `service`, `ddtags`, `date`) and Splunk HTTP Event Collector fields (`event`, `time`, `host`, `source`, `sourcetype`).
+- **Add a webhook** to receive each new event as it happens. Relic signs every request with `svix-id`, `svix-timestamp`, and `svix-signature` headers using the webhook's secret, so you can verify it with any Standard Webhooks library. Failed deliveries are retried with backoff. Rotate the secret or pause the webhook from the same page.

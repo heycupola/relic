@@ -2,7 +2,7 @@ import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
 import { assertProjectAccess } from "./lib/access";
-import { getProjectOrThrow } from "./lib/data";
+import { getProjectOrThrow, insertActionLog } from "./lib/data";
 import { notFoundError } from "./lib/errors";
 import { protectedQuery } from "./lib/middleware";
 export const _insertActionLog = internalMutation({
@@ -97,13 +97,12 @@ export const _insertActionLog = internalMutation({
   },
   returns: v.object({ success: v.boolean() }),
   handler: async (ctx, args) => {
-    await ctx.db.insert("actionLog", {
+    await insertActionLog(ctx, {
       action: args.action,
       projectId: args.projectId,
       projectName: args.projectName,
       environmentId: args.environmentId,
       environmentName: args.environmentName,
-      timestamp: Date.now(),
       userId: args.userId,
       metadata: args.metadata,
     });

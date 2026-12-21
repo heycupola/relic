@@ -142,7 +142,7 @@ export default function LoginPage() {
         {t("account.login.sso")}
       </OAuthButton>
       {showSso && (
-        <form onSubmit={signInWithSso} className="space-y-2 border border-border p-3">
+        <form onSubmit={signInWithSso} className="space-y-2 border border-border p-3 text-start">
           <label htmlFor="sso-email" className="block text-xs text-muted-foreground">
             {t("account.login.ssoEmail")}
           </label>
