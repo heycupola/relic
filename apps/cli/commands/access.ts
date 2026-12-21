@@ -18,7 +18,9 @@ import {
   loadGrantedSecrets,
   parseDuration,
   parseKeyList,
+  parseOverrideDuration,
   submitAccessRequest,
+  submitOverride,
   toTerminalText,
   type VerifiedReview,
 } from "../lib/access-request";
@@ -45,7 +47,8 @@ export interface AccessRequestOptions {
   environment: string;
   folder?: string;
   project?: string;
-  keys: string;
+  keys?: string;
+  all?: boolean;
   duration?: string;
   reason?: string;
   json?: boolean;
@@ -63,6 +66,22 @@ export interface AccessApproveOptions {
 
 export interface AccessRunOptions {
   inheritEnv?: boolean;
+}
+
+export interface AccessProtectOptions {
+  environment: string;
+  project?: string;
+}
+
+export interface AccessOverrideOptions {
+  environment: string;
+  folder?: string;
+  project?: string;
+  keys?: string;
+  all?: boolean;
+  duration?: string;
+  reason: string;
+  json?: boolean;
 }
 
 class AccessCommandError extends Error {}
@@ -157,6 +176,10 @@ function toRequestJson(request: AccessRequestSummary) {
     environment: request.environment,
     folder: request.folder,
     keys: request.keys,
+    kind: request.kind ?? "secrets",
+    allKeys: request.allKeys === true,
+    approvedBy: request.approvedBy ?? null,
+    via: request.via ?? null,
     requestedDurationMs: request.requestedDurationMs,
     pendingUntil: request.pendingUntil,
     expiresAt: request.expiresAt,
@@ -164,10 +187,46 @@ function toRequestJson(request: AccessRequestSummary) {
   };
 }
 
+function selectionLabel(request: Pick<AccessRequestSummary, "allKeys" | "keys">): string {
+  return request.allKeys === true ? "all keys" : toTerminalText(request.keys.join(", "));
+}
+
+function parseSelection(options: { keys?: string; all?: boolean }): {
+  keys: string[];
+  allKeys: boolean;
+} {
+  if (options.all) {
+    if (options.keys !== undefined) {
+      throw new AccessCommandError("Use either --keys or --all, not both.");
+    }
+    return { keys: [], allKeys: true };
+  }
+  if (options.keys === undefined) {
+    throw new AccessCommandError("Provide --keys <names> or --all.");
+  }
+  return { keys: parseKeyList(options.keys), allKeys: false };
+}
+
+async function resolveEnvironmentByName(
+  api: ReturnType<typeof getApi>,
+  projectId: string,
+  name: string,
+) {
+  const environments = await api.getProjectEnvironments(projectId);
+  const match = environments.find((e) => e.name.toLowerCase() === name.trim().toLowerCase());
+  if (!match) {
+    const available = environments.map((e) => e.name).join(", ");
+    throw new AccessCommandError(
+      `Environment "${name}" not found.${available ? ` Available: ${available}` : ""}`,
+    );
+  }
+  return match;
+}
+
 export async function accessRequest(options: AccessRequestOptions): Promise<void> {
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
-    const keys = parseKeyList(options.keys);
+    const { keys, allKeys } = parseSelection(options);
     const durationMs = parseDuration(options.duration);
     await requireSession();
 
@@ -180,10 +239,15 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
       environment: options.environment,
       folder: options.folder,
       keys,
+      allKeys,
       durationMs,
       reason: options.reason,
     });
-    trackEvent("cli_access_requested", { key_count: keys.length, has_folder: !!options.folder });
+    trackEvent("cli_access_requested", {
+      key_count: keys.length,
+      all_keys: allKeys,
+      has_folder: !!options.folder,
+    });
 
     if (options.json) {
       console.log(JSON.stringify(toRequestJson(request), null, 2));
@@ -195,7 +259,7 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
     console.log();
     console.log(`  ID        ${pc.cyan(id)}`);
     console.log(`  Source    ${location(request)}`);
-    console.log(`  Keys      ${toTerminalText(request.keys.join(", "))}`);
+    console.log(`  Keys      ${selectionLabel(request)}`);
     console.log(`  Duration  ${formatDuration(request.requestedDurationMs)} once approved`);
     console.log(`  Your key  ${formatFingerprint(request.recipientKeyFingerprint)}`);
     console.log();
@@ -211,26 +275,111 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
   }
 }
 
+export async function accessProtect(
+  options: AccessProtectOptions,
+  isProtected = true,
+): Promise<void> {
+  const spinner = ora("Checking authentication...").start();
+  try {
+    await requireSession();
+    const projectId = await resolveProjectIdWithConfig(options.project);
+    if (!projectId) throw new AccessCommandError(PROJECT_ID_REQUIRED_MESSAGE);
+    const api = getApi();
+    spinner.text = isProtected ? "Protecting environment..." : "Removing protection...";
+    const environment = await resolveEnvironmentByName(api, projectId, options.environment);
+    await api.setEnvironmentProtection(environment.id, isProtected);
+    trackEvent("cli_environment_protection_updated", {
+      protected: isProtected,
+      environment_id: environment.id,
+    });
+    spinner.succeed(
+      pc.green(
+        isProtected
+          ? `${toTerminalText(environment.name)} is now protected. Reads need an approved grant or break-glass override.`
+          : `${toTerminalText(environment.name)} is no longer protected.`,
+      ),
+    );
+  } catch (err) {
+    await fail(spinner, err);
+  }
+}
+
+export async function accessUnprotect(options: AccessProtectOptions): Promise<void> {
+  await accessProtect(options, false);
+}
+
+export async function accessOverride(options: AccessOverrideOptions): Promise<void> {
+  const spinner = options.json ? null : ora("Checking authentication...").start();
+  try {
+    const { keys, allKeys } = parseSelection(options);
+    const durationMs = parseOverrideDuration(options.duration);
+    await requireSession();
+    const projectId = await resolveProjectIdWithConfig(options.project);
+    if (!projectId) throw new AccessCommandError(PROJECT_ID_REQUIRED_MESSAGE);
+
+    if (spinner) spinner.text = "Recording break-glass override...";
+    const request = await submitOverride(accessApi(), {
+      projectId,
+      environment: options.environment,
+      folder: options.folder,
+      keys,
+      allKeys,
+      durationMs,
+      reason: options.reason,
+    });
+    trackEvent("cli_access_override", { key_count: keys.length, all_keys: allKeys });
+
+    if (options.json) {
+      console.log(JSON.stringify(toRequestJson(request), null, 2));
+      return;
+    }
+
+    spinner?.succeed(pc.green("Break-glass override recorded"));
+    console.log();
+    console.log(`  ID        ${pc.cyan(toTerminalText(request.id))}`);
+    console.log(`  Source    ${location(request)}`);
+    console.log(`  Keys      ${selectionLabel(request)}`);
+    console.log(`  Expires   ${formatTime(request.expiresAt ?? Date.now())}`);
+    console.log(`  Reason    ${toTerminalText(request.reason ?? "")}`);
+    console.log();
+    console.log(
+      pc.dim("  Every project owner was notified and the override was written to the audit log."),
+    );
+    console.log();
+  } catch (err) {
+    await fail(spinner, err);
+  }
+}
+
+function kindLabel(request: AccessRequestSummary): string {
+  if (request.kind !== "protected_read") return "";
+  return request.via === "break_glass" ? " (break-glass override)" : " (protected environment)";
+}
+
 function printIncoming(request: IncomingAccessRequest): void {
   const who = request.requester.email ?? request.requester.id;
   const unverified = request.requester.emailVerified ? "" : pc.red(" (email not verified)");
-  console.log(`  ${pc.bold(toTerminalText(request.id))}  ${statusLabel(request)}`);
+  console.log(
+    `  ${pc.bold(toTerminalText(request.id))}  ${statusLabel(request)}${pc.dim(kindLabel(request))}`,
+  );
   console.log(
     `    From:     ${toTerminalText(who)}${unverified}  ${pc.dim(formatFingerprint(request.recipientKeyFingerprint, 4))}`,
   );
   console.log(`    Project:  ${toTerminalText(request.projectName)}`);
   console.log(`    Asked:    ${location(request)} ${pc.dim("(as typed by the requester)")}`);
-  console.log(`    Keys:     ${toTerminalText(request.keys.join(", "))}`);
+  console.log(`    Keys:     ${selectionLabel(request)}`);
   if (request.reason) console.log(`    Reason:   ${toTerminalText(request.reason)}`);
   console.log(`    Filed:    ${formatTime(request.createdAt)}`);
   console.log();
 }
 
 function printOwn(request: AccessRequestSummary): void {
-  console.log(`  ${pc.bold(toTerminalText(request.id))}  ${statusLabel(request)}`);
+  console.log(
+    `  ${pc.bold(toTerminalText(request.id))}  ${statusLabel(request)}${pc.dim(kindLabel(request))}`,
+  );
   console.log(`    Project:  ${pc.dim(toTerminalText(request.projectId))}`);
   console.log(`    Source:   ${location(request)}`);
-  console.log(`    Keys:     ${toTerminalText(request.keys.join(", "))}`);
+  console.log(`    Keys:     ${selectionLabel(request)}`);
   console.log(`    Filed:    ${formatTime(request.createdAt)}`);
   console.log();
 }
@@ -305,20 +454,28 @@ function printReview({
   console.log(
     `  Source    ${pc.bold(canonical)}${typed === canonical ? "" : pc.dim(` (requested as "${typed}")`)}`,
   );
-  console.log(`  Keys      ${toTerminalText(request.keys.join(", "))}`);
+  console.log(`  Keys      ${selectionLabel(request)}`);
   console.log(
     `  Duration  ${formatDuration(durationMs)} (until ${formatTime(Date.now() + durationMs)})`,
   );
   if (request.reason) console.log(`  Reason    ${toTerminalText(request.reason)}`);
   console.log();
-  console.log(
-    pc.dim(
-      "  Check the key fingerprint with the requester over a channel you trust before approving.",
-    ),
-  );
-  console.log(
-    pc.dim("  They receive these values only, never the project key, until the grant expires."),
-  );
+  if (request.kind === "protected_read") {
+    console.log(
+      pc.dim(
+        "  This grant lets the requester read this protected location until it expires or is revoked.",
+      ),
+    );
+  } else {
+    console.log(
+      pc.dim(
+        "  Check the key fingerprint with the requester over a channel you trust before approving.",
+      ),
+    );
+    console.log(
+      pc.dim("  They receive these values only, never the project key, until the grant expires."),
+    );
+  }
   console.log();
 }
 
@@ -363,7 +520,9 @@ export async function accessApprove(id: string, options: AccessApproveOptions): 
     });
     spinner.succeed(
       pc.green(
-        `Approved ${outcome.keyCount} key${outcome.keyCount !== 1 ? "s" : ""} until ${formatTime(outcome.expiresAt)}`,
+        outcome.keyCount === 0
+          ? `Approved access until ${formatTime(outcome.expiresAt)}`
+          : `Approved ${outcome.keyCount} key${outcome.keyCount !== 1 ? "s" : ""} until ${formatTime(outcome.expiresAt)}`,
       ),
     );
     console.log(pc.dim(`  Revoke early with: relic access revoke ${id}`));
@@ -447,6 +606,9 @@ export interface AccessHandlers {
   deny(id: string): Promise<void>;
   revoke(id: string): Promise<void>;
   run(id: string, command: string[], options: AccessRunOptions): Promise<void>;
+  protect(options: AccessProtectOptions): Promise<void>;
+  unprotect(options: AccessProtectOptions): Promise<void>;
+  override(options: AccessOverrideOptions): Promise<void>;
 }
 
 const defaultHandlers: AccessHandlers = {
@@ -456,19 +618,31 @@ const defaultHandlers: AccessHandlers = {
   deny: accessDeny,
   revoke: accessRevoke,
   run: accessRun,
+  protect: accessProtect,
+  unprotect: accessUnprotect,
+  override: accessOverride,
 };
 
 const ACCESS_HELP = `
-A request asks a project owner for selected secrets for a limited time. The
-owner reviews who is asking and exactly which keys, then encrypts a snapshot
-of those values for your key only. You never receive the project key, and the
+A request asks for selected secrets for a limited time. The project owner
+reviews who is asking and exactly which keys, then encrypts a snapshot of
+those values for your key only. You never receive the project key, and the
 grant stops working when it expires or is revoked.
+
+A protected environment releases no ciphertext to project members unless a
+second member approves a time-limited grant or someone records a break-glass
+override with a written reason. relic run, shell, push and
+history --reveal use the active grant automatically; pass --grant <id> to
+pin one.
 
 Examples:
   $ relic access request -e development -f api --keys DATABASE_URL,STRIPE_SECRET_KEY
+  $ relic access request -e production --all --duration 1h
   $ relic access list
   $ relic access approve <id>
-  $ relic access run <id> -- npm run dev`;
+  $ relic access run <id> -- npm run dev
+  $ relic access protect -e production
+  $ relic access override -e production --all --reason "INC-123 hotfix" -d 30m`;
 
 export function registerAccessCommands(
   program: Command,
@@ -481,14 +655,15 @@ export function registerAccessCommands(
 
   access
     .command("request")
-    .description("Ask the project owner for selected secrets for a limited time")
+    .description("Ask for selected secrets or a protected environment for a limited time")
     .requiredOption("-e, --environment <name>", "Environment name (required)")
     .option("-f, --folder <name>", "Folder name (optional)")
     .option(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
     )
-    .requiredOption("-k, --keys <names>", "Comma-separated secret names (required)")
+    .option("-k, --keys <names>", "Comma-separated secret names (required unless --all)")
+    .option("--all", "Request every key in the environment or folder")
     .option(
       "-d, --duration <time>",
       "How long access lasts once approved, e.g. 30m or 2h (default: 1h, max: 24h)",
@@ -496,6 +671,45 @@ export function registerAccessCommands(
     .option("--reason <text>", "Short note for the owner (max 200 characters)")
     .option("--json", "Print the request as JSON")
     .action((options: AccessRequestOptions) => handlers.request(options));
+
+  access
+    .command("protect")
+    .description("Mark an environment as protected (owner only)")
+    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .action((options: AccessProtectOptions) => handlers.protect(options));
+
+  access
+    .command("unprotect")
+    .description("Remove protection from an environment (owner only)")
+    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .action((options: AccessProtectOptions) => handlers.unprotect(options));
+
+  access
+    .command("override")
+    .description("Record a break-glass override for a protected environment")
+    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-f, --folder <name>", "Folder name (optional)")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .option("-k, --keys <names>", "Comma-separated secret names (required unless --all)")
+    .option("--all", "Cover every key in the environment or folder")
+    .option(
+      "-d, --duration <time>",
+      "How long the override lasts, e.g. 30m or 2h (default: 30m, max: 4h)",
+    )
+    .requiredOption("--reason <text>", "Written reason for the override (required)")
+    .option("--json", "Print the override as JSON")
+    .action((options: AccessOverrideOptions) => handlers.override(options));
 
   access
     .command("list")
@@ -507,14 +721,16 @@ export function registerAccessCommands(
 
   access
     .command("approve")
-    .description("Review a request and grant its keys to the requester (owner only)")
+    .description(
+      "Review a request and approve it (owner, or another project member for a protected read)",
+    )
     .argument("<id>", "Access request ID")
     .option("-d, --duration <time>", "Grant length, e.g. 30m or 2h (default: requested, max: 24h)")
     .action((id: string, options: AccessApproveOptions) => handlers.approve(id, options));
 
   access
     .command("deny")
-    .description("Deny a pending request (owner only)")
+    .description("Deny a pending request (owner, or an eligible project member)")
     .argument("<id>", "Access request ID")
     .action((id: string) => handlers.deny(id));
 

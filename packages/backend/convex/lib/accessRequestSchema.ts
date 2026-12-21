@@ -8,6 +8,8 @@ const DAY_MS = 24 * HOUR_MS;
 export const MIN_GRANT_DURATION_MS = 5 * MINUTE_MS;
 export const MAX_GRANT_DURATION_MS = 24 * HOUR_MS;
 export const DEFAULT_GRANT_DURATION_MS = HOUR_MS;
+export const DEFAULT_BREAK_GLASS_DURATION_MS = 30 * MINUTE_MS;
+export const MAX_BREAK_GLASS_DURATION_MS = 4 * HOUR_MS;
 /** Tolerated client clock skew when an owner proposes an expiry; the stored expiry never exceeds the cap. */
 export const GRANT_EXPIRY_SKEW_MS = 2 * MINUTE_MS;
 export const PENDING_REQUEST_TTL_MS = 7 * DAY_MS;
@@ -99,6 +101,22 @@ export type AccessRequestStatus = Infer<typeof accessRequestStatusValidator>;
 /** `expired` is derived from the clock and never stored. */
 export type EffectiveAccessRequestStatus = AccessRequestStatus | "expired";
 
+/**
+ * `secrets` is the original sealed snapshot grant. `protected_read` authorizes a project
+ * member to read ciphertext from a protected environment while the grant is active; the
+ * server releases nothing for a protected environment without one.
+ */
+export const accessRequestKindValidator = v.union(
+  v.literal("secrets"),
+  v.literal("protected_read"),
+);
+
+export type AccessRequestKind = Infer<typeof accessRequestKindValidator>;
+
+export const accessViaValidator = v.union(v.literal("approval"), v.literal("break_glass"));
+
+export type AccessVia = Infer<typeof accessViaValidator>;
+
 export const accessRequestEndReasonValidator = v.union(
   v.literal("revoked_by_owner"),
   v.literal("withdrawn"),
@@ -117,6 +135,7 @@ export const accessRequestEventValidator = v.object({
     v.literal("revoked"),
     v.literal("cancelled"),
     v.literal("invalidated"),
+    v.literal("break_glass"),
   ),
   actorId: v.string(),
   at: v.number(),
@@ -141,6 +160,13 @@ export const accessRequestTables = {
     environmentName: v.string(),
     folderName: v.optional(v.string()),
     keys: v.array(v.string()),
+    /** Absent on rows written before protected environments; treated as `secrets`. */
+    kind: v.optional(accessRequestKindValidator),
+    /** True when the grant covers every key in the location, including keys added later. */
+    allKeys: v.optional(v.boolean()),
+    /** The member who approved a protected read, or the requester for a break-glass override. */
+    approvedBy: v.optional(v.string()),
+    via: v.optional(accessViaValidator),
     reason: v.optional(v.string()),
     requestedDurationMs: v.number(),
     status: accessRequestStatusValidator,
@@ -183,6 +209,17 @@ export function isReservedGrantKey(key: string): boolean {
   );
 }
 
+/**
+ * A protected read either covers every key in its location (`allKeys`) or an explicit list.
+ * Choosing both is ambiguous, so refuse it rather than silently ignoring one.
+ */
+export function validateRequestSelection(keys: readonly string[], allKeys: boolean): string | null {
+  if (allKeys) {
+    return keys.length === 0 ? null : "Choose either every key or an explicit key list, not both";
+  }
+  return validateRequestKeys(keys);
+}
+
 /** Returns an error message, or null when `keys` is a non-empty, unique, bounded list of names. */
 export function validateRequestKeys(keys: readonly string[]): string | null {
   if (keys.length === 0) return "Select at least one key";
@@ -223,6 +260,21 @@ export function isValidGrantDuration(durationMs: number): boolean {
     durationMs >= MIN_GRANT_DURATION_MS &&
     durationMs <= MAX_GRANT_DURATION_MS
   );
+}
+
+export function isValidBreakGlassDuration(durationMs: number): boolean {
+  return (
+    Number.isSafeInteger(durationMs) &&
+    durationMs >= MIN_GRANT_DURATION_MS &&
+    durationMs <= MAX_BREAK_GLASS_DURATION_MS
+  );
+}
+
+/** A break-glass override needs a real written reason, not just whitespace. */
+export function validateOverrideReason(reason: string): string | null {
+  const trimmed = reason.trim();
+  if (trimmed.length === 0) return "A written reason is required for a break-glass override";
+  return validateRequestReason(trimmed);
 }
 
 export function isKeyFingerprint(value: string): boolean {

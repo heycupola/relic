@@ -166,6 +166,9 @@ async function prepare(
     createError({ code: ErrorCode.PRO_PLAN_REQUIRED, message: "Sharing requires Pro." });
   const environment = await ctx.db.get(target.environmentId);
   if (!environment || environment.projectId !== project._id) notFoundError("environment");
+  if (environment.isProtected === true) {
+    reject("Protected environments can't be published. Use a scoped access request instead.");
+  }
   const user = await findUser(ctx, target.recipientId);
   if (!user?.emailVerified || !user.publicKey || user._id === project.ownerId) {
     reject("Choose another verified account with encryption keys.");

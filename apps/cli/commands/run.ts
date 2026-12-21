@@ -84,6 +84,8 @@ export interface RunOptions {
   personal?: boolean;
   dbLease?: string;
   ttl?: string;
+  /** Explicit access grant for a protected environment. */
+  grant?: string;
 }
 
 export interface SecretFetchOptions {
@@ -289,6 +291,7 @@ export async function prepareSecretsWithApiKey(
     scopes: fetchOptions.scopes,
     keys: fetchOptions.keys && [...fetchOptions.keys],
     push: fetchOptions.push,
+    ...(options.grant === undefined ? {} : { authorizationId: options.grant }),
   });
 
   if (result.count === 0 && !fetchOptions.allowEmpty) {
@@ -411,6 +414,7 @@ async function resolveSecrets(
       scopes: fetchOptions.scopes,
       keys: fetchOptions.keys && [...fetchOptions.keys],
       push: fetchOptions.push,
+      ...(options.grant === undefined ? {} : { authorizationId: options.grant }),
     });
     if (result.count === 0 && !fetchOptions.allowEmpty) {
       throw new Error("No secrets found");
@@ -437,7 +441,11 @@ async function resolveSecrets(
         cachedFolderId,
       );
 
-      if (validation?.updatedAt && lastCachedAt >= validation.updatedAt) {
+      if (
+        validation?.updatedAt &&
+        !validation.isProtected &&
+        lastCachedAt >= validation.updatedAt
+      ) {
         const cached = loadValidCachedSecrets(
           db,
           projectId,
@@ -454,27 +462,31 @@ async function resolveSecrets(
     projectId,
     environmentName: options.environment,
     folderName: options.folder,
+    ...(options.grant === undefined ? {} : { authorizationId: options.grant }),
   });
 
   if (result.count === 0) {
     throw new Error("No secrets found");
   }
 
-  cacheProject(db, projectId, result.encryptedProjectKey);
-  cacheEnvironments(db, projectId, [{ id: result.environmentId, name: options.environment }]);
-  if (result.folderId && options.folder) {
-    cacheFolders(db, projectId, [
-      { id: result.folderId, environmentId: result.environmentId, name: options.folder },
-    ]);
+  // Protected reads are authorized for one use and never written to the local cache.
+  if (!result.authorization) {
+    cacheProject(db, projectId, result.encryptedProjectKey);
+    cacheEnvironments(db, projectId, [{ id: result.environmentId, name: options.environment }]);
+    if (result.folderId && options.folder) {
+      cacheFolders(db, projectId, [
+        { id: result.folderId, environmentId: result.environmentId, name: options.folder },
+      ]);
+    }
+    cacheSecrets(
+      db,
+      projectId,
+      result.environmentId,
+      result.folderId ?? undefined,
+      result.secrets,
+      Date.now(),
+    );
   }
-  cacheSecrets(
-    db,
-    projectId,
-    result.environmentId,
-    result.folderId ?? undefined,
-    result.secrets,
-    Date.now(),
-  );
 
   const secrets = options.scope
     ? result.secrets.filter((s) => s.scope === options.scope)

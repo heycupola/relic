@@ -452,6 +452,7 @@ program
   .option("-f, --folder <name>", "Folder name (optional)")
   .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--grant <id>", "Use a specific approved access grant for a protected environment")
   .option(
     "--inherit-env",
     "Pass the current environment (except RELIC_* variables) to the command; secrets take precedence",
@@ -474,6 +475,7 @@ program
   .option("-f, --folder <name>", "Folder name (optional)")
   .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--grant <id>", "Use a specific approved access grant for a protected environment")
   .option(
     "--inherit-env",
     "Pass the current environment (except RELIC_* variables) to the shell; secrets take precedence",
@@ -525,6 +527,7 @@ program
   .option("-f, --folder <name>", "Folder name (optional)")
   .option("-s, --scope <scopes>", "Scope filter, comma separated: client, server, shared")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--grant <id>", "Use a specific approved access grant for a protected environment")
   .option("--dry-run", "Print the plan (names only) and exit without writing")
   .option("--prune", "Delete platform secrets that are not in Relic")
   .option("-y, --yes", "Skip the confirmation prompt (required in CI and non-interactive shells)")
@@ -653,6 +656,7 @@ program
   .requiredOption("-e, --environment <name>", "Environment name (required)")
   .option("-f, --folder <name>", "Folder name (optional)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--grant <id>", "Use a specific approved access grant for a protected environment")
   .option("--reveal", "Decrypt values locally and print them")
   .option("--json", "Print machine-readable JSON")
   .option("-y, --yes", "Skip the --reveal confirmation")
@@ -664,6 +668,7 @@ program
         environment: string;
         folder?: string;
         project?: string;
+        grant?: string;
         reveal?: boolean;
         json?: boolean;
         yes?: boolean;

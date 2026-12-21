@@ -7,6 +7,7 @@ import type { Id as BetterAuthId } from "./betterAuth/_generated/dataModel";
 import { assertProjectAccess, assertProjectWriteAccess } from "./lib/access";
 import { alreadyExistsError, createError, ErrorCode, notFoundError } from "./lib/errors";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { consumeProtectedRead, isEnvironmentProtected } from "./lib/protectedEnvironment";
 import { checkRateLimit } from "./lib/rateLimit";
 import {
   ErrorSeverity,
@@ -126,6 +127,7 @@ async function buildHistoryResult(
   ctx: ProtectedQueryCtx,
   project: Doc<"project">,
   secret: Doc<"secret">,
+  includeCiphertext = true,
 ): Promise<SecretHistoryResult> {
   const entries = await ctx.db
     .query("secretHistory")
@@ -142,7 +144,7 @@ async function buildHistoryResult(
       id: entry._id,
       version: entry.version,
       key: entry.key,
-      encryptedValue: entry.encryptedValue,
+      encryptedValue: includeCiphertext ? entry.encryptedValue : "",
       valueType: entry.valueType,
       scope: entry.scope,
       encryptionKeyVersion: entry.encryptionKeyVersion,
@@ -162,7 +164,7 @@ async function buildHistoryResult(
       key: secret.key,
       isDeleted: secret.isDeleted,
       currentVersion: secret.isDeleted ? null : latestVersion + 1,
-      encryptedValue: secret.isDeleted ? null : secret.encryptedValue,
+      encryptedValue: secret.isDeleted || !includeCiphertext ? null : secret.encryptedValue,
       valueType: secret.valueType,
       scope: secret.scope,
       encryptionKeyVersion: secret.encryptionKeyVersion,
@@ -171,7 +173,9 @@ async function buildHistoryResult(
       updatedAt: secret.updatedAt,
     },
     versions,
-    encryptedProjectKey: await loadEncryptedProjectKeyForUser(ctx, project),
+    encryptedProjectKey: includeCiphertext
+      ? await loadEncryptedProjectKeyForUser(ctx, project)
+      : "",
     retentionLimit: await getRetentionLimit(ctx, project),
   };
 }
@@ -196,8 +200,14 @@ export const getSecretHistory = protectedQuery({
     });
 
     await assertProjectAccess(ctx, project);
+    const environment = await ctx.db.get(secret.environmentId);
 
-    return await buildHistoryResult(ctx, project, secret);
+    return await buildHistoryResult(
+      ctx,
+      project,
+      secret,
+      !isEnvironmentProtected(environment ?? {}),
+    );
   },
 });
 
@@ -247,7 +257,83 @@ export const getSecretHistoryByKey = protectedQuery({
       throw notFoundError("secret");
     }
 
-    return await buildHistoryResult(ctx, project, secret);
+    const environment = await ctx.db.get(environmentId);
+    return await buildHistoryResult(
+      ctx,
+      project,
+      secret,
+      !isEnvironmentProtected(environment ?? {}),
+    );
+  },
+});
+
+/** Reveals history ciphertext; protected environments require an approved read grant. */
+export const revealSecretHistoryByKey = protectedMutation({
+  args: {
+    projectId: v.id("project"),
+    environmentName: v.string(),
+    folderName: v.optional(v.string()),
+    key: v.string(),
+    authorizationId: v.optional(v.string()),
+  },
+  returns: secretHistoryResultValidator,
+  handler: async (
+    ctx: ProtectedMutationCtx,
+    args: {
+      projectId: Id<"project">;
+      environmentName: string;
+      folderName?: string;
+      key: string;
+      authorizationId?: string;
+    },
+  ): Promise<SecretHistoryResult> => {
+    await checkRateLimit(ctx, "read");
+    const project = await ctx.runQuery(internal.project._loadProjectById, {
+      projectId: args.projectId,
+    });
+
+    await assertProjectAccess(ctx, project);
+
+    const { environmentId, folderId } = await ctx.runQuery(
+      internal.secret._loadSecretLocationIdsPair,
+      {
+        projectId: args.projectId,
+        environmentName: args.environmentName,
+        folderName: args.folderName,
+      },
+    );
+
+    const candidates = await ctx.db
+      .query("secret")
+      .withIndex("by_env_and_key", (q) => q.eq("environmentId", environmentId).eq("key", args.key))
+      .filter((q) => q.eq(q.field("folderId"), folderId ?? undefined))
+      .collect();
+
+    const secret =
+      candidates.find((candidate) => !candidate.isDeleted) ??
+      candidates.sort((a, b) => b.updatedAt - a.updatedAt)[0];
+
+    if (!secret) {
+      throw notFoundError("secret");
+    }
+
+    const environment = await ctx.db.get(environmentId);
+    if (!environment || environment.projectId !== project._id) {
+      throw notFoundError("environment");
+    }
+    const folder = folderId ? await ctx.db.get(folderId) : null;
+    await consumeProtectedRead(ctx, {
+      userId: ctx.userId,
+      project,
+      environment,
+      folderId: folderId ?? undefined,
+      folderName: folder?.name,
+      keys: [secret.key],
+      authorizationId: args.authorizationId,
+      now: Date.now(),
+    });
+
+    return await buildHistoryResult(ctx, project, secret, true);
   },
 });
 

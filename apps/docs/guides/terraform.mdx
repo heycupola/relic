@@ -1,0 +1,77 @@
+---
+title: Terraform
+description: Read Relic secrets into Terraform with the relic_secrets data source, decrypted on the machine that runs Terraform.
+keywords: ["terraform", "provider", "infrastructure as code", "service account"]
+---
+
+The Relic provider reads secrets from a [Relic](https://withrelic.com) environment. It authenticates with a Relic service account token, fetches encrypted secret values, and decrypts them locally with the same algorithms as the Relic CLI.
+
+<Note>
+  The provider is not on the Terraform Registry yet. Until it is, build it from
+  [`apps/terraform-provider`](https://github.com/heycupola/relic/tree/canary/apps/terraform-provider)
+  and load it with a `dev_overrides` block, as its README describes.
+</Note>
+
+Secret values are marked sensitive in Terraform, but Terraform still stores them in state. Use an encrypted remote backend and restrict access to state.
+
+## Configure the provider
+
+```terraform
+terraform {
+  required_providers {
+    relic = {
+      source = "heycupola/relic"
+    }
+  }
+}
+
+provider "relic" {
+  # token defaults to the RELIC_SERVICE_TOKEN environment variable.
+  # endpoint defaults to the RELIC_CONVEX_SITE_URL environment variable.
+}
+```
+
+## Schema
+
+### Optional
+
+- `token` (String, Sensitive) Relic service account token. Defaults to the `RELIC_SERVICE_TOKEN` environment variable.
+- `endpoint` (String) Relic API endpoint (the Convex site URL). Defaults to the `RELIC_CONVEX_SITE_URL` environment variable, then `https://strong-viper-562.convex.site`.
+- `oidc_token` (String, Sensitive) OIDC identity token for a service account with an OIDC policy. Defaults to the `RELIC_OIDC_TOKEN` environment variable.
+
+## The `relic_secrets` data source
+
+
+
+Reads the secrets in a Relic environment and decrypts them locally. Secret values are returned in the sensitive `secrets` map.
+
+### Example Usage
+
+```terraform
+data "relic_secrets" "production" {
+  environment = "production"
+  scope       = "server"
+}
+
+output "database_url" {
+  value     = data.relic_secrets.production.secrets["DATABASE_URL"]
+  sensitive = true
+}
+```
+
+### Schema
+
+#### Required
+
+- `environment` (String) Environment name or slug.
+
+#### Optional
+
+- `folder` (String) Folder name or slug inside the environment. Omit to read secrets at the environment root.
+- `scope` (String) Only include secrets with this scope: `client`, `server`, or `shared`.
+
+#### Read-Only
+
+- `secrets` (Map of String, Sensitive) Map of secret names to decrypted values.
+- `environment_id` (String) ID of the environment the secrets were read from.
+- `folder_id` (String) ID of the folder the secrets were read from. Null when reading the environment root.

@@ -1,4 +1,8 @@
-# Credential rotation
+---
+title: Automatic rotation
+description: Replace Stripe, AWS, and PostgreSQL credentials with relic rotate, push the new value, and revoke the old one after you confirm.
+keywords: ["rotate", "rotation", "stripe", "aws", "postgres", "credentials"]
+---
 
 `relic rotate` creates a replacement credential at the provider, encrypts it into a new version of the Relic secret, optionally pushes the updated environment, and revokes the old credential only after you confirm. Rotation runs locally on your device: the old value is decrypted in memory, and the new value is encrypted before it is uploaded.
 

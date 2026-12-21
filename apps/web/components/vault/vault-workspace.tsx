@@ -300,7 +300,6 @@ export function VaultWorkspace({
           All projects
         </Link>
         <PageHeader
-          eyebrow={`~/dashboard/projects/${project.slug}`}
           title={project.name}
           description={description}
           actions={

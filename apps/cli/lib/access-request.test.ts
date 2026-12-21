@@ -27,9 +27,12 @@ import {
   openGrant,
   parseDuration,
   parseKeyList,
+  parseOverrideDuration,
   sealGrant,
   submitAccessRequest,
+  submitOverride,
   toTerminalText,
+  validateOverrideInput,
 } from "./access-request";
 
 const MINUTE_MS = 60 * 1000;
@@ -153,6 +156,7 @@ class FakeServer {
     };
     return {
       create: unexpected("create"),
+      createOverride: unexpected("createOverride"),
       listMine: unexpected("listMine"),
       listForOwner: unexpected("listForOwner"),
       deny: unexpected("deny"),
@@ -186,6 +190,10 @@ class FakeServer {
         this.calls.push("approve");
         this.submission = submission;
         return { expiresAt: submission.expiresAt };
+      },
+      approveProtectedRead: async (requestId, expiresAt) => {
+        this.calls.push(`approveProtectedRead:${requestId}`);
+        return { expiresAt };
       },
       fetchGrant: async () => {
         this.calls.push("fetchGrant");
@@ -302,6 +310,18 @@ describe("parseDuration", () => {
   );
 });
 
+describe("parseOverrideDuration", () => {
+  test("accepts up to four hours", () => {
+    expect(parseOverrideDuration(undefined)).toBeUndefined();
+    expect(parseOverrideDuration("30m")).toBe(30 * MINUTE_MS);
+    expect(parseOverrideDuration("4h")).toBe(4 * HOUR_MS);
+  });
+
+  test.each(["5h", "4m", "0m", "", "abc"])("rejects %p", (input) => {
+    expect(() => parseOverrideDuration(input)).toThrow("--duration");
+  });
+});
+
 describe("formatting", () => {
   test("formats durations and fingerprints", () => {
     expect(formatDuration(90 * MINUTE_MS)).toBe("1h 30m");
@@ -340,6 +360,55 @@ describe("submitAccessRequest", () => {
 
     await submitAccessRequest(api, { projectId: "p", environment: "dev", keys: ["A"] });
     expect(calls).toHaveLength(1);
+  });
+});
+
+describe("submitOverride", () => {
+  test("requires a written reason and a single selection", async () => {
+    const calls: unknown[] = [];
+    const api = {
+      createOverride: async (input: unknown) => {
+        calls.push(input);
+        return {} as never;
+      },
+    } as unknown as AccessRequestApi;
+
+    expect(() =>
+      validateOverrideInput({
+        projectId: "p",
+        environment: "production",
+        keys: [],
+        allKeys: true,
+        reason: "   ",
+      }),
+    ).toThrow("written reason");
+    expect(() =>
+      validateOverrideInput({
+        projectId: "p",
+        environment: "production",
+        keys: ["A"],
+        allKeys: true,
+        reason: "INC-1",
+      }),
+    ).toThrow("not both");
+    expect(calls).toHaveLength(0);
+
+    await submitOverride(api, {
+      projectId: "p",
+      environment: "production",
+      keys: [],
+      allKeys: true,
+      reason: "  INC-123 hotfix  ",
+    });
+    expect(calls).toEqual([
+      {
+        projectId: "p",
+        environment: "production",
+        keys: [],
+        allKeys: true,
+        reason: "INC-123 hotfix",
+      },
+    ]);
   });
 });
 
@@ -386,6 +455,26 @@ describe("approveAccessRequest", () => {
     await expect(loadGrantedSecrets(deps(server, outsider), "req_1")).rejects.toThrow(
       "another account",
     );
+  });
+
+  test("approves a protected-environment read without decrypting a snapshot", async () => {
+    server.review.request.kind = "protected_read";
+    server.review.request.keys = [];
+    server.review.request.allKeys = true;
+    server.review.requesterKeyMatches = false;
+    const unlocked: string[] = [];
+
+    const outcome = await approveAccessRequest(deps(server, owner, unlocked), "req_1", {
+      confirm: async () => true,
+    });
+
+    expect(outcome).toEqual({
+      approved: true,
+      expiresAt: NOW + HOUR_MS,
+      keyCount: 0,
+    });
+    expect(server.calls).toEqual(["getForReview", "approveProtectedRead:req_1"]);
+    expect(unlocked).toEqual([]);
   });
 
   test("binds an owner-chosen duration into the sealed payload", async () => {

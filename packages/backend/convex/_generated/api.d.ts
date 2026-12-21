@@ -48,6 +48,7 @@ import type * as lib_site from "../lib/site.js";
 import type * as lib_svix from "../lib/svix.js";
 import type * as lib_types from "../lib/types.js";
 import type * as lib_vaultSchema from "../lib/vaultSchema.js";
+import type * as organization from "../organization.js";
 import type * as preview from "../preview.js";
 import type * as project from "../project.js";
 import type * as projectShare from "../projectShare.js";
@@ -110,6 +111,7 @@ declare const fullApi: ApiFromModules<{
   "lib/svix": typeof lib_svix;
   "lib/types": typeof lib_types;
   "lib/vaultSchema": typeof lib_vaultSchema;
+  organization: typeof organization;
   preview: typeof preview;
   project: typeof project;
   projectShare: typeof projectShare;

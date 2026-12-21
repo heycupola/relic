@@ -13,6 +13,9 @@ function setup() {
     deny: 1,
     revoke: 1,
     run: 3,
+    protect: 1,
+    unprotect: 1,
+    override: 1,
   };
   const record =
     (name: keyof AccessHandlers) =>
@@ -26,6 +29,9 @@ function setup() {
     deny: record("deny"),
     revoke: record("revoke"),
     run: record("run"),
+    protect: record("protect"),
+    unprotect: record("unprotect"),
+    override: record("override"),
   };
   const program = new Command()
     .name("relic")
@@ -47,6 +53,9 @@ describe("registerAccessCommands", () => {
     const access = program.commands.find((cmd) => cmd.name() === "access");
     expect(access?.commands.map((cmd) => cmd.name())).toEqual([
       "request",
+      "protect",
+      "unprotect",
+      "override",
       "list",
       "approve",
       "deny",
@@ -100,9 +109,53 @@ describe("registerAccessCommands", () => {
     expect(plain(calls[0]![1])).toMatchObject({ duration: "30m", reason: "why", json: true });
   });
 
+  test("accepts an all-keys protected environment request", async () => {
+    const { calls, parse } = setup();
+    await parse("access", "request", "-e", "production", "--all", "-d", "1h");
+    expect(plain(calls)).toEqual([
+      ["request", { environment: "production", all: true, duration: "1h" }],
+    ]);
+  });
+
+  test("parses protect, unprotect and break-glass override", async () => {
+    const { calls, parse } = setup();
+    await parse("access", "protect", "-e", "production", "-p", "proj_1");
+    await parse("access", "unprotect", "-e", "production");
+    await parse(
+      "access",
+      "override",
+      "-e",
+      "production",
+      "-f",
+      "api",
+      "--all",
+      "-d",
+      "30m",
+      "--reason",
+      "INC-123 hotfix",
+      "--json",
+    );
+    expect(plain(calls)).toEqual([
+      ["protect", { environment: "production", project: "proj_1" }],
+      ["unprotect", { environment: "production" }],
+      [
+        "override",
+        {
+          environment: "production",
+          folder: "api",
+          all: true,
+          duration: "30m",
+          reason: "INC-123 hotfix",
+          json: true,
+        },
+      ],
+    ]);
+  });
+
   test.each([
     [["access", "request", "--keys", "A"], "commander.missingMandatoryOptionValue"],
-    [["access", "request", "-e", "dev"], "commander.missingMandatoryOptionValue"],
+    [["access", "protect"], "commander.missingMandatoryOptionValue"],
+    [["access", "override", "-e", "production", "--all"], "commander.missingMandatoryOptionValue"],
     [["access", "approve"], "commander.missingArgument"],
     [["access", "run", "req_1"], "commander.missingArgument"],
   ])("rejects %p", async (argv, code) => {

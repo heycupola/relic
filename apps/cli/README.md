@@ -182,7 +182,7 @@ Creates a replacement credential at the provider, stores it encrypted as a new s
 | `--aws-region`         | AWS signing region for custom endpoints (global IAM uses `us-east-1`)  |
 | `--postgres-role`      | PostgreSQL role name (defaults to the user in the secret URL)          |
 
-Provider adapters live in `lib/rotate/`. Each implements `RotationAdapter` (`create`, `revoke`, optional `discard`) and is registered in `lib/rotate/index.ts`. See [docs/rotation.md](../../docs/rotation.md) for provider credentials, secret value formats, and required permissions.
+Provider adapters live in `lib/rotate/`. Each implements `RotationAdapter` (`create`, `revoke`, optional `discard`) and is registered in `lib/rotate/index.ts`. See the [automatic rotation guide](https://docs.withrelic.com/guides/automatic-rotation) for provider credentials, secret value formats, and required permissions.
 
 ```bash
 relic rotate STRIPE_KEY --provider stripe -e production --stripe-key-name payments-key --push

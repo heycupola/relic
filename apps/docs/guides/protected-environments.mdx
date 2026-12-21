@@ -1,0 +1,162 @@
+---
+title: Protected environments
+description: Require a second-member grant or a recorded break-glass override before anyone reads a protected environment.
+keywords: ["protected", "production", "approval", "break-glass", "access", "audit"]
+---
+
+A project owner can mark an environment as **protected**. A protected
+environment does not release secret ciphertext or the project key to project
+members on ordinary reads. Reading it needs either a time-limited grant
+approved by a second project member, or a break-glass override that records a
+written reason and notifies every owner.
+
+This is enforced on the server where keys are released, not only in the CLI.
+Relic cannot see plaintext, so the boundary is the ciphertext and wrapped key
+the server hands out.
+
+## Marking an environment
+
+Only the project owner can protect or unprotect an environment. The change is
+written to the project audit log as `environment.protection_updated`.
+
+```sh
+relic access protect -e production
+relic access unprotect -e production
+```
+
+Environment metadata returned by the API includes `isProtected`, and the
+project audit log records the change. Protection is opt-in per environment and
+does not change existing records, shares or ciphertext.
+
+## Reading a protected environment
+
+`relic run`, `relic shell`, `relic push` and `relic history --reveal` all read
+values. For a protected environment they require an active grant that covers
+the environment, folder and keys being released.
+
+The CLI finds a matching approved grant for your account automatically and
+uses it. Pass `--grant <id>` to pin a specific grant:
+
+```sh
+relic run -e production -- npm start
+relic shell -e production --grant <id>
+relic push -e production --target vercel --grant <id>
+relic history API_KEY -e production --reveal --grant <id>
+```
+
+If no grant covers the selection, the command fails with
+`PROTECTED_ENVIRONMENT_ACCESS_REQUIRED` and explains how to request one or
+record an override. Nothing is decrypted or injected.
+
+Protected reads are never served from the CLI's local cache, and the values
+released by a protected read are not written back to that cache. The cache
+validation response includes `isProtected` so older cache entries cannot be
+used after an environment is protected.
+
+## Time-limited grant approved by a second member
+
+A project member (the owner or an active collaborator) files a request for the
+protected environment, folder and either explicit keys or every key:
+
+```sh
+relic access request -e production --all --duration 1h
+relic access request -e production -f api --keys DATABASE_URL,STRIPE_SECRET_KEY -d 30m
+```
+
+Another active project member reviews and approves it:
+
+```sh
+relic access list
+relic access approve <id> --duration 1h
+```
+
+The approver must be a different member of the project. An owner can request
+access too, but cannot approve their own request; a collaborator (or another
+member) has to approve it. Requests for the original sealed-snapshot flow keep
+their existing rules, including owner-only review and the Pro plan check.
+
+A protected-read grant is scoped to:
+
+- one project and one environment;
+- one folder, or the environment root when no folder is given;
+- either every key in that location, including keys added later (`--all`), or
+  the explicit key list.
+
+The grant expires at the approved time, can be revoked by the requester, the
+owner or an eligible project member, and stops working when the requester or
+the member who approved it loses project access. Every use is checked against
+the live records before any ciphertext is returned.
+
+## Break-glass override
+
+When waiting for a second member is not possible, a project member can record
+a break-glass override with a written reason:
+
+```sh
+relic access override -e production --all --reason "INC-123 hotfix deploy" -d 30m
+```
+
+An override:
+
+- requires a non-empty written reason (up to 200 characters);
+- lasts 30 minutes by default, with a maximum of 4 hours;
+- is created already approved for the requesting member;
+- is recorded in the audit log as `access.override_created`;
+- schedules an email notification to every project owner with the requester,
+  location, reason and expiry;
+- is used exactly like an approved grant by `run`, `shell`, `push` and
+  `history --reveal`.
+
+An override is not a permanent permission. It expires, can be revoked, and
+requires the same member access as an approved grant.
+
+## What the server enforces
+
+The server checks protection at every endpoint that would release secret
+ciphertext or a wrapped project key:
+
+- `secret.exportSecrets` (session and API key reads used by `run`, `shell` and
+  `push`) requires an active protected-read grant covering the released keys,
+  records an `access.grant_used` audit entry, and returns the grant metadata
+  that authorized the read.
+- `secretHistory.revealSecretHistoryByKey` (used by `history --reveal`) requires
+  the same grant for the environment, folder and key, and records the use.
+- `secretHistory.getSecretHistory` and `getSecretHistoryByKey` return history
+  metadata with ciphertext and project key stripped for protected
+  environments.
+- `environment.getEnvironmentData` and `secret.getSecret` return empty
+  ciphertext for protected environments.
+- `secret._exportSecretsForServiceAccount` refuses protected environments;
+  service tokens have no member identity to grant or override. An API key acts
+  as its user and can use that user's active grant.
+- `preview.create`/`preview.resolve` refuse protected source environments, and
+  `environmentShare.review`/`publish` refuse protected environments so values
+  cannot be copied into a parallel publication.
+
+`secret.exportSecrets` also accepts `authorizationId` to pin a grant; without
+it the server selects the newest active grant for the caller that covers the
+released keys and location.
+
+## Audit log
+
+All lifecycle events are recorded on the project with no secret material:
+
+- `environment.protection_updated` — protected or unprotected, with the flag.
+- `access.grant_approved` — a sealed snapshot or protected-read grant was
+  approved, with requester, approver, location, selection and expiry.
+- `access.override_created` — a break-glass override, including its reason.
+- `access.grant_used` — ciphertext was released by an approved grant or
+  override, with the grant ID, requester, approver, location and key count.
+- `access.grant_revoked` — a grant was denied, revoked or withdrawn.
+
+## Limits
+
+Protection cannot recall values already read, invalidate a credential at its
+provider, or stop a process that is already running. Use provider-issued
+temporary credentials or an operation-specific broker when those guarantees
+are required.
+
+The project owner can always unprotect an environment; that action is audited.
+Key rotation remains an owner-only administrative operation over project
+ciphertext. If a second member cannot approve and an owner cannot unprotect,
+break-glass is the remaining path, and it leaves a reason and notifications.

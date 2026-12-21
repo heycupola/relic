@@ -35,6 +35,7 @@ function toRunOptions(options: PushOptions, fetchOptions: SecretFetchOptions): R
     folder: options.folder,
     project: options.project,
     scope: fetchOptions.scopes?.length === 1 ? fetchOptions.scopes[0] : undefined,
+    ...(options.grant === undefined ? {} : { grant: options.grant }),
   };
 }
 
@@ -118,7 +119,7 @@ async function loadRelicSecrets(
   const fetchOptions: SecretFetchOptions = { scopes: request.scopes, push: request.push };
   const load = await createSourceLoader(options, fetchOptions);
   if (request.profile) {
-    return loadProfileSecrets(request.profile, load, options.project);
+    return loadProfileSecrets(request.profile, load, options.project, options.grant);
   }
   return load(toRunOptions(options, fetchOptions));
 }

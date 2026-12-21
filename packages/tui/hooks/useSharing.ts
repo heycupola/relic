@@ -111,5 +111,44 @@ export function useSharing(
     [projectId, encryptedProjectKeySource, encryptedPrivateKey, salt],
   );
 
-  return { shareProject, revokeShare, revokeShareWithRotation };
+  const completePendingRotation = useCallback(
+    async (pendingRotationId: string) => {
+      if (!encryptedProjectKeySource || !encryptedPrivateKey || !salt) {
+        throw new Error("Cannot rotate: Missing keys");
+      }
+
+      const api = getProtectedApi();
+      await api.ensureAuth();
+
+      const [currentProjectKey, currentUser, { shares }, serviceAccounts, allSecrets, history] =
+        await Promise.all([
+          getProjectKey(encryptedProjectKeySource, encryptedPrivateKey, salt),
+          api.getCurrentUser(),
+          api.listProjectShares(projectId),
+          api.listServiceAccounts(projectId),
+          api.getAllSecretsForProject(projectId),
+          api.getAllSecretHistoryForProject(projectId),
+        ]);
+      if (!currentUser.publicKey) throw new Error("Current user has no public key");
+
+      // The removed collaborator's share is already revoked server-side, so every active share
+      // returned here is rewrapped with the new project key.
+      const payload = await buildRotationPayload({
+        revokedShareId: "",
+        currentProjectKey,
+        ownerPublicKey: currentUser.publicKey,
+        shares,
+        serviceAccounts,
+        secrets: allSecrets,
+        history,
+      });
+
+      await withTransientRetry(() =>
+        api.completePendingKeyRotation({ pendingRotationId, ...payload }),
+      );
+    },
+    [projectId, encryptedProjectKeySource, encryptedPrivateKey, salt],
+  );
+
+  return { shareProject, revokeShare, revokeShareWithRotation, completePendingRotation };
 }

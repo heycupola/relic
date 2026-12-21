@@ -8,6 +8,7 @@ import { assertProjectAccess, assertProjectWriteAccess } from "./lib/access";
 import { alreadyExistsError, createError, ErrorCode, notFoundError } from "./lib/errors";
 import { generateSlug } from "./lib/helpers";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { consumeProtectedRead, isEnvironmentProtected } from "./lib/protectedEnvironment";
 import { buildExportAudit, type PushAudit, pushAuditValidator } from "./lib/push";
 import { checkRateLimit } from "./lib/rateLimit";
 import { inferValueChangedAt } from "./lib/rotation";
@@ -32,7 +33,22 @@ type ExportSecretsResult = {
   encryptedProjectKey: string;
   environmentId: Id<"environment">;
   folderId: Id<"folder"> | null;
+  authorization?: {
+    id: Id<"accessRequest">;
+    via: "approval" | "break_glass";
+    approverId: string;
+    expiresAt: number;
+  };
 };
+
+const exportAuthorizationValidator = v.optional(
+  v.object({
+    id: v.id("accessRequest"),
+    via: v.union(v.literal("approval"), v.literal("break_glass")),
+    approverId: v.string(),
+    expiresAt: v.number(),
+  }),
+);
 
 type ServiceAccountExportResult = {
   secrets: {
@@ -281,6 +297,7 @@ export const getSecret = protectedQuery({
     const project = await getProjectOrThrow(ctx, secretInstance.projectId);
 
     await assertProjectAccess(ctx, project);
+    const environment = await ctx.db.get(secretInstance.environmentId);
 
     return {
       id: secretInstance._id,
@@ -288,7 +305,8 @@ export const getSecret = protectedQuery({
       environmentId: secretInstance.environmentId,
       folderId: secretInstance.folderId,
       key: secretInstance.key,
-      encryptedValue: secretInstance.encryptedValue,
+      // Protected environments release ciphertext only through an approved read path.
+      encryptedValue: environment?.isProtected === true ? "" : secretInstance.encryptedValue,
       valueType: secretInstance.valueType,
       scope: secretInstance.scope,
       description: secretInstance.description,
@@ -328,10 +346,23 @@ export const getAllSecretsForProject = protectedQuery({
       projectId: args.projectId,
     });
 
+    const isOwner = project.ownerId === ctx.userId;
+    const protectedEnvironments = new Set<Id<"environment">>();
+    if (!isOwner) {
+      const environments = await ctx.db
+        .query("environment")
+        .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
+        .collect();
+      for (const environment of environments) {
+        if (environment.isProtected === true) protectedEnvironments.add(environment._id);
+      }
+    }
+
     return secrets.map((secret: Doc<"secret">) => ({
       id: secret._id,
       environmentId: secret.environmentId,
-      encryptedValue: secret.encryptedValue,
+      // Non-owner key-rotation payloads never include protected-environment ciphertext.
+      encryptedValue: protectedEnvironments.has(secret.environmentId) ? "" : secret.encryptedValue,
     }));
   },
 });
@@ -816,6 +847,7 @@ export const _exportSecretsCore = internalMutation({
     ),
     keys: exportKeysValidator,
     push: v.optional(pushAuditValidator),
+    authorizationId: v.optional(v.string()),
   },
   returns: v.object({
     secrets: v.array(
@@ -831,6 +863,7 @@ export const _exportSecretsCore = internalMutation({
     encryptedProjectKey: v.string(),
     environmentId: v.id("environment"),
     folderId: v.union(v.id("folder"), v.null()),
+    authorization: exportAuthorizationValidator,
   }),
   handler: async (
     ctx,
@@ -846,6 +879,7 @@ export const _exportSecretsCore = internalMutation({
       scopes?: Array<"client" | "server" | "shared">;
       keys?: string[];
       push?: PushAudit;
+      authorizationId?: string;
     },
   ): Promise<ExportSecretsResult> => {
     const audit = buildExportAudit(args.push);
@@ -942,6 +976,17 @@ export const _exportSecretsCore = internalMutation({
     const scopeFilter = args.scopes ?? (args.scope ? [args.scope] : undefined);
     const filteredSecrets = selectExportSecrets(secrets, scopeFilter, selectedKeys);
 
+    const authorization = await consumeProtectedRead(ctx, {
+      userId: args.userId,
+      project,
+      environment,
+      folderId: resolvedFolderId,
+      folderName: folder?.name,
+      keys: filteredSecrets.map((s) => s.key),
+      authorizationId: args.authorizationId,
+      now: Date.now(),
+    });
+
     await ctx.runMutation(internal.actionLog._insertActionLog, {
       projectId: project._id,
       projectName: project.name,
@@ -970,6 +1015,16 @@ export const _exportSecretsCore = internalMutation({
       encryptedProjectKey,
       environmentId: resolvedEnvironmentId,
       folderId: resolvedFolderId ?? null,
+      ...(authorization
+        ? {
+            authorization: {
+              id: authorization.id,
+              via: authorization.via,
+              approverId: authorization.approverId,
+              expiresAt: authorization.expiresAt,
+            },
+          }
+        : {}),
     };
   },
 });
@@ -1050,6 +1105,15 @@ export const _exportSecretsForServiceAccount = internalMutation({
       });
     }
 
+    if (isEnvironmentProtected(environment)) {
+      throw createError({
+        code: ErrorCode.PROTECTED_ENVIRONMENT_ACCESS_REQUIRED,
+        message:
+          "This environment is protected. Service accounts cannot read protected environments; use a member grant or break-glass override.",
+        severity: ErrorSeverity.Medium,
+      });
+    }
+
     let folder: Doc<"folder"> | undefined;
     if (folderId) {
       folder = await ctx.runQuery(internal.folder._loadFolderById, { folderId });
@@ -1115,6 +1179,7 @@ export const exportSecrets = protectedMutation({
     ),
     keys: exportKeysValidator,
     push: v.optional(pushAuditValidator),
+    authorizationId: v.optional(v.string()),
   },
   handler: async (ctx: ProtectedMutationCtx, args): Promise<ExportSecretsResult> => {
     return await ctx.runMutation(internal.secret._exportSecretsCore, {

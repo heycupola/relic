@@ -1,14 +1,23 @@
 import { getAuthenticatorName, passkey } from "@better-auth/passkey";
+import { scim } from "@better-auth/scim";
+import { sso } from "@better-auth/sso";
 import { type AuthFunctions, createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware, freshSessionMiddleware } from "better-auth/api";
-import { deviceAuthorization, lastLoginMethod } from "better-auth/plugins";
+import { admin, deviceAuthorization, lastLoginMethod, organization } from "better-auth/plugins";
+import type { GenericActionCtx, GenericMutationCtx } from "convex/server";
 import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
 import authSchema from "./betterAuth/schema";
 import { getSiteUrl } from "./lib/site";
+
+type CtxWithRun = GenericMutationCtx<DataModel> | GenericActionCtx<DataModel>;
+
+function canRun(ctx: GenericCtx<DataModel>): ctx is CtxWithRun {
+  return "runMutation" in ctx && "runQuery" in ctx;
+}
 
 const SITE_URL = getSiteUrl();
 // WebAuthn runs on the public web origin, not the Convex HTTP proxy's hostname.
@@ -36,6 +45,15 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
         await ctx.scheduler.runAfter(0, internal.user._sendWelcomeEmail, {
           userId: doc._id,
         });
+      },
+      // SCIM deactivation sets `banned` through Better Auth's admin plugin.
+      onUpdate: async (ctx, newDoc, oldDoc) => {
+        if (newDoc.banned === true && oldDoc.banned !== true) {
+          await ctx.runMutation(internal.organization._handleUserDeactivated, {
+            userId: newDoc._id,
+            email: newDoc.email,
+          });
+        }
       },
     },
   },
@@ -165,6 +183,48 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
         authentication: {
           afterVerification({ verification }) {
             requireUserVerification(verification.authenticationInfo.userVerified);
+          },
+        },
+      }),
+      // Provides the enforced `banned` state SCIM uses for `active: false`.
+      admin({ defaultRole: "user", adminRoles: ["admin"] }),
+      organization({
+        organizationHooks: {
+          afterRemoveMember: async ({ member, user, organization: removedFrom }) => {
+            if (!canRun(ctx)) return;
+            await ctx.runMutation(internal.organization._handleMemberRemoved, {
+              userId: member.userId,
+              organizationId: removedFrom.id,
+              organizationName: removedFrom.name,
+              email: user.email,
+            });
+          },
+        },
+      }),
+      sso({
+        domainVerification: { enabled: true },
+        organizationProvisioning: { defaultRole: "member" },
+        providersLimit: 10,
+        saml: {
+          requireTimestamps: true,
+          enableInResponseToValidation: true,
+          allowIdpInitiated: true,
+        },
+      }),
+      scim({
+        // The token is bearer-only, so store only its SHA-256 hash at rest.
+        storeSCIMToken: "hashed",
+        // Org-scoped tokens only; personal tokens could provision outside an organization.
+        canGenerateToken: ({ organizationId }) => Boolean(organizationId),
+        // SCIM may attach to an existing Relic account only when it is already an org
+        // member or its email domain is verified by an org SSO provider.
+        linkExistingUsers: {
+          shouldLinkUser: async ({ email, provider }) => {
+            if (!provider.organizationId || !canRun(ctx)) return false;
+            return await ctx.runQuery(internal.organization._canLinkScimUser, {
+              organizationId: provider.organizationId,
+              email,
+            });
           },
         },
       }),

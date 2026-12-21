@@ -203,7 +203,8 @@ http.route({
     if (
       payload.type === "email.delivered" &&
       emailKind !== EmailKind.AccountDeleted &&
-      emailKind !== EmailKind.RotationDigest
+      emailKind !== EmailKind.RotationDigest &&
+      emailKind !== EmailKind.ProtectedEnvironmentOverride
     ) {
       await ctx.runMutation(internal.user._handleEmailDelivered, {
         userId: userId as BetterAuthId<"user">,
@@ -286,6 +287,7 @@ http.route({
         scopes: parseScopes(body.scopes),
         keys: parseExportKeys(body.keys),
         push: parsePushAudit(body.push),
+        authorizationId: optionalString(body.authorizationId),
       });
 
       return json(result);

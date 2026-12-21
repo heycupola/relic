@@ -584,6 +584,38 @@ export class ProtectedApi {
     );
   }
 
+  async completePendingKeyRotation(args: {
+    pendingRotationId: string;
+    newEncryptedProjectKey: string;
+    rewrappedShares: Array<{ shareId: string; newEncryptedProjectKey: string }>;
+    reEncryptedSecrets: Array<{ secretId: string; newEncryptedValue: string }>;
+    rewrappedServiceAccounts: Array<{ serviceAccountId: string; newEncryptedProjectKey: string }>;
+    reEncryptedHistory: Array<{ historyId: string; newEncryptedValue: string }>;
+  }): Promise<void> {
+    await this.withAuth(() =>
+      this.client.action(api.projectShare.completePendingKeyRotation, {
+        pendingRotationId: toId<"pendingKeyRotation">(args.pendingRotationId),
+        newEncryptedProjectKey: args.newEncryptedProjectKey,
+        rewrappedShares: args.rewrappedShares.map((s) => ({
+          shareId: toId<"projectShare">(s.shareId),
+          newEncryptedProjectKey: s.newEncryptedProjectKey,
+        })),
+        reEncryptedSecrets: args.reEncryptedSecrets.map((s) => ({
+          secretId: toId<"secret">(s.secretId),
+          newEncryptedValue: s.newEncryptedValue,
+        })),
+        rewrappedServiceAccounts: args.rewrappedServiceAccounts.map((s) => ({
+          serviceAccountId: toId<"serviceAccount">(s.serviceAccountId),
+          newEncryptedProjectKey: s.newEncryptedProjectKey,
+        })),
+        reEncryptedHistory: args.reEncryptedHistory.map((h) => ({
+          historyId: toId<"secretHistory">(h.historyId),
+          newEncryptedValue: h.newEncryptedValue,
+        })),
+      }),
+    );
+  }
+
   async listServiceAccounts(projectId: string): Promise<ServiceAccount[]> {
     const result = await this.withAuth(() =>
       this.client.query(api.serviceAccount.listServiceAccounts, {

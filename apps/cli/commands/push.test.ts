@@ -60,6 +60,17 @@ describe("loadProfileSecrets", () => {
     for (const [options] of load.mock.calls) expect(options.scope).toBeUndefined();
   });
 
+  test("passes a pinned protected-environment grant to every source read", async () => {
+    const load = fakeLoader();
+
+    await loadProfileSecrets(PROFILE, load, "proj_1", "req_protected");
+
+    expect(load.mock.calls.map(([options]) => options.grant)).toEqual([
+      "req_protected",
+      "req_protected",
+    ]);
+  });
+
   test("fails the whole projection when a source is absent, naming only its location", async () => {
     const load = fakeLoader({ ...SOURCES, database: { URL: "postgres://db" } });
 

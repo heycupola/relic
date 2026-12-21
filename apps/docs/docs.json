@@ -66,20 +66,32 @@
           "guides/personal-vault",
           "guides/environment-sharing",
           "guides/temporary-access",
+          "guides/protected-environments",
           "guides/check",
-          "guides/tui",
           "guides/importing",
-          "guides/editor",
           "guides/secret-history",
           "guides/project-collaboration",
+          "guides/sso-scim",
           "guides/rotation",
+          "guides/automatic-rotation",
           "guides/service-accounts",
           "guides/oidc",
           "guides/ci-cd-integration",
           "guides/docker",
           "guides/platform-sync",
           "guides/kubernetes",
+          "guides/terraform",
           "guides/leak-guard"
+        ]
+      },
+      {
+        "group": "Clients",
+        "pages": [
+          "guides/web-vault",
+          "guides/browser-extension",
+          "guides/desktop-app",
+          "guides/editor",
+          "guides/tui"
         ]
       },
       {

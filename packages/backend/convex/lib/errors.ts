@@ -49,6 +49,7 @@ export enum ErrorCode {
   POLLING_TOO_FAST = "POLLING_TOO_FAST",
 
   // Business Logic Errors
+  PROTECTED_ENVIRONMENT_ACCESS_REQUIRED = "PROTECTED_ENVIRONMENT_ACCESS_REQUIRED",
   CANNOT_DELETE_NON_EMPTY = "CANNOT_DELETE_NON_EMPTY",
   CANNOT_PERFORM_ACTION_ON_SELF = "CANNOT_PERFORM_ACTION_ON_SELF",
   PAYMENT_REQUIRED = "PAYMENT_REQUIRED",
@@ -106,6 +107,8 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.POLLING_TOO_FAST]: "Polling too frequently. Please slow down",
 
   // Business Logic
+  [ErrorCode.PROTECTED_ENVIRONMENT_ACCESS_REQUIRED]:
+    "This environment is protected. An approved access grant or break-glass override is required.",
   [ErrorCode.CANNOT_DELETE_NON_EMPTY]: "Cannot delete non-empty resource",
   [ErrorCode.CANNOT_PERFORM_ACTION_ON_SELF]: "Cannot perform this action on yourself",
   [ErrorCode.PAYMENT_REQUIRED]: "Payment required to access this feature",

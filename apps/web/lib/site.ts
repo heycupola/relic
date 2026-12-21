@@ -78,12 +78,12 @@ export const SITE_FAQS = [
   {
     question: "Does Relic work in CI/CD?",
     answer:
-      "Yes. Pro includes service accounts, OIDC trust policies, and API keys for GitHub Actions, GitLab CI, and other pipelines.",
+      "Yes. Pro includes service accounts, OIDC trust policies, and API keys for GitHub Actions, GitLab CI, and other pipelines. Service accounts also work with the Relic Kubernetes and Terraform providers.",
   },
   {
     question: "Which operating systems and languages are supported?",
     answer:
-      "Relic syncs encrypted values across macOS, Linux, and Windows. Any program that reads environment variables can use relic run, regardless of language.",
+      "Relic syncs encrypted values across macOS, Linux, and Windows. Any program that reads environment variables can use relic run, regardless of language. You can also use the web vault in any browser, the Chrome extension, and the macOS menu bar app.",
   },
 ] as const;
 

@@ -25,6 +25,17 @@ const emailData = v.union(
     daysRemaining: v.number(),
   }),
   v.object({ kind: v.literal(EmailKind.PlanUpgraded), userName: v.string() }),
+  v.object({
+    kind: v.literal(EmailKind.ProtectedEnvironmentOverride),
+    userName: v.string(),
+    projectName: v.string(),
+    environmentName: v.string(),
+    folderName: v.optional(v.string()),
+    requesterName: v.string(),
+    requesterEmail: v.string(),
+    reason: v.string(),
+    expiresAt: v.number(),
+  }),
   v.object({ kind: v.literal(EmailKind.Welcome), userName: v.string() }),
 );
 

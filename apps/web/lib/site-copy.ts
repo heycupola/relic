@@ -54,7 +54,8 @@ export const WORKFLOWS = [
   {
     command: "relic",
     title: "Manage secrets",
-    description: "Edit secrets in the terminal. Relic encrypts values on your device.",
+    description:
+      "Edit secrets in the terminal or the web vault. Relic encrypts values on your device.",
     docs: "/guides/tui",
   },
   {
@@ -80,5 +81,17 @@ export const WORKFLOWS = [
     title: "Sync to production",
     description: "Preview and push changes to Vercel, Cloudflare, GitHub, or Fly.io.",
     docs: "/guides/platform-sync",
+  },
+  {
+    command: "relic access",
+    title: "Protect production",
+    description: "Require a second approval or a recorded reason before anyone reads production.",
+    docs: "/guides/protected-environments",
+  },
+  {
+    command: "relic rotate",
+    title: "Rotate credentials",
+    description: "Replace Stripe, AWS, and PostgreSQL credentials and revoke the old ones.",
+    docs: "/guides/automatic-rotation",
   },
 ] as const;

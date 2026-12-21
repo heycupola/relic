@@ -12,6 +12,7 @@ import { PlanBadge } from "./primitives";
 const TABS = [
   { href: "/dashboard", label: "dashboard.nav.overview" },
   { href: "/dashboard/projects", label: "dashboard.nav.projects" },
+  { href: "/dashboard/organization", label: "dashboard.nav.organization" },
   { href: "/dashboard/settings", label: "dashboard.nav.settings" },
 ] as const;
 

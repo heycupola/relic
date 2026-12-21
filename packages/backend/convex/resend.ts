@@ -9,6 +9,7 @@ import {
   CollaboratorAddedEmail,
   GracePeriodStartedEmail,
   PlanUpgradedEmail,
+  ProtectedEnvironmentOverrideEmail,
   RotationDigestEmail,
   type RotationDigestItem,
   WelcomeEmail,
@@ -65,6 +66,17 @@ type EmailData =
       userName: string;
     }
   | {
+      kind: EmailKind.ProtectedEnvironmentOverride;
+      userName: string;
+      projectName: string;
+      environmentName: string;
+      folderName?: string;
+      requesterName: string;
+      requesterEmail: string;
+      reason: string;
+      expiresAt: number;
+    }
+  | {
       kind: EmailKind.RotationDigest;
       userName: string;
       overdue: RotationDigestItem[];
@@ -119,6 +131,20 @@ async function renderEmailTemplate(data: EmailData): Promise<string> {
           dashboardUrl: getDashboardUrl(),
         }),
       );
+    case EmailKind.ProtectedEnvironmentOverride:
+      return await render(
+        ProtectedEnvironmentOverrideEmail({
+          userName: data.userName,
+          projectName: data.projectName,
+          environmentName: data.environmentName,
+          folderName: data.folderName,
+          requesterName: data.requesterName,
+          requesterEmail: data.requesterEmail,
+          reason: data.reason,
+          expiresAt: data.expiresAt,
+          dashboardUrl: getDashboardUrl(),
+        }),
+      );
     case EmailKind.RotationDigest:
       return await render(
         RotationDigestEmail({
@@ -156,6 +182,8 @@ function getEmailSubject(kind: EmailKind): string {
       return "Your Relic plan has changed";
     case EmailKind.PlanUpgraded:
       return "Welcome to Relic Pro";
+    case EmailKind.ProtectedEnvironmentOverride:
+      return "Break-glass access to a protected environment";
     case EmailKind.RotationDigest:
       return "Secrets due for rotation";
     case EmailKind.Welcome:

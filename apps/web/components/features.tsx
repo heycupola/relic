@@ -3,6 +3,8 @@ import {
   Bot,
   CloudUpload,
   KeyRound,
+  LockKeyhole,
+  RefreshCw,
   ShieldCheck,
   SquareTerminal,
 } from "lucide-react";
@@ -18,6 +20,8 @@ const icons = {
   "relic mcp": Bot,
   "relic guard": ShieldCheck,
   "relic push": CloudUpload,
+  "relic access": LockKeyhole,
+  "relic rotate": RefreshCw,
 };
 
 export function Features() {

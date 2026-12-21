@@ -1,0 +1,27 @@
+---
+title: Web vault
+description: View, add, and edit secrets in the browser. Relic decrypts them on your device with the same keys as the CLI.
+keywords: ["web", "dashboard", "browser", "vault", "teammates"]
+---
+
+The web vault lets teammates who don't use a terminal work with Relic secrets. Open [withrelic.com/dashboard/projects](https://withrelic.com/dashboard/projects), choose a project, and unlock it with your master password.
+
+## Encryption stays on your device
+
+The browser uses the same keys and formats as the CLI: Argon2id for your master password, RSA-OAEP for the project key, and AES-256-GCM for values. Relic's servers still only see ciphertext.
+
+- The unlocked project key lives only in the page's memory. Relic never writes it, or any value, to browser storage, the URL, logs, or analytics.
+- Values stay masked until you reveal or copy one.
+- The vault locks when you click **Lock**, close or reload the tab, or leave it idle for 5 minutes.
+
+If you've never used the CLI, the vault asks you to create a master password first. It generates your keys in the browser.
+
+## What you can do
+
+- Browse environments and folders, and search by secret name.
+- Reveal or copy a value.
+- Add, edit, and delete secrets, and create environments, if you own the project.
+
+Shared projects are read-only in the browser, because only the project owner can change secrets. Collaborators can use the CLI to [request temporary access](/guides/temporary-access).
+
+To manage SSO, SCIM, and members of an organization, use **Organization** in the dashboard. See [SSO and SCIM](/guides/sso-scim).
