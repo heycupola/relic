@@ -17,6 +17,7 @@ import {
 } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
 import { LogoContextMenu } from "./logo-context-menu";
+import { Logo } from "./logo";
 import { ViewControls } from "./view-controls";
 
 const publicNavLinks = [
@@ -53,7 +54,7 @@ function GitHubLink() {
           ? t("common.github")
           : t("common.githubCount", { count: stars.toLocaleString(locale) })
       }
-      className={`hidden min-h-11 min-w-11 items-center gap-2 font-mono text-sm text-foreground/75 transition-colors hover:text-foreground md:flex ${focusRing}`}
+      className={`hidden min-h-11 min-w-11 items-center gap-2 font-mono text-sm text-foreground/75 transition-colors hover:text-foreground lg:flex ${focusRing}`}
     >
       <Image src="/github-logo-dark.svg" alt="" width={18} height={18} className="dark:invert" />
       {stars !== null && (stars >= 1000 ? `${(stars / 1000).toFixed(1)}k` : stars)}
@@ -134,18 +135,11 @@ export function Header() {
           onContextMenu={handleContextMenu}
           onClick={() => setMobileMenuOpen(false)}
         >
-          <Image
-            src="/relic-logo-wordmark-dark.svg"
-            alt="Relic"
-            width={70}
-            height={28}
-            className="h-6 w-auto sm:h-7 dark:invert"
-            priority
-          />
+          <Logo />
         </Link>
         <nav
           aria-label={t("common.primary")}
-          className="ms-8 hidden items-center gap-6 md:flex lg:ms-12 lg:gap-8"
+          className="ms-6 hidden items-center gap-4 md:flex lg:ms-12 lg:gap-8"
         >
           {links}
         </nav>

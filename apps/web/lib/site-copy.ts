@@ -5,7 +5,7 @@ export const SITE_DESCRIPTION =
 export const SITE_TITLE = "Relic — Open-source secret manager for developers and AI agents";
 
 // Change with the artwork, template or static copy to refresh both the edge and link previews.
-export const OG_VERSION = "9";
+export const OG_VERSION = "10";
 
 export const AGENTS_TITLE = "Coding agents";
 export const AGENTS_DESCRIPTION =

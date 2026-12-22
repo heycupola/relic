@@ -12,10 +12,10 @@ import {
   Search,
   Settings,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Logo } from "@/components/logo";
 import { ViewControls } from "@/components/view-controls";
 import { authClient } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -79,14 +79,7 @@ export function DashboardNav() {
       aria-label={t("common.home")}
       className={`group inline-flex min-h-11 items-center ${focusRing}`}
     >
-      <Image
-        src="/relic-logo-wordmark-dark.svg"
-        alt="Relic"
-        width={70}
-        height={28}
-        className="h-6 w-auto sm:h-7 dark:invert"
-        priority
-      />
+      <Logo />
     </Link>
   );
 

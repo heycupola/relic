@@ -31,7 +31,7 @@ export default function GlobalError({
           <div role="alert" className="w-full max-w-md space-y-8">
             <img
               src="/relic-logo-wordmark-dark.svg"
-              width="65"
+              width="98"
               height="26"
               alt="Relic"
               className="dark:invert"
