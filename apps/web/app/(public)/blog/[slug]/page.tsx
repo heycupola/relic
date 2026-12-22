@@ -7,6 +7,7 @@ import { getAdjacentBlogPosts, getBlogPostBySlug, getBlogPosts } from "@/lib/con
 import { entrySchema, getEntryMetadata } from "@/lib/content-seo";
 import { renderMdx } from "@/lib/mdx";
 
+export const dynamic = "force-static";
 export const dynamicParams = false;
 
 interface BlogPostPageProps {
