@@ -161,9 +161,10 @@ for the CLI workflow, scope rules and limits.
   No ambient page inspection, content scripts, clipboard monitoring, remote
   scripts, stored form contents or read-back endpoint. Accept one validated
   message from an allowed extension. Return only a success or failure receipt.
-- **Optional Fill:** a different Chrome extension, native host and allowlist.
-  Require an explicit action, a pinned top-level document, an exact HTTPS
-  origin and native login selection and confirmation on macOS. Do not submit.
+- **Optional Fill:** a separate Fill tab in the Chrome extension, with its own
+  native host (`com.withrelic.browser_fill`) and allowlist variable. Require an
+  explicit action, a pinned top-level document, an exact HTTPS origin and native
+  login selection and confirmation on macOS. Do not submit.
 - **Connect:** interactive, confirmed PostgreSQL and SSH clients for individual
   personal items. Expired items aren't delivered. See [connection limits](connect.md).
 - **Receipts:** successful deployments can opt into [local, names-only

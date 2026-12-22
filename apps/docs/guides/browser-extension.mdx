@@ -24,7 +24,7 @@ The extension requests only `nativeMessaging`, `activeTab`, and `scripting`. It 
   </Step>
   <Step title="Install the native hosts">
     ```bash
-    relic browser install
+    relic browser install --extension-id <id>
     ```
 
     This writes the save host and the macOS fill host for Chrome, Chromium, Brave, and Edge, and prints every file and registry key it writes. Pass `--extension-id <id>` with the ID shown on the extension card. It's required until the store listing is live. On Windows it writes `.bat` wrappers and registry entries.

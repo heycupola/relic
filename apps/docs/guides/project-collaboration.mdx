@@ -101,16 +101,16 @@ Press `d` on a collaborator, then `r` to revoke and rotate.
 | Action                | Owner | Collaborator |
 | --------------------- | ----- | ------------ |
 | View secrets          | Yes   | Yes          |
-| Create / edit secrets | Yes   | Yes          |
-| Delete secrets        | Yes   | Yes          |
-| Create environments   | Yes   | Yes          |
-| Delete environments   | Yes   | Yes          |
+| Create / edit secrets | Yes   | No           |
+| Delete secrets        | Yes   | No           |
+| Create environments   | Yes   | No           |
+| Delete environments   | Yes   | No           |
 | Add collaborators     | Yes   | No           |
 | Revoke collaborators  | Yes   | No           |
 | Archive project       | Yes   | No           |
 | Rename project        | Yes   | No           |
 
-Only the project owner can manage collaborators and archive the project.
+Shared projects are read-only for collaborators. Only the project owner can change environments, folders, secrets, or collaborators, or rename and archive the project.
 
 ## Limits
 

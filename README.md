@@ -100,7 +100,7 @@ Each project has its own encryption key. Relic wraps that key for each collabora
 
 `relic run` and `relic shell` decrypt values locally. The [Rust runner](https://docs.withrelic.com/development/runner) passes them as environment variables without creating a plaintext `.env` file.
 
-On macOS and Linux, the `canary` runner uses `exec` to replace the native CLI with your command. The command keeps the CLI's PID and receives signals directly. No separate CLI process keeps a copy of the decrypted values while it runs. On Windows, the CLI starts a child process and waits for it.
+On macOS and Linux, the runner uses `exec` to replace the native CLI with your command. The command keeps the CLI's PID and receives signals directly. No separate CLI process keeps a copy of the decrypted values while it runs. On Windows, the CLI starts a child process and waits for it.
 
 Your command and its child processes can read the injected values. Only run code you trust.
 

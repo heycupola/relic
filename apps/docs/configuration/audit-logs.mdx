@@ -44,11 +44,12 @@ Logs can be queried by:
 
 ### Environments
 
-| Action                | Description                                     |
-| --------------------- | ----------------------------------------------- |
-| `environment.created` | New environment created                         |
-| `environment.updated` | Environment name, description, or color changed |
-| `environment.deleted` | Environment deleted                             |
+| Action                           | Description                                     |
+| -------------------------------- | ----------------------------------------------- |
+| `environment.created`            | New environment created                         |
+| `environment.updated`            | Environment name, description, or color changed |
+| `environment.deleted`            | Environment deleted                             |
+| `environment.protection_updated` | Protected environment setting turned on or off  |
 
 ### Folders
 
@@ -98,6 +99,23 @@ Logs can be queried by:
 | ---------------- | ------------------- |
 | `apikey.created` | New API key created |
 | `apikey.revoked` | API key revoked     |
+
+### Service Accounts
+
+| Action                        | Description                                |
+| ----------------------------- | ------------------------------------------ |
+| `serviceaccount.created`      | Service account created                    |
+| `serviceaccount.revoked`      | Service account revoked                    |
+| `serviceaccount.oidc_updated` | Service account OIDC trust policy changed  |
+
+### Access & Protected Environments
+
+| Action                    | Description                                                     |
+| ------------------------- | --------------------------------------------------------------- |
+| `access.grant_approved`   | Scoped snapshot or protected-environment read grant approved    |
+| `access.grant_used`       | Ciphertext released under an active grant or break-glass override |
+| `access.grant_revoked`    | Access request or grant denied, revoked, or withdrawn           |
+| `access.override_created` | Break-glass override recorded with a reason                     |
 
 ## Metadata
 

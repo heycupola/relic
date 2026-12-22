@@ -57,7 +57,10 @@ export function registerBrowserCommands(program: Command): void {
   browser
     .command("install")
     .description("Write both native host wrappers, browser manifests and Windows registry entries")
-    .option("--extension-id <id>", "32-letter Chrome extension ID (default: published store ID)")
+    .option(
+      "--extension-id <id>",
+      "32-letter Chrome extension ID (required until the store listing is live)",
+    )
     .action((options: BrowserInstallOptions) => runBrowserInstall(options));
 
   browser

@@ -640,7 +640,7 @@ export function createMcpServer(
     {
       description:
         "Run a command with Relic secrets injected as environment variables and return its exit code, stdout and stderr. " +
-        "The command must match an [[agent.commands]] entry in relic.toml; only the keys or profile declared for that entry are injected. " +
+        "When relic.toml defines [[agent.commands]], the command must match an entry and only the keys or profile declared for it are injected. " +
         "Secret values are redacted from the returned output on a best-effort basis (verbatim matches of values with 4+ characters become [REDACTED:KEY]); " +
         "encoded, split, or transformed values are not caught. " +
         "Common env-dump commands (env, printenv, bare set, PowerShell Env:, and high-signal interpreter " +
