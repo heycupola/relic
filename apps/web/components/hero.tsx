@@ -5,21 +5,21 @@ import { Trans } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { focusRing, primaryButton } from "@/lib/styles";
 import { AppPreview } from "./app-preview";
-import { type ArtVariant, HeroCanvas } from "./hero-art/canvas";
+import { HeroCanvas } from "./hero-art/canvas";
+import { InstallHeading, InstallSection } from "./install-section";
 import { LocalizedSection } from "./localized-section";
-import { LockArt } from "./lock-art";
 
-export async function Hero({ artwork }: { artwork: ArtVariant | "original" }) {
+export async function Hero() {
   const release = (await getChangelogEntries()).find((entry) => !entry.deprecated);
 
   return (
     <LocalizedSection labelId="home.intro">
-      <div className="site-container site-enter grid items-center gap-3 overflow-clip pt-10 pb-12 sm:gap-4 sm:pt-14 sm:pb-16 md:grid-cols-[60%_40%] md:gap-0 md:py-14 lg:py-[clamp(3rem,35svh_-_12.75rem,6rem)]">
-        <div className="relative z-10">
+      <div className="site-frame site-enter grid overflow-clip md:min-h-[min(38rem,calc(100svh-15rem))] md:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)] md:items-center">
+        <div className="site-cell relative z-10 pt-12 pb-14 sm:py-16 md:pe-0">
           {release && (
             <Link
               href={release.href}
-              className={`group mb-5 inline-flex min-h-11 items-center gap-2.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
+              className={`group mb-6 inline-flex min-h-11 items-center gap-2.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
             >
               <span className="bg-electric-ink/10 px-1.5 py-0.5 font-mono text-xs text-ink">
                 {release.version}
@@ -31,19 +31,19 @@ export async function Hero({ artwork }: { artwork: ArtVariant | "original" }) {
               />
             </Link>
           )}
-          <h1 className="text-[clamp(1.65rem,8.65vw,3rem)] leading-[1.06] font-[550] tracking-[-0.045em] md:text-[clamp(2.35rem,5.3vw,3.4rem)]">
+          <h1 className="text-[clamp(1.9rem,9.2vw,3.5rem)] leading-[1.06] font-[550] tracking-[-0.045em] text-balance md:text-[clamp(2.5rem,5.4vw,4.25rem)]">
             <Trans id="home.headline" /> <br />
             <Trans id="home.subhead" />
           </h1>
-          <p className="mt-5 max-w-[29rem] text-base leading-relaxed text-pretty text-foreground/65 lg:text-lg lg:leading-[1.55]">
+          <p className="mt-6 max-w-[31rem] text-base leading-relaxed text-pretty text-foreground/65 lg:text-lg lg:leading-[1.55]">
             <Trans id="home.description" />
           </p>
-          <div className="mt-8 flex flex-wrap items-center gap-3 text-sm">
+          <div className="mt-9 flex flex-wrap items-center gap-3 text-sm">
             <a
               href={SITE_DOCS_URL}
               target="_blank"
               rel="noopener noreferrer"
-              className={`group inline-flex h-11 items-center justify-center gap-3 px-3 min-[350px]:px-4 sm:px-5 ${primaryButton}`}
+              className={`group inline-flex h-12 items-center justify-center gap-3 px-5 sm:px-6 ${primaryButton}`}
             >
               <Trans id="home.start" />
               <ArrowRight
@@ -54,8 +54,18 @@ export async function Hero({ artwork }: { artwork: ArtVariant | "original" }) {
             <AppPreview />
           </div>
         </div>
-        <div className="hidden md:col-start-2 md:-my-7 md:-mr-8 md:-ml-5 md:block lg:-mr-12 lg:-ml-6">
-          {artwork === "original" ? <LockArt /> : <HeroCanvas variant={artwork} />}
+        <div className="hidden md:-ms-6 md:block lg:-ms-10">
+          <HeroCanvas variant="hybrid-refined" />
+        </div>
+      </div>
+      <div id="install" className="scroll-mt-16 border-t border-border">
+        <div className="site-frame site-rail">
+          <div className="site-cell pt-6 max-lg:pb-1 lg:py-7">
+            <InstallHeading />
+          </div>
+          <div className="site-cell pt-1 pb-7 lg:py-5">
+            <InstallSection />
+          </div>
         </div>
       </div>
     </LocalizedSection>

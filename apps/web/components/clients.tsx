@@ -1,12 +1,14 @@
 "use client";
 
-import { ArrowUpRight } from "lucide-react";
+import { cn } from "@repo/ui/lib/utils";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import { SITE_DOCS_URL, SITE_OPENVSX_URL, SITE_RELEASES_URL, SITE_VSCODE_URL } from "@/lib/site";
-import { focusRing } from "@/lib/styles";
-import { SectionWrapper } from "./section-wrapper";
+import { ArrowLink } from "./arrow-link";
+import { DotIcon, type DotIconName } from "./dot-icon";
+import { RailSection } from "./section-wrapper";
 
 const CLIENTS: {
+  icon: DotIconName;
   title: MessageKey;
   description: MessageKey;
   href: string;
@@ -15,12 +17,14 @@ const CLIENTS: {
   extraLabel?: MessageKey;
 }[] = [
   {
+    icon: "terminal",
     title: "home.clientCli",
     description: "home.clientCliText",
     href: SITE_RELEASES_URL,
     label: "home.clientCliLink",
   },
   {
+    icon: "editor",
     title: "home.clientEditor",
     description: "home.clientEditorText",
     href: SITE_VSCODE_URL,
@@ -29,18 +33,21 @@ const CLIENTS: {
     extraLabel: "home.clientEditorAlt",
   },
   {
+    icon: "vault",
     title: "home.clientWeb",
     description: "home.clientWebText",
     href: `${SITE_DOCS_URL}/guides/web-vault`,
     label: "home.clientsDocs",
   },
   {
+    icon: "extension",
     title: "home.clientChrome",
     description: "home.clientChromeText",
     href: `${SITE_DOCS_URL}/guides/browser-extension`,
     label: "home.clientsDocs",
   },
   {
+    icon: "menubar",
     title: "home.clientDesktop",
     description: "home.clientDesktopText",
     href: `${SITE_DOCS_URL}/guides/desktop-app`,
@@ -52,58 +59,39 @@ export function Clients() {
   const { t } = useI18n();
 
   return (
-    <SectionWrapper label={t("home.clients")} id="clients">
-      <div className="site-container py-12 sm:py-16">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-xl">
-            <h2 className="site-heading">{t("home.clients")}</h2>
-            <p className="mt-3 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
-              {t("home.clientsLead")}
-            </p>
-          </div>
-          <a
-            href={SITE_DOCS_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
+    <RailSection
+      id="clients"
+      label={t("home.clients")}
+      lead={t("home.clientsLead")}
+      aside={<ArrowLink href={SITE_DOCS_URL}>{t("home.clientsDocs")}</ArrowLink>}
+    >
+      <ul className="grid gap-px bg-border sm:grid-cols-2">
+        {CLIENTS.map((client, index) => (
+          <li
+            key={client.title}
+            className={cn(
+              "group flex flex-col bg-background px-5 pt-7 pb-5 sm:px-8 sm:pt-8",
+              index === 0 && "sm:col-span-2 sm:grid sm:grid-cols-2 sm:gap-x-px",
+            )}
           >
-            {t("home.clientsDocs")} <ArrowUpRight className="size-4" aria-hidden="true" />
-          </a>
-        </div>
-        <ul className="mt-8 divide-y divide-border border-y border-border">
-          {CLIENTS.map((client) => (
-            <li
-              key={client.title}
-              className="grid gap-3 py-5 lg:grid-cols-[minmax(9.5rem,13rem)_minmax(0,1fr)_auto] lg:items-center lg:gap-6"
+            <DotIcon name={client.icon} className={index === 0 ? "sm:size-20" : undefined} />
+            <div
+              className={cn("flex flex-1 flex-col", index === 0 ? "max-sm:mt-6 sm:ps-8" : "mt-6")}
             >
-              <p className="font-medium">{t(client.title)}</p>
-              <p className="min-w-0 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
+              <h3 className="font-medium">{t(client.title)}</h3>
+              <p className="mt-1.5 flex-1 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
                 {t(client.description)}
               </p>
-              <div className="flex flex-wrap items-center gap-x-4 lg:justify-end">
-                <a
-                  href={client.href}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/70 transition-colors hover:text-foreground ${focusRing}`}
-                >
-                  {t(client.label)} <ArrowUpRight className="size-4" aria-hidden="true" />
-                </a>
+              <div className="mt-3 flex flex-wrap gap-x-5">
+                <ArrowLink href={client.href}>{t(client.label)}</ArrowLink>
                 {client.extraHref && client.extraLabel && (
-                  <a
-                    href={client.extraHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/70 transition-colors hover:text-foreground ${focusRing}`}
-                  >
-                    {t(client.extraLabel)} <ArrowUpRight className="size-4" aria-hidden="true" />
-                  </a>
+                  <ArrowLink href={client.extraHref}>{t(client.extraLabel)}</ArrowLink>
                 )}
               </div>
-            </li>
-          ))}
-        </ul>
-      </div>
-    </SectionWrapper>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </RailSection>
   );
 }

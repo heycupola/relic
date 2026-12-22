@@ -36,8 +36,8 @@ function ExamplePrompt({ mode }: { mode: Mode }) {
   const { state, copy } = useCopyToClipboard();
   return (
     <section className="border-b border-border">
-      <div className="site-container grid gap-5 py-8 md:grid-cols-[1fr_1.65fr] md:gap-12 md:py-11">
-        <div>
+      <div className="site-frame site-rail">
+        <div className="site-cell pt-10 lg:py-12">
           <h2 className="site-heading">{t("agents.try")}</h2>
           <a
             href={AGENT_EXAMPLE_URL}
@@ -48,11 +48,11 @@ function ExamplePrompt({ mode }: { mode: Mode }) {
             {t("agents.example")} <ArrowUpRight aria-hidden="true" className="size-4" />
           </a>
         </div>
-        <div className="space-y-4">
+        <div className="site-cell space-y-5 pt-5 pb-10 lg:py-12">
           <blockquote
             lang="en-US"
             dir="ltr"
-            className="border-s-2 border-electric-ink ps-5 leading-relaxed text-pretty"
+            className="max-w-2xl text-xl leading-relaxed font-medium tracking-[-0.02em] text-pretty"
           >
             {mode.prompt}
           </blockquote>
@@ -89,8 +89,8 @@ export function AgentSetup() {
   return (
     <>
       <section aria-label={t("agents.setup")} className="border-b border-border">
-        <div className="site-container grid gap-7 py-8 md:grid-cols-[1fr_1.65fr] md:gap-12 md:py-11">
-          <div className="min-w-0">
+        <div className="site-frame site-rail">
+          <div className="site-cell pt-10 pb-7 lg:py-12">
             <fieldset>
               <legend className="site-heading mb-3">{t("agents.access")}</legend>
               {AGENT_MODES.map((option) => (
@@ -139,7 +139,7 @@ export function AgentSetup() {
               {mode.id === "review" && <p>{t("agents.approval")}</p>}
             </div>
           </div>
-          <div className="@container min-w-0">
+          <div className="site-cell @container min-w-0 pb-10 max-lg:border-t max-lg:border-border max-lg:pt-6 lg:pt-6 lg:pb-12">
             <div className="mb-4 flex items-center justify-between gap-4 @min-[410px]:hidden">
               <label htmlFor="mcp-client" className="text-sm font-medium">
                 {t("agents.client")}

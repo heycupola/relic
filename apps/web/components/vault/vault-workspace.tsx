@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowLeft, FolderKanban, KeyRound, Lock, Plus, Search, ShieldCheck } from "lucide-react";
-import Link from "next/link";
+import { cn } from "@repo/ui/lib/utils";
+import { FolderKanban, KeyRound, Lock, Plus, Search, ShieldCheck } from "lucide-react";
 import { useEffect, useId, useMemo, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
+  dashboardInput,
   CardSkeleton,
   DashboardCard,
   EmptyState,
@@ -16,13 +17,7 @@ import { Select } from "@/components/select";
 import { VAULT_IDLE_TIMEOUT_MS, useVaultSession, vaultIdleLabel } from "@/hooks/useVaultSession";
 import { pluralize } from "@/lib/format";
 import { vaultErrorMessage } from "@/lib/vault-errors";
-import {
-  dangerButton,
-  focusRing,
-  primaryButton,
-  rowActionButton,
-  secondaryButton,
-} from "@/lib/styles";
+import { dangerButton, primaryButton, rowActionButton, secondaryButton } from "@/lib/styles";
 import type {
   VaultCreateSecretInput,
   VaultEnvironment,
@@ -106,7 +101,7 @@ function NewEnvironmentDialog({
       <form onSubmit={(event) => void handleSubmit(event)}>
         <div className="space-y-4 p-5">
           <div className="space-y-1.5">
-            <h2 id={titleId} className="text-base font-semibold text-foreground">
+            <h2 id={titleId} className="text-lg font-medium tracking-tight">
               New environment
             </h2>
             <p className="text-sm text-foreground/70">
@@ -126,7 +121,7 @@ function NewEnvironmentDialog({
               autoComplete="off"
               autoFocus
               disabled={busy}
-              className="w-full border border-border bg-background p-2.5 text-sm text-foreground placeholder:text-muted-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
+              className={cn(dashboardInput, "min-h-11")}
             />
           </div>
           {(localError || error) && (
@@ -139,7 +134,7 @@ function NewEnvironmentDialog({
               type="button"
               onClick={onClose}
               disabled={busy}
-              className={`flex-1 px-4 py-2 text-sm ${secondaryButton}`}
+              className={`flex-1 min-h-11 px-4 text-sm ${secondaryButton}`}
             >
               Cancel
             </button>
@@ -147,7 +142,7 @@ function NewEnvironmentDialog({
               type="submit"
               disabled={busy || name.trim().length === 0}
               aria-busy={busy}
-              className={`flex-1 px-4 py-2 text-sm ${primaryButton}`}
+              className={`flex-1 min-h-11 px-4 text-sm ${primaryButton}`}
             >
               {busy ? "Creating…" : "Create environment"}
             </button>
@@ -290,32 +285,24 @@ export function VaultWorkspace({
   };
 
   return (
-    <div className="ph-no-capture site-enter space-y-6 sm:space-y-8">
-      <div className="space-y-3">
-        <Link
-          href={backHref}
-          className={`inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
-        >
-          <ArrowLeft className="size-3.5" aria-hidden="true" />
-          All projects
-        </Link>
-        <PageHeader
-          title={project.name}
-          description={description}
-          actions={
-            unlocked ? (
-              <button
-                type="button"
-                onClick={handleLock}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs ${secondaryButton}`}
-              >
-                <Lock className="size-3.5" aria-hidden="true" />
-                Lock vault
-              </button>
-            ) : undefined
-          }
-        />
-      </div>
+    <div className="ph-no-capture site-enter site-sheet">
+      <PageHeader
+        back={{ href: backHref, label: "All projects" }}
+        title={project.name}
+        description={description}
+        actions={
+          unlocked ? (
+            <button
+              type="button"
+              onClick={handleLock}
+              className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${secondaryButton}`}
+            >
+              <Lock className="size-3.5" aria-hidden="true" />
+              Lock vault
+            </button>
+          ) : undefined
+        }
+      />
 
       {!userKeys ? (
         <MasterPasswordSetup
@@ -336,7 +323,7 @@ export function VaultWorkspace({
         />
       ) : (
         <>
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 bg-background px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-4">
             {environments.length > 0 ? (
               <SegmentedTabs
                 label="Environments"
@@ -350,7 +337,7 @@ export function VaultWorkspace({
             ) : (
               <p className="text-sm text-muted-foreground">No environments yet.</p>
             )}
-            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+            <span className="inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground">
               <ShieldCheck
                 className="size-3.5 text-green-700 dark:text-green-400"
                 aria-hidden="true"
@@ -372,7 +359,7 @@ export function VaultWorkspace({
                         setNewEnvironmentError("");
                         setNewEnvironmentOpen(true);
                       }}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs ${primaryButton}`}
+                      className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
                     >
                       <Plus className="size-3" aria-hidden="true" />
                       New environment
@@ -421,11 +408,11 @@ export function VaultWorkspace({
                 </span>
               }
             >
-              <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="flex flex-col gap-3 border-b border-border px-5 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-6">
                 <label className="relative block sm:w-64">
                   <span className="sr-only">Search secrets</span>
                   <Search
-                    className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                    className="pointer-events-none absolute top-1/2 start-3 size-3.5 -translate-y-1/2 text-muted-foreground"
                     aria-hidden="true"
                   />
                   <input
@@ -433,7 +420,7 @@ export function VaultWorkspace({
                     value={query}
                     onChange={(event) => setQuery(event.target.value)}
                     placeholder="Search keys…"
-                    className="w-full border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground placeholder:text-muted-foreground transition-colors hover:border-foreground/50 focus-visible:border-foreground focus-visible:outline-none"
+                    className={cn(dashboardInput, "min-h-11 ps-9")}
                   />
                 </label>
                 {folders.length > 0 && (
@@ -455,7 +442,7 @@ export function VaultWorkspace({
               </div>
 
               {allSecrets.length === 0 ? (
-                <div className="p-4 sm:p-5">
+                <div className="p-5 sm:p-6">
                   <EmptyState
                     icon={KeyRound}
                     title={`No secrets in ${envData.environment.name}`}
@@ -464,7 +451,7 @@ export function VaultWorkspace({
                         <button
                           type="button"
                           onClick={() => setDialog({ mode: "create" })}
-                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs ${primaryButton}`}
+                          className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
                         >
                           <Plus className="size-3" aria-hidden="true" />
                           Add your first secret
@@ -478,7 +465,7 @@ export function VaultWorkspace({
                   </EmptyState>
                 </div>
               ) : filteredSecrets.length === 0 ? (
-                <div className="p-4 sm:p-5">
+                <div className="p-5 sm:p-6">
                   <EmptyState icon={Search} title="No secrets match">
                     Try a different key name or folder filter.
                   </EmptyState>
@@ -547,7 +534,7 @@ export function VaultWorkspace({
           >
             <div className="ph-no-capture space-y-4 p-5">
               <div className="space-y-1.5">
-                <h2 id={deleteTitleId} className="text-base font-semibold text-foreground">
+                <h2 id={deleteTitleId} className="text-lg font-medium tracking-tight">
                   Delete secret
                 </h2>
                 <p className="text-sm leading-relaxed text-foreground/70">
@@ -569,7 +556,7 @@ export function VaultWorkspace({
                     setDeleteError("");
                   }}
                   disabled={deleteBusy}
-                  className={`flex-1 px-4 py-2 text-sm ${secondaryButton}`}
+                  className={`flex-1 min-h-11 px-4 text-sm ${secondaryButton}`}
                 >
                   Cancel
                 </button>
@@ -578,7 +565,7 @@ export function VaultWorkspace({
                   onClick={() => void handleDelete()}
                   disabled={deleteBusy}
                   aria-busy={deleteBusy}
-                  className={`flex-1 px-4 py-2 text-sm ${dangerButton}`}
+                  className={`flex-1 min-h-11 px-4 text-sm ${dangerButton}`}
                 >
                   {deleteBusy ? "Deleting…" : "Delete secret"}
                 </button>

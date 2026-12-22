@@ -3,8 +3,6 @@
 import type { Id } from "@repo/backend";
 import { api } from "@repo/backend";
 import { useQuery } from "convex/react";
-import { ArrowLeft } from "lucide-react";
-import Link from "next/link";
 import { useParams } from "next/navigation";
 import { useMemo } from "react";
 import {
@@ -22,7 +20,6 @@ import { usePaginatedProjectActionLogs } from "@/hooks/usePaginatedProjectAction
 import { authClient } from "@/lib/auth";
 import { formatTimeAgo, pluralize, useFormat } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
-import { focusRing } from "@/lib/styles";
 
 export default function ProjectActivityPage() {
   const params = useParams<{ projectId: string }>();
@@ -119,26 +116,19 @@ export default function ProjectActivityPage() {
     : [];
 
   return (
-    <div className="site-enter space-y-6 sm:space-y-8">
-      <Link
-        href="/dashboard/activity"
-        className={`inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
-      >
-        <ArrowLeft className="size-3.5" aria-hidden="true" />
-        All team activity
-      </Link>
-
+    <div className="site-enter site-sheet">
       {activity === undefined ? (
         <>
           <PageHeader
+            back={{ href: "/dashboard/activity", label: "All team activity" }}
             title="Project activity"
             description="Loading project timeline and members…"
           />
-          <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3">
-            <div className="lg:col-span-2">
+          <div className="grid grid-cols-1 gap-px xl:grid-cols-[minmax(0,1fr)_21rem]">
+            <div className="grid min-w-0">
               <CardSkeleton label="audit timeline" rows={5} />
             </div>
-            <div className="space-y-4 sm:space-y-5">
+            <div className="flex min-w-0 flex-col gap-px">
               <CardSkeleton label="members" rows={2} />
               <CardSkeleton label="change timeline" rows={3} />
             </div>
@@ -147,6 +137,7 @@ export default function ProjectActivityPage() {
       ) : (
         <>
           <PageHeader
+            back={{ href: "/dashboard/activity", label: "All team activity" }}
             title={activity.project.name}
             description={
               activity.project.description ??
@@ -167,8 +158,8 @@ export default function ProjectActivityPage() {
 
           <StatStrip stats={stats} />
 
-          <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-3">
-            <div className="flex min-w-0 flex-col gap-4 sm:gap-5 lg:col-span-2">
+          <div className="grid grid-cols-1 gap-px xl:grid-cols-[minmax(0,1fr)_21rem]">
+            <div className="flex min-w-0 flex-col gap-px">
               {logsLoading ? (
                 <CardSkeleton label="audit timeline" rows={5} />
               ) : (
@@ -181,12 +172,12 @@ export default function ProjectActivityPage() {
                   canLoadMore={canLoadMore}
                   isLoadingMore={isLoadingMore}
                   onLoadMore={loadMore}
-                  className="lg:flex-1"
+                  className="flex-1"
                 />
               )}
             </div>
             <aside
-              className="flex min-w-0 flex-col gap-4 sm:gap-5"
+              className="flex min-w-0 flex-col gap-px *:last:flex-1"
               aria-label="Members and change history"
             >
               <ProjectMembersCard

@@ -20,8 +20,12 @@ html:has(dialog:modal) {
   overflow: hidden;
 }
 
-@utility site-container {
-  @apply mx-auto w-full max-w-5xl;
+/* One frame holds every page. Cells inside it share hairlines instead of floating as cards. */
+@utility site-frame {
+  @apply mx-auto w-full max-w-[76rem];
+}
+
+@utility site-cell {
   padding-left: max(1.25rem, env(safe-area-inset-left));
   padding-right: max(1.25rem, env(safe-area-inset-right));
 
@@ -29,30 +33,43 @@ html:has(dialog:modal) {
     padding-left: max(2rem, env(safe-area-inset-left));
     padding-right: max(2rem, env(safe-area-inset-right));
   }
+}
 
-  @media (width >= 64rem) {
-    padding-left: max(3rem, env(safe-area-inset-left));
-    padding-right: max(3rem, env(safe-area-inset-right));
+@utility site-container {
+  @apply site-frame site-cell;
+}
+
+/* The rail: headings on public pages, contents in articles, navigation in the dashboard. */
+@utility site-rail {
+  @apply grid grid-cols-1 lg:grid-cols-[17rem_minmax(0,1fr)];
+
+  & > :first-child {
+    @apply min-w-0 lg:border-e lg:border-border;
+  }
+
+  & > :last-child {
+    @apply min-w-0;
   }
 }
 
 @utility site-heading {
-  @apply text-2xl font-medium tracking-[-0.035em] sm:text-[1.75rem] sm:leading-tight;
+  @apply text-[1.625rem] leading-[1.25] font-medium tracking-[-0.035em] text-balance;
+}
+
+/* Dashboard pages: cells stacked on one sheet, separated only by the hairlines between them. */
+@utility site-sheet {
+  @apply flex flex-1 flex-col gap-px bg-border after:min-h-12 after:flex-1 after:bg-background after:content-[""];
 }
 
 @utility site-title {
-  @apply text-[clamp(2rem,8vw,2.5rem)] leading-[1.1] font-[550] tracking-[-0.045em] sm:text-[2.75rem] lg:text-5xl;
-}
-
-@utility reading-layout {
-  @apply grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_14rem] lg:gap-14 lg:py-12;
+  @apply text-[clamp(2.25rem,9vw,2.75rem)] leading-[1.1] font-[550] tracking-[-0.045em] text-balance sm:text-5xl lg:text-6xl;
 }
 
 @utility text-ink {
   color: var(--electric-ink);
 
   .dark & {
-    color: color-mix(in oklch, var(--electric-ink), white 45%);
+    color: var(--brand-lilac);
   }
 }
 
@@ -71,11 +88,19 @@ html:has(dialog:modal) {
 
   ::view-transition-old(root),
   ::view-transition-new(root) {
-    animation-duration: 180ms;
+    animation-duration: var(--brand-duration-fast);
   }
 
   .site-enter {
-    animation: site-enter 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation: site-enter var(--brand-duration-enter) var(--brand-ease) both;
+  }
+
+  @supports (animation-timeline: view()) {
+    .site-reveal {
+      animation: site-enter linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 35%;
+    }
   }
 }
 

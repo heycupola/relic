@@ -11,12 +11,9 @@ export interface Stat {
 
 export function StatStrip({ stats, isLoading }: { stats: Stat[]; isLoading?: boolean }) {
   return (
-    <dl
-      aria-busy={isLoading}
-      className="grid grid-cols-2 gap-px border border-border bg-border md:grid-cols-4"
-    >
+    <dl aria-busy={isLoading} className="grid grid-cols-2 gap-px bg-border md:grid-cols-4">
       {stats.map(({ label, value, hint, hintTone }) => (
-        <div key={label} className="flex min-w-0 flex-col gap-2 bg-card px-3.5 py-4 sm:p-5">
+        <div key={label} className="flex min-w-0 flex-col gap-2 bg-background px-5 py-5 sm:px-6">
           <dt className="text-[13px] wrap-anywhere text-foreground/65 sm:text-sm">{label}</dt>
           {isLoading ? (
             <dd className="space-y-3 py-1 motion-safe:animate-pulse">

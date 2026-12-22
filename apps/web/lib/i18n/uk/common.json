@@ -68,7 +68,6 @@
   "common.errorDescription": "Не вдалося завантажити цю сторінку. Спробуйте ще раз або поверніться на головну.",
   "common.reference": "Ідентифікатор: {id}",
   "common.retry": "Спробувати знову",
-  "common.installation": "Встановлення",
   "common.installMethods": "Способи встановлення",
   "common.copyInstall": "Скопіювати команду встановлення",
   "common.installGuide": "Посібник зі встановлення",

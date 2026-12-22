@@ -265,7 +265,7 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => setUpgradeState("idle")}
-            className={`w-full p-2.5 text-sm ${primaryButton}`}
+            className={`w-full min-h-11 px-5 text-sm ${primaryButton}`}
           >
             {t("dashboard.upgrade.acknowledge")}
           </button>
@@ -283,18 +283,18 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => setUpgradeState("idle")}
-            className={`w-full p-2.5 text-sm ${secondaryButton}`}
+            className={`w-full min-h-11 px-5 text-sm ${secondaryButton}`}
           >
             {t("common.close")}
           </button>
         </div>
       </Dialog>
 
-      <div className="site-enter space-y-6 sm:space-y-8">
+      <div className="site-enter site-sheet">
         <PageHeader title={greeting(t, firstName)} description={summary} />
 
         {(showGraceNotice || showRestrictedNotice) && (
-          <div className="space-y-3">
+          <div className="space-y-3 bg-background p-5 sm:p-6">
             {showGraceNotice && (
               <StatusBox variant="warning">
                 <h2 className="text-sm font-medium text-foreground">
@@ -326,8 +326,8 @@ export default function DashboardPage() {
 
         <StatStrip stats={stats} isLoading={isLoading || logsLoading} />
 
-        <div className="grid gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <div className="flex min-w-0 flex-col gap-5 sm:gap-6">
+        <div className="grid gap-px xl:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="flex min-w-0 flex-col gap-px">
             {showGetStarted && (
               <GetStartedCard
                 hasProject={projects.length > 0}
@@ -348,12 +348,12 @@ export default function DashboardPage() {
                 canLoadMore={canLoadMore}
                 isLoadingMore={isLoadingMore}
                 onLoadMore={loadMore}
-                className="lg:flex-1"
+                className="flex-1"
               />
             )}
           </div>
           <aside
-            className="grid min-w-0 gap-5 sm:gap-6 md:grid-cols-2 lg:flex lg:flex-col"
+            className="grid min-w-0 gap-px md:grid-cols-2 xl:flex xl:flex-col"
             aria-label={t("dashboard.section.planAndRotation")}
           >
             {isLoading ? (
@@ -369,25 +369,22 @@ export default function DashboardPage() {
             {rotationAlerts === undefined ? (
               <CardSkeleton label={t("dashboard.section.rotation")} rows={2} />
             ) : (
-              <RotationCard alerts={rotationAlerts} className="lg:flex-1" />
+              <RotationCard alerts={rotationAlerts} className="xl:flex-1" />
             )}
           </aside>
         </div>
 
         {!showGetStarted && <QuickActionsCard />}
 
-        <section
-          aria-labelledby="machine-access-heading"
-          className="space-y-5 pt-2 sm:space-y-6 sm:pt-4"
-        >
-          <div className="space-y-1.5">
+        <section aria-labelledby="machine-access-heading" className="flex flex-col gap-px">
+          <div className="space-y-1.5 bg-background px-5 pt-14 pb-6 sm:px-6">
             <h2 id="machine-access-heading" className="site-heading">
               {t("dashboard.machine.title")}
             </h2>
             <p className="text-sm text-foreground/65">{t("dashboard.machine.description")}</p>
           </div>
           <div
-            className={`grid gap-5 sm:gap-6 ${!hasPro && apiKeysData?.length === 0 ? "md:grid-cols-2" : ""}`}
+            className={`grid gap-px ${!hasPro && apiKeysData?.length === 0 ? "md:grid-cols-2" : ""}`}
           >
             {isLoading ? (
               <CardSkeleton label={t("dashboard.section.serviceAccounts")} rows={2} />

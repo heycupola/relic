@@ -68,7 +68,6 @@
   "common.errorDescription": "تعذر تحميل هذه الصفحة. حاول مرة أخرى أو ارجع إلى الصفحة الرئيسية.",
   "common.reference": "المرجع: {id}",
   "common.retry": "حاول مرة أخرى",
-  "common.installation": "التثبيت",
   "common.installMethods": "طرق التثبيت",
   "common.copyInstall": "نسخ أمر التثبيت",
   "common.installGuide": "دليل التثبيت",

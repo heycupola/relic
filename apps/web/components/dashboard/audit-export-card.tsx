@@ -9,7 +9,7 @@ import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth";
 import { formatTimeAgo, pluralize } from "@/lib/format";
 import { primaryButton, rowActionButton, rowDangerButton } from "@/lib/styles";
-import { CopyButton, DashboardCard, StatusLabel, tone } from "./primitives";
+import { dashboardInput, CopyButton, DashboardCard, StatusLabel, tone } from "./primitives";
 
 interface AuditExportButtonProps {
   projectId?: Id<"project">;
@@ -73,12 +73,12 @@ export function AuditExportButton({
         {isExporting ? "Exporting…" : label}
       </button>
       {message && (
-        <span className="text-[11px] text-muted-foreground" aria-live="polite">
+        <span className="text-xs text-muted-foreground" aria-live="polite">
           {message}
         </span>
       )}
       {error && (
-        <span role="alert" className={cn("text-[11px]", tone.danger)}>
+        <span role="alert" className={cn("text-xs", tone.danger)}>
           {error}
         </span>
       )}
@@ -219,7 +219,7 @@ export function AuditExportCard() {
                 placeholder="https://siem.example.com/audit"
                 spellCheck={false}
                 autoComplete="off"
-                className="w-full border border-border bg-background p-2.5 text-sm text-foreground placeholder:text-muted-foreground transition-colors hover:border-foreground focus:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                className={cn(dashboardInput, "min-h-11")}
               />
               <button
                 type="button"
@@ -228,12 +228,12 @@ export function AuditExportCard() {
                   saving || !url.trim() || (!!webhook && !dirty && url.trim() === webhook.url)
                 }
                 aria-busy={saving}
-                className={`self-start px-3 py-2 text-xs ${primaryButton}`}
+                className={`self-start min-h-11 px-3.5 text-sm ${primaryButton}`}
               >
                 {saving ? "Saving…" : webhook ? "Save webhook" : "Create webhook"}
               </button>
             </div>
-            <p className="text-[11px] leading-relaxed text-muted-foreground text-pretty">
+            <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
               HTTPS only. Deliveries include <code>svix-id</code>, <code>svix-timestamp</code>, and{" "}
               <code>svix-signature</code> headers. Only metadata is sent — secret values never leave
               your device.
@@ -246,7 +246,7 @@ export function AuditExportCard() {
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div className="space-y-0.5">
                     <p className="text-xs font-medium text-foreground">Signing secret</p>
-                    <p className="text-[11px] text-muted-foreground">
+                    <p className="text-xs text-muted-foreground">
                       Verify each delivery with HMAC-SHA256 over <code>id.timestamp.body</code>.
                     </p>
                   </div>
@@ -362,7 +362,7 @@ export function AuditExportCard() {
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0 space-y-0.5">
                 <p className="text-xs font-medium text-foreground">JSON Lines export</p>
-                <p className="text-[11px] leading-relaxed text-muted-foreground text-pretty">
+                <p className="text-xs leading-relaxed text-muted-foreground text-pretty">
                   One JSON object per line with Datadog (<code>message</code>, <code>ddsource</code>
                   , <code>service</code>, <code>ddtags</code>, <code>date</code>) and Splunk HEC (
                   <code>event</code>, <code>time</code>, <code>host</code>, <code>source</code>,{" "}

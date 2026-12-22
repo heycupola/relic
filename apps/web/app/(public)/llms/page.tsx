@@ -58,12 +58,14 @@ export default function MarkdownPage() {
             </div>
           </div>
         </header>
-        <div className="site-container reading-layout">
-          <TableOfContents headings={headings} />
+        <div className="site-frame site-rail">
+          <div className="site-cell lg:py-12">
+            <TableOfContents headings={headings} />
+          </div>
           <pre
             lang="en-US"
             dir="ltr"
-            className="min-w-0 py-8 font-mono text-[13px] leading-[1.85] whitespace-pre-wrap text-foreground/75 [overflow-wrap:anywhere] sm:text-sm sm:leading-[1.85] lg:col-start-1 lg:row-start-1 lg:py-0"
+            className="site-cell py-8 font-mono text-[13px] leading-[1.85] whitespace-pre-wrap text-foreground/75 [overflow-wrap:anywhere] sm:text-sm sm:leading-[1.85] lg:py-12"
           >
             {tokens.map((token, index) => {
               if (index % 2 === 0) return token;

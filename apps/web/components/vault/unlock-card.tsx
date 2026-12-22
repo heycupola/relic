@@ -1,8 +1,10 @@
 "use client";
 
-import { Eye, EyeOff, LoaderCircle, LockKeyhole, ShieldCheck, Timer } from "lucide-react";
+import { cn } from "@repo/ui/lib/utils";
+import { Eye, EyeOff, LoaderCircle, LockKeyhole } from "lucide-react";
 import { useId, useState } from "react";
-import { DashboardCard } from "@/components/dashboard/primitives";
+import { DotIcon } from "@/components/dot-icon";
+import { dashboardInput, DashboardCard } from "@/components/dashboard/primitives";
 import { StatusBox } from "@/components/status-box";
 import {
   type VaultLockReason,
@@ -50,14 +52,9 @@ export function UnlockCard({
       title={`Unlock ${projectName}`}
       description="Enter your master password to decrypt this project in your browser."
       className="ph-no-capture"
-      footer={
-        <span className="flex items-center gap-1.5">
-          <ShieldCheck className="size-3.5" aria-hidden="true" />
-          Secrets are decrypted locally with WebCrypto. The server only stores ciphertext.
-        </span>
-      }
+      bodyClassName="grid grid-cols-1 p-0 sm:p-0 md:grid-cols-[minmax(0,1fr)_19rem]"
     >
-      <div className="space-y-4">
+      <div className="space-y-5 p-5 sm:p-6 md:py-9">
         {lockReason === "idle" && (
           <StatusBox variant="info">
             Vault locked after {vaultIdleLabel(idleTimeoutMs)} of inactivity. Unlock to continue.
@@ -87,14 +84,14 @@ export function UnlockCard({
                 disabled={unlocking}
                 aria-invalid={error.length > 0}
                 aria-describedby={error ? `${inputId}-error` : undefined}
-                className="w-full border border-border bg-background p-2.5 pr-11 text-sm text-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
+                className={cn(dashboardInput, "min-h-11 pe-11")}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((value) => !value)}
                 aria-label={showPassword ? "Hide master password" : "Show master password"}
                 aria-pressed={showPassword}
-                className={`absolute top-1/2 right-1.5 -translate-y-1/2 p-1.5 text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
+                className={`absolute inset-y-0 end-0 grid w-11 place-items-center text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
               >
                 {showPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -119,7 +116,7 @@ export function UnlockCard({
             type="submit"
             disabled={!password || unlocking}
             aria-busy={unlocking}
-            className={`inline-flex w-full items-center justify-center gap-2 p-2.5 text-sm sm:w-auto ${primaryButton}`}
+            className={`inline-flex w-full items-center justify-center gap-2 min-h-11 px-5 text-sm sm:w-auto ${primaryButton}`}
           >
             {unlocking ? (
               <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -129,17 +126,19 @@ export function UnlockCard({
             {unlocking ? "Unlocking…" : "Unlock vault"}
           </button>
         </form>
+      </div>
 
-        <ul className="space-y-1.5 border-t border-border pt-4 text-xs text-muted-foreground">
-          <li className="flex items-start gap-2">
-            <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+      <div className="flex flex-col gap-6 border-border bg-muted/30 p-5 max-md:border-t sm:p-6 md:border-s md:py-9">
+        <DotIcon name="vault" />
+        <ul className="space-y-3 text-[13px] leading-5 text-foreground/65">
+          <li>
             Your master password never leaves this browser. The unlocked key lives in memory only.
           </li>
-          <li className="flex items-start gap-2">
-            <Timer className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
+          <li>
             Locks automatically after {vaultIdleLabel(idleTimeoutMs)} without activity, or when you
             close the tab.
           </li>
+          <li>Secrets are decrypted locally with WebCrypto. The server only stores ciphertext.</li>
         </ul>
       </div>
     </DashboardCard>

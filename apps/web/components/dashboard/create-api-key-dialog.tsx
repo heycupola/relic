@@ -269,7 +269,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                 type="button"
                 onClick={handleClose}
                 disabled={isCreating}
-                className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+                className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
               >
                 {t("common.cancel")}
               </button>
@@ -277,7 +277,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                 type="submit"
                 disabled={!canCreate || isCreating}
                 aria-busy={isCreating}
-                className={`flex-1 p-2.5 text-sm ${primaryButton}`}
+                className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
               >
                 {isCreating ? t("settings.apiKeys.creating") : t("settings.apiKeys.create")}
               </button>
@@ -323,7 +323,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
             <button
               type="button"
               onClick={handleClose}
-              className={`flex-1 p-2.5 text-sm ${primaryButton}`}
+              className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
             >
               {t("settings.apiKeys.done")}
             </button>

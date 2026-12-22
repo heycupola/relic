@@ -17,8 +17,8 @@ export default function NotFound() {
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <ContainerLines />
       <Header />
-      <main className="site-container site-enter grid flex-1 items-center gap-6 py-12 sm:py-20 md:grid-cols-[1fr_auto]">
-        <div>
+      <main className="site-frame site-enter grid flex-1 md:grid-cols-2">
+        <div className="site-cell flex flex-col justify-end py-10 md:py-16">
           <h1 className="site-title">
             <Trans id="common.notFound" />
           </h1>
@@ -48,11 +48,18 @@ export default function NotFound() {
             <ArrowUpRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
-        <div className="row-start-1 font-mono text-[clamp(6rem,15vw,11rem)] leading-none font-semibold tracking-[-0.09em] text-ink select-none [mask-image:radial-gradient(circle,black_1px,transparent_1.5px)] [mask-size:3.5px_3.5px] md:col-start-2 md:pr-5">
-          404
+        <div
+          aria-hidden="true"
+          className="row-start-1 grid place-items-center bg-muted/40 py-14 border-b border-border md:border-b-0 md:col-start-2 md:border-s md:border-border"
+        >
+          <span className="font-mono text-[clamp(7rem,18vw,14rem)] leading-none font-semibold tracking-[-0.09em] text-ink select-none [mask-image:radial-gradient(circle,black_1px,transparent_1.5px)] [mask-size:3.5px_3.5px]">
+            404
+          </span>
         </div>
       </main>
-      <MinifiedFooter />
+      <div className="site-frame border-t border-border">
+        <MinifiedFooter />
+      </div>
     </div>
   );
 }

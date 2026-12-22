@@ -35,7 +35,7 @@ function AdjacentLink({ entry, newer }: { entry: ContentEntry; newer?: boolean }
   return (
     <Link
       href={entry.href}
-      className={`group flex min-w-0 flex-col gap-2 py-5 transition-colors hover:text-ink ${newer ? "items-end text-end sm:col-start-2" : "items-start"} ${focusRing}`}
+      className={`site-cell group flex min-w-0 flex-col gap-2 py-7 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground ${newer ? "items-end text-end sm:col-start-2" : "items-start"}`}
     >
       <span
         className={`inline-flex items-center gap-2 text-sm text-foreground/65 ${newer ? "flex-row-reverse" : ""}`}
@@ -95,7 +95,11 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
                 </span>
               )}
             </p>
-            <h1 lang="en-US" dir="ltr" className="site-title mt-4 max-w-[52rem] text-balance">
+            <h1
+              lang="en-US"
+              dir="ltr"
+              className={`mt-4 max-w-[56rem] ${blog ? "text-[clamp(2rem,7vw,3.25rem)] leading-[1.1] font-[550] tracking-[-0.045em] text-balance" : "site-title"}`}
+            >
               {title}
             </h1>
             {blog && (
@@ -124,75 +128,79 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
           </div>
         </header>
 
-        <div className="site-container reading-layout">
-          {blog && headings && <TableOfContents headings={headings} />}
-          <div className="min-w-0 py-8 sm:py-10 lg:col-start-1 lg:row-start-1 lg:py-0">
-            {!blog && entry.deprecated && (
-              <p className="mb-8 border-s-2 border-electric-ink bg-electric-ink/5 px-4 py-3 text-sm leading-relaxed">
-                <Trans
-                  id="editorial.unsupportedRelease"
-                  values={{
-                    latestRelease: (
-                      <Link
-                        href={CHANGELOG_PATH}
-                        className="font-medium underline underline-offset-4"
-                      >
-                        <Trans id="editorial.latestRelease" />
-                      </Link>
-                    ),
-                  }}
-                />
-              </p>
-            )}
-            <div id="article-body" lang="en-US" dir="ltr" className="content-prose">
-              {children}
-            </div>
-            {blog && (
-              <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
-                <ContentRegion
-                  as="ul"
-                  ariaLabelId="editorial.tags"
-                  className="flex flex-wrap gap-x-3 gap-y-2 font-mono text-xs text-foreground/65"
-                >
-                  {entry.tags.map((tag) => (
-                    <li key={tag} lang="en-US" dir="ltr">
-                      #{tag}
-                    </li>
-                  ))}
-                </ContentRegion>
-                <a
-                  href={`https://x.com/intent/post?${new URLSearchParams({ text: title, url })}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={rowActionButton}
-                >
-                  <Trans id="editorial.shareOnX" />{" "}
-                  <ArrowUpRight className="size-3.5" aria-hidden="true" />
-                </a>
-              </div>
+        <div className="site-frame site-rail">
+          <div className="site-cell lg:py-12">
+            {blog && headings && <TableOfContents headings={headings} />}
+            {!blog && (
+              <aside className="space-y-5 border-b border-border py-6 lg:sticky lg:top-28 lg:border-0 lg:py-0">
+                <div className="space-y-3">
+                  <h2 className="text-sm font-medium">
+                    <Trans id="editorial.updateToLatest" />
+                  </h2>
+                  <CopyCommand command="relic upgrade" compact />
+                </div>
+                {entry.releaseUrl && (
+                  <a
+                    href={entry.releaseUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/70 hover:text-foreground ${focusRing}`}
+                  >
+                    <Trans id="editorial.viewOnGithub" />{" "}
+                    <ArrowUpRight aria-hidden="true" className="size-4" />
+                  </a>
+                )}
+              </aside>
             )}
           </div>
-          {!blog && (
-            <aside className="space-y-5 border-t border-border py-6 lg:sticky lg:top-28 lg:self-start lg:border-0 lg:py-0">
-              <div className="space-y-3">
-                <h2 className="text-sm font-medium">
-                  <Trans id="editorial.updateToLatest" />
-                </h2>
-                <CopyCommand command="relic upgrade" compact />
-              </div>
-              {entry.releaseUrl && (
-                <a
-                  href={entry.releaseUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/70 hover:text-foreground ${focusRing}`}
-                >
-                  <Trans id="editorial.viewOnGithub" />{" "}
-                  <ArrowUpRight aria-hidden="true" className="size-4" />
-                </a>
+          <div className="site-cell py-8 sm:py-10 lg:py-12">
+            <div className="max-w-[46rem]">
+              {!blog && entry.deprecated && (
+                <p className="mb-8 border-s-2 border-electric-ink bg-electric-ink/5 px-4 py-3 text-sm leading-relaxed">
+                  <Trans
+                    id="editorial.unsupportedRelease"
+                    values={{
+                      latestRelease: (
+                        <Link
+                          href={CHANGELOG_PATH}
+                          className="font-medium underline underline-offset-4"
+                        >
+                          <Trans id="editorial.latestRelease" />
+                        </Link>
+                      ),
+                    }}
+                  />
+                </p>
               )}
-            </aside>
-          )}
+              <div id="article-body" lang="en-US" dir="ltr" className="content-prose">
+                {children}
+              </div>
+              {blog && (
+                <div className="mt-10 flex flex-wrap items-center justify-between gap-4 border-t border-border pt-6">
+                  <ContentRegion
+                    as="ul"
+                    ariaLabelId="editorial.tags"
+                    className="flex flex-wrap gap-x-3 gap-y-2 font-mono text-xs text-foreground/65"
+                  >
+                    {entry.tags.map((tag) => (
+                      <li key={tag} lang="en-US" dir="ltr">
+                        #{tag}
+                      </li>
+                    ))}
+                  </ContentRegion>
+                  <a
+                    href={`https://x.com/intent/post?${new URLSearchParams({ text: title, url })}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={rowActionButton}
+                  >
+                    <Trans id="editorial.shareOnX" />{" "}
+                    <ArrowUpRight className="size-3.5" aria-hidden="true" />
+                  </a>
+                </div>
+              )}
+            </div>
+          </div>
         </div>
       </article>
       {(previous || next) && (
@@ -201,7 +209,7 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
           ariaLabelId={blog ? "editorial.morePosts" : "editorial.moreReleases"}
           className="border-b border-border"
         >
-          <div className="site-container grid gap-x-12 divide-y divide-border py-2 sm:grid-cols-2 sm:divide-none sm:py-4">
+          <div className="site-frame grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
             {previous && <AdjacentLink entry={previous} />}
             {next && <AdjacentLink entry={next} newer />}
           </div>

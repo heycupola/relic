@@ -254,7 +254,7 @@ export default function OnboardingPage() {
             title={t("common.install")}
             description={t("account.onboarding.installDescription")}
           />
-          <InstallSection showWrapper={false} />
+          <InstallSection />
           <div className="flex gap-3">
             <button type="button" onClick={handleBack} className={secondaryAction}>
               {t("common.back")}

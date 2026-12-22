@@ -112,7 +112,7 @@ export function ContentArt({ artwork }: { artwork: ContentArtwork }) {
   return (
     <div
       aria-hidden="true"
-      className="relative col-start-2 row-start-1 aspect-square w-16 select-none [filter:invert(1)_hue-rotate(180deg)_brightness(0.74)_saturate(1.1)] min-[390px]:w-20 sm:row-span-3 sm:w-40 lg:w-52 dark:[filter:saturate(0.83)]"
+      className="relative aspect-square w-20 select-none [filter:invert(1)_hue-rotate(180deg)_brightness(0.74)_saturate(1.1)] sm:w-40 md:w-60 dark:[filter:saturate(0.83)]"
     >
       <Image
         ref={imageRef}

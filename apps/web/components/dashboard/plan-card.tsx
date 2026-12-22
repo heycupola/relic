@@ -52,7 +52,6 @@ export function PlanCard({ hasPro, projectsUsed, projectsIncluded, activeApiKeys
       action={
         hasPro && <span className="text-sm tabular-nums text-foreground/65">{proPriceLabel}</span>
       }
-      className="bg-muted/20"
     >
       <div className="space-y-5">
         <div className="space-y-4">

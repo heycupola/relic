@@ -1,15 +1,13 @@
 import type { Metadata } from "next";
-import { AgentsHome } from "@/components/agents-home";
 import { Clients } from "@/components/clients";
 import { ContentPageShell } from "@/components/content-page-shell";
 import { FAQ } from "@/components/faq";
 import { Features } from "@/components/features";
 import { Hero } from "@/components/hero";
 import { HeroTransitionProvider } from "@/components/hero-art/transition";
-import { InstallSection } from "@/components/install-section";
 import { JsonLd } from "@/components/json-ld";
 import { Pricing } from "@/components/pricing";
-import { Trust } from "@/components/trust";
+import { WhoSees } from "@/components/who-sees";
 import { pageMetadata, publisher } from "@/lib/content-seo";
 import { FREE_PRICE_USD, PRO_PRICE_USD } from "@/lib/plans";
 import {
@@ -126,12 +124,10 @@ export default function Home() {
     <HeroTransitionProvider>
       <ContentPageShell>
         <JsonLd data={structuredData} />
-        <Hero artwork="hybrid-refined" />
-        <InstallSection />
-        <AgentsHome />
+        <Hero />
+        <WhoSees />
         <Features />
         <Clients />
-        <Trust />
         <Pricing />
         <FAQ />
       </ContentPageShell>

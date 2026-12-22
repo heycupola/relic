@@ -2,7 +2,7 @@
 
 import { api } from "@repo/backend";
 import { useConvexAuth, useQuery } from "convex/react";
-import { ArrowUpRight, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useProCheckout } from "@/hooks/useProCheckout";
@@ -10,8 +10,9 @@ import { useI18n } from "@/lib/i18n";
 import { useLocalizedPlans } from "@/lib/i18n/plans";
 import { FREE_PRICE_USD, FREE_PROJECTS, PRO_PRICE_USD } from "@/lib/plans";
 import { ENTERPRISE_URL } from "@/lib/site";
-import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
-import { SectionWrapper } from "./section-wrapper";
+import { primaryButton, secondaryButton } from "@/lib/styles";
+import { ArrowLink } from "./arrow-link";
+import { RailSection } from "./section-wrapper";
 
 const UPGRADE_LOGIN_URL = `/login?returnUrl=${encodeURIComponent("/dashboard?action=upgrade")}`;
 
@@ -28,7 +29,7 @@ function Price({ amount }: { amount: number }) {
   const { t } = useI18n();
   return (
     <p className="flex items-baseline gap-1.5">
-      <span className="text-3xl font-medium tracking-tight tabular-nums">${amount}</span>
+      <span className="text-5xl font-[550] tracking-[-0.045em] tabular-nums">${amount}</span>
       <span className="text-sm text-foreground/60">{t("plans.period")}</span>
     </p>
   );
@@ -76,87 +77,81 @@ export function Pricing() {
   ];
 
   return (
-    <SectionWrapper label={t("common.pricing")} id="pricing">
-      <div className="site-container py-12 sm:py-16">
-        <div className="flex items-center justify-between">
-          <h2 className="site-heading">{t("common.pricing")}</h2>
-          <a
-            href={ENTERPRISE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
-          >
-            {t("common.enterprise")} <ArrowUpRight className="size-4" aria-hidden="true" />
-          </a>
-        </div>
-        <div className="mt-6 grid divide-y divide-border border border-border md:grid-cols-2 md:divide-x md:divide-y-0">
-          <article aria-labelledby="plan-free" className="flex flex-col gap-6 p-5 sm:p-7">
-            <div className="flex items-center justify-between gap-3">
-              <h3 id="plan-free" className="text-xl font-medium tracking-tight">
-                {t("common.free")}
-              </h3>
-              <Price amount={FREE_PRICE_USD} />
-            </div>
-            <ul className="flex-1 space-y-3 text-sm text-foreground/75">
-              {freeFeatures.map((feature) => (
-                <Feature key={feature}>{feature}</Feature>
-              ))}
-            </ul>
-            <p className="text-sm text-foreground/60">{t("plans.freeNote")}</p>
-            {!hasPro && (
-              <button
-                type="button"
-                onClick={handleFreeClick}
-                disabled={isLoading}
-                className={`h-11 text-sm font-medium ${secondaryButton}`}
-              >
-                {isLoading ? t("common.loading") : t("plans.freeStart")}
-              </button>
+    <RailSection
+      id="pricing"
+      label={t("common.pricing")}
+      aside={<ArrowLink href={ENTERPRISE_URL}>{t("common.enterprise")}</ArrowLink>}
+    >
+      <div className="grid divide-y divide-border md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] md:divide-x md:divide-y-0">
+        <article
+          aria-labelledby="plan-free"
+          className="flex flex-col gap-7 px-5 py-8 sm:px-8 lg:py-12"
+        >
+          <div className="space-y-3">
+            <h3 id="plan-free" className="font-medium">
+              {t("common.free")}
+            </h3>
+            <Price amount={FREE_PRICE_USD} />
+          </div>
+          <ul className="flex-1 space-y-3 text-sm text-foreground/75">
+            {freeFeatures.map((feature) => (
+              <Feature key={feature}>{feature}</Feature>
+            ))}
+          </ul>
+          <p className="text-sm text-foreground/60">{t("plans.freeNote")}</p>
+          {!hasPro && (
+            <button
+              type="button"
+              onClick={handleFreeClick}
+              disabled={isLoading}
+              className={`h-12 text-sm font-medium ${secondaryButton}`}
+            >
+              {isLoading ? t("common.loading") : t("plans.freeStart")}
+            </button>
+          )}
+        </article>
+        <article
+          aria-labelledby="plan-pro"
+          className="flex flex-col gap-7 bg-muted/40 px-5 py-8 sm:px-8 lg:py-12"
+        >
+          <div className="space-y-3">
+            <h3 id="plan-pro" className="font-medium">
+              Pro
+            </h3>
+            <Price amount={PRO_PRICE_USD} />
+          </div>
+          <ul className="flex-1 space-y-3 text-sm text-foreground/75">
+            <Feature>{t("plans.included")}</Feature>
+            {plans.proFeatures.map((feature) => (
+              <Feature key={feature.id}>
+                {feature.highlight}
+                {feature.rest}
+              </Feature>
+            ))}
+          </ul>
+          <ul className="text-sm text-foreground/60 tabular-nums">
+            {plans.addOns.map((addOn) => (
+              <li key={addOn}>{addOn}</li>
+            ))}
+          </ul>
+          <div className="space-y-2">
+            <button
+              type="button"
+              onClick={() => void handleProClick()}
+              disabled={isLoading || hasPro || checkout.isPending}
+              aria-busy={checkout.isPending}
+              className={`h-12 w-full text-sm ${primaryButton}`}
+            >
+              {proButtonText}
+            </button>
+            {checkout.error && (
+              <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+                {checkout.error}
+              </p>
             )}
-          </article>
-          <article
-            aria-labelledby="plan-pro"
-            className="flex flex-col gap-6 bg-muted/20 p-5 sm:p-7"
-          >
-            <div className="flex items-center justify-between gap-3">
-              <h3 id="plan-pro" className="text-xl font-medium tracking-tight">
-                Pro
-              </h3>
-              <Price amount={PRO_PRICE_USD} />
-            </div>
-            <ul className="flex-1 space-y-3 text-sm text-foreground/75">
-              <Feature>{t("plans.included")}</Feature>
-              {plans.proFeatures.map((feature) => (
-                <Feature key={feature.id}>
-                  {feature.highlight}
-                  {feature.rest}
-                </Feature>
-              ))}
-            </ul>
-            <ul className="text-sm text-foreground/60 tabular-nums">
-              {plans.addOns.map((addOn) => (
-                <li key={addOn}>{addOn}</li>
-              ))}
-            </ul>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => void handleProClick()}
-                disabled={isLoading || hasPro || checkout.isPending}
-                aria-busy={checkout.isPending}
-                className={`h-11 w-full text-sm ${primaryButton}`}
-              >
-                {proButtonText}
-              </button>
-              {checkout.error && (
-                <p role="alert" className="text-xs text-red-700 dark:text-red-400">
-                  {checkout.error}
-                </p>
-              )}
-            </div>
-          </article>
-        </div>
+          </div>
+        </article>
       </div>
-    </SectionWrapper>
+    </RailSection>
   );
 }

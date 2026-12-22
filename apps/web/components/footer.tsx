@@ -62,15 +62,15 @@ export function Footer() {
 
   return (
     <footer className="relative mt-auto text-sm text-foreground/65">
-      <div className="site-container grid gap-y-8 pt-10 sm:gap-y-10 sm:pt-16 lg:grid-cols-[1fr_2fr] lg:gap-x-10">
-        <div>
+      <div className="site-frame site-rail">
+        <div className="site-cell pt-10 pb-8 lg:py-12">
           <p className="site-heading text-balance text-foreground">
             {t("home.headline")} <br />
             <span className="text-foreground/55">{t("home.subhead")}</span>
           </p>
           <p className="mt-4">{t("common.encryptedOpenSource")}</p>
         </div>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 sm:gap-y-8">
+        <div className="site-cell grid grid-cols-2 gap-x-4 gap-y-6 pb-10 sm:grid-cols-3 sm:gap-y-8 lg:pt-11 lg:pb-14">
           {groups.map((group) => (
             <nav
               key={group.title}
@@ -93,7 +93,7 @@ export function Footer() {
           ))}
         </div>
       </div>
-      <div className="site-container mt-10 sm:mt-20">
+      <div className="site-container border-border pt-10 sm:pt-16 lg:border-t">
         <Link href="/" aria-label={t("common.home")} className={`block ${focusRing}`}>
           <FooterWordmark />
         </Link>

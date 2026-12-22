@@ -61,11 +61,11 @@ export default function AgentsPage() {
       />
       <AgentSetup />
       <section className="border-b border-border">
-        <div className="site-container grid gap-3 py-8 md:grid-cols-[1fr_1.65fr] md:gap-12 md:py-11">
-          <h2 className="site-heading">
+        <div className="site-frame site-rail">
+          <h2 className="site-cell site-heading pt-10 lg:py-12">
             <Trans id="agents.away" />
           </h2>
-          <p className="leading-relaxed text-pretty text-foreground/70">
+          <p className="site-cell pt-4 pb-10 leading-relaxed text-pretty text-foreground/70 lg:py-12 [&]:max-w-[48rem]">
             <Trans
               id="agents.wrapper"
               values={{

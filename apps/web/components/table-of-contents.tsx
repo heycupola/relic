@@ -91,7 +91,7 @@ export function TableOfContents({ headings }: { headings: MdxHeading[] }) {
   );
 
   return (
-    <aside className="min-w-0 lg:col-start-2 lg:row-start-1">
+    <aside className="min-w-0 lg:h-full">
       <details ref={mobile} className="group border-b border-border lg:hidden">
         <summary
           className={`flex min-h-11 cursor-pointer list-none items-center justify-between py-4 text-sm font-medium [&::-webkit-details-marker]:hidden ${focusRing}`}

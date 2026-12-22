@@ -31,7 +31,7 @@ export function AppPreview() {
         type="button"
         aria-haspopup="dialog"
         onClick={() => play(demos[0]!)}
-        className={`group inline-flex h-11 items-center justify-center gap-2 border border-foreground/20 px-3 font-medium transition-colors hover:border-foreground/40 hover:bg-muted/50 min-[350px]:px-4 sm:px-5 ${focusRing}`}
+        className={`group inline-flex h-12 items-center justify-center gap-2.5 border border-foreground/20 px-5 font-medium transition-colors hover:border-foreground/40 hover:bg-muted/50 sm:px-6 ${focusRing}`}
       >
         <Play
           className="size-3.5 fill-current transition-transform group-hover:scale-110"

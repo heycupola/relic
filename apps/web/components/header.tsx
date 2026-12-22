@@ -3,12 +3,11 @@
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth";
 import { getCookieValue, SESSION_HINT_COOKIE } from "@/lib/cookies";
 import { useI18n } from "@/lib/i18n";
-import { trackWebEvent } from "@/lib/posthog";
 import {
   BLOG_PATH,
   CHANGELOG_PATH,
@@ -16,13 +15,10 @@ import {
   SITE_DOCS_URL,
   SITE_GITHUB_URL,
 } from "@/lib/site";
-import { focusRing } from "@/lib/styles";
+import { focusRing, secondaryButton } from "@/lib/styles";
+import { Logo } from "./logo";
 import { LogoContextMenu } from "./logo-context-menu";
 import { ViewControls } from "./view-controls";
-
-interface HeaderProps {
-  showLogout?: boolean;
-}
 
 const publicNavLinks = [
   { href: SITE_DOCS_URL, label: "common.docs", external: true },
@@ -66,9 +62,8 @@ function GitHubLink() {
   );
 }
 
-export function Header({ showLogout = false }: HeaderProps) {
+export function Header() {
   const { t } = useI18n();
-  const router = useRouter();
   const pathname = usePathname();
   const isCurrent = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
   const { data: session, isPending: sessionPending } = authClient.useSession();
@@ -107,16 +102,6 @@ export function Header({ showLogout = false }: HeaderProps) {
     };
   }, [mobileMenuOpen]);
 
-  const handleLogout = () => {
-    trackWebEvent("web_logout");
-    authClient
-      .signOut()
-      .catch((error: unknown) => {
-        console.error("Sign out failed:", error);
-      })
-      .finally(() => router.push("/"));
-  };
-
   const handleContextMenu = (e: React.MouseEvent) => {
     e.preventDefault();
     setContextMenu({
@@ -142,7 +127,7 @@ export function Header({ showLogout = false }: HeaderProps) {
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background pt-[env(safe-area-inset-top)] text-sm">
-      <div className="site-container flex h-16 items-center md:h-[4.5rem]">
+      <div className="site-container flex h-16 items-center">
         <Link
           href="/"
           aria-label={t("common.home")}
@@ -150,60 +135,39 @@ export function Header({ showLogout = false }: HeaderProps) {
           onContextMenu={handleContextMenu}
           onClick={() => setMobileMenuOpen(false)}
         >
-          <Image
-            src="/relic-logo-wordmark-dark.svg"
-            alt="Relic"
-            width={70}
-            height={28}
-            className="h-6 w-auto sm:h-7 dark:invert"
-            priority
-          />
+          <Logo />
         </Link>
-        {showLogout ? (
-          <div className="ms-auto flex items-center gap-3 sm:gap-6">
-            <a href={SITE_DOCS_URL} target="_blank" rel="noopener noreferrer" className={navLink}>
-              {t("common.docs")} <ArrowUpRight className="size-3.5" aria-hidden="true" />
-            </a>
-            <button type="button" onClick={handleLogout} className={navLink}>
-              {t("common.logout")}
-            </button>
-            <ViewControls themeOnly />
-          </div>
-        ) : (
-          <>
-            <nav
-              aria-label={t("common.primary")}
-              className="ms-8 hidden items-center gap-6 md:flex lg:ms-12 lg:gap-8"
-            >
-              {links}
-            </nav>
-            <div className="ms-auto flex min-w-0 items-center gap-1.5 sm:gap-3 lg:gap-6">
-              <GitHubLink />
-              <Link
-                href={showDashboardLink ? "/dashboard" : "/login"}
-                className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-1 font-medium transition-colors hover:text-foreground/65 ${focusRing}`}
-              >
-                {showDashboardLink ? t("common.dashboard") : t("common.login")}
-              </Link>
-              <ViewControls />
-              <button
-                ref={menuButton}
-                type="button"
-                onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-                className={`-me-2 grid size-11 place-items-center md:hidden ${focusRing}`}
-                aria-label={mobileMenuOpen ? t("common.menuClose") : t("common.menuOpen")}
-                aria-expanded={mobileMenuOpen}
-                aria-controls="mobile-menu"
-              >
-                {mobileMenuOpen ? (
-                  <X className="size-5" aria-hidden="true" />
-                ) : (
-                  <Menu className="size-5" aria-hidden="true" />
-                )}
-              </button>
-            </div>
-          </>
-        )}
+        <nav
+          aria-label={t("common.primary")}
+          className="ms-8 hidden items-center gap-6 md:flex lg:ms-12 lg:gap-8"
+        >
+          {links}
+        </nav>
+        <div className="ms-auto flex min-w-0 items-center gap-1.5 sm:gap-3 lg:gap-3">
+          <GitHubLink />
+          <Link
+            href={showDashboardLink ? "/dashboard" : "/login"}
+            className={`inline-flex h-11 shrink-0 items-center px-4 font-medium whitespace-nowrap ${secondaryButton}`}
+          >
+            {showDashboardLink ? t("common.dashboard") : t("common.login")}
+          </Link>
+          <ViewControls />
+          <button
+            ref={menuButton}
+            type="button"
+            onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+            className={`-me-2 grid size-11 place-items-center md:hidden ${focusRing}`}
+            aria-label={mobileMenuOpen ? t("common.menuClose") : t("common.menuOpen")}
+            aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-menu"
+          >
+            {mobileMenuOpen ? (
+              <X className="size-5" aria-hidden="true" />
+            ) : (
+              <Menu className="size-5" aria-hidden="true" />
+            )}
+          </button>
+        </div>
       </div>
       {mobileMenuOpen && (
         <nav

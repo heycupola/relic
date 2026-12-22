@@ -82,7 +82,7 @@ export default async function ChangelogPage() {
         ariaLabelId="editorial.releases"
         className="border-b border-border"
       >
-        <div className="site-container">
+        <div className="site-frame">
           {releases.length ? (
             <ReleaseList entries={releases} />
           ) : (

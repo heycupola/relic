@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@repo/ui/lib/utils";
 import Link from "next/link";
 import { Trans, useI18n } from "@/lib/i18n";
 import {
@@ -14,7 +15,7 @@ import { LanguageSwitcher } from "./language-switcher";
 
 const footerLink = `inline-flex min-h-11 items-center py-1 transition-colors hover:text-foreground ${focusRing}`;
 
-export function MinifiedFooter() {
+export function MinifiedFooter({ className }: { className?: string }) {
   const { t } = useI18n();
   const externalLinks = [
     { href: SITE_DOCS_URL, label: t("common.docs") },
@@ -23,8 +24,13 @@ export function MinifiedFooter() {
   ];
 
   return (
-    <footer className="border-t border-border pb-[env(safe-area-inset-bottom)]">
-      <div className="site-container flex flex-col gap-y-0 py-4 text-[13px] text-foreground/65 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:py-6">
+    <footer className="pb-[env(safe-area-inset-bottom)]">
+      <div
+        className={cn(
+          "site-cell flex w-full flex-col gap-y-0 py-4 text-[13px] text-foreground/65 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:py-6",
+          className,
+        )}
+      >
         <p>
           <Trans
             id="common.attribution"

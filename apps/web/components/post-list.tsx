@@ -2,7 +2,6 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import type { BlogPost } from "@/lib/content";
 import { type MessageKey, Trans } from "@/lib/i18n";
-import { focusRing } from "@/lib/styles";
 import { ContentDate } from "./content-hero";
 
 const categoryLabels = new Map<string, MessageKey>([
@@ -27,27 +26,27 @@ function PostListItem({ post }: { post: BlogPost }) {
     <li>
       <Link
         href={post.href}
-        className={`group grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 py-8 sm:gap-x-8 sm:py-10 md:grid-cols-[10rem_minmax(0,1fr)_auto] ${focusRing}`}
+        className="site-rail group transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
       >
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-xs text-foreground/65 md:flex-col md:items-start md:pt-1.5">
+        <div className="site-cell flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-8 font-mono text-xs text-foreground/65 lg:flex-col lg:items-start lg:py-11">
           <span className="text-ink">
             <PostCategory category={post.category} />
           </span>
           <ContentDate dateTime={post.isoDate} />
         </div>
 
-        <article className="col-span-2 min-w-0 md:col-span-1">
+        <article className="site-cell relative pt-3 pb-8 lg:py-10">
           <h2
             lang="en-US"
             dir="ltr"
-            className="max-w-xl text-xl font-[550] tracking-[-0.03em] text-balance transition-colors group-hover:text-ink sm:text-2xl"
+            className="max-w-2xl pe-8 text-2xl leading-tight font-medium tracking-[-0.035em] text-balance sm:text-3xl"
           >
             {post.title}
           </h2>
           <p
             lang="en-US"
             dir="ltr"
-            className="mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-pretty text-foreground/65 sm:text-base"
+            className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-pretty text-foreground/65 sm:text-base"
           >
             {post.description}
           </p>
@@ -60,12 +59,11 @@ function PostListItem({ post }: { post: BlogPost }) {
               <Trans id="editorial.readingTime" values={{ minutes: post.readingTimeMinutes }} />
             </span>
           </div>
+          <ArrowUpRight
+            aria-hidden="true"
+            className="absolute end-5 top-4 size-5 text-foreground/55 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink sm:end-8 lg:top-11 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+          />
         </article>
-
-        <ArrowUpRight
-          aria-hidden="true"
-          className="col-start-2 row-start-1 size-5 text-foreground/55 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink md:col-start-3 md:mt-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
-        />
       </Link>
     </li>
   );

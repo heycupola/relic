@@ -71,7 +71,7 @@ export default async function BlogPage() {
       />
 
       <ContentRegion as="section" ariaLabelId="editorial.posts" className="border-b border-border">
-        <div className="site-container">
+        <div className="site-frame">
           {posts.length === 0 ? (
             <ContentEmptyState
               title={<Trans id="editorial.noPosts" />}

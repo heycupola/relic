@@ -14,7 +14,7 @@ export const thinScrollbar =
 export const dashboardInput = `w-full min-w-0 border border-border bg-background px-3 py-2 text-base text-foreground placeholder:text-muted-foreground transition-colors enabled:hover:border-foreground/35 focus-visible:border-foreground disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-red-600 sm:text-sm ${focusRing}`;
 
 export const credentialRow =
-  "flex flex-col gap-3 px-4 py-3.5 transition-colors hover:bg-muted/30 focus-within:bg-muted/30 sm:flex-row sm:items-center sm:gap-4 sm:px-5";
+  "flex flex-col gap-3 px-5 py-3.5 transition-colors hover:bg-muted/30 focus-within:bg-muted/30 sm:flex-row sm:items-center sm:gap-4 sm:px-6";
 
 export const tone = {
   success: "text-green-700 dark:text-green-400",
@@ -84,9 +84,9 @@ export function DashboardCard({
   return (
     <section
       aria-labelledby={headingId}
-      className={cn("flex min-w-0 flex-col border border-border bg-card", className)}
+      className={cn("flex min-w-0 flex-col bg-background", className)}
     >
-      <header className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-4 py-3.5 sm:px-5">
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border px-5 py-5 sm:px-6">
         <Heading id={headingId} className="text-lg font-medium tracking-tight text-foreground">
           {title}
         </Heading>
@@ -97,9 +97,9 @@ export function DashboardCard({
           </p>
         )}
       </header>
-      <div className={cn("min-w-0 flex-1 p-4 sm:p-5", bodyClassName)}>{children}</div>
+      <div className={cn("min-w-0 flex-1 p-5 sm:p-6", bodyClassName)}>{children}</div>
       {footer && (
-        <footer className="border-t border-border bg-muted/20 px-4 py-2.5 text-xs leading-5 text-foreground/65 sm:px-5">
+        <footer className="border-t border-border bg-muted/20 px-5 py-2.5 text-[13px] leading-5 text-foreground/65 sm:px-6">
           {footer}
         </footer>
       )}
@@ -120,7 +120,7 @@ export function SettingsSection({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "grid gap-4 py-6 md:grid-cols-[11rem_minmax(0,1fr)] md:gap-8 md:py-8",
+        "grid gap-4 bg-background px-5 py-7 sm:px-6 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-8 md:py-9",
         className,
       )}
     >
@@ -140,7 +140,7 @@ export function ListSkeleton({ label, rows }: { label: string; rows: number }) {
       <span className="sr-only">{t("dashboard.section.loading", { label })}</span>
       <div aria-hidden="true" className="divide-y divide-border motion-safe:animate-pulse">
         {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="flex items-center justify-between gap-4 px-4 py-3.5 sm:px-5">
+          <div key={i} className="flex items-center justify-between gap-4 px-5 py-3.5 sm:px-6">
             <div className="flex-1 space-y-2">
               <div className="h-3 w-1/3 bg-muted" />
               <div className="h-2.5 w-2/3 bg-muted" />
@@ -155,8 +155,8 @@ export function ListSkeleton({ label, rows }: { label: string; rows: number }) {
 
 export function CardSkeleton({ label, rows = 3 }: { label: string; rows?: number }) {
   return (
-    <div className="border border-border bg-card">
-      <div aria-hidden="true" className="border-b border-border px-4 py-5 sm:px-5">
+    <div className="min-w-0 bg-background">
+      <div aria-hidden="true" className="border-b border-border px-5 py-5 sm:px-6">
         <div className="h-4 w-32 bg-muted motion-safe:animate-pulse" />
       </div>
       <ListSkeleton label={label} rows={rows} />
@@ -173,7 +173,7 @@ interface EmptyStateProps {
 
 export function EmptyState({ icon: Icon, title, children, action }: EmptyStateProps) {
   return (
-    <div className="flex min-w-0 flex-col items-center py-4 text-center">
+    <div className="flex min-w-0 flex-col items-center py-6 text-center">
       <Icon className="mb-3 size-5 text-muted-foreground" aria-hidden="true" />
       <p className="text-sm font-medium text-balance wrap-anywhere text-foreground">{title}</p>
       {children && (

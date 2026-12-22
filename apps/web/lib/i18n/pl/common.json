@@ -68,7 +68,6 @@
   "common.errorDescription": "Nie udało się wczytać tej strony. Spróbuj ponownie albo wróć na stronę główną.",
   "common.reference": "Identyfikator: {id}",
   "common.retry": "Spróbuj ponownie",
-  "common.installation": "Instalacja",
   "common.installMethods": "Metody instalacji",
   "common.copyInstall": "Kopiuj polecenie instalacji",
   "common.installGuide": "Przewodnik instalacji",

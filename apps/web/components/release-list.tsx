@@ -30,9 +30,9 @@ function ReleaseRow({ entry, latest }: { entry: LocalizedRelease; latest?: boole
     <li id={entry.slug} className="scroll-mt-24 target:bg-electric-ink/5">
       <Link
         href={entry.href}
-        className={`group grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-3 py-6 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:gap-x-8 sm:py-8 ${focusRing}`}
+        className="site-rail group transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
       >
-        <div className="space-y-2">
+        <div className="site-cell flex flex-wrap items-baseline justify-between gap-x-4 gap-y-2 pt-6 lg:flex-col lg:justify-start lg:py-8">
           <h3 className="flex flex-wrap items-center gap-2 font-mono text-base font-medium transition-colors group-hover:text-ink">
             <bdi dir="ltr">{entry.version}</bdi>
             {latest && (
@@ -45,17 +45,19 @@ function ReleaseRow({ entry, latest }: { entry: LocalizedRelease; latest?: boole
             {entry.localizedDate}
           </time>
         </div>
-        <p
-          lang="en-US"
-          dir="ltr"
-          className="col-span-2 min-w-0 max-w-xl leading-relaxed text-pretty wrap-anywhere text-foreground/75 sm:col-span-1"
-        >
-          {entry.description}
-        </p>
-        <ArrowUpRight
-          aria-hidden="true"
-          className="col-start-2 row-start-1 size-5 self-start text-foreground/55 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink sm:col-start-3 sm:mt-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
-        />
+        <div className="site-cell flex items-start justify-between gap-6 pt-3 pb-6 lg:py-8">
+          <p
+            lang="en-US"
+            dir="ltr"
+            className="max-w-2xl min-w-0 leading-relaxed text-pretty wrap-anywhere text-foreground/75"
+          >
+            {entry.description}
+          </p>
+          <ArrowUpRight
+            aria-hidden="true"
+            className="mt-0.5 size-5 shrink-0 text-foreground/55 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+          />
+        </div>
       </Link>
     </li>
   );
@@ -89,7 +91,7 @@ export function ReleaseList({ entries }: { entries: Release[] }) {
   const supported = matches.filter((entry) => !entry.deprecated);
   const archived = matches.filter((entry) => entry.deprecated);
   const archiveList = (
-    <ol className="divide-y divide-border">
+    <ol className="divide-y divide-border border-t border-border">
       {archived.map((entry) => (
         <ReleaseRow key={entry.slug} entry={entry} />
       ))}
@@ -98,8 +100,13 @@ export function ReleaseList({ entries }: { entries: Release[] }) {
   return (
     <>
       <h2 className="sr-only">{t("editorial.releaseHistory")}</h2>
-      <div className="flex flex-col justify-between gap-3 border-b border-border py-5 sm:flex-row sm:items-center sm:gap-6">
-        <label className="flex min-h-11 min-w-0 items-center gap-2.5 border border-foreground/20 px-3 text-sm transition-colors focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground sm:w-80">
+      <div className="site-rail border-b border-border">
+        <div className="site-cell py-4 lg:flex lg:items-center lg:py-3">
+          <div className="min-w-0 flex-1">
+            <CopyCommand command="relic upgrade" compact />
+          </div>
+        </div>
+        <label className="site-cell flex min-h-16 min-w-0 items-center gap-3 text-sm transition-colors focus-within:bg-muted/40 max-lg:border-t max-lg:border-border">
           <Search aria-hidden="true" className="size-4 shrink-0 text-foreground/60" />
           <input
             type="search"
@@ -111,9 +118,6 @@ export function ReleaseList({ entries }: { entries: Release[] }) {
             className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-foreground/55 sm:text-sm"
           />
         </label>
-        <div className="sm:w-56">
-          <CopyCommand command="relic upgrade" compact />
-        </div>
       </div>
       <output className="sr-only" aria-live="polite">
         {search && t("editorial.releasesFound", { count: matches.length.toLocaleString(locale) })}
@@ -137,8 +141,10 @@ export function ReleaseList({ entries }: { entries: Release[] }) {
       </ol>
       {archived.length > 0 &&
         (search ? (
-          <section className="border-t border-border pt-6">
-            <h2 className="text-sm font-medium">{t("editorial.deprecatedReleases")}</h2>
+          <section className="border-t border-border">
+            <h2 className="site-cell py-6 text-sm font-medium">
+              {t("editorial.deprecatedReleases")}
+            </h2>
             {archiveList}
           </section>
         ) : (
@@ -146,7 +152,7 @@ export function ReleaseList({ entries }: { entries: Release[] }) {
             className="group/archive border-t border-border"
             summary={
               <summary
-                className={`flex cursor-pointer list-none items-center justify-between gap-4 py-6 text-sm text-foreground/70 transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden ${focusRing}`}
+                className={`flex cursor-pointer list-none items-center justify-between gap-4 py-6 site-cell text-sm text-foreground/70 transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden ${focusRing}`}
               >
                 {t("editorial.deprecatedReleasesCount", {
                   count: archived.length.toLocaleString(locale),
