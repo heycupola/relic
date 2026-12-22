@@ -941,7 +941,7 @@ export function OrganizationSettings({
   );
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:space-y-8 sm:px-6 sm:py-10 lg:px-12">
+    <div className="site-enter space-y-6 sm:space-y-8">
       <PageHeader
         title="Organization"
         description="Single sign-on and SCIM provisioning for your team. Setting them up requires Pro."
@@ -1050,7 +1050,7 @@ export function OrganizationSettings({
             title="Single sign-on"
             description="Let members sign in with SAML 2.0 or OIDC through your identity provider."
             action={
-              isAdmin ? (
+              isAdmin && selected.ssoProviders.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setProviderDialog({ mode: "create" })}
@@ -1367,27 +1367,27 @@ export function OrganizationSettings({
                     className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-sm text-foreground">{member.name}</p>
+                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                        <p className="truncate text-sm text-foreground">{member.name}</p>
+                        <RoleBadge role={member.role} />
+                        {member.banned && <StatusLabel status="deactivated" toneName="danger" />}
+                      </div>
                       <p className="truncate font-mono text-xs text-muted-foreground">
                         {member.email}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
-                      {member.banned && <StatusLabel status="deactivated" toneName="danger" />}
-                      <RoleBadge role={member.role} />
-                      {isAdmin && (
-                        <button
-                          type="button"
-                          onClick={() => setRemoveMemberTarget(member)}
-                          disabled={busyKey !== null}
-                          aria-busy={removeBusy}
-                          className={rowDangerButton}
-                        >
-                          <UserMinus className="size-3.5" aria-hidden="true" />
-                          Remove
-                        </button>
-                      )}
-                    </div>
+                    {isAdmin && (
+                      <button
+                        type="button"
+                        onClick={() => setRemoveMemberTarget(member)}
+                        disabled={busyKey !== null}
+                        aria-busy={removeBusy}
+                        className={rowDangerButton}
+                      >
+                        <UserMinus className="size-3.5" aria-hidden="true" />
+                        Remove
+                      </button>
+                    )}
                   </div>
                 );
               })}

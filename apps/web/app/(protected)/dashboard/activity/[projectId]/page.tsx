@@ -119,7 +119,7 @@ export default function ProjectActivityPage() {
     : [];
 
   return (
-    <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:space-y-8 sm:px-6 sm:py-10 lg:px-12">
+    <div className="site-enter space-y-6 sm:space-y-8">
       <Link
         href="/dashboard/activity"
         className={`inline-flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
