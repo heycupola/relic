@@ -1,63 +1,75 @@
 # Relic brand
 
-One mark, one accent, one typeface family. If a layout works without an element, leave the element out.
+Relic is a seal in two halves. In ancient Greece two parties broke an object and each kept a piece; the pieces matching proved who they were. That token was called a *symbolon*. Relic works the same way: a secret opens only with the key that matches it. The break between the halves is an `r`.
 
 ## Logo
 
-The mark is the lowercase `r` from the wordmark, scaled without redrawing. Its arm turns on a true quarter circle, the same curve as the shackle of the lock in our artwork.
-
 | File in `apps/web/public` | Use |
 | --- | --- |
-| `relic-logo-wordmark-dark.svg`, `-light.svg` | First choice wherever the name fits |
-| `relic-logo-dark.svg`, `-light.svg` | Square tile: avatars, app icons, 48 px and up |
-| `icon.svg` | Heavier drawing for 16 to 32 px. Never enlarge it |
-| `relic-mark-dark.svg`, `-light.svg` | The `r` without a tile |
+| `relic-lockup-dark.svg`, `-light.svg` | First choice: mark and wordmark together |
+| `relic-mark-dark.svg`, `-light.svg` | The mark alone. Two closed paths, so each half can move |
+| `relic-logo-wordmark-dark.svg`, `-light.svg` | The wordmark alone. Its `r` repeats the curve of the seam |
+| `relic-logo-dark.svg`, `-light.svg` | Square tile for avatars and app icons |
+| `icon.svg` | Wider seam, for 16 to 32 px. Do not enlarge it |
 | `relic-by-cupola-dark.svg`, `-light.svg` | Sign-offs that name the parent company |
+| `relic-seal.webp` | Rendered seal on a transparent ground |
+| `relic-seal-hero.webp`, `-open.webp`, `-macro.webp` | Rendered scenes on Violet 950 |
 
-`dark` and `light` name the artwork, not the background. For the tile, `dark` is a dark tile. For every other file, `dark` is dark ink for a light surface.
+`dark` and `light` name the artwork, not the background. For the tile, `dark` is a dark tile. For every other file, `dark` is dark artwork for a light surface.
 
-- Clear space: one stem width of the `r` times two, on every side.
-- Minimum wordmark width: 56 px on screen, 15 mm in print.
-- Colour: Ink or Bone only. The logo is never violet, outlined, rotated, or filled with a gradient.
-- The halftone treatment is for artwork larger than 200 px. It never replaces the logo in navigation or icons.
+- Clear space: a quarter of the mark's diameter on every side.
+- Minimum mark size: 16 px. Minimum lockup width: 64 px.
+- The flat logo is one colour: Violet 950, Violet 50, or white on Violet 500. Do not colour the halves separately or draw the seam in Ember.
+- Glass, metal, and light exist only in the rendered seal.
 
 ## Colour
 
-Tokens live in `packages/ui/src/styles/brand.css`.
+Tokens live in `packages/ui/src/styles/brand.css`. Even the near-black is violet, so dark and light surfaces belong together.
 
-| Name | Value | Use |
+| Token | Value | Use |
 | --- | --- | --- |
-| Ink | `#0A0A0A` | Dark ground, text on light. The same value as Cupola Ink |
-| Paper | `#FFFFFF` | Light ground |
-| Bone | `#FAFAF9` | Text and logo on Ink |
-| Violet | `#6E56CF` | Primary accent. 5.4:1 on Paper; 3.7:1 on Ink, so not for small text there |
-| Lilac | `#BAA7FF` | The accent for text on Ink, 9.5:1 |
+| `--violet-950` | `#07050D` | Dark ground, text on light |
+| `--violet-900`, `-850`, `-800` | `#0E0C19`, `#171329`, `#241D43` | Raised surfaces on dark |
+| `--violet-700`, `-600` | `#3A2A76`, `#5639B5` | Selected areas, pressed actions |
+| `--violet-500` | `#7453E5` | Actions and focus. White text on it is 5.1:1 |
+| `--violet-400` | `#9A82F5` | Focus rings and graphics on dark |
+| `--violet-300` | `#BEADF9` | Accent text on dark, 10.2:1 |
+| `--violet-200`, `-100` | `#DAD0FB`, `#EFE9FD` | Quiet fills on light |
+| `--violet-50` | `#F8F5FD` | Light ground, with white surfaces on it |
+| `--ember-300` to `--ember-500` | `#FBD094`, `#FFA141`, `#F37513` | A secret that is readable right now, and the light in the seam |
+| `--ember-700` | `#9D4613` | The same meaning as text on light, 5.9:1 |
 
-A view is mostly Ink or Paper. Violet marks one thing: the action, the active state, or the artwork. Red belongs to Cupola and to destructive actions.
+Violet 500 is 4.0:1 on Violet 950, so small accent text on dark uses Violet 300. Ember is never a button, a warning, or decoration. Red belongs to destructive actions and to Cupola.
 
 ## Type
 
-Geist for everything people read. Geist Mono for everything a machine reads: commands, keys, file names, and cipher glyphs.
+| Role | Family | Weight | Tracking | Line height |
+| --- | --- | --- | --- | --- |
+| Display and headings | Mona Sans, width 112 | 480 | -0.035em | 1.05 to 1.1 |
+| Text and interface | Geist | 400, 500 | 0 | 1.6 reading, 1.5 interface |
+| Commands, key names, sealed values | Geist Mono | 400, 500 | 0 | 1.5 |
 
-| Role | Weight | Tracking | Line height |
-| --- | --- | --- | --- |
-| Display | 550 | -0.045em | 1.1 |
-| Heading | 500 | -0.035em | 1.25 |
-| Body | 400 | 0 | 1.75 for reading, 1.5 in the interface |
+`apps/web/app/fonts/RelicDisplayVF.woff2` is a subset of Mona Sans fixed at width 112, with weights 400 to 600. The font's licence reserves the name "Mona", so the subset has its own name. It covers Latin, Turkish, and Vietnamese. Headings in other scripts fall back to Geist and then to the system font.
 
-Sentence case everywhere. Write the product name as Relic in text; only the wordmark is lowercase.
+Use sentence case. Write the product name as Relic in text; only the wordmark is lowercase.
 
-## Artwork
+## Shape and material
 
-Real objects (lock, keycap, book, layers) rendered as a violet halftone on a square grid. One object per view, lit from the top left. The ramp is in `apps/web/components/hero-art/graphics.ts`. Hairlines, 1 px in the border colour, frame the page and cross at the corners.
+- Radius: 10 px for controls, 16 px for cards, 28 px for large panels.
+- Dark metal is the side Relic never sees. Violet glass is the user's side: the name shows through it, the value does not.
+- The key light comes from the top left and is slightly warm. Violet light sits behind the glass. Ember comes only from the seam.
+- One rendered object per view.
 
 ## Motion
 
-- Enter: 450 ms, 6 px upward, `--brand-ease`.
-- Theme and state changes: 180 ms.
-- Decipher: glyphs from `0 1 * # +` resolve into halftone dots, then into the solid shape. It runs left to right over 1400 ms and then holds still. Use it for the logo and for artwork, not for text people need to read.
-- With reduced motion, show the final frame.
+| Token | Value | Use |
+| --- | --- | --- |
+| `--duration-seal`, `--ease-seal` | 1200 ms, `cubic-bezier(0.7, 0, 0.18, 1)` | The halves close and the light goes out |
+| `--duration-enter`, `--ease-settle` | 600 ms, `cubic-bezier(0.22, 1, 0.36, 1)` | Content entering |
+| `--duration-state` | 180 ms | Hover, tabs, theme |
+
+Nothing bounces. With reduced motion, show the final frame.
 
 ## With Cupola
 
-Relic leads and Cupola signs. The two logos share a frame only in the `relic-by-cupola` lockup. In video, hold the Relic wordmark on Ink for at least 1.5 s, cut on the beat to the Cupola logo, and hold it for at least 1.5 s. Do not morph one logo into the other or put violet and Signal red in the same frame. Cupola's own files and rules are at https://cupo.la/brand.
+Relic leads and Cupola signs. The two logos share a frame only in the `relic-by-cupola` lockup. In video, the halves close, the Relic lockup holds for at least 1.5 s, and a hard cut goes to the Cupola logo for at least 1.5 s. Do not morph one logo into the other or put violet and Cupola's red in the same frame. Cupola's own files and rules are at https://cupo.la/brand.

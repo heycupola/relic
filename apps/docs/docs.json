@@ -3,14 +3,14 @@
   "theme": "linden",
   "name": "Relic",
   "colors": {
-    "primary": "#6E56CF",
-    "light": "#9B8AE8",
-    "dark": "#5B45B0"
+    "primary": "#7453E5",
+    "light": "#BEADF9",
+    "dark": "#5639B5"
   },
   "background": {
     "color": {
       "light": "#FFFFFF",
-      "dark": "#0A0A0A"
+      "dark": "#07050D"
     },
     "decoration": "grid"
   },
