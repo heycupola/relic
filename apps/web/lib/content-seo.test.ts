@@ -20,6 +20,7 @@ async function loadContent() {
 
 const { getBlogPosts, getChangelogEntries } = await loadContent();
 const { default: sitemap } = await import("../app/sitemap");
+const bundledSources = (await import("./generated/content-sources.json")).default;
 const [posts, releases] = await Promise.all([getBlogPosts(), getChangelogEntries()]);
 const supported = releases.filter((entry) => !entry.deprecated);
 
@@ -28,6 +29,9 @@ describe("Public content discovery", () => {
     expect(robots().sitemap).toBe(`${SITE_URL}/sitemap.xml`);
     expect(posts.length).toBeGreaterThan(0);
     expect(supported.length).toBeGreaterThan(0);
+    expect(bundledSources.blog.length).toBeGreaterThan(0);
+    expect(bundledSources.changelog.length).toBeGreaterThan(0);
+    expect(bundledSources.changelog.some((entry) => entry.fileName.includes("v0-12-0"))).toBe(true);
     const entries = [...posts, ...supported];
     const expected = [...PUBLIC_SITE_ROUTES, ...entries.map((entry) => entry.href)].map(
       getAbsoluteUrl,

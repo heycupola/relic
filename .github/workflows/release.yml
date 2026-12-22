@@ -554,14 +554,14 @@ jobs:
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if git diff --quiet -- apps/web/content/changelog/generated scoop/relic.json server.json; then
+          if git diff --quiet -- apps/web/content/changelog/generated apps/web/lib/generated/content-sources.json scoop/relic.json server.json; then
             echo "No changelog, Scoop, or MCP Registry manifest updates to commit."
             exit 0
           fi
 
           branch="chore/sync-changelog-${EXPECTED_RELEASE_TAG}-${GITHUB_RUN_ID}"
           git checkout -b "$branch"
-          git add apps/web/content/changelog/generated scoop/relic.json server.json
+          git add apps/web/content/changelog/generated apps/web/lib/generated/content-sources.json scoop/relic.json server.json
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "chore: sync changelog and Scoop manifest from ${EXPECTED_RELEASE_TAG}"
           git push -u origin "$branch"
