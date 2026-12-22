@@ -392,5 +392,4 @@ for (const button of document.querySelectorAll(".reveal")) {
 window.addEventListener("pagehide", resetFields);
 
 setKind(currentKind());
-refreshFillSite();
 nameInput.focus();

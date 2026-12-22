@@ -1,6 +1,6 @@
 # Relic for Chrome privacy policy
 
-Last updated: December 21, 2026
+Last updated: December 22, 2026
 
 Relic for Chrome is a Manifest V3 extension that saves credentials to your personal Relic vault and, on macOS, fills a saved login on its matching HTTPS site after you approve the request. This policy describes what the extension does with data. It supplements the [Relic Privacy Policy](https://withrelic.com/privacy-policy), which covers the Relic service and account.
 
@@ -35,11 +35,11 @@ Vault items are retained in your Relic vault under your control. You can view, e
 
 ## Permissions
 
-| Permission        | Why it is needed                                                                                                                                                               |
-| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `nativeMessaging` | Exchange the save request or fill request with the Relic CLI on the same device. No remote server is contacted by the extension.                                               |
-| `activeTab`       | Read the active tab's HTTPS origin and target that tab only after you open Fill. No persistent access to tabs, history, or other sites.                                        |
-| `scripting`       | Run the fill function in the active tab's isolated world after you approve a specific login. No content scripts are declared and nothing runs until you click **Choose login…**. |
+| Permission        | Why it is needed                                                                                                                                                                                   |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `nativeMessaging` | Exchange the save request or fill request with the Relic CLI on the same device. No remote server is contacted by the extension.                                                                   |
+| `activeTab`       | Read the active tab's HTTPS origin and target that tab only after you open Fill. No persistent access to tabs, history, or other sites.                                                            |
+| `scripting`       | Check the active tab's login form when you click **Choose login…**, then fill it after you approve a specific login. No content scripts are declared and nothing runs in a page before that click. |
 
 The extension requests no host permissions and no optional permissions.
 
