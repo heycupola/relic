@@ -68,7 +68,7 @@ export const GracePeriodStartedEmail = ({
 export default GracePeriodStartedEmail;
 
 const main = {
-  backgroundColor: "#0E0E0E",
+  backgroundColor: "#0A0A0A",
   fontFamily: "'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   padding: "40px 0",
 };
@@ -158,7 +158,7 @@ const button = {
   backgroundColor: "#fafaf9",
   border: "2px solid #fafaf9",
   borderRadius: "0",
-  color: "#0E0E0E",
+  color: "#0A0A0A",
   fontSize: "14px",
   fontWeight: "600",
   textDecoration: "none",

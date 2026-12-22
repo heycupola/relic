@@ -1,0 +1,13 @@
+/* Relic brand tokens. docs/brand.md explains when to use each one. */
+:root {
+  --brand-ink: #0a0a0a;
+  --brand-paper: #ffffff;
+  --brand-bone: #fafaf9;
+  --brand-violet: #6e56cf;
+  --brand-lilac: #baa7ff;
+
+  --brand-ease: cubic-bezier(0.22, 1, 0.36, 1);
+  --brand-duration-fast: 180ms;
+  --brand-duration-enter: 450ms;
+  --brand-duration-decipher: 1400ms;
+}

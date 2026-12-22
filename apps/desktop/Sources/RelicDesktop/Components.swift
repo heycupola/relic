@@ -90,7 +90,7 @@ struct RelicMark: View {
         let radius = size * (7.0 / 30.0)
         ZStack {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(Color(red: 0x0E / 255.0, green: 0x0E / 255.0, blue: 0x0E / 255.0))
+                .fill(Color(red: 0x0A / 255.0, green: 0x0A / 255.0, blue: 0x0A / 255.0))
             RelicGlyphShape()
                 .fill(Color(red: 0xFA / 255.0, green: 0xFA / 255.0, blue: 0xF9 / 255.0))
         }
@@ -111,19 +111,16 @@ private struct RelicGlyphShape: Shape {
             CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy)
         }
         var path = Path()
-        path.move(to: p(185, 384))
-        path.addLine(to: p(185, 129.034))
-        path.addLine(to: p(236.221, 129.034))
-        path.addLine(to: p(236.221, 159.03))
-        path.addLine(to: p(244.336, 159.03))
-        path.addCurve(to: p(263.607, 135.758), control1: p(248.393, 148.342), control2: p(254.817, 140.585))
-        path.addCurve(to: p(297.079, 128), control1: p(272.736, 130.586), control2: p(283.893, 128))
-        path.addLine(to: p(327, 128))
-        path.addLine(to: p(327, 176.097))
-        path.addLine(to: p(295.05, 176.097))
-        path.addCurve(to: p(253.464, 190.578), control1: p(278.145, 176.097), control2: p(264.283, 180.924))
-        path.addCurve(to: p(237.236, 234.02), control1: p(242.645, 199.887), control2: p(237.236, 214.368))
-        path.addLine(to: p(237.236, 384))
+        path.move(to: p(178, 402))
+        path.addLine(to: p(178, 110))
+        path.addLine(to: p(242, 110))
+        path.addLine(to: p(242, 148.4))
+        path.addCurve(to: p(300.4, 110), control1: p(250.8, 122.4), control2: p(272.4, 110))
+        path.addLine(to: p(346, 110))
+        path.addLine(to: p(346, 167.6))
+        path.addLine(to: p(310, 167.6))
+        path.addCurve(to: p(242, 235.6), control1: p(272.44, 167.6), control2: p(242, 198.04))
+        path.addLine(to: p(242, 402))
         path.closeSubpath()
         return path
     }

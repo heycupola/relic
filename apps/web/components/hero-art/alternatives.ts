@@ -11,7 +11,7 @@ export function alternativeScene(variant: Alternative): Draw {
 // The foreground path of /relic-logo-dark.svg, in its original 512 × 512 viewBox.
 function monogramScene(): Draw {
   const shape = new Path2D(
-    "M185 384V129.034H236.221V159.03H244.336C248.393 148.342 254.817 140.585 263.607 135.758C272.736 130.586 283.893 128 297.079 128H327V176.097H295.05C278.145 176.097 264.283 180.924 253.464 190.578C242.645 199.887 237.236 214.368 237.236 234.02V384H185Z",
+    "M178 402V110H242V148.4C250.8 122.4 272.4 110 300.4 110H346V167.6H310C272.44 167.6 242 198.04 242 235.6V402Z",
   );
   return (ctx, { time, pointer }) => {
     ctx.clearRect(0, 0, WIDTH, HEIGHT);
@@ -39,8 +39,8 @@ function monogramScene(): Draw {
       ctx.stroke(shape);
       if (z === 42) {
         ctx.clip(shape);
-        for (let y = 129; y < 385; y += 3.2) {
-          for (let x = 185; x < 328; x += 3.2) {
+        for (let y = 110; y < 403; y += 3.2) {
+          for (let x = 178; x < 347; x += 3.2) {
             const wave = Math.cos(0.036 * (x + y * 0.7) - time * 1.4);
             const light = clamp(1.08 - (y - 128) / 340 - (x - 185) / 490 + 0.19 * wave);
             const size = 1.25 + light * 1.45;

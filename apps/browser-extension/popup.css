@@ -30,7 +30,7 @@
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --canvas: #0e0e0e;
+    --canvas: #0a0a0a;
     --ink: #fafaf9;
     --secondary: #bcbcc4;
     --line: #45454d;
