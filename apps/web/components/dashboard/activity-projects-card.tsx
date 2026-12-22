@@ -3,7 +3,7 @@
 import { cn } from "@repo/ui/lib/utils";
 import { ArrowRight, FolderKanban, Users } from "lucide-react";
 import Link from "next/link";
-import { formatTimeAgo, pluralize, useFormat } from "@/lib/format";
+import { useFormat } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { focusRing } from "@/lib/styles";
 import { describe } from "./activity-logs-card";
@@ -65,12 +65,15 @@ function ActivityProjectRow({ project }: { project: ActivityProject }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="truncate text-sm font-medium text-foreground">{project.name}</span>
-            <StatusLabel status={project.role} toneName={project.isOwner ? "success" : "info"} />
+            <StatusLabel
+              status={t(project.isOwner ? "team.owner" : "team.collaborator")}
+              toneName={project.isOwner ? "success" : "info"}
+            />
           </div>
-          <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+          <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-5 text-muted-foreground">
             <span className="inline-flex items-center gap-1">
               <Users className="size-3" aria-hidden="true" />
-              {pluralize(project.memberCount, "member")}
+              {t("team.memberCount", { count: project.memberCount })}
             </span>
             {!project.isOwner && (
               <>
@@ -78,7 +81,9 @@ function ActivityProjectRow({ project }: { project: ActivityProject }) {
                   ·
                 </span>
                 <span className="truncate">
-                  owner {project.owner.name ?? project.owner.email ?? "unknown"}
+                  {t("team.ownedBy", {
+                    name: project.owner.name ?? project.owner.email ?? t("team.unknown"),
+                  })}
                 </span>
               </>
             )}
@@ -87,10 +92,10 @@ function ActivityProjectRow({ project }: { project: ActivityProject }) {
             </span>
             {project.lastActivity && last ? (
               <span className="truncate">
-                {last.text} {formatTimeAgo(project.lastActivity.timestamp)}
+                {last.text} · {format.formatTimeAgo(project.lastActivity.timestamp)}
               </span>
             ) : (
-              <span>no activity yet</span>
+              <span>{t("dashboard.stats.noChanges")}</span>
             )}
           </div>
           {project.description && (
@@ -110,10 +115,12 @@ export function ActivityProjectsCard({
   projects: ActivityProject[];
   isLoading?: boolean;
 }) {
+  const { t } = useI18n();
+
   return (
     <DashboardCard
-      title="Projects"
-      description="Open a project to review its audit timeline, members, and metadata-only change history."
+      title={t("dashboard.projects.title")}
+      description={t("team.projectsDescription")}
       bodyClassName="p-0 sm:p-0"
     >
       {isLoading ? (
@@ -121,15 +128,17 @@ export function ActivityProjectsCard({
           className="space-y-2.5 p-5 animate-pulse motion-reduce:animate-none sm:p-6"
           aria-busy="true"
         >
-          <span className="sr-only">Loading projects…</span>
+          <span className="sr-only">
+            {t("dashboard.section.loading", { label: t("dashboard.section.projects") })}
+          </span>
           {Array.from({ length: 3 }, (_, i) => (
             <div key={i} className="h-12 w-full bg-muted/70" />
           ))}
         </div>
       ) : projects.length === 0 ? (
         <div className="p-5 sm:p-6">
-          <EmptyState icon={FolderKanban} title="No active projects yet">
-            Create a project from the CLI or TUI and its team activity will show up here.
+          <EmptyState icon={FolderKanban} title={t("team.emptyProjects")}>
+            {t("team.emptyProjectsText")}
           </EmptyState>
         </div>
       ) : (

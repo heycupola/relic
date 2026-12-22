@@ -9,64 +9,68 @@ import {
   Puzzle,
   SquareTerminal,
 } from "lucide-react";
+import Link from "next/link";
 import { type ComponentType, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL, SITE_OPENVSX_URL, SITE_RELEASES_URL, SITE_VSCODE_URL } from "@/lib/site";
+import { primaryButton } from "@/lib/styles";
 import { ChromeScene, EditorScene, MenuBarScene, TerminalScene, WebScene } from "./client-scenes";
 import styles from "./clients.module.css";
 import { DotField } from "./dots";
 import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 
-const CLIENTS: {
-  title: MessageKey;
-  /** Shown for a client that people cannot install yet. */
-  note?: MessageKey;
+interface ClientLink {
   href: string;
   label: MessageKey;
-  extraHref?: string;
-  extraLabel?: MessageKey;
+}
+
+const CLIENTS: {
+  title: MessageKey;
+  text: MessageKey;
+  /** Missing for a client that people cannot install yet. */
+  action?: ClientLink;
+  link: ClientLink;
   Icon: LucideIcon;
   Scene: ComponentType;
 }[] = [
   {
     title: "home.clientCli",
+    text: "home.clientCliText",
     Icon: SquareTerminal,
     Scene: TerminalScene,
-    href: SITE_RELEASES_URL,
-    label: "home.clientCliLink",
+    action: { href: "#install", label: "home.clientCliAction" },
+    link: { href: SITE_RELEASES_URL, label: "home.clientCliLink" },
   },
   {
     title: "home.clientEditor",
+    text: "home.clientEditorText",
     Icon: CodeXml,
     Scene: EditorScene,
-    href: SITE_VSCODE_URL,
-    label: "home.clientEditorLink",
-    extraHref: SITE_OPENVSX_URL,
-    extraLabel: "home.clientEditorAlt",
+    action: { href: SITE_VSCODE_URL, label: "home.clientEditorAction" },
+    link: { href: SITE_OPENVSX_URL, label: "home.clientEditorAlt" },
   },
   {
     title: "home.clientWeb",
+    text: "home.clientWebText",
     Icon: Globe,
     Scene: WebScene,
-    href: `${SITE_DOCS_URL}/guides/web-vault`,
-    label: "home.clientsDocs",
+    action: { href: "/dashboard", label: "home.clientWebAction" },
+    link: { href: `${SITE_DOCS_URL}/guides/web-vault`, label: "home.clientsDocs" },
   },
   {
     title: "home.clientChrome",
-    note: "home.clientChromeText",
+    text: "home.clientChromeText",
     Icon: Puzzle,
     Scene: ChromeScene,
-    href: `${SITE_DOCS_URL}/guides/browser-extension`,
-    label: "home.clientsDocs",
+    link: { href: `${SITE_DOCS_URL}/guides/browser-extension`, label: "home.clientsDocs" },
   },
   {
     title: "home.clientDesktop",
-    note: "home.clientDesktopText",
+    text: "home.clientDesktopText",
     Icon: AppWindowMac,
     Scene: MenuBarScene,
-    href: `${SITE_DOCS_URL}/guides/desktop-app`,
-    label: "home.clientsDocs",
+    link: { href: `${SITE_DOCS_URL}/guides/desktop-app`, label: "home.clientsDocs" },
   },
 ];
 
@@ -120,7 +124,7 @@ export function Clients() {
 
   return (
     <SectionWrapper label={t("home.clients")} id="clients">
-      <div className="site-container pt-12 pb-7 sm:pt-16">
+      <div className="site-container">
         <SectionHead title={t("home.clients")}>
           <SectionLink href={SITE_DOCS_URL}>{t("home.clientsDocs")}</SectionLink>
         </SectionHead>
@@ -132,7 +136,7 @@ export function Clients() {
         <div
           role="tablist"
           aria-label={t("home.clients")}
-          className="scrollbar-none flex overflow-x-auto border-y border-border lg:grid lg:grid-cols-5"
+          className="scrollbar-none flex overflow-x-auto border-y border-border"
         >
           {CLIENTS.map(({ title, Icon }, index) => (
             <button
@@ -146,8 +150,9 @@ export function Clients() {
               onClick={() => choose(index)}
               onKeyDown={navigate}
               className={cn(
-                "group relative flex min-h-14 shrink-0 items-center gap-2.5 border-border px-5 py-3 text-start text-sm font-medium text-foreground/60 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:bg-muted/40 aria-selected:text-foreground lg:px-4",
-                index > 0 && "border-s",
+                "group relative flex min-h-14 flex-auto shrink-0 items-center gap-2.5 border-border px-5 text-start text-sm font-medium whitespace-nowrap text-foreground/60 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:bg-muted/40 aria-selected:text-foreground",
+                // The first tab lines up with the section heading.
+                index === 0 ? "sm:ps-8 lg:ps-12" : "border-s",
               )}
             >
               {selected === index && (
@@ -171,24 +176,20 @@ export function Clients() {
           </div>
           {/* The rows share one cell, so the page keeps its height while the scenes change. */}
           <div className="grid border-t border-border">
-            {CLIENTS.map(({ title, note, href, label, extraHref, extraLabel }, index) => (
+            {CLIENTS.map(({ title, text, action, link }, index) => (
               <div
                 key={title}
                 className={cn(
-                  "col-start-1 row-start-1 flex flex-wrap items-center justify-between gap-x-8 gap-y-1 px-5 py-3 sm:px-8 lg:px-12",
+                  "col-start-1 row-start-1 flex flex-col justify-between gap-x-10 gap-y-4 px-5 py-6 sm:px-8 md:flex-row md:items-center lg:px-12",
                   selected !== index && "invisible",
                 )}
               >
-                {note && (
-                  <p className="max-w-xl min-w-0 text-sm leading-relaxed text-pretty text-foreground/65">
-                    {t(note)}
-                  </p>
-                )}
-                <div className="flex flex-wrap gap-x-5">
-                  <SectionLink href={href}>{t(label)}</SectionLink>
-                  {extraHref && extraLabel && (
-                    <SectionLink href={extraHref}>{t(extraLabel)}</SectionLink>
-                  )}
+                <p className="max-w-lg min-w-0 text-[0.9375rem] leading-relaxed text-pretty text-foreground/75">
+                  {t(text)}
+                </p>
+                <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 md:flex-row-reverse">
+                  {action && <ActionLink {...action} />}
+                  <SectionLink href={link.href}>{t(link.label)}</SectionLink>
                 </div>
               </div>
             ))}
@@ -196,5 +197,26 @@ export function Clients() {
         </div>
       </div>
     </SectionWrapper>
+  );
+}
+
+function ActionLink({ href, label }: ClientLink) {
+  const { t } = useI18n();
+  const className = `inline-flex min-h-11 items-center px-5 text-sm ${primaryButton}`;
+  if (href.startsWith("/")) {
+    return (
+      <Link href={href} className={className}>
+        {t(label)}
+      </Link>
+    );
+  }
+  return (
+    <a
+      href={href}
+      className={className}
+      {...(href.startsWith("#") ? {} : { target: "_blank", rel: "noopener noreferrer" })}
+    >
+      {t(label)}
+    </a>
   );
 }

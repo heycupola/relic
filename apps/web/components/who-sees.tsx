@@ -48,7 +48,7 @@ export function WhoSees() {
   }, []);
 
   return (
-    <div ref={ref} className="mx-auto w-full max-w-5xl border-t border-border">
+    <div ref={ref} className="flex min-w-0 flex-col border-border max-md:border-t md:border-s">
       {/* The readable side stays on the left in every language, like the line below. */}
       <div dir="ltr" className="grid grid-cols-2 border-b border-border text-sm">
         {(["home.seesDevice", "home.seesServer"] as const).map((viewer, index) => (
@@ -58,8 +58,8 @@ export function WhoSees() {
             aria-pressed={index === 0 ? seam === 100 : seam === 0}
             onClick={() => setSeam(index === 0 ? 100 : 0)}
             className={cn(
-              "min-h-12 px-5 font-medium text-foreground/60 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-pressed:bg-muted/40 aria-pressed:text-foreground sm:px-8 lg:px-12",
-              index === 0 ? "text-start" : "border-s border-border text-end",
+              "min-h-12 px-5 py-2 font-medium text-foreground/60 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-pressed:bg-muted/40 aria-pressed:text-foreground sm:px-8",
+              index === 0 ? "text-start" : "border-s border-border text-end lg:pe-12",
             )}
           >
             {t(viewer)}
@@ -73,15 +73,15 @@ export function WhoSees() {
         className={cn(styles.seam, "relative overflow-hidden")}
         style={{ "--seam": `${seam}%` } as CSSProperties}
       >
-        <dl className="divide-y divide-border font-mono text-[13px] sm:text-xl">
+        <dl className="divide-y divide-border font-mono text-[13px] sm:text-sm">
           {SECRETS.map(([name, value, sealed]) => (
-            <div key={name} className="py-5 sm:py-7">
-              <dt className="px-5 text-xs text-foreground/60 sm:px-8 lg:px-12">{name}</dt>
-              <dd className="relative mt-2 h-7 leading-7 whitespace-pre">
+            <div key={name} className="py-4">
+              <dt className="px-5 text-xs text-foreground/60 sm:px-8">{name}</dt>
+              <dd className="relative mt-1 h-6 leading-6 whitespace-pre">
                 <span className="sr-only">{seam > 0 ? value : sealed}</span>
                 <span
                   aria-hidden="true"
-                  className={cn(styles.plain, "absolute inset-0 px-5 sm:px-8 lg:px-12")}
+                  className={cn(styles.plain, "absolute inset-0 px-5 sm:px-8")}
                 >
                   {value}
                 </span>
@@ -89,7 +89,7 @@ export function WhoSees() {
                   aria-hidden="true"
                   className={cn(
                     styles.sealed,
-                    "absolute inset-0 overflow-hidden px-5 text-ink sm:px-8 lg:px-12",
+                    "absolute inset-0 overflow-hidden px-5 text-ink sm:px-8",
                   )}
                 >
                   {sealed}

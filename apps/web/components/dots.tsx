@@ -119,10 +119,10 @@ export function DotField({ className }: { className?: string }) {
   );
 }
 
-export type DotObjectName = "key" | "keycap" | "shield" | "cloud" | "padlock" | "rotate";
+export type DotObjectName = "key" | "terminal" | "shield" | "cloud" | "padlock" | "rotate";
 
 // Each file is an 8 by 8 sheet of one turn. A cell holds one dot: 0 is empty, 51 to 255 is its light.
-const GRID = 72;
+const GRID = 48;
 const SHEET = 8;
 const FRAMES = SHEET * SHEET;
 const FLOOR = 0.2;

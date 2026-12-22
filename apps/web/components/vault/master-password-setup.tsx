@@ -4,25 +4,23 @@ import { cn } from "@repo/ui/lib/utils";
 import { Check, Circle, Eye, EyeOff, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useId, useState } from "react";
 import { dashboardInput, DashboardCard } from "@/components/dashboard/primitives";
+import { type MessageKey, useI18n } from "@/lib/i18n";
 import { vaultErrorMessage } from "@/lib/vault-errors";
 import { focusRing, primaryButton } from "@/lib/styles";
 import type { VaultUserKeys } from "@/lib/vault-types";
 
 const REQUIREMENTS = [
-  { id: "length", label: "At least 8 characters", test: (value: string) => value.length >= 8 },
-  { id: "upper", label: "One uppercase letter", test: (value: string) => /[A-Z]/.test(value) },
-  { id: "lower", label: "One lowercase letter", test: (value: string) => /[a-z]/.test(value) },
-  { id: "number", label: "One number", test: (value: string) => /[0-9]/.test(value) },
+  { label: "vault.ruleLength", test: (value: string) => value.length >= 8 },
+  { label: "vault.ruleUpper", test: (value: string) => /[A-Z]/.test(value) },
+  { label: "vault.ruleLower", test: (value: string) => /[a-z]/.test(value) },
+  { label: "vault.ruleNumber", test: (value: string) => /[0-9]/.test(value) },
   {
-    id: "special",
-    label: "One special character (!@#$%^&*…)",
+    label: "vault.ruleSpecial",
     test: (value: string) => /[!@#$%^&*()_+\-=[\]{};':"\\|,.<>/?`~]/.test(value),
   },
-] as const;
+] as const satisfies { label: MessageKey; test: (value: string) => boolean }[];
 
 interface MasterPasswordSetupProps {
-  title?: string;
-  description?: string;
   onCreate: (password: string) => Promise<VaultUserKeys>;
   onCreated?: (password: string, keys: VaultUserKeys) => Promise<void> | void;
 }
@@ -32,12 +30,8 @@ interface MasterPasswordSetupProps {
  * Generates RSA keys in the browser, protects the private key with Argon2id + AES-GCM,
  * and sends only the encrypted payload to the server.
  */
-export function MasterPasswordSetup({
-  title = "Create your master password",
-  description = "Your master password encrypts your keys on this device. Relic never sees it, and there is no way to recover it if you forget it.",
-  onCreate,
-  onCreated,
-}: MasterPasswordSetupProps) {
+export function MasterPasswordSetup({ onCreate, onCreated }: MasterPasswordSetupProps) {
+  const { t } = useI18n();
   const passwordId = useId();
   const confirmId = useId();
   const [password, setPassword] = useState("");
@@ -61,7 +55,7 @@ export function MasterPasswordSetup({
     try {
       keys = await onCreate(password);
     } catch (err) {
-      setError(vaultErrorMessage(err, "Couldn't create your encryption keys. Please try again."));
+      setError(vaultErrorMessage(err, t("vault.errorKeys")));
       setBusy(false);
       return;
     }
@@ -81,20 +75,20 @@ export function MasterPasswordSetup({
 
   return (
     <DashboardCard
-      title={title}
-      description={description}
+      title={t("vault.keysTitle")}
+      description={t("vault.keysDescription")}
       className="ph-no-capture"
       footer={
         <span className="flex items-center gap-1.5">
-          <ShieldCheck className="size-3.5" aria-hidden="true" />
-          Keys are generated in your browser with WebCrypto. Only encrypted data is sent to Relic.
+          <ShieldCheck className="size-3.5 shrink-0" aria-hidden="true" />
+          {t("vault.keysNote")}
         </span>
       }
     >
       <form onSubmit={(event) => void handleSubmit(event)} className="max-w-xl space-y-5">
         <div className="space-y-1.5">
           <label htmlFor={passwordId} className="block text-sm text-foreground/70">
-            Master password
+            {t("vault.masterPassword")}
           </label>
           <div className="relative">
             <input
@@ -111,7 +105,7 @@ export function MasterPasswordSetup({
             <button
               type="button"
               onClick={() => setShowPassword((value) => !value)}
-              aria-label={showPassword ? "Hide master password" : "Show master password"}
+              aria-label={t(showPassword ? "vault.hidePassword" : "vault.showPassword")}
               aria-pressed={showPassword}
               className={`absolute inset-y-0 end-0 grid w-11 place-items-center text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
             >
@@ -126,7 +120,7 @@ export function MasterPasswordSetup({
 
         <div className="space-y-1.5">
           <label htmlFor={confirmId} className="block text-sm text-foreground/70">
-            Confirm password
+            {t("vault.confirmPassword")}
           </label>
           <input
             id={confirmId}
@@ -143,7 +137,7 @@ export function MasterPasswordSetup({
           />
           {confirm.length > 0 && !matches && (
             <p id={`${confirmId}-hint`} className="text-xs text-red-700 dark:text-red-400">
-              Passwords don&apos;t match.
+              {t("vault.passwordMismatch")}
             </p>
           )}
         </div>
@@ -153,7 +147,7 @@ export function MasterPasswordSetup({
             const met = requirement.test(password);
             return (
               <li
-                key={requirement.id}
+                key={requirement.label}
                 className={`flex items-center gap-1.5 text-xs ${
                   met ? "text-foreground" : "text-muted-foreground"
                 }`}
@@ -166,7 +160,7 @@ export function MasterPasswordSetup({
                 ) : (
                   <Circle className="size-3.5 text-foreground/25" aria-hidden="true" />
                 )}
-                {requirement.label}
+                {t(requirement.label)}
               </li>
             );
           })}
@@ -185,7 +179,7 @@ export function MasterPasswordSetup({
           className={`inline-flex w-full items-center justify-center gap-2 min-h-11 px-5 text-sm sm:w-auto ${primaryButton}`}
         >
           {busy && <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />}
-          {busy ? "Creating keys…" : "Create master password"}
+          {t(busy ? "vault.creatingKeys" : "vault.createPassword")}
         </button>
       </form>
     </DashboardCard>

@@ -7,44 +7,35 @@ import { dashboardInput } from "@/components/dashboard/primitives";
 import { DotField } from "@/components/dots";
 import { ContentArt } from "@/components/hero-art/content-art";
 import { StatusBox } from "@/components/status-box";
-import {
-  type VaultLockReason,
-  type VaultUnlockResult,
-  vaultIdleLabel,
-} from "@/hooks/useVaultSession";
+import type { VaultLockReason, VaultUnlockResult } from "@/hooks/useVaultSession";
+import { useFormat } from "@/lib/format";
+import { type MessageKey, useI18n } from "@/lib/i18n";
 import { focusRing, primaryButton } from "@/lib/styles";
 
 interface UnlockCardProps {
-  projectName: string;
   unlocking: boolean;
   lockReason: VaultLockReason | null;
   idleTimeoutMs: number;
   onUnlock: (password: string) => Promise<VaultUnlockResult>;
 }
 
-export function UnlockCard({
-  projectName,
-  unlocking,
-  lockReason,
-  idleTimeoutMs,
-  onUnlock,
-}: UnlockCardProps) {
+export function UnlockCard({ unlocking, lockReason, idleTimeoutMs, onUnlock }: UnlockCardProps) {
+  const { t } = useI18n();
+  const duration = useFormat().formatDuration(idleTimeoutMs);
   const inputId = useId();
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MessageKey | null>(null);
 
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!password || unlocking) return;
 
-    setError("");
+    setError(null);
     const result = await onUnlock(password);
     setPassword("");
     if (!result.ok) {
-      setError(
-        result.message ?? "Couldn't unlock the vault. Check your master password and try again.",
-      );
+      setError(result.error ?? "vault.errorUnlock");
     }
   };
 
@@ -58,29 +49,23 @@ export function UnlockCard({
         <div className="space-y-3">
           <h2
             id={`${inputId}-title`}
-            className="text-3xl leading-[1.1] tracking-[-0.04em] text-balance wrap-anywhere font-[550] sm:text-4xl"
+            className="text-2xl leading-tight font-medium tracking-tight text-balance sm:text-3xl"
           >
-            Unlock {projectName}
+            {t("vault.unlockTitle")}
           </h2>
-          <p className="leading-relaxed text-pretty text-foreground/75">
-            Enter your master password to decrypt this project in your browser.
-          </p>
+          <p className="leading-relaxed text-pretty text-foreground/75">{t("vault.unlockText")}</p>
         </div>
         {lockReason === "idle" && (
-          <StatusBox variant="info">
-            Vault locked after {vaultIdleLabel(idleTimeoutMs)} of inactivity. Unlock to continue.
-          </StatusBox>
+          <StatusBox variant="info">{t("vault.lockedIdle", { duration })}</StatusBox>
         )}
         {lockReason === "key_changed" && (
-          <StatusBox variant="warning">
-            The project key changed while this page was open. Unlock again to load the new key.
-          </StatusBox>
+          <StatusBox variant="warning">{t("vault.lockedKey")}</StatusBox>
         )}
 
         <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor={inputId} className="block text-sm text-foreground/70">
-              Master password
+              {t("vault.masterPassword")}
             </label>
             <div className="relative">
               <input
@@ -93,14 +78,14 @@ export function UnlockCard({
                 spellCheck={false}
                 autoFocus
                 disabled={unlocking}
-                aria-invalid={error.length > 0}
+                aria-invalid={error !== null}
                 aria-describedby={error ? `${inputId}-error` : undefined}
                 className={cn(dashboardInput, "min-h-12 pe-11")}
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((value) => !value)}
-                aria-label={showPassword ? "Hide master password" : "Show master password"}
+                aria-label={t(showPassword ? "vault.hidePassword" : "vault.showPassword")}
                 aria-pressed={showPassword}
                 className={`absolute inset-y-0 end-0 grid w-11 place-items-center text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
               >
@@ -119,7 +104,7 @@ export function UnlockCard({
               role="alert"
               className="text-sm text-red-700 dark:text-red-400"
             >
-              {error}
+              {t(error)}
             </p>
           )}
 
@@ -134,19 +119,14 @@ export function UnlockCard({
             ) : (
               <LockKeyhole className="size-4" aria-hidden="true" />
             )}
-            {unlocking ? "Unlocking…" : "Unlock vault"}
+            {t(unlocking ? "vault.unlocking" : "vault.unlock")}
           </button>
         </form>
 
         <ul className="space-y-2 border-t border-border pt-6 text-[13px] leading-5 text-foreground/65">
-          <li>
-            Your master password never leaves this browser. The unlocked key lives in memory only.
-          </li>
-          <li>
-            Locks automatically after {vaultIdleLabel(idleTimeoutMs)} without activity, or when you
-            close the tab.
-          </li>
-          <li>Secrets are decrypted locally with WebCrypto. The server only stores ciphertext.</li>
+          <li>{t("vault.notePassword")}</li>
+          <li>{t("vault.noteLock", { duration })}</li>
+          <li>{t("vault.noteServer")}</li>
         </ul>
       </div>
       <div className="relative grid min-h-[32rem] place-items-center overflow-hidden border-s border-border max-lg:hidden">

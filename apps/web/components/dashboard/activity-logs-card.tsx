@@ -485,10 +485,10 @@ export function ActivityLogsCard({
               ]}
             />
           </div>
-          {/* On xl the list takes no intrinsic height, so the sidebar sets the row height and the list fills it. */}
           <div
             className={cn(
-              "max-h-[420px] overflow-y-auto xl:max-h-none xl:min-h-[440px] xl:flex-1 xl:[contain:size]",
+              // The last row fades out, so a cut row reads as "scroll for more".
+              "max-h-[34rem] overflow-y-auto pb-8 [mask-image:linear-gradient(to_bottom,black_calc(100%-3rem),transparent)]",
               thinScrollbar,
             )}
           >
@@ -558,7 +558,7 @@ function ActivityRow({
   return (
     <li className="flex items-start gap-3 px-5 py-3 transition-colors hover:bg-muted/30 sm:px-6">
       <Icon className={cn("mt-0.5 size-4 shrink-0", tone[d.tone])} aria-hidden="true" />
-      <div className="min-w-0 flex-1 space-y-0.5">
+      <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm wrap-anywhere text-foreground">
           {d.text}
           {detail && (

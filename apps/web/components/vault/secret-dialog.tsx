@@ -6,6 +6,7 @@ import { LoaderCircle } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Dialog } from "@/components/dialog";
 import { Select } from "@/components/select";
+import { useI18n } from "@/lib/i18n";
 import { vaultErrorMessage } from "@/lib/vault-errors";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 import { decryptSecret, encryptSecret } from "@/lib/vault-crypto";
@@ -17,16 +18,16 @@ import type {
 } from "@/lib/vault-types";
 
 const VALUE_TYPE_OPTIONS = [
-  { value: "string", label: "String" },
-  { value: "number", label: "Number" },
-  { value: "boolean", label: "Boolean" },
-];
+  { value: "string", label: "vault.typeString" },
+  { value: "number", label: "vault.typeNumber" },
+  { value: "boolean", label: "vault.typeBoolean" },
+] as const;
 
 const SCOPE_OPTIONS = [
-  { value: "shared", label: "Shared (default)" },
-  { value: "server", label: "Server" },
-  { value: "client", label: "Client" },
-];
+  { value: "shared", label: "vault.scopeShared" },
+  { value: "server", label: "vault.scopeServer" },
+  { value: "client", label: "vault.scopeClient" },
+] as const;
 
 interface SecretDialogProps {
   mode: "create" | "edit";
@@ -63,6 +64,7 @@ export function SecretDialog({
   onCreate,
   onUpdate,
 }: SecretDialogProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const keyId = useId();
   const valueId = useId();
@@ -78,7 +80,7 @@ export function SecretDialog({
   const [scope, setScope] = useState<VaultSecretScope>(secret?.scope ?? "shared");
   const [folder, setFolder] = useState(secret?.folderId ?? defaultFolderId ?? "");
   const [loading, setLoading] = useState(editing);
-  const [loadError, setLoadError] = useState("");
+  const [loadError, setLoadError] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -98,7 +100,7 @@ export function SecretDialog({
       })
       .catch(() => {
         if (cancelled) return;
-        setLoadError("Couldn't decrypt this secret. Reload the project and try again.");
+        setLoadError(true);
         setLoading(false);
       });
 
@@ -117,11 +119,11 @@ export function SecretDialog({
 
     const trimmedKey = keyName.trim();
     if (!trimmedKey) {
-      setError("Key is required.");
+      setError(t("vault.keyRequired"));
       return;
     }
     if (!value) {
-      setError("Value is required.");
+      setError(t("vault.valueRequired"));
       return;
     }
 
@@ -166,7 +168,7 @@ export function SecretDialog({
       }
       onClose();
     } catch (err) {
-      setError(vaultErrorMessage(err, "Couldn't save this secret. Please try again."));
+      setError(vaultErrorMessage(err, t("vault.errorSave")));
     } finally {
       setSaving(false);
     }
@@ -184,13 +186,11 @@ export function SecretDialog({
       <form onSubmit={(event) => void handleSubmit(event)} className="ph-no-capture">
         <div className="space-y-4 p-5">
           <div className="space-y-2">
-            <h2 id={titleId} className="text-lg font-medium tracking-tight">
-              {editing ? `Edit ${secret?.key ?? "secret"}` : "Add secret"}
+            <h2 id={titleId} className="text-lg font-medium tracking-tight break-words">
+              {editing ? t("vault.editNamed", { name: secret?.key }) : t("vault.addSecret")}
             </h2>
             <p className="text-sm leading-relaxed text-foreground/70">
-              {editing
-                ? "Update the value, type, or scope. The new value is encrypted in your browser before it is saved."
-                : "The value is encrypted in your browser with this project's key before it leaves this device."}
+              {t(editing ? "vault.editText" : "vault.addText")}
             </p>
           </div>
 
@@ -200,26 +200,26 @@ export function SecretDialog({
               role="status"
             >
               <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-              Decrypting value…
+              {t("vault.decrypting")}
             </div>
           ) : loadError ? (
             <div className="space-y-4">
               <p role="alert" className="text-sm text-red-700 dark:text-red-400">
-                {loadError}
+                {t("vault.errorDecrypt")}
               </p>
               <button
                 type="button"
                 onClick={onClose}
                 className={`min-h-11 px-4 text-sm ${secondaryButton}`}
               >
-                Close
+                {t("common.close")}
               </button>
             </div>
           ) : (
             <>
               <div className="space-y-1.5">
                 <label htmlFor={keyId} className="block text-sm text-foreground/70">
-                  Key
+                  {t("vault.key")}
                 </label>
                 <input
                   id={keyId}
@@ -238,7 +238,7 @@ export function SecretDialog({
 
               <div className="space-y-1.5">
                 <label htmlFor={valueId} className="block text-sm text-foreground/70">
-                  Value
+                  {t("vault.value")}
                 </label>
                 <textarea
                   id={valueId}
@@ -256,25 +256,28 @@ export function SecretDialog({
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div className="space-y-1.5">
                   <label htmlFor={typeId} className="block text-sm text-foreground/70">
-                    Type
+                    {t("vault.type")}
                   </label>
                   <Select
                     id={typeId}
                     value={valueType}
                     onChange={(next) => setValueType(next as VaultSecretValueType)}
-                    options={VALUE_TYPE_OPTIONS}
+                    options={VALUE_TYPE_OPTIONS.map(({ value, label }) => ({
+                      value,
+                      label: t(label),
+                    }))}
                     disabled={saving}
                   />
                 </div>
                 <div className="space-y-1.5">
                   <label htmlFor={scopeId} className="block text-sm text-foreground/70">
-                    Scope
+                    {t("vault.scope")}
                   </label>
                   <Select
                     id={scopeId}
                     value={scope}
                     onChange={(next) => setScope(next as VaultSecretScope)}
-                    options={SCOPE_OPTIONS}
+                    options={SCOPE_OPTIONS.map(({ value, label }) => ({ value, label: t(label) }))}
                     disabled={saving}
                   />
                 </div>
@@ -283,14 +286,14 @@ export function SecretDialog({
               {!editing && folders.length > 0 ? (
                 <div className="space-y-1.5">
                   <label htmlFor={folderId} className="block text-sm text-foreground/70">
-                    Folder
+                    {t("vault.folder")}
                   </label>
                   <Select
                     id={folderId}
                     value={folder}
                     onChange={setFolder}
                     options={[
-                      { value: "", label: "No folder" },
+                      { value: "", label: t("vault.noFolder") },
                       ...folders.map((entry) => ({
                         value: entry.id,
                         label: entry.path || entry.name,
@@ -301,8 +304,9 @@ export function SecretDialog({
                 </div>
               ) : editing && (secret?.folderId || folders.length > 0) ? (
                 <p className="text-xs text-muted-foreground">
-                  Folder: {currentFolder?.path || currentFolder?.name || "No folder"} · folders can
-                  be changed from the CLI.
+                  {t("vault.folderNote", {
+                    folder: currentFolder?.path || currentFolder?.name || t("vault.noFolder"),
+                  })}
                 </p>
               ) : null}
 
@@ -319,7 +323,7 @@ export function SecretDialog({
                   disabled={saving}
                   className={`flex-1 min-h-11 px-4 text-sm ${secondaryButton}`}
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   type="submit"
@@ -330,7 +334,9 @@ export function SecretDialog({
                   {saving && (
                     <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
                   )}
-                  {saving ? "Saving…" : editing ? "Save changes" : "Add secret"}
+                  {t(
+                    saving ? "settings.saving" : editing ? "vault.saveChanges" : "vault.addSecret",
+                  )}
                 </button>
               </div>
             </>

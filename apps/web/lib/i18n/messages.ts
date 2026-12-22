@@ -5,6 +5,8 @@ import dashboard from "./en/dashboard.json";
 import editorial from "./en/editorial.json";
 import home from "./en/home.json";
 import settings from "./en/settings.json";
+import team from "./en/team.json";
+import vault from "./en/vault.json";
 import { catalogFolder, DEFAULT_LOCALE, type Locale } from "./locales";
 
 export const englishMessages = {
@@ -15,6 +17,8 @@ export const englishMessages = {
   ...editorial,
   ...home,
   ...settings,
+  ...team,
+  ...vault,
 };
 
 export type MessageKey = keyof typeof englishMessages;
@@ -28,6 +32,8 @@ const CATALOGS = [
   "editorial",
   "home",
   "settings",
+  "team",
+  "vault",
 ] as const;
 
 async function importCatalog(folder: string, name: (typeof CATALOGS)[number]) {

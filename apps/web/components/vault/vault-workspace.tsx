@@ -13,8 +13,9 @@ import {
 } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
 import { Select } from "@/components/select";
-import { VAULT_IDLE_TIMEOUT_MS, useVaultSession, vaultIdleLabel } from "@/hooks/useVaultSession";
-import { pluralize } from "@/lib/format";
+import { VAULT_IDLE_TIMEOUT_MS, useVaultSession } from "@/hooks/useVaultSession";
+import { useFormat } from "@/lib/format";
+import { Trans, useI18n } from "@/lib/i18n";
 import { vaultErrorMessage } from "@/lib/vault-errors";
 import { dangerButton, focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 import type {
@@ -64,6 +65,7 @@ function NewEnvironmentDialog({
   onClose: () => void;
   onCreate: (name: string) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const titleId = useId();
   const inputId = useId();
   const [name, setName] = useState("");
@@ -81,7 +83,7 @@ function NewEnvironmentDialog({
     if (busy) return;
     const trimmed = name.trim();
     if (!trimmed) {
-      setLocalError("Environment name is required.");
+      setLocalError(t("vault.environmentRequired"));
       return;
     }
     setLocalError("");
@@ -101,15 +103,13 @@ function NewEnvironmentDialog({
         <div className="space-y-4 p-5">
           <div className="space-y-1.5">
             <h2 id={titleId} className="text-lg font-medium tracking-tight">
-              New environment
+              {t("vault.newEnvironment")}
             </h2>
-            <p className="text-sm text-foreground/70">
-              Environments keep separate sets of secrets, like development and production.
-            </p>
+            <p className="text-sm text-foreground/70">{t("vault.environmentText")}</p>
           </div>
           <div className="space-y-1.5">
             <label htmlFor={inputId} className="block text-sm text-foreground/70">
-              Name
+              {t("settings.name")}
             </label>
             <input
               id={inputId}
@@ -135,7 +135,7 @@ function NewEnvironmentDialog({
               disabled={busy}
               className={`flex-1 min-h-11 px-4 text-sm ${secondaryButton}`}
             >
-              Cancel
+              {t("common.cancel")}
             </button>
             <button
               type="submit"
@@ -143,7 +143,7 @@ function NewEnvironmentDialog({
               aria-busy={busy}
               className={`flex-1 min-h-11 px-4 text-sm ${primaryButton}`}
             >
-              {busy ? "Creating…" : "Create environment"}
+              {t(busy ? "settings.apiKeys.creating" : "vault.createEnvironment")}
             </button>
           </div>
         </div>
@@ -161,11 +161,12 @@ interface EnvironmentRailProps {
 
 /** Environments beside the secrets; a scrolling row above them on small screens. */
 function EnvironmentRail({ environments, activeId, onSelect, onCreate }: EnvironmentRailProps) {
+  const { t } = useI18n();
   const groupName = useId();
 
   return (
     <div className="scrollbar-none flex items-center gap-1 overflow-x-auto p-2.5 lg:flex-col lg:items-stretch lg:gap-0 lg:p-0">
-      <div role="radiogroup" aria-label="Environments" className="contents">
+      <div role="radiogroup" aria-label={t("vault.environments")} className="contents">
         {environments.map((environment) => {
           const selected = environment.id === activeId;
           return (
@@ -205,7 +206,7 @@ function EnvironmentRail({ environments, activeId, onSelect, onCreate }: Environ
           className={`flex min-h-11 shrink-0 items-center gap-2 px-3 text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground lg:min-h-12 lg:px-6 ${focusRing}`}
         >
           <Plus className="size-3.5" aria-hidden="true" />
-          New environment
+          {t("vault.newEnvironment")}
         </button>
       )}
     </div>
@@ -229,6 +230,8 @@ export function VaultWorkspace({
   onCreateEnvironment,
   onCreateKeys,
 }: VaultWorkspaceProps) {
+  const { t } = useI18n();
+  const idleLabel = useFormat().formatDuration(idleTimeoutMs);
   const session = useVaultSession({
     encryptedProjectKey: project.encryptedProjectKey,
     keyVersion: project.keyVersion,
@@ -301,10 +304,10 @@ export function VaultWorkspace({
   const activeFolderId =
     folderFilter !== "all" && folderFilter !== "root" ? folderFilter : undefined;
   const ownership = project.isOwner
-    ? "Owned by you"
+    ? t("vault.ownedByYou")
     : project.ownerName
-      ? `Shared by ${project.ownerName} · read-only`
-      : "Shared with you · read-only";
+      ? t("vault.sharedBy", { name: project.ownerName })
+      : t("vault.sharedReadOnly");
   const description = project.description ? `${project.description} · ${ownership}` : ownership;
 
   const openNewEnvironment = () => {
@@ -342,7 +345,7 @@ export function VaultWorkspace({
       await onDeleteSecret({ secretId: deleteTarget.id });
       setDeleteTarget(null);
     } catch (error) {
-      setDeleteError(vaultErrorMessage(error, "Couldn't delete this secret. Please try again."));
+      setDeleteError(vaultErrorMessage(error, t("vault.errorDelete")));
     } finally {
       setDeleteBusy(false);
     }
@@ -356,9 +359,7 @@ export function VaultWorkspace({
       await onCreateEnvironment(name);
       setNewEnvironmentOpen(false);
     } catch (error) {
-      setNewEnvironmentError(
-        vaultErrorMessage(error, "Couldn't create this environment. Please try again."),
-      );
+      setNewEnvironmentError(vaultErrorMessage(error, t("vault.errorEnvironment")));
     } finally {
       setNewEnvironmentBusy(false);
     }
@@ -367,7 +368,7 @@ export function VaultWorkspace({
   return (
     <div className="ph-no-capture site-enter site-sheet">
       <PageHeader
-        back={{ href: backHref, label: "All projects" }}
+        back={{ href: backHref, label: t("vault.allProjects") }}
         title={project.name}
         description={description}
         actions={
@@ -378,7 +379,7 @@ export function VaultWorkspace({
               className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${secondaryButton}`}
             >
               <Lock className="size-3.5" aria-hidden="true" />
-              Lock vault
+              {t("vault.lock")}
             </button>
           ) : undefined
         }
@@ -386,8 +387,6 @@ export function VaultWorkspace({
 
       {!userKeys ? (
         <MasterPasswordSetup
-          title="Set up your encryption keys"
-          description="Create a master password to encrypt secrets and unlock projects in the browser. Your keys are generated on this device and protected by Argon2id."
           onCreate={onCreateKeys}
           onCreated={async (password, keys) => {
             await session.unlock(password, keys);
@@ -395,7 +394,6 @@ export function VaultWorkspace({
         />
       ) : !unlocked || !projectKey ? (
         <UnlockCard
-          projectName={project.name}
           unlocking={session.unlocking}
           lockReason={session.lockReason}
           idleTimeoutMs={idleTimeoutMs}
@@ -404,10 +402,10 @@ export function VaultWorkspace({
       ) : (
         <>
           {environments.length === 0 ? (
-            <DashboardCard title="Environments">
+            <DashboardCard title={t("vault.environments")}>
               <EmptyState
                 icon={FolderKanban}
-                title="No environments yet"
+                title={t("vault.noEnvironments")}
                 action={
                   canEdit && onCreateEnvironment ? (
                     <button
@@ -416,14 +414,12 @@ export function VaultWorkspace({
                       className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
                     >
                       <Plus className="size-3" aria-hidden="true" />
-                      New environment
+                      {t("vault.newEnvironment")}
                     </button>
                   ) : undefined
                 }
               >
-                {canEdit
-                  ? "Create an environment like development or production to start adding secrets."
-                  : "The project owner hasn't created an environment yet."}
+                {t(canEdit ? "vault.noEnvironmentsOwner" : "vault.noEnvironmentsShared")}
               </EmptyState>
             </DashboardCard>
           ) : (
@@ -441,20 +437,20 @@ export function VaultWorkspace({
                 <div className="mt-auto hidden space-y-1.5 p-6 text-xs leading-5 text-muted-foreground lg:block">
                   <p className="flex items-center gap-2 text-foreground/80">
                     <ShieldCheck
-                      className="size-3.5 text-green-700 dark:text-green-400"
+                      className="size-3.5 shrink-0 text-green-700 dark:text-green-400"
                       aria-hidden="true"
                     />
-                    Unlocked in memory
+                    {t("vault.unlocked")}
                   </p>
-                  <p>Project key v{project.keyVersion}</p>
-                  <p>Locks after {vaultIdleLabel(idleTimeoutMs)} idle or on tab close</p>
+                  <p>{t("vault.keyVersion", { version: project.keyVersion })}</p>
+                  <p>{t("vault.autoLock", { duration: idleLabel })}</p>
                 </div>
               </div>
 
               <div className="flex min-w-0 flex-col">
                 <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3 sm:px-5">
                   <label className="relative block min-w-0 flex-1 basis-40">
-                    <span className="sr-only">Search secrets</span>
+                    <span className="sr-only">{t("vault.searchSecrets")}</span>
                     <Search
                       className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground"
                       aria-hidden="true"
@@ -464,7 +460,7 @@ export function VaultWorkspace({
                       type="search"
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Search keys…"
+                      placeholder={t("vault.searchKeys")}
                       aria-keyshortcuts="/"
                       className={cn(dashboardInput, "min-h-11 ps-10")}
                     />
@@ -473,11 +469,11 @@ export function VaultWorkspace({
                     <Select
                       value={folderFilter}
                       onChange={setFolderFilter}
-                      aria-label="Filter by folder"
+                      aria-label={t("vault.filterFolder")}
                       className="min-w-0 flex-1 basis-32 sm:w-44 sm:flex-none"
                       options={[
-                        { value: "all", label: "All folders" },
-                        { value: "root", label: "Root" },
+                        { value: "all", label: t("vault.allFolders") },
+                        { value: "root", label: t("vault.rootFolder") },
                         ...folders.map((folder) => ({
                           value: folder.id,
                           label: folder.path || folder.name,
@@ -493,20 +489,20 @@ export function VaultWorkspace({
                       className={`inline-flex min-h-11 items-center justify-center gap-2 px-4 text-sm max-sm:w-full ${primaryButton}`}
                     >
                       <Plus className="size-4" aria-hidden="true" />
-                      Add secret
+                      {t("vault.addSecret")}
                     </button>
                   ) : (
-                    <StatusLabel status="read-only" toneName="muted" />
+                    <StatusLabel status={t("vault.readOnly")} toneName="muted" />
                   )}
                 </div>
 
                 {isLoadingEnvironment || !envData ? (
-                  <ListSkeleton label="secrets" rows={6} />
+                  <ListSkeleton label={t("dashboard.activity.secrets")} rows={6} />
                 ) : allSecrets.length === 0 ? (
                   <div className="p-5 sm:p-8">
                     <EmptyState
                       icon={KeyRound}
-                      title={`No secrets in ${envData.environment.name}`}
+                      title={t("vault.empty", { environment: envData.environment.name })}
                       action={
                         canEdit ? (
                           <button
@@ -515,20 +511,18 @@ export function VaultWorkspace({
                             className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${secondaryButton}`}
                           >
                             <Plus className="size-3" aria-hidden="true" />
-                            Add your first secret
+                            {t("vault.addFirst")}
                           </button>
                         ) : undefined
                       }
                     >
-                      {canEdit
-                        ? "Add a value and it will be encrypted in your browser before it is saved."
-                        : "The project owner hasn't added any secrets to this environment yet."}
+                      {t(canEdit ? "vault.emptyOwner" : "vault.emptyShared")}
                     </EmptyState>
                   </div>
                 ) : filteredSecrets.length === 0 ? (
                   <div className="p-5 sm:p-8">
-                    <EmptyState icon={Search} title="No secrets match">
-                      Try a different key name or folder filter.
+                    <EmptyState icon={Search} title={t("vault.noMatch")}>
+                      {t("vault.noMatchHint")}
                     </EmptyState>
                   </div>
                 ) : (
@@ -548,14 +542,14 @@ export function VaultWorkspace({
 
                 {envData && (
                   <p className="mt-auto border-t border-border px-5 py-3 text-[13px] leading-5 text-muted-foreground sm:px-6">
-                    {pluralize(allSecrets.length, "secret")}
-                    {canEdit
-                      ? " · values decrypt in your browser"
-                      : " · shared with you as read-only"}
+                    {t("dashboard.activity.secretCount", { count: allSecrets.length })}
+                    {" · "}
+                    {t(canEdit ? "vault.footerOwner" : "vault.sharedReadOnly")}
                     <span className="lg:hidden">
-                      {" "}
-                      · project key v{project.keyVersion} · locks after{" "}
-                      {vaultIdleLabel(idleTimeoutMs)} idle or on tab close
+                      {" · "}
+                      {t("vault.keyVersion", { version: project.keyVersion })}
+                      {" · "}
+                      {t("vault.autoLock", { duration: idleLabel })}
                     </span>
                   </p>
                 )}
@@ -611,12 +605,20 @@ export function VaultWorkspace({
             <div className="ph-no-capture space-y-4 p-5">
               <div className="space-y-1.5">
                 <h2 id={deleteTitleId} className="text-lg font-medium tracking-tight">
-                  Delete secret
+                  {t("vault.deleteSecret")}
                 </h2>
                 <p className="text-sm leading-relaxed text-foreground/70">
-                  Delete <code className="font-mono text-foreground">{deleteTarget?.key}</code> from{" "}
-                  {envData?.environment.name ?? "this environment"}? The current value moves to
-                  secret history and can be restored from the CLI.
+                  <Trans
+                    id="vault.deleteText"
+                    values={{
+                      name: (
+                        <code className="font-mono break-all text-foreground">
+                          {deleteTarget?.key}
+                        </code>
+                      ),
+                      environment: envData?.environment.name ?? t("team.environment"),
+                    }}
+                  />
                 </p>
               </div>
               {deleteError && (
@@ -634,7 +636,7 @@ export function VaultWorkspace({
                   disabled={deleteBusy}
                   className={`flex-1 min-h-11 px-4 text-sm ${secondaryButton}`}
                 >
-                  Cancel
+                  {t("common.cancel")}
                 </button>
                 <button
                   type="button"
@@ -643,7 +645,7 @@ export function VaultWorkspace({
                   aria-busy={deleteBusy}
                   className={`flex-1 min-h-11 px-4 text-sm ${dangerButton}`}
                 >
-                  {deleteBusy ? "Deleting…" : "Delete secret"}
+                  {t(deleteBusy ? "settings.delete.deleting" : "vault.deleteSecret")}
                 </button>
               </div>
             </div>

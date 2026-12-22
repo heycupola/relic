@@ -12,13 +12,17 @@ interface SectionHeadProps {
   className?: string;
 }
 
+/** The heading band that opens a section. Its space above and below is the same in every section. */
 export function SectionHead({ title, lead, children, className }: SectionHeadProps) {
   return (
     <div
-      className={cn("flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between", className)}
+      className={cn(
+        "flex flex-wrap items-center justify-between gap-x-8 gap-y-2 py-7 sm:py-9",
+        className,
+      )}
     >
-      <div className="max-w-xl">
-        <h2 className="site-heading">{title}</h2>
+      <div className="max-w-xl min-w-0">
+        <h2 className="site-heading text-balance">{title}</h2>
         {lead && (
           <p className="mt-3 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
             {lead}

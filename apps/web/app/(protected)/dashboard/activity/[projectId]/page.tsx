@@ -18,7 +18,7 @@ import { ProjectMembersCard } from "@/components/dashboard/project-members-card"
 import { type Stat, StatStrip } from "@/components/dashboard/stat-strip";
 import { usePaginatedProjectActionLogs } from "@/hooks/usePaginatedProjectActionLogs";
 import { authClient } from "@/lib/auth";
-import { formatTimeAgo, pluralize, useFormat } from "@/lib/format";
+import { useFormat } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 
 export default function ProjectActivityPage() {
@@ -46,11 +46,13 @@ export default function ProjectActivityPage() {
     for (const member of activity?.members ?? []) {
       labels.set(
         member.userId,
-        member.name?.trim() || member.email || `user ${member.userId.slice(0, 8)}…`,
+        member.name?.trim() ||
+          member.email ||
+          t("team.user", { id: `${member.userId.slice(0, 8)}…` }),
       );
     }
     return labels;
-  }, [activity?.members]);
+  }, [activity?.members, t]);
 
   const logsWithActors = useMemo<ActionLog[]>(
     () =>
@@ -58,9 +60,9 @@ export default function ProjectActivityPage() {
         ...log,
         actorLabel:
           memberLabels.get(log.userId) ??
-          (log.userId ? `user ${log.userId.slice(0, 8)}…` : undefined),
+          (log.userId ? t("team.user", { id: `${log.userId.slice(0, 8)}…` }) : undefined),
       })) as ActionLog[],
-    [logs, memberLabels],
+    [logs, memberLabels, t],
   );
 
   const collaborators = activity
@@ -82,17 +84,22 @@ export default function ProjectActivityPage() {
   const stats: Stat[] = activity
     ? [
         {
-          label: "Members",
+          label: t("team.members"),
           value: activity.members.length,
-          hint: collaborators > 0 ? pluralize(collaborators, "collaborator") : "owner only",
+          hint:
+            collaborators > 0
+              ? t("dashboard.projects.collaborators", { count: collaborators })
+              : t("team.ownerOnly"),
         },
         {
-          label: "Last activity",
-          value: activity.lastActivity ? formatTimeAgo(activity.lastActivity.timestamp) : "—",
-          hint: lastActivityLabel ?? "no activity yet",
+          label: t("dashboard.stats.lastActivity"),
+          value: activity.lastActivity
+            ? format.formatTimeAgo(activity.lastActivity.timestamp)
+            : "—",
+          hint: lastActivityLabel ?? t("dashboard.stats.noChanges"),
         },
         {
-          label: "Environments",
+          label: t("vault.environments"),
           value: activity.environments.length,
           hint:
             activity.environments.length > 0
@@ -100,17 +107,14 @@ export default function ProjectActivityPage() {
                   .slice(0, 2)
                   .map((environment) => environment.name)
                   .join(", ")
-              : "none yet",
+              : t("dashboard.stats.noneYet"),
         },
         {
-          label: "Created",
-          value: new Date(activity.project.createdAt).toLocaleDateString(undefined, {
-            month: "short",
-            day: "numeric",
-          }),
-          hint: `${new Date(activity.project.createdAt).getFullYear()} · ${
-            activity.project.canManage ? "owned" : "shared"
-          }`,
+          label: t("team.created"),
+          value: format.formatDate(activity.project.createdAt),
+          hint: t(
+            activity.project.canManage ? "vault.ownedByYou" : "dashboard.projects.sharedWithMe",
+          ),
         },
       ]
     : [];
@@ -120,37 +124,35 @@ export default function ProjectActivityPage() {
       {activity === undefined ? (
         <>
           <PageHeader
-            back={{ href: "/dashboard/activity", label: "All team activity" }}
-            title="Project activity"
-            description="Loading project timeline and members…"
+            back={{ href: "/dashboard/activity", label: t("team.all") }}
+            title={t("team.projectActivity")}
+            description={t("team.projectLoading")}
           />
           <div className="grid grid-cols-1 gap-px xl:grid-cols-[minmax(0,1fr)_21rem]">
             <div className="grid min-w-0">
-              <CardSkeleton label="audit timeline" rows={5} />
+              <CardSkeleton label={t("team.timeline")} rows={5} />
             </div>
             <div className="flex min-w-0 flex-col gap-px">
-              <CardSkeleton label="members" rows={2} />
-              <CardSkeleton label="change timeline" rows={3} />
+              <CardSkeleton label={t("team.members")} rows={2} />
+              <CardSkeleton label={t("team.changes")} rows={3} />
             </div>
           </div>
         </>
       ) : (
         <>
           <PageHeader
-            back={{ href: "/dashboard/activity", label: "All team activity" }}
+            back={{ href: "/dashboard/activity", label: t("team.all") }}
             title={activity.project.name}
             description={
               activity.project.description ??
-              (activity.project.canManage
-                ? "You own this project."
-                : "Shared with you as a read-only collaborator.")
+              t(activity.project.canManage ? "team.youOwn" : "team.sharedWithYou")
             }
             actions={
               projectId ? (
                 <AuditExportButton
                   projectId={projectId}
                   projectSlug={activity.project.slug}
-                  label="Export JSONL"
+                  label={t("team.exportJsonl")}
                 />
               ) : undefined
             }
@@ -161,14 +163,14 @@ export default function ProjectActivityPage() {
           <div className="grid grid-cols-1 gap-px xl:grid-cols-[minmax(0,1fr)_21rem]">
             <div className="flex min-w-0 flex-col gap-px">
               {logsLoading ? (
-                <CardSkeleton label="audit timeline" rows={5} />
+                <CardSkeleton label={t("team.timeline")} rows={5} />
               ) : (
                 <ActivityLogsCard
                   logs={logsWithActors}
-                  title="Audit timeline"
-                  description="Metadata-only record of actions in this project. Secret values are never included."
-                  emptyTitle="No audit events yet"
-                  emptyDescription="Changes to secrets, environments, collaborators, and keys will appear here."
+                  title={t("team.timeline")}
+                  description={t("team.timelineText")}
+                  emptyTitle={t("team.timelineEmpty")}
+                  emptyDescription={t("team.timelineEmptyText")}
                   canLoadMore={canLoadMore}
                   isLoadingMore={isLoadingMore}
                   onLoadMore={loadMore}
@@ -178,7 +180,7 @@ export default function ProjectActivityPage() {
             </div>
             <aside
               className="flex min-w-0 flex-col gap-px *:last:flex-1"
-              aria-label="Members and change history"
+              aria-label={t("team.asideLabel")}
             >
               <ProjectMembersCard
                 members={activity.members}

@@ -11,7 +11,8 @@ import { AuditExportCard } from "@/components/dashboard/audit-export-card";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { type Stat, StatStrip } from "@/components/dashboard/stat-strip";
 import { authClient } from "@/lib/auth";
-import { formatTimeAgo } from "@/lib/format";
+import { useFormat } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
 
 export default function TeamActivityPage() {
@@ -19,6 +20,8 @@ export default function TeamActivityPage() {
     trackWebEvent("web_page_viewed", { page: "activity" });
   }, []);
 
+  const { t } = useI18n();
+  const { formatTimeAgo } = useFormat();
   const { data: session } = authClient.useSession();
   const enabled = !!session?.user;
   const data = useQuery(api.audit.listActivityProjects, enabled ? {} : "skip");
@@ -39,22 +42,22 @@ export default function TeamActivityPage() {
 
   const stats: Stat[] = [
     {
-      label: "Projects",
+      label: t("dashboard.projects.title"),
       value: projects.length,
-      hint: "with audit history",
+      hint: t("team.withHistory"),
     },
     {
-      label: "Members",
+      label: t("team.members"),
       value: memberCount,
-      hint: "across active projects",
+      hint: t("team.acrossProjects"),
     },
     {
-      label: "Last activity",
+      label: t("dashboard.stats.lastActivity"),
       value: latest ? formatTimeAgo(latest.timestamp) : "—",
-      hint: latest ? latest.project.name : "no activity yet",
+      hint: latest ? latest.project.name : t("dashboard.stats.noChanges"),
     },
     {
-      label: "Export format",
+      label: t("team.exportFormat"),
       value: "JSONL",
       hint: "Datadog & Splunk",
     },
@@ -62,10 +65,7 @@ export default function TeamActivityPage() {
 
   return (
     <div className="site-enter site-sheet">
-      <PageHeader
-        title="Team activity"
-        description="Audit timelines, project members, and SIEM export. Metadata only — secret values never leave your device."
-      />
+      <PageHeader title={t("team.title")} description={t("team.description")} />
 
       <StatStrip stats={stats} isLoading={isLoading} />
 
@@ -73,8 +73,7 @@ export default function TeamActivityPage() {
         <div className="bg-background flex min-w-0 flex-col xl:col-span-3">
           <ActivityProjectsCard projects={projects} isLoading={isLoading} />
           <p className="border-t border-border px-5 py-4 text-[13px] leading-relaxed text-pretty text-muted-foreground sm:px-6">
-            Timelines record actions, secret names, environments, counts, and collaborator emails.
-            Secret values are encrypted on your device and never appear here or in exports.
+            {t("team.note")}
           </p>
         </div>
         <div className="grid min-w-0 xl:col-span-2">
