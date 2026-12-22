@@ -24,6 +24,9 @@ const RELEASE_FETCH_RETRY_DELAY_MS =
   Number.isFinite(parsedReleaseFetchRetryDelayMs) && parsedReleaseFetchRetryDelayMs >= 0
     ? Math.max(0, Math.trunc(parsedReleaseFetchRetryDelayMs))
     : 5000;
+// The website changelog covers the CLI (vX.Y.Z). Other products release under prefixed tags,
+// such as desktop-vX.Y.Z.
+const CLI_TAG_PATTERN = /^v\d/;
 const OUTPUT_DIRECTORY = path.join(process.cwd(), "content", "changelog", "generated");
 
 function slugify(value: string): string {
@@ -133,7 +136,9 @@ async function fetchReleases(): Promise<GitHubRelease[]> {
     }
 
     const releases = (await response.json()) as GitHubRelease[];
-    const publishedReleases = releases.filter((release) => !release.draft && release.published_at);
+    const publishedReleases = releases.filter(
+      (release) => !release.draft && release.published_at && CLI_TAG_PATTERN.test(release.tag_name),
+    );
 
     if (
       !EXPECTED_RELEASE_TAG ||

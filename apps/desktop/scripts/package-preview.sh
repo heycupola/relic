@@ -30,7 +30,7 @@ cp "$root/packages/runner/target/release/librelic_runner.dylib" "$kit/bin/"
   bun build --compile dist/cli.js --outfile "$kit/bin/relic"
 )
 for binary in relic librelic_runner.dylib libopentui.dylib; do
-  /usr/bin/lipo -verify_arch "$arch" "$kit/bin/$binary"
+  /usr/bin/lipo "$kit/bin/$binary" -verify_arch "$arch"
 done
 
 UPDATE_FEED_URL= sh "$desktop/scripts/bundle.sh"

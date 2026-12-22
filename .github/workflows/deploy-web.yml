@@ -46,6 +46,8 @@ jobs:
       - name: Sync changelog
         run: bun run sync:changelog
         working-directory: apps/web
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
       - name: Type check OG worker
         run: bun run check-types
