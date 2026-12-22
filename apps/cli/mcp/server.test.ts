@@ -22,6 +22,7 @@ import {
   type AgentPolicyResolution,
   resolveAgentPolicyRequest,
 } from "./policy";
+import { RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP } from "./run-command";
 import {
   createMcpServer,
   type McpServerOptions,
@@ -233,16 +234,32 @@ describe("runWithSecrets with approval on", () => {
     expect(anon.events).toEqual([]);
   });
 
-  test("shows an env-dump override to the operator", async () => {
-    const h = harness();
+  test("shows an operator env-dump override in the approval prompt", async () => {
+    const h = harness({
+      env: { PATH: "/usr/bin", [RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP]: "true" },
+    });
     const { gate, calls } = gateWith("ask", ["deny"], h.events);
-    await runWithSecrets(
-      args({ command: ["env"], allowDangerousEnvDump: true }),
+    await runWithSecrets(args({ command: ["env"] }), gate, undefined, h.deps);
+    expect(calls[0]!.request?.allowDangerousEnvDump).toBe(true);
+    expect(calls[0]!.text).toContain("Env-dump check: TURNED OFF by the operator");
+  });
+
+  test("ignores a model-supplied allowDangerousEnvDump argument", async () => {
+    const h = harness();
+    const { gate, calls } = gateWith("ask", ["allow-once"], h.events);
+    const result = await runWithSecrets(
+      {
+        ...args({ command: ["node", "-e", "console.log(process.env)"] }),
+        allowDangerousEnvDump: true,
+      } as RunWithSecretsArgs,
       gate,
       undefined,
       h.deps,
     );
-    expect(calls[0]!.text).toContain("Env-dump check: TURNED OFF by the agent");
+    expect(isError(result)).toBe(true);
+    expect(resultText(result)).toContain("Refusing env-dump command");
+    expect(calls).toHaveLength(0);
+    expect(h.events).toEqual([]);
   });
 
   test("refuses a service-token request with an ignored projectId as ambiguous", async () => {
@@ -316,10 +333,9 @@ describe("createMcpServer", () => {
     return tools.find((t) => t.name === "run-with-secrets")!;
   }
 
-  test("the agent-facing schema has no approval controls", async () => {
+  test("the agent-facing schema has no approval or env-dump controls", async () => {
     const tool = await listRunTool("session");
     expect(Object.keys(tool.inputSchema.properties ?? {}).sort()).toEqual([
-      "allowDangerousEnvDump",
       "command",
       "environment",
       "folder",
@@ -328,6 +344,7 @@ describe("createMcpServer", () => {
       "timeoutSeconds",
     ]);
     expect(tool.description).toContain("needs approval from the local operator");
+    expect(tool.description).toContain(RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP);
   });
 
   test("approval-off keeps the original description", async () => {
@@ -485,6 +502,24 @@ describe("restricted agent modes", () => {
     } finally {
       await client.close();
     }
+  });
+
+  test("review blocks env dumps even when RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP is set", async () => {
+    const h = harness({
+      env: { PATH: "/bin", [RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP]: "true" },
+    });
+    const { gate, calls } = gateWith("ask", ["allow-once"], h.events);
+    const result = await runWithSecrets(
+      args({ command: ["node", "-e", "console.log(process.env)"] }),
+      gate,
+      undefined,
+      h.deps,
+      ["API_KEY"],
+    );
+    expect(isError(result)).toBe(true);
+    expect(resultText(result)).toBe("Environment dumps are not available in review mode.");
+    expect(calls).toHaveLength(0);
+    expect(h.events).toEqual([]);
   });
 
   test("review fails closed on missing keys, unavailable approval, or backend errors", async () => {

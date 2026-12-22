@@ -134,7 +134,7 @@ describe("formatApprovalRequest", () => {
     );
     expect(text).toContain("Project ID: (bound to RELIC_SERVICE_TOKEN");
     expect(text).toContain("Credentials: RELIC_SERVICE_TOKEN");
-    expect(text).toContain("Env-dump check: TURNED OFF by the agent");
+    expect(text).toContain("Env-dump check: TURNED OFF by the operator");
     expect(text).toContain("Folder: (all)");
   });
 
