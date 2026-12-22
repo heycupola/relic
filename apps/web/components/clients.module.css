@@ -1,0 +1,24 @@
+.bar {
+  transform-origin: left;
+}
+
+:global([dir="rtl"]) .bar {
+  transform-origin: right;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .playing .bar {
+    animation: fill 7s linear both;
+  }
+
+  /* Reading or using a scene stops the clock. */
+  .playing:is(:hover, :focus-within) .bar {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes fill {
+  from {
+    transform: scaleX(0);
+  }
+}

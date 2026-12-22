@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "Aktivita",
   "dashboard.nav.organization": "Organizace",
   "dashboard.nav.settings": "Nastavení",
+  "dashboard.nav.jump": "Přejít na projekt nebo stránku",
+  "dashboard.nav.nothing": "Nic nenalezeno",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "Přehled se nepodařilo načíst",
   "dashboard.error.description": "Zkuste to za chvíli znovu. Pokud problém přetrvá, kontaktujte podporu.",

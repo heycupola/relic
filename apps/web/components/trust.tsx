@@ -1,52 +1,72 @@
 "use client";
 
-import { ArrowUpRight } from "lucide-react";
-import { useI18n } from "@/lib/i18n";
+import { Eye, LockKeyhole, type LucideIcon, Minus } from "lucide-react";
+import { type MessageKey, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL, SITE_GITHUB_URL } from "@/lib/site";
-import { focusRing } from "@/lib/styles";
+import { secondaryButton } from "@/lib/styles";
+import { ContentArt } from "./hero-art/content-art";
+import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 
-const FACTS = ["home.trustDevice", "home.trustServer", "home.trustSource"] as const;
+type State = "encrypted" | "never" | "visible";
+
+const STATES: Record<State, { label: MessageKey; Icon: LucideIcon; className: string }> = {
+  encrypted: { label: "home.stateEncrypted", Icon: LockKeyhole, className: "text-ink" },
+  never: { label: "home.stateNever", Icon: Minus, className: "text-foreground/60" },
+  visible: { label: "home.stateVisible", Icon: Eye, className: "text-foreground" },
+};
+
+// From "What the server stores" in the security docs.
+const RECORDS: { name: MessageKey; state: State }[] = [
+  { name: "home.storedValues", state: "encrypted" },
+  { name: "home.storedKeys", state: "encrypted" },
+  { name: "home.storedPassword", state: "never" },
+  { name: "home.storedNames", state: "visible" },
+];
 
 export function Trust() {
   const { t } = useI18n();
 
   return (
-    <SectionWrapper label={t("home.trust")} id="trust">
-      <div className="site-container py-12 sm:py-16">
-        <div className="max-w-xl">
-          <h2 className="site-heading">{t("home.trust")}</h2>
-          <p className="mt-3 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
-            {t("home.trustLead")}
-          </p>
+    <SectionWrapper label={t("home.trust")} id="security">
+      <div className="mx-auto grid w-full max-w-5xl md:grid-cols-[1fr_2fr]">
+        <div className="grid place-items-center border-border max-md:hidden md:border-e">
+          <ContentArt artwork="safe" className="w-full max-w-72" />
         </div>
-        <ul className="mt-8 divide-y divide-border border-y border-border">
-          {FACTS.map((fact) => (
-            <li
-              key={fact}
-              className="py-4 text-[0.9375rem] leading-relaxed text-pretty text-foreground/80"
+        <div className="flex min-w-0 flex-col">
+          <SectionHead
+            title={t("home.trust")}
+            lead={t("home.trustLead")}
+            className="px-5 sm:px-8"
+          />
+          <dl className="divide-y divide-border border-y border-border">
+            {RECORDS.map(({ name, state }) => {
+              const { label, Icon, className } = STATES[state];
+              return (
+                <div
+                  key={name}
+                  className="flex min-h-14 items-center justify-between gap-x-6 px-5 py-3 text-[0.9375rem] sm:px-8 lg:pe-12"
+                >
+                  <dt className="min-w-0">{t(name)}</dt>
+                  <dd className={`flex items-center gap-2 text-end text-sm ${className}`}>
+                    {t(label)}
+                    <Icon aria-hidden="true" className="size-4 shrink-0" />
+                  </dd>
+                </div>
+              );
+            })}
+          </dl>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-6 sm:px-8">
+            <a
+              href={`${SITE_DOCS_URL}/security/whitepaper`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex min-h-11 items-center px-5 text-sm font-medium ${secondaryButton}`}
             >
-              {t(fact)}
-            </li>
-          ))}
-        </ul>
-        <div className="mt-5 flex flex-wrap gap-x-5">
-          <a
-            href={`${SITE_DOCS_URL}/security/whitepaper`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
-          >
-            {t("home.trustPaper")} <ArrowUpRight className="size-4" aria-hidden="true" />
-          </a>
-          <a
-            href={SITE_GITHUB_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
-          >
-            {t("home.trustGithub")} <ArrowUpRight className="size-4" aria-hidden="true" />
-          </a>
+              {t("home.trustPaper")}
+            </a>
+            <SectionLink href={SITE_GITHUB_URL}>{t("home.trustGithub")}</SectionLink>
+          </div>
         </div>
       </div>
     </SectionWrapper>

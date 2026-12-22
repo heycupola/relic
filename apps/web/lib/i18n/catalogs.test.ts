@@ -12,6 +12,8 @@ const FILES = [
   "editorial.json",
   "home.json",
   "settings.json",
+  "team.json",
+  "vault.json",
 ];
 
 function load(folder: string, file: string): Record<string, string> {

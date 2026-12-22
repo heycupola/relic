@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "Atividade",
   "dashboard.nav.organization": "Organização",
   "dashboard.nav.settings": "Configurações",
+  "dashboard.nav.jump": "Ir para um projeto ou página",
+  "dashboard.nav.nothing": "Nada encontrado",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "Não foi possível carregar seu painel",
   "dashboard.error.description": "Tente de novo em instantes. Se o problema continuar, fale com o suporte.",

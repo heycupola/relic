@@ -1,10 +1,10 @@
 "use client";
 
-import { ArrowUpRight, Plus } from "lucide-react";
+import { Plus } from "lucide-react";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import { EXTRA_COLLABORATOR_PRICE_USD, PRO_COLLABORATORS_PER_PROJECT } from "@/lib/plans";
 import { SITE_X_URL } from "@/lib/site";
-import { focusRing } from "@/lib/styles";
+import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 
 const FAQS: { question: MessageKey; answer: MessageKey }[] = [
@@ -24,23 +24,18 @@ export function FAQ() {
 
   return (
     <SectionWrapper label={t("home.faq")} id="faq">
-      <div className="site-container grid gap-6 py-12 sm:py-16 md:grid-cols-[1fr_2fr] md:gap-10">
-        <div className="flex items-center justify-between md:block">
-          <h2 className="site-heading">{t("home.faq")}</h2>
-          <a
-            href={SITE_X_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground md:mt-3 ${focusRing}`}
-          >
-            {t("home.ask")} <ArrowUpRight className="size-4" aria-hidden="true" />
-          </a>
-        </div>
-        <div className="divide-y divide-border border-y border-border">
+      <div className="mx-auto grid w-full max-w-5xl md:grid-cols-[1fr_2fr]">
+        <SectionHead
+          title={t("home.faq")}
+          className="content-start px-5 sm:px-8 max-md:py-5 md:flex-col md:items-start md:justify-start lg:ps-12"
+        >
+          <SectionLink href={SITE_X_URL}>{t("home.ask")}</SectionLink>
+        </SectionHead>
+        <div className="divide-y divide-border border-border max-md:border-t md:border-s">
           {FAQS.map(({ question, answer }) => (
             <details key={question} name="faq" className="group">
               <summary
-                className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-6 py-4 font-medium tracking-[-0.01em] transition-colors hover:text-foreground/70 [&::-webkit-details-marker]:hidden ${focusRing}`}
+                className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-6 px-5 py-4 font-medium sm:px-8 lg:pe-12 tracking-[-0.01em] transition-colors hover:bg-muted/30 [&::-webkit-details-marker]:hidden focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground`}
               >
                 {t(question)}
                 <Plus
@@ -48,7 +43,7 @@ export function FAQ() {
                   aria-hidden="true"
                 />
               </summary>
-              <p className="site-enter pb-5 pe-6 text-[0.9375rem] leading-relaxed text-pretty text-foreground/70">
+              <p className="site-enter px-5 pb-5 text-[0.9375rem] leading-relaxed text-pretty text-foreground/70 sm:ps-8 sm:pe-16">
                 {t(answer, {
                   count: PRO_COLLABORATORS_PER_PROJECT,
                   price: `$${EXTRA_COLLABORATOR_PRICE_USD}`,

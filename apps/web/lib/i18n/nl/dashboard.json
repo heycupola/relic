@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "Activiteit",
   "dashboard.nav.organization": "Organisatie",
   "dashboard.nav.settings": "Instellingen",
+  "dashboard.nav.jump": "Ga naar een project of pagina",
+  "dashboard.nav.nothing": "Niets gevonden",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "Je dashboard kon niet worden geladen",
   "dashboard.error.description": "Probeer het zo opnieuw. Als het probleem aanhoudt, neem contact op met ondersteuning.",

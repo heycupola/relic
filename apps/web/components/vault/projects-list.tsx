@@ -6,16 +6,16 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
+  dashboardInput,
   CardSkeleton,
-  DashboardCard,
   EmptyState,
   SegmentedTabs,
   StatusLabel,
   type Tone,
 } from "@/components/dashboard/primitives";
 import { StatusBox } from "@/components/status-box";
-import { formatTimeAgo, pluralize } from "@/lib/format";
-import { focusRing } from "@/lib/styles";
+import { useFormat } from "@/lib/format";
+import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
 import type { VaultUserKeys } from "@/lib/vault-types";
 import { MasterPasswordSetup } from "./master-password-setup";
 
@@ -34,14 +34,16 @@ export interface VaultProjectSummary {
 
 type Filter = "all" | "mine" | "shared" | "archived";
 
-const STATUS_META: Record<VaultProjectStatus, { label: string; tone: Tone }> = {
-  owned: { label: "active", tone: "success" },
-  shared: { label: "shared", tone: "info" },
-  restricted: { label: "locked", tone: "warning" },
-  archived: { label: "archived", tone: "muted" },
+const STATUS_META: Record<VaultProjectStatus, { label: MessageKey; tone: Tone }> = {
+  owned: { label: "dashboard.projects.status.active", tone: "success" },
+  shared: { label: "dashboard.projects.status.shared", tone: "info" },
+  restricted: { label: "dashboard.projects.status.locked", tone: "warning" },
+  archived: { label: "dashboard.projects.status.archived", tone: "muted" },
 };
 
 const SEARCH_THRESHOLD = 6;
+
+const RELIC = <code className="font-mono text-foreground">relic</code>;
 
 function matchesFilter(project: VaultProjectSummary, filter: Filter) {
   const archived = project.status === "archived";
@@ -58,54 +60,64 @@ function matchesFilter(project: VaultProjectSummary, filter: Filter) {
 }
 
 function ProjectRow({ project }: { project: VaultProjectSummary }) {
+  const { t } = useI18n();
+  const { formatTimeAgo } = useFormat();
   const meta = STATUS_META[project.status];
   const linkable =
     project.status === "shared" || (project.isOwner && project.status !== "archived");
 
   const details: string[] = [];
-  if (!project.isOwner && project.ownerName) details.push(`by ${project.ownerName}`);
-  if (project.isOwner && project.shareCount > 0) {
-    details.push(pluralize(project.shareCount, "collaborator"));
+  if (!project.isOwner && project.ownerName) {
+    details.push(t("dashboard.projects.by", { owner: project.ownerName }));
   }
-  if (project.updatedAt) details.push(`updated ${formatTimeAgo(project.updatedAt)}`);
+  if (project.isOwner && project.shareCount > 0) {
+    details.push(t("dashboard.projects.collaborators", { count: project.shareCount }));
+  }
+  if (project.updatedAt) {
+    details.push(t("vault.updated", { time: formatTimeAgo(project.updatedAt) }));
+  }
 
   const content = (
     <>
-      <span
-        className="flex size-8 shrink-0 items-center justify-center border border-border bg-muted/30 font-mono text-xs font-medium text-foreground/70 uppercase"
-        aria-hidden="true"
-      >
-        {project.name.slice(0, 2)}
-      </span>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium text-foreground">{project.name}</span>
-          <StatusLabel status={meta.label} toneName={meta.tone} />
-        </div>
-        {details.length > 0 && (
-          <p className="mt-0.5 truncate text-xs text-muted-foreground">{details.join(" · ")}</p>
-        )}
+      <div className="flex items-start justify-between gap-4">
+        <span className="grid size-10 place-items-center border border-border text-foreground/65 transition-colors group-hover:border-electric-ink/40 group-hover:bg-electric-ink/10 group-hover:text-ink">
+          <FolderKanban className="size-4" aria-hidden="true" />
+        </span>
+        <StatusLabel status={t(meta.label)} toneName={meta.tone} />
       </div>
-      {linkable && (
-        <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      )}
+      <div className="mt-auto min-w-0 pt-10">
+        <p className="flex items-center gap-2 text-lg font-medium tracking-tight">
+          <span className="truncate">{project.name}</span>
+          {linkable && (
+            <ArrowRight
+              className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1"
+              aria-hidden="true"
+            />
+          )}
+        </p>
+        <p className="mt-1 min-h-5 truncate text-[13px] leading-5 text-muted-foreground">
+          {details.join(" · ")}
+        </p>
+      </div>
     </>
   );
 
   return (
-    <li>
+    <li className="flex min-w-0 shadow-[1px_1px_0_var(--border)]">
       {linkable ? (
         <Link
           href={`/dashboard/projects/${project.id}`}
           className={cn(
-            "flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30 sm:px-5",
-            focusRing,
+            "group flex min-h-36 sm:min-h-44 w-full flex-col p-5 sm:p-6 transition-colors hover:bg-muted/30",
+            "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground",
           )}
         >
           {content}
         </Link>
       ) : (
-        <div className="flex items-center gap-3 px-4 py-3 opacity-70 sm:px-5">{content}</div>
+        <div className="flex min-h-36 sm:min-h-44 w-full flex-col p-5 opacity-65 sm:p-6">
+          {content}
+        </div>
       )}
     </li>
   );
@@ -128,6 +140,7 @@ export function ProjectsList({
   onCreateKeys,
   onKeysCreated,
 }: ProjectsListProps) {
+  const { t } = useI18n();
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
 
@@ -151,88 +164,86 @@ export function ProjectsList({
   }, [projects, filter, query]);
 
   return (
-    <div className="site-enter space-y-6 sm:space-y-8">
+    <div className="site-enter site-sheet">
       <PageHeader
-        title="Projects"
-        description="Open a project to view, add, and edit secrets. Values decrypt in your browser."
+        title={t("dashboard.projects.title")}
+        description={t("vault.projectsDescription")}
       />
 
       {!isLoading && !hasKeys && (
-        <MasterPasswordSetup
-          title="Set up your encryption keys"
-          description="Create a master password to encrypt secrets and unlock projects in the browser. Your keys are generated on this device and protected by Argon2id."
-          onCreate={onCreateKeys}
-          onCreated={onKeysCreated}
-        />
+        <MasterPasswordSetup onCreate={onCreateKeys} onCreated={onKeysCreated} />
       )}
 
       {keysCreated && hasKeys && (
-        <StatusBox variant="success">
-          Your encryption keys are ready. Projects shared with your email will appear here.
-        </StatusBox>
+        <div className="bg-background px-5 py-5 sm:px-6">
+          <StatusBox variant="success">{t("vault.keysReady")}</StatusBox>
+        </div>
       )}
 
       {isLoading ? (
-        <CardSkeleton label="projects" rows={4} />
+        <CardSkeleton label={t("dashboard.section.projects")} rows={4} />
       ) : (
-        <DashboardCard
-          title="Your projects"
-          description="Everything you own or can access. Shared projects are read-only."
-          footer="Decryption happens in your browser. Relic only stores encrypted values."
-          bodyClassName="p-0 sm:p-0"
-        >
+        <>
           {projects.length === 0 ? (
-            <div className="p-4 sm:p-5">
-              <EmptyState icon={FolderKanban} title="No projects yet">
-                Create a project from the CLI with{" "}
-                <code className="font-mono text-foreground">relic</code>, or ask a project owner to
-                share one with your email.
+            <div className="bg-background p-5 sm:p-8">
+              <EmptyState icon={FolderKanban} title={t("dashboard.projects.empty")}>
+                <Trans id="vault.noProjects" values={{ command: RELIC }} />
               </EmptyState>
             </div>
           ) : (
             <>
-              <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+              <div className="flex min-h-[4.25rem] flex-col gap-3 bg-background px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
                 <SegmentedTabs
-                  label="Filter projects"
+                  label={t("dashboard.projects.filter")}
                   value={filter}
                   onChange={setFilter}
                   options={[
-                    { value: "all", label: "All", count: counts.all },
-                    { value: "mine", label: "Mine", count: counts.mine },
-                    { value: "shared", label: "Shared with me", count: counts.shared },
-                    { value: "archived", label: "Archived", count: counts.archived },
+                    { value: "all", label: t("dashboard.filter.all"), count: counts.all },
+                    { value: "mine", label: t("dashboard.projects.mine"), count: counts.mine },
+                    {
+                      value: "shared",
+                      label: t("dashboard.projects.sharedWithMe"),
+                      count: counts.shared,
+                    },
+                    {
+                      value: "archived",
+                      label: t("dashboard.projects.archived"),
+                      count: counts.archived,
+                    },
                   ]}
                 />
                 {projects.length > SEARCH_THRESHOLD && (
                   <label className="relative block sm:w-48">
-                    <span className="sr-only">Search projects</span>
+                    <span className="sr-only">{t("dashboard.projects.searchLabel")}</span>
                     <Search
-                      className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                      className="pointer-events-none absolute top-1/2 start-3 size-3.5 -translate-y-1/2 text-muted-foreground"
                       aria-hidden="true"
                     />
                     <input
                       type="search"
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Search…"
-                      className="w-full border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground placeholder:text-muted-foreground transition-colors hover:border-foreground/50 focus-visible:border-foreground focus-visible:outline-none"
+                      placeholder={t("dashboard.projects.search")}
+                      className={cn(dashboardInput, "min-h-11 ps-9")}
                     />
                   </label>
                 )}
               </div>
 
               {visible.length === 0 ? (
-                <p className="px-4 py-8 text-center text-sm text-muted-foreground sm:px-5">
-                  {query
-                    ? `No projects match “${query.trim()}”.`
-                    : filter === "archived"
-                      ? "No archived projects."
-                      : filter === "shared"
-                        ? "Nobody has shared a project with you yet."
-                        : "No active projects. Create one from the CLI with relic."}
+                <p className="bg-background px-5 py-12 text-center text-sm text-muted-foreground">
+                  {query ? (
+                    t("dashboard.projects.noMatches", { query: query.trim() })
+                  ) : filter === "archived" ? (
+                    t("dashboard.projects.noArchived")
+                  ) : filter === "shared" ? (
+                    t("dashboard.projects.noShared")
+                  ) : (
+                    <Trans id="vault.noActive" values={{ command: RELIC }} />
+                  )}
                 </p>
               ) : (
-                <ul className="divide-y divide-border">
+                <ul className="grid gap-px overflow-hidden bg-background sm:grid-cols-2 xl:grid-cols-3">
                   {visible.map((project) => (
                     <ProjectRow key={project.id} project={project} />
                   ))}
@@ -240,7 +251,10 @@ export function ProjectsList({
               )}
             </>
           )}
-        </DashboardCard>
+          <p className="bg-background px-5 py-4 text-[13px] leading-5 text-muted-foreground sm:px-6">
+            {t("vault.browserOnly")}
+          </p>
+        </>
       )}
     </div>
   );

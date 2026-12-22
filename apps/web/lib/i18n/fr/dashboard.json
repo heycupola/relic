@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "Activité",
   "dashboard.nav.organization": "Organisation",
   "dashboard.nav.settings": "Paramètres",
+  "dashboard.nav.jump": "Aller à un projet ou une page",
+  "dashboard.nav.nothing": "Aucun résultat",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "Impossible de charger votre tableau de bord",
   "dashboard.error.description": "Réessayez dans un instant. Si le problème continue, contactez le support.",

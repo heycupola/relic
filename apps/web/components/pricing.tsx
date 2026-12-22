@@ -2,7 +2,7 @@
 
 import { api } from "@repo/backend";
 import { useConvexAuth, useQuery } from "convex/react";
-import { ArrowUpRight, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useProCheckout } from "@/hooks/useProCheckout";
@@ -10,7 +10,8 @@ import { useI18n } from "@/lib/i18n";
 import { useLocalizedPlans } from "@/lib/i18n/plans";
 import { FREE_PRICE_USD, FREE_PROJECTS, PRO_PRICE_USD } from "@/lib/plans";
 import { ENTERPRISE_URL } from "@/lib/site";
-import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
+import { primaryButton, secondaryButton } from "@/lib/styles";
+import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 
 const UPGRADE_LOGIN_URL = `/login?returnUrl=${encodeURIComponent("/dashboard?action=upgrade")}`;
@@ -77,20 +78,17 @@ export function Pricing() {
 
   return (
     <SectionWrapper label={t("common.pricing")} id="pricing">
-      <div className="site-container py-12 sm:py-16">
-        <div className="flex items-center justify-between">
-          <h2 className="site-heading">{t("common.pricing")}</h2>
-          <a
-            href={ENTERPRISE_URL}
-            target="_blank"
-            rel="noopener noreferrer"
-            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
+      <div className="site-container">
+        <SectionHead title={t("common.pricing")}>
+          <SectionLink href={ENTERPRISE_URL}>{t("common.enterprise")}</SectionLink>
+        </SectionHead>
+      </div>
+      <div className="mx-auto w-full max-w-5xl">
+        <div className="grid divide-y divide-border border-t border-border md:grid-cols-2 md:divide-x md:divide-y-0">
+          <article
+            aria-labelledby="plan-free"
+            className="flex flex-col gap-6 px-5 py-7 sm:p-8 lg:ps-12"
           >
-            {t("common.enterprise")} <ArrowUpRight className="size-4" aria-hidden="true" />
-          </a>
-        </div>
-        <div className="mt-6 grid divide-y divide-border border border-border md:grid-cols-2 md:divide-x md:divide-y-0">
-          <article aria-labelledby="plan-free" className="flex flex-col gap-6 p-5 sm:p-7">
             <div className="flex items-center justify-between gap-3">
               <h3 id="plan-free" className="text-xl font-medium tracking-tight">
                 {t("common.free")}
@@ -116,7 +114,7 @@ export function Pricing() {
           </article>
           <article
             aria-labelledby="plan-pro"
-            className="flex flex-col gap-6 bg-muted/20 p-5 sm:p-7"
+            className="flex flex-col gap-6 bg-muted/20 px-5 py-7 sm:p-8 lg:pe-12"
           >
             <div className="flex items-center justify-between gap-3">
               <h3 id="plan-pro" className="text-xl font-medium tracking-tight">

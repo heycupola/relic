@@ -2,11 +2,11 @@
 
 import { cn } from "@repo/ui/lib/utils";
 import { ArrowRight, LoaderCircle } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ContainerLines } from "@/components/container-lines";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { Logo } from "@/components/logo";
 import { ViewControls } from "@/components/view-controls";
 import { useI18n } from "@/lib/i18n";
 import { focusRing, primaryButton } from "@/lib/styles";
@@ -24,14 +24,7 @@ export function AccountShell({ children, className }: { children: ReactNode; cla
             aria-label={t("common.home")}
             className={`inline-flex min-h-11 items-center py-2 ${focusRing}`}
           >
-            <Image
-              src="/relic-logo-wordmark-dark.svg"
-              alt="Relic"
-              width={70}
-              height={28}
-              className="h-6 w-auto sm:h-7 dark:invert"
-              priority
-            />
+            <Logo />
           </Link>
           <ViewControls themeOnly />
         </div>

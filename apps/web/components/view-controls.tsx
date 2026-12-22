@@ -45,6 +45,7 @@ export function ViewControls({ themeOnly = false }: { themeOnly?: boolean }) {
   );
 }
 
+/** Hidden on the narrowest phones, where longer sign-in labels need the space. The footer links to it too. */
 function MarkdownSwitch() {
   const router = useRouter();
   const transition = useContext(HeroTransition);
@@ -67,7 +68,7 @@ function MarkdownSwitch() {
       title={label}
       aria-label={label}
       data-active={markdown}
-      className={`${control} data-[active=true]:bg-muted/70 data-[active=true]:text-foreground`}
+      className={`${control} max-[23.4rem]:hidden data-[active=true]:bg-muted/70 data-[active=true]:text-foreground`}
     >
       <svg viewBox="0 0 20 20" className="size-[18px]" aria-hidden="true" fill="currentColor">
         <path

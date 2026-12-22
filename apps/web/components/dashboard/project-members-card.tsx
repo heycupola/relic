@@ -1,7 +1,8 @@
 "use client";
 
 import { Users } from "lucide-react";
-import { formatDate } from "@/lib/format";
+import { useFormat } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import { CopyButton, DashboardCard, EmptyState, StatusLabel } from "./primitives";
 
 export interface ProjectMember {
@@ -22,12 +23,14 @@ export function ProjectMembersCard({
   members: ProjectMember[];
   canManage: boolean;
 }) {
+  const { t } = useI18n();
+  const { formatDate } = useFormat();
   const collaborators = members.filter((member) => member.role === "collaborator");
 
   return (
     <DashboardCard
-      title="Members"
-      description="People with access to this project. Emails and roles only, never keys."
+      title={t("team.members")}
+      description={t("team.membersText")}
       action={
         <span className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums text-muted-foreground">
           <Users className="size-3.5" aria-hidden="true" />
@@ -37,27 +40,27 @@ export function ProjectMembersCard({
       bodyClassName="p-0 sm:p-0"
       footer={
         collaborators.length === 0
-          ? "No collaborators yet. Share this project from the CLI or TUI."
+          ? t("team.noCollaborators")
           : canManage
-            ? "Collaborators have read-only access. Manage shares from the CLI or TUI."
-            : "You have read-only access to this project."
+            ? t("team.manageShares")
+            : t("team.readOnly")
       }
     >
       {members.length === 0 ? (
-        <div className="p-4 sm:p-5">
-          <EmptyState icon={Users} title="No members">
-            Membership metadata will appear here.
+        <div className="p-5 sm:p-6">
+          <EmptyState icon={Users} title={t("team.noMembers")}>
+            {t("team.noMembersText")}
           </EmptyState>
         </div>
       ) : (
         <ul className="divide-y divide-border">
           {members.map((member) => {
             const displayName = member.name?.trim();
-            const email = member.email ?? "Unknown email";
+            const email = member.email ?? t("team.unknownEmail");
             return (
-              <li key={member.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
+              <li key={member.id} className="flex items-start gap-3 px-5 py-3 sm:px-6">
                 <span
-                  className="mt-0.5 flex size-7 shrink-0 items-center justify-center border border-border bg-muted/20 font-mono text-[11px] uppercase text-foreground/70"
+                  className="mt-0.5 flex size-7 shrink-0 items-center justify-center border border-border bg-muted/20 font-mono text-xs uppercase text-foreground/70"
                   aria-hidden="true"
                 >
                   {(displayName ?? email).slice(0, 1)}
@@ -70,24 +73,27 @@ export function ProjectMembersCard({
                       </span>
                     )}
                     <StatusLabel
-                      status={member.role}
+                      status={t(member.role === "owner" ? "team.owner" : "team.collaborator")}
                       toneName={member.role === "owner" ? "success" : "info"}
                     />
                   </div>
-                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <p className="mt-1 flex items-center gap-1.5 text-xs leading-5 text-muted-foreground">
                     <span className="truncate font-mono">{email}</span>
                     <CopyButton
                       value={member.userId}
-                      label={`Copy ${email} user ID`}
+                      label={t("team.copyUserId", { email })}
                       className="p-0.5"
                     />
                   </p>
-                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                  <p className="mt-1 text-xs leading-5 text-muted-foreground wrap-anywhere">
                     {member.role === "owner"
-                      ? `Created project ${formatDate(member.sharedAt)}`
-                      : `Added ${formatDate(member.sharedAt)}${
-                          member.sharedByEmail ? ` by ${member.sharedByEmail}` : ""
-                        }`}
+                      ? t("team.createdOn", { date: formatDate(member.sharedAt) })
+                      : member.sharedByEmail
+                        ? t("team.addedBy", {
+                            date: formatDate(member.sharedAt),
+                            email: member.sharedByEmail,
+                          })
+                        : t("team.addedOn", { date: formatDate(member.sharedAt) })}
                   </p>
                 </div>
               </li>

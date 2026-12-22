@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "활동",
   "dashboard.nav.organization": "조직",
   "dashboard.nav.settings": "설정",
+  "dashboard.nav.jump": "프로젝트 또는 페이지로 이동",
+  "dashboard.nav.nothing": "검색 결과 없음",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "대시보드를 불러오지 못했습니다",
   "dashboard.error.description": "잠시 후 다시 시도하세요. 문제가 계속되면 지원팀에 문의하세요.",

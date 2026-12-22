@@ -267,7 +267,7 @@ export function OidcPolicyDialog({
               type="button"
               onClick={handleRemove}
               disabled={isSaving}
-              className={`border border-red-600/40 p-2.5 text-sm text-red-700 transition-colors enabled:hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 ${focusRing}`}
+              className={` border border-red-600/40 p-2.5 text-sm text-red-700 transition-colors enabled:hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 ${focusRing}`}
             >
               {t("settings.remove")}
             </button>
@@ -276,7 +276,7 @@ export function OidcPolicyDialog({
             type="button"
             onClick={handleClose}
             disabled={isSaving}
-            className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
           >
             {t("common.cancel")}
           </button>
@@ -285,7 +285,7 @@ export function OidcPolicyDialog({
             onClick={handleSave}
             disabled={isSaving || !isValid}
             aria-busy={isSaving}
-            className={`flex-1 p-2.5 text-sm ${primaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
             {isSaving ? t("settings.saving") : t("settings.save")}
           </button>
