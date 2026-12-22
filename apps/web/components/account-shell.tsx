@@ -33,17 +33,19 @@ export function AccountShell({ children, className }: { children: ReactNode; cla
               priority
             />
           </Link>
-          <div className="flex items-center gap-2">
-            <LanguageSwitcher compact />
-            <ViewControls themeOnly />
-          </div>
+          <ViewControls themeOnly />
         </div>
       </header>
-      <main className="site-container site-enter flex flex-1 items-center justify-center pt-8 pb-[max(4rem,env(safe-area-inset-bottom))] sm:pt-12 sm:pb-28">
+      <main className="site-container site-enter flex flex-1 items-center justify-center pt-8 pb-12 sm:pt-12 sm:pb-16">
         <div className={cn("flex w-full min-w-0 max-w-md flex-col gap-7", className)}>
           {children}
         </div>
       </main>
+      <footer className="border-t border-border pb-[env(safe-area-inset-bottom)]">
+        <div className="site-container flex justify-end py-2">
+          <LanguageSwitcher />
+        </div>
+      </footer>
     </div>
   );
 }
