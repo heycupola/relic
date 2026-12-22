@@ -290,7 +290,7 @@ export function VaultWorkspace({
   };
 
   return (
-    <div className="ph-no-capture mx-auto w-full max-w-5xl space-y-6 px-4 py-8 sm:space-y-8 sm:px-6 sm:py-10 lg:px-12">
+    <div className="ph-no-capture site-enter space-y-6 sm:space-y-8">
       <div className="space-y-3">
         <Link
           href={backHref}
