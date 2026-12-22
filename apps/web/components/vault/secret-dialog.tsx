@@ -1,5 +1,7 @@
 "use client";
 
+import { cn } from "@repo/ui/lib/utils";
+import { dashboardInput } from "@/components/dashboard/primitives";
 import { LoaderCircle } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Dialog } from "@/components/dialog";
@@ -182,7 +184,7 @@ export function SecretDialog({
       <form onSubmit={(event) => void handleSubmit(event)} className="ph-no-capture">
         <div className="space-y-4 p-5">
           <div className="space-y-2">
-            <h2 id={titleId} className="text-base font-semibold text-foreground">
+            <h2 id={titleId} className="text-lg font-medium tracking-tight">
               {editing ? `Edit ${secret?.key ?? "secret"}` : "Add secret"}
             </h2>
             <p className="text-sm leading-relaxed text-foreground/70">
@@ -208,7 +210,7 @@ export function SecretDialog({
               <button
                 type="button"
                 onClick={onClose}
-                className={`px-4 py-2 text-sm ${secondaryButton}`}
+                className={`min-h-11 px-4 text-sm ${secondaryButton}`}
               >
                 Close
               </button>
@@ -230,7 +232,7 @@ export function SecretDialog({
                   spellCheck={false}
                   autoFocus
                   disabled={saving}
-                  className="w-full border border-border bg-background p-2.5 font-mono text-sm text-foreground placeholder:text-muted-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
+                  className={cn(dashboardInput, "min-h-11 font-mono")}
                 />
               </div>
 
@@ -247,7 +249,7 @@ export function SecretDialog({
                   autoCapitalize="off"
                   spellCheck={false}
                   disabled={saving}
-                  className="w-full resize-y border border-border bg-background p-2.5 font-mono text-sm text-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
+                  className="w-full resize-y border border-foreground/20 bg-card p-2.5 font-mono text-sm text-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
                 />
               </div>
 
@@ -315,7 +317,7 @@ export function SecretDialog({
                   type="button"
                   onClick={onClose}
                   disabled={saving}
-                  className={`flex-1 px-4 py-2 text-sm ${secondaryButton}`}
+                  className={`flex-1 min-h-11 px-4 text-sm ${secondaryButton}`}
                 >
                   Cancel
                 </button>
@@ -323,7 +325,7 @@ export function SecretDialog({
                   type="submit"
                   disabled={!canSave}
                   aria-busy={saving}
-                  className={`inline-flex flex-1 items-center justify-center gap-2 px-4 py-2 text-sm ${primaryButton}`}
+                  className={`inline-flex flex-1 items-center justify-center gap-2 min-h-11 px-4 text-sm ${primaryButton}`}
                 >
                   {saving && (
                     <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />

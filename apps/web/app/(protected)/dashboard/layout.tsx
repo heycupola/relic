@@ -1,7 +1,5 @@
 import type { Metadata } from "next";
-import { ContainerLines } from "@/components/container-lines";
 import { DashboardNav } from "@/components/dashboard/dashboard-nav";
-import { Header } from "@/components/header";
 import { MinifiedFooter } from "@/components/minified-footer";
 import { Trans } from "@/lib/i18n";
 
@@ -19,16 +17,15 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         <Trans id="dashboard.nav.skip" />
       </a>
-      <ContainerLines />
-      <Header showLogout />
-      <DashboardNav />
-      <main
-        id="dashboard-content"
-        className="site-container flex-1 scroll-mt-20 pt-8 pb-12 sm:pt-10 sm:pb-16"
-      >
-        {children}
-      </main>
-      <MinifiedFooter />
+      <div className="mx-auto grid w-full max-w-[100rem] flex-1 border-border min-[100rem]:border-x grid-cols-1 max-lg:content-start lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+        <DashboardNav />
+        <div className="flex min-w-0 flex-col border-border lg:border-s">
+          <main id="dashboard-content" className="-mb-px flex flex-1 scroll-mt-28 flex-col">
+            {children}
+          </main>
+          <MinifiedFooter className="max-w-none sm:px-6 lg:px-6" />
+        </div>
+      </div>
     </div>
   );
 }

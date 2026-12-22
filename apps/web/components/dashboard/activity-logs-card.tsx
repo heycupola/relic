@@ -464,14 +464,14 @@ export function ActivityLogsCard({
       bodyClassName="flex min-h-0 flex-col p-0 sm:p-0"
     >
       {logs.length === 0 ? (
-        <div className="flex flex-1 items-center justify-center p-4 sm:p-5">
+        <div className="flex flex-1 items-center justify-center p-5 sm:p-6">
           <EmptyState icon={Activity} title={emptyTitle ?? t("dashboard.activity.empty")}>
             {emptyDescription ?? t("dashboard.activity.emptyDescription")}
           </EmptyState>
         </div>
       ) : (
         <>
-          <div className="border-b border-border p-2 sm:px-3">
+          <div className="border-b border-border px-3 py-2 sm:px-4">
             <SegmentedTabs
               label={t("dashboard.activity.filter")}
               value={category}
@@ -485,24 +485,28 @@ export function ActivityLogsCard({
               ]}
             />
           </div>
-          {/* On lg the list takes no intrinsic height, so the sidebar sets the row height and the list fills it. */}
+          {/* On xl the list takes no intrinsic height, so the sidebar sets the row height and the list fills it. */}
           <div
             className={cn(
-              "max-h-[420px] overflow-y-auto lg:h-0 lg:max-h-none lg:min-h-[280px] lg:flex-1",
+              "max-h-[420px] overflow-y-auto xl:max-h-none xl:min-h-[440px] xl:flex-1 xl:[contain:size]",
               thinScrollbar,
             )}
           >
             {groups.length === 0 ? (
               <p
                 role="status"
-                className="px-4 py-8 text-center text-sm text-muted-foreground sm:px-5"
+                className="px-5 py-8 text-center text-sm text-muted-foreground sm:px-6"
               >
                 {t("dashboard.activity.noMatches")}
               </p>
             ) : (
               groups.map((group) => (
-                <section key={group.label} aria-label={group.label}>
-                  <h3 className="sticky top-0 z-10 border-b border-border bg-card px-4 py-2 font-mono text-xs text-muted-foreground sm:px-5">
+                <section
+                  key={group.label}
+                  aria-label={group.label}
+                  className="not-first:border-t not-first:border-border"
+                >
+                  <h3 className="sticky top-0 z-10 border-b border-border bg-card px-5 py-2 font-mono text-xs text-muted-foreground sm:px-6">
                     {group.label}
                   </h3>
                   <ul className="divide-y divide-border">
@@ -552,7 +556,7 @@ function ActivityRow({
   const detail = d.subject ?? d.countLabel;
 
   return (
-    <li className="flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted/30 sm:px-5">
+    <li className="flex items-start gap-3 px-5 py-3 transition-colors hover:bg-muted/30 sm:px-6">
       <Icon className={cn("mt-0.5 size-4 shrink-0", tone[d.tone])} aria-hidden="true" />
       <div className="min-w-0 flex-1 space-y-0.5">
         <p className="text-sm wrap-anywhere text-foreground">

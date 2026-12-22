@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "Aktywność",
   "dashboard.nav.organization": "Organizacja",
   "dashboard.nav.settings": "Ustawienia",
+  "dashboard.nav.jump": "Przejdź do projektu lub strony",
+  "dashboard.nav.nothing": "Nic nie znaleziono",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "Nie udało się wczytać panelu",
   "dashboard.error.description": "Spróbuj ponownie za chwilę. Jeśli problem się utrzyma, skontaktuj się ze wsparciem.",

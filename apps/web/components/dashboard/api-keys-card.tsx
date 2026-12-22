@@ -97,7 +97,7 @@ export function ApiKeysCard({ apiKeys, projectNames, isLoading, hasPro }: ApiKey
                 <button
                   type="button"
                   onClick={openCreate}
-                  className={`min-h-11 px-3 py-2 text-sm ${primaryButton}`}
+                  className={`min-h-11 px-3.5 text-sm ${primaryButton}`}
                 >
                   {t("settings.apiKeys.createFirst")}
                 </button>
@@ -113,7 +113,7 @@ export function ApiKeysCard({ apiKeys, projectNames, isLoading, hasPro }: ApiKey
                 <button
                   type="button"
                   onClick={() => setShowUpgradeDialog(true)}
-                  className={`min-h-11 px-3 py-2 text-sm ${secondaryButton}`}
+                  className={`min-h-11 px-3.5 text-sm ${secondaryButton}`}
                 >
                   {t("settings.plan.viewPro")}
                 </button>

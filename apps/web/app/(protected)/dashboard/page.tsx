@@ -7,7 +7,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityLogsCard } from "@/components/dashboard/activity-logs-card";
 import { ApiKeysCard } from "@/components/dashboard/api-keys-card";
 import { GetStartedCard } from "@/components/dashboard/get-started-card";
-import { PageHeader } from "@/components/dashboard/page-header";
 import { PlanCard } from "@/components/dashboard/plan-card";
 import { CardSkeleton } from "@/components/dashboard/primitives";
 import {
@@ -19,6 +18,7 @@ import { RotationCard } from "@/components/dashboard/rotation-card";
 import { ServiceAccountsCard } from "@/components/dashboard/service-accounts-card";
 import { type Stat, StatStrip } from "@/components/dashboard/stat-strip";
 import { Dialog } from "@/components/dialog";
+import { ContentArt } from "@/components/hero-art/content-art";
 import { StatusBox } from "@/components/status-box";
 import { usePaginatedActionLogs } from "@/hooks/usePaginatedActionLogs";
 import { useProCheckout } from "@/hooks/useProCheckout";
@@ -265,7 +265,7 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => setUpgradeState("idle")}
-            className={`w-full p-2.5 text-sm ${primaryButton}`}
+            className={`w-full min-h-11 px-5 text-sm ${primaryButton}`}
           >
             {t("dashboard.upgrade.acknowledge")}
           </button>
@@ -283,18 +283,33 @@ export default function DashboardPage() {
           <button
             type="button"
             onClick={() => setUpgradeState("idle")}
-            className={`w-full p-2.5 text-sm ${secondaryButton}`}
+            className={`w-full min-h-11 px-5 text-sm ${secondaryButton}`}
           >
             {t("common.close")}
           </button>
         </div>
       </Dialog>
 
-      <div className="site-enter space-y-6 sm:space-y-8">
-        <PageHeader title={greeting(t, firstName)} description={summary} />
+      <div className="site-enter site-sheet">
+        <header className="relative flex min-h-52 items-center gap-8 overflow-hidden bg-background px-5 py-8 sm:px-6 md:pe-64">
+          <div className="min-w-0">
+            <h1 className="text-3xl leading-[1.1] font-[550] tracking-[-0.04em] text-balance wrap-anywhere sm:text-[2.75rem]">
+              {greeting(t, firstName)}
+            </h1>
+            <p className="mt-3 max-w-md leading-relaxed text-pretty text-foreground/65">
+              {summary}
+            </p>
+          </div>
+          <ContentArt
+            priority
+            artwork="safe"
+            className="pointer-events-none absolute end-4 top-1/2 w-52 -translate-y-1/2 max-md:hidden"
+          />
+        </header>
+        <StatStrip stats={stats} isLoading={isLoading || logsLoading} />
 
         {(showGraceNotice || showRestrictedNotice) && (
-          <div className="space-y-3">
+          <div className="space-y-3 bg-background px-5 py-5 sm:px-6">
             {showGraceNotice && (
               <StatusBox variant="warning">
                 <h2 className="text-sm font-medium text-foreground">
@@ -324,10 +339,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <StatStrip stats={stats} isLoading={isLoading || logsLoading} />
-
-        <div className="grid gap-5 sm:gap-6 lg:grid-cols-[minmax(0,1fr)_19rem]">
-          <div className="flex min-w-0 flex-col gap-5 sm:gap-6">
+        <div className="grid gap-px xl:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="flex min-w-0 flex-col gap-px">
             {showGetStarted && (
               <GetStartedCard
                 hasProject={projects.length > 0}
@@ -348,12 +361,12 @@ export default function DashboardPage() {
                 canLoadMore={canLoadMore}
                 isLoadingMore={isLoadingMore}
                 onLoadMore={loadMore}
-                className="lg:flex-1"
+                className="flex-1"
               />
             )}
           </div>
           <aside
-            className="grid min-w-0 gap-5 sm:gap-6 md:grid-cols-2 lg:flex lg:flex-col"
+            className="grid min-w-0 gap-px md:grid-cols-2 xl:flex xl:flex-col"
             aria-label={t("dashboard.section.planAndRotation")}
           >
             {isLoading ? (
@@ -369,25 +382,22 @@ export default function DashboardPage() {
             {rotationAlerts === undefined ? (
               <CardSkeleton label={t("dashboard.section.rotation")} rows={2} />
             ) : (
-              <RotationCard alerts={rotationAlerts} className="lg:flex-1" />
+              <RotationCard alerts={rotationAlerts} className="xl:flex-1" />
             )}
           </aside>
         </div>
 
         {!showGetStarted && <QuickActionsCard />}
 
-        <section
-          aria-labelledby="machine-access-heading"
-          className="space-y-5 pt-2 sm:space-y-6 sm:pt-4"
-        >
-          <div className="space-y-1.5">
+        <section aria-labelledby="machine-access-heading" className="flex flex-col gap-px">
+          <div className="space-y-1.5 bg-background px-5 pt-14 pb-6 sm:px-6">
             <h2 id="machine-access-heading" className="site-heading">
               {t("dashboard.machine.title")}
             </h2>
             <p className="text-sm text-foreground/65">{t("dashboard.machine.description")}</p>
           </div>
           <div
-            className={`grid gap-5 sm:gap-6 ${!hasPro && apiKeysData?.length === 0 ? "md:grid-cols-2" : ""}`}
+            className={`grid gap-px ${!hasPro && apiKeysData?.length === 0 ? "md:grid-cols-2" : ""}`}
           >
             {isLoading ? (
               <CardSkeleton label={t("dashboard.section.serviceAccounts")} rows={2} />

@@ -19,6 +19,7 @@ import {
   CardSkeleton,
   CopyButton,
   DashboardCard,
+  dashboardInput,
   EmptyState,
   StatusLabel,
   tone,
@@ -171,8 +172,7 @@ interface OrganizationSettingsProps {
   actions: OrganizationActions;
 }
 
-const inputClass =
-  "w-full border border-border bg-background p-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:outline-none disabled:opacity-50";
+const inputClass = cn(dashboardInput, "min-h-11");
 const labelClass = "block text-xs text-muted-foreground";
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -205,13 +205,13 @@ function slugify(value: string): string {
 
 function CopyField({ label, value }: { label: string; value: string }) {
   return (
-    <div className="space-y-1">
+    <div className="min-w-0 space-y-1.5">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <div className="flex items-center gap-2 border border-border bg-muted/20 px-2.5 py-2">
+      <div className="flex items-center gap-2 border border-border bg-muted/20 ps-3">
         <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground scrollbar-none">
           {value}
         </code>
-        <CopyButton value={value} label={`Copy ${label}`} className="p-1" />
+        <CopyButton value={value} label={`Copy ${label}`} />
       </div>
     </div>
   );
@@ -219,7 +219,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
 
 function RoleBadge({ role }: { role: string }) {
   return (
-    <span className="inline-flex items-center border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+    <span className="inline-flex items-center bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground/70">
       {role}
     </span>
   );
@@ -242,7 +242,7 @@ function Field({
         {label}
       </label>
       {children}
-      {hint && <p className="text-[11px] text-muted-foreground text-pretty">{hint}</p>}
+      {hint && <p className="text-xs text-muted-foreground text-pretty">{hint}</p>}
     </div>
   );
 }
@@ -393,7 +393,7 @@ function ProviderFormDialog({
     <Dialog open onClose={busy ? () => {} : onClose} closeOnBackdrop={!busy}>
       <form onSubmit={handleSubmit} className="max-h-[85dvh] space-y-4 overflow-y-auto p-5">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-foreground">
+          <h2 className="text-lg font-medium tracking-tight">
             {editing ? "Edit identity provider" : "Add identity provider"}
           </h2>
           <p className="text-xs text-muted-foreground text-pretty">
@@ -412,7 +412,7 @@ function ProviderFormDialog({
                 aria-checked={type === option}
                 onClick={() => setType(option)}
                 className={cn(
-                  "border-2 px-3 py-2 text-sm transition-colors",
+                  " border px-3 py-2 text-sm transition-colors",
                   focusRing,
                   type === option
                     ? "border-foreground bg-foreground text-background"
@@ -604,7 +604,7 @@ function ProviderFormDialog({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
           >
             Cancel
           </button>
@@ -612,7 +612,7 @@ function ProviderFormDialog({
             type="submit"
             disabled={busy}
             aria-busy={busy}
-            className={`flex-1 p-2.5 text-sm ${primaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
             {busy ? "Saving…" : editing ? "Save changes" : "Add provider"}
           </button>
@@ -665,7 +665,7 @@ function ScimTokenDialog({
     <Dialog open onClose={busy ? () => {} : onClose} closeOnBackdrop={!busy}>
       <div className="max-h-[85dvh] space-y-4 overflow-y-auto p-5">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-foreground">Generate SCIM token</h2>
+          <h2 className="text-lg font-medium tracking-tight">Generate SCIM token</h2>
           <p className="text-xs text-muted-foreground text-pretty">
             Create a token for this organization. Relic stores only a hash of the token and shows it
             once.
@@ -683,7 +683,7 @@ function ScimTokenDialog({
             <button
               type="button"
               onClick={onClose}
-              className={`w-full p-2.5 text-sm ${primaryButton}`}
+              className={`w-full min-h-11 px-5 text-sm ${primaryButton}`}
             >
               Done
             </button>
@@ -716,7 +716,7 @@ function ScimTokenDialog({
                 type="button"
                 onClick={onClose}
                 disabled={busy}
-                className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+                className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
               >
                 Cancel
               </button>
@@ -724,7 +724,7 @@ function ScimTokenDialog({
                 type="submit"
                 disabled={busy}
                 aria-busy={busy}
-                className={`flex-1 p-2.5 text-sm ${primaryButton}`}
+                className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
               >
                 {busy ? "Generating…" : "Generate token"}
               </button>
@@ -773,7 +773,7 @@ function CreateOrganizationDialog({
     <Dialog open onClose={busy ? () => {} : onClose} closeOnBackdrop={!busy}>
       <form onSubmit={handleSubmit} className="max-h-[85dvh] space-y-4 overflow-y-auto p-5">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-foreground">Create organization</h2>
+          <h2 className="text-lg font-medium tracking-tight">Create organization</h2>
           <p className="text-xs text-muted-foreground text-pretty">
             Organizations group your team&apos;s SSO and SCIM configuration.
           </p>
@@ -817,7 +817,7 @@ function CreateOrganizationDialog({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
           >
             Cancel
           </button>
@@ -825,7 +825,7 @@ function CreateOrganizationDialog({
             type="submit"
             disabled={busy}
             aria-busy={busy}
-            className={`flex-1 p-2.5 text-sm ${primaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
             {busy ? "Creating…" : "Create organization"}
           </button>
@@ -864,7 +864,7 @@ function RemoveMemberDialog({
     <Dialog open onClose={busy ? () => {} : onClose} closeOnBackdrop={!busy}>
       <div className="max-h-[85dvh] space-y-4 overflow-y-auto p-5">
         <div className="space-y-2">
-          <h2 className="text-base font-semibold text-foreground">Remove {member.email}?</h2>
+          <h2 className="text-lg font-medium tracking-tight">Remove {member.email}?</h2>
           <p className="text-sm leading-relaxed text-foreground/70 text-pretty">
             Their project shares will be revoked immediately, and the owner of each affected project
             will need to rotate the project key on their device.
@@ -880,7 +880,7 @@ function RemoveMemberDialog({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
           >
             Cancel
           </button>
@@ -889,7 +889,7 @@ function RemoveMemberDialog({
             onClick={() => void handleRemove()}
             disabled={busy}
             aria-busy={busy}
-            className={`flex-1 p-2.5 text-sm ${dangerButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${dangerButton}`}
           >
             {busy ? "Removing…" : "Remove member"}
           </button>
@@ -941,7 +941,7 @@ export function OrganizationSettings({
   );
 
   return (
-    <div className="site-enter space-y-6 sm:space-y-8">
+    <div className="site-enter site-sheet">
       <PageHeader
         title="Organization"
         description="Single sign-on and SCIM provisioning for your team. Setting them up requires Pro."
@@ -950,7 +950,7 @@ export function OrganizationSettings({
             <button
               type="button"
               onClick={() => setCreateOrgOpen(true)}
-              className={`flex items-center gap-2 px-3.5 py-2 text-sm ${secondaryButton}`}
+              className={`flex items-center gap-2 min-h-11 px-3.5 text-sm ${secondaryButton}`}
             >
               <Plus className="size-4" aria-hidden="true" />
               New organization
@@ -960,7 +960,7 @@ export function OrganizationSettings({
       />
 
       {isLoading ? (
-        <div className="space-y-5">
+        <div className="flex flex-col gap-px">
           <CardSkeleton label="organization" rows={2} />
           <CardSkeleton label="identity providers" rows={3} />
         </div>
@@ -976,7 +976,7 @@ export function OrganizationSettings({
               <button
                 type="button"
                 onClick={() => setCreateOrgOpen(true)}
-                className={`flex items-center gap-2 px-4 py-2 text-sm ${primaryButton}`}
+                className={`flex items-center gap-2 min-h-11 px-4 text-sm ${primaryButton}`}
               >
                 <Plus className="size-4" aria-hidden="true" />
                 Create organization
@@ -987,19 +987,16 @@ export function OrganizationSettings({
           </EmptyState>
         </DashboardCard>
       ) : (
-        <div className="space-y-4 sm:space-y-5">
+        <div className="flex flex-col gap-px">
           {actionError && (
-            <p
-              role="alert"
-              className={`border border-red-500/30 bg-red-500/5 p-3 text-sm ${tone.danger}`}
-            >
+            <p role="alert" className={`bg-background px-5 py-4 text-sm sm:px-6 ${tone.danger}`}>
               {actionError}
             </p>
           )}
           {actionNotice && (
             <p
               role="status"
-              className={`flex items-center gap-2 border border-border bg-muted/20 p-3 text-sm ${tone.success}`}
+              className={`flex items-center gap-2 bg-background px-5 py-4 text-sm sm:px-6 ${tone.success}`}
             >
               <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
               {actionNotice}
@@ -1021,7 +1018,7 @@ export function OrganizationSettings({
                   <select
                     value={selectedOrganizationId ?? selected.organization.id}
                     onChange={(event) => onSelectOrganization(event.target.value)}
-                    className="border border-border bg-background px-2 py-1.5 text-xs text-foreground focus-visible:border-foreground focus-visible:outline-none"
+                    className="min-h-11 border border-foreground/20 bg-card px-3 text-sm text-foreground focus-visible:border-foreground focus-visible:outline-none"
                   >
                     {data.organizations.map((organization) => (
                       <option key={organization.id} value={organization.id}>
@@ -1033,7 +1030,7 @@ export function OrganizationSettings({
               ) : undefined
             }
           >
-            <div className="flex items-start gap-3 border border-border bg-muted/20 p-3">
+            <div className="flex max-w-2xl items-start gap-3">
               <ShieldCheck className={`mt-0.5 size-4 shrink-0 ${tone.info}`} aria-hidden="true" />
               <div className="space-y-0.5 text-sm">
                 <p className="font-medium text-foreground">SSO replaces sign-in only</p>
@@ -1054,13 +1051,14 @@ export function OrganizationSettings({
                 <button
                   type="button"
                   onClick={() => setProviderDialog({ mode: "create" })}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs ${primaryButton}`}
+                  className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
                   Add provider
                 </button>
               ) : undefined
             }
+            bodyClassName={isAdmin && selected.ssoProviders.length > 0 ? "p-0 sm:p-0" : undefined}
           >
             {!isAdmin ? (
               <p className="text-sm text-muted-foreground">
@@ -1074,7 +1072,7 @@ export function OrganizationSettings({
                   <button
                     type="button"
                     onClick={() => setProviderDialog({ mode: "create" })}
-                    className={`flex items-center gap-2 px-4 py-2 text-sm ${primaryButton}`}
+                    className={`flex items-center gap-2 min-h-11 px-4 text-sm ${primaryButton}`}
                   >
                     <Plus className="size-4" aria-hidden="true" />
                     Add provider
@@ -1085,7 +1083,7 @@ export function OrganizationSettings({
                 domain with a DNS TXT record.
               </EmptyState>
             ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-border">
                 {selected.ssoProviders.map((provider) => {
                   const domains = provider.domain
                     .split(",")
@@ -1098,17 +1096,14 @@ export function OrganizationSettings({
                   const identifier =
                     verification?.identifier ?? `_better-auth-token-${provider.providerId}`;
                   return (
-                    <div
-                      key={provider.providerId}
-                      className="space-y-3 border border-border p-3 sm:p-4"
-                    >
+                    <div key={provider.providerId} className="space-y-4 px-5 py-5 sm:px-6">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-mono text-sm font-medium text-foreground">
                               {provider.providerId}
                             </h3>
-                            <span className="border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+                            <span className="bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground/70">
                               {provider.type}
                             </span>
                             <StatusLabel
@@ -1149,24 +1144,24 @@ export function OrganizationSettings({
                       </div>
 
                       {provider.type === "oidc" ? (
-                        <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           <CopyField label="Redirect URI" value={provider.redirectUri} />
-                          <div className="space-y-1">
+                          <div className="space-y-1.5">
                             <p className="text-xs text-muted-foreground">Client ID</p>
-                            <p className="border border-border bg-muted/20 px-2.5 py-2 font-mono text-xs text-foreground">
+                            <p className="flex min-h-[2.875rem] items-center border border-border bg-muted/20 px-3 font-mono text-xs text-foreground">
                               {provider.oidcConfig?.clientIdLastFour ?? "****"}
                             </p>
                           </div>
                         </div>
                       ) : (
-                        <div className="grid gap-2 sm:grid-cols-2">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                           <CopyField label="ACS URL" value={provider.samlAcsUrl} />
                           <CopyField label="SP metadata URL" value={provider.spMetadataUrl} />
                         </div>
                       )}
 
                       {!provider.domainVerified && (
-                        <div className="space-y-3 border border-yellow-500/30 bg-yellow-500/5 p-3">
+                        <div className="space-y-3 border-s-2 border-amber-500 ps-4">
                           <div className="space-y-0.5">
                             <p className="text-xs font-medium text-foreground">
                               Verify domain ownership
@@ -1259,7 +1254,7 @@ export function OrganizationSettings({
                 <button
                   type="button"
                   onClick={() => setScimDialogOpen(true)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs ${primaryButton}`}
+                  className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
                   Generate token
@@ -1332,12 +1327,13 @@ export function OrganizationSettings({
             <DashboardCard
               title="Pending key rotations"
               description="These projects had a collaborator removed by SCIM. Rotate the project key from your device to finish revoking access."
+              bodyClassName="p-0 sm:p-0"
             >
-              <div className="space-y-2">
+              <div className="divide-y divide-border">
                 {pendingRotations.map((rotation) => (
                   <div
                     key={rotation.id}
-                    className="flex flex-wrap items-center justify-between gap-2 border border-border p-3"
+                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-foreground">{rotation.projectName}</p>
@@ -1357,6 +1353,7 @@ export function OrganizationSettings({
           <DashboardCard
             title="Members"
             description="People in this organization. Removing someone revokes their project access and queues key rotation."
+            bodyClassName="p-0 sm:p-0"
           >
             <div className="divide-y divide-border">
               {selected.members.map((member) => {
@@ -1364,7 +1361,7 @@ export function OrganizationSettings({
                 return (
                   <div
                     key={member.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6"
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">

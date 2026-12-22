@@ -52,7 +52,7 @@ function ActivityProjectRow({ project }: { project: ActivityProject }) {
       <Link
         href={`/dashboard/activity/${project.id}`}
         className={cn(
-          "flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30 sm:px-5",
+          "flex items-center gap-3 px-5 py-3 transition-colors hover:bg-muted/30 sm:px-6",
           focusRing,
         )}
       >
@@ -118,7 +118,7 @@ export function ActivityProjectsCard({
     >
       {isLoading ? (
         <div
-          className="space-y-2.5 p-4 animate-pulse motion-reduce:animate-none sm:p-5"
+          className="space-y-2.5 p-5 animate-pulse motion-reduce:animate-none sm:p-6"
           aria-busy="true"
         >
           <span className="sr-only">Loading projects…</span>
@@ -127,7 +127,7 @@ export function ActivityProjectsCard({
           ))}
         </div>
       ) : projects.length === 0 ? (
-        <div className="p-4 sm:p-5">
+        <div className="p-5 sm:p-6">
           <EmptyState icon={FolderKanban} title="No active projects yet">
             Create a project from the CLI or TUI and its team activity will show up here.
           </EmptyState>

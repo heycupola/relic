@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "アクティビティ",
   "dashboard.nav.organization": "組織",
   "dashboard.nav.settings": "設定",
+  "dashboard.nav.jump": "プロジェクトまたはページへ移動",
+  "dashboard.nav.nothing": "見つかりませんでした",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "ダッシュボードを読み込めませんでした",
   "dashboard.error.description": "しばらくしてから再試行してください。問題が続く場合はサポートに連絡してください。",
