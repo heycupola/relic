@@ -1,13 +1,30 @@
 /* Relic brand tokens. docs/brand.md explains when to use each one. */
 :root {
-  --brand-ink: #0a0a0a;
+  --brand-violet-950: #07050d;
+  --brand-violet-900: #0e0c19;
+  --brand-violet-850: #171329;
+  --brand-violet-800: #241d43;
+  --brand-violet-700: #3a2a76;
+  --brand-violet-600: #5639b5;
+  --brand-violet-500: #7453e5;
+  --brand-violet-400: #9a82f5;
+  --brand-violet-300: #beadf9;
+  --brand-violet-200: #dad0fb;
+  --brand-violet-100: #efe9fd;
+  --brand-violet-50: #f8f5fd;
+
+  /* Only a value that is readable right now, and the light in the seam, are ember. */
+  --brand-ember: #ffa141;
+  --brand-ember-ink: #9d4613;
+
+  --brand-ink: var(--brand-violet-950);
   --brand-paper: #ffffff;
-  --brand-bone: #fafaf9;
-  --brand-violet: #6e56cf;
-  --brand-lilac: #baa7ff;
+  --brand-bone: var(--brand-violet-50);
+  --brand-violet: var(--brand-violet-500);
+  --brand-lilac: var(--brand-violet-300);
 
   --brand-ease: cubic-bezier(0.22, 1, 0.36, 1);
   --brand-duration-fast: 180ms;
-  --brand-duration-enter: 450ms;
+  --brand-duration-enter: 600ms;
   --brand-duration-decipher: 1400ms;
 }

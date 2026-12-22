@@ -6,7 +6,9 @@ import { type MessageKey, useI18n } from "@/lib/i18n";
 import { AGENTS_PATH, SITE_DOCS_URL } from "@/lib/site";
 import { WORKFLOWS } from "@/lib/site-copy";
 import { ArrowLink } from "./arrow-link";
-import { RailSection } from "./section-wrapper";
+import { SectionHead } from "./section-head";
+import { SectionWrapper } from "./section-wrapper";
+import { Window } from "./window";
 
 type Command = (typeof WORKFLOWS)[number]["command"];
 /** A `$` line is typed by you; the rest is what the command prints. */
@@ -108,24 +110,20 @@ const DEMOS: Record<Command, { title: MessageKey; description: MessageKey; lines
 
 function Transcript({ lines }: { lines: Line[] }) {
   return (
-    <pre
-      lang="en-US"
-      dir="ltr"
-      className="font-mono text-[13px] leading-6 whitespace-pre-wrap wrap-anywhere"
-    >
+    <pre className="p-5 font-mono text-[13px] leading-7 whitespace-pre-wrap wrap-anywhere sm:p-8 lg:text-[0.9375rem] lg:leading-8">
       {lines.map(([text, tone], index) => (
         <span
           key={index}
           className={cn(
-            "site-enter block min-h-6",
-            tone === "ink" && "text-ink",
-            tone === "muted" && "text-foreground/60",
+            "site-enter block min-h-7 text-white/90 lg:min-h-8",
+            tone === "ink" && "text-[var(--brand-violet-300)]",
+            tone === "muted" && "text-white/55",
           )}
           style={{ animationDelay: `${index * 45}ms` }}
         >
           {text.startsWith("$ ") ? (
             <>
-              <span className="text-ink select-none">$ </span>
+              <span className="text-[var(--brand-violet-400)] select-none">$ </span>
               {text.slice(2)}
             </>
           ) : (
@@ -139,63 +137,66 @@ function Transcript({ lines }: { lines: Line[] }) {
 
 export function Features() {
   const { t } = useI18n();
-  const [open, setOpen] = useState<Command | null>("relic run");
-  const stage = open ?? "relic run";
-
-  const details = (command: Command, docs: string) => (
-    <>
-      <p className="text-[0.9375rem] leading-relaxed text-pretty text-foreground/70">
-        {t(DEMOS[command].description)}
-      </p>
-      <ArrowLink href={command === "relic mcp" ? AGENTS_PATH : `${SITE_DOCS_URL}${docs}`}>
-        {command === "relic mcp" ? t("home.agentsSetup") : t("common.docs")}
-      </ArrowLink>
-    </>
-  );
+  const [selected, setSelected] = useState<Command>("relic run");
 
   return (
-    <RailSection id="features" label={t("home.features")} title={t("home.how")}>
-      <div className="md:grid md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
-        <ul className="divide-y divide-border md:border-e md:border-border">
-          {WORKFLOWS.map(({ command, docs }) => {
-            const selected = open === command;
-            return (
-              <li key={command}>
-                <h3>
-                  <button
-                    type="button"
-                    aria-expanded={selected}
-                    onClick={() => setOpen(selected ? null : command)}
-                    className="group flex min-h-14 w-full flex-wrap items-center justify-between gap-x-4 gap-y-1 px-5 py-3.5 text-start transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-expanded:bg-muted/40 sm:px-8 md:px-6"
-                  >
-                    <span className="font-medium">{t(DEMOS[command].title)}</span>
-                    <code
-                      lang="en-US"
-                      dir="ltr"
-                      className="font-mono text-xs text-foreground/60 transition-colors group-hover:text-foreground group-aria-expanded:text-ink"
+    <SectionWrapper id="features" label={t("home.features")} className="pt-28 lg:pt-44">
+      <div className="site-container">
+        <SectionHead title={t("home.how")} />
+        <div className="mt-8 grid gap-x-14 lg:mt-12 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)]">
+          <ul>
+            {WORKFLOWS.map(({ command, docs }) => {
+              const open = selected === command;
+              return (
+                <li key={command} className="border-t border-border first:border-t-0">
+                  <h3>
+                    <button
+                      type="button"
+                      aria-expanded={open}
+                      onClick={() => setSelected(command)}
+                      className="flex min-h-14 w-full items-baseline justify-between gap-4 rounded-md py-4 text-start font-display text-xl tracking-[-0.02em] text-foreground/65 transition-colors [font-stretch:108%] [font-weight:480] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground aria-expanded:text-foreground lg:text-2xl"
                     >
-                      {command}
-                    </code>
-                  </button>
-                </h3>
-                {selected && (
-                  <div className="site-enter bg-muted/40 px-5 pb-3 sm:px-8 md:px-6">
-                    {details(command, docs)}
-                    <div className="mt-2 mb-3 border border-border bg-background p-4 md:hidden">
-                      <Transcript lines={DEMOS[command].lines} />
+                      {t(DEMOS[command].title)}
+                      <code
+                        lang="en-US"
+                        dir="ltr"
+                        className={cn(
+                          "shrink-0 font-mono text-xs tracking-normal transition-colors",
+                          open ? "text-ink" : "text-foreground/60",
+                        )}
+                      >
+                        {command}
+                      </code>
+                    </button>
+                  </h3>
+                  {open && (
+                    <div className="site-enter pb-5">
+                      <p className="max-w-md leading-relaxed text-pretty text-muted-foreground">
+                        {t(DEMOS[command].description)}
+                      </p>
+                      <ArrowLink
+                        href={command === "relic mcp" ? AGENTS_PATH : `${SITE_DOCS_URL}${docs}`}
+                      >
+                        {command === "relic mcp" ? t("home.agentsSetup") : t("common.docs")}
+                      </ArrowLink>
+                      <Window title="~/code/shop" className="mt-3 lg:hidden">
+                        <Transcript lines={DEMOS[command].lines} />
+                      </Window>
                     </div>
-                  </div>
-                )}
-              </li>
-            );
-          })}
-        </ul>
-        <div className="hidden bg-muted/40 md:block">
-          <div key={stage} className="sticky top-28 min-h-[27rem] p-8">
-            <Transcript lines={DEMOS[stage].lines} />
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          <div className="hidden lg:block">
+            <div className="dark stage stage-glow sticky top-24 grid min-h-[38rem] items-center px-10 py-14 xl:px-14">
+              <Window title="~/code/shop" className="min-h-[24rem]">
+                <Transcript key={selected} lines={DEMOS[selected].lines} />
+              </Window>
+            </div>
           </div>
         </div>
       </div>
-    </RailSection>
+    </SectionWrapper>
   );
 }

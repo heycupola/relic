@@ -6,6 +6,8 @@
     var(--font-geist-sans), ui-sans-serif, system-ui, "Noto Sans", "Noto Sans Arabic",
     "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+  /* Mona Sans has no Cyrillic, Arabic or CJK; those fall through to the text face. */
+  --font-display: var(--font-mona-sans), var(--font-sans);
 }
 
 :root {
@@ -20,9 +22,8 @@ html:has(dialog:modal) {
   overflow: hidden;
 }
 
-/* One frame holds every page. Cells inside it share hairlines instead of floating as cards. */
 @utility site-frame {
-  @apply mx-auto w-full max-w-[76rem];
+  @apply mx-auto w-full max-w-[84rem];
 }
 
 @utility site-cell {
@@ -30,13 +31,74 @@ html:has(dialog:modal) {
   padding-right: max(1.25rem, env(safe-area-inset-right));
 
   @media (width >= 40rem) {
-    padding-left: max(2rem, env(safe-area-inset-left));
-    padding-right: max(2rem, env(safe-area-inset-right));
+    padding-left: max(2.5rem, env(safe-area-inset-left));
+    padding-right: max(2.5rem, env(safe-area-inset-right));
   }
 }
 
 @utility site-container {
   @apply site-frame site-cell;
+}
+
+/* A raised surface: a lit top edge, a fine ring, and a shadow that falls straight down. */
+@utility panel {
+  --panel-edge: rgb(255 255 255 / 0.9);
+  --panel-ring: rgb(38 24 84 / 0.09);
+  background-color: var(--card);
+  color: var(--card-foreground);
+  border-radius: 1rem;
+  box-shadow:
+    inset 0 1px 0 var(--panel-edge),
+    0 0 0 1px var(--panel-ring),
+    0 1px 2px rgb(38 24 84 / 0.05),
+    0 12px 32px -16px rgb(38 24 84 / 0.18);
+
+  .dark & {
+    --panel-edge: rgb(255 255 255 / 0.07);
+    --panel-ring: rgb(255 255 255 / 0.075);
+    box-shadow:
+      inset 0 1px 0 var(--panel-edge),
+      0 0 0 1px var(--panel-ring),
+      0 24px 48px -24px rgb(0 0 0 / 0.8);
+  }
+}
+
+/* A window that floats above a stage. */
+@utility window {
+  overflow: hidden;
+  border-radius: 0.875rem;
+  background-color: #0e0c19;
+  color: #f8f5fd;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.12),
+    0 0 0 1px rgb(255 255 255 / 0.09),
+    0 2px 6px rgb(0 0 0 / 0.4),
+    0 40px 80px -24px rgb(4 2 14 / 0.85);
+}
+
+/* Always dark, in both themes: pair it with the `dark` class so tokens and utilities follow. */
+@utility stage {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  color: var(--foreground);
+  background-color: var(--brand-violet-950);
+  border-radius: clamp(1.125rem, 2vw, 1.75rem);
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
+}
+
+/* Violet light from one side and a trace of ember from the other, like the inside of the lock. */
+@utility stage-glow {
+  background-image:
+    radial-gradient(60rem 34rem at 88% -8%, rgb(116 83 229 / 0.36), transparent 70%),
+    radial-gradient(46rem 30rem at 4% 108%, rgb(255 140 58 / 0.13), transparent 70%),
+    radial-gradient(50rem 40rem at 60% 120%, rgb(86 57 181 / 0.3), transparent 72%);
+}
+
+@utility site-display {
+  @apply font-display text-[clamp(1.875rem,4.4vw,3.375rem)] leading-[1.08] tracking-[-0.035em] text-balance;
+  font-weight: 480;
+  font-stretch: 112%;
 }
 
 /* The rail: headings on public pages, contents in articles, navigation in the dashboard. */
@@ -53,7 +115,9 @@ html:has(dialog:modal) {
 }
 
 @utility site-heading {
-  @apply text-[1.625rem] leading-[1.25] font-medium tracking-[-0.035em] text-balance;
+  @apply font-display text-[1.625rem] leading-[1.2] tracking-[-0.03em] text-balance;
+  font-weight: 480;
+  font-stretch: 112%;
 }
 
 /* Dashboard pages: cells stacked on one sheet, separated only by the hairlines between them. */
@@ -62,7 +126,9 @@ html:has(dialog:modal) {
 }
 
 @utility site-title {
-  @apply text-[clamp(2.25rem,9vw,2.75rem)] leading-[1.1] font-[550] tracking-[-0.045em] text-balance sm:text-5xl lg:text-6xl;
+  @apply font-display text-[clamp(2.125rem,8vw,2.75rem)] leading-[1.06] tracking-[-0.035em] text-balance sm:text-5xl lg:text-[4rem];
+  font-weight: 480;
+  font-stretch: 112%;
 }
 
 @utility text-ink {
@@ -71,6 +137,10 @@ html:has(dialog:modal) {
   .dark & {
     color: var(--brand-lilac);
   }
+}
+
+@utility text-plain {
+  color: var(--plain-ink);
 }
 
 @utility scrollbar-none {
@@ -107,7 +177,7 @@ html:has(dialog:modal) {
 @keyframes site-enter {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(10px);
   }
 }
 

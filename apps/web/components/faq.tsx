@@ -4,8 +4,10 @@ import { Plus } from "lucide-react";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import { EXTRA_COLLABORATOR_PRICE_USD, PRO_COLLABORATORS_PER_PROJECT } from "@/lib/plans";
 import { SITE_X_URL } from "@/lib/site";
+import { focusRing } from "@/lib/styles";
 import { ArrowLink } from "./arrow-link";
-import { RailSection } from "./section-wrapper";
+import { SectionHead } from "./section-head";
+import { SectionWrapper } from "./section-wrapper";
 
 const FAQS: { question: MessageKey; answer: MessageKey }[] = [
   { question: "home.readQuestion", answer: "home.readAnswer" },
@@ -23,32 +25,36 @@ export function FAQ() {
   const { t } = useI18n();
 
   return (
-    <RailSection
-      id="faq"
-      label={t("home.faq")}
-      aside={<ArrowLink href={SITE_X_URL}>{t("home.ask")}</ArrowLink>}
-    >
-      <div className="divide-y divide-border">
-        {FAQS.map(({ question, answer }) => (
-          <details key={question} name="faq" className="group">
-            <summary
-              className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-6 px-5 py-5 font-medium tracking-[-0.01em] transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground sm:px-8 [&::-webkit-details-marker]:hidden`}
-            >
-              {t(question)}
-              <Plus
-                className="size-4 shrink-0 text-foreground/60 transition-transform group-open:rotate-45"
-                aria-hidden="true"
-              />
-            </summary>
-            <p className="site-enter max-w-2xl px-5 pb-6 sm:px-8 text-[0.9375rem] leading-relaxed text-pretty text-foreground/70">
-              {t(answer, {
-                count: PRO_COLLABORATORS_PER_PROJECT,
-                price: `$${EXTRA_COLLABORATOR_PRICE_USD}`,
-              })}
-            </p>
-          </details>
-        ))}
+    <SectionWrapper id="faq" label={t("home.faq")} className="pt-28 lg:pt-44">
+      <div className="site-container grid gap-x-14 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+        <div>
+          <SectionHead title={t("home.faq")} />
+          <ArrowLink href={SITE_X_URL} className="mt-2">
+            {t("home.ask")}
+          </ArrowLink>
+        </div>
+        <div>
+          {FAQS.map(({ question, answer }) => (
+            <details key={question} name="faq" className="group border-t border-border">
+              <summary
+                className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-6 rounded-md py-5 text-lg tracking-[-0.015em] transition-colors hover:text-ink lg:text-xl ${focusRing} [&::-webkit-details-marker]:hidden`}
+              >
+                {t(question)}
+                <Plus
+                  className="size-5 shrink-0 text-muted-foreground transition-transform duration-300 group-open:rotate-45"
+                  aria-hidden="true"
+                />
+              </summary>
+              <p className="site-enter max-w-2xl pb-7 leading-relaxed text-pretty text-muted-foreground">
+                {t(answer, {
+                  count: PRO_COLLABORATORS_PER_PROJECT,
+                  price: `$${EXTRA_COLLABORATOR_PRICE_USD}`,
+                })}
+              </p>
+            </details>
+          ))}
+        </div>
       </div>
-    </RailSection>
+    </SectionWrapper>
   );
 }

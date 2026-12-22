@@ -1,97 +1,131 @@
 "use client";
 
-import { cn } from "@repo/ui/lib/utils";
-import { useI18n, type MessageKey } from "@/lib/i18n";
+import { type ComponentType, type KeyboardEvent, useId, useState } from "react";
+import { type MessageKey, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL, SITE_OPENVSX_URL, SITE_RELEASES_URL, SITE_VSCODE_URL } from "@/lib/site";
 import { ArrowLink } from "./arrow-link";
-import { DotIcon, type DotIconName } from "./dot-icon";
-import { RailSection } from "./section-wrapper";
+import { ChromeScene, EditorScene, MenuBarScene, TerminalScene, WebScene } from "./client-scenes";
+import { SectionHead } from "./section-head";
+import { SectionWrapper } from "./section-wrapper";
 
-const CLIENTS: {
-  icon: DotIconName;
+interface Client {
   title: MessageKey;
   description: MessageKey;
-  href: string;
-  label: MessageKey;
-  extraHref?: string;
-  extraLabel?: MessageKey;
-}[] = [
+  links: readonly { href: string; label: MessageKey }[];
+  Scene: ComponentType;
+}
+
+const CLIENTS: readonly Client[] = [
   {
-    icon: "terminal",
     title: "home.clientCli",
     description: "home.clientCliText",
-    href: SITE_RELEASES_URL,
-    label: "home.clientCliLink",
+    links: [{ href: SITE_RELEASES_URL, label: "home.clientCliLink" }],
+    Scene: TerminalScene,
   },
   {
-    icon: "editor",
     title: "home.clientEditor",
     description: "home.clientEditorText",
-    href: SITE_VSCODE_URL,
-    label: "home.clientEditorLink",
-    extraHref: SITE_OPENVSX_URL,
-    extraLabel: "home.clientEditorAlt",
+    links: [
+      { href: SITE_VSCODE_URL, label: "home.clientEditorLink" },
+      { href: SITE_OPENVSX_URL, label: "home.clientEditorAlt" },
+    ],
+    Scene: EditorScene,
   },
   {
-    icon: "vault",
     title: "home.clientWeb",
     description: "home.clientWebText",
-    href: `${SITE_DOCS_URL}/guides/web-vault`,
-    label: "home.clientsDocs",
+    links: [{ href: `${SITE_DOCS_URL}/guides/web-vault`, label: "home.clientsDocs" }],
+    Scene: WebScene,
   },
   {
-    icon: "extension",
     title: "home.clientChrome",
     description: "home.clientChromeText",
-    href: `${SITE_DOCS_URL}/guides/browser-extension`,
-    label: "home.clientsDocs",
+    links: [{ href: `${SITE_DOCS_URL}/guides/browser-extension`, label: "home.clientsDocs" }],
+    Scene: ChromeScene,
   },
   {
-    icon: "menubar",
     title: "home.clientDesktop",
     description: "home.clientDesktopText",
-    href: `${SITE_DOCS_URL}/guides/desktop-app`,
-    label: "home.clientsDocs",
+    links: [{ href: `${SITE_DOCS_URL}/guides/desktop-app`, label: "home.clientsDocs" }],
+    Scene: MenuBarScene,
   },
 ];
 
 export function Clients() {
   const { t } = useI18n();
+  const id = useId();
+  const [selected, setSelected] = useState(0);
+  const { description, links, Scene } = CLIENTS[selected]!;
+
+  const navigate = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const last = CLIENTS.length - 1;
+    const next = {
+      ArrowRight: selected === last ? 0 : selected + 1,
+      ArrowLeft: selected === 0 ? last : selected - 1,
+      Home: 0,
+      End: last,
+    }[event.key];
+    if (next === undefined) return;
+    event.preventDefault();
+    setSelected(next);
+    document.getElementById(`${id}-${next}`)?.focus();
+  };
 
   return (
-    <RailSection
-      id="clients"
-      label={t("home.clients")}
-      lead={t("home.clientsLead")}
-      aside={<ArrowLink href={SITE_DOCS_URL}>{t("home.clientsDocs")}</ArrowLink>}
-    >
-      <ul className="grid gap-px bg-border sm:grid-cols-2">
-        {CLIENTS.map((client, index) => (
-          <li
-            key={client.title}
-            className={cn(
-              "group flex flex-col bg-background px-5 pt-7 pb-5 sm:px-8 sm:pt-8",
-              index === 0 && "sm:col-span-2 sm:grid sm:grid-cols-2 sm:gap-x-px",
-            )}
+    <SectionWrapper id="clients" label={t("home.clients")} className="pt-28 lg:pt-44">
+      <div className="site-container">
+        <SectionHead
+          title={t("home.clients")}
+          lead={t("home.clientsLead")}
+          aside={<ArrowLink href={SITE_DOCS_URL}>{t("home.clientsDocs")}</ArrowLink>}
+        />
+      </div>
+      <div className="mt-10 px-2 sm:px-3 lg:mt-14">
+        <div className="dark stage mx-auto max-w-[88rem] bg-[url(/seal-close.webp)] bg-cover bg-center">
+          <div
+            role="tablist"
+            aria-label={t("home.clients")}
+            className="scrollbar-none flex gap-1 overflow-x-auto bg-black/30 p-3 backdrop-blur-2xl sm:justify-center sm:p-4"
           >
-            <DotIcon name={client.icon} className={index === 0 ? "sm:size-20" : undefined} />
+            {CLIENTS.map(({ title }, index) => (
+              <button
+                key={title}
+                id={`${id}-${index}`}
+                type="button"
+                role="tab"
+                aria-selected={selected === index}
+                aria-controls={`${id}-panel`}
+                tabIndex={selected === index ? 0 : -1}
+                onClick={() => setSelected(index)}
+                onKeyDown={navigate}
+                className="min-h-11 shrink-0 rounded-[0.625rem] px-4 text-[0.9375rem] text-foreground/65 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:bg-white/12 aria-selected:text-foreground aria-selected:shadow-[inset_0_1px_0_rgb(255_255_255/0.14)]"
+              >
+                {t(title)}
+              </button>
+            ))}
+          </div>
+          <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${selected}`}>
             <div
-              className={cn("flex flex-1 flex-col", index === 0 ? "max-sm:mt-6 sm:ps-8" : "mt-6")}
+              key={selected}
+              className="site-enter mx-auto h-[27rem] max-w-[66rem] px-3 pt-6 sm:h-[34rem] sm:px-10 sm:py-12"
             >
-              <h3 className="font-medium">{t(client.title)}</h3>
-              <p className="mt-1.5 flex-1 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
-                {t(client.description)}
+              <Scene />
+            </div>
+            <div className="relative flex flex-col gap-x-10 gap-y-1 border-t border-white/[0.08] bg-[var(--brand-violet-950)]/85 px-5 py-6 backdrop-blur-2xl sm:px-10 md:flex-row md:items-center md:justify-between">
+              <p className="max-w-2xl text-base leading-relaxed text-pretty text-foreground/85 max-md:min-h-[5rem] lg:text-lg">
+                {t(description)}
               </p>
-              <div className="mt-3 flex flex-wrap gap-x-5">
-                <ArrowLink href={client.href}>{t(client.label)}</ArrowLink>
-                {client.extraHref && client.extraLabel && (
-                  <ArrowLink href={client.extraHref}>{t(client.extraLabel)}</ArrowLink>
-                )}
+              <div className="flex shrink-0 gap-x-5">
+                {links.map(({ href, label }) => (
+                  <ArrowLink key={href} href={href}>
+                    {t(label)}
+                  </ArrowLink>
+                ))}
               </div>
             </div>
-          </li>
-        ))}
-      </ul>
-    </RailSection>
+          </div>
+        </div>
+      </div>
+    </SectionWrapper>
   );
 }

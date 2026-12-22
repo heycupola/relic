@@ -10,11 +10,7 @@ interface SectionWrapperProps {
 
 export function SectionWrapper({ children, label, id, className }: SectionWrapperProps) {
   return (
-    <section
-      id={id}
-      aria-label={label}
-      className={cn("scroll-mt-16 border-b border-border", className)}
-    >
+    <section id={id} aria-label={label} className={cn("scroll-mt-20", className)}>
       {children}
     </section>
   );

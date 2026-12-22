@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Geist, Geist_Mono, Mona_Sans } from "next/font/google";
 import "./globals.css";
 import {
   BLOG_FEED_PATH,
@@ -20,6 +20,11 @@ import { ConvexClientProvider, PostHogProvider, ThemeProvider } from "./provider
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
+const monaSans = Mona_Sans({
+  subsets: ["latin", "latin-ext", "vietnamese"],
+  axes: ["wdth"],
+  variable: "--font-mona-sans",
+});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -43,8 +48,8 @@ export const viewport: Viewport = {
   maximumScale: 5,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
-    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
+    { media: "(prefers-color-scheme: light)", color: "#f8f5fd" },
+    { media: "(prefers-color-scheme: dark)", color: "#07050d" },
   ],
 };
 
@@ -59,7 +64,7 @@ export default async function RootLayout({
     <html
       lang={htmlLang(locale)}
       dir={localeDirection(locale)}
-      className={`${geist.variable} ${geistMono.variable}`}
+      className={`${geist.variable} ${geistMono.variable} ${monaSans.variable}`}
       suppressHydrationWarning
     >
       <head>

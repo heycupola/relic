@@ -21,7 +21,7 @@ export function CopyCommand({ command, label, compact = false }: CopyCommandProp
     <div className="@container min-w-0">
       <div
         className={cn(
-          "flex items-center gap-2 border border-border bg-muted/30",
+          "flex items-center gap-2 rounded-xl bg-card/70 shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_var(--border)] backdrop-blur-md dark:bg-white/[0.06] dark:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),inset_0_0_0_1px_rgb(255_255_255/0.08)]",
           compact ? "py-1 ps-3 pe-1" : "py-2 ps-3 pe-1 sm:ps-4 sm:pe-2",
         )}
       >
@@ -44,7 +44,7 @@ export function CopyCommand({ command, label, compact = false }: CopyCommandProp
           aria-label={copyLabel}
           title={copyLabel}
           className={cn(
-            "grid size-11 shrink-0 place-items-center text-foreground/65 transition-colors hover:bg-muted hover:text-foreground",
+            "grid size-11 shrink-0 place-items-center rounded-lg text-foreground/65 transition-colors hover:bg-muted hover:text-foreground",
             focusRing,
           )}
         >

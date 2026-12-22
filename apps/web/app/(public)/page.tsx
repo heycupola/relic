@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
+import { AgentScene } from "@/components/agent-scene";
 import { Clients } from "@/components/clients";
+import { Closing } from "@/components/closing";
 import { ContentPageShell } from "@/components/content-page-shell";
 import { FAQ } from "@/components/faq";
 import { Features } from "@/components/features";
@@ -126,10 +128,12 @@ export default function Home() {
         <JsonLd data={structuredData} />
         <Hero />
         <WhoSees />
+        <AgentScene />
         <Features />
         <Clients />
         <Pricing />
         <FAQ />
+        <Closing />
       </ContentPageShell>
     </HeroTransitionProvider>
   );

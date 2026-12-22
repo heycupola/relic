@@ -126,8 +126,8 @@ export function Header() {
   ));
 
   return (
-    <header className="sticky top-0 z-50 border-b border-border bg-background pt-[env(safe-area-inset-top)] text-sm">
-      <div className="site-container flex h-16 items-center">
+    <header className="sticky top-0 z-50 bg-background/92 backdrop-blur-lg pt-[env(safe-area-inset-top)] text-sm">
+      <div className="site-container flex h-[4.25rem] items-center">
         <Link
           href="/"
           aria-label={t("common.home")}
@@ -147,7 +147,7 @@ export function Header() {
           <GitHubLink />
           <Link
             href={showDashboardLink ? "/dashboard" : "/login"}
-            className={`inline-flex h-11 shrink-0 items-center px-4 font-medium whitespace-nowrap ${secondaryButton}`}
+            className={`inline-flex h-10 shrink-0 items-center px-4 pointer-coarse:h-11 font-medium whitespace-nowrap ${secondaryButton}`}
           >
             {showDashboardLink ? t("common.dashboard") : t("common.login")}
           </Link>
