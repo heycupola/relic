@@ -260,7 +260,9 @@ export function formatApprovalRequest(
       : []),
     `Credentials: ${CREDENTIAL_LABELS[request.credentialSource]}`,
     `Env-dump check: ${
-      request.allowDangerousEnvDump ? "TURNED OFF by the agent (allowDangerousEnvDump)" : "on"
+      request.allowDangerousEnvDump
+        ? "TURNED OFF by the operator (RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP)"
+        : "on"
     }`,
     `Timeout: ${request.timeoutSeconds}s`,
   ];

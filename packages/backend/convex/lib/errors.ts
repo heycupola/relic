@@ -28,6 +28,7 @@ export enum ErrorCode {
   PROJECTS_LIMIT_REACHED = "PROJECTS_LIMIT_REACHED",
   ENVIRONMENT_LIMIT_REACHED = "ENVIRONMENT_LIMIT_REACHED",
   PRO_PLAN_REQUIRED = "PRO_PLAN_REQUIRED",
+  PROTECTED_ENVIRONMENT_PRO_REQUIRED = "PROTECTED_ENVIRONMENT_PRO_REQUIRED",
   PROJECT_SHARES_LIMIT_REACHED = "PROJECT_SHARES_LIMIT_REACHED",
 
   // Duplicate/Conflict Errors
@@ -87,6 +88,7 @@ const ERROR_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.ENVIRONMENT_LIMIT_REACHED]: "Environment limit reached",
   [ErrorCode.PROJECT_SHARES_LIMIT_REACHED]: "Project share limit reached",
   [ErrorCode.PRO_PLAN_REQUIRED]: "CI/CD integration requires a Pro plan.",
+  [ErrorCode.PROTECTED_ENVIRONMENT_PRO_REQUIRED]: "Protected environments require a Pro plan.",
 
   // Duplicates
   [ErrorCode.RESOURCE_ALREADY_EXISTS]: "Resource already exists",
@@ -264,6 +266,7 @@ const HTTP_STATUS_MAP: Partial<Record<ErrorCode, number>> = {
   [ErrorCode.DUPLICATE_SLUG]: 409,
   [ErrorCode.PAYMENT_REQUIRED]: 402,
   [ErrorCode.PRO_PLAN_REQUIRED]: 402,
+  [ErrorCode.PROTECTED_ENVIRONMENT_PRO_REQUIRED]: 402,
 };
 
 // Serializes a single rate-limit policy into Retry-After-adjacent headers.

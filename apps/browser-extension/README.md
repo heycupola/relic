@@ -47,15 +47,15 @@ Fill rules:
 
 Chrome 123 or later is required. Fill requires macOS; Save works on macOS, Linux and Windows. Nothing installs itself. You choose which extension the host trusts.
 
-1. **Install the extension.** Install it from the Chrome Web Store, or open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select this `apps/browser-extension` folder. For an unpacked build, copy the 32-letter extension ID shown on the card.
+1. **Install the extension.** The Chrome Web Store listing is not live yet. Open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select this `apps/browser-extension` folder. Copy the 32-letter extension ID shown on the card.
 
 2. **Install the native hosts.** Run:
 
    ```sh
-   relic browser install
+   relic browser install --extension-id <id>
    ```
 
-   The command writes both native hosts for the extension ID: `com.withrelic.browser_host` (save) and `com.withrelic.browser_fill` (macOS fill). It uses the published Chrome Web Store ID by default; pass `--extension-id <id>` for an unpacked build. It writes:
+   The command writes both native hosts for the extension ID: `com.withrelic.browser_host` (save) and `com.withrelic.browser_fill` (macOS fill). `--extension-id` is required until the Chrome Web Store listing is live. It writes:
    - wrappers at `~/.relic/browser-host/relic-browser-host` and `~/.relic/browser-fill/relic-browser-fill` with mode `700` on macOS and Linux, or `.bat` wrappers in the same folders on Windows;
    - host manifests in the user-level `NativeMessagingHosts` folder for Chrome, Chromium, Brave and Edge on macOS and Linux, or one manifest per host plus a registry entry for each browser on Windows.
 

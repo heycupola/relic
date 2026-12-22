@@ -9,7 +9,7 @@ Marketing site and dashboard for Relic. Built with Next.js and deployed to Cloud
 - **React 19** -- UI
 - **Tailwind CSS** -- Styling
 - **Convex** -- Backend (via `@repo/backend`)
-- **Better Auth** -- Authentication (Google, GitHub OAuth)
+- **Better Auth** -- Authentication (Google, GitHub OAuth, passkeys, SSO, SCIM, organizations)
 - **PostHog** -- Analytics
 - **Cloudflare Workers** -- Deployment target
 
@@ -19,14 +19,17 @@ Pages are organized into `(protected)` and `(public)` route groups. Protected pa
 
 **Protected** (require auth):
 
-| Route                             | Description                                |
-| --------------------------------- | ------------------------------------------ |
-| `/dashboard`                      | Projects, API keys, activity               |
-| `/dashboard/projects`             | Browser vault for projects                 |
-| `/dashboard/projects/[projectId]` | View, add, and edit secrets in the browser |
-| `/dashboard/settings`             | Account settings                           |
-| `/onboarding`                     | Post-signup flow                           |
-| `/oauth/authorize`                | CLI device code authorization              |
+| Route                             | Description                                      |
+| --------------------------------- | ------------------------------------------------ |
+| `/dashboard`                      | Projects, API keys, activity                     |
+| `/dashboard/projects`             | Browser vault for projects                       |
+| `/dashboard/projects/[projectId]` | View, add, and edit secrets in the browser       |
+| `/dashboard/activity`             | Audit timelines and SIEM export webhooks         |
+| `/dashboard/activity/[projectId]` | Audit timeline for one project                   |
+| `/dashboard/organization`         | Organization members, Single sign-on (SSO), SCIM |
+| `/dashboard/settings`             | Account settings, passkeys, billing              |
+| `/onboarding`                     | Post-signup flow                                 |
+| `/oauth/authorize`                | CLI device code authorization                    |
 
 **Public** (no auth required):
 
@@ -38,7 +41,7 @@ Pages are organized into `(protected)` and `(public)` route groups. Protected pa
 | `/llms`                 | Read and copy the Markdown version of the site        |
 | `/index.md`             | Raw site overview, CLI commands, pricing, and FAQ     |
 | `/llms.txt`             | Index of public resources for LLMs                    |
-| `/login`                | Sign in (Google, GitHub)                              |
+| `/login`                | Sign in (Google, GitHub, passkey, SSO)                |
 | `/oauth/authorize`      | CLI authorization (sign-in required for approval)     |
 | `/blog`                 | Blog index                                            |
 | `/blog/[slug]`          | Blog post                                             |

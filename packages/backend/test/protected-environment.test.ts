@@ -24,6 +24,7 @@ import {
   type TestUser,
 } from "./setup";
 
+const DAY_MS = 24 * 60 * 60 * 1000;
 const HOUR_MS = 60 * 60 * 1000;
 const MINUTE_MS = 60 * 1000;
 
@@ -646,5 +647,93 @@ describe("Protected environments", () => {
     await alice.asUser.mutation(api.accessRequest.deny, { requestId: legacy.id });
     const logs = await actionLogs();
     expect(logs.some((log) => log.action === "access.grant_revoked")).toBe(true);
+  });
+
+  test("enabling protection requires Pro, while disabling stays allowed on Free", async () => {
+    const carolProject = await createProject(carol);
+    const { id: carolEnvId } = await carol.asUser.mutation(api.environment.createEnvironment, {
+      projectId: carolProject.id,
+      name: "production",
+    });
+
+    await expectConvexError(
+      () =>
+        carol.asUser.mutation(api.environment.setEnvironmentProtection, {
+          environmentId: carolEnvId,
+          isProtected: true,
+        }),
+      ErrorCode.PROTECTED_ENVIRONMENT_PRO_REQUIRED,
+    );
+
+    await setPlan(t, carol.userId, "pro");
+    expect(
+      await carol.asUser.mutation(api.environment.setEnvironmentProtection, {
+        environmentId: carolEnvId,
+        isProtected: true,
+      }),
+    ).toEqual({ success: true, isProtected: true });
+
+    await setPlan(t, carol.userId, "free");
+    expect(
+      await carol.asUser.mutation(api.environment.setEnvironmentProtection, {
+        environmentId: carolEnvId,
+        isProtected: false,
+      }),
+    ).toEqual({ success: true, isProtected: false });
+
+    await expectConvexError(
+      () =>
+        carol.asUser.mutation(api.environment.setEnvironmentProtection, {
+          environmentId: carolEnvId,
+          isProtected: true,
+        }),
+      ErrorCode.PROTECTED_ENVIRONMENT_PRO_REQUIRED,
+    );
+  });
+
+  test("an already-protected environment stays enforced after the owner loses Pro", async () => {
+    await protect(true);
+
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.now() - 8 * DAY_MS);
+    await setPlan(t, alice.userId, "free");
+    vi.useRealTimers();
+
+    for (const user of [alice, bob]) {
+      await expectConvexError(
+        () =>
+          user.asUser.mutation(api.secret.exportSecrets, {
+            projectId,
+            environmentName: "production",
+            folderName: "api",
+          }),
+        ErrorCode.PROTECTED_ENVIRONMENT_ACCESS_REQUIRED,
+      );
+    }
+
+    const envData = await alice.asUser.query(api.environment.getEnvironmentData, {
+      environmentId,
+    });
+    expect(envData.environment.isProtected).toBe(true);
+    expect(envData.secrets.every((secret) => secret.encryptedValue === "")).toBe(true);
+
+    const single = await alice.asUser.query(api.secret.getSecret, {
+      secretId: secretIds.DATABASE_URL,
+    });
+    expect(single.encryptedValue).toBe("");
+
+    await expectConvexError(
+      () =>
+        alice.asUser.mutation(api.secretHistory.revealSecretHistoryByKey, {
+          projectId,
+          environmentName: "production",
+          folderName: "api",
+          key: "DATABASE_URL",
+        }),
+      ErrorCode.PROTECTED_ENVIRONMENT_ACCESS_REQUIRED,
+    );
+
+    expect(await protect(false)).toEqual({ success: true, isProtected: false });
+    await expectConvexError(() => protect(true), ErrorCode.PROTECTED_ENVIRONMENT_PRO_REQUIRED);
   });
 });

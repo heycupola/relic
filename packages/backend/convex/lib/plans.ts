@@ -20,6 +20,7 @@ export type PlanLimits = {
   canPurchaseAddOns: boolean;
   serviceAccounts: boolean;
   apiKeys: boolean;
+  protectedEnvironments: boolean;
 };
 
 export const PLANS: Record<PlanId, PlanLimits> = {
@@ -30,6 +31,7 @@ export const PLANS: Record<PlanId, PlanLimits> = {
     canPurchaseAddOns: false,
     serviceAccounts: false,
     apiKeys: false,
+    protectedEnvironments: false,
   },
   pro: {
     includedProjects: 5,
@@ -38,6 +40,7 @@ export const PLANS: Record<PlanId, PlanLimits> = {
     canPurchaseAddOns: true,
     serviceAccounts: true,
     apiKeys: true,
+    protectedEnvironments: true,
   },
 };
 

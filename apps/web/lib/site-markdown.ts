@@ -107,7 +107,7 @@ Both modes default to the development environment root. Check the available tool
 ## Pricing
 
 - Free ($${FREE_PRICE_USD}/month): ${FREE_PROJECTS} project, local encryption, CLI, terminal editor, MCP, platform sync, and leak checks.
-- Pro (${PRO_PRICE_LABEL}): ${PRO_PROJECTS} projects, ${PRO_COLLABORATORS_PER_PROJECT} collaborators per project, service accounts, OIDC, API keys, and audit logs.
+- Pro (${PRO_PRICE_LABEL}): ${PRO_PROJECTS} projects, ${PRO_COLLABORATORS_PER_PROJECT} collaborators per project, service accounts, OIDC, API keys, protected environments, SSO and SCIM provisioning, and audit logs.
 - Pro add-ons: ${ADD_ONS.join("; ")}.
 
 ## FAQ

@@ -53,12 +53,20 @@ Used by [`relic scan github`](/guides/leak-guard#scanning-github). Relic never s
   `.env` file in your own project can't redirect the CLI to another server.
 </Note>
 
+## MCP Server
+
+Used by [`relic mcp`](/development/mcp).
+
+| Variable                               | Description                                                                                                                                      | Default |
+| -------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ------- |
+| `RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP`   | Set to `true`, `1`, or `yes` on the MCP server process to allow common env-dump commands in the original `run-with-secrets` tool. Never enabled in review mode. | Not set |
+
 ## Logging
 
-| Variable         | Description                                        | Default                                                                       |
-| ---------------- | -------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `RELIC_LOG`      | Log level: `debug`, `info`, `warn`, `error`, `off` | Dev: `info`, Prod: `warn`                                                     |
-| `RELIC_LOG_FILE` | Override log file path.                            | Dev: `~/.config/relic/logs/debug.log`, Prod: `~/.config/relic/logs/relic.log` (`%APPDATA%\relic\logs\` on Windows) |
+| Variable         | Description                                        | Default                                                                                                              |
+| ---------------- | -------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
+| `RELIC_LOG`      | Log level: `debug`, `info`, `warn`, `error`, `off` | Dev: `info`, Prod: `warn`                                                                                            |
+| `RELIC_LOG_FILE` | Override log file path.                            | Dev: `~/.config/relic-dev/logs/debug.log`, Prod: `~/.config/relic/logs/relic.log` (`%APPDATA%\relic[-dev]\logs\` on Windows) |
 
 ## Telemetry
 

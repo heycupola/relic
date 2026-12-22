@@ -1,0 +1,81 @@
+# Publishes apps/terraform-provider to the public mirror repository
+# heycupola/terraform-provider-relic, which GoReleaser releases from.
+#
+# Secrets:
+#   heycupola/relic:
+#     TERRAFORM_PROVIDER_REPO_TOKEN  Fine-grained PAT with contents read/write on
+#                                    heycupola/terraform-provider-relic.
+#   heycupola/terraform-provider-relic:
+#     GPG_PRIVATE_KEY                Private key whose public key is registered in
+#                                    the Terraform Registry.
+#     PASSPHRASE                     Passphrase for that GPG key.
+name: Terraform Provider Release
+
+on:
+  push:
+    tags:
+      - "terraform-provider-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, e.g. 0.1.0"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  mirror:
+    name: Mirror and tag
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check release token
+        env:
+          TERRAFORM_PROVIDER_REPO_TOKEN: ${{ secrets.TERRAFORM_PROVIDER_REPO_TOKEN }}
+        run: |
+          if [ -z "${TERRAFORM_PROVIDER_REPO_TOKEN}" ]; then
+            echo "::error::TERRAFORM_PROVIDER_REPO_TOKEN is not set in heycupola/relic. Create a fine-grained PAT with contents read/write on heycupola/terraform-provider-relic and add it as a repository secret."
+            exit 1
+          fi
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            VERSION="${INPUT_VERSION}"
+          else
+            VERSION="${REF_NAME#terraform-provider-v}"
+          fi
+          VERSION="${VERSION#v}"
+          if [ -z "${VERSION}" ]; then
+            echo "::error::Version is empty"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Push mirror branch and tag
+        env:
+          TERRAFORM_PROVIDER_REPO_TOKEN: ${{ secrets.TERRAFORM_PROVIDER_REPO_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+          GIT_TERMINAL_PROMPT: "0"
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git subtree split --prefix=apps/terraform-provider -b tf-split
+          REMOTE="https://x-access-token:${TERRAFORM_PROVIDER_REPO_TOKEN}@github.com/heycupola/terraform-provider-relic.git"
+          git push --force "${REMOTE}" tf-split:main
+          git push "${REMOTE}" "tf-split:refs/tags/v${VERSION}"

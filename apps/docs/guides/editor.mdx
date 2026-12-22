@@ -76,8 +76,9 @@ You can also define Relic tasks in `.vscode/tasks.json`:
 | `command`     | A command to run. A string goes through the shell; an array is passed as arguments.         |
 | `path`        | Directory to run in, relative to the workspace folder.                                      |
 | `environment` | Relic environment. Defaults to the environment selected in the status bar when the task runs. |
-| `folder`      | Only inject secrets from this folder.                                                       |
-| `scope`       | Only inject secrets with this scope: `client`, `server`, or `shared`.                       |
+| `folder`      | Only inject secrets from this folder. Cannot be combined with `profile`.                    |
+| `scope`       | Only inject secrets with this scope: `client`, `server`, or `shared`. Cannot be combined with `profile`. |
+| `profile`     | Name of a [profile](/guides/profiles) declared in `relic.toml`.                             |
 
 ## Relic shell
 
@@ -119,7 +120,7 @@ Run **Relic: Debug Current File with Secrets** (also in the editor's run menu) t
 }
 ```
 
-`relic` accepts `true` or an object with `environment`, `folder`, and `scope`. VS Code may underline `relic` as an unknown property; you can ignore that warning.
+`relic` accepts `true` or an object with `environment`, `folder`, `scope`, and `profile` (`profile` cannot be combined with `folder` or `scope`). VS Code may underline `relic` as an unknown property; you can ignore that warning.
 
 ### How it works
 

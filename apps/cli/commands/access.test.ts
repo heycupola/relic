@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Command, CommanderError } from "commander";
-import { type AccessHandlers, registerAccessCommands } from "./access";
+import { type AccessHandlers, isProPlanErrorCode, registerAccessCommands } from "./access";
 
 type Call = [keyof AccessHandlers, ...unknown[]];
 
@@ -214,5 +214,12 @@ describe("registerAccessCommands", () => {
       ["deny", "req_2"],
       ["revoke", "req_3"],
     ]);
+  });
+
+  test("recognizes Pro plan error codes for upgrade prompts", () => {
+    expect(isProPlanErrorCode("PRO_PLAN_REQUIRED")).toBe(true);
+    expect(isProPlanErrorCode("PROTECTED_ENVIRONMENT_PRO_REQUIRED")).toBe(true);
+    expect(isProPlanErrorCode("PROTECTED_ENVIRONMENT_ACCESS_REQUIRED")).toBe(false);
+    expect(isProPlanErrorCode(undefined)).toBe(false);
   });
 });

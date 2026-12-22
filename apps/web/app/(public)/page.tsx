@@ -72,7 +72,7 @@ const structuredData = {
         "Leak guard pre-commit hooks, secret history, rollback, and key rotation",
         "CLI, TUI, web vault, VS Code / Cursor extension, Chrome extension, and macOS menu bar app",
         "Protected environments with second-member approval and break-glass overrides",
-        "SCIM provisioning for Okta and Microsoft Entra ID",
+        "SSO and SCIM provisioning for Okta and Microsoft Entra ID",
         "Automatic credential rotation for Stripe, AWS, and PostgreSQL",
         "Kubernetes External Secrets provider and Terraform provider",
         "Encrypted secret sharing for teams and OIDC CI/CD pipelines",

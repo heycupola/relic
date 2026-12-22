@@ -65,6 +65,7 @@ import type * as rotation from "../rotation.js";
 import type * as secret from "../secret.js";
 import type * as secretHistory from "../secretHistory.js";
 import type * as serviceAccount from "../serviceAccount.js";
+import type * as ssoNode from "../ssoNode.js";
 import type * as timeline from "../timeline.js";
 import type * as user from "../user.js";
 import type * as userKey from "../userKey.js";
@@ -135,6 +136,7 @@ declare const fullApi: ApiFromModules<{
   secret: typeof secret;
   secretHistory: typeof secretHistory;
   serviceAccount: typeof serviceAccount;
+  ssoNode: typeof ssoNode;
   timeline: typeof timeline;
   user: typeof user;
   userKey: typeof userKey;

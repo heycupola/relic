@@ -129,12 +129,16 @@ function accessApi(): AccessRequestApi {
   return createAccessRequestApi(getApi());
 }
 
+export function isProPlanErrorCode(code?: string): boolean {
+  return code === "PRO_PLAN_REQUIRED" || code === "PROTECTED_ENVIRONMENT_PRO_REQUIRED";
+}
+
 async function fail(spinner: Ora | null, err: unknown): Promise<never> {
   log.error("Access command failed", err);
   const parsed = parseConvexError(err);
   const code = parsed.code ?? (err instanceof AccessRequestError ? err.code : undefined);
   const message = toTerminalText(parsed.message);
-  if (code === "PRO_PLAN_REQUIRED" && spinner) {
+  if (isProPlanErrorCode(code) && spinner) {
     await failWithUpgradePrompt(spinner, message, UPGRADE_URL);
   }
   if (spinner) spinner.fail(pc.red(message));

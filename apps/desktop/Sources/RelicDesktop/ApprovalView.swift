@@ -221,7 +221,7 @@ struct ApprovalView: View {
             contextRow(
                 "Env-dump check",
                 request.allowDangerousEnvDump
-                    ? "TURNED OFF by the agent (allowDangerousEnvDump)"
+                    ? "TURNED OFF by the operator (RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP)"
                     : "on",
                 tint: request.allowDangerousEnvDump ? RelicTheme.warning(for: colorScheme) : nil
             )

@@ -1,0 +1,84 @@
+name: Kubernetes Image
+
+on:
+  push:
+    tags:
+      - "kubernetes-v*"
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to build (must match Chart.yaml appVersion, e.g. 0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+  id-token: write
+  attestations: write
+
+jobs:
+  image:
+    name: Build and push image
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Resolve version
+        id: version
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          INPUT_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "workflow_dispatch" ]; then
+            VERSION="${INPUT_VERSION}"
+          else
+            VERSION="${REF_NAME#kubernetes-v}"
+          fi
+          VERSION="${VERSION#v}"
+          APP_VERSION=$(awk -F'"' '/^appVersion:/ {print $2}' apps/kubernetes/charts/relic-kubernetes/Chart.yaml)
+          if [ -z "${VERSION}" ] || [ "${VERSION}" != "${APP_VERSION}" ]; then
+            echo "::error::Version '${VERSION}' does not match Chart.yaml appVersion '${APP_VERSION}'"
+            exit 1
+          fi
+          echo "version=${VERSION}" >> "${GITHUB_OUTPUT}"
+
+      - name: Setup Go
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: apps/kubernetes/go.mod
+          cache: false
+
+      - name: Test
+        working-directory: apps/kubernetes
+        run: go test ./...
+
+      - name: Set up QEMU
+        uses: docker/setup-qemu-action@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push
+        uses: docker/build-push-action@v7
+        with:
+          context: apps/kubernetes
+          file: apps/kubernetes/Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: |
+            ghcr.io/heycupola/relic-kubernetes:${{ steps.version.outputs.version }}
+            ghcr.io/heycupola/relic-kubernetes:latest
+          provenance: true
+          sbom: true

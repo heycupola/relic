@@ -1,51 +1,63 @@
 # Security Policy
 
-## Reporting a Vulnerability
+## Supported versions
 
-If you've found a vulnerability, **do not create a public issue, or a pull request with the fix.** Disclosing a security issue before a fix is released may put users at risk.
-Instead, email [`can@withrelic.com`](mailto:can@withrelic.com) directly to report and/or fix the vulnerability in private.
+Relic is pre-1.0. Security fixes are made on the `canary` branch and shipped in the latest release of each client. At the time of writing the current versions are CLI 0.12.0, desktop app 0.1.0, browser extension 0.2.0, and VS Code extension 0.2.0. Older versions do not receive backports. The hosted backend and web app are updated continuously.
+
+## Reporting a vulnerability
+
+Please report vulnerabilities privately. Do not open a public issue or a pull request with the fix.
+
+The preferred way to report is [GitHub private vulnerability reporting](https://github.com/heycupola/relic/security/advisories/new). If GitHub private reporting is unavailable, email [can@withrelic.com](mailto:can@withrelic.com).
 
 Please include as much of the following as you can:
 
-- The affected component and version or commit (for example CLI, crypto package, Rust runner, backend, web dashboard, editor extension, or a release workflow).
+- The affected component and version or commit (for example CLI, crypto package, Rust runner, backend, web app, browser extension, desktop app, VS Code extension, or release workflow).
 - A clear description of the issue and the impact you believe it has.
 - Steps to reproduce, a proof of concept, or the exact command or request that demonstrates it.
 - Your platform, configuration, and any account or project setup needed to reproduce it.
 - Whether the issue is already public or has been reported elsewhere.
 
-Use test accounts and test projects. Do not include live production secrets, other users' data, or GitHub Actions secrets in your report. If you need to send sensitive details, say so in your first email and we will arrange a secure channel.
+Use test accounts and test projects. Do not include live production secrets, other users' data, or GitHub Actions secrets in your report. If you need to send sensitive details, say so in your first message and we will arrange a secure channel.
 
-We aim to acknowledge reports within 2 business days and provide an initial assessment within 5 business days. We will keep you updated on remediation progress and agree on a disclosure date with you.
+## What to expect
 
-## Bug Bounty Program
+We aim to acknowledge reports within a few days and give an initial assessment soon after. Fix timelines depend on severity and impact. We will keep you updated and agree on a disclosure date with you. If you want credit, we will name you in the release notes and the security advisory.
 
-Relic runs a discretionary bug bounty program for security issues in the Relic codebase and hosted service. We review every eligible report and decide whether it qualifies for a reward based on severity, exploitability, and impact. We confirm the decision and amount with the reporter before payment. We do not guarantee a reward for every report, and we may credit reporters in release notes or a security acknowledgements list with their permission.
+## Bug bounty
 
-The [security whitepaper](https://docs.withrelic.com/security/whitepaper) and [threat model](https://docs.withrelic.com/security/threat-model) describe the intended security properties and known limitations. Reports that demonstrate a failure of a documented protection are in scope. Reports about accepted limitations listed in the threat model are generally not eligible unless they show a new impact.
+Relic does not have a paid bug bounty program because Relic is maintained by one person and has no budget for rewards. We still welcome reports and will review them.
 
-### In scope
+## Scope
 
-- `packages/crypto`: key generation, Argon2id and HKDF derivation, AES-256-GCM encryption, RSA-OAEP key wrapping, and key storage formats.
-- `packages/runner`: process launch, environment isolation, signal and exit-code handling, core-dump limits, and FFI input validation.
+In scope:
+
 - `apps/cli`: authentication, local caches, decryption, `relic run` and `relic shell`, `relic mcp` (including approvals, env-dump blocking, and output redaction), imports, push adapters, `relic check`, and `relic guard`.
+- `packages/runner`: process launch, environment isolation, signal and exit-code handling, core-dump limits, and FFI input validation.
+- `packages/crypto`: key generation, Argon2id and HKDF derivation, AES-256-GCM encryption, RSA-OAEP key wrapping, and key storage formats.
 - `packages/backend`: Convex queries, mutations, HTTP routes, authorization, project sharing, environment shares, personal vault, access requests, service accounts, API keys, and OIDC validation.
-- `apps/web`: authentication, session handling, dashboard, billing, and project management flows. The web dashboard does not decrypt secret values.
-- `apps/vscode-extension`, `apps/browser-extension`, and `apps/desktop`: local clients and their interaction with the CLI and native host.
+- `apps/web`: authentication, session handling, dashboard, billing, project management, and the browser vault, which decrypts values in the browser. The server does not receive plaintext values.
+- `apps/browser-extension`: the browser extension and its interaction with the CLI and native host.
+- `apps/desktop`: the desktop app and its interaction with the CLI and native host.
+- `apps/vscode-extension`: the VS Code and Cursor extension.
 - Release workflows in `.github/workflows`, install scripts, and the signing, SBOM, and publishing pipeline.
 
-### Out of scope
+The [security whitepaper](https://docs.withrelic.com/security/whitepaper) and [threat model](https://docs.withrelic.com/security/threat-model) describe the intended security properties and known limitations.
 
+Out of scope:
+
+- Social engineering, phishing, and physical access.
+- Volumetric denial of service, resource exhaustion, spam, and automated high-volume scanning.
+- Issues that require a compromised device, root or administrator access, a malicious browser extension, or control of the local user account.
 - Vulnerabilities in third-party dependencies or services without a Relic-specific exploit.
-- Findings that require a compromised device, root or administrator access, a malicious browser extension, or control of the local user account.
 - Attacks that require a malicious command or an AI agent exfiltrating secrets it was intentionally allowed to receive.
 - Missing security headers, cookie flags, or other best-practice configuration without a demonstrated exploit.
-- Denial of service, rate-limit bypass without a security impact, resource exhaustion, spam, and automated high-volume scanning.
-- Social engineering, phishing, physical access, and attacks on employees or infrastructure providers.
+- Rate-limit bypass without a security impact.
 - Self-XSS, content spoofing, and issues that only affect unsupported or outdated versions.
 - Reports generated by automated scanners without a reproducible proof of concept.
 - Issues already publicly disclosed, known to us, or reported by someone else first.
 
-### Rules
+## Rules
 
 - Test only against projects, accounts, and data that you own or have explicit permission to test.
 - Do not access, modify, or retain another user's data. If you encounter it, stop, report the issue, and delete what you received.
@@ -55,20 +67,15 @@ The [security whitepaper](https://docs.withrelic.com/security/whitepaper) and [t
 - Keep vulnerability details confidential until coordinated disclosure.
 - Follow all applicable laws and regulations.
 
-### Safe harbor
+## Safe harbor
 
 We consider good-faith security research that follows this policy to be authorized. We will not pursue legal action or report you to law enforcement for that research, and we will make this clear if a third party raises a claim about it. This safe harbor does not authorize testing outside the scope above, violations of law, or activity that harms users or third parties.
 
-### Severity examples
+## Security
 
-We use the following examples to guide triage and rewards. The final severity and reward are decided after review.
+Relic is open source, so anyone can read the code. The [security whitepaper](https://docs.withrelic.com/security/whitepaper) and [threat model](https://docs.withrelic.com/security/threat-model) describe the encryption design and its limits. CLI release archives and the VS Code extension are signed with Sigstore cosign and include SBOMs and build provenance attestations. npm packages are published with provenance.
 
-| Severity | Examples                                                                                                                                                                 |
-| -------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Critical | Decrypting secret values without user credentials; reading another user's secret values; authentication bypass; remote code execution in the backend or release pipeline |
-| High     | Cross-project or cross-user data access; OIDC policy bypass; privilege escalation; local plaintext exposure through a documented flow; release artifact tampering        |
-| Medium   | Limited information disclosure; security misconfiguration with a demonstrated impact; bypass of an approval, env-dump, or redaction control in a realistic scenario      |
-| Low      | Minor information leaks and hardening issues with a small demonstrated impact                                                                                            |
+Relic has not had a paid third-party security audit or SOC 2 certification. Review and reports are welcome.
 
 ## Disclosure
 
