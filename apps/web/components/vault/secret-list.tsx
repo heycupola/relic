@@ -1,21 +1,19 @@
 "use client";
 
+import { cn } from "@repo/ui/lib/utils";
 import { Check, Copy, Eye, EyeOff, LoaderCircle, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { formatDateTime, formatTimeAgo } from "@/lib/format";
+import { useFormat } from "@/lib/format";
+import { type MessageKey, useI18n } from "@/lib/i18n";
 import { tone } from "@/components/dashboard/primitives";
-import { focusRing, rowActionButton, rowDangerButton } from "@/lib/styles";
+import { focusRing } from "@/lib/styles";
 import { decryptSecret } from "@/lib/vault-crypto";
+import { SCOPE_LABELS, VALUE_TYPE_LABELS } from "@/lib/vault-labels";
 import type { VaultFolder, VaultSecret } from "@/lib/vault-types";
+import styles from "./secret-list.module.css";
 
-function Badge({ children }: { children: React.ReactNode }) {
-  return (
-    <span className="inline-flex items-center border border-border px-1.5 py-0.5 font-mono text-[10px] tracking-wide text-muted-foreground uppercase">
-      {children}
-    </span>
-  );
-}
+const iconAction = `inline-flex size-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-50 @2xl:size-9 ${focusRing}`;
 
 interface SecretRowProps {
   secret: VaultSecret;
@@ -27,17 +25,19 @@ interface SecretRowProps {
 }
 
 function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: SecretRowProps) {
+  const { t } = useI18n();
+  const { formatDateTime, formatTimeAgo } = useFormat();
   const [revealed, setRevealed] = useState(false);
   const [value, setValue] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<MessageKey | null>(null);
   const { state: copyState, copy } = useCopyToClipboard();
 
   // An edit replaces the ciphertext; drop any plaintext held for the old value.
   useEffect(() => {
     setRevealed(false);
     setValue(null);
-    setError("");
+    setError(null);
   }, [secret.encryptedValue, secret.key]);
 
   const handleToggleReveal = async () => {
@@ -47,133 +47,140 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
       return;
     }
 
-    setError("");
+    setError(null);
     setBusy(true);
     try {
       const plaintext = value ?? (await decryptSecret(projectKey, secret.encryptedValue));
       setValue(plaintext);
       setRevealed(true);
     } catch {
-      setError("Couldn't decrypt this secret. Reload the project and try again.");
+      setError("vault.errorDecrypt");
     } finally {
       setBusy(false);
     }
   };
 
   const handleCopy = async () => {
-    setError("");
+    setError(null);
     try {
       const plaintext =
         revealed && value !== null ? value : await decryptSecret(projectKey, secret.encryptedValue);
       await copy(plaintext);
     } catch {
-      setError("Couldn't decrypt this secret. Reload the project and try again.");
+      setError("vault.errorDecrypt");
     }
   };
 
   const CopyIcon = copyState === "copied" ? Check : copyState === "failed" ? X : Copy;
 
   return (
-    <li className="px-4 py-3 sm:px-5">
-      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between lg:gap-4">
-        <div className="min-w-0 flex-1 space-y-1.5">
-          <div className="flex flex-wrap items-center gap-2">
-            <code className="font-mono text-sm font-medium break-all text-foreground">
-              {secret.key}
-            </code>
-            <Badge>{secret.scope}</Badge>
-            <Badge>{secret.valueType}</Badge>
-            {folder && <Badge>{folder.path || folder.name}</Badge>}
-          </div>
-
-          <div className="flex items-start gap-1">
-            <div className="min-w-0 flex-1 border border-border bg-muted/20 px-2.5 py-1.5">
-              {revealed && value !== null ? (
-                <code className="block max-h-40 overflow-auto font-mono text-xs break-all whitespace-pre-wrap text-foreground">
-                  {value}
-                </code>
-              ) : (
-                <span
-                  className="font-mono text-xs tracking-widest text-muted-foreground select-none"
-                  aria-label="Value hidden"
-                >
-                  ••••••••••••
-                </span>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={() => void handleToggleReveal()}
-              disabled={busy}
-              aria-label={`${revealed ? "Hide" : "Reveal"} value for ${secret.key}`}
-              aria-pressed={revealed}
-              title={revealed ? "Hide value" : "Reveal value"}
-              className={`p-1.5 text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 ${focusRing}`}
-            >
-              {busy ? (
-                <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
-              ) : revealed ? (
-                <EyeOff className="size-3.5" aria-hidden="true" />
-              ) : (
-                <Eye className="size-3.5" aria-hidden="true" />
-              )}
-            </button>
-            <button
-              type="button"
-              onClick={() => void handleCopy()}
-              aria-label={`Copy value for ${secret.key}`}
-              title={copyState === "failed" ? "Couldn't copy" : "Copy value"}
-              className={`p-1.5 text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
-            >
-              <CopyIcon
-                className={`size-3.5 ${copyState === "copied" ? tone.success : copyState === "failed" ? tone.danger : ""}`}
-                aria-hidden="true"
-              />
-              <span className="sr-only" aria-live="polite">
-                {copyState === "copied" && "Copied"}
-                {copyState === "failed" && "Couldn't copy"}
-              </span>
-            </button>
-          </div>
-
-          {error && (
-            <p role="alert" className={`text-xs ${tone.danger}`}>
-              {error}
-            </p>
-          )}
-        </div>
-
-        <div className="flex shrink-0 items-center gap-2">
-          <span
-            className="text-[11px] text-muted-foreground tabular-nums"
-            title={formatDateTime(secret.updatedAt)}
-          >
-            {formatTimeAgo(secret.updatedAt)}
-          </span>
-          {canEdit && (
-            <>
-              <button
-                type="button"
-                onClick={() => onEdit(secret)}
-                aria-label={`Edit ${secret.key}`}
-                className={rowActionButton}
-              >
-                <Pencil className="size-3" aria-hidden="true" />
-                Edit
-              </button>
-              <button
-                type="button"
-                onClick={() => onDelete(secret)}
-                aria-label={`Delete ${secret.key}`}
-                title="Delete secret"
-                className={`${rowDangerButton} px-2`}
-              >
-                <Trash2 className="size-3" aria-hidden="true" />
-              </button>
-            </>
-          )}
-        </div>
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3.5 transition-colors focus-within:bg-muted/40 hover:bg-muted/40 sm:px-6 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_auto]">
+      <div className="min-w-0">
+        <code className="block font-mono text-sm font-medium break-all text-foreground">
+          {secret.key}
+        </code>
+        <p className="mt-0.5 truncate font-mono text-xs leading-5 text-muted-foreground">
+          {[
+            t(SCOPE_LABELS[secret.scope]),
+            t(VALUE_TYPE_LABELS[secret.valueType]),
+            folder && (folder.path || folder.name),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        </p>
       </div>
+
+      <div className="flex min-w-0 items-center gap-1 @max-2xl:col-span-2 @max-2xl:row-start-2">
+        <div className="min-w-0 flex-1">
+          {revealed && value !== null ? (
+            <code
+              className={cn(
+                styles.revealed,
+                "block bg-muted text-foreground max-h-40 w-fit max-w-full overflow-auto px-2.5 py-1.5 font-mono text-[13px] leading-5 break-all whitespace-pre-wrap",
+              )}
+            >
+              {value}
+            </code>
+          ) : (
+            <span
+              className="font-mono text-[13px] tracking-widest @2xl:px-2.5 text-foreground/40 select-none"
+              aria-label={t("vault.valueHidden")}
+            >
+              ••••••••••••
+            </span>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={() => void handleToggleReveal()}
+          disabled={busy}
+          aria-label={t(revealed ? "vault.hideNamed" : "vault.revealNamed", { name: secret.key })}
+          aria-pressed={revealed}
+          title={t(revealed ? "vault.hide" : "vault.reveal")}
+          className={iconAction}
+        >
+          {busy ? (
+            <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+          ) : revealed ? (
+            <EyeOff className="size-4" aria-hidden="true" />
+          ) : (
+            <Eye className="size-4" aria-hidden="true" />
+          )}
+        </button>
+        <button
+          type="button"
+          onClick={() => void handleCopy()}
+          aria-label={t("vault.copyNamed", { name: secret.key })}
+          title={t(copyState === "failed" ? "common.copyFailed" : "vault.copy")}
+          className={`${iconAction} @max-2xl:-me-3.5`}
+        >
+          <CopyIcon
+            className={`size-4 ${copyState === "copied" ? tone.success : copyState === "failed" ? tone.danger : ""}`}
+            aria-hidden="true"
+          />
+          <span className="sr-only" aria-live="polite">
+            {copyState === "copied" && t("common.copied")}
+            {copyState === "failed" && t("common.copyFailed")}
+          </span>
+        </button>
+      </div>
+
+      <div className="flex items-center justify-end gap-1 @max-2xl:col-start-2 @max-2xl:row-start-1">
+        <span
+          className="text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums @2xl:min-w-20 @2xl:pe-2"
+          title={formatDateTime(secret.updatedAt)}
+        >
+          {formatTimeAgo(secret.updatedAt)}
+        </span>
+        {canEdit && (
+          <>
+            <button
+              type="button"
+              onClick={() => onEdit(secret)}
+              aria-label={t("vault.editNamed", { name: secret.key })}
+              title={t("vault.edit")}
+              className={iconAction}
+            >
+              <Pencil className="size-4" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onDelete(secret)}
+              aria-label={t("vault.deleteNamed", { name: secret.key })}
+              title={t("vault.deleteSecret")}
+              className={`${iconAction} -me-3.5 hover:text-red-700 @2xl:-me-2.5 dark:hover:text-red-400`}
+            >
+              <Trash2 className="size-4" aria-hidden="true" />
+            </button>
+          </>
+        )}
+      </div>
+
+      {error && (
+        <p role="alert" className={`col-span-full text-[13px] ${tone.danger}`}>
+          {t(error)}
+        </p>
+      )}
     </li>
   );
 }
@@ -196,7 +203,8 @@ export function SecretList({
   onDelete,
 }: SecretListProps) {
   return (
-    <ul className="divide-y divide-border">
+    // The rows follow the width of the list, because the sidebars leave less of it on a laptop.
+    <ul className="@container divide-y divide-border">
       {secrets.map((secret) => (
         <SecretRow
           key={secret.id}

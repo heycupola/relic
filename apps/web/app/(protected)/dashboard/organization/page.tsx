@@ -10,6 +10,7 @@ import {
   type ProviderUpdateInput,
 } from "@/components/dashboard/organization-settings";
 import { authClient } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
 
 function unwrap<T>(result: unknown, fallback: string): T {
@@ -79,6 +80,7 @@ export default function OrganizationSettingsPage() {
     trackWebEvent("web_page_viewed", { page: "organization" });
   }, []);
 
+  const { t } = useI18n();
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | undefined>(
     undefined,
   );
@@ -90,55 +92,56 @@ export default function OrganizationSettingsPage() {
   const verifySsoDomain = useAction(api.organization.verifySsoDomain);
   const organizationId = selectedOrganizationId ?? settings?.selected?.organization.id;
 
+  const fallback = t("org.actionError");
   const actions: OrganizationActions = useMemo(
     () => ({
       async createOrganization({ name, slug }) {
         const result = await authClient.organization.create({ name, slug });
-        const created = unwrap<{ id?: string }>(result, "Could not create the organization.");
+        const created = unwrap<{ id?: string }>(result, fallback);
         if (created.id) setSelectedOrganizationId(created.id);
       },
       async registerProvider(input) {
-        if (!organizationId) throw new Error("Select an organization first.");
+        if (!organizationId) throw new Error(t("org.selectFirst"));
         const result = await authClient.sso.register(
           buildRegisterBody(input, organizationId) as never,
         );
-        unwrap(result, "Could not add the identity provider.");
+        unwrap(result, fallback);
       },
       async updateProvider(input) {
         const result = await authClient.sso.updateProvider(buildUpdateBody(input) as never);
-        unwrap(result, "Could not update the identity provider.");
+        unwrap(result, fallback);
       },
       async deleteProvider(providerId) {
         const result = await authClient.sso.deleteProvider({ providerId });
-        unwrap(result, "Could not remove the identity provider.");
+        unwrap(result, fallback);
       },
       async requestDomainVerification(providerId) {
         const result = await authClient.sso.requestDomainVerification({ providerId });
-        unwrap(result, "Could not create a verification token.");
+        unwrap(result, fallback);
       },
       async verifyDomain(providerId) {
         await verifySsoDomain({ providerId });
       },
       async generateScimToken(providerId) {
-        if (!organizationId) throw new Error("Select an organization first.");
+        if (!organizationId) throw new Error(t("org.selectFirst"));
         const result = await authClient.scim.generateToken({ providerId, organizationId });
-        const data = unwrap<{ scimToken: string }>(result, "Could not generate a SCIM token.");
+        const data = unwrap<{ scimToken: string }>(result, fallback);
         return { scimToken: data.scimToken };
       },
       async deleteScimConnection(providerId) {
         const result = await authClient.scim.deleteProviderConnection({ providerId });
-        unwrap(result, "Could not revoke the SCIM token.");
+        unwrap(result, fallback);
       },
       async removeMember(member) {
-        if (!organizationId) throw new Error("Select an organization first.");
+        if (!organizationId) throw new Error(t("org.selectFirst"));
         const result = await authClient.organization.removeMember({
           memberIdOrEmail: member.email,
           organizationId,
         });
-        unwrap(result, "Could not remove the member.");
+        unwrap(result, fallback);
       },
     }),
-    [organizationId, verifySsoDomain],
+    [organizationId, verifySsoDomain, fallback, t],
   );
 
   return (

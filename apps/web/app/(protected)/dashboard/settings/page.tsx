@@ -58,7 +58,7 @@ function SettingsSkeleton() {
   return (
     <div role="status" aria-busy="true">
       <span className="sr-only">{t("settings.loading")}</span>
-      <div aria-hidden="true" className="divide-y divide-border">
+      <div aria-hidden="true" className="flex flex-col gap-px">
         {sections.map((title) => (
           <SettingsSection key={title} title={t(title)}>
             <div className="space-y-5 py-1.5 motion-safe:animate-pulse">
@@ -158,10 +158,10 @@ export default function SettingsPage() {
   );
 
   return (
-    <div className="site-enter space-y-6 sm:space-y-8">
+    <div className="site-enter site-sheet">
       <PageHeader title={t("settings.title")} description={t("settings.description")} />
 
-      <div className="divide-y divide-border border-y border-border">
+      <div className="flex flex-col gap-px">
         {userData === undefined ? (
           <SettingsSkeleton />
         ) : (
@@ -404,7 +404,7 @@ export default function SettingsPage() {
               type="button"
               onClick={closeDeleteDialog}
               disabled={isDeleting}
-              className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+              className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
             >
               {t("common.cancel")}
             </button>
@@ -413,7 +413,7 @@ export default function SettingsPage() {
               onClick={handleDeleteAccount}
               disabled={deleteConfirmEmail !== email || isDeleting}
               aria-busy={isDeleting}
-              className={`flex-1 p-2.5 text-sm ${dangerButton}`}
+              className={`flex-1 min-h-11 px-5 text-sm ${dangerButton}`}
             >
               {isDeleting ? t("settings.delete.deleting") : t("settings.delete.confirm")}
             </button>

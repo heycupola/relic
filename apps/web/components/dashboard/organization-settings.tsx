@@ -19,11 +19,13 @@ import {
   CardSkeleton,
   CopyButton,
   DashboardCard,
+  dashboardInput,
   EmptyState,
   StatusLabel,
   tone,
 } from "@/components/dashboard/primitives";
-import { formatDate } from "@/lib/format";
+import { useFormat } from "@/lib/format";
+import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
 import {
   dangerButton,
   focusRing,
@@ -171,8 +173,7 @@ interface OrganizationSettingsProps {
   actions: OrganizationActions;
 }
 
-const inputClass =
-  "w-full border border-border bg-background p-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:outline-none disabled:opacity-50";
+const inputClass = cn(dashboardInput, "min-h-11");
 const labelClass = "block text-xs text-muted-foreground";
 
 function errorMessage(error: unknown, fallback: string): string {
@@ -204,23 +205,34 @@ function slugify(value: string): string {
 }
 
 function CopyField({ label, value }: { label: string; value: string }) {
+  const { t } = useI18n();
+
   return (
-    <div className="space-y-1">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <div className="flex items-center gap-2 border border-border bg-muted/20 px-2.5 py-2">
+    <div className="min-w-0 space-y-1.5">
+      <p className="text-[13px] leading-5 text-muted-foreground">{label}</p>
+      <div className="flex items-center gap-2 border border-border bg-muted/20 ps-3">
         <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground scrollbar-none">
           {value}
         </code>
-        <CopyButton value={value} label={`Copy ${label}`} className="p-1" />
+        <CopyButton value={value} label={t("org.copyField", { label })} />
       </div>
     </div>
   );
 }
 
+const ROLES: Record<string, MessageKey> = {
+  owner: "team.owner",
+  admin: "org.roleAdmin",
+  member: "org.roleMember",
+};
+
 function RoleBadge({ role }: { role: string }) {
+  const { t } = useI18n();
+  const label = ROLES[role];
+
   return (
-    <span className="inline-flex items-center border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
-      {role}
+    <span className="inline-flex shrink-0 items-center bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground/70">
+      {label ? t(label) : role}
     </span>
   );
 }
@@ -242,7 +254,7 @@ function Field({
         {label}
       </label>
       {children}
-      {hint && <p className="text-[11px] text-muted-foreground text-pretty">{hint}</p>}
+      {hint && <p className="text-[13px] leading-5 text-muted-foreground text-pretty">{hint}</p>}
     </div>
   );
 }
@@ -262,6 +274,7 @@ function ProviderFormDialog({
   onCreate: (input: ProviderInput) => Promise<void>;
   onUpdate: (input: ProviderUpdateInput) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const editing = mode === "edit";
   const [type, setType] = useState<"oidc" | "saml">(provider?.type ?? "oidc");
   const [providerId, setProviderId] = useState(provider?.providerId ?? "");
@@ -294,11 +307,11 @@ function ProviderFormDialog({
     setError("");
 
     if (!normalizedProviderId || !/^[a-z0-9][a-z0-9-]*$/.test(normalizedProviderId)) {
-      setError("Provider ID must use lowercase letters, numbers, and dashes.");
+      setError(t("org.providerIdError"));
       return;
     }
     if (!domain.trim()) {
-      setError("Enter the email domain that should use this identity provider.");
+      setError(t("org.domainError"));
       return;
     }
 
@@ -311,7 +324,7 @@ function ProviderFormDialog({
         !discoveryEndpoint.trim() &&
         !domain.trim()
       ) {
-        setError("Change at least one field to update this provider.");
+        setError(t("org.changeOne"));
         return;
       }
       if (
@@ -321,7 +334,7 @@ function ProviderFormDialog({
         !idpMetadata.trim() &&
         !domain.trim()
       ) {
-        setError("Change at least one field to update this provider.");
+        setError(t("org.changeOne"));
         return;
       }
     }
@@ -331,7 +344,7 @@ function ProviderFormDialog({
       type === "oidc" &&
       (!issuer.trim() || !clientId.trim() || !clientSecret.trim())
     ) {
-      setError("Issuer URL, client ID, and client secret are required for OIDC.");
+      setError(t("org.oidcRequired"));
       return;
     }
     if (
@@ -340,7 +353,7 @@ function ProviderFormDialog({
       !idpMetadata.trim() &&
       (!entryPoint.trim() || !cert.trim())
     ) {
-      setError("Paste your IdP metadata XML, or enter the SSO URL and signing certificate.");
+      setError(t("org.samlRequired"));
       return;
     }
 
@@ -384,7 +397,7 @@ function ProviderFormDialog({
       }
       onClose();
     } catch (err) {
-      setError(errorMessage(err, "Could not save the identity provider."));
+      setError(errorMessage(err, t("org.actionError")));
       setBusy(false);
     }
   };
@@ -393,17 +406,20 @@ function ProviderFormDialog({
     <Dialog open onClose={busy ? () => {} : onClose} closeOnBackdrop={!busy}>
       <form onSubmit={handleSubmit} className="max-h-[85dvh] space-y-4 overflow-y-auto p-5">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-foreground">
-            {editing ? "Edit identity provider" : "Add identity provider"}
+          <h2 className="text-lg font-medium tracking-tight">
+            {t(editing ? "org.editProvider" : "org.addProviderTitle")}
           </h2>
-          <p className="text-xs text-muted-foreground text-pretty">
-            Members sign in through your IdP, then unlock their private key with their own master
-            password on their device.
+          <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+            {t("org.providerText")}
           </p>
         </div>
 
         {!editing && (
-          <div className="grid grid-cols-2 gap-2" role="radiogroup" aria-label="Provider type">
+          <div
+            className="grid grid-cols-2 gap-2"
+            role="radiogroup"
+            aria-label={t("org.providerType")}
+          >
             {(["oidc", "saml"] as const).map((option) => (
               <button
                 key={option}
@@ -412,7 +428,7 @@ function ProviderFormDialog({
                 aria-checked={type === option}
                 onClick={() => setType(option)}
                 className={cn(
-                  "border-2 px-3 py-2 text-sm transition-colors",
+                  " border px-3 py-2 text-sm transition-colors",
                   focusRing,
                   type === option
                     ? "border-foreground bg-foreground text-background"
@@ -425,11 +441,7 @@ function ProviderFormDialog({
           </div>
         )}
 
-        <Field
-          label="Provider ID"
-          htmlFor="provider-id"
-          hint="Lowercase identifier used in callback URLs, e.g. okta or entra-id."
-        >
+        <Field label={t("org.providerId")} htmlFor="provider-id" hint={t("org.providerIdHint")}>
           <input
             id="provider-id"
             value={providerId}
@@ -442,11 +454,7 @@ function ProviderFormDialog({
           />
         </Field>
 
-        <Field
-          label="Email domain"
-          htmlFor="provider-domain"
-          hint="Users with this email domain sign in through this provider."
-        >
+        <Field label={t("org.domain")} htmlFor="provider-domain" hint={t("org.domainHint")}>
           <input
             id="provider-domain"
             value={domain}
@@ -462,7 +470,7 @@ function ProviderFormDialog({
         {type === "oidc" ? (
           <>
             <Field
-              label="Issuer URL"
+              label={t("org.issuer")}
               htmlFor="provider-issuer"
               hint={
                 <>
@@ -486,11 +494,11 @@ function ProviderFormDialog({
               />
             </Field>
             <Field
-              label="Client ID"
+              label={t("org.clientId")}
               htmlFor="provider-client-id"
               hint={
                 editing && provider?.oidcConfig
-                  ? `Current client ID ends in ${provider.oidcConfig.clientIdLastFour}.`
+                  ? t("org.clientIdHint", { digits: provider.oidcConfig.clientIdLastFour })
                   : undefined
               }
             >
@@ -498,29 +506,29 @@ function ProviderFormDialog({
                 id="provider-client-id"
                 value={clientId}
                 onChange={(event) => setClientId(event.target.value)}
-                placeholder={editing ? "Leave blank to keep current" : "0oa1b2c3d4e5f6g7h8i9"}
+                placeholder={editing ? t("org.keepCurrent") : "0oa1b2c3d4e5f6g7h8i9"}
                 disabled={busy}
                 autoComplete="off"
                 spellCheck={false}
                 className={inputClass}
               />
             </Field>
-            <Field label="Client secret" htmlFor="provider-client-secret">
+            <Field label={t("org.clientSecret")} htmlFor="provider-client-secret">
               <input
                 id="provider-client-secret"
                 type="password"
                 value={clientSecret}
                 onChange={(event) => setClientSecret(event.target.value)}
-                placeholder={editing ? "Leave blank to keep current" : "Paste the client secret"}
+                placeholder={t(editing ? "org.keepCurrent" : "org.clientSecretPaste")}
                 disabled={busy}
                 autoComplete="new-password"
                 className={inputClass}
               />
             </Field>
             <Field
-              label="Discovery endpoint (optional)"
+              label={t("org.discovery")}
               htmlFor="provider-discovery"
-              hint="Detected from the issuer when left blank."
+              hint={t("org.discoveryHint")}
             >
               <input
                 id="provider-discovery"
@@ -536,12 +544,12 @@ function ProviderFormDialog({
           </>
         ) : (
           <>
-            <CopyField label="SP Entity ID / Audience URI" value={spEntityId} />
-            <CopyField label="ACS URL / Single sign-on URL" value={acsUrl} />
+            <CopyField label={t("org.entityId")} value={spEntityId} />
+            <CopyField label={t("org.acsSso")} value={acsUrl} />
             <Field
-              label="IdP metadata XML"
+              label={t("org.idpMetadata")}
               htmlFor="provider-idp-metadata"
-              hint="Paste the full metadata XML from Okta or Microsoft Entra ID. When provided, the SSO URL and certificate below are optional."
+              hint={t("org.idpMetadataHint")}
             >
               <textarea
                 id="provider-idp-metadata"
@@ -555,9 +563,9 @@ function ProviderFormDialog({
               />
             </Field>
             <Field
-              label="IdP SSO URL"
+              label={t("org.idpUrl")}
               htmlFor="provider-entry-point"
-              hint="Sign On URL from Okta, or Login URL from Entra ID."
+              hint={t("org.idpUrlHint")}
             >
               <input
                 id="provider-entry-point"
@@ -571,13 +579,9 @@ function ProviderFormDialog({
               />
             </Field>
             <Field
-              label="X.509 signing certificate"
+              label={t("org.certificate")}
               htmlFor="provider-cert"
-              hint={
-                editing
-                  ? "Leave blank to keep the current certificate."
-                  : "Paste the IdP signing certificate, with or without PEM headers."
-              }
+              hint={t(editing ? "org.keepCurrent" : "org.certificateHint")}
             >
               <textarea
                 id="provider-cert"
@@ -604,17 +608,17 @@ function ProviderFormDialog({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
           >
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="submit"
             disabled={busy}
             aria-busy={busy}
-            className={`flex-1 p-2.5 text-sm ${primaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
-            {busy ? "Saving…" : editing ? "Save changes" : "Add provider"}
+            {t(busy ? "settings.saving" : editing ? "vault.saveChanges" : "org.addProvider")}
           </button>
         </div>
       </form>
@@ -633,6 +637,7 @@ function ScimTokenDialog({
   onClose: () => void;
   onGenerate: (providerId: string) => Promise<{ scimToken: string }>;
 }) {
+  const { t } = useI18n();
   const suggestedProviderId = ssoProviderIds[0] ? `${ssoProviderIds[0]}-scim` : "okta-scim";
   const [providerId, setProviderId] = useState(
     existingProviderIds.includes(suggestedProviderId) ? "entra-id-scim" : suggestedProviderId,
@@ -647,7 +652,7 @@ function ScimTokenDialog({
     setError("");
     const normalized = providerId.trim().toLowerCase();
     if (!normalized || !/^[a-z0-9][a-z0-9-]*$/.test(normalized)) {
-      setError("Provider ID must use lowercase letters, numbers, and dashes.");
+      setError(t("org.providerIdError"));
       return;
     }
     setBusy(true);
@@ -655,7 +660,7 @@ function ScimTokenDialog({
       const result = await onGenerate(normalized);
       setToken(result.scimToken);
     } catch (err) {
-      setError(errorMessage(err, "Could not generate a SCIM token."));
+      setError(errorMessage(err, t("org.actionError")));
     } finally {
       setBusy(false);
     }
@@ -665,35 +670,32 @@ function ScimTokenDialog({
     <Dialog open onClose={busy ? () => {} : onClose} closeOnBackdrop={!busy}>
       <div className="max-h-[85dvh] space-y-4 overflow-y-auto p-5">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-foreground">Generate SCIM token</h2>
-          <p className="text-xs text-muted-foreground text-pretty">
-            Create a token for this organization. Relic stores only a hash of the token and shows it
-            once.
+          <h2 className="text-lg font-medium tracking-tight">{t("org.scimTitle")}</h2>
+          <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+            {t("org.scimDialogText")}
           </p>
         </div>
 
         {token ? (
           <>
             <div className="space-y-2 border border-yellow-500/40 bg-yellow-500/5 p-3">
-              <p className="text-xs font-medium text-foreground">
-                Copy this token now. It won&apos;t be shown again.
-              </p>
-              <CopyField label="SCIM bearer token" value={token} />
+              <p className="text-sm font-medium text-foreground">{t("org.scimCopy")}</p>
+              <CopyField label={t("org.scimToken")} value={token} />
             </div>
             <button
               type="button"
               onClick={onClose}
-              className={`w-full p-2.5 text-sm ${primaryButton}`}
+              className={`w-full min-h-11 px-5 text-sm ${primaryButton}`}
             >
-              Done
+              {t("settings.apiKeys.done")}
             </button>
           </>
         ) : (
           <form onSubmit={handleGenerate} className="space-y-4">
             <Field
-              label="Provider ID"
+              label={t("org.providerId")}
               htmlFor="scim-provider-id"
-              hint="A name for this SCIM connection, such as okta-scim. It must differ from your SSO provider ID."
+              hint={t("org.scimIdHint")}
             >
               <input
                 id="scim-provider-id"
@@ -716,17 +718,17 @@ function ScimTokenDialog({
                 type="button"
                 onClick={onClose}
                 disabled={busy}
-                className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+                className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
               >
-                Cancel
+                {t("common.cancel")}
               </button>
               <button
                 type="submit"
                 disabled={busy}
                 aria-busy={busy}
-                className={`flex-1 p-2.5 text-sm ${primaryButton}`}
+                className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
               >
-                {busy ? "Generating…" : "Generate token"}
+                {t(busy ? "org.generating" : "org.generateToken")}
               </button>
             </div>
           </form>
@@ -743,6 +745,7 @@ function CreateOrganizationDialog({
   onClose: () => void;
   onCreate: (input: { name: string; slug: string }) => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [name, setName] = useState("");
   const [slug, setSlug] = useState("");
   const [slugTouched, setSlugTouched] = useState(false);
@@ -756,7 +759,7 @@ function CreateOrganizationDialog({
     const trimmedName = name.trim();
     const finalSlug = (slugTouched ? slug : slugify(trimmedName)).trim();
     if (!trimmedName || !finalSlug) {
-      setError("Enter an organization name.");
+      setError(t("org.nameRequired"));
       return;
     }
     setBusy(true);
@@ -764,7 +767,7 @@ function CreateOrganizationDialog({
       await onCreate({ name: trimmedName, slug: finalSlug });
       onClose();
     } catch (err) {
-      setError(errorMessage(err, "Could not create the organization."));
+      setError(errorMessage(err, t("org.actionError")));
       setBusy(false);
     }
   };
@@ -773,12 +776,12 @@ function CreateOrganizationDialog({
     <Dialog open onClose={busy ? () => {} : onClose} closeOnBackdrop={!busy}>
       <form onSubmit={handleSubmit} className="max-h-[85dvh] space-y-4 overflow-y-auto p-5">
         <div className="space-y-1">
-          <h2 className="text-base font-semibold text-foreground">Create organization</h2>
-          <p className="text-xs text-muted-foreground text-pretty">
-            Organizations group your team&apos;s SSO and SCIM configuration.
+          <h2 className="text-lg font-medium tracking-tight">{t("org.create")}</h2>
+          <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+            {t("org.createText")}
           </p>
         </div>
-        <Field label="Organization name" htmlFor="org-name">
+        <Field label={t("org.name")} htmlFor="org-name">
           <input
             id="org-name"
             value={name}
@@ -792,7 +795,7 @@ function CreateOrganizationDialog({
             className={inputClass}
           />
         </Field>
-        <Field label="Slug" htmlFor="org-slug" hint="Used in sign-in URLs and API calls.">
+        <Field label={t("org.slug")} htmlFor="org-slug" hint={t("org.slugHint")}>
           <input
             id="org-slug"
             value={slug}
@@ -817,17 +820,17 @@ function CreateOrganizationDialog({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
           >
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="submit"
             disabled={busy}
             aria-busy={busy}
-            className={`flex-1 p-2.5 text-sm ${primaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
-            {busy ? "Creating…" : "Create organization"}
+            {t(busy ? "settings.apiKeys.creating" : "org.create")}
           </button>
         </div>
       </form>
@@ -844,6 +847,7 @@ function RemoveMemberDialog({
   onClose: () => void;
   onRemove: () => Promise<void>;
 }) {
+  const { t } = useI18n();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -855,7 +859,7 @@ function RemoveMemberDialog({
       await onRemove();
       onClose();
     } catch (err) {
-      setError(errorMessage(err, "Could not remove the member."));
+      setError(errorMessage(err, t("org.actionError")));
       setBusy(false);
     }
   };
@@ -864,10 +868,11 @@ function RemoveMemberDialog({
     <Dialog open onClose={busy ? () => {} : onClose} closeOnBackdrop={!busy}>
       <div className="max-h-[85dvh] space-y-4 overflow-y-auto p-5">
         <div className="space-y-2">
-          <h2 className="text-base font-semibold text-foreground">Remove {member.email}?</h2>
+          <h2 className="text-lg font-medium tracking-tight wrap-anywhere">
+            {t("org.removeTitle", { email: member.email })}
+          </h2>
           <p className="text-sm leading-relaxed text-foreground/70 text-pretty">
-            Their project shares will be revoked immediately, and the owner of each affected project
-            will need to rotate the project key on their device.
+            {t("org.removeText")}
           </p>
         </div>
         {error && (
@@ -880,18 +885,18 @@ function RemoveMemberDialog({
             type="button"
             onClick={onClose}
             disabled={busy}
-            className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
           >
-            Cancel
+            {t("common.cancel")}
           </button>
           <button
             type="button"
             onClick={() => void handleRemove()}
             disabled={busy}
             aria-busy={busy}
-            className={`flex-1 p-2.5 text-sm ${dangerButton}`}
+            className={`flex-1 min-h-11 px-5 text-sm ${dangerButton}`}
           >
-            {busy ? "Removing…" : "Remove member"}
+            {t(busy ? "settings.passkeys.removing" : "org.removeMember")}
           </button>
         </div>
       </div>
@@ -907,6 +912,8 @@ export function OrganizationSettings({
   onSelectOrganization,
   actions,
 }: OrganizationSettingsProps) {
+  const { t } = useI18n();
+  const { formatDate } = useFormat();
   const [createOrgOpen, setCreateOrgOpen] = useState(false);
   const [providerDialog, setProviderDialog] = useState<
     { mode: "create" } | { mode: "edit"; provider: SsoProviderSettings } | null
@@ -923,7 +930,12 @@ export function OrganizationSettings({
   const baseUrl = data?.baseUrl ?? "";
 
   const runAction = useCallback(
-    async (key: string, action: () => Promise<void>, notice: string, fallback: string) => {
+    async (
+      key: string,
+      action: () => Promise<void>,
+      notice: string,
+      fallback: MessageKey = "org.actionError",
+    ) => {
       if (busyKey) return;
       setBusyKey(key);
       setActionError("");
@@ -932,74 +944,68 @@ export function OrganizationSettings({
         await action();
         setActionNotice(notice);
       } catch (err) {
-        setActionError(errorMessage(err, fallback));
+        setActionError(errorMessage(err, t(fallback)));
       } finally {
         setBusyKey(null);
       }
     },
-    [busyKey],
+    [busyKey, t],
   );
 
   return (
-    <div className="site-enter space-y-6 sm:space-y-8">
+    <div className="site-enter site-sheet">
       <PageHeader
-        title="Organization"
-        description="Single sign-on and SCIM provisioning for your team. Setting them up requires Pro."
+        title={t("dashboard.nav.organization")}
+        description={t("org.description")}
         actions={
           data && (
             <button
               type="button"
               onClick={() => setCreateOrgOpen(true)}
-              className={`flex items-center gap-2 px-3.5 py-2 text-sm ${secondaryButton}`}
+              className={`flex items-center gap-2 min-h-11 px-3.5 text-sm ${secondaryButton}`}
             >
               <Plus className="size-4" aria-hidden="true" />
-              New organization
+              {t("org.new")}
             </button>
           )
         }
       />
 
       {isLoading ? (
-        <div className="space-y-5">
-          <CardSkeleton label="organization" rows={2} />
-          <CardSkeleton label="identity providers" rows={3} />
+        <div className="flex flex-col gap-px">
+          <CardSkeleton label={t("dashboard.nav.organization")} rows={2} />
+          <CardSkeleton label={t("org.sso")} rows={3} />
         </div>
       ) : !data || data.organizations.length === 0 || !selected ? (
-        <DashboardCard
-          title="Set up an organization"
-          description="Create an organization to configure SAML/OIDC single sign-on and SCIM provisioning."
-        >
+        <DashboardCard title={t("org.setUp")} description={t("org.setUpText")}>
           <EmptyState
             icon={Building2}
-            title="No organization yet"
+            title={t("org.none")}
             action={
               <button
                 type="button"
                 onClick={() => setCreateOrgOpen(true)}
-                className={`flex items-center gap-2 px-4 py-2 text-sm ${primaryButton}`}
+                className={`flex items-center gap-2 min-h-11 px-4 text-sm ${primaryButton}`}
               >
                 <Plus className="size-4" aria-hidden="true" />
-                Create organization
+                {t("org.create")}
               </button>
             }
           >
-            You&apos;ll become the owner and can add identity providers right after.
+            {t("org.noneText")}
           </EmptyState>
         </DashboardCard>
       ) : (
-        <div className="space-y-4 sm:space-y-5">
+        <div className="flex flex-col gap-px">
           {actionError && (
-            <p
-              role="alert"
-              className={`border border-red-500/30 bg-red-500/5 p-3 text-sm ${tone.danger}`}
-            >
+            <p role="alert" className={`bg-background px-5 py-4 text-sm sm:px-6 ${tone.danger}`}>
               {actionError}
             </p>
           )}
           {actionNotice && (
             <p
               role="status"
-              className={`flex items-center gap-2 border border-border bg-muted/20 p-3 text-sm ${tone.success}`}
+              className={`flex items-center gap-2 bg-background px-5 py-4 text-sm sm:px-6 ${tone.success}`}
             >
               <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
               {actionNotice}
@@ -1008,20 +1014,20 @@ export function OrganizationSettings({
 
           <DashboardCard
             title={
-              <span className="flex items-center gap-2">
+              <span className="flex flex-wrap items-center gap-2 wrap-anywhere">
                 {selected.organization.name}
                 <RoleBadge role={selected.role} />
               </span>
             }
-            description={`Organization slug: ${selected.organization.slug}`}
+            description={t("org.slugLabel", { slug: selected.organization.slug })}
             action={
               data.organizations.length > 1 ? (
                 <label className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span className="sr-only">Switch organization</span>
+                  <span className="sr-only">{t("org.switch")}</span>
                   <select
                     value={selectedOrganizationId ?? selected.organization.id}
                     onChange={(event) => onSelectOrganization(event.target.value)}
-                    className="border border-border bg-background px-2 py-1.5 text-xs text-foreground focus-visible:border-foreground focus-visible:outline-none"
+                    className="min-h-11 max-w-60 border border-foreground/20 bg-card px-3 text-sm text-foreground focus-visible:border-foreground focus-visible:outline-none"
                   >
                     {data.organizations.map((organization) => (
                       <option key={organization.id} value={organization.id}>
@@ -1033,59 +1039,55 @@ export function OrganizationSettings({
               ) : undefined
             }
           >
-            <div className="flex items-start gap-3 border border-border bg-muted/20 p-3">
+            <div className="flex max-w-2xl items-start gap-3">
               <ShieldCheck className={`mt-0.5 size-4 shrink-0 ${tone.info}`} aria-hidden="true" />
-              <div className="space-y-0.5 text-sm">
-                <p className="font-medium text-foreground">SSO replaces sign-in only</p>
-                <p className="text-xs text-muted-foreground text-pretty">
-                  Members still set a master password in the Relic CLI. It encrypts their private
-                  key on their device, and Relic never sees it. SCIM deprovisioning revokes project
-                  access and queues the same project key rotation as removing a collaborator.
+              <div className="space-y-1 text-sm">
+                <p className="font-medium text-foreground">{t("org.ssoOnly")}</p>
+                <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+                  {t("org.ssoOnlyText")}
                 </p>
               </div>
             </div>
           </DashboardCard>
 
           <DashboardCard
-            title="Single sign-on"
-            description="Let members sign in with SAML 2.0 or OIDC through your identity provider."
+            title={t("org.sso")}
+            description={t("org.ssoText")}
             action={
               isAdmin && selected.ssoProviders.length > 0 ? (
                 <button
                   type="button"
                   onClick={() => setProviderDialog({ mode: "create" })}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs ${primaryButton}`}
+                  className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
-                  Add provider
+                  {t("org.addProvider")}
                 </button>
               ) : undefined
             }
+            bodyClassName={isAdmin && selected.ssoProviders.length > 0 ? "p-0 sm:p-0" : undefined}
           >
             {!isAdmin ? (
-              <p className="text-sm text-muted-foreground">
-                Only organization owners and admins can configure single sign-on.
-              </p>
+              <p className="text-sm text-muted-foreground">{t("org.adminOnly")}</p>
             ) : selected.ssoProviders.length === 0 ? (
               <EmptyState
                 icon={KeyRound}
-                title="No identity provider configured"
+                title={t("org.noProvider")}
                 action={
                   <button
                     type="button"
                     onClick={() => setProviderDialog({ mode: "create" })}
-                    className={`flex items-center gap-2 px-4 py-2 text-sm ${primaryButton}`}
+                    className={`flex items-center gap-2 min-h-11 px-4 text-sm ${primaryButton}`}
                   >
                     <Plus className="size-4" aria-hidden="true" />
-                    Add provider
+                    {t("org.addProvider")}
                   </button>
                 }
               >
-                Add Okta, Microsoft Entra ID, or any SAML/OIDC provider, then verify the email
-                domain with a DNS TXT record.
+                {t("org.noProviderText")}
               </EmptyState>
             ) : (
-              <div className="space-y-3">
+              <div className="divide-y divide-border">
                 {selected.ssoProviders.map((provider) => {
                   const domains = provider.domain
                     .split(",")
@@ -1098,25 +1100,26 @@ export function OrganizationSettings({
                   const identifier =
                     verification?.identifier ?? `_better-auth-token-${provider.providerId}`;
                   return (
-                    <div
-                      key={provider.providerId}
-                      className="space-y-3 border border-border p-3 sm:p-4"
-                    >
+                    <div key={provider.providerId} className="space-y-4 px-5 py-5 sm:px-6">
                       <div className="flex flex-wrap items-start justify-between gap-3">
                         <div className="min-w-0 space-y-1">
                           <div className="flex flex-wrap items-center gap-2">
                             <h3 className="font-mono text-sm font-medium text-foreground">
                               {provider.providerId}
                             </h3>
-                            <span className="border border-border px-1.5 py-0.5 font-mono text-[10px] uppercase tracking-wide text-muted-foreground">
+                            <span className="bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground/70">
                               {provider.type}
                             </span>
                             <StatusLabel
-                              status={provider.domainVerified ? "verified" : "pending DNS"}
+                              status={t(
+                                provider.domainVerified
+                                  ? "settings.account.verified"
+                                  : "org.pendingDns",
+                              )}
                               toneName={provider.domainVerified ? "success" : "warning"}
                             />
                           </div>
-                          <p className="break-all text-xs text-muted-foreground">
+                          <p className="wrap-anywhere text-[13px] leading-5 text-muted-foreground">
                             {provider.domain} · {provider.issuer}
                           </p>
                         </div>
@@ -1126,7 +1129,7 @@ export function OrganizationSettings({
                             onClick={() => setProviderDialog({ mode: "edit", provider })}
                             className={rowActionButton}
                           >
-                            Edit
+                            {t("org.edit")}
                           </button>
                           <button
                             type="button"
@@ -1134,8 +1137,7 @@ export function OrganizationSettings({
                               void runAction(
                                 `delete:${provider.providerId}`,
                                 () => actions.deleteProvider(provider.providerId),
-                                `Removed ${provider.providerId}.`,
-                                "Could not remove the identity provider.",
+                                t("org.providerRemoved", { name: provider.providerId }),
                               )
                             }
                             disabled={busyKey !== null}
@@ -1143,40 +1145,47 @@ export function OrganizationSettings({
                             className={rowDangerButton}
                           >
                             <Trash2 className="size-3.5" aria-hidden="true" />
-                            {deleteBusy ? "Removing…" : "Remove"}
+                            {t(deleteBusy ? "settings.passkeys.removing" : "settings.remove")}
                           </button>
                         </div>
                       </div>
 
                       {provider.type === "oidc" ? (
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <CopyField label="Redirect URI" value={provider.redirectUri} />
-                          <div className="space-y-1">
-                            <p className="text-xs text-muted-foreground">Client ID</p>
-                            <p className="border border-border bg-muted/20 px-2.5 py-2 font-mono text-xs text-foreground">
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <CopyField label={t("org.redirectUri")} value={provider.redirectUri} />
+                          <div className="space-y-1.5">
+                            <p className="text-[13px] leading-5 text-muted-foreground">
+                              {t("org.clientId")}
+                            </p>
+                            <p className="flex min-h-[2.875rem] items-center border border-border bg-muted/20 px-3 font-mono text-xs text-foreground">
                               {provider.oidcConfig?.clientIdLastFour ?? "****"}
                             </p>
                           </div>
                         </div>
                       ) : (
-                        <div className="grid gap-2 sm:grid-cols-2">
-                          <CopyField label="ACS URL" value={provider.samlAcsUrl} />
-                          <CopyField label="SP metadata URL" value={provider.spMetadataUrl} />
+                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                          <CopyField label={t("org.acsUrl")} value={provider.samlAcsUrl} />
+                          <CopyField label={t("org.spMetadata")} value={provider.spMetadataUrl} />
                         </div>
                       )}
 
                       {!provider.domainVerified && (
-                        <div className="space-y-3 border border-yellow-500/30 bg-yellow-500/5 p-3">
-                          <div className="space-y-0.5">
-                            <p className="text-xs font-medium text-foreground">
-                              Verify domain ownership
+                        <div className="space-y-3 border-s-2 border-amber-500 ps-4">
+                          <div className="space-y-1">
+                            <p className="text-sm font-medium text-foreground">
+                              {t("org.verifyTitle")}
                             </p>
-                            <p className="text-xs text-muted-foreground text-pretty">
-                              Add a DNS TXT record for{" "}
-                              <span className="font-mono text-foreground">
-                                {domains.join(", ") || provider.domain}
-                              </span>
-                              , then verify. Sign-in stays blocked until the domain is verified.
+                            <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+                              <Trans
+                                id="org.verifyText"
+                                values={{
+                                  domain: (
+                                    <span className="font-mono text-foreground">
+                                      {domains.join(", ") || provider.domain}
+                                    </span>
+                                  ),
+                                }}
+                              />
                             </p>
                           </div>
                           {domains.map((domain) => (
@@ -1184,20 +1193,20 @@ export function OrganizationSettings({
                               key={domain}
                               label={
                                 domains.length > 1
-                                  ? `TXT record name (${domain})`
-                                  : "TXT record name"
+                                  ? `${t("org.txtName")} (${domain})`
+                                  : t("org.txtName")
                               }
                               value={`${identifier}.${domain}`}
                             />
                           ))}
                           {verification?.token ? (
                             <CopyField
-                              label="TXT record value"
+                              label={t("org.txtValue")}
                               value={`${identifier}=${verification.token}`}
                             />
                           ) : (
-                            <p className="text-xs text-muted-foreground">
-                              No active verification token. Request a new one to continue.
+                            <p className="text-[13px] leading-5 text-muted-foreground">
+                              {t("org.noToken")}
                             </p>
                           )}
                           <div className="flex flex-wrap gap-2">
@@ -1207,8 +1216,8 @@ export function OrganizationSettings({
                                 void runAction(
                                   `verify:${provider.providerId}`,
                                   () => actions.verifyDomain(provider.providerId),
-                                  `Verified ${provider.domain}.`,
-                                  "Could not verify the domain. Check the TXT record and try again.",
+                                  t("org.verified", { domain: provider.domain }),
+                                  "org.verifyError",
                                 )
                               }
                               disabled={busyKey !== null || !verification?.token}
@@ -1223,7 +1232,7 @@ export function OrganizationSettings({
                               ) : (
                                 <RefreshCw className="size-3.5" aria-hidden="true" />
                               )}
-                              {verifyBusy ? "Verifying…" : "Verify domain"}
+                              {t(verifyBusy ? "org.verifying" : "org.verify")}
                             </button>
                             <button
                               type="button"
@@ -1231,15 +1240,14 @@ export function OrganizationSettings({
                                 void runAction(
                                   `token:${provider.providerId}`,
                                   () => actions.requestDomainVerification(provider.providerId),
-                                  "Created a new verification token.",
-                                  "Could not create a verification token.",
+                                  t("org.tokenCreated"),
                                 )
                               }
                               disabled={busyKey !== null}
                               aria-busy={tokenBusy}
                               className={rowActionButton}
                             >
-                              {tokenBusy ? "Requesting…" : "New token"}
+                              {t(tokenBusy ? "org.requesting" : "org.newToken")}
                             </button>
                           </div>
                         </div>
@@ -1252,32 +1260,29 @@ export function OrganizationSettings({
           </DashboardCard>
 
           <DashboardCard
-            title="SCIM provisioning"
-            description="Provision members from your identity provider and remove their access automatically when they leave."
+            title={t("org.scim")}
+            description={t("org.scimText")}
             action={
               isAdmin ? (
                 <button
                   type="button"
                   onClick={() => setScimDialogOpen(true)}
-                  className={`flex items-center gap-1.5 px-3 py-1.5 text-xs ${primaryButton}`}
+                  className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
                 >
                   <Plus className="size-3.5" aria-hidden="true" />
-                  Generate token
+                  {t("org.generateToken")}
                 </button>
               ) : undefined
             }
           >
             {!isAdmin ? (
-              <p className="text-sm text-muted-foreground">
-                Only organization owners and admins can configure SCIM provisioning.
-              </p>
+              <p className="text-sm text-muted-foreground">{t("org.adminOnly")}</p>
             ) : (
               <div className="space-y-4">
-                <CopyField label="SCIM base URL" value={data.scimBaseUrl} />
+                <CopyField label={t("org.scimUrl")} value={data.scimBaseUrl} />
                 {selected.scimConnections.length === 0 ? (
-                  <p className="text-xs text-muted-foreground text-pretty">
-                    No SCIM tokens yet. Generate a token and paste it into your identity
-                    provider&apos;s SCIM connection settings.
+                  <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+                    {t("org.noScim")}
                   </p>
                 ) : (
                   <div className="space-y-2">
@@ -1292,8 +1297,8 @@ export function OrganizationSettings({
                             <p className="font-mono text-sm text-foreground">
                               {connection.providerId}
                             </p>
-                            <p className="text-xs text-muted-foreground">
-                              Token stored hashed. Revoking it stops provisioning immediately.
+                            <p className="text-[13px] leading-5 text-muted-foreground">
+                              {t("org.scimStored")}
                             </p>
                           </div>
                           <button
@@ -1302,8 +1307,7 @@ export function OrganizationSettings({
                               void runAction(
                                 `scim:${connection.providerId}`,
                                 () => actions.deleteScimConnection(connection.providerId),
-                                `Revoked the SCIM token for ${connection.providerId}.`,
-                                "Could not revoke the SCIM token.",
+                                t("org.scimRevoked", { name: connection.providerId }),
                               )
                             }
                             disabled={busyKey !== null}
@@ -1311,18 +1315,15 @@ export function OrganizationSettings({
                             className={rowDangerButton}
                           >
                             <Trash2 className="size-3.5" aria-hidden="true" />
-                            {revokeBusy ? "Revoking…" : "Revoke token"}
+                            {t(revokeBusy ? "settings.credentials.revoking" : "org.revokeToken")}
                           </button>
                         </div>
                       );
                     })}
                   </div>
                 )}
-                <p className="text-xs leading-relaxed text-foreground/70 text-pretty">
-                  When SCIM deactivates or deletes a user, Relic removes their organization
-                  membership, revokes their project shares and API keys, signs them out, and queues
-                  a project key rotation for each affected project owner. The rotation completes on
-                  the owner&apos;s device, so secret values never leave it unencrypted.
+                <p className="text-[13px] leading-5 text-foreground/70 text-pretty">
+                  {t("org.scimNote")}
                 </p>
               </div>
             )}
@@ -1330,24 +1331,29 @@ export function OrganizationSettings({
 
           {pendingRotations.length > 0 && (
             <DashboardCard
-              title="Pending key rotations"
-              description="These projects had a collaborator removed by SCIM. Rotate the project key from your device to finish revoking access."
+              title={t("org.rotations")}
+              description={t("org.rotationsText")}
+              bodyClassName="p-0 sm:p-0"
             >
-              <div className="space-y-2">
+              <div className="divide-y divide-border">
                 {pendingRotations.map((rotation) => (
                   <div
                     key={rotation.id}
-                    className="flex flex-wrap items-center justify-between gap-2 border border-border p-3"
+                    className="flex flex-wrap items-center justify-between gap-2 px-5 py-4 sm:px-6"
                   >
                     <div className="min-w-0">
                       <p className="text-sm font-medium text-foreground">{rotation.projectName}</p>
-                      <p className="text-xs text-muted-foreground">
+                      <p className="text-[13px] leading-5 text-muted-foreground">
                         {rotation.revokedUserEmail ?? rotation.revokedUserId} ·{" "}
-                        {rotation.reason === "deactivated" ? "deactivated" : "deprovisioned"} ·{" "}
-                        {formatDate(rotation.requestedAt)}
+                        {t(
+                          rotation.reason === "deactivated"
+                            ? "org.deactivated"
+                            : "org.deprovisioned",
+                        )}{" "}
+                        · {formatDate(rotation.requestedAt)}
                       </p>
                     </div>
-                    <StatusLabel status="rotation queued" toneName="warning" />
+                    <StatusLabel status={t("org.rotationQueued")} toneName="warning" />
                   </div>
                 ))}
               </div>
@@ -1355,8 +1361,9 @@ export function OrganizationSettings({
           )}
 
           <DashboardCard
-            title="Members"
-            description="People in this organization. Removing someone revokes their project access and queues key rotation."
+            title={t("team.members")}
+            description={t("org.membersText")}
+            bodyClassName="p-0 sm:p-0"
           >
             <div className="divide-y divide-border">
               {selected.members.map((member) => {
@@ -1364,13 +1371,15 @@ export function OrganizationSettings({
                 return (
                   <div
                     key={member.id}
-                    className="flex flex-wrap items-center justify-between gap-3 py-2.5 first:pt-0 last:pb-0"
+                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6"
                   >
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                         <p className="truncate text-sm text-foreground">{member.name}</p>
                         <RoleBadge role={member.role} />
-                        {member.banned && <StatusLabel status="deactivated" toneName="danger" />}
+                        {member.banned && (
+                          <StatusLabel status={t("org.deactivated")} toneName="danger" />
+                        )}
                       </div>
                       <p className="truncate font-mono text-xs text-muted-foreground">
                         {member.email}
@@ -1385,7 +1394,7 @@ export function OrganizationSettings({
                         className={rowDangerButton}
                       >
                         <UserMinus className="size-3.5" aria-hidden="true" />
-                        Remove
+                        {t("settings.remove")}
                       </button>
                     )}
                   </div>

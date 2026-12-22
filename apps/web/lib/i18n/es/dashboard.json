@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "Actividad",
   "dashboard.nav.organization": "Organización",
   "dashboard.nav.settings": "Ajustes",
+  "dashboard.nav.jump": "Ir a un proyecto o página",
+  "dashboard.nav.nothing": "No se encontró nada",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "No pudimos cargar tu panel",
   "dashboard.error.description": "Inténtalo de nuevo en un momento. Si el problema continúa, contacta con soporte.",

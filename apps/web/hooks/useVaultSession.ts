@@ -6,24 +6,17 @@ import {
   unwrapAESKeyWithRSA,
   VaultCryptoError,
 } from "@/lib/vault-crypto";
+import type { MessageKey } from "@/lib/i18n";
 import type { VaultUserKeys } from "@/lib/vault-types";
 
 /** Five minutes without pointer, key, wheel, or touch activity locks the vault. */
 export const VAULT_IDLE_TIMEOUT_MS = 5 * 60_000;
 
-/** Short human label for the configured idle timeout, e.g. "5 minutes". */
-export function vaultIdleLabel(idleTimeoutMs: number): string {
-  const minutes = idleTimeoutMs / 60_000;
-  if (Number.isInteger(minutes)) return `${minutes} minute${minutes === 1 ? "" : "s"}`;
-  const seconds = Math.round(idleTimeoutMs / 1000);
-  return `${seconds} second${seconds === 1 ? "" : "s"}`;
-}
-
 export type VaultLockReason = "manual" | "idle" | "key_changed" | "left";
 
 export interface VaultUnlockResult {
   ok: boolean;
-  message?: string;
+  error?: MessageKey;
 }
 
 interface UseVaultSessionOptions {
@@ -147,12 +140,12 @@ export function useVaultSession({
   const unlock = useCallback(
     async (password: string, keysOverride?: VaultUserKeys): Promise<VaultUnlockResult> => {
       if (unlockingRef.current) {
-        return { ok: false, message: "Unlock is already in progress." };
+        return { ok: false, error: "vault.unlocking" };
       }
 
       const keys = keysOverride ?? userKeys;
       if (!encryptedProjectKey || keyVersion === undefined || !keys) {
-        return { ok: false, message: "Project keys aren't ready yet. Reload and try again." };
+        return { ok: false, error: "vault.errorNotReady" };
       }
 
       unlockingRef.current = true;
@@ -168,7 +161,7 @@ export function useVaultSession({
 
         // The user may have navigated away while Argon2id was running.
         if (!mountedRef.current) {
-          return { ok: false, message: "Unlock was cancelled. Try again." };
+          return { ok: false, error: "vault.errorUnlock" };
         }
 
         keyRef.current = { key: projectKey, keyVersion };
@@ -179,18 +172,12 @@ export function useVaultSession({
         return { ok: true };
       } catch (error) {
         if (error instanceof VaultCryptoError && error.code === "DECRYPTION_FAILED") {
-          return { ok: false, message: "Incorrect master password." };
+          return { ok: false, error: "vault.errorPassword" };
         }
         if (error instanceof VaultCryptoError && error.code === "KEY_UNWRAP_FAILED") {
-          return {
-            ok: false,
-            message: "Couldn't unwrap the project key. Reload the page and try again.",
-          };
+          return { ok: false, error: "vault.errorKey" };
         }
-        return {
-          ok: false,
-          message: "Couldn't unlock the vault. Check your master password and try again.",
-        };
+        return { ok: false, error: "vault.errorUnlock" };
       } finally {
         unlockingRef.current = false;
         setUnlocking(false);

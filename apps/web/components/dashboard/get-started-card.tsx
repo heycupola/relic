@@ -159,7 +159,7 @@ export function GetStartedCard({ hasProject, hasSecrets, onDismiss }: GetStarted
         })}
       </ol>
 
-      <div className="min-w-0 space-y-4 p-4 sm:p-5" aria-live="polite">
+      <div className="min-w-0 space-y-4 p-5 sm:p-6" aria-live="polite">
         <div className="space-y-1.5">
           <div className="flex items-center justify-between gap-3">
             <h3 className="text-base font-medium tracking-tight">{step.title}</h3>

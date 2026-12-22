@@ -62,7 +62,11 @@ export function ContentHero({
           <h1 id="content-hero-title" className="site-title wrap-anywhere sm:self-end">
             {title}
           </h1>
-          <ContentArt artwork={artwork} />
+          <ContentArt
+            priority
+            artwork={artwork}
+            className="col-start-2 row-start-1 w-16 min-[390px]:w-20 sm:row-span-3 sm:w-40 lg:w-52"
+          />
           <p className="col-span-2 max-w-lg text-base leading-relaxed text-pretty text-foreground/65 sm:col-span-1 sm:self-start sm:text-lg">
             {description}
           </p>

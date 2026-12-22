@@ -18,8 +18,13 @@ function createFormat(
   const clockTime = new Intl.DateTimeFormat(locale, clock);
   const dayThisYear = new Intl.DateTimeFormat(locale, day);
   const dayOtherYear = new Intl.DateTimeFormat(locale, { ...day, year: "numeric" });
-  const relative = new Intl.RelativeTimeFormat(locale ?? "en", { style: "narrow" });
+  // Outside English, the narrow style can read as a negative number ("-46 min" in French).
+  const relative = new Intl.RelativeTimeFormat(locale ?? "en", {
+    style: !locale || locale.startsWith("en") ? "narrow" : "short",
+  });
   const days = new Intl.NumberFormat(locale, { style: "unit", unit: "day", unitDisplay: "narrow" });
+  const long = (unit: "minute" | "second") =>
+    new Intl.NumberFormat(locale, { style: "unit", unit, unitDisplay: "long" });
 
   function formatDate(timestamp: number): string {
     return calendarDate.format(timestamp);
@@ -42,6 +47,13 @@ function createFormat(
     return clockTime.format(timestamp);
   }
 
+  /** A duration in whole minutes, or in seconds when it is not a whole number of minutes. */
+  function formatDuration(ms: number): string {
+    return ms % MINUTE === 0
+      ? long("minute").format(ms / MINUTE)
+      : long("second").format(Math.round(ms / 1000));
+  }
+
   /** Group activity by local calendar day, including across daylight saving changes. */
   function formatDayLabel(timestamp: number, now = Date.now()): string {
     const startOfDay = (t: number) => new Date(t).setHours(0, 0, 0, 0);
@@ -58,19 +70,12 @@ function createFormat(
     formatDateTime,
     formatClockTime,
     formatDayLabel,
+    formatDuration,
     formatDays: days.format,
   };
 }
 
-// Keep standalone callers on the runtime's date locale and the original English labels.
-export const { formatTimeAgo, formatDate, formatDateTime, formatClockTime, formatDayLabel } =
-  createFormat();
-
 export function useFormat() {
   const { locale, t } = useI18n();
   return useMemo(() => createFormat(locale, t), [locale, t]);
-}
-
-export function pluralize(count: number, singular: string, plural = `${singular}s`): string {
-  return `${count} ${count === 1 ? singular : plural}`;
 }

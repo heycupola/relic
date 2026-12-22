@@ -118,14 +118,14 @@ export function ProjectsOverviewCard({ projects }: { projects: DashboardProject[
       bodyClassName="p-0 sm:p-0"
     >
       {projects.length === 0 ? (
-        <div className="p-4 sm:p-5">
+        <div className="p-5 sm:p-6">
           <EmptyState icon={FolderKanban} title={t("dashboard.projects.empty")}>
             <Trans id="dashboard.projects.emptyDescription" values={{ command }} />
           </EmptyState>
         </div>
       ) : (
         <>
-          <div className="border-b border-border p-2 sm:px-3">
+          <div className="border-b border-border px-3 py-2 sm:px-4">
             <SegmentedTabs
               label={t("dashboard.projects.filter")}
               value={filter}
@@ -150,7 +150,7 @@ export function ProjectsOverviewCard({ projects }: { projects: DashboardProject[
           {visible.length === 0 ? (
             <p
               role="status"
-              className="px-4 py-8 text-center text-sm wrap-anywhere text-muted-foreground sm:px-5"
+              className="px-5 py-8 text-center text-sm wrap-anywhere text-muted-foreground sm:px-6"
             >
               {query ? (
                 <Trans
@@ -203,7 +203,7 @@ function ProjectRow({ project, date }: { project: DashboardProject; date?: strin
     );
 
   return (
-    <li className="flex items-center gap-3 px-4 py-3 transition-colors focus-within:bg-muted/30 hover:bg-muted/30 sm:px-5">
+    <li className="flex items-center gap-3 px-5 py-3 transition-colors focus-within:bg-muted/30 hover:bg-muted/30 sm:px-6">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-3">
           {canOpen ? (

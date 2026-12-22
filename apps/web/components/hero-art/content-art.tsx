@@ -1,12 +1,27 @@
 "use client";
 
+import { cn } from "@repo/ui/lib/utils";
 import Image from "next/image";
 import { useEffect, useRef } from "react";
 import { contentScene, CONTENT_SIZE } from "./content";
 
-export type ContentArtwork = "book" | "layers" | "keycap";
+const SOURCES = {
+  book: "/relic-book.png",
+  layers: "/relic-layers.png",
+  keycap: "/relic-keycap.png",
+  safe: "/relic-safe.webp",
+};
 
-export function ContentArt({ artwork }: { artwork: ContentArtwork }) {
+export type ContentArtwork = keyof typeof SOURCES;
+
+interface ContentArtProps {
+  artwork: ContentArtwork;
+  className?: string;
+  /** Loads the drawing right away. Leave it off below the fold. */
+  priority?: boolean;
+}
+
+export function ContentArt({ artwork, className, priority = false }: ContentArtProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
 
@@ -112,16 +127,19 @@ export function ContentArt({ artwork }: { artwork: ContentArtwork }) {
   return (
     <div
       aria-hidden="true"
-      className="relative col-start-2 row-start-1 aspect-square w-16 select-none [filter:invert(1)_hue-rotate(180deg)_brightness(0.74)_saturate(1.1)] min-[390px]:w-20 sm:row-span-3 sm:w-40 lg:w-52 dark:[filter:saturate(0.83)]"
+      className={cn(
+        "relative aspect-square select-none [filter:invert(1)_hue-rotate(180deg)_brightness(0.74)_saturate(1.1)] dark:[filter:saturate(0.83)]",
+        className,
+      )}
     >
       <Image
         ref={imageRef}
         alt=""
-        src={`/relic-${artwork}.png`}
+        src={SOURCES[artwork]}
         width={800}
         height={800}
         unoptimized
-        priority
+        priority={priority}
         draggable={false}
         className="h-auto w-full"
       />

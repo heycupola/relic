@@ -36,6 +36,20 @@ html:has(dialog:modal) {
   }
 }
 
+/*
+ * A dashboard page. Cells sit one pixel apart, so the border colour behind them
+ * draws the same hairlines as the public site.
+ */
+@utility site-sheet {
+  @apply flex flex-1 flex-col gap-px bg-border;
+
+  &:not(:has(> [data-fill]))::after {
+    content: "";
+    flex: 1;
+    background-color: var(--background);
+  }
+}
+
 @utility site-heading {
   @apply text-2xl font-medium tracking-[-0.035em] sm:text-[1.75rem] sm:leading-tight;
 }

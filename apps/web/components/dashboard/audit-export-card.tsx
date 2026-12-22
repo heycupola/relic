@@ -7,9 +7,10 @@ import { useConvex, useMutation, useQuery } from "convex/react";
 import { Eye, EyeOff, FileJson, RefreshCw, Trash2, Webhook } from "lucide-react";
 import { useEffect, useState } from "react";
 import { authClient } from "@/lib/auth";
-import { formatTimeAgo, pluralize } from "@/lib/format";
+import { useFormat } from "@/lib/format";
+import { Trans, useI18n } from "@/lib/i18n";
 import { primaryButton, rowActionButton, rowDangerButton } from "@/lib/styles";
-import { CopyButton, DashboardCard, StatusLabel, tone } from "./primitives";
+import { dashboardInput, CopyButton, DashboardCard, StatusLabel, tone } from "./primitives";
 
 interface AuditExportButtonProps {
   projectId?: Id<"project">;
@@ -21,9 +22,10 @@ interface AuditExportButtonProps {
 export function AuditExportButton({
   projectId,
   projectSlug,
-  label = "Download JSON Lines",
+  label,
   className,
 }: AuditExportButtonProps) {
+  const { t } = useI18n();
   const convex = useConvex();
   const [isExporting, setIsExporting] = useState(false);
   const [message, setMessage] = useState("");
@@ -50,11 +52,13 @@ export function AuditExportButton({
       URL.revokeObjectURL(url);
       setMessage(
         result.count === 0
-          ? "No events to export yet."
-          : `Exported ${pluralize(result.count, "event")}${result.truncated ? " (most recent)" : ""}.`,
+          ? t("team.exportNone")
+          : t(result.truncated ? "team.exportDoneRecent" : "team.exportDone", {
+              count: result.count,
+            }),
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Export failed");
+      setError(err instanceof Error ? err.message : t("team.exportError"));
     } finally {
       setIsExporting(false);
     }
@@ -70,15 +74,15 @@ export function AuditExportButton({
         className={rowActionButton}
       >
         <FileJson className="size-3" aria-hidden="true" />
-        {isExporting ? "Exporting…" : label}
+        {isExporting ? t("team.exporting") : (label ?? t("team.download"))}
       </button>
       {message && (
-        <span className="text-[11px] text-muted-foreground" aria-live="polite">
+        <span className="text-xs text-muted-foreground" aria-live="polite">
           {message}
         </span>
       )}
       {error && (
-        <span role="alert" className={cn("text-[11px]", tone.danger)}>
+        <span role="alert" className={cn("text-xs", tone.danger)}>
           {error}
         </span>
       )}
@@ -87,6 +91,8 @@ export function AuditExportButton({
 }
 
 export function AuditExportCard() {
+  const { t } = useI18n();
+  const { formatTimeAgo } = useFormat();
   const { data: session } = authClient.useSession();
   const enabled = !!session?.user;
   const webhook = useQuery(api.audit.getAuditWebhook, enabled ? {} : "skip");
@@ -114,9 +120,9 @@ export function AuditExportCard() {
     try {
       await setAuditWebhook({ url: url.trim(), enabled: webhook?.enabled ?? true });
       setDirty(false);
-      setNotice(webhook ? "Webhook saved." : "Webhook created.");
+      setNotice(t(webhook ? "team.webhookSaved" : "team.webhookCreated"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to save webhook");
+      setError(err instanceof Error ? err.message : t("team.webhookError"));
     } finally {
       setSaving(false);
     }
@@ -129,9 +135,9 @@ export function AuditExportCard() {
     setNotice("");
     try {
       await setAuditWebhook({ url: webhook.url, enabled: !webhook.enabled });
-      setNotice(webhook.enabled ? "Deliveries paused." : "Deliveries resumed.");
+      setNotice(t(webhook.enabled ? "team.webhookPaused" : "team.webhookResumed"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to update webhook");
+      setError(err instanceof Error ? err.message : t("team.webhookError"));
     } finally {
       setSaving(false);
     }
@@ -149,9 +155,9 @@ export function AuditExportCard() {
         rotateSecret: true,
       });
       setShowSecret(true);
-      setNotice("Signing secret rotated. Update your receiver.");
+      setNotice(t("team.webhookRotated"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to rotate signing secret");
+      setError(err instanceof Error ? err.message : t("team.webhookError"));
     } finally {
       setSaving(false);
     }
@@ -167,9 +173,9 @@ export function AuditExportCard() {
       setDirty(false);
       setShowSecret(false);
       setUrl("");
-      setNotice("Webhook removed.");
+      setNotice(t("team.webhookRemoved"));
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Failed to remove webhook");
+      setError(err instanceof Error ? err.message : t("team.webhookError"));
     } finally {
       setSaving(false);
     }
@@ -177,12 +183,14 @@ export function AuditExportCard() {
 
   return (
     <DashboardCard
-      title="Audit export"
-      description="Send workspace audit events to your SIEM with Svix-compatible signatures, or download JSON Lines for Datadog and Splunk HTTP intake."
+      title={t("team.export")}
+      description={t("team.exportText")}
       action={
         webhook === undefined ? undefined : (
           <StatusLabel
-            status={webhook ? (webhook.enabled ? "enabled" : "paused") : "not configured"}
+            status={t(
+              webhook ? (webhook.enabled ? "team.enabled" : "team.paused") : "team.notConfigured",
+            )}
             toneName={webhook ? (webhook.enabled ? "success" : "warning") : "muted"}
           />
         )
@@ -191,7 +199,7 @@ export function AuditExportCard() {
     >
       {webhook === undefined ? (
         <div className="space-y-3 animate-pulse motion-reduce:animate-none" aria-busy="true">
-          <span className="sr-only">Loading audit export settings…</span>
+          <span className="sr-only">{t("common.loading")}</span>
           <div className="h-3 w-24 bg-muted" />
           <div className="h-10 w-full bg-muted/70" />
           <div className="h-3 w-48 bg-muted/70" />
@@ -203,7 +211,7 @@ export function AuditExportCard() {
               htmlFor="audit-webhook-url"
               className="block text-xs font-medium text-foreground"
             >
-              Webhook URL
+              {t("team.webhookUrl")}
             </label>
             <div className="flex flex-col gap-2">
               <input
@@ -219,7 +227,7 @@ export function AuditExportCard() {
                 placeholder="https://siem.example.com/audit"
                 spellCheck={false}
                 autoComplete="off"
-                className="w-full border border-border bg-background p-2.5 text-sm text-foreground placeholder:text-muted-foreground transition-colors hover:border-foreground focus:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
+                className={cn(dashboardInput, "min-h-11")}
               />
               <button
                 type="button"
@@ -228,15 +236,22 @@ export function AuditExportCard() {
                   saving || !url.trim() || (!!webhook && !dirty && url.trim() === webhook.url)
                 }
                 aria-busy={saving}
-                className={`self-start px-3 py-2 text-xs ${primaryButton}`}
+                className={`self-start min-h-11 px-3.5 text-sm ${primaryButton}`}
               >
-                {saving ? "Saving…" : webhook ? "Save webhook" : "Create webhook"}
+                {t(
+                  saving ? "settings.saving" : webhook ? "team.webhookSave" : "team.webhookCreate",
+                )}
               </button>
             </div>
-            <p className="text-[11px] leading-relaxed text-muted-foreground text-pretty">
-              HTTPS only. Deliveries include <code>svix-id</code>, <code>svix-timestamp</code>, and{" "}
-              <code>svix-signature</code> headers. Only metadata is sent — secret values never leave
-              your device.
+            <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+              <Trans
+                id="team.webhookNote"
+                values={{
+                  id: <code>svix-id</code>,
+                  timestamp: <code>svix-timestamp</code>,
+                  signature: <code>svix-signature</code>,
+                }}
+              />
             </p>
           </div>
 
@@ -244,10 +259,13 @@ export function AuditExportCard() {
             <>
               <div className="space-y-2 border-t border-border pt-4">
                 <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div className="space-y-0.5">
-                    <p className="text-xs font-medium text-foreground">Signing secret</p>
-                    <p className="text-[11px] text-muted-foreground">
-                      Verify each delivery with HMAC-SHA256 over <code>id.timestamp.body</code>.
+                  <div className="space-y-1">
+                    <p className="text-sm font-medium text-foreground">{t("team.signingSecret")}</p>
+                    <p className="text-[13px] leading-5 text-muted-foreground">
+                      <Trans
+                        id="team.signingText"
+                        values={{ format: <code dir="ltr">id.timestamp.body</code> }}
+                      />
                     </p>
                   </div>
                   <div className="flex items-center gap-1.5">
@@ -261,14 +279,14 @@ export function AuditExportCard() {
                       ) : (
                         <Eye className="size-3" aria-hidden="true" />
                       )}
-                      {showSecret ? "Hide" : "Reveal"}
+                      {t(showSecret ? "team.hide" : "team.reveal")}
                     </button>
                     <CopyButton
                       value={webhook.secret}
-                      label="Copy signing secret"
-                      className="border border-border px-2 py-1.5 text-xs hover:border-foreground"
+                      label={t("team.copySigning")}
+                      className="border border-border px-2.5 py-1.5 text-xs hover:border-foreground"
                     >
-                      Copy
+                      {t("common.copy")}
                     </CopyButton>
                   </div>
                 </div>
@@ -284,7 +302,7 @@ export function AuditExportCard() {
                   disabled={saving}
                   className={rowActionButton}
                 >
-                  {webhook.enabled ? "Pause deliveries" : "Resume deliveries"}
+                  {t(webhook.enabled ? "team.pause" : "team.resume")}
                 </button>
                 <button
                   type="button"
@@ -293,18 +311,18 @@ export function AuditExportCard() {
                   className={rowActionButton}
                 >
                   <RefreshCw className="size-3" aria-hidden="true" />
-                  Rotate secret
+                  {t("team.rotateSecret")}
                 </button>
                 {confirmRemove ? (
                   <>
-                    <span className="text-xs text-muted-foreground">Remove this webhook?</span>
+                    <span className="text-xs text-muted-foreground">{t("team.removeWebhook")}</span>
                     <button
                       type="button"
                       onClick={() => void remove()}
                       disabled={saving}
                       className={rowDangerButton}
                     >
-                      Remove
+                      {t("settings.remove")}
                     </button>
                     <button
                       type="button"
@@ -312,7 +330,7 @@ export function AuditExportCard() {
                       disabled={saving}
                       className={rowActionButton}
                     >
-                      Cancel
+                      {t("common.cancel")}
                     </button>
                   </>
                 ) : (
@@ -323,7 +341,7 @@ export function AuditExportCard() {
                     className={rowDangerButton}
                   >
                     <Trash2 className="size-3" aria-hidden="true" />
-                    Remove
+                    {t("settings.remove")}
                   </button>
                 )}
               </div>
@@ -331,7 +349,7 @@ export function AuditExportCard() {
               {webhook.lastDeliveryAt !== null && (
                 <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
                   <Webhook className="size-3.5" aria-hidden="true" />
-                  <span>Last delivery</span>
+                  <span>{t("team.lastDelivery")}</span>
                   {webhook.lastDeliveryStatus && (
                     <StatusLabel
                       status={webhook.lastDeliveryStatus}
@@ -360,16 +378,13 @@ export function AuditExportCard() {
 
           <div className="space-y-2 border-t border-border pt-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 space-y-0.5">
-                <p className="text-xs font-medium text-foreground">JSON Lines export</p>
-                <p className="text-[11px] leading-relaxed text-muted-foreground text-pretty">
-                  One JSON object per line with Datadog (<code>message</code>, <code>ddsource</code>
-                  , <code>service</code>, <code>ddtags</code>, <code>date</code>) and Splunk HEC (
-                  <code>event</code>, <code>time</code>, <code>host</code>, <code>source</code>,{" "}
-                  <code>sourcetype</code>) fields.
+              <div className="min-w-0 space-y-1">
+                <p className="text-sm font-medium text-foreground">{t("team.jsonl")}</p>
+                <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+                  {t("team.jsonlText")}
                 </p>
               </div>
-              <AuditExportButton label="Download JSON Lines" />
+              <AuditExportButton />
             </div>
           </div>
         </>

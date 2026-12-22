@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "Активність",
   "dashboard.nav.organization": "Організація",
   "dashboard.nav.settings": "Налаштування",
+  "dashboard.nav.jump": "Перейти до проєкту або сторінки",
+  "dashboard.nav.nothing": "Нічого не знайдено",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "Не вдалося завантажити панель",
   "dashboard.error.description": "Спробуйте знову за мить. Якщо проблема не зникне, зверніться до підтримки.",

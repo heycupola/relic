@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "فعالیت",
   "dashboard.nav.organization": "سازمان",
   "dashboard.nav.settings": "تنظیمات",
+  "dashboard.nav.jump": "رفتن به پروژه یا صفحه",
+  "dashboard.nav.nothing": "چیزی پیدا نشد",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "بارگذاری داشبورد ممکن نشد",
   "dashboard.error.description": "لحظه‌ای دیگر دوباره تلاش کنید. اگر مشکل ادامه داشت، با پشتیبانی تماس بگیرید.",

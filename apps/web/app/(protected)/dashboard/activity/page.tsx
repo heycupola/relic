@@ -11,7 +11,8 @@ import { AuditExportCard } from "@/components/dashboard/audit-export-card";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { type Stat, StatStrip } from "@/components/dashboard/stat-strip";
 import { authClient } from "@/lib/auth";
-import { formatTimeAgo } from "@/lib/format";
+import { useFormat } from "@/lib/format";
+import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
 
 export default function TeamActivityPage() {
@@ -19,6 +20,8 @@ export default function TeamActivityPage() {
     trackWebEvent("web_page_viewed", { page: "activity" });
   }, []);
 
+  const { t } = useI18n();
+  const { formatTimeAgo } = useFormat();
   const { data: session } = authClient.useSession();
   const enabled = !!session?.user;
   const data = useQuery(api.audit.listActivityProjects, enabled ? {} : "skip");
@@ -39,45 +42,41 @@ export default function TeamActivityPage() {
 
   const stats: Stat[] = [
     {
-      label: "Projects",
+      label: t("dashboard.projects.title"),
       value: projects.length,
-      hint: "with audit history",
+      hint: t("team.withHistory"),
     },
     {
-      label: "Members",
+      label: t("team.members"),
       value: memberCount,
-      hint: "across active projects",
+      hint: t("team.acrossProjects"),
     },
     {
-      label: "Last activity",
+      label: t("dashboard.stats.lastActivity"),
       value: latest ? formatTimeAgo(latest.timestamp) : "—",
-      hint: latest ? latest.project.name : "no activity yet",
+      hint: latest ? latest.project.name : t("dashboard.stats.noChanges"),
     },
     {
-      label: "Export format",
+      label: t("team.exportFormat"),
       value: "JSONL",
       hint: "Datadog & Splunk",
     },
   ];
 
   return (
-    <div className="site-enter space-y-6 sm:space-y-8">
-      <PageHeader
-        title="Team activity"
-        description="Audit timelines, project members, and SIEM export. Metadata only — secret values never leave your device."
-      />
+    <div className="site-enter site-sheet">
+      <PageHeader title={t("team.title")} description={t("team.description")} />
 
       <StatStrip stats={stats} isLoading={isLoading} />
 
-      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-5">
-        <div className="min-w-0 space-y-3 lg:col-span-3">
+      <div className="grid grid-cols-1 gap-px xl:grid-cols-5">
+        <div className="bg-background flex min-w-0 flex-col xl:col-span-3">
           <ActivityProjectsCard projects={projects} isLoading={isLoading} />
-          <p className="px-1 text-xs leading-relaxed text-muted-foreground text-pretty">
-            Timelines record actions, secret names, environments, counts, and collaborator emails.
-            Secret values are encrypted on your device and never appear here or in exports.
+          <p className="border-t border-border px-5 py-4 text-[13px] leading-relaxed text-pretty text-muted-foreground sm:px-6">
+            {t("team.note")}
           </p>
         </div>
-        <div className="min-w-0 lg:col-span-2">
+        <div className="grid min-w-0 xl:col-span-2">
           <AuditExportCard />
         </div>
       </div>

@@ -5,7 +5,7 @@ import styles from "./footer-wordmark.module.css";
 import { clamp, glyph, noise, sample, tone } from "./hero-art/graphics";
 
 const LOGO_RATIO = 103 / 256;
-// The wordmark rises out of the bottom bar, so only its upper part is drawn.
+// The name without the mark. It rises out of the bottom bar, so only its upper part is drawn.
 const VISIBLE = 0.7;
 const SLOPE = 0.38;
 
@@ -152,7 +152,7 @@ export function FooterWordmark() {
       target.strength = 0;
     };
 
-    image.src = "/relic-logo-wordmark-dark.svg";
+    image.src = "/footer-wordmark.svg";
     image
       .decode()
       .then(() => {

@@ -8,6 +8,7 @@ import { PageHeader } from "@/components/dashboard/page-header";
 import { CardSkeleton } from "@/components/dashboard/primitives";
 import { VaultWorkspace } from "@/components/vault/vault-workspace";
 import { authClient } from "@/lib/auth";
+import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
 import { createUserKeys } from "@/lib/vault-crypto";
 import type {
@@ -21,6 +22,7 @@ export default function ProjectVaultPage() {
     trackWebEvent("web_page_viewed", { page: "project_vault" });
   }, []);
 
+  const { t } = useI18n();
   const params = useParams<{ projectId: string }>();
   const projectId = params?.projectId ?? "";
   const { data: session } = authClient.useSession();
@@ -115,9 +117,9 @@ export default function ProjectVaultPage() {
 
   if (project === undefined || userData === undefined || environmentsData === undefined) {
     return (
-      <div className="site-enter space-y-6 sm:space-y-8">
-        <PageHeader title="Loading project…" />
-        <CardSkeleton label="project" rows={4} />
+      <div className="site-enter site-sheet">
+        <PageHeader title={t("vault.loadingProject")} />
+        <CardSkeleton label={t("dashboard.section.projects")} rows={4} />
       </div>
     );
   }
