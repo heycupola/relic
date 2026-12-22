@@ -54,7 +54,7 @@ function GitHubLink() {
           ? t("common.github")
           : t("common.githubCount", { count: stars.toLocaleString(locale) })
       }
-      className={`hidden min-h-11 min-w-11 items-center gap-2 font-mono text-sm text-foreground/75 transition-colors hover:text-foreground md:flex ${focusRing}`}
+      className={`hidden min-h-11 min-w-11 items-center gap-2 font-mono text-sm text-foreground/75 transition-colors hover:text-foreground lg:flex ${focusRing}`}
     >
       <Image src="/github-logo-dark.svg" alt="" width={18} height={18} className="dark:invert" />
       {stars !== null && (stars >= 1000 ? `${(stars / 1000).toFixed(1)}k` : stars)}
@@ -139,7 +139,7 @@ export function Header() {
         </Link>
         <nav
           aria-label={t("common.primary")}
-          className="ms-8 hidden items-center gap-6 md:flex lg:ms-12 lg:gap-8"
+          className="ms-10 hidden items-center gap-6 lg:flex xl:ms-12 xl:gap-8"
         >
           {links}
         </nav>
@@ -156,7 +156,7 @@ export function Header() {
             ref={menuButton}
             type="button"
             onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-            className={`-me-2 grid size-11 place-items-center md:hidden ${focusRing}`}
+            className={`-me-2 grid size-11 place-items-center lg:hidden ${focusRing}`}
             aria-label={mobileMenuOpen ? t("common.menuClose") : t("common.menuOpen")}
             aria-expanded={mobileMenuOpen}
             aria-controls="mobile-menu"
@@ -173,7 +173,7 @@ export function Header() {
         <nav
           id="mobile-menu"
           aria-label={t("common.primary")}
-          className="site-container site-enter flex max-h-[calc(100dvh-4rem-env(safe-area-inset-top))] flex-col gap-0.5 overflow-y-auto overscroll-contain border-t border-border py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-base md:hidden"
+          className="site-container site-enter flex max-h-[calc(100dvh-4rem-env(safe-area-inset-top))] flex-col gap-0.5 overflow-y-auto overscroll-contain border-t border-border py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-base lg:hidden"
         >
           {links}
           <a
