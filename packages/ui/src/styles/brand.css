@@ -13,12 +13,6 @@
   --violet-900: #0e0c19;
   --violet-950: #07050d;
 
-  /* Light in the seam: only for a secret that is readable right now. */
-  --ember-300: #fbd094;
-  --ember-400: #ffa141;
-  --ember-500: #f37513;
-  --ember-700: #9d4613;
-
   --radius-control: 0.625rem;
   --radius-card: 1rem;
   --radius-panel: 1.75rem;

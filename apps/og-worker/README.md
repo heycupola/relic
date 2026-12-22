@@ -18,7 +18,7 @@ Standalone Cloudflare Worker that renders Relic's 1200 × 630 Open Graph images.
 
 The public `/og` URL is still served by the web app, but `apps/web/app/og/route.tsx` now proxies those requests to this worker through a Cloudflare service binding.
 
-Entry cards take a required `title` and optional `description` and `footer` query parameters. The worker bundles the static copy from `apps/web/lib/site-copy.ts` and the rendered seal in `assets/seal.bin` (PNG). Bump `OG_VERSION` in `site-copy.ts` after editing the design or static text. It controls both the edge cache name and the public image URL.
+Entry cards take a required `title` and optional `description` and `footer` query parameters. The worker draws the seal from its paths and bundles the static copy from `apps/web/lib/site-copy.ts`. Bump `OG_VERSION` in `site-copy.ts` after editing the design or static text. It controls both the edge cache name and the public image URL.
 
 ## Environment
 
