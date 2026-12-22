@@ -4,6 +4,7 @@ import { Moon, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useContext } from "react";
+import { useI18n } from "@/lib/i18n";
 import { toggleTheme } from "@/lib/theme";
 import { HeroTransition } from "./hero-art/transition";
 
@@ -22,20 +23,21 @@ function switchTheme() {
 }
 
 export function ViewControls({ themeOnly = false }: { themeOnly?: boolean }) {
+  const { t } = useI18n();
   return (
     <div
       role="group"
-      aria-label={themeOnly ? "Theme" : "Theme and view"}
+      aria-label={themeOnly ? t("common.theme") : t("common.controls")}
       className="flex divide-x divide-border border border-border"
     >
-      <button type="button" onClick={switchTheme} className={control} title="Switch theme">
+      <button type="button" onClick={switchTheme} className={control} title={t("common.theme")}>
         <span className="dark:hidden">
           <Sun aria-hidden="true" className="size-4 transition-transform group-hover:rotate-45" />
-          <span className="sr-only">Switch to dark theme</span>
+          <span className="sr-only">{t("common.themeDark")}</span>
         </span>
         <span className="hidden dark:block">
           <Moon aria-hidden="true" className="size-4 transition-transform group-hover:-rotate-12" />
-          <span className="sr-only">Switch to light theme</span>
+          <span className="sr-only">{t("common.themeLight")}</span>
         </span>
       </button>
       {!themeOnly && <MarkdownSwitch />}
@@ -46,8 +48,9 @@ export function ViewControls({ themeOnly = false }: { themeOnly?: boolean }) {
 function MarkdownSwitch() {
   const router = useRouter();
   const transition = useContext(HeroTransition);
+  const { t } = useI18n();
   const markdown = usePathname() === "/llms";
-  const label = markdown ? "Return to the website" : "View site as Markdown for LLMs";
+  const label = markdown ? t("common.showWebsite") : t("common.showMarkdown");
 
   return (
     <Link

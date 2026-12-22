@@ -4,6 +4,7 @@ import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { useState } from "react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { AGENT_MODES, agentSetup, MCP_CLIENTS, type McpClient } from "@/lib/agent-setup";
+import { Trans, useI18n, type MessageKey } from "@/lib/i18n";
 import { AGENT_EXAMPLE_URL } from "@/lib/site";
 import { focusRing, rowActionButton } from "@/lib/styles";
 import { CodeBlock } from "./code-block";
@@ -12,24 +13,47 @@ import { Select } from "./select";
 
 type Mode = (typeof AGENT_MODES)[number];
 
+const MODE_COPY = {
+  check: { title: "agents.check", description: "agents.checkDescription" },
+  review: { title: "agents.review", description: "agents.reviewDescription" },
+} as const satisfies Record<Mode["id"], { title: MessageKey; description: MessageKey }>;
+
+function hintKey(client: McpClient): MessageKey {
+  switch (client) {
+    case "Claude Code":
+      return "agents.claudeHint";
+    case "OpenCode":
+      return "agents.openCodeHint";
+    case "Codex":
+      return "agents.codexHint";
+    default:
+      return "agents.jsonHint";
+  }
+}
+
 function ExamplePrompt({ mode }: { mode: Mode }) {
+  const { t } = useI18n();
   const { state, copy } = useCopyToClipboard();
   return (
     <section className="border-b border-border">
       <div className="site-container grid gap-5 py-8 md:grid-cols-[1fr_1.65fr] md:gap-12 md:py-11">
         <div>
-          <h2 className="site-heading">Try a prompt</h2>
+          <h2 className="site-heading">{t("agents.try")}</h2>
           <a
             href={AGENT_EXAMPLE_URL}
             target="_blank"
             rel="noopener noreferrer"
             className={`mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/70 transition-colors hover:text-foreground ${focusRing}`}
           >
-            Example project <ArrowUpRight aria-hidden="true" className="size-4" />
+            {t("agents.example")} <ArrowUpRight aria-hidden="true" className="size-4" />
           </a>
         </div>
         <div className="space-y-4">
-          <blockquote className="border-s-2 border-electric-ink ps-5 leading-relaxed text-pretty">
+          <blockquote
+            lang="en-US"
+            dir="ltr"
+            className="border-s-2 border-electric-ink ps-5 leading-relaxed text-pretty"
+          >
             {mode.prompt}
           </blockquote>
           <button
@@ -44,10 +68,10 @@ function ExamplePrompt({ mode }: { mode: Mode }) {
             )}
             <span aria-live="polite">
               {state === "copied"
-                ? "Copied"
+                ? t("common.copied")
                 : state === "failed"
-                  ? "Copy failed. Try again"
-                  : "Copy prompt"}
+                  ? t("agents.copyFailed")
+                  : t("agents.copy")}
             </span>
           </button>
         </div>
@@ -57,17 +81,18 @@ function ExamplePrompt({ mode }: { mode: Mode }) {
 }
 
 export function AgentSetup() {
+  const { t } = useI18n();
   const [client, setClient] = useState<McpClient>(MCP_CLIENTS[0]);
   const [mode, setMode] = useState<Mode>(AGENT_MODES[0]);
   const setup = agentSetup(client, mode.id);
 
   return (
     <>
-      <section aria-label="MCP setup" className="border-b border-border">
+      <section aria-label={t("agents.setup")} className="border-b border-border">
         <div className="site-container grid gap-7 py-8 md:grid-cols-[1fr_1.65fr] md:gap-12 md:py-11">
           <div className="min-w-0">
             <fieldset>
-              <legend className="site-heading mb-3">Agent access</legend>
+              <legend className="site-heading mb-3">{t("agents.access")}</legend>
               {AGENT_MODES.map((option) => (
                 <label key={option.id} className="group flex cursor-pointer items-start gap-3 py-3">
                   <input
@@ -79,10 +104,10 @@ export function AgentSetup() {
                   />
                   <span>
                     <span className="block font-medium transition-colors group-hover:text-ink">
-                      {option.title}
+                      {t(MODE_COPY[option.id].title)}
                     </span>
                     <span className="mt-1 block text-sm leading-relaxed text-pretty text-foreground/65">
-                      {option.description}
+                      {t(MODE_COPY[option.id].description)}
                     </span>
                   </span>
                 </label>
@@ -90,28 +115,34 @@ export function AgentSetup() {
             </fieldset>
             <div className="mt-3 space-y-3 border-t border-border pt-5 text-sm leading-relaxed text-pretty text-foreground/65">
               <p>
-                Run{" "}
-                <code>
-                  <CommandTokens text="relic login" />
-                </code>{" "}
-                and{" "}
-                <code>
-                  <CommandTokens text="relic init" />
-                </code>{" "}
-                in your project. Both modes use <code>development</code> by default.
+                <Trans
+                  id="agents.prerequisites"
+                  values={{
+                    login: (
+                      <code lang="en-US" dir="ltr">
+                        <CommandTokens text="relic login" />
+                      </code>
+                    ),
+                    init: (
+                      <code lang="en-US" dir="ltr">
+                        <CommandTokens text="relic init" />
+                      </code>
+                    ),
+                    environment: (
+                      <code lang="en-US" dir="ltr">
+                        development
+                      </code>
+                    ),
+                  }}
+                />
               </p>
-              {mode.id === "review" && (
-                <p>
-                  Approval needs a macOS dialog or a controlling Unix terminal. Only approve code
-                  you trust with the selected values.
-                </p>
-              )}
+              {mode.id === "review" && <p>{t("agents.approval")}</p>}
             </div>
           </div>
           <div className="@container min-w-0">
             <div className="mb-4 flex items-center justify-between gap-4 @min-[410px]:hidden">
               <label htmlFor="mcp-client" className="text-sm font-medium">
-                MCP client
+                {t("agents.client")}
               </label>
               <Select
                 id="mcp-client"
@@ -122,7 +153,7 @@ export function AgentSetup() {
               />
             </div>
             <fieldset className="mb-5 hidden min-w-0 flex-wrap gap-x-6 border-b border-border @min-[410px]:flex">
-              <legend className="sr-only">MCP client</legend>
+              <legend className="sr-only">{t("agents.client")}</legend>
               {MCP_CLIENTS.map((name) => (
                 <label key={name} className="group relative">
                   <input
@@ -139,24 +170,32 @@ export function AgentSetup() {
               ))}
             </fieldset>
             <CodeBlock key={`${client}-${mode.id}`} label={setup.label} wrap>
-              <code>{setup.code}</code>
+              <code lang="en-US" dir="ltr">
+                {setup.code}
+              </code>
             </CodeBlock>
             <p className="mt-4 text-sm leading-relaxed text-pretty text-foreground/65">
-              {setup.hint}
+              {t(hintKey(client), { client })}
             </p>
             <p className="mt-1 text-sm leading-relaxed text-foreground/65">
-              Requires a CLI that lists{" "}
-              <code>
-                <CommandTokens text="--mode" />
-              </code>{" "}
-              in{" "}
-              <code>
-                <CommandTokens text="relic mcp --help" />
-              </code>
-              .
+              <Trans
+                id="agents.requires"
+                values={{
+                  mode: (
+                    <code lang="en-US" dir="ltr">
+                      <CommandTokens text="--mode" />
+                    </code>
+                  ),
+                  help: (
+                    <code lang="en-US" dir="ltr">
+                      <CommandTokens text="relic mcp --help" />
+                    </code>
+                  ),
+                }}
+              />
             </p>
             <span className="sr-only" role="status">
-              {client}, {mode.title}. Configuration and prompt updated.
+              {t("agents.updated", { client, mode: t(MODE_COPY[mode.id].title) })}
             </span>
           </div>
         </div>

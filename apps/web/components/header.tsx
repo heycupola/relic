@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth";
 import { getCookieValue, SESSION_HINT_COOKIE } from "@/lib/cookies";
+import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
 import {
   BLOG_PATH,
@@ -16,6 +17,7 @@ import {
   SITE_GITHUB_URL,
 } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
+import { LanguageSwitcher } from "./language-switcher";
 import { LogoContextMenu } from "./logo-context-menu";
 import { ViewControls } from "./view-controls";
 
@@ -24,16 +26,17 @@ interface HeaderProps {
 }
 
 const publicNavLinks = [
-  { href: SITE_DOCS_URL, label: "Docs", external: true },
-  { href: "/#pricing", label: "Pricing" },
-  { href: CHANGELOG_PATH, label: "Changelog" },
-  { href: BLOG_PATH, label: "Blog" },
-  { href: ENTERPRISE_URL, label: "Enterprise", external: true },
-];
+  { href: SITE_DOCS_URL, label: "common.docs", external: true },
+  { href: "/#pricing", label: "common.pricing", external: false },
+  { href: CHANGELOG_PATH, label: "common.changelog", external: false },
+  { href: BLOG_PATH, label: "common.blog", external: false },
+  { href: ENTERPRISE_URL, label: "common.enterprise", external: true },
+] as const;
 
 const navLink = `inline-flex min-h-11 items-center gap-1 py-2 text-foreground/65 transition-colors hover:text-foreground aria-[current=page]:text-ink ${focusRing}`;
 
 function GitHubLink() {
+  const { t, locale } = useI18n();
   const [stars, setStars] = useState<number | null>(null);
 
   useEffect(() => {
@@ -50,8 +53,12 @@ function GitHubLink() {
       href={SITE_GITHUB_URL}
       target="_blank"
       rel="noopener noreferrer"
-      title="Star Relic on GitHub"
-      aria-label={stars === null ? "Relic on GitHub" : `Relic on GitHub, ${stars} stars`}
+      title={t("common.githubStar")}
+      aria-label={
+        stars === null
+          ? t("common.github")
+          : t("common.githubCount", { count: stars.toLocaleString(locale) })
+      }
       className={`hidden min-h-11 min-w-11 items-center gap-2 font-mono text-sm text-foreground/75 transition-colors hover:text-foreground md:flex ${focusRing}`}
     >
       <Image src="/github-logo-dark.svg" alt="" width={18} height={18} className="dark:invert" />
@@ -61,6 +68,7 @@ function GitHubLink() {
 }
 
 export function Header({ showLogout = false }: HeaderProps) {
+  const { t } = useI18n();
   const router = useRouter();
   const pathname = usePathname();
   const isCurrent = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
@@ -128,7 +136,7 @@ export function Header({ showLogout = false }: HeaderProps) {
       onClick={() => setMobileMenuOpen(false)}
       className={navLink}
     >
-      {label}
+      {t(label)}
       {external && <ArrowUpRight className="size-3.5" aria-hidden="true" />}
     </Link>
   ));
@@ -138,7 +146,7 @@ export function Header({ showLogout = false }: HeaderProps) {
       <div className="site-container flex h-16 items-center md:h-[4.5rem]">
         <Link
           href="/"
-          aria-label="Relic home"
+          aria-label={t("common.home")}
           className={`inline-flex min-h-11 shrink-0 items-center py-2 ${focusRing}`}
           onContextMenu={handleContextMenu}
           onClick={() => setMobileMenuOpen(false)}
@@ -155,17 +163,18 @@ export function Header({ showLogout = false }: HeaderProps) {
         {showLogout ? (
           <div className="ms-auto flex items-center gap-3 sm:gap-6">
             <a href={SITE_DOCS_URL} target="_blank" rel="noopener noreferrer" className={navLink}>
-              Docs <ArrowUpRight className="size-3.5" aria-hidden="true" />
+              {t("common.docs")} <ArrowUpRight className="size-3.5" aria-hidden="true" />
             </a>
             <button type="button" onClick={handleLogout} className={navLink}>
-              Log out
+              {t("common.logout")}
             </button>
+            <LanguageSwitcher compact />
             <ViewControls themeOnly />
           </div>
         ) : (
           <>
             <nav
-              aria-label="Primary"
+              aria-label={t("common.primary")}
               className="ms-8 hidden items-center gap-6 md:flex lg:ms-12 lg:gap-8"
             >
               {links}
@@ -174,17 +183,18 @@ export function Header({ showLogout = false }: HeaderProps) {
               <GitHubLink />
               <Link
                 href={showDashboardLink ? "/dashboard" : "/login"}
-                className={`inline-flex min-h-11 items-center px-1 font-medium transition-colors hover:text-foreground/65 ${focusRing}`}
+                className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-1 font-medium transition-colors hover:text-foreground/65 ${focusRing}`}
               >
-                {showDashboardLink ? "Dashboard" : "Log in"}
+                {showDashboardLink ? t("common.dashboard") : t("common.login")}
               </Link>
+              <LanguageSwitcher compact />
               <ViewControls />
               <button
                 ref={menuButton}
                 type="button"
                 onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
                 className={`-me-2 grid size-11 place-items-center md:hidden ${focusRing}`}
-                aria-label={mobileMenuOpen ? "Close menu" : "Open menu"}
+                aria-label={mobileMenuOpen ? t("common.menuClose") : t("common.menuOpen")}
                 aria-expanded={mobileMenuOpen}
                 aria-controls="mobile-menu"
               >
@@ -201,7 +211,7 @@ export function Header({ showLogout = false }: HeaderProps) {
       {mobileMenuOpen && (
         <nav
           id="mobile-menu"
-          aria-label="Primary"
+          aria-label={t("common.primary")}
           className="site-container site-enter flex max-h-[calc(100dvh-4rem-env(safe-area-inset-top))] flex-col gap-0.5 overflow-y-auto overscroll-contain border-t border-border py-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] text-base md:hidden"
         >
           {links}

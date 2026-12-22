@@ -6,7 +6,9 @@ import { ArrowUpRight, Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
 import { useProCheckout } from "@/hooks/useProCheckout";
-import { ADD_ONS, FREE_FEATURES, FREE_PRICE_USD, PRO_FEATURES, PRO_PRICE_USD } from "@/lib/plans";
+import { useI18n } from "@/lib/i18n";
+import { useLocalizedPlans } from "@/lib/i18n/plans";
+import { FREE_PRICE_USD, FREE_PROJECTS, PRO_PRICE_USD } from "@/lib/plans";
 import { ENTERPRISE_URL } from "@/lib/site";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 import { SectionWrapper } from "./section-wrapper";
@@ -23,19 +25,22 @@ function Feature({ children }: { children: ReactNode }) {
 }
 
 function Price({ amount }: { amount: number }) {
+  const { t } = useI18n();
   return (
     <p className="flex items-baseline gap-1.5">
       <span className="text-3xl font-medium tracking-tight tabular-nums">${amount}</span>
-      <span className="text-sm text-foreground/60">/ month</span>
+      <span className="text-sm text-foreground/60">{t("plans.period")}</span>
     </p>
   );
 }
 
 export function Pricing() {
+  const { t } = useI18n();
   const router = useRouter();
   const { isAuthenticated, isLoading } = useConvexAuth();
   const userData = useQuery(api.user.getCurrentUser, isAuthenticated ? {} : "skip");
   const checkout = useProCheckout();
+  const plans = useLocalizedPlans();
 
   const hasPro = userData?.hasPro ?? false;
 
@@ -54,43 +59,50 @@ export function Pricing() {
   };
 
   const proButtonText = (() => {
-    if (isLoading) return "Loading…";
-    if (checkout.isPending) return "Redirecting to checkout…";
-    if (hasPro) return "Current plan";
-    if (!isAuthenticated) return "Get started with Pro";
-    return "Upgrade to Pro";
+    if (isLoading) return t("common.loading");
+    if (checkout.isPending) return t("settings.checkout.redirectingToCheckout");
+    if (hasPro) return t("plans.current");
+    if (!isAuthenticated) return t("plans.proStart");
+    return t("plans.upgrade");
   })();
 
+  const freeFeatures = [
+    t("plans.project", { count: FREE_PROJECTS }),
+    t("plans.encryption"),
+    t("plans.extension"),
+    t("plans.mcp"),
+    t("plans.sync"),
+    t("plans.guard"),
+  ];
+
   return (
-    <SectionWrapper label="Pricing" id="pricing">
+    <SectionWrapper label={t("common.pricing")} id="pricing">
       <div className="site-container py-12 sm:py-16">
         <div className="flex items-center justify-between">
-          <h2 className="site-heading">Pricing</h2>
+          <h2 className="site-heading">{t("common.pricing")}</h2>
           <a
             href={ENTERPRISE_URL}
             target="_blank"
             rel="noopener noreferrer"
             className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
           >
-            Enterprise <ArrowUpRight className="size-4" aria-hidden="true" />
+            {t("common.enterprise")} <ArrowUpRight className="size-4" aria-hidden="true" />
           </a>
         </div>
         <div className="mt-6 grid divide-y divide-border border border-border md:grid-cols-2 md:divide-x md:divide-y-0">
           <article aria-labelledby="plan-free" className="flex flex-col gap-6 p-5 sm:p-7">
             <div className="flex items-center justify-between gap-3">
               <h3 id="plan-free" className="text-xl font-medium tracking-tight">
-                Free
+                {t("common.free")}
               </h3>
               <Price amount={FREE_PRICE_USD} />
             </div>
             <ul className="flex-1 space-y-3 text-sm text-foreground/75">
-              {FREE_FEATURES.map((feature) => (
+              {freeFeatures.map((feature) => (
                 <Feature key={feature}>{feature}</Feature>
               ))}
             </ul>
-            <p className="text-sm text-foreground/60">
-              Project sharing, CI/CD, protected environments, and SSO/SCIM require Pro.
-            </p>
+            <p className="text-sm text-foreground/60">{t("plans.freeNote")}</p>
             {!hasPro && (
               <button
                 type="button"
@@ -98,7 +110,7 @@ export function Pricing() {
                 disabled={isLoading}
                 className={`h-11 text-sm font-medium ${secondaryButton}`}
               >
-                {isLoading ? "Loading…" : "Get started for free"}
+                {isLoading ? t("common.loading") : t("plans.freeStart")}
               </button>
             )}
           </article>
@@ -113,8 +125,8 @@ export function Pricing() {
               <Price amount={PRO_PRICE_USD} />
             </div>
             <ul className="flex-1 space-y-3 text-sm text-foreground/75">
-              <Feature>Everything in Free</Feature>
-              {PRO_FEATURES.map((feature) => (
+              <Feature>{t("plans.included")}</Feature>
+              {plans.proFeatures.map((feature) => (
                 <Feature key={feature.id}>
                   {feature.highlight}
                   {feature.rest}
@@ -122,7 +134,7 @@ export function Pricing() {
               ))}
             </ul>
             <ul className="text-sm text-foreground/60 tabular-nums">
-              {ADD_ONS.map((addOn) => (
+              {plans.addOns.map((addOn) => (
                 <li key={addOn}>{addOn}</li>
               ))}
             </ul>

@@ -3,6 +3,7 @@
 import { cn } from "@repo/ui/lib/utils";
 import { Check, Copy } from "lucide-react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { useI18n } from "@/lib/i18n";
 import { focusRing } from "@/lib/styles";
 
 interface CopyCommandProps {
@@ -11,12 +12,10 @@ interface CopyCommandProps {
   compact?: boolean;
 }
 
-export function CopyCommand({
-  command,
-  label = `Copy "${command}"`,
-  compact = false,
-}: CopyCommandProps) {
+export function CopyCommand({ command, label, compact = false }: CopyCommandProps) {
+  const { t } = useI18n();
   const { state, copy } = useCopyToClipboard();
+  const copyLabel = label ?? t("common.copyCommand", { command });
 
   return (
     <div className="@container min-w-0">
@@ -27,6 +26,8 @@ export function CopyCommand({
         )}
       >
         <code
+          lang="en-US"
+          dir="ltr"
           className={cn(
             "min-w-0 flex-1 overflow-x-auto py-2.5 font-mono text-xs leading-5 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
             !compact && "@lg:text-sm",
@@ -40,8 +41,8 @@ export function CopyCommand({
         <button
           type="button"
           onClick={() => copy(command)}
-          aria-label={label}
-          title={label}
+          aria-label={copyLabel}
+          title={copyLabel}
           className={cn(
             "grid size-11 shrink-0 place-items-center text-foreground/65 transition-colors hover:bg-muted hover:text-foreground",
             focusRing,
@@ -60,8 +61,8 @@ export function CopyCommand({
           state === "failed" ? "mt-2 block text-xs text-red-700 dark:text-red-400" : "sr-only"
         }
       >
-        {state === "copied" && "Command copied"}
-        {state === "failed" && "Couldn’t copy. Select the command and copy it manually."}
+        {state === "copied" && t("common.copiedCommand")}
+        {state === "failed" && t("common.copyManually")}
       </output>
     </div>
   );

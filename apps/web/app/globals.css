@@ -2,7 +2,9 @@
 @source "../**/*.{ts,tsx}";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans:
+    var(--font-geist-sans), ui-sans-serif, system-ui, "Noto Sans", "Noto Sans Arabic",
+    "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
 }
 

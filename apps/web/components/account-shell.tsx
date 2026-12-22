@@ -6,6 +6,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ContainerLines } from "@/components/container-lines";
+import { LanguageSwitcher } from "@/components/language-switcher";
 import { ViewControls } from "@/components/view-controls";
 import { useI18n } from "@/lib/i18n";
 import { focusRing, primaryButton } from "@/lib/styles";
@@ -32,7 +33,10 @@ export function AccountShell({ children, className }: { children: ReactNode; cla
               priority
             />
           </Link>
-          <ViewControls themeOnly />
+          <div className="flex items-center gap-2">
+            <LanguageSwitcher compact />
+            <ViewControls themeOnly />
+          </div>
         </div>
       </header>
       <main className="site-container site-enter flex flex-1 items-center justify-center pt-8 pb-[max(4rem,env(safe-area-inset-bottom))] sm:pt-12 sm:pb-28">

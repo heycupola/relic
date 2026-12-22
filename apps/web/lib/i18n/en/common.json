@@ -74,5 +74,6 @@
   "common.installGuide": "Installation guide",
   "common.copyCommand": "Copy command: {command}",
   "common.copiedCommand": "Command copied",
-  "common.copyManually": "Couldn’t copy. Select the command and copy it manually."
+  "common.copyManually": "Couldn’t copy. Select the command and copy it manually.",
+  "common.encryptedOpenSource": "End-to-end encrypted. Open source."
 }
