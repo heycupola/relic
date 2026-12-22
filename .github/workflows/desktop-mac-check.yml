@@ -1,0 +1,52 @@
+name: Desktop macOS check
+on:
+  push:
+    branches: [claude/project-thread-2b8ex3]
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-26, macos-26-intel, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v5
+      - name: Tools
+        run: sw_vers; uname -m; xcodebuild -version; swift --version
+      - name: Test
+        working-directory: apps/desktop
+        run: swift test
+      - name: Universal ad-hoc build
+        working-directory: apps/desktop
+        env: { SIGN_IDENTITY: '-', NOTARIZE: '0' }
+        run: sh scripts/release.sh
+      - name: Render mark and launch
+        working-directory: apps/desktop
+        run: |
+          mkdir -p shots
+          {
+            echo 'import SwiftUI'
+            sed -n '/^struct RelicMark/,/^struct StatusBanner/p' Sources/RelicDesktop/Components.swift | sed '$d'
+            cat <<'S'
+          @main struct R { @MainActor static func main() {
+            let r = ImageRenderer(content: RelicMark(size: 256).padding(32))
+            r.scale = 2
+            let rep = NSBitmapImageRep(cgImage: r.cgImage!)
+            try! rep.representation(using: .png, properties: [:])!.write(to: URL(fileURLWithPath: "shots/mark.png"))
+          } }
+          S
+          } > "$RUNNER_TEMP/r.swift"
+          swiftc -parse-as-library -o "$RUNNER_TEMP/r" "$RUNNER_TEMP/r.swift"
+          "$RUNNER_TEMP/r"
+          open ".build/Relic Desktop.app"
+          sleep 12
+          pgrep -fl RelicDesktop
+          screencapture -x shots/screen.png || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: shots-${{ matrix.os }}
+          path: apps/desktop/shots
