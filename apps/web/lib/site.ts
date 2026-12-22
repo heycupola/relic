@@ -18,6 +18,9 @@ export const SITE_TWITTER_HANDLE = "@heycupola";
 export const SITE_GITHUB_URL = "https://github.com/heycupola/relic";
 export const SITE_RELEASES_URL = `${SITE_GITHUB_URL}/releases`;
 export const SITE_DOCS_URL = "https://docs.withrelic.com";
+export const SITE_VSCODE_URL =
+  "https://marketplace.visualstudio.com/items?itemName=cupola.relic-vscode";
+export const SITE_OPENVSX_URL = "https://open-vsx.org/extension/cupola/relic-vscode";
 export const AGENTS_PATH = "/agents";
 export const AGENT_SKILL_PATH = "/skill.md";
 export const AGENT_GUIDE_URL = `${SITE_DOCS_URL}/guides/coding-agents`;
@@ -52,14 +55,19 @@ export const SITE_FAQS = [
       "No. Relic encrypts values on your device before syncing them. The server can see key names, but it only stores encrypted values.",
   },
   {
-    question: "Can I import my existing .env files?",
-    answer:
-      "Yes. Paste your .env into the terminal editor or run relic import. You can also import from JSON, Doppler, Infisical, Vercel, or 1Password.",
-  },
-  {
     question: "What can my AI agent see?",
     answer:
-      "In check mode, Relic reports which names are missing. In review mode, you approve each command and its keys, and the agent gets the exit status without logs. The default MCP server returns output with best-effort redaction. Only run code you trust.",
+      "In check mode, Relic reports which names are missing. In review mode, you approve each command and its keys, and the agent gets the exit status without logs. Relic does not return decrypted values to the agent. Only approve code you trust.",
+  },
+  {
+    question: "How do I install Relic?",
+    answer:
+      "Install the CLI with curl, Homebrew, npm, Bun, or PowerShell, then run relic login. The VS Code and Cursor extension is on the Visual Studio Marketplace and Open VSX. Docs cover the web vault, Chrome extension, and macOS menu bar app.",
+  },
+  {
+    question: "Is Relic open source?",
+    answer:
+      "Yes. The CLI, cryptography, and clients are public under the MIT license. The security whitepaper describes the encryption design and its limits.",
   },
   {
     question: "How is this different from a .env file?",
@@ -67,9 +75,9 @@ export const SITE_FAQS = [
       "A .env file leaves plaintext values in your project. With relic run, your app reads the same environment variables, but Relic decrypts them locally and passes them to the process in memory.",
   },
   {
-    question: "Can I sync secrets to my deployment platform?",
+    question: "Can I import my existing .env files?",
     answer:
-      "Yes. Use relic push to preview changes and send values directly from your machine to Vercel, Cloudflare Workers, GitHub Actions, or Fly.io.",
+      "Yes. Paste your .env into the terminal editor or run relic import. You can also import from JSON, Doppler, Infisical, Vercel, or 1Password.",
   },
   {
     question: "Can I share secrets with my team?",
@@ -83,7 +91,7 @@ export const SITE_FAQS = [
   {
     question: "Which operating systems and languages are supported?",
     answer:
-      "Relic syncs encrypted values across macOS, Linux, and Windows. Any program that reads environment variables can use relic run, regardless of language. You can also use the web vault in any browser, the Chrome extension, and the macOS menu bar app.",
+      "Relic syncs encrypted values across macOS, Linux, and Windows. Any program that reads environment variables can use relic run, regardless of language. You can also use the terminal UI, web vault, and the VS Code or Cursor extension.",
   },
 ] as const;
 

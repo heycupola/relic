@@ -16,27 +16,53 @@ const width = WIDTH * 0.62;
 const height = width * 1.2;
 const left = (WIDTH - width) / 2;
 const top = (HEIGHT - height) / 2;
-const slope = 0.38;
+export const slope = 0.38;
+
+export type ArtCell = {
+  x: number;
+  y: number;
+  light: number;
+  seed: number;
+};
+
+export type ArtBox = {
+  left: number;
+  top: number;
+  width: number;
+  height: number;
+};
 
 // Start halfway through a pass so the first frame also works as a still.
 // Both ends of the sweep are outside the silhouette, keeping the reset invisible.
-export function refinedSweep(seconds: number) {
+export function refinedSweep(seconds: number, span = WIDTH) {
   const phase = (seconds + 4.5) % 12;
-  return phase < 9 ? (phase / 9) * WIDTH : null;
+  return phase < 9 ? (phase / 9) * span : null;
 }
 
-function band(ctx: CanvasRenderingContext2D, x: number, radius: number, color: string) {
+export function band(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  radius: number,
+  color: string,
+  canvasWidth = WIDTH,
+  canvasHeight = HEIGHT,
+) {
   const dx = radius / (1 + slope * slope);
   const dy = slope * dx;
-  const gradient = ctx.createLinearGradient(x - dx, HEIGHT / 2 - dy, x + dx, HEIGHT / 2 + dy);
+  const gradient = ctx.createLinearGradient(
+    x - dx,
+    canvasHeight / 2 - dy,
+    x + dx,
+    canvasHeight / 2 + dy,
+  );
   gradient.addColorStop(0, "transparent");
   gradient.addColorStop(0.5, color);
   gradient.addColorStop(1, "transparent");
   ctx.fillStyle = gradient;
-  ctx.fillRect(0, 0, WIDTH, HEIGHT);
+  ctx.fillRect(0, 0, canvasWidth, canvasHeight);
 }
 
-function spotlight(
+export function spotlight(
   ctx: CanvasRenderingContext2D,
   { x, y, strength }: Frame["pointer"],
   radius: number,
@@ -51,15 +77,20 @@ function spotlight(
 
 // Sample once. Alpha gives us the silhouette, red distinguishes the pale
 // highlights from the purple shadows of the source artwork.
-function characters(image: HTMLImageElement, columns: number, rows: number) {
+export function characters(
+  image: HTMLImageElement,
+  columns: number,
+  rows: number,
+  box: ArtBox = { left, top, width, height },
+) {
   const pixels = sample(image, columns, rows);
-  const cells = [];
+  const cells: ArtCell[] = [];
   for (let i = 0; i < columns * rows; i++) {
     const alpha = pixels[i * 4 + 3]! / 255;
     if (alpha < 0.035) continue;
     cells.push({
-      x: left + (((i % columns) + 0.5) * width) / columns,
-      y: top + ((Math.floor(i / columns) + 0.5) * height) / rows,
+      x: box.left + (((i % columns) + 0.5) * box.width) / columns,
+      y: box.top + ((Math.floor(i / columns) + 0.5) * box.height) / rows,
       light: Math.sqrt(alpha) * (0.5 + pixels[i * 4]! / 400),
       seed: noise(i),
     });

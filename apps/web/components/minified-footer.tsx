@@ -24,7 +24,7 @@ export function MinifiedFooter() {
 
   return (
     <footer className="border-t border-border pb-[env(safe-area-inset-bottom)]">
-      <div className="site-container flex flex-col gap-2 py-5 text-[13px] text-foreground/65 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:py-6">
+      <div className="site-container flex flex-col gap-y-0 py-4 text-[13px] text-foreground/65 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:gap-2 sm:py-6">
         <p>
           <Trans
             id="common.attribution"
@@ -43,7 +43,10 @@ export function MinifiedFooter() {
             }}
           />
         </p>
-        <nav aria-label={t("common.footer")} className="flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-5">
+        <nav
+          aria-label={t("common.footer")}
+          className="flex flex-wrap gap-x-4 gap-y-0 sm:gap-x-5 sm:gap-y-1"
+        >
           {externalLinks.map(({ href, label }) => (
             <a
               key={href}

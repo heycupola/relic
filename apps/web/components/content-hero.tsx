@@ -1,10 +1,10 @@
 "use client";
 
-import Image from "next/image";
 import Link from "next/link";
 import type React from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import { focusRing } from "@/lib/styles";
+import { ContentArt } from "./hero-art/content-art";
 
 interface ContentRegionProps {
   as: "section" | "nav" | "ul";
@@ -62,16 +62,7 @@ export function ContentHero({
           <h1 id="content-hero-title" className="site-title wrap-anywhere sm:self-end">
             {title}
           </h1>
-          <Image
-            src={`/relic-${artwork}.png`}
-            alt=""
-            width={800}
-            height={800}
-            unoptimized
-            priority
-            draggable={false}
-            className="col-start-2 row-start-1 w-16 select-none [filter:invert(1)_hue-rotate(180deg)_brightness(0.74)_saturate(1.1)] min-[390px]:w-20 sm:row-span-3 sm:w-40 lg:w-52 dark:[filter:saturate(0.83)]"
-          />
+          <ContentArt artwork={artwork} />
           <p className="col-span-2 max-w-lg text-base leading-relaxed text-pretty text-foreground/65 sm:col-span-1 sm:self-start sm:text-lg">
             {description}
           </p>
