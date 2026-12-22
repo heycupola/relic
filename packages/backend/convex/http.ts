@@ -20,6 +20,26 @@ import { MAX_EXPORT_KEYS } from "./secret";
 const http = httpRouter();
 authComponent.registerRoutes(http, createAuth);
 
+// SSO runs in a Node action (see ssoNode.ts). The longer prefix wins over /api/auth/.
+const ssoRoute = httpAction(async (ctx, request) => {
+  const result = await ctx.runAction(internal.ssoNode.handle, {
+    method: request.method,
+    url: request.url,
+    headers: [...request.headers.entries()],
+    body: request.method === "GET" || request.method === "HEAD" ? undefined : await request.text(),
+  });
+  const headers = new Headers();
+  for (const [name, value] of result.headers) {
+    if (name && value !== undefined) headers.append(name, value);
+  }
+  const empty = result.status === 204 || result.status === 304;
+  return new Response(empty ? null : result.body, { status: result.status, headers });
+});
+for (const method of ["GET", "POST"] as const) {
+  http.route({ pathPrefix: "/api/auth/sso/", method, handler: ssoRoute });
+}
+http.route({ path: "/api/auth/sign-in/sso", method: "POST", handler: ssoRoute });
+
 type Scope = "client" | "server" | "shared";
 const SCOPES = new Set<string>(["client", "server", "shared"]);
 

@@ -15,11 +15,12 @@ import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { api } from "../convex/_generated/api";
 import type { DataModel, Id } from "../convex/_generated/dataModel";
-import { createAuthOptions } from "../convex/auth";
 import authSchema from "../convex/betterAuth/schema";
 import { betterAuthAdapter } from "../convex/lib/betterAuthStore";
 import { ErrorCode } from "../convex/lib/errors";
+import { createAuthOptions } from "../convex/auth";
 import { getSiteUrl } from "../convex/lib/site";
+import { ssoPlugin } from "../convex/ssoNode";
 import schema from "../convex/schema";
 import { betterAuthModules, expectConvexError, modules } from "./setup";
 
@@ -27,7 +28,10 @@ const PASSWORD = "sso-scim-test-master-password";
 
 function createTestAuth(ctx: GenericCtx<DataModel>) {
   const options = createAuthOptions(ctx);
-  return betterAuth({ ...options, plugins: [...(options.plugins ?? []), testUtils()] });
+  return betterAuth({
+    ...options,
+    plugins: [...(options.plugins ?? []), ssoPlugin(), testUtils()],
+  });
 }
 type TestAuth = ReturnType<typeof createTestAuth>;
 type AuthContext = Awaited<TestAuth["$context"]>;
@@ -330,8 +334,21 @@ async function setupComponent() {
 }
 
 describe("organization SSO", () => {
-  // Skipped while the SSO plugin is off in convex/auth.ts; re-enable together with it.
-  test.skip("registers OIDC and SAML providers, hides secrets, verifies DNS, and enables SSO sign-in", async () => {
+  test("configuring SSO or SCIM requires active Pro", async () => {
+    await setupComponent();
+    const owner = await createAccount("free-owner@acme.test", { hasPro: false });
+    const org = await createOrganization(owner, "Free Co", "free-co");
+    const organizationId = String(org.id);
+
+    await expect(registerOidcProvider({ owner, organizationId })).rejects.toMatchObject({
+      body: { code: "PRO_PLAN_REQUIRED" },
+    });
+    await expect(generateScimToken(organizationId, owner, "free-scim")).rejects.toMatchObject({
+      body: { code: "PRO_PLAN_REQUIRED" },
+    });
+  });
+
+  test("registers OIDC and SAML providers, hides secrets, verifies DNS, and enables SSO sign-in", async () => {
     await setupComponent();
     const owner = await createAccount("owner@acme.test");
     const admin = await createAccount("admin@acme.test");
@@ -883,8 +900,7 @@ describe("SCIM provisioning and deprovisioning", () => {
     ).toBe(true);
   });
 
-  // Skipped while the SSO plugin is off in convex/auth.ts; re-enable together with it.
-  test.skip("SCIM links existing users only when they are members or match a verified SSO domain", async () => {
+  test("SCIM links existing users only when they are members or match a verified SSO domain", async () => {
     await setupComponent();
     const owner = await createAccount("owner@acme.test");
     const existing = await createAccount("existing@acme.test");

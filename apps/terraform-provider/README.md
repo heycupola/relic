@@ -2,6 +2,8 @@
 
 Read-only Terraform provider for [Relic](https://withrelic.com). It exposes the `relic_secrets` data source, which fetches an environment's encrypted secrets with a service account token and decrypts them locally using the same algorithms as [`packages/crypto`](../../packages/crypto/README.md).
 
+The provider is not on the Terraform Registry yet. Until it is, build it from source and load it with `dev_overrides` as described below.
+
 ## Security model
 
 - Authentication uses a Relic service account token (`RELIC_SERVICE_TOKEN`). The backend validates the token, its project, optional OIDC policy, expiry, and revocation, and returns encrypted values only.
@@ -124,3 +126,11 @@ apps/terraform-provider/
 ├── examples/                       # Provider and data source examples
 └── scripts/generate-test-vector.ts # Regenerates the crypto vector
 ```
+
+## Releases (maintainers)
+
+The Terraform Registry only accepts providers from a public GitHub repository named `terraform-provider-<name>` with signed GitHub releases. Releases are therefore published from the public mirror [`heycupola/terraform-provider-relic`](https://github.com/heycupola/terraform-provider-relic), where `apps/terraform-provider` is the repository root. Before the first release, create that repository as an empty public repository, add the secrets below, and register the GPG public key in the Terraform Registry.
+
+To release a version, push a `terraform-provider-v<version>` tag in this monorepo (or run the `Terraform Provider Release` workflow manually with the version). `.github/workflows/terraform-provider-release.yml` runs `git subtree split --prefix=apps/terraform-provider`, force-pushes the result to the mirror's `main` branch, and pushes a `v<version>` tag. The mirror's `.github/workflows/release.yml` then runs GoReleaser with `.goreleaser.yml`, which builds the platform zips, creates `terraform-provider-relic_<version>_SHA256SUMS` signed as `SHA256SUMS.sig`, includes `terraform-provider-relic_<version>_manifest.json`, and creates the GitHub release.
+
+Secrets live in two places: `TERRAFORM_PROVIDER_REPO_TOKEN` in `heycupola/relic` (a fine-grained PAT with contents read/write on `heycupola/terraform-provider-relic`), and `GPG_PRIVATE_KEY` plus `PASSPHRASE` in `heycupola/terraform-provider-relic` for the GPG key registered in the Terraform Registry.

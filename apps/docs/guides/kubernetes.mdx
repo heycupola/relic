@@ -35,7 +35,14 @@ Relic never receives plaintext. The provider sends the service account token to 
     If the service account has an [OIDC trust policy](/guides/oidc), also add an `oidc-token` key or mount a projected token and set `RELIC_OIDC_TOKEN_FILE`.
   </Step>
   <Step title="Install the provider chart">
-    The chart lives in `apps/kubernetes/charts/relic-kubernetes`. Build and push the provider image first, or use an image your registry already has:
+    Relic publishes the provider image at `ghcr.io/heycupola/relic-kubernetes`. The chart lives in `apps/kubernetes/charts/relic-kubernetes` and defaults to that image tagged with the chart's `appVersion`, so you can install it without building anything:
+
+    ```bash
+    helm install relic-kubernetes apps/kubernetes/charts/relic-kubernetes \
+      --namespace relic-system --create-namespace
+    ```
+
+    To use your own build instead, build and push the image and override `image.repository` and `image.tag`:
 
     ```bash
     docker build -t ghcr.io/your-org/relic-kubernetes:0.1.0 apps/kubernetes

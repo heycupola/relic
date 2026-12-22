@@ -39,6 +39,16 @@ export function useLocalizedPlans() {
         rest: ` for ${t("plans.apiMore")}`,
       },
       {
+        id: "protected-environments",
+        highlight: t("plans.protected"),
+        rest: ` with ${t("plans.protectedMore")}`,
+      },
+      {
+        id: "sso-scim",
+        highlight: t("plans.sso"),
+        rest: ` ${t("plans.ssoMore")}`,
+      },
+      {
         id: "early-access",
         highlight: t("plans.rotation"),
         rest: ` with ${t("plans.rotationMore")}`,

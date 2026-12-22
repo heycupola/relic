@@ -88,7 +88,9 @@ export function Pricing() {
                 <Feature key={feature}>{feature}</Feature>
               ))}
             </ul>
-            <p className="text-sm text-foreground/60">Project sharing and CI/CD require Pro.</p>
+            <p className="text-sm text-foreground/60">
+              Project sharing, CI/CD, protected environments, and SSO/SCIM require Pro.
+            </p>
             {!hasPro && (
               <button
                 type="button"

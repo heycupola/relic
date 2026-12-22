@@ -45,6 +45,16 @@ export const PRO_FEATURES: readonly PlanFeature[] = [
   },
   { id: "service-accounts", highlight: "Service accounts & OIDC", rest: " for passwordless CI/CD" },
   { id: "api-keys", highlight: "API keys", rest: " for programmatic & pipeline access" },
+  {
+    id: "protected-environments",
+    highlight: "Protected environments",
+    rest: " with second-member approval & break-glass audit logs",
+  },
+  {
+    id: "sso-scim",
+    highlight: "SSO & SCIM provisioning",
+    rest: " (SAML 2.0, OIDC, Okta, Entra ID) with no SSO tax",
+  },
   { id: "early-access", highlight: "Key rotation & revocation", rest: " with full audit logs" },
 ];
 
@@ -57,7 +67,11 @@ export const FREE_FEATURES = [
   "Leak guard pre-commit hooks & secret checks",
 ] as const;
 
-export const FREE_EXCLUSIONS = ["No project sharing", "No CI/CD integration"] as const;
+export const FREE_EXCLUSIONS = [
+  "No project sharing",
+  "No CI/CD integration",
+  "No protected environments or SSO/SCIM",
+] as const;
 
 export function planFeatureText(feature: PlanFeature): string {
   return `${feature.highlight}${feature.rest}`;

@@ -3,7 +3,12 @@ import { scim } from "@better-auth/scim";
 import { type AuthFunctions, createClient, type GenericCtx } from "@convex-dev/better-auth";
 import { convex } from "@convex-dev/better-auth/plugins";
 import { type BetterAuthOptions, betterAuth } from "better-auth";
-import { APIError, createAuthMiddleware, freshSessionMiddleware } from "better-auth/api";
+import {
+  APIError,
+  createAuthMiddleware,
+  freshSessionMiddleware,
+  getSessionFromCtx,
+} from "better-auth/api";
 import { admin, deviceAuthorization, lastLoginMethod, organization } from "better-auth/plugins";
 import type { GenericActionCtx, GenericMutationCtx } from "convex/server";
 import { components, internal } from "./_generated/api";
@@ -118,6 +123,18 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
     database: authComponent.adapter(ctx),
     hooks: {
       before: createAuthMiddleware(async (request) => {
+        // Configuring SSO or SCIM is a Pro feature. Signing in with an existing provider is not
+        // gated, so a downgraded organization never locks its members out.
+        if (request.path === "/sso/register" || request.path === "/scim/generate-token") {
+          const session = await getSessionFromCtx(request);
+          // Like other paid setup steps, this needs active Pro, not the downgrade grace period.
+          if (session && (session.user as { hasPro?: boolean }).hasPro !== true) {
+            throw new APIError("FORBIDDEN", {
+              code: "PRO_PLAN_REQUIRED",
+              message: "Single sign-on and SCIM require a Pro plan.",
+            });
+          }
+        }
         if (
           request.path === "/passkey/delete-passkey" ||
           request.path === "/passkey/update-passkey"
@@ -200,10 +217,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
           },
         },
       }),
-      // The @better-auth/sso plugin is off: it statically imports samlify and xml-crypto,
-      // which need Node's crypto, fs, and stream, so `convex deploy` cannot bundle it in the
-      // default runtime. Turn it back on (with `ssoEnabled` in apps/web/lib/auth.ts) once
-      // SAML runs somewhere that has Node APIs.
+      // The SSO plugin needs Node APIs, so it runs in ssoNode.ts; http.ts routes SSO requests there.
       scim({
         // The token is bearer-only, so store only its SHA-256 hash at rest.
         storeSCIMToken: "hashed",

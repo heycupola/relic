@@ -14,6 +14,12 @@ This is enforced on the server where keys are released, not only in the CLI.
 Relic cannot see plaintext, so the boundary is the ciphertext and wrapped key
 the server hands out.
 
+<Note>
+  Enabling protection on an environment requires a Pro plan on the project owner.
+  Environments that are already protected stay enforced if the owner downgrades,
+  and the owner can always turn protection off.
+</Note>
+
 ## Marking an environment
 
 Only the project owner can protect or unprotect an environment. The change is

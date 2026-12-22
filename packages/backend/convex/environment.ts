@@ -1,13 +1,14 @@
 import { v } from "convex/values";
-import { getProjectOrThrow } from "./lib/data";
 import { doc } from "convex-helpers/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
 import { assertProjectAccess, assertProjectWriteAccess } from "./lib/access";
+import { getProjectOrThrow, loadUser } from "./lib/data";
 import { alreadyExistsError, createError, ErrorCode, notFoundError } from "./lib/errors";
 import { generateSlug } from "./lib/helpers";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { getPlanState } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { inferValueChangedAt } from "./lib/rotation";
 import { loadKeyRotationTimestamps } from "./lib/rotationData";
@@ -485,6 +486,16 @@ export const setEnvironmentProtection = protectedMutation({
     await checkRateLimit(ctx, "write");
 
     const isProtected = args.isProtected;
+    if (isProtected && environment.isProtected !== true) {
+      const owner = await loadUser(ctx, project.ownerId);
+      if (!getPlanState(owner).limits.protectedEnvironments) {
+        createError({
+          code: ErrorCode.PROTECTED_ENVIRONMENT_PRO_REQUIRED,
+          severity: ErrorSeverity.Medium,
+        });
+      }
+    }
+
     if ((environment.isProtected === true) !== isProtected) {
       const now = Date.now();
       await ctx.db.patch(environment._id, {

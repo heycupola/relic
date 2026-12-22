@@ -33,12 +33,7 @@ Relic never sees plaintext. The service token is sent only to the Relic API, and
 
 ## Quick start
 
-The chart defaults to the image `ghcr.io/heycupola/relic-kubernetes:0.1.0`. Build and push the image to your registry (or override `image.repository` and `image.tag`):
-
-```bash
-docker build -t ghcr.io/your-org/relic-kubernetes:0.1.0 apps/kubernetes
-docker push ghcr.io/your-org/relic-kubernetes:0.1.0
-```
+Relic publishes the provider image at `ghcr.io/heycupola/relic-kubernetes`. The chart defaults to that image tagged with the chart's `appVersion` (`0.1.0`), so you can install the chart without building anything.
 
 Create a Relic service account and store its token in a Kubernetes Secret. Service accounts require a Pro plan and are created by the project owner:
 
@@ -54,9 +49,7 @@ Install the chart:
 
 ```bash
 helm install relic-kubernetes apps/kubernetes/charts/relic-kubernetes \
-  --namespace relic-system --create-namespace \
-  --set image.repository=ghcr.io/your-org/relic-kubernetes \
-  --set image.tag=0.1.0
+  --namespace relic-system --create-namespace
 ```
 
 Create the `SecretStore` and `ExternalSecret` in the namespace where your workload runs. The `ExternalSecret`'s `remoteRef.key` becomes the Relic environment name:
@@ -71,6 +64,20 @@ The provider exposes a flat JSON map for each environment, so the examples use `
 
 ```bash
 kubectl apply -f apps/kubernetes/examples/deployment.yaml
+```
+
+### Building your own image
+
+To use your own build instead of the published image, build and push it and override `image.repository` and `image.tag`:
+
+```bash
+docker build -t ghcr.io/your-org/relic-kubernetes:0.1.0 apps/kubernetes
+docker push ghcr.io/your-org/relic-kubernetes:0.1.0
+
+helm install relic-kubernetes apps/kubernetes/charts/relic-kubernetes \
+  --namespace relic-system --create-namespace \
+  --set image.repository=ghcr.io/your-org/relic-kubernetes \
+  --set image.tag=0.1.0
 ```
 
 ### OIDC trust policies
@@ -201,6 +208,10 @@ With Docker, `kind`, `kubectl`, Helm, Go, `jq`, and `python3` available, run the
 ```
 
 It creates a temporary kind cluster, deploys a mock Relic API backed by the test vector, installs External Secrets Operator and the provider chart, syncs `examples/external-secret.yaml`, verifies every synced Kubernetes Secret value matches the vector, and checks that the provider logs contain no plaintext or service token. The cluster is deleted when the script exits.
+
+## Publishing the image (maintainers)
+
+`.github/workflows/kubernetes-image.yml` builds and pushes `ghcr.io/heycupola/relic-kubernetes` for `linux/amd64` and `linux/arm64` on `kubernetes-v*` tags (or a manual `workflow_dispatch`), after checking that the version matches `appVersion` in `charts/relic-kubernetes/Chart.yaml`. The first push creates a private GitHub Container Registry package; the repository owner must set its visibility to Public once in the package settings on GitHub so users can pull the image without credentials.
 
 ## Limitations
 

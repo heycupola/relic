@@ -16,8 +16,7 @@ This threat model describes what Relic's design protects, which attackers it ass
 - `packages/backend`: Convex queries, mutations, HTTP routes, authentication, authorization, service accounts, OIDC validation, project sharing, environment shares, personal vault, and audit logging.
 - `apps/vscode-extension`: the editor integration. It handles secret names and invokes the CLI; it does not handle values.
 - `.github/workflows`: release, signing, SBOM, and extension publishing.
-
-The web dashboard manages accounts, billing, onboarding, and project metadata. It does not decrypt secret values.
+- `apps/web`: accounts, billing, onboarding, and the [web vault](/guides/web-vault). The vault decrypts values in the browser with the same keys and formats as the CLI, keeps the unlocked project key only in page memory, and never sends plaintext to the backend.
 
 ### Assumptions
 

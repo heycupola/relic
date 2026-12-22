@@ -73,7 +73,7 @@ export const SITE_FAQS = [
   },
   {
     question: "Can I share secrets with my team?",
-    answer: `Yes. On Pro, invite teammates by email to share a project with end-to-end encryption. Each project includes ${PRO_COLLABORATORS_PER_PROJECT} collaborators. Additional collaborators cost $${EXTRA_COLLABORATOR_PRICE_USD} per month each.`,
+    answer: `Yes. On Pro, invite teammates by email to share a project with end-to-end encryption. Each project includes ${PRO_COLLABORATORS_PER_PROJECT} collaborators. Additional collaborators cost $${EXTRA_COLLABORATOR_PRICE_USD} per month each. Pro also includes protected environments, SAML 2.0 and OIDC SSO, and SCIM provisioning with no separate SSO tier.`,
   },
   {
     question: "Does Relic work in CI/CD?",

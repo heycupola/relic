@@ -5,15 +5,16 @@ description: Configure SAML 2.0 or OIDC single sign-on and SCIM provisioning wit
 
 Organizations can use their identity provider for sign-in (SAML 2.0 or OIDC) and SCIM 2.0 for user provisioning and deprovisioning. Configure both from **Dashboard → Organization** in the Relic web dashboard.
 
-<Warning>
-  **SSO sign-in is temporarily unavailable.** SCIM provisioning works today. The SSO steps below
-  describe the setup that returns when SSO is re-enabled.
-</Warning>
-
 <Note>
   **SSO replaces sign-in only.** Every member still sets a master password in the Relic CLI to
   encrypt their private key on their device. Relic never sees the master password or private key.
   SSO does not create, reset, or recover a member's encryption keys.
+</Note>
+
+<Note>
+  Adding an identity provider or generating a SCIM token requires an active Pro plan on the
+  owner or admin who sets it up. Members keep signing in with SSO if the plan lapses. There is no
+  separate SSO tier.
 </Note>
 
 ## Before You Start
