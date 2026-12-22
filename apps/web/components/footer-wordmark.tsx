@@ -3,9 +3,10 @@
 import { useEffect, useRef } from "react";
 import styles from "./footer-wordmark.module.css";
 import { clamp, glyph, noise, sample, tone } from "./hero-art/graphics";
-import { LOGO_HEIGHT, LOGO_WIDTH } from "./logo";
 
-const LOGO_RATIO = LOGO_HEIGHT / LOGO_WIDTH;
+const LOGO_RATIO = 103 / 256;
+// The name without the mark. It rises out of the bottom bar, so only its upper part is drawn.
+const VISIBLE = 0.7;
 const SLOPE = 0.38;
 
 type Cell = { x: number; y: number; size: number; light: number; seed: number };
@@ -16,11 +17,11 @@ function layout(image: HTMLImageElement, width: number) {
   const rows = Math.round((width * LOGO_RATIO) / pitch);
   const pixels = sample(image, columns, rows);
   const cells: Cell[] = [];
-  for (let i = 0; i < columns * rows; i++) {
+  for (let i = 0; i < columns * Math.ceil(rows * VISIBLE); i++) {
     const alpha = pixels[i * 4 + 3]! / 255;
     if (alpha < 0.12) continue;
     const row = Math.floor(i / columns);
-    const depth = row / rows;
+    const depth = row / (rows * VISIBLE);
     cells.push({
       x: ((i % columns) + 0.5) * pitch,
       y: (row + 0.5) * pitch,
@@ -151,7 +152,7 @@ export function FooterWordmark() {
       target.strength = 0;
     };
 
-    image.src = "/relic-logo-wordmark-dark.svg";
+    image.src = "/footer-wordmark.svg";
     image
       .decode()
       .then(() => {
@@ -186,7 +187,7 @@ export function FooterWordmark() {
       ref={canvasRef}
       aria-hidden="true"
       className={`block w-full font-mono ${styles.art}`}
-      style={{ aspectRatio: 1 / LOGO_RATIO }}
+      style={{ aspectRatio: 1 / (LOGO_RATIO * VISIBLE) }}
     />
   );
 }
