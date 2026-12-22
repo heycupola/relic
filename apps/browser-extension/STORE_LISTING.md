@@ -16,7 +16,7 @@ Relic
 Save API keys and logins to your encrypted Relic vault. Fill supported logins on macOS after you approve each use.
 ```
 
-**Category:** Productivity
+**Category:** Developer Tools
 
 **Language:** English
 
@@ -45,7 +45,9 @@ MINIMAL ACCESS
 
 REQUIREMENTS
 • Install and sign in to the Relic CLI on the same device: https://withrelic.com
-• Set up the native messaging hosts described in the extension README. Fill requires macOS and Chrome 123 or later.
+• Run relic browser install once to connect the extension to the CLI (Relic CLI 0.14.0 or later).
+• Chrome 123 or later. Fill requires macOS.
+• Setup guide: https://docs.withrelic.com/guides/browser-extension
 
 Relic is an end-to-end encrypted secrets manager for developers and AI agents. Learn more at https://withrelic.com
 ```
@@ -88,15 +90,21 @@ Required to run the fill function in the active tab's isolated world after you a
 - **Browser storage:** None. The extension requests no `storage` permission and does not use cookies, `localStorage`, `sessionStorage`, or IndexedDB.
 - **Sharing and sale:** The extension does not sell, rent, or share data with third parties. It does not use data for advertising, profiling, creditworthiness, or any purpose unrelated to its single purpose.
 - **Limited Use:** The extension's use of data is limited to its single purpose and complies with the Chrome Web Store User Data Policy, including the Limited Use requirements.
-- **Privacy policy URL:** https://withrelic.com/privacy-policy
-- **Extension privacy policy:** [PRIVACY.md](PRIVACY.md)
+- **Privacy policy URL:** https://github.com/heycupola/relic/blob/main/apps/browser-extension/PRIVACY.md ([PRIVACY.md](PRIVACY.md), which covers the extension; the website policy covers the Relic service)
 
 ## Store assets
 
-- **Extension icon:** `icons/icon-128.png` (128×128 PNG, also provided at 16, 32, and 48 in `icons/` and declared in `manifest.json`).
-- **Screenshots:** Capture 1–5 screenshots at 1280×800 or 640×400 from the loaded extension before uploading: the Save tab, the Fill tab with an HTTPS origin, and the macOS approval dialog.
-- **Small promo tile (optional):** 440×280 PNG.
-- **Marquee promo tile (optional):** 1400×560 PNG.
+Upload these from [`store/`](store). The screenshots render the real popup and Fill window with example data.
+
+- **Store icon (128×128):** `store-icon-128.png`
+- **Screenshots (1280×800), in order:** `screenshot-1-save-api-key.png`, `screenshot-2-save-login.png`, `screenshot-3-fill-site.png`, `screenshot-4-approve-fill.png`, `screenshot-5-permissions.png`
+- **Small promo tile (440×280):** `promo-small-440x280.png`
+- **Marquee promo tile (1400×560):** `promo-marquee-1400x560.png`
+
+## Additional fields
+
+- **Homepage URL:** https://withrelic.com
+- **Support URL:** https://github.com/heycupola/relic/issues
 
 ## Upload archive
 
