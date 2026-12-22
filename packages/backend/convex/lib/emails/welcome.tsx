@@ -65,7 +65,7 @@ export const WelcomeEmail = ({
 export default WelcomeEmail;
 
 const main = {
-  backgroundColor: "#07050D",
+  backgroundColor: "#0E0E0E",
   fontFamily: "'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   padding: "40px 0",
 };
@@ -136,7 +136,7 @@ const listItemLast = {
 };
 
 const code = {
-  backgroundColor: "#07050D",
+  backgroundColor: "#0E0E0E",
   border: "1px solid #2e2e2e",
   padding: "2px 6px",
   fontSize: "13px",
@@ -148,7 +148,7 @@ const button = {
   backgroundColor: "#fafaf9",
   border: "2px solid #fafaf9",
   borderRadius: "0",
-  color: "#07050D",
+  color: "#0E0E0E",
   fontSize: "14px",
   fontWeight: "600",
   textDecoration: "none",

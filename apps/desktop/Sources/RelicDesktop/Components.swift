@@ -3,8 +3,8 @@ import RelicDesktopCore
 import SwiftUI
 
 enum RelicTheme {
-    /// Electric violet (#7453E5) for primary actions only.
-    static let electric = Color(red: 0x74 / 255.0, green: 0x53 / 255.0, blue: 0xE5 / 255.0)
+    /// Electric violet (#6E56CF) for primary actions only.
+    static let electric = Color(red: 0x6E / 255.0, green: 0x56 / 255.0, blue: 0xCF / 255.0)
 
     static func selectionBackground(for scheme: ColorScheme) -> Color {
         scheme == .dark
@@ -90,9 +90,9 @@ struct RelicMark: View {
         let radius = size * (7.0 / 30.0)
         ZStack {
             RoundedRectangle(cornerRadius: radius, style: .continuous)
-                .fill(Color(red: 0x07 / 255.0, green: 0x05 / 255.0, blue: 0x0D / 255.0))
+                .fill(Color(red: 0x0E / 255.0, green: 0x0E / 255.0, blue: 0x0E / 255.0))
             RelicGlyphShape()
-                .fill(Color(red: 0xF8 / 255.0, green: 0xF5 / 255.0, blue: 0xFD / 255.0))
+                .fill(Color(red: 0xFA / 255.0, green: 0xFA / 255.0, blue: 0xF9 / 255.0))
         }
         .frame(width: size, height: size)
         .overlay(
@@ -105,25 +105,24 @@ struct RelicMark: View {
 
 private struct RelicGlyphShape: Shape {
     func path(in rect: CGRect) -> Path {
-        let sx = rect.width / 100.0
-        let sy = rect.height / 100.0
+        let sx = rect.width / 512.0
+        let sy = rect.height / 512.0
         func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
             CGPoint(x: rect.minX + x * sx, y: rect.minY + y * sy)
         }
         var path = Path()
-        path.move(to: p(36, 83.166))
-        path.addCurve(to: p(14.188, 46.322), control1: p(21.422, 77.013), control2: p(12.571, 62.062))
-        path.addCurve(to: p(43.034, 14.68), control1: p(15.804, 30.581), control2: p(27.509, 17.742))
-        path.addCurve(to: p(81.733, 33), control1: p(58.558, 11.618), control2: p(74.261, 19.052))
-        path.addLine(to: p(58, 33))
-        path.addCurve(to: p(36, 55), control1: p(45.85, 33), control2: p(36, 42.85))
-        path.closeSubpath()
-        path.move(to: p(44, 85.496))
-        path.addLine(to: p(44, 55))
-        path.addCurve(to: p(58, 41), control1: p(44, 47.268), control2: p(50.268, 41))
-        path.addLine(to: p(84.857, 41))
-        path.addCurve(to: p(76.517, 74.348), control1: p(87.906, 52.811), control2: p(84.767, 65.363))
-        path.addCurve(to: p(44, 85.496), control1: p(68.267, 83.333), control2: p(56.028, 87.529))
+        path.move(to: p(106, 406))
+        path.addLine(to: p(106, 106))
+        path.addLine(to: p(406, 106))
+        path.addLine(to: p(406, 406))
+        path.addLine(to: p(223, 406))
+        path.addLine(to: p(223, 223))
+        path.addLine(to: p(289, 223))
+        path.addLine(to: p(289, 340))
+        path.addLine(to: p(340, 340))
+        path.addLine(to: p(340, 172))
+        path.addLine(to: p(172, 172))
+        path.addLine(to: p(172, 406))
         path.closeSubpath()
         return path
     }

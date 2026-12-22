@@ -69,7 +69,7 @@ export const AccountDeletedEmail = ({
 export default AccountDeletedEmail;
 
 const main = {
-  backgroundColor: "#07050D",
+  backgroundColor: "#0E0E0E",
   fontFamily: "'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   padding: "40px 0",
 };
