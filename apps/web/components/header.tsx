@@ -17,7 +17,6 @@ import {
   SITE_GITHUB_URL,
 } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
-import { LanguageSwitcher } from "./language-switcher";
 import { LogoContextMenu } from "./logo-context-menu";
 import { ViewControls } from "./view-controls";
 
@@ -168,7 +167,6 @@ export function Header({ showLogout = false }: HeaderProps) {
             <button type="button" onClick={handleLogout} className={navLink}>
               {t("common.logout")}
             </button>
-            <LanguageSwitcher compact />
             <ViewControls themeOnly />
           </div>
         ) : (
@@ -187,7 +185,6 @@ export function Header({ showLogout = false }: HeaderProps) {
               >
                 {showDashboardLink ? t("common.dashboard") : t("common.login")}
               </Link>
-              <LanguageSwitcher compact />
               <ViewControls />
               <button
                 ref={menuButton}

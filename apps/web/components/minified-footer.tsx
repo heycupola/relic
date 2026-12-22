@@ -10,6 +10,7 @@ import {
   SITE_STATUS_URL,
 } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
+import { LanguageSwitcher } from "./language-switcher";
 
 const footerLink = `inline-flex min-h-11 items-center py-1 transition-colors hover:text-foreground ${focusRing}`;
 
@@ -63,6 +64,7 @@ export function MinifiedFooter() {
           <Link href="/terms-of-service" className={footerLink}>
             {t("common.terms")}
           </Link>
+          <LanguageSwitcher />
         </nav>
       </div>
     </footer>

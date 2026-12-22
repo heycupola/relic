@@ -18,6 +18,7 @@ import {
   SITE_X_URL,
 } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
+import { LanguageSwitcher } from "./language-switcher";
 
 const groups: {
   title: MessageKey;
@@ -122,7 +123,10 @@ export function Footer() {
             {SITE_AUTHOR}
           </a>
         </span>
-        <span className="py-3">{t("common.encryptedOpenSource")}</span>
+        <div className="flex flex-wrap items-center gap-x-6">
+          <LanguageSwitcher />
+          <span className="py-3">{t("common.encryptedOpenSource")}</span>
+        </div>
       </div>
     </footer>
   );
