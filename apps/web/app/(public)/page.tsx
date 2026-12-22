@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
-import { AgentScene } from "@/components/agent-scene";
+import { AgentsHome } from "@/components/agents-home";
 import { Clients } from "@/components/clients";
-import { Closing } from "@/components/closing";
 import { ContentPageShell } from "@/components/content-page-shell";
 import { FAQ } from "@/components/faq";
 import { Features } from "@/components/features";
 import { Hero } from "@/components/hero";
+import { HeroTransitionProvider } from "@/components/hero-art/transition";
+import { InstallSection } from "@/components/install-section";
 import { JsonLd } from "@/components/json-ld";
 import { Pricing } from "@/components/pricing";
-import { WhoSees } from "@/components/who-sees";
+import { Trust } from "@/components/trust";
 import { pageMetadata, publisher } from "@/lib/content-seo";
 import { FREE_PRICE_USD, PRO_PRICE_USD } from "@/lib/plans";
 import {
@@ -122,16 +123,18 @@ const structuredData = {
 
 export default function Home() {
   return (
-    <ContentPageShell>
-      <JsonLd data={structuredData} />
-      <Hero />
-      <WhoSees />
-      <AgentScene />
-      <Features />
-      <Clients />
-      <Pricing />
-      <FAQ />
-      <Closing />
-    </ContentPageShell>
+    <HeroTransitionProvider>
+      <ContentPageShell>
+        <JsonLd data={structuredData} />
+        <Hero artwork="hybrid-refined" />
+        <InstallSection />
+        <AgentsHome />
+        <Features />
+        <Clients />
+        <Trust />
+        <Pricing />
+        <FAQ />
+      </ContentPageShell>
+    </HeroTransitionProvider>
   );
 }

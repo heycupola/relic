@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import {
@@ -18,6 +17,7 @@ import {
   SITE_X_URL,
 } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
+import { FooterWordmark } from "./footer-wordmark";
 import { LanguageSwitcher } from "./language-switcher";
 
 const groups: {
@@ -61,21 +61,16 @@ export function Footer() {
   const { t } = useI18n();
 
   return (
-    <footer className="relative mt-auto pt-20 text-sm text-muted-foreground lg:pt-28">
-      <div className="site-container grid gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
-        <div className="flex flex-col items-start gap-4">
-          <Link href="/" aria-label={t("common.home")} className={`block ${focusRing}`}>
-            <Image
-              src="/relic-lockup-dark.svg"
-              alt=""
-              width={126}
-              height={36}
-              className="h-9 w-auto dark:invert"
-            />
-          </Link>
-          <p>{t("common.encryptedOpenSource")}</p>
+    <footer className="relative mt-auto text-sm text-foreground/65">
+      <div className="site-container grid gap-y-8 pt-10 sm:gap-y-10 sm:pt-16 lg:grid-cols-[1fr_2fr] lg:gap-x-10">
+        <div>
+          <p className="site-heading text-balance text-foreground">
+            {t("home.headline")} <br />
+            <span className="text-foreground/55">{t("home.subhead")}</span>
+          </p>
+          <p className="mt-4">{t("common.encryptedOpenSource")}</p>
         </div>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 sm:gap-y-8">
           {groups.map((group) => (
             <nav
               key={group.title}
@@ -98,34 +93,37 @@ export function Footer() {
           ))}
         </div>
       </div>
-      <div className="mt-14 lg:mt-20">
-        <div className="site-container">
-          <div className="flex flex-wrap items-center justify-between gap-x-6 border-t border-border pt-3 pb-[max(1rem,env(safe-area-inset-bottom))] text-[13px]">
-            <span>
-              {
-                t("common.attribution", {
-                  year: new Date().getFullYear(),
-                  author: SITE_AUTHOR,
-                }).split(SITE_AUTHOR)[0]
-              }
-              <a
-                href={SITE_AUTHOR_URL}
-                className={`inline-flex min-h-11 items-center transition-colors hover:text-foreground ${focusRing}`}
-              >
-                {SITE_AUTHOR}
-              </a>
-            </span>
-            <div className="flex flex-wrap items-center gap-x-6">
-              <LanguageSwitcher />
-              <a
-                href={SITE_STATUS_URL}
-                target="_blank"
-                rel="noopener noreferrer"
-                className={`inline-flex min-h-11 items-center gap-1 transition-colors hover:text-foreground ${focusRing}`}
-              >
-                {t("common.systemStatus")} <ArrowUpRight className="size-3.5" aria-hidden="true" />
-              </a>
-            </div>
+      <div className="site-container mt-10 sm:mt-20">
+        <Link href="/" aria-label={t("common.home")} className={`block ${focusRing}`}>
+          <FooterWordmark />
+        </Link>
+      </div>
+      <div className="border-t border-border">
+        <div className="site-container flex flex-wrap items-center justify-between gap-x-6 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[13px]">
+          <span>
+            {
+              t("common.attribution", {
+                year: new Date().getFullYear(),
+                author: SITE_AUTHOR,
+              }).split(SITE_AUTHOR)[0]
+            }
+            <a
+              href={SITE_AUTHOR_URL}
+              className={`inline-flex min-h-11 items-center transition-colors hover:text-foreground ${focusRing}`}
+            >
+              {SITE_AUTHOR}
+            </a>
+          </span>
+          <div className="flex flex-wrap items-center gap-x-6">
+            <LanguageSwitcher />
+            <a
+              href={SITE_STATUS_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className={`inline-flex min-h-11 items-center gap-1 transition-colors hover:text-foreground ${focusRing}`}
+            >
+              {t("common.systemStatus")} <ArrowUpRight className="size-3.5" aria-hidden="true" />
+            </a>
           </div>
         </div>
       </div>

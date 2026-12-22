@@ -1,5 +1,6 @@
 import type React from "react";
 import { Trans } from "@/lib/i18n";
+import { ContainerLines } from "./container-lines";
 import { Footer } from "./footer";
 import { Header } from "./header";
 
@@ -16,6 +17,7 @@ export function ContentPageShell({ children }: ContentPageShellProps) {
       >
         <Trans id="common.skipMain" />
       </a>
+      <ContainerLines />
       <Header />
       <main id="main-content" className="flex-1">
         {children}

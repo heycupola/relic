@@ -27,27 +27,27 @@ function PostListItem({ post }: { post: BlogPost }) {
     <li>
       <Link
         href={post.href}
-        className={`group grid gap-x-16 gap-y-4 rounded-lg py-9 lg:grid-cols-[15rem_minmax(0,1fr)] lg:py-12 xl:gap-x-24 ${focusRing}`}
+        className={`group grid grid-cols-[1fr_auto] gap-x-4 gap-y-3 py-8 sm:gap-x-8 sm:py-10 md:grid-cols-[10rem_minmax(0,1fr)_auto] ${focusRing}`}
       >
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground/60 lg:flex-col lg:items-start lg:pt-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 font-mono text-xs text-foreground/65 md:flex-col md:items-start md:pt-1.5">
           <span className="text-ink">
             <PostCategory category={post.category} />
           </span>
           <ContentDate dateTime={post.isoDate} />
         </div>
 
-        <article className="relative">
+        <article className="col-span-2 min-w-0 md:col-span-1">
           <h2
             lang="en-US"
             dir="ltr"
-            className="max-w-2xl pe-10 font-display text-[1.75rem] leading-[1.12] tracking-[-0.03em] text-balance transition-colors [font-weight:480] group-hover:text-ink sm:text-4xl"
+            className="max-w-xl text-xl font-[550] tracking-[-0.03em] text-balance transition-colors group-hover:text-ink sm:text-2xl"
           >
             {post.title}
           </h2>
           <p
             lang="en-US"
             dir="ltr"
-            className="mt-4 max-w-xl text-[0.9375rem] leading-relaxed text-pretty text-foreground/65 sm:text-base"
+            className="mt-3 max-w-xl text-[0.9375rem] leading-relaxed text-pretty text-foreground/65 sm:text-base"
           >
             {post.description}
           </p>
@@ -60,11 +60,12 @@ function PostListItem({ post }: { post: BlogPost }) {
               <Trans id="editorial.readingTime" values={{ minutes: post.readingTimeMinutes }} />
             </span>
           </div>
-          <ArrowUpRight
-            aria-hidden="true"
-            className="absolute end-0 top-2 size-5 text-foreground/45 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
-          />
         </article>
+
+        <ArrowUpRight
+          aria-hidden="true"
+          className="col-start-2 row-start-1 size-5 text-foreground/55 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink md:col-start-3 md:mt-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+        />
       </Link>
     </li>
   );
@@ -72,7 +73,7 @@ function PostListItem({ post }: { post: BlogPost }) {
 
 export function PostList({ posts }: { posts: BlogPost[] }) {
   return (
-    <ol className="divide-y divide-border border-t border-border">
+    <ol className="divide-y divide-border">
       {[...posts]
         .sort((a, b) => Number(b.featured) - Number(a.featured))
         .map((post) => (

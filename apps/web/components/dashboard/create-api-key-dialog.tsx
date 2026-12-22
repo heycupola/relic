@@ -184,7 +184,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
               <legend className="text-sm text-foreground/70 mb-1.5">
                 {t("settings.apiKeys.permissions")}
               </legend>
-              <div className="overflow-hidden rounded-xl border border-border divide-y divide-border">
+              <div className="border border-border divide-y divide-border">
                 {AVAILABLE_SCOPES.map((scope) => {
                   const checked = selectedScopes.has(scope.id);
                   const descriptionId = `api-key-scope-${scope.id}-description`;
@@ -203,7 +203,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "flex size-4 shrink-0 items-center justify-center rounded border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground",
+                          "flex size-4 shrink-0 items-center justify-center border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground",
                           checked
                             ? "border-electric-ink bg-electric-ink"
                             : "bg-transparent border-foreground/40",
@@ -269,7 +269,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                 type="button"
                 onClick={handleClose}
                 disabled={isCreating}
-                className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
+                className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
               >
                 {t("common.cancel")}
               </button>
@@ -277,7 +277,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                 type="submit"
                 disabled={!canCreate || isCreating}
                 aria-busy={isCreating}
-                className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
+                className={`flex-1 p-2.5 text-sm ${primaryButton}`}
               >
                 {isCreating ? t("settings.apiKeys.creating") : t("settings.apiKeys.create")}
               </button>
@@ -296,7 +296,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
           </div>
 
           <div className="relative">
-            <div className="rounded-[0.625rem] p-3 border border-border bg-muted/30 font-mono text-xs text-foreground break-all pe-10 leading-relaxed select-all">
+            <div className="p-3 border border-border bg-muted/30 font-mono text-xs text-foreground break-all pe-10 leading-relaxed select-all">
               <span dir="ltr" className="block">
                 {createdKey}
               </span>
@@ -323,7 +323,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
             <button
               type="button"
               onClick={handleClose}
-              className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
+              className={`flex-1 p-2.5 text-sm ${primaryButton}`}
             >
               {t("settings.apiKeys.done")}
             </button>

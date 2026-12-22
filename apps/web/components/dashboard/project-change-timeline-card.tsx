@@ -9,14 +9,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Select } from "@/components/select";
 import { formatDateTime } from "@/lib/format";
 import { focusRing } from "@/lib/styles";
-import {
-  dashboardInput,
-  DashboardCard,
-  EmptyState,
-  type Tone,
-  thinScrollbar,
-  tone,
-} from "./primitives";
+import { DashboardCard, EmptyState, type Tone, thinScrollbar, tone } from "./primitives";
 
 export interface ActivityEnvironment {
   id: string;
@@ -103,17 +96,17 @@ export function ProjectChangeTimelineCard({
       bodyClassName="p-0 sm:p-0"
     >
       {environments.length === 0 ? (
-        <div className="p-5 sm:p-6">
+        <div className="p-4 sm:p-5">
           <EmptyState icon={History} title="No environments yet">
             Create an environment to review its metadata-only change history.
           </EmptyState>
         </div>
       ) : (
         <>
-          <div className="space-y-3 border-b border-border px-5 py-3 sm:px-6">
+          <div className="space-y-3 border-b border-border px-4 py-3 sm:px-5">
             <div className="grid grid-cols-1 gap-2">
               <label className="space-y-1">
-                <span className="block text-xs text-muted-foreground">Environment</span>
+                <span className="block text-[11px] text-muted-foreground">Environment</span>
                 <Select
                   value={environmentName}
                   onChange={setEnvironmentName}
@@ -124,7 +117,7 @@ export function ProjectChangeTimelineCard({
                 />
               </label>
               <label className="space-y-1">
-                <span className="block text-xs text-muted-foreground">Point in time</span>
+                <span className="block text-[11px] text-muted-foreground">Point in time</span>
                 <input
                   type="datetime-local"
                   value={toDateTimeLocal(at)}
@@ -133,7 +126,7 @@ export function ProjectChangeTimelineCard({
                     const next = new Date(event.target.value).getTime();
                     if (Number.isFinite(next)) setAt(next);
                   }}
-                  className={cn(dashboardInput, "min-h-11")}
+                  className="w-full border border-border bg-background p-2.5 text-sm text-foreground transition-colors hover:border-foreground focus:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground"
                 />
               </label>
             </div>
@@ -144,7 +137,7 @@ export function ProjectChangeTimelineCard({
                   type="button"
                   onClick={() => setAt(Math.max(0, serverTime - preset.offsetMs))}
                   className={cn(
-                    "rounded-lg border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground hover:text-foreground",
+                    "border border-border px-2 py-1 text-[11px] text-muted-foreground transition-colors hover:border-foreground hover:text-foreground",
                     focusRing,
                   )}
                 >
@@ -152,24 +145,26 @@ export function ProjectChangeTimelineCard({
                 </button>
               ))}
               {!inPast && (
-                <span className="text-xs text-muted-foreground">Choose a time in the past.</span>
+                <span className="text-[11px] text-muted-foreground">
+                  Choose a time in the past.
+                </span>
               )}
             </div>
           </div>
 
           {plan === undefined ? (
             <div
-              className="space-y-2.5 p-5 animate-pulse motion-reduce:animate-none sm:p-6"
+              className="space-y-2.5 p-4 animate-pulse motion-reduce:animate-none sm:p-5"
               aria-busy="true"
             >
               <span className="sr-only">Loading change timeline…</span>
               <div className="h-4 w-40 bg-muted" />
-              <div className="h-10 w-full rounded-lg bg-muted/70" />
-              <div className="h-10 w-full rounded-lg bg-muted/70" />
+              <div className="h-10 w-full bg-muted/70" />
+              <div className="h-10 w-full bg-muted/70" />
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-2 text-xs text-muted-foreground sm:px-6">
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-4 py-2 text-[11px] text-muted-foreground sm:px-5">
                 <span className="font-mono tabular-nums">{formatDateTime(plan.at)}</span>
                 <span>
                   {items.length} changed · {unchangedCount} unchanged
@@ -177,13 +172,13 @@ export function ProjectChangeTimelineCard({
                 <span>retention {plan.retentionLimit} versions</span>
               </div>
               {plan.historyPurgedAt !== null && (
-                <p className="border-b border-border bg-muted/20 px-5 py-2 text-xs text-muted-foreground sm:px-6">
+                <p className="border-b border-border bg-muted/20 px-4 py-2 text-[11px] text-muted-foreground sm:px-5">
                   History before {formatDateTime(plan.historyPurgedAt)} was purged by a key
                   rotation.
                 </p>
               )}
               {items.length === 0 ? (
-                <div className="p-5 sm:p-6">
+                <div className="p-4 sm:p-5">
                   <EmptyState icon={History} title="No secret changes at this time">
                     Pick another environment or timestamp to review retained metadata.
                   </EmptyState>
@@ -201,13 +196,13 @@ export function ProjectChangeTimelineCard({
                       .map((change) => CHANGE_LABELS[change] ?? change)
                       .join(", ");
                     return (
-                      <li key={item.secretId} className="px-5 py-2.5 sm:px-6">
+                      <li key={item.secretId} className="px-4 py-2.5 sm:px-5">
                         <div className="flex items-start justify-between gap-3">
                           <div className="min-w-0">
                             <p className="truncate font-mono text-sm text-foreground">
                               {item.key}
                               {item.keyAtTarget && item.keyAtTarget !== item.key && (
-                                <span className="ms-1.5 text-xs text-muted-foreground">
+                                <span className="ml-1.5 text-[11px] text-muted-foreground">
                                   was {item.keyAtTarget}
                                 </span>
                               )}
@@ -220,17 +215,17 @@ export function ProjectChangeTimelineCard({
                                   : "state unavailable from retained history"}
                             </p>
                             {changes && (
-                              <p className="mt-0.5 text-xs text-muted-foreground">
+                              <p className="mt-0.5 text-[11px] text-muted-foreground">
                                 changed: {changes}
                               </p>
                             )}
                             {item.blockedReason && (
-                              <p className="mt-0.5 text-xs text-muted-foreground">
+                              <p className="mt-0.5 text-[11px] text-muted-foreground">
                                 restore blocked: {item.blockedReason.replace(/_/g, " ")}
                               </p>
                             )}
                             {item.versionHints.length > 0 && (
-                              <p className="mt-0.5 text-xs text-muted-foreground">
+                              <p className="mt-0.5 text-[11px] text-muted-foreground">
                                 retained:{" "}
                                 {item.versionHints
                                   .map((hint) => `v${hint.version} ${hint.changeType}`)
@@ -239,7 +234,10 @@ export function ProjectChangeTimelineCard({
                             )}
                           </div>
                           <span
-                            className={cn("shrink-0 font-mono text-xs lowercase", tone[meta.tone])}
+                            className={cn(
+                              "shrink-0 font-mono text-[11px] lowercase",
+                              tone[meta.tone],
+                            )}
                           >
                             {meta.label}
                           </span>

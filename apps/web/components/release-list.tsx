@@ -27,37 +27,35 @@ type LocalizedRelease = Release & { localizedDate: string };
 
 function ReleaseRow({ entry, latest }: { entry: LocalizedRelease; latest?: boolean }) {
   return (
-    <li id={entry.slug} className="scroll-mt-24">
+    <li id={entry.slug} className="scroll-mt-24 target:bg-electric-ink/5">
       <Link
         href={entry.href}
-        className={`group grid gap-x-16 gap-y-3 rounded-lg py-7 lg:grid-cols-[15rem_minmax(0,1fr)] lg:py-8 xl:gap-x-24 ${focusRing}`}
+        className={`group grid grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 gap-y-3 py-6 sm:grid-cols-[10rem_minmax(0,1fr)_auto] sm:gap-x-8 sm:py-8 ${focusRing}`}
       >
-        <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1.5 lg:flex-col lg:justify-start">
-          <h3 className="flex flex-wrap items-center gap-2 font-display text-2xl leading-none tracking-[-0.03em] transition-colors [font-weight:480] group-hover:text-ink">
+        <div className="space-y-2">
+          <h3 className="flex flex-wrap items-center gap-2 font-mono text-base font-medium transition-colors group-hover:text-ink">
             <bdi dir="ltr">{entry.version}</bdi>
             {latest && (
-              <span className="rounded-md bg-electric-ink/10 px-2 py-1 font-sans text-xs font-medium tracking-normal text-ink">
+              <span className="bg-electric-ink/10 px-1.5 py-0.5 text-xs text-ink">
                 <Trans id="editorial.latest" />
               </span>
             )}
           </h3>
-          <time dateTime={entry.isoDate} className="block text-sm text-foreground/60">
+          <time dateTime={entry.isoDate} className="block font-mono text-xs text-foreground/60">
             {entry.localizedDate}
           </time>
         </div>
-        <div className="flex items-start justify-between gap-6">
-          <p
-            lang="en-US"
-            dir="ltr"
-            className="max-w-2xl min-w-0 leading-relaxed text-pretty wrap-anywhere text-foreground/75"
-          >
-            {entry.description}
-          </p>
-          <ArrowUpRight
-            aria-hidden="true"
-            className="mt-0.5 size-5 shrink-0 text-foreground/55 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
-          />
-        </div>
+        <p
+          lang="en-US"
+          dir="ltr"
+          className="col-span-2 min-w-0 max-w-xl leading-relaxed text-pretty wrap-anywhere text-foreground/75 sm:col-span-1"
+        >
+          {entry.description}
+        </p>
+        <ArrowUpRight
+          aria-hidden="true"
+          className="col-start-2 row-start-1 size-5 self-start text-foreground/55 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink sm:col-start-3 sm:mt-0.5 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+        />
       </Link>
     </li>
   );
@@ -91,7 +89,7 @@ export function ReleaseList({ entries }: { entries: Release[] }) {
   const supported = matches.filter((entry) => !entry.deprecated);
   const archived = matches.filter((entry) => entry.deprecated);
   const archiveList = (
-    <ol className="divide-y divide-border border-t border-border">
+    <ol className="divide-y divide-border">
       {archived.map((entry) => (
         <ReleaseRow key={entry.slug} entry={entry} />
       ))}
@@ -100,8 +98,8 @@ export function ReleaseList({ entries }: { entries: Release[] }) {
   return (
     <>
       <h2 className="sr-only">{t("editorial.releaseHistory")}</h2>
-      <div className="grid gap-3 pb-8 md:grid-cols-[minmax(0,1fr)_20rem]">
-        <label className="flex min-h-13 min-w-0 items-center gap-3 rounded-xl border border-input bg-card px-4 text-sm transition-colors focus-within:border-foreground">
+      <div className="flex flex-col justify-between gap-3 border-b border-border py-5 sm:flex-row sm:items-center sm:gap-6">
+        <label className="flex min-h-11 min-w-0 items-center gap-2.5 border border-foreground/20 px-3 text-sm transition-colors focus-within:border-foreground focus-within:ring-1 focus-within:ring-foreground sm:w-80">
           <Search aria-hidden="true" className="size-4 shrink-0 text-foreground/60" />
           <input
             type="search"
@@ -113,7 +111,9 @@ export function ReleaseList({ entries }: { entries: Release[] }) {
             className="min-w-0 flex-1 bg-transparent py-2 text-base outline-none placeholder:text-foreground/55 sm:text-sm"
           />
         </label>
-        <CopyCommand command="relic upgrade" compact />
+        <div className="sm:w-56">
+          <CopyCommand command="relic upgrade" compact />
+        </div>
       </div>
       <output className="sr-only" aria-live="polite">
         {search && t("editorial.releasesFound", { count: matches.length.toLocaleString(locale) })}
@@ -130,15 +130,15 @@ export function ReleaseList({ entries }: { entries: Release[] }) {
           </button>
         </div>
       )}
-      <ol className="divide-y divide-border border-t border-border">
+      <ol className="divide-y divide-border">
         {supported.map((entry) => (
           <ReleaseRow entry={entry} key={entry.slug} latest={latest?.slug === entry.slug} />
         ))}
       </ol>
       {archived.length > 0 &&
         (search ? (
-          <section className="border-t border-border">
-            <h2 className="py-6 text-sm font-medium">{t("editorial.deprecatedReleases")}</h2>
+          <section className="border-t border-border pt-6">
+            <h2 className="text-sm font-medium">{t("editorial.deprecatedReleases")}</h2>
             {archiveList}
           </section>
         ) : (
@@ -146,7 +146,7 @@ export function ReleaseList({ entries }: { entries: Release[] }) {
             className="group/archive border-t border-border"
             summary={
               <summary
-                className={`flex cursor-pointer list-none items-center justify-between gap-4 rounded-lg py-6 text-sm text-foreground/70 transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden ${focusRing}`}
+                className={`flex cursor-pointer list-none items-center justify-between gap-4 py-6 text-sm text-foreground/70 transition-colors hover:text-foreground [&::-webkit-details-marker]:hidden ${focusRing}`}
               >
                 {t("editorial.deprecatedReleasesCount", {
                   count: archived.length.toLocaleString(locale),

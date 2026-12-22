@@ -44,7 +44,7 @@ export function ProjectMembersCard({
       }
     >
       {members.length === 0 ? (
-        <div className="p-5 sm:p-6">
+        <div className="p-4 sm:p-5">
           <EmptyState icon={Users} title="No members">
             Membership metadata will appear here.
           </EmptyState>
@@ -55,9 +55,9 @@ export function ProjectMembersCard({
             const displayName = member.name?.trim();
             const email = member.email ?? "Unknown email";
             return (
-              <li key={member.id} className="flex items-start gap-3 px-5 py-3 sm:px-6">
+              <li key={member.id} className="flex items-start gap-3 px-4 py-3 sm:px-5">
                 <span
-                  className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/20 font-mono text-xs uppercase text-foreground/70"
+                  className="mt-0.5 flex size-7 shrink-0 items-center justify-center border border-border bg-muted/20 font-mono text-[11px] uppercase text-foreground/70"
                   aria-hidden="true"
                 >
                   {(displayName ?? email).slice(0, 1)}
@@ -82,7 +82,7 @@ export function ProjectMembersCard({
                       className="p-0.5"
                     />
                   </p>
-                  <p className="mt-0.5 text-xs text-muted-foreground">
+                  <p className="mt-0.5 text-[11px] text-muted-foreground">
                     {member.role === "owner"
                       ? `Created project ${formatDate(member.sharedAt)}`
                       : `Added ${formatDate(member.sharedAt)}${

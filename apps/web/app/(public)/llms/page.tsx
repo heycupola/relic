@@ -32,12 +32,12 @@ const headings = tokens
 export default function MarkdownPage() {
   return (
     <ContentPageShell>
-      <article className="site-enter pb-24 lg:pb-36">
-        <header>
-          <div className="site-container flex flex-wrap items-center justify-between gap-5 pt-14 pb-10 sm:pt-20 sm:pb-14">
+      <article className="site-enter border-b border-border">
+        <header className="border-b border-border">
+          <div className="site-container flex flex-wrap items-center justify-between gap-5 py-8 sm:py-12">
             <div>
-              <h1 className="flex items-center gap-2.5 font-display text-4xl tracking-[-0.035em] [font-weight:480] sm:text-5xl">
-                <FileCode2 aria-hidden="true" className="size-8 text-ink" />{" "}
+              <h1 className="flex items-center gap-2.5 font-mono text-2xl font-medium tracking-tight">
+                <FileCode2 aria-hidden="true" className="size-6 text-ink" />{" "}
                 <bdi dir="ltr">index.md</bdi>
               </h1>
               <p className="mt-2 text-sm text-foreground/65 sm:text-base">
@@ -58,14 +58,12 @@ export default function MarkdownPage() {
             </div>
           </div>
         </header>
-        <div className="site-split">
-          <div>
-            <TableOfContents headings={headings} />
-          </div>
+        <div className="site-container reading-layout">
+          <TableOfContents headings={headings} />
           <pre
             lang="en-US"
             dir="ltr"
-            className="panel px-5 py-7 font-mono max-lg:mt-8 sm:px-9 sm:py-10 text-[13px] leading-[1.85] whitespace-pre-wrap text-foreground/75 [overflow-wrap:anywhere] sm:text-sm sm:leading-[1.85]"
+            className="min-w-0 py-8 font-mono text-[13px] leading-[1.85] whitespace-pre-wrap text-foreground/75 [overflow-wrap:anywhere] sm:text-sm sm:leading-[1.85] lg:col-start-1 lg:row-start-1 lg:py-0"
           >
             {tokens.map((token, index) => {
               if (index % 2 === 0) return token;

@@ -1,28 +1,22 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
+import { ArrowUpRight } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import { detectInstallMethod, installMethodIndex } from "@/lib/install-method";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { INSTALL_METHODS } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
-import { ArrowLink } from "./arrow-link";
 import { CopyCommand } from "./copy-command";
+import { SectionWrapper } from "./section-wrapper";
 
-export function InstallHeading() {
-  const { t } = useI18n();
-  return (
-    <div className="flex items-center justify-between gap-3 lg:flex-col lg:items-start lg:gap-0.5">
-      <h2 className="font-medium tracking-tight">{t("common.install")}</h2>
-      <ArrowLink href={`${SITE_DOCS_URL}/introduction#installation`}>
-        {t("common.installGuide")}
-      </ArrowLink>
-    </div>
-  );
+interface InstallSectionProps {
+  showWrapper?: boolean;
+  compact?: boolean;
 }
 
-export function InstallSection({ compact = false }: { compact?: boolean }) {
+export function InstallSection({ showWrapper = true, compact = false }: InstallSectionProps) {
   const { t } = useI18n();
   const id = useId();
   const [selected, setSelected] = useState<number | null>(null);
@@ -73,7 +67,7 @@ export function InstallSection({ compact = false }: { compact?: boolean }) {
     document.getElementById(`${id}-${next}`)?.focus();
   };
 
-  return (
+  const installer = (
     <div className="@container min-w-0">
       <div
         role="tablist"
@@ -119,5 +113,26 @@ export function InstallSection({ compact = false }: { compact?: boolean }) {
         )}
       </div>
     </div>
+  );
+
+  if (!showWrapper) return installer;
+
+  return (
+    <SectionWrapper id="install" label={t("common.installation")}>
+      <div className="site-container grid items-center gap-4 py-9 sm:py-12 md:grid-cols-[1fr_2fr] md:gap-10">
+        <div className="flex items-center justify-between gap-2 md:block">
+          <h2 className="site-heading">{t("common.install")}</h2>
+          <a
+            href={`${SITE_DOCS_URL}/introduction#installation`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground md:mt-2 ${focusRing}`}
+          >
+            {t("common.installGuide")} <ArrowUpRight className="size-4" aria-hidden="true" />
+          </a>
+        </div>
+        {installer}
+      </div>
+    </SectionWrapper>
   );
 }

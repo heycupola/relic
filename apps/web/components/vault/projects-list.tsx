@@ -6,14 +6,13 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
-  dashboardInput,
   CardSkeleton,
+  DashboardCard,
   EmptyState,
   SegmentedTabs,
   StatusLabel,
   type Tone,
 } from "@/components/dashboard/primitives";
-import { SealMark } from "@/components/seal-mark";
 import { StatusBox } from "@/components/status-box";
 import { formatTimeAgo, pluralize } from "@/lib/format";
 import { focusRing } from "@/lib/styles";
@@ -72,41 +71,41 @@ function ProjectRow({ project }: { project: VaultProjectSummary }) {
 
   const content = (
     <>
-      <div className="flex items-start justify-between gap-4">
-        <SealMark className="size-10 text-foreground" />
-        <StatusLabel status={meta.label} toneName={meta.tone} />
+      <span
+        className="flex size-8 shrink-0 items-center justify-center border border-border bg-muted/30 font-mono text-xs font-medium text-foreground/70 uppercase"
+        aria-hidden="true"
+      >
+        {project.name.slice(0, 2)}
+      </span>
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-2">
+          <span className="truncate text-sm font-medium text-foreground">{project.name}</span>
+          <StatusLabel status={meta.label} toneName={meta.tone} />
+        </div>
+        {details.length > 0 && (
+          <p className="mt-0.5 truncate text-xs text-muted-foreground">{details.join(" · ")}</p>
+        )}
       </div>
-      <div className="mt-auto min-w-0 pt-10">
-        <p className="flex items-center gap-2 font-display text-xl tracking-[-0.025em] [font-weight:480]">
-          <span className="truncate">{project.name}</span>
-          {linkable && (
-            <ArrowRight
-              className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1"
-              aria-hidden="true"
-            />
-          )}
-        </p>
-        <p className="mt-1 min-h-5 truncate text-[13px] leading-5 text-muted-foreground">
-          {details.join(" · ")}
-        </p>
-      </div>
+      {linkable && (
+        <ArrowRight className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+      )}
     </>
   );
 
   return (
-    <li className="flex min-w-0">
+    <li>
       {linkable ? (
         <Link
           href={`/dashboard/projects/${project.id}`}
           className={cn(
-            "panel group flex min-h-48 w-full flex-col p-5 transition-[translate] duration-300 ease-[var(--ease-settle)] motion-safe:hover:-translate-y-0.5",
+            "flex items-center gap-3 px-4 py-3 transition-colors hover:bg-muted/30 sm:px-5",
             focusRing,
           )}
         >
           {content}
         </Link>
       ) : (
-        <div className="panel flex min-h-48 w-full flex-col p-5 opacity-65">{content}</div>
+        <div className="flex items-center gap-3 px-4 py-3 opacity-70 sm:px-5">{content}</div>
       )}
     </li>
   );
@@ -152,7 +151,7 @@ export function ProjectsList({
   }, [projects, filter, query]);
 
   return (
-    <div className="site-enter site-sheet">
+    <div className="site-enter space-y-6 sm:space-y-8">
       <PageHeader
         title="Projects"
         description="Open a project to view, add, and edit secrets. Values decrypt in your browser."
@@ -168,19 +167,22 @@ export function ProjectsList({
       )}
 
       {keysCreated && hasKeys && (
-        <div>
-          <StatusBox variant="success">
-            Your encryption keys are ready. Projects shared with your email will appear here.
-          </StatusBox>
-        </div>
+        <StatusBox variant="success">
+          Your encryption keys are ready. Projects shared with your email will appear here.
+        </StatusBox>
       )}
 
       {isLoading ? (
         <CardSkeleton label="projects" rows={4} />
       ) : (
-        <>
+        <DashboardCard
+          title="Your projects"
+          description="Everything you own or can access. Shared projects are read-only."
+          footer="Decryption happens in your browser. Relic only stores encrypted values."
+          bodyClassName="p-0 sm:p-0"
+        >
           {projects.length === 0 ? (
-            <div className="panel p-5 sm:p-8">
+            <div className="p-4 sm:p-5">
               <EmptyState icon={FolderKanban} title="No projects yet">
                 Create a project from the CLI with{" "}
                 <code className="font-mono text-foreground">relic</code>, or ask a project owner to
@@ -189,7 +191,7 @@ export function ProjectsList({
             </div>
           ) : (
             <>
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
                 <SegmentedTabs
                   label="Filter projects"
                   value={filter}
@@ -205,7 +207,7 @@ export function ProjectsList({
                   <label className="relative block sm:w-48">
                     <span className="sr-only">Search projects</span>
                     <Search
-                      className="pointer-events-none absolute top-1/2 start-3 size-3.5 -translate-y-1/2 text-muted-foreground"
+                      className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
                       aria-hidden="true"
                     />
                     <input
@@ -213,14 +215,14 @@ export function ProjectsList({
                       value={query}
                       onChange={(event) => setQuery(event.target.value)}
                       placeholder="Search…"
-                      className={cn(dashboardInput, "min-h-11 ps-9")}
+                      className="w-full border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground placeholder:text-muted-foreground transition-colors hover:border-foreground/50 focus-visible:border-foreground focus-visible:outline-none"
                     />
                   </label>
                 )}
               </div>
 
               {visible.length === 0 ? (
-                <p className="panel px-5 py-12 text-center text-sm text-muted-foreground">
+                <p className="px-4 py-8 text-center text-sm text-muted-foreground sm:px-5">
                   {query
                     ? `No projects match “${query.trim()}”.`
                     : filter === "archived"
@@ -230,7 +232,7 @@ export function ProjectsList({
                         : "No active projects. Create one from the CLI with relic."}
                 </p>
               ) : (
-                <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <ul className="divide-y divide-border">
                   {visible.map((project) => (
                     <ProjectRow key={project.id} project={project} />
                   ))}
@@ -238,10 +240,7 @@ export function ProjectsList({
               )}
             </>
           )}
-          <p className="px-1 text-[13px] leading-5 text-muted-foreground">
-            Decryption happens in your browser. Relic only stores encrypted values.
-          </p>
-        </>
+        </DashboardCard>
       )}
     </div>
   );

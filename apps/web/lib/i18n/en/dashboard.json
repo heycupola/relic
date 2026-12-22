@@ -5,8 +5,6 @@
   "dashboard.nav.activity": "Activity",
   "dashboard.nav.organization": "Organization",
   "dashboard.nav.settings": "Settings",
-  "dashboard.nav.jump": "Jump to a project or page",
-  "dashboard.nav.nothing": "Nothing found",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "We couldn’t load your dashboard",
   "dashboard.error.description": "Try again in a moment. If the problem continues, contact support.",

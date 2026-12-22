@@ -27,19 +27,17 @@ export default function GlobalError({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="bg-background text-foreground antialiased">
-        <main className="site-container flex min-h-dvh items-center justify-center py-10">
+        <main className="site-container flex min-h-dvh items-center justify-center py-10 lg:border-x">
           <div role="alert" className="w-full max-w-md space-y-8">
             <img
-              src="/relic-lockup-dark.svg"
-              width="98"
-              height="28"
+              src="/relic-logo-wordmark-dark.svg"
+              width="65"
+              height="26"
               alt="Relic"
               className="dark:invert"
             />
             <div className="space-y-3">
-              <h1 className="font-display text-4xl leading-[1.06] tracking-[-0.035em] [font-weight:480]">
-                {t("common.error")}
-              </h1>
+              <h1 className="text-3xl font-medium tracking-tight">{t("common.error")}</h1>
               <p className="leading-relaxed text-pretty text-foreground/70">
                 {t("common.errorDescription")}
               </p>

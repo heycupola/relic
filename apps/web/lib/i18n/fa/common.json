@@ -68,6 +68,7 @@
   "common.errorDescription": "این صفحه بارگذاری نشد. دوباره تلاش کنید یا به صفحه اصلی برگردید.",
   "common.reference": "مرجع: {id}",
   "common.retry": "دوباره تلاش کنید",
+  "common.installation": "نصب",
   "common.installMethods": "روش‌های نصب",
   "common.copyInstall": "کپی دستور نصب",
   "common.installGuide": "راهنمای نصب",

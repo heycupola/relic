@@ -68,6 +68,7 @@
   "common.errorDescription": "Impossibile caricare questa pagina. Riprova o torna alla home.",
   "common.reference": "Riferimento: {id}",
   "common.retry": "Riprova",
+  "common.installation": "Installazione",
   "common.installMethods": "Metodi di installazione",
   "common.copyInstall": "Copia il comando di installazione",
   "common.installGuide": "Guida all’installazione",

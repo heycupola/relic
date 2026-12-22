@@ -86,7 +86,7 @@ export function PasskeysCard({ userId }: { userId: string }) {
           <p className="text-pretty">{t("settings.passkeys.description")}</p>
           <button
             type="button"
-            className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 min-h-11 px-4 text-sm ${secondaryButton}`}
+            className={`inline-flex min-h-11 shrink-0 items-center justify-center gap-2 px-4 py-2 text-sm ${secondaryButton}`}
             disabled={!supported || busy || isPending || !!error}
             aria-busy={busy && !edit}
             onClick={() => void save()}
@@ -221,7 +221,7 @@ export function PasskeysCard({ userId }: { userId: string }) {
                 type="button"
                 disabled={busy}
                 onClick={() => openEdit(null)}
-                className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
+                className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
               >
                 {t("common.cancel")}
               </button>

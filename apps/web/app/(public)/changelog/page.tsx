@@ -59,6 +59,7 @@ export default async function ChangelogPage() {
     <ContentPageShell>
       <JsonLd data={[schema, breadcrumbs({ name: CHANGELOG_TITLE, path: CHANGELOG_PATH })]} />
       <ContentHero
+        artwork="layers"
         title={<Trans id="common.changelog" />}
         description={<Trans id="editorial.changelogDescription" />}
         ariaLabelId="editorial.changelogResources"
@@ -76,7 +77,11 @@ export default async function ChangelogPage() {
           },
         ]}
       />
-      <ContentRegion as="section" ariaLabelId="editorial.releases" className="pb-4">
+      <ContentRegion
+        as="section"
+        ariaLabelId="editorial.releases"
+        className="border-b border-border"
+      >
         <div className="site-container">
           {releases.length ? (
             <ReleaseList entries={releases} />

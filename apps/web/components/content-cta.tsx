@@ -1,10 +1,11 @@
 "use client";
 
+import { ArrowRight } from "lucide-react";
+import Link from "next/link";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
-import { ArrowLink } from "./arrow-link";
+import { primaryButton } from "@/lib/styles";
 import { InstallSection } from "./install-section";
-import { SealMark } from "./seal-mark";
 import { SectionWrapper } from "./section-wrapper";
 
 interface ContentCtaProps {
@@ -16,24 +17,24 @@ export function ContentCta({ titleId, descriptionId }: ContentCtaProps) {
   const { t } = useI18n();
 
   return (
-    <SectionWrapper label={t("editorial.getStarted")} className="px-2 pt-24 sm:px-3 lg:pt-32">
-      <div className="dark stage group mx-auto max-w-[88rem]">
-        <SealMark
-          tone="dark"
-          className="absolute -end-16 -bottom-64 -z-10 size-[40rem] max-lg:hidden"
-        />
-        <div className="site-container py-14 sm:py-20 lg:py-24">
-          <div className="site-display max-w-[16em]">
-            <h2>{t(titleId)}</h2>
-            <p className="text-foreground/60">{t(descriptionId)}</p>
-          </div>
-          <div className="mt-9 max-w-[40rem]">
-            <InstallSection />
-          </div>
-          <div className="mt-4">
-            <ArrowLink href={SITE_DOCS_URL}>{t("common.readDocs")}</ArrowLink>
-          </div>
+    <SectionWrapper label={t("editorial.getStarted")} showStripes>
+      <div className="site-container grid grid-cols-1 gap-6 py-12 sm:py-16 md:grid-cols-[minmax(0,1fr)_minmax(0,1.35fr)] md:items-center md:gap-10">
+        <div>
+          <h2 className="site-heading text-balance">{t(titleId)}</h2>
+          <p className="mt-2 max-w-md text-sm text-foreground/60 text-pretty sm:text-base">
+            {t(descriptionId)}
+          </p>
+          <Link
+            href={SITE_DOCS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`mt-6 inline-flex items-center gap-2 px-5 py-2.5 text-sm ${primaryButton}`}
+          >
+            {t("common.readDocs")}{" "}
+            <ArrowRight className="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
+          </Link>
         </div>
+        <InstallSection showWrapper={false} />
       </div>
     </SectionWrapper>
   );

@@ -61,7 +61,7 @@ export function TableOfContents({ headings }: { headings: MdxHeading[] }) {
 
   const label = t("editorial.onThisPage");
   const links = (
-    <ol>
+    <ol className="space-y-0.5 border-s border-border">
       {headings.map((heading) => {
         const isActive = heading.id === activeId;
         return (
@@ -73,9 +73,11 @@ export function TableOfContents({ headings }: { headings: MdxHeading[] }) {
                 if (mobile.current) mobile.current.open = false;
               }}
               className={cn(
-                "flex min-h-11 items-center rounded-lg py-1 text-sm leading-snug text-pretty transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground lg:min-h-9",
-                heading.level === 3 ? "ps-4" : "ps-0",
-                isActive ? "font-medium text-ink" : "text-foreground/60 hover:text-foreground",
+                "-ms-px flex min-h-11 items-center border-s py-1.5 pe-2 text-sm leading-snug text-pretty transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground",
+                heading.level === 3 ? "ps-7" : "ps-4",
+                isActive
+                  ? "border-current font-medium text-ink"
+                  : "border-transparent text-foreground/65 hover:text-foreground",
               )}
             >
               <bdi lang="en-US" dir="ltr">
@@ -89,8 +91,8 @@ export function TableOfContents({ headings }: { headings: MdxHeading[] }) {
   );
 
   return (
-    <aside className="min-w-0 lg:h-full">
-      <details ref={mobile} className="panel group px-4 lg:hidden">
+    <aside className="min-w-0 lg:col-start-2 lg:row-start-1">
+      <details ref={mobile} className="group border-b border-border lg:hidden">
         <summary
           className={`flex min-h-11 cursor-pointer list-none items-center justify-between py-4 text-sm font-medium [&::-webkit-details-marker]:hidden ${focusRing}`}
         >
@@ -105,7 +107,7 @@ export function TableOfContents({ headings }: { headings: MdxHeading[] }) {
         </nav>
       </details>
       <div className="sticky top-28 hidden lg:block">
-        <h2 className="mb-2 text-sm font-medium">{label}</h2>
+        <h2 className="mb-4 text-sm font-medium">{label}</h2>
         <nav
           ref={desktop}
           aria-label={label}

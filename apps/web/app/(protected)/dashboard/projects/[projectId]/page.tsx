@@ -115,7 +115,7 @@ export default function ProjectVaultPage() {
 
   if (project === undefined || userData === undefined || environmentsData === undefined) {
     return (
-      <div className="site-enter site-sheet">
+      <div className="site-enter space-y-6 sm:space-y-8">
         <PageHeader title="Loading project…" />
         <CardSkeleton label="project" rows={4} />
       </div>

@@ -68,6 +68,7 @@
   "common.errorDescription": "Не удалось загрузить страницу. Попробуйте снова или вернитесь на главную.",
   "common.reference": "Идентификатор: {id}",
   "common.retry": "Попробовать снова",
+  "common.installation": "Установка",
   "common.installMethods": "Способы установки",
   "common.copyInstall": "Скопировать команду установки",
   "common.installGuide": "Руководство по установке",

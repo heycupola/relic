@@ -184,7 +184,7 @@ export function OidcPolicyDialog({
                   dir="ltr"
                   onClick={() => setProvider(p.id)}
                   aria-pressed={provider === p.id}
-                  className={`min-h-11 flex-1 rounded-[0.625rem] border px-3 py-2 text-sm font-medium transition-colors ${focusRing} ${
+                  className={`min-h-11 flex-1 border px-3 py-2 text-sm font-medium transition-colors ${focusRing} ${
                     provider === p.id
                       ? "border-electric-ink/40 bg-electric-ink/10 text-ink"
                       : "border-border text-foreground/70 hover:border-foreground/35 hover:text-foreground"
@@ -246,7 +246,7 @@ export function OidcPolicyDialog({
           </div>
 
           {provider && org && repo && (
-            <div className="rounded-xl border border-border bg-muted/20 p-3">
+            <div className="border border-border bg-muted/20 p-3">
               <p className="mb-1 text-xs text-muted-foreground">{t("settings.oidc.policy")}</p>
               <p dir="ltr" className="font-mono text-xs leading-5 wrap-anywhere text-foreground/80">
                 {buildPattern(provider, org, repo, branch || "*")}
@@ -267,7 +267,7 @@ export function OidcPolicyDialog({
               type="button"
               onClick={handleRemove}
               disabled={isSaving}
-              className={`rounded-[0.625rem] border border-red-600/40 p-2.5 text-sm text-red-700 transition-colors enabled:hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 ${focusRing}`}
+              className={`border border-red-600/40 p-2.5 text-sm text-red-700 transition-colors enabled:hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 ${focusRing}`}
             >
               {t("settings.remove")}
             </button>
@@ -276,7 +276,7 @@ export function OidcPolicyDialog({
             type="button"
             onClick={handleClose}
             disabled={isSaving}
-            className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
+            className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
           >
             {t("common.cancel")}
           </button>
@@ -285,7 +285,7 @@ export function OidcPolicyDialog({
             onClick={handleSave}
             disabled={isSaving || !isValid}
             aria-busy={isSaving}
-            className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
+            className={`flex-1 p-2.5 text-sm ${primaryButton}`}
           >
             {isSaving ? t("settings.saving") : t("settings.save")}
           </button>

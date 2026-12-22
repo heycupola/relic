@@ -4,7 +4,7 @@ import { Play, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
-import { focusRing, secondaryButton } from "@/lib/styles";
+import { focusRing } from "@/lib/styles";
 
 const demos: { name: MessageKey; src: string; label: MessageKey }[] = [
   { name: "home.overview", src: "/videos/demo.mp4", label: "home.overviewDemo" },
@@ -31,7 +31,7 @@ export function AppPreview() {
         type="button"
         aria-haspopup="dialog"
         onClick={() => play(demos[0]!)}
-        className={`group inline-flex h-12 items-center justify-center gap-2.5 px-5 font-medium ${secondaryButton}`}
+        className={`group inline-flex h-11 items-center justify-center gap-2 border border-foreground/20 px-3 font-medium transition-colors hover:border-foreground/40 hover:bg-muted/50 min-[350px]:px-4 sm:px-5 ${focusRing}`}
       >
         <Play
           className="size-3.5 fill-current transition-transform group-hover:scale-110"
@@ -46,7 +46,7 @@ export function AppPreview() {
           if (event.target === event.currentTarget) dialog.current?.close();
         }}
         onClose={() => setActive(null)}
-        className="panel m-auto w-[min(64rem,95vw)] overflow-hidden text-foreground backdrop:bg-[#07050d]/80"
+        className="m-auto w-[min(56rem,95vw)] border border-border bg-background text-foreground backdrop:bg-black/75 backdrop:backdrop-blur-sm"
       >
         <div className="flex items-center justify-between gap-1 px-1 sm:px-2">
           <div role="group" aria-label={t("home.chooseDemo")} className="flex text-xs sm:text-sm">

@@ -68,6 +68,7 @@
   "common.errorDescription": "このページを読み込めませんでした。再試行するか、ホームページに戻ってください。",
   "common.reference": "参照: {id}",
   "common.retry": "再試行",
+  "common.installation": "インストール",
   "common.installMethods": "インストール方法",
   "common.copyInstall": "インストールコマンドをコピー",
   "common.installGuide": "インストールガイド",

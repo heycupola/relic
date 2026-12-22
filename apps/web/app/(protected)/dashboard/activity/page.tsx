@@ -61,25 +61,23 @@ export default function TeamActivityPage() {
   ];
 
   return (
-    <div className="site-enter site-sheet">
+    <div className="site-enter space-y-6 sm:space-y-8">
       <PageHeader
         title="Team activity"
         description="Audit timelines, project members, and SIEM export. Metadata only — secret values never leave your device."
       />
 
-      <div className="dark stage *:border-t-0">
-        <StatStrip stats={stats} isLoading={isLoading} />
-      </div>
+      <StatStrip stats={stats} isLoading={isLoading} />
 
-      <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
-        <div className="panel flex min-w-0 flex-col overflow-hidden *:rounded-none *:shadow-none xl:col-span-3">
+      <div className="grid grid-cols-1 gap-4 sm:gap-5 lg:grid-cols-5">
+        <div className="min-w-0 space-y-3 lg:col-span-3">
           <ActivityProjectsCard projects={projects} isLoading={isLoading} />
-          <p className="border-t border-border px-5 py-4 text-[13px] leading-relaxed text-pretty text-muted-foreground sm:px-6">
+          <p className="px-1 text-xs leading-relaxed text-muted-foreground text-pretty">
             Timelines record actions, secret names, environments, counts, and collaborator emails.
             Secret values are encrypted on your device and never appear here or in exports.
           </p>
         </div>
-        <div className="grid min-w-0 xl:col-span-2">
+        <div className="min-w-0 lg:col-span-2">
           <AuditExportCard />
         </div>
       </div>

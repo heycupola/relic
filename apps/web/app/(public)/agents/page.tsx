@@ -43,6 +43,7 @@ export default function AgentsPage() {
       <JsonLd data={[page, breadcrumbs({ name: AGENTS_TITLE, path: AGENTS_PATH })]} />
       <ContentHero
         title={<Trans id="agents.title" />}
+        artwork="keycap"
         description={<Trans id="agents.description" />}
         links={[
           {
@@ -59,12 +60,12 @@ export default function AgentsPage() {
         ]}
       />
       <AgentSetup />
-      <section className="site-container pt-24 pb-24 lg:pt-36 lg:pb-36">
-        <div className="grid gap-x-16 gap-y-4 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:gap-x-24">
+      <section className="border-b border-border">
+        <div className="site-container grid gap-3 py-8 md:grid-cols-[1fr_1.65fr] md:gap-12 md:py-11">
           <h2 className="site-heading">
             <Trans id="agents.away" />
           </h2>
-          <p className="max-w-3xl text-lg leading-relaxed text-pretty text-foreground/70">
+          <p className="leading-relaxed text-pretty text-foreground/70">
             <Trans
               id="agents.wrapper"
               values={{

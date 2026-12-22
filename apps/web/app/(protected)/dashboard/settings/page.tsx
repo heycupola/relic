@@ -58,7 +58,7 @@ function SettingsSkeleton() {
   return (
     <div role="status" aria-busy="true">
       <span className="sr-only">{t("settings.loading")}</span>
-      <div aria-hidden="true" className="flex flex-col gap-4">
+      <div aria-hidden="true" className="divide-y divide-border">
         {sections.map((title) => (
           <SettingsSection key={title} title={t(title)}>
             <div className="space-y-5 py-1.5 motion-safe:animate-pulse">
@@ -158,10 +158,10 @@ export default function SettingsPage() {
   );
 
   return (
-    <div className="site-enter site-sheet">
+    <div className="site-enter space-y-6 sm:space-y-8">
       <PageHeader title={t("settings.title")} description={t("settings.description")} />
 
-      <div className="flex flex-col gap-4">
+      <div className="divide-y divide-border border-y border-border">
         {userData === undefined ? (
           <SettingsSkeleton />
         ) : (
@@ -275,7 +275,7 @@ export default function SettingsPage() {
                       key: (
                         <kbd
                           dir="ltr"
-                          className="rounded-md border border-border bg-muted/40 px-1.5 py-px font-mono text-xs text-foreground"
+                          className="border border-border bg-muted/40 px-1.5 py-px font-mono text-xs text-foreground"
                         >
                           p
                         </kbd>
@@ -343,7 +343,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={openDeleteDialog}
-                  className={`${settingButton} rounded-[0.625rem] border border-red-600/40 transition-colors hover:border-red-600/60 hover:bg-red-500/10 ${tone.danger} ${focusRing}`}
+                  className={`${settingButton} border border-red-600/40 transition-colors hover:border-red-600/60 hover:bg-red-500/10 ${tone.danger} ${focusRing}`}
                 >
                   <AlertTriangle className="size-4" aria-hidden="true" />
                   {t("settings.delete.title")}
@@ -404,7 +404,7 @@ export default function SettingsPage() {
               type="button"
               onClick={closeDeleteDialog}
               disabled={isDeleting}
-              className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
+              className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
             >
               {t("common.cancel")}
             </button>
@@ -413,7 +413,7 @@ export default function SettingsPage() {
               onClick={handleDeleteAccount}
               disabled={deleteConfirmEmail !== email || isDeleting}
               aria-busy={isDeleting}
-              className={`flex-1 min-h-11 px-5 text-sm ${dangerButton}`}
+              className={`flex-1 p-2.5 text-sm ${dangerButton}`}
             >
               {isDeleting ? t("settings.delete.deleting") : t("settings.delete.confirm")}
             </button>

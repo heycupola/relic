@@ -21,7 +21,7 @@ export default function DashboardError({
     <section
       role="alert"
       aria-labelledby="dashboard-error-heading"
-      className="site-cell site-enter max-w-xl space-y-6 py-12"
+      className="site-enter max-w-lg space-y-6"
     >
       <div className="space-y-2">
         <h1 id="dashboard-error-heading" className="site-heading">

@@ -5,8 +5,6 @@
   "dashboard.nav.activity": "Активность",
   "dashboard.nav.organization": "Организация",
   "dashboard.nav.settings": "Настройки",
-  "dashboard.nav.jump": "Перейти к проекту или странице",
-  "dashboard.nav.nothing": "Ничего не найдено",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "Не удалось загрузить панель",
   "dashboard.error.description": "Попробуйте снова через мгновение. Если проблема сохранится, обратитесь в поддержку.",

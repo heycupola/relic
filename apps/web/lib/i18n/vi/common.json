@@ -68,6 +68,7 @@
   "common.errorDescription": "Không tải được trang này. Hãy thử lại hoặc quay về trang chủ.",
   "common.reference": "Tham chiếu: {id}",
   "common.retry": "Thử lại",
+  "common.installation": "Cài đặt",
   "common.installMethods": "Cách cài đặt",
   "common.copyInstall": "Sao chép lệnh cài đặt",
   "common.installGuide": "Hướng dẫn cài đặt",

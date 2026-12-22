@@ -68,6 +68,7 @@
   "common.errorDescription": "Sidan kunde inte läsas in. Försök igen eller gå tillbaka till startsidan.",
   "common.reference": "Referens: {id}",
   "common.retry": "Försök igen",
+  "common.installation": "Installation",
   "common.installMethods": "Installationsmetoder",
   "common.copyInstall": "Kopiera installationskommando",
   "common.installGuide": "Installationsguide",

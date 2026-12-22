@@ -267,7 +267,7 @@
   ],
   "icon": "images/icon.png",
   "galleryBanner": {
-    "color": "#07050D",
+    "color": "#0E0E0E",
     "theme": "dark"
   },
   "engines": {

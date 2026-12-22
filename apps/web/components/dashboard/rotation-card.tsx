@@ -100,7 +100,7 @@ export function RotationCard({ alerts, className }: RotationCardProps) {
             return (
               <li
                 key={alert.secretId}
-                className="space-y-1 px-5 py-3 text-xs leading-5 text-muted-foreground transition-colors hover:bg-muted/30 sm:px-6"
+                className="space-y-1 px-4 py-3 text-xs leading-5 text-muted-foreground transition-colors hover:bg-muted/30 sm:px-5"
               >
                 <code
                   dir="ltr"

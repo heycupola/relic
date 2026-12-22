@@ -45,13 +45,13 @@ export function LegalPage({ slug, sections, children }: LegalPageProps) {
   return (
     <ContentPageShell>
       <JsonLd data={[page, breadcrumbs({ name: title, path })]} />
-      <header>
+      <header className="border-b border-border">
         <div className="site-container site-enter">
-          <div className="flex flex-wrap items-baseline justify-between gap-4 pt-16 pb-8 sm:pt-28 sm:pb-10">
+          <div className="flex flex-wrap items-baseline justify-between gap-4 pt-10 pb-7 sm:pt-14 sm:pb-9">
             <h1 className="site-title text-balance wrap-anywhere">
               <Trans id={legalLabels[slug].title} />
             </h1>
-            <p className="text-sm text-foreground/65">
+            <p className="font-mono text-xs text-foreground/65">
               <Trans
                 id="editorial.lastUpdated"
                 values={{ date: <ContentDate dateTime={updated} /> }}
@@ -60,7 +60,7 @@ export function LegalPage({ slug, sections, children }: LegalPageProps) {
           </div>
           <ContentRegion
             as="nav"
-            className="-ms-4 flex flex-wrap gap-1 pb-10 sm:pb-16"
+            className="-mb-px flex flex-wrap gap-x-6 sm:gap-x-8"
             ariaLabelId="editorial.legalDocuments"
           >
             {Object.entries(legalLabels).map(([key, document]) => (
@@ -68,7 +68,7 @@ export function LegalPage({ slug, sections, children }: LegalPageProps) {
                 key={key}
                 href={`/${key}`}
                 aria-current={key === slug ? "page" : undefined}
-                className={`inline-flex min-h-11 items-center rounded-[0.625rem] px-4 text-sm font-medium text-foreground/65 transition-colors hover:text-foreground aria-[current=page]:bg-electric-ink/10 aria-[current=page]:text-ink ${focusRing}`}
+                className={`inline-flex min-h-11 items-center border-b border-transparent py-3.5 text-sm font-medium text-foreground/65 hover:text-foreground aria-[current=page]:border-current aria-[current=page]:text-ink ${focusRing}`}
               >
                 <Trans id={document.label} />
               </Link>
@@ -76,28 +76,28 @@ export function LegalPage({ slug, sections, children }: LegalPageProps) {
           </ContentRegion>
         </div>
       </header>
-      <div className="pb-24 lg:pb-36">
-        <div className="site-split">
-          <div>
-            <TableOfContents headings={headings} />
-          </div>
-          <article lang="en-US" dir="ltr" className="legal-prose max-lg:pt-8 [&>*]:max-w-[46rem]">
-            {children}
-            {sections.map(({ title, content }, index) => {
-              const id = headings[index]!.id;
-              return (
-                <section key={id} aria-labelledby={id}>
-                  <h2 id={id} className="scroll-mt-24">
-                    <a href={`#${id}`} className={focusRing}>
-                      {title}
-                    </a>
-                  </h2>
-                  {content}
-                </section>
-              );
-            })}
-          </article>
-        </div>
+      <div className="site-container reading-layout border-b border-border">
+        <TableOfContents headings={headings} />
+        <article
+          lang="en-US"
+          dir="ltr"
+          className="legal-prose min-w-0 py-8 lg:col-start-1 lg:row-start-1 lg:py-0"
+        >
+          {children}
+          {sections.map(({ title, content }, index) => {
+            const id = headings[index]!.id;
+            return (
+              <section key={id} aria-labelledby={id}>
+                <h2 id={id} className="scroll-mt-24">
+                  <a href={`#${id}`} className={focusRing}>
+                    {title}
+                  </a>
+                </h2>
+                {content}
+              </section>
+            );
+          })}
+        </article>
       </div>
     </ContentPageShell>
   );

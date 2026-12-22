@@ -1,12 +1,10 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { ArrowUpRight, Plus } from "lucide-react";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import { EXTRA_COLLABORATOR_PRICE_USD, PRO_COLLABORATORS_PER_PROJECT } from "@/lib/plans";
 import { SITE_X_URL } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
-import { ArrowLink } from "./arrow-link";
-import { SectionHead } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 
 const FAQS: { question: MessageKey; answer: MessageKey }[] = [
@@ -25,27 +23,32 @@ export function FAQ() {
   const { t } = useI18n();
 
   return (
-    <SectionWrapper id="faq" label={t("home.faq")} className="pt-28 lg:pt-44">
-      <div className="site-container grid gap-x-14 gap-y-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
-        <div>
-          <SectionHead title={t("home.faq")} />
-          <ArrowLink href={SITE_X_URL} className="mt-2">
-            {t("home.ask")}
-          </ArrowLink>
+    <SectionWrapper label={t("home.faq")} id="faq">
+      <div className="site-container grid gap-6 py-12 sm:py-16 md:grid-cols-[1fr_2fr] md:gap-10">
+        <div className="flex items-center justify-between md:block">
+          <h2 className="site-heading">{t("home.faq")}</h2>
+          <a
+            href={SITE_X_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground md:mt-3 ${focusRing}`}
+          >
+            {t("home.ask")} <ArrowUpRight className="size-4" aria-hidden="true" />
+          </a>
         </div>
-        <div>
+        <div className="divide-y divide-border border-y border-border">
           {FAQS.map(({ question, answer }) => (
-            <details key={question} name="faq" className="group border-t border-border">
+            <details key={question} name="faq" className="group">
               <summary
-                className={`flex min-h-14 cursor-pointer list-none items-center justify-between gap-6 rounded-md py-5 text-lg tracking-[-0.015em] transition-colors hover:text-ink lg:text-xl ${focusRing} [&::-webkit-details-marker]:hidden`}
+                className={`flex min-h-11 cursor-pointer list-none items-center justify-between gap-6 py-4 font-medium tracking-[-0.01em] transition-colors hover:text-foreground/70 [&::-webkit-details-marker]:hidden ${focusRing}`}
               >
                 {t(question)}
                 <Plus
-                  className="size-5 shrink-0 text-muted-foreground transition-transform duration-300 group-open:rotate-45"
+                  className="size-4 shrink-0 text-foreground/60 transition-transform group-open:rotate-45"
                   aria-hidden="true"
                 />
               </summary>
-              <p className="site-enter max-w-2xl pb-7 leading-relaxed text-pretty text-muted-foreground">
+              <p className="site-enter pb-5 pe-6 text-[0.9375rem] leading-relaxed text-pretty text-foreground/70">
                 {t(answer, {
                   count: PRO_COLLABORATORS_PER_PROJECT,
                   price: `$${EXTRA_COLLABORATOR_PRICE_USD}`,

@@ -68,6 +68,7 @@
   "common.errorDescription": "Esta página no se pudo cargar. Inténtalo de nuevo o vuelve al inicio.",
   "common.reference": "Referencia: {id}",
   "common.retry": "Intentar de nuevo",
+  "common.installation": "Instalación",
   "common.installMethods": "Métodos de instalación",
   "common.copyInstall": "Copiar comando de instalación",
   "common.installGuide": "Guía de instalación",

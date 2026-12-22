@@ -68,6 +68,7 @@
   "common.errorDescription": "이 페이지를 불러오지 못했습니다. 다시 시도하거나 홈페이지로 돌아가세요.",
   "common.reference": "참조: {id}",
   "common.retry": "다시 시도",
+  "common.installation": "설치",
   "common.installMethods": "설치 방법",
   "common.copyInstall": "설치 명령 복사",
   "common.installGuide": "설치 가이드",

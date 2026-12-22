@@ -68,6 +68,7 @@
   "common.errorDescription": "Tuto stránku se nepodařilo načíst. Zkuste to znovu nebo se vraťte na úvodní stránku.",
   "common.reference": "Odkaz: {id}",
   "common.retry": "Zkusit znovu",
+  "common.installation": "Instalace",
   "common.installMethods": "Způsoby instalace",
   "common.copyInstall": "Kopírovat instalační příkaz",
   "common.installGuide": "Průvodce instalací",

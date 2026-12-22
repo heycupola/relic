@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
-import localFont from "next/font/local";
 import "./globals.css";
 import {
   BLOG_FEED_PATH,
@@ -21,11 +20,6 @@ import { ConvexClientProvider, PostHogProvider, ThemeProvider } from "./provider
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
-const relicDisplay = localFont({
-  src: "./fonts/RelicDisplayVF.woff2",
-  weight: "400 600",
-  variable: "--font-relic-display",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
@@ -49,8 +43,8 @@ export const viewport: Viewport = {
   maximumScale: 5,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8f5fd" },
-    { media: "(prefers-color-scheme: dark)", color: "#07050d" },
+    { media: "(prefers-color-scheme: light)", color: "#ffffff" },
+    { media: "(prefers-color-scheme: dark)", color: "#0a0a0a" },
   ],
 };
 
@@ -65,7 +59,7 @@ export default async function RootLayout({
     <html
       lang={htmlLang(locale)}
       dir={localeDirection(locale)}
-      className={`${geist.variable} ${geistMono.variable} ${relicDisplay.variable}`}
+      className={`${geist.variable} ${geistMono.variable}`}
       suppressHydrationWarning
     >
       <head>

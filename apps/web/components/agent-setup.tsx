@@ -35,8 +35,8 @@ function ExamplePrompt({ mode }: { mode: Mode }) {
   const { t } = useI18n();
   const { state, copy } = useCopyToClipboard();
   return (
-    <section className="site-container pt-24 lg:pt-36">
-      <div className="grid gap-x-16 gap-y-8 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:gap-x-24">
+    <section className="border-b border-border">
+      <div className="site-container grid gap-5 py-8 md:grid-cols-[1fr_1.65fr] md:gap-12 md:py-11">
         <div>
           <h2 className="site-heading">{t("agents.try")}</h2>
           <a
@@ -48,11 +48,11 @@ function ExamplePrompt({ mode }: { mode: Mode }) {
             {t("agents.example")} <ArrowUpRight aria-hidden="true" className="size-4" />
           </a>
         </div>
-        <div className="space-y-7">
+        <div className="space-y-4">
           <blockquote
             lang="en-US"
             dir="ltr"
-            className="max-w-3xl font-display text-2xl leading-[1.3] tracking-[-0.025em] text-pretty [font-weight:480] sm:text-3xl sm:leading-[1.25]"
+            className="border-s-2 border-electric-ink ps-5 leading-relaxed text-pretty"
           >
             {mode.prompt}
           </blockquote>
@@ -88,16 +88,13 @@ export function AgentSetup() {
 
   return (
     <>
-      <section aria-label={t("agents.setup")} className="site-container">
-        <div className="grid gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,22rem)_minmax(0,1fr)] xl:gap-x-24">
-          <div>
+      <section aria-label={t("agents.setup")} className="border-b border-border">
+        <div className="site-container grid gap-7 py-8 md:grid-cols-[1fr_1.65fr] md:gap-12 md:py-11">
+          <div className="min-w-0">
             <fieldset>
-              <legend className="site-heading mb-5">{t("agents.access")}</legend>
+              <legend className="site-heading mb-3">{t("agents.access")}</legend>
               {AGENT_MODES.map((option) => (
-                <label
-                  key={option.id}
-                  className="group mb-3 flex cursor-pointer items-start gap-3 rounded-xl border border-border p-4 transition-colors hover:border-foreground/40 has-checked:border-electric-ink has-checked:bg-electric-ink/6 dark:has-checked:border-[var(--violet-400)]"
-                >
+                <label key={option.id} className="group flex cursor-pointer items-start gap-3 py-3">
                   <input
                     type="radio"
                     name="agent-access"
@@ -106,7 +103,9 @@ export function AgentSetup() {
                     className={`mt-1 size-4 shrink-0 accent-electric-ink ${focusRing}`}
                   />
                   <span>
-                    <span className="block font-medium">{t(MODE_COPY[option.id].title)}</span>
+                    <span className="block font-medium transition-colors group-hover:text-ink">
+                      {t(MODE_COPY[option.id].title)}
+                    </span>
                     <span className="mt-1 block text-sm leading-relaxed text-pretty text-foreground/65">
                       {t(MODE_COPY[option.id].description)}
                     </span>
@@ -114,7 +113,7 @@ export function AgentSetup() {
                 </label>
               ))}
             </fieldset>
-            <div className="mt-6 space-y-3 text-sm leading-relaxed text-pretty text-foreground/65">
+            <div className="mt-3 space-y-3 border-t border-border pt-5 text-sm leading-relaxed text-pretty text-foreground/65">
               <p>
                 <Trans
                   id="agents.prerequisites"
@@ -153,7 +152,7 @@ export function AgentSetup() {
                 className="w-44"
               />
             </div>
-            <fieldset className="mb-5 hidden min-w-0 flex-wrap gap-1 @min-[410px]:flex">
+            <fieldset className="mb-5 hidden min-w-0 flex-wrap gap-x-6 border-b border-border @min-[410px]:flex">
               <legend className="sr-only">{t("agents.client")}</legend>
               {MCP_CLIENTS.map((name) => (
                 <label key={name} className="group relative">
@@ -164,7 +163,7 @@ export function AgentSetup() {
                     checked={client === name}
                     onChange={() => setClient(name)}
                   />
-                  <span className="inline-flex min-h-11 items-center rounded-[0.625rem] px-4 text-sm font-medium text-foreground/60 transition-colors group-hover:text-foreground peer-checked:bg-electric-ink/10 peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2">
+                  <span className="-mb-px inline-flex min-h-11 items-center border-b-2 border-transparent text-sm font-medium text-foreground/60 transition-colors group-hover:text-foreground peer-checked:border-current peer-checked:text-ink peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2">
                     {name}
                   </span>
                 </label>

@@ -5,8 +5,6 @@
   "dashboard.nav.activity": "Aktivitet",
   "dashboard.nav.organization": "Organisation",
   "dashboard.nav.settings": "Inställningar",
-  "dashboard.nav.jump": "Gå till ett projekt eller en sida",
-  "dashboard.nav.nothing": "Inget hittades",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "Vi kunde inte läsa in din instrumentpanel",
   "dashboard.error.description": "Försök igen om en stund. Om problemet kvarstår, kontakta supporten.",

@@ -113,7 +113,7 @@ export function LanguageSwitcher() {
           aria-label={t("common.language")}
           aria-activedescendant={`${listId}-${OPTIONS[activeIndex]?.value}`}
           onKeyDown={handleListKeyDown}
-          className="absolute start-0 bottom-full z-50 mb-1 max-h-72 min-w-[12.5rem] overflow-y-auto rounded-xl border border-border bg-card p-1 sm:start-auto sm:end-0"
+          className="absolute start-0 bottom-full z-50 mb-1 max-h-72 min-w-[12.5rem] overflow-y-auto border border-border bg-background py-1 sm:start-auto sm:end-0"
         >
           {OPTIONS.map((option, index) => {
             const selected = option.value === preference;

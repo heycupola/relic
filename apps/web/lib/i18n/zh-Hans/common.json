@@ -68,6 +68,7 @@
   "common.errorDescription": "此页面无法加载。请重试或返回首页。",
   "common.reference": "参考：{id}",
   "common.retry": "重试",
+  "common.installation": "安装",
   "common.installMethods": "安装方式",
   "common.copyInstall": "复制安装命令",
   "common.installGuide": "安装指南",

@@ -6,8 +6,6 @@
     var(--font-geist-sans), ui-sans-serif, system-ui, "Noto Sans", "Noto Sans Arabic",
     "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  /* The display face has no Cyrillic, Arabic, or CJK; those fall through to the text face. */
-  --font-display: var(--font-relic-display), var(--font-sans);
 }
 
 :root {
@@ -22,94 +20,39 @@ html:has(dialog:modal) {
   overflow: hidden;
 }
 
-@utility site-frame {
-  @apply mx-auto w-full max-w-[84rem];
-}
-
-@utility site-cell {
+@utility site-container {
+  @apply mx-auto w-full max-w-5xl;
   padding-left: max(1.25rem, env(safe-area-inset-left));
   padding-right: max(1.25rem, env(safe-area-inset-right));
 
   @media (width >= 40rem) {
-    padding-left: max(2.5rem, env(safe-area-inset-left));
-    padding-right: max(2.5rem, env(safe-area-inset-right));
+    padding-left: max(2rem, env(safe-area-inset-left));
+    padding-right: max(2rem, env(safe-area-inset-right));
   }
-}
 
-@utility site-container {
-  @apply site-frame site-cell;
-}
-
-/* A surface on the ground: one fine ring, no depth. */
-@utility panel {
-  background-color: var(--card);
-  color: var(--card-foreground);
-  border-radius: 1rem;
-  box-shadow: 0 0 0 1px var(--border);
-}
-
-/* A product window on a stage. */
-@utility window {
-  overflow: hidden;
-  border-radius: 0.875rem;
-  background-color: var(--violet-900);
-  color: var(--violet-50);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12);
-
-  html.dark & {
-    background-color: var(--violet-950);
-  }
-}
-
-/* Always dark, in both themes: pair it with the `dark` class so tokens and utilities follow. */
-@utility stage {
-  position: relative;
-  isolation: isolate;
-  overflow: hidden;
-  color: var(--foreground);
-  background-color: var(--stage, var(--violet-950));
-  border-radius: clamp(1.125rem, 2vw, 1.75rem);
-
-  /* One step up from the page when the page itself is dark. */
-  html.dark & {
-    background-color: var(--stage, var(--violet-900));
-  }
-}
-
-@utility site-display {
-  @apply font-display text-[clamp(1.875rem,4.4vw,3.375rem)] leading-[1.08] tracking-[-0.035em] text-balance;
-  font-weight: 480;
-}
-
-/* Contents or facts beside the text they belong to. */
-@utility site-split {
-  @apply site-container grid grid-cols-1 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-x-16 xl:gap-x-24;
-
-  & > * {
-    @apply min-w-0;
+  @media (width >= 64rem) {
+    padding-left: max(3rem, env(safe-area-inset-left));
+    padding-right: max(3rem, env(safe-area-inset-right));
   }
 }
 
 @utility site-heading {
-  @apply font-display text-[1.625rem] leading-[1.2] tracking-[-0.03em] text-balance;
-  font-weight: 480;
-}
-
-/* Dashboard pages: panels that float on the ground of the shell. */
-@utility site-sheet {
-  @apply flex flex-1 flex-col gap-4 px-3 pb-12 sm:px-6 lg:ps-2 lg:pe-6;
+  @apply text-2xl font-medium tracking-[-0.035em] sm:text-[1.75rem] sm:leading-tight;
 }
 
 @utility site-title {
-  @apply font-display text-[clamp(2.125rem,8vw,2.75rem)] leading-[1.06] tracking-[-0.035em] text-balance sm:text-5xl lg:text-[4rem];
-  font-weight: 480;
+  @apply text-[clamp(2rem,8vw,2.5rem)] leading-[1.1] font-[550] tracking-[-0.045em] sm:text-[2.75rem] lg:text-5xl;
+}
+
+@utility reading-layout {
+  @apply grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_14rem] lg:gap-14 lg:py-12;
 }
 
 @utility text-ink {
   color: var(--electric-ink);
 
   .dark & {
-    color: var(--violet-300);
+    color: color-mix(in oklch, var(--electric-ink), white 45%);
   }
 }
 
@@ -128,42 +71,18 @@ html:has(dialog:modal) {
 
   ::view-transition-old(root),
   ::view-transition-new(root) {
-    animation-duration: var(--duration-state);
-  }
-
-  /* The halves of the hero mark meet once, when the page opens. */
-  .seal-enter path {
-    animation: seal-enter var(--duration-seal) var(--ease-seal) backwards;
-    --seal-from: -10px;
-  }
-
-  .seal-enter path + path {
-    --seal-from: 10px;
+    animation-duration: 180ms;
   }
 
   .site-enter {
-    animation: site-enter var(--duration-enter) var(--ease-settle) both;
-  }
-
-  @supports (animation-timeline: view()) {
-    .site-reveal {
-      animation: site-enter linear both;
-      animation-timeline: view();
-      animation-range: entry 0% entry 35%;
-    }
-  }
-}
-
-@keyframes seal-enter {
-  from {
-    translate: var(--seal-from) var(--seal-from);
+    animation: site-enter 450ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }
 
 @keyframes site-enter {
   from {
     opacity: 0;
-    transform: translateY(10px);
+    transform: translateY(6px);
   }
 }
 

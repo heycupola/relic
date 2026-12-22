@@ -70,7 +70,7 @@ export function RevokeApiKeyDialog({
             type="button"
             onClick={handleClose}
             disabled={isRevoking}
-            className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
+            className={`flex-1 p-2.5 text-sm ${secondaryButton}`}
           >
             {t("common.cancel")}
           </button>
@@ -79,7 +79,7 @@ export function RevokeApiKeyDialog({
             onClick={handleRevoke}
             disabled={isRevoking}
             aria-busy={isRevoking}
-            className={`flex-1 min-h-11 px-5 text-sm ${dangerButton}`}
+            className={`flex-1 p-2.5 text-sm ${dangerButton}`}
           >
             {isRevoking ? t("settings.credentials.revoking") : t("settings.credentials.revoke")}
           </button>

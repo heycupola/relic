@@ -1,14 +1,14 @@
 "use client";
 
-import { cn } from "@repo/ui/lib/utils";
-import { FolderKanban, KeyRound, Lock, Plus, Search, ShieldCheck } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { ArrowLeft, FolderKanban, KeyRound, Lock, Plus, Search, ShieldCheck } from "lucide-react";
+import Link from "next/link";
+import { useEffect, useId, useMemo, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
-  dashboardInput,
+  CardSkeleton,
   DashboardCard,
   EmptyState,
-  ListSkeleton,
+  SegmentedTabs,
   StatusLabel,
 } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
@@ -16,7 +16,13 @@ import { Select } from "@/components/select";
 import { VAULT_IDLE_TIMEOUT_MS, useVaultSession, vaultIdleLabel } from "@/hooks/useVaultSession";
 import { pluralize } from "@/lib/format";
 import { vaultErrorMessage } from "@/lib/vault-errors";
-import { dangerButton, focusRing, primaryButton, secondaryButton } from "@/lib/styles";
+import {
+  dangerButton,
+  focusRing,
+  primaryButton,
+  rowActionButton,
+  secondaryButton,
+} from "@/lib/styles";
 import type {
   VaultCreateSecretInput,
   VaultEnvironment,
@@ -100,7 +106,7 @@ function NewEnvironmentDialog({
       <form onSubmit={(event) => void handleSubmit(event)}>
         <div className="space-y-4 p-5">
           <div className="space-y-1.5">
-            <h2 id={titleId} className="text-lg font-medium tracking-tight">
+            <h2 id={titleId} className="text-base font-semibold text-foreground">
               New environment
             </h2>
             <p className="text-sm text-foreground/70">
@@ -120,7 +126,7 @@ function NewEnvironmentDialog({
               autoComplete="off"
               autoFocus
               disabled={busy}
-              className={cn(dashboardInput, "min-h-11")}
+              className="w-full border border-border bg-background p-2.5 text-sm text-foreground placeholder:text-muted-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
             />
           </div>
           {(localError || error) && (
@@ -133,7 +139,7 @@ function NewEnvironmentDialog({
               type="button"
               onClick={onClose}
               disabled={busy}
-              className={`flex-1 min-h-11 px-4 text-sm ${secondaryButton}`}
+              className={`flex-1 px-4 py-2 text-sm ${secondaryButton}`}
             >
               Cancel
             </button>
@@ -141,7 +147,7 @@ function NewEnvironmentDialog({
               type="submit"
               disabled={busy || name.trim().length === 0}
               aria-busy={busy}
-              className={`flex-1 min-h-11 px-4 text-sm ${primaryButton}`}
+              className={`flex-1 px-4 py-2 text-sm ${primaryButton}`}
             >
               {busy ? "Creating…" : "Create environment"}
             </button>
@@ -149,66 +155,6 @@ function NewEnvironmentDialog({
         </div>
       </form>
     </Dialog>
-  );
-}
-
-interface EnvironmentRailProps {
-  environments: VaultEnvironment[];
-  activeId: string | null;
-  onSelect: (environmentId: string) => void;
-  onCreate?: () => void;
-}
-
-/** Environments beside the secrets; a scrolling row above them on small screens. */
-function EnvironmentRail({ environments, activeId, onSelect, onCreate }: EnvironmentRailProps) {
-  const groupName = useId();
-
-  return (
-    <div className="scrollbar-none flex items-center gap-1 overflow-x-auto p-2.5 lg:flex-col lg:items-stretch lg:p-3">
-      <div role="radiogroup" aria-label="Environments" className="contents">
-        {environments.map((environment) => {
-          const selected = environment.id === activeId;
-          return (
-            <label
-              key={environment.id}
-              className={cn(
-                "relative flex min-h-11 shrink-0 cursor-pointer items-center gap-3 rounded-[0.625rem] px-3.5 text-sm font-medium transition-colors lg:min-h-10",
-                selected
-                  ? "bg-card text-foreground shadow-[0_0_0_1px_var(--border),0_1px_2px_rgb(38_24_84/0.06)]"
-                  : "text-foreground/65 hover:bg-foreground/[0.05] hover:text-foreground",
-              )}
-            >
-              <input
-                type="radio"
-                name={groupName}
-                value={environment.id}
-                checked={selected}
-                onChange={() => onSelect(environment.id)}
-                className={`absolute inset-0 size-full cursor-pointer appearance-none rounded-[0.625rem] ${focusRing}`}
-              />
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-1.5 rounded-full transition-colors",
-                  selected ? "bg-electric-ink" : "bg-foreground/25",
-                )}
-              />
-              <span className="truncate">{environment.name}</span>
-            </label>
-          );
-        })}
-      </div>
-      {onCreate && (
-        <button
-          type="button"
-          onClick={onCreate}
-          className={`flex min-h-11 shrink-0 items-center gap-2 rounded-[0.625rem] px-3 text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.05] hover:text-foreground lg:mt-1 lg:min-h-10 ${focusRing}`}
-        >
-          <Plus className="size-3.5" aria-hidden="true" />
-          New environment
-        </button>
-      )}
-    </div>
   );
 }
 
@@ -246,7 +192,6 @@ export function VaultWorkspace({
   const [newEnvironmentError, setNewEnvironmentError] = useState("");
   const [query, setQuery] = useState("");
   const [folderFilter, setFolderFilter] = useState("all");
-  const searchRef = useRef<HTMLInputElement>(null);
 
   const unlocked = session.unlocked && session.projectKey !== null;
   const projectKey = session.projectKey;
@@ -307,26 +252,6 @@ export function VaultWorkspace({
       : "Shared with you · read-only";
   const description = project.description ? `${project.description} · ${ownership}` : ownership;
 
-  const openNewEnvironment = () => {
-    setNewEnvironmentError("");
-    setNewEnvironmentOpen(true);
-  };
-
-  // `/` moves to the search field, as in the terminal UI.
-  useEffect(() => {
-    if (!unlocked) return;
-    const focusSearch = (event: KeyboardEvent) => {
-      if (event.key !== "/" || event.metaKey || event.ctrlKey || event.altKey) return;
-      if (event.target instanceof Element && event.target.closest("input, textarea, select"))
-        return;
-      if (!searchRef.current || document.querySelector('[aria-modal="true"]')) return;
-      event.preventDefault();
-      searchRef.current.focus();
-    };
-    document.addEventListener("keydown", focusSearch);
-    return () => document.removeEventListener("keydown", focusSearch);
-  }, [unlocked]);
-
   const handleLock = () => {
     setDialog(null);
     setDeleteTarget(null);
@@ -365,24 +290,32 @@ export function VaultWorkspace({
   };
 
   return (
-    <div className="ph-no-capture site-enter site-sheet">
-      <PageHeader
-        back={{ href: backHref, label: "All projects" }}
-        title={project.name}
-        description={description}
-        actions={
-          unlocked ? (
-            <button
-              type="button"
-              onClick={handleLock}
-              className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${secondaryButton}`}
-            >
-              <Lock className="size-3.5" aria-hidden="true" />
-              Lock vault
-            </button>
-          ) : undefined
-        }
-      />
+    <div className="ph-no-capture site-enter space-y-6 sm:space-y-8">
+      <div className="space-y-3">
+        <Link
+          href={backHref}
+          className={`inline-flex items-center gap-1.5 font-mono text-xs text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
+        >
+          <ArrowLeft className="size-3.5" aria-hidden="true" />
+          All projects
+        </Link>
+        <PageHeader
+          title={project.name}
+          description={description}
+          actions={
+            unlocked ? (
+              <button
+                type="button"
+                onClick={handleLock}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs ${secondaryButton}`}
+              >
+                <Lock className="size-3.5" aria-hidden="true" />
+                Lock vault
+              </button>
+            ) : undefined
+          }
+        />
+      </div>
 
       {!userKeys ? (
         <MasterPasswordSetup
@@ -403,6 +336,29 @@ export function VaultWorkspace({
         />
       ) : (
         <>
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+            {environments.length > 0 ? (
+              <SegmentedTabs
+                label="Environments"
+                value={activeEnvironmentId ?? ""}
+                onChange={onSelectEnvironment}
+                options={environments.map((environment) => ({
+                  value: environment.id,
+                  label: environment.name,
+                }))}
+              />
+            ) : (
+              <p className="text-sm text-muted-foreground">No environments yet.</p>
+            )}
+            <span className="inline-flex items-center gap-1.5 font-mono text-[11px] text-muted-foreground">
+              <ShieldCheck
+                className="size-3.5 text-green-700 dark:text-green-400"
+                aria-hidden="true"
+              />
+              Unlocked in memory
+            </span>
+          </div>
+
           {environments.length === 0 ? (
             <DashboardCard title="Environments">
               <EmptyState
@@ -412,8 +368,11 @@ export function VaultWorkspace({
                   canEdit && onCreateEnvironment ? (
                     <button
                       type="button"
-                      onClick={openNewEnvironment}
-                      className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
+                      onClick={() => {
+                        setNewEnvironmentError("");
+                        setNewEnvironmentOpen(true);
+                      }}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs ${primaryButton}`}
                     >
                       <Plus className="size-3" aria-hidden="true" />
                       New environment
@@ -426,141 +385,119 @@ export function VaultWorkspace({
                   : "The project owner hasn't created an environment yet."}
               </EmptyState>
             </DashboardCard>
+          ) : isLoadingEnvironment || !envData ? (
+            <CardSkeleton label="secrets" rows={4} />
           ) : (
-            <div className="panel grid min-w-0 flex-1 overflow-hidden lg:grid-cols-[14rem_minmax(0,1fr)] xl:grid-cols-[15.5rem_minmax(0,1fr)]">
-              <div className="flex min-w-0 flex-col border-border bg-muted/45 max-lg:border-b lg:border-e">
-                <EnvironmentRail
-                  environments={environments}
-                  activeId={activeEnvironmentId}
-                  onSelect={onSelectEnvironment}
-                  onCreate={canEdit && onCreateEnvironment ? openNewEnvironment : undefined}
-                />
-                <div className="mt-auto hidden space-y-1.5 p-5 text-xs leading-5 text-muted-foreground lg:block">
-                  <p className="flex items-center gap-2 text-foreground/80">
-                    <ShieldCheck
-                      className="size-3.5 text-green-700 dark:text-green-400"
-                      aria-hidden="true"
-                    />
-                    Unlocked in memory
-                  </p>
-                  <p>Project key v{project.keyVersion}</p>
-                  <p>Locks after {vaultIdleLabel(idleTimeoutMs)} idle or on tab close</p>
-                </div>
-              </div>
-
-              <div className="flex min-w-0 flex-col">
-                <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3 sm:px-5">
-                  <label className="relative block min-w-0 flex-1 basis-40">
-                    <span className="sr-only">Search secrets</span>
-                    <Search
-                      className="pointer-events-none absolute top-1/2 start-3 size-4 -translate-y-1/2 text-muted-foreground"
-                      aria-hidden="true"
-                    />
-                    <input
-                      ref={searchRef}
-                      type="search"
-                      value={query}
-                      onChange={(event) => setQuery(event.target.value)}
-                      placeholder="Search keys…"
-                      aria-keyshortcuts="/"
-                      className={cn(
-                        dashboardInput,
-                        "min-h-11 border-transparent bg-muted/60 ps-10",
-                      )}
-                    />
-                  </label>
-                  {folders.length > 0 && (
-                    <Select
-                      value={folderFilter}
-                      onChange={setFolderFilter}
-                      aria-label="Filter by folder"
-                      className="min-w-0 flex-1 basis-32 sm:w-44 sm:flex-none"
-                      options={[
-                        { value: "all", label: "All folders" },
-                        { value: "root", label: "Root" },
-                        ...folders.map((folder) => ({
-                          value: folder.id,
-                          label: folder.path || folder.name,
-                        })),
-                      ]}
-                    />
-                  )}
-                  {canEdit ? (
-                    <button
-                      type="button"
-                      onClick={() => setDialog({ mode: "create" })}
-                      disabled={!envData}
-                      className={`inline-flex min-h-11 items-center justify-center gap-2 px-4 text-sm max-sm:w-full ${primaryButton}`}
-                    >
-                      <Plus className="size-4" aria-hidden="true" />
-                      Add secret
-                    </button>
-                  ) : (
-                    <StatusLabel status="read-only" toneName="muted" />
-                  )}
-                </div>
-
-                {isLoadingEnvironment || !envData ? (
-                  <ListSkeleton label="secrets" rows={6} />
-                ) : allSecrets.length === 0 ? (
-                  <div className="p-5 sm:p-8">
-                    <EmptyState
-                      icon={KeyRound}
-                      title={`No secrets in ${envData.environment.name}`}
-                      action={
-                        canEdit ? (
-                          <button
-                            type="button"
-                            onClick={() => setDialog({ mode: "create" })}
-                            className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${secondaryButton}`}
-                          >
-                            <Plus className="size-3" aria-hidden="true" />
-                            Add your first secret
-                          </button>
-                        ) : undefined
-                      }
-                    >
-                      {canEdit
-                        ? "Add a value and it will be encrypted in your browser before it is saved."
-                        : "The project owner hasn't added any secrets to this environment yet."}
-                    </EmptyState>
-                  </div>
-                ) : filteredSecrets.length === 0 ? (
-                  <div className="p-5 sm:p-8">
-                    <EmptyState icon={Search} title="No secrets match">
-                      Try a different key name or folder filter.
-                    </EmptyState>
-                  </div>
+            <DashboardCard
+              title={envData.environment.name}
+              description={
+                <span>
+                  {pluralize(allSecrets.length, "secret")}
+                  {canEdit
+                    ? " · values decrypt in your browser"
+                    : " · shared with you as read-only"}
+                </span>
+              }
+              action={
+                canEdit ? (
+                  <button
+                    type="button"
+                    onClick={() => setDialog({ mode: "create" })}
+                    className={rowActionButton}
+                  >
+                    <Plus className="size-3" aria-hidden="true" />
+                    Add secret
+                  </button>
                 ) : (
-                  <SecretList
-                    key={envData.environment.id}
-                    secrets={filteredSecrets}
-                    folders={folders}
-                    projectKey={projectKey}
-                    canEdit={canEdit}
-                    onEdit={(secret) => setDialog({ mode: "edit", secret })}
-                    onDelete={(secret) => {
-                      setDeleteError("");
-                      setDeleteTarget(secret);
-                    }}
+                  <StatusLabel status="read-only" toneName="muted" />
+                )
+              }
+              bodyClassName="p-0 sm:p-0"
+              footer={
+                <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                  <span>Project key v{project.keyVersion}</span>
+                  <span aria-hidden="true">·</span>
+                  <span>Locks after {vaultIdleLabel(idleTimeoutMs)} idle or on tab close</span>
+                </span>
+              }
+            >
+              <div className="flex flex-col gap-3 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                <label className="relative block sm:w-64">
+                  <span className="sr-only">Search secrets</span>
+                  <Search
+                    className="pointer-events-none absolute top-1/2 left-2.5 size-3.5 -translate-y-1/2 text-muted-foreground"
+                    aria-hidden="true"
+                  />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(event) => setQuery(event.target.value)}
+                    placeholder="Search keys…"
+                    className="w-full border border-border bg-background py-1.5 pr-2.5 pl-8 text-xs text-foreground placeholder:text-muted-foreground transition-colors hover:border-foreground/50 focus-visible:border-foreground focus-visible:outline-none"
+                  />
+                </label>
+                {folders.length > 0 && (
+                  <Select
+                    value={folderFilter}
+                    onChange={setFolderFilter}
+                    aria-label="Filter by folder"
+                    className="sm:w-48"
+                    options={[
+                      { value: "all", label: "All folders" },
+                      { value: "root", label: "Root" },
+                      ...folders.map((folder) => ({
+                        value: folder.id,
+                        label: folder.path || folder.name,
+                      })),
+                    ]}
                   />
                 )}
-
-                {envData && (
-                  <p className="mt-auto border-t border-border px-5 py-3 text-[13px] leading-5 text-muted-foreground sm:px-6">
-                    {pluralize(allSecrets.length, "secret")}
-                    {canEdit
-                      ? " · values decrypt in your browser"
-                      : " · shared with you as read-only"}
-                    <span className="lg:hidden">
-                      {" "}
-                      · project key v{project.keyVersion} · locks after{" "}
-                      {vaultIdleLabel(idleTimeoutMs)} idle or on tab close
-                    </span>
-                  </p>
-                )}
               </div>
-            </div>
+
+              {allSecrets.length === 0 ? (
+                <div className="p-4 sm:p-5">
+                  <EmptyState
+                    icon={KeyRound}
+                    title={`No secrets in ${envData.environment.name}`}
+                    action={
+                      canEdit ? (
+                        <button
+                          type="button"
+                          onClick={() => setDialog({ mode: "create" })}
+                          className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs ${primaryButton}`}
+                        >
+                          <Plus className="size-3" aria-hidden="true" />
+                          Add your first secret
+                        </button>
+                      ) : undefined
+                    }
+                  >
+                    {canEdit
+                      ? "Add a value and it will be encrypted in your browser before it is saved."
+                      : "The project owner hasn't added any secrets to this environment yet."}
+                  </EmptyState>
+                </div>
+              ) : filteredSecrets.length === 0 ? (
+                <div className="p-4 sm:p-5">
+                  <EmptyState icon={Search} title="No secrets match">
+                    Try a different key name or folder filter.
+                  </EmptyState>
+                </div>
+              ) : (
+                <SecretList
+                  key={envData.environment.id}
+                  secrets={filteredSecrets}
+                  folders={folders}
+                  projectKey={projectKey}
+                  canEdit={canEdit}
+                  onEdit={(secret) => setDialog({ mode: "edit", secret })}
+                  onDelete={(secret) => {
+                    setDeleteError("");
+                    setDeleteTarget(secret);
+                  }}
+                />
+              )}
+            </DashboardCard>
           )}
 
           {dialog?.mode === "create" && envData && (
@@ -610,7 +547,7 @@ export function VaultWorkspace({
           >
             <div className="ph-no-capture space-y-4 p-5">
               <div className="space-y-1.5">
-                <h2 id={deleteTitleId} className="text-lg font-medium tracking-tight">
+                <h2 id={deleteTitleId} className="text-base font-semibold text-foreground">
                   Delete secret
                 </h2>
                 <p className="text-sm leading-relaxed text-foreground/70">
@@ -632,7 +569,7 @@ export function VaultWorkspace({
                     setDeleteError("");
                   }}
                   disabled={deleteBusy}
-                  className={`flex-1 min-h-11 px-4 text-sm ${secondaryButton}`}
+                  className={`flex-1 px-4 py-2 text-sm ${secondaryButton}`}
                 >
                   Cancel
                 </button>
@@ -641,7 +578,7 @@ export function VaultWorkspace({
                   onClick={() => void handleDelete()}
                   disabled={deleteBusy}
                   aria-busy={deleteBusy}
-                  className={`flex-1 min-h-11 px-4 text-sm ${dangerButton}`}
+                  className={`flex-1 px-4 py-2 text-sm ${dangerButton}`}
                 >
                   {deleteBusy ? "Deleting…" : "Delete secret"}
                 </button>

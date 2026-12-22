@@ -52,6 +52,7 @@ export default async function BlogPage() {
     <ContentPageShell>
       <JsonLd data={structuredData} />
       <ContentHero
+        artwork="book"
         title={<Trans id="common.blog" />}
         description={<Trans id="editorial.blogDescription" />}
         ariaLabelId="editorial.blogResources"
@@ -69,7 +70,7 @@ export default async function BlogPage() {
         ]}
       />
 
-      <ContentRegion as="section" ariaLabelId="editorial.posts" className="pb-24 lg:pb-36">
+      <ContentRegion as="section" ariaLabelId="editorial.posts" className="border-b border-border">
         <div className="site-container">
           {posts.length === 0 ? (
             <ContentEmptyState

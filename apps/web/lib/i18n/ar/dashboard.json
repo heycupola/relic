@@ -5,8 +5,6 @@
   "dashboard.nav.activity": "النشاط",
   "dashboard.nav.organization": "المؤسسة",
   "dashboard.nav.settings": "الإعدادات",
-  "dashboard.nav.jump": "الانتقال إلى مشروع أو صفحة",
-  "dashboard.nav.nothing": "لم يتم العثور على نتائج",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "تعذر تحميل لوحة التحكم",
   "dashboard.error.description": "حاول مرة أخرى بعد لحظات. إذا استمرت المشكلة، تواصل مع الدعم.",

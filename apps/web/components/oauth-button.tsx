@@ -55,7 +55,7 @@ export function OAuthButton({
       </span>
       <span className="min-w-0 flex-1">{busy ? t(pendingLabels[provider]) : children}</span>
       {lastUsed && !busy && (
-        <span className="max-w-[40%] shrink-0 text-end text-xs font-normal text-ink">
+        <span className="max-w-[40%] shrink-0 text-end font-mono text-xs font-normal text-ink">
           {t("account.login.lastUsed")}
         </span>
       )}

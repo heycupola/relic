@@ -1,130 +1,108 @@
 "use client";
 
-import { type ComponentType, type KeyboardEvent, useId, useState } from "react";
-import { type MessageKey, useI18n } from "@/lib/i18n";
+import { ArrowUpRight } from "lucide-react";
+import { useI18n, type MessageKey } from "@/lib/i18n";
 import { SITE_DOCS_URL, SITE_OPENVSX_URL, SITE_RELEASES_URL, SITE_VSCODE_URL } from "@/lib/site";
-import { ArrowLink } from "./arrow-link";
-import { ChromeScene, EditorScene, MenuBarScene, TerminalScene, WebScene } from "./client-scenes";
-import { SectionHead } from "./section-head";
+import { focusRing } from "@/lib/styles";
 import { SectionWrapper } from "./section-wrapper";
 
-interface Client {
+const CLIENTS: {
   title: MessageKey;
   description: MessageKey;
-  links: readonly { href: string; label: MessageKey }[];
-  Scene: ComponentType;
-}
-
-const CLIENTS: readonly Client[] = [
+  href: string;
+  label: MessageKey;
+  extraHref?: string;
+  extraLabel?: MessageKey;
+}[] = [
   {
     title: "home.clientCli",
     description: "home.clientCliText",
-    links: [{ href: SITE_RELEASES_URL, label: "home.clientCliLink" }],
-    Scene: TerminalScene,
+    href: SITE_RELEASES_URL,
+    label: "home.clientCliLink",
   },
   {
     title: "home.clientEditor",
     description: "home.clientEditorText",
-    links: [
-      { href: SITE_VSCODE_URL, label: "home.clientEditorLink" },
-      { href: SITE_OPENVSX_URL, label: "home.clientEditorAlt" },
-    ],
-    Scene: EditorScene,
+    href: SITE_VSCODE_URL,
+    label: "home.clientEditorLink",
+    extraHref: SITE_OPENVSX_URL,
+    extraLabel: "home.clientEditorAlt",
   },
   {
     title: "home.clientWeb",
     description: "home.clientWebText",
-    links: [{ href: `${SITE_DOCS_URL}/guides/web-vault`, label: "home.clientsDocs" }],
-    Scene: WebScene,
+    href: `${SITE_DOCS_URL}/guides/web-vault`,
+    label: "home.clientsDocs",
   },
   {
     title: "home.clientChrome",
     description: "home.clientChromeText",
-    links: [{ href: `${SITE_DOCS_URL}/guides/browser-extension`, label: "home.clientsDocs" }],
-    Scene: ChromeScene,
+    href: `${SITE_DOCS_URL}/guides/browser-extension`,
+    label: "home.clientsDocs",
   },
   {
     title: "home.clientDesktop",
     description: "home.clientDesktopText",
-    links: [{ href: `${SITE_DOCS_URL}/guides/desktop-app`, label: "home.clientsDocs" }],
-    Scene: MenuBarScene,
+    href: `${SITE_DOCS_URL}/guides/desktop-app`,
+    label: "home.clientsDocs",
   },
 ];
 
 export function Clients() {
   const { t } = useI18n();
-  const id = useId();
-  const [selected, setSelected] = useState(0);
-  const { description, links, Scene } = CLIENTS[selected]!;
-
-  const navigate = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const last = CLIENTS.length - 1;
-    const next = {
-      ArrowRight: selected === last ? 0 : selected + 1,
-      ArrowLeft: selected === 0 ? last : selected - 1,
-      Home: 0,
-      End: last,
-    }[event.key];
-    if (next === undefined) return;
-    event.preventDefault();
-    setSelected(next);
-    document.getElementById(`${id}-${next}`)?.focus();
-  };
 
   return (
-    <SectionWrapper id="clients" label={t("home.clients")} className="pt-28 lg:pt-44">
-      <div className="site-container">
-        <SectionHead
-          title={t("home.clients")}
-          lead={t("home.clientsLead")}
-          aside={<ArrowLink href={SITE_DOCS_URL}>{t("home.clientsDocs")}</ArrowLink>}
-        />
-      </div>
-      <div className="mt-10 px-2 sm:px-3 lg:mt-14">
-        <div className="dark stage mx-auto max-w-[88rem]">
-          <div
-            role="tablist"
-            aria-label={t("home.clients")}
-            className="scrollbar-none flex gap-1 overflow-x-auto p-3 sm:justify-center sm:p-4"
+    <SectionWrapper label={t("home.clients")} id="clients">
+      <div className="site-container py-12 sm:py-16">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-xl">
+            <h2 className="site-heading">{t("home.clients")}</h2>
+            <p className="mt-3 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
+              {t("home.clientsLead")}
+            </p>
+          </div>
+          <a
+            href={SITE_DOCS_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
           >
-            {CLIENTS.map(({ title }, index) => (
-              <button
-                key={title}
-                id={`${id}-${index}`}
-                type="button"
-                role="tab"
-                aria-selected={selected === index}
-                aria-controls={`${id}-panel`}
-                tabIndex={selected === index ? 0 : -1}
-                onClick={() => setSelected(index)}
-                onKeyDown={navigate}
-                className="min-h-11 shrink-0 rounded-[0.625rem] px-4 text-[0.9375rem] text-foreground/65 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:bg-white/12 aria-selected:text-foreground"
-              >
-                {t(title)}
-              </button>
-            ))}
-          </div>
-          <div id={`${id}-panel`} role="tabpanel" aria-labelledby={`${id}-${selected}`}>
-            <div
-              key={selected}
-              className="site-enter mx-auto h-[27rem] max-w-[66rem] px-3 pt-6 sm:h-[34rem] sm:px-10 sm:py-12"
-            >
-              <Scene />
-            </div>
-            <div className="relative flex flex-col gap-x-10 gap-y-1 border-t border-white/[0.08] px-5 py-6 sm:px-10 md:flex-row md:items-center md:justify-between">
-              <p className="max-w-2xl text-base leading-relaxed text-pretty text-foreground/85 max-md:min-h-[5rem] lg:text-lg">
-                {t(description)}
-              </p>
-              <div className="flex shrink-0 gap-x-5">
-                {links.map(({ href, label }) => (
-                  <ArrowLink key={href} href={href}>
-                    {t(label)}
-                  </ArrowLink>
-                ))}
-              </div>
-            </div>
-          </div>
+            {t("home.clientsDocs")} <ArrowUpRight className="size-4" aria-hidden="true" />
+          </a>
         </div>
+        <ul className="mt-8 divide-y divide-border border-y border-border">
+          {CLIENTS.map((client) => (
+            <li
+              key={client.title}
+              className="grid gap-3 py-5 lg:grid-cols-[minmax(9.5rem,13rem)_minmax(0,1fr)_auto] lg:items-center lg:gap-6"
+            >
+              <p className="font-medium">{t(client.title)}</p>
+              <p className="min-w-0 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
+                {t(client.description)}
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 lg:justify-end">
+                <a
+                  href={client.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/70 transition-colors hover:text-foreground ${focusRing}`}
+                >
+                  {t(client.label)} <ArrowUpRight className="size-4" aria-hidden="true" />
+                </a>
+                {client.extraHref && client.extraLabel && (
+                  <a
+                    href={client.extraHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/70 transition-colors hover:text-foreground ${focusRing}`}
+                  >
+                    {t(client.extraLabel)} <ArrowUpRight className="size-4" aria-hidden="true" />
+                  </a>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
       </div>
     </SectionWrapper>
   );

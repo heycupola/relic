@@ -113,7 +113,7 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
               <button
                 type="button"
                 onClick={() => setShowUpgradeDialog(true)}
-                className={`min-h-11 px-3.5 text-sm ${secondaryButton}`}
+                className={`min-h-11 px-3 py-2 text-sm ${secondaryButton}`}
               >
                 {t("settings.plan.viewPro")}
               </button>
@@ -136,7 +136,7 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
           </EmptyState>
         ) : (
           <>
-            <div className="flex flex-col gap-2 border-b border-border px-5 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-6">
+            <div className="flex flex-col gap-2 border-b border-border px-4 py-3 sm:flex-row sm:items-center sm:gap-3 sm:px-5">
               <label htmlFor={selectId} className="shrink-0 text-sm text-foreground/65">
                 {t("settings.project")}
               </label>
@@ -159,7 +159,7 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
             </div>
 
             {showCreate && (
-              <div className="space-y-4 border-b border-border bg-muted/20 p-5 sm:p-6">
+              <div className="space-y-4 border-b border-border bg-muted/20 p-4 sm:p-5">
                 <div className="space-y-1">
                   <h4 className="text-sm font-medium text-foreground">
                     {t("settings.serviceAccounts.createTitle")}
@@ -198,7 +198,7 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
             {accounts === undefined ? (
               <ListSkeleton label={t("settings.serviceAccounts.loadingLabel")} rows={2} />
             ) : visibleAccounts.length === 0 ? (
-              <div className="p-5 sm:p-6">
+              <div className="p-4 sm:p-5">
                 <EmptyState
                   icon={Bot}
                   title={t("settings.serviceAccounts.empty", { project: project.name })}

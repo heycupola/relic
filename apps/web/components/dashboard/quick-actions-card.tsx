@@ -50,17 +50,17 @@ export function QuickActionsCard() {
       }
       bodyClassName="grid grid-cols-1 divide-y divide-border p-0 sm:p-0 md:grid-cols-2 md:divide-x md:divide-y-0"
     >
-      <div className="min-w-0 space-y-3 p-5 sm:p-6">
+      <div className="min-w-0 space-y-3 p-4 sm:p-5">
         <h3 className="text-sm font-medium">
           <Trans id="dashboard.commands.install" />
         </h3>
-        <InstallSection compact />
+        <InstallSection showWrapper={false} compact />
         <ul>
           <Command command="relic login" hint="dashboard.commands.login" />
         </ul>
       </div>
 
-      <div className="min-w-0 space-y-3 p-5 sm:p-6">
+      <div className="min-w-0 space-y-3 p-4 sm:p-5">
         <h3 className="text-sm font-medium">
           <Trans id="dashboard.commands.common" />
         </h3>

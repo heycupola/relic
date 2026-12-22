@@ -1,9 +1,8 @@
 "use client";
 
-import { cn } from "@repo/ui/lib/utils";
 import { Check, Circle, Eye, EyeOff, LoaderCircle, ShieldCheck } from "lucide-react";
 import { useId, useState } from "react";
-import { dashboardInput, DashboardCard } from "@/components/dashboard/primitives";
+import { DashboardCard } from "@/components/dashboard/primitives";
 import { vaultErrorMessage } from "@/lib/vault-errors";
 import { focusRing, primaryButton } from "@/lib/styles";
 import type { VaultUserKeys } from "@/lib/vault-types";
@@ -91,7 +90,7 @@ export function MasterPasswordSetup({
         </span>
       }
     >
-      <form onSubmit={(event) => void handleSubmit(event)} className="max-w-xl space-y-5">
+      <form onSubmit={(event) => void handleSubmit(event)} className="space-y-4">
         <div className="space-y-1.5">
           <label htmlFor={passwordId} className="block text-sm text-foreground/70">
             Master password
@@ -106,14 +105,14 @@ export function MasterPasswordSetup({
               autoCapitalize="off"
               spellCheck={false}
               disabled={busy}
-              className={cn(dashboardInput, "min-h-11 pe-11")}
+              className="w-full border border-border bg-background p-2.5 pr-11 text-sm text-foreground placeholder:text-muted-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
             />
             <button
               type="button"
               onClick={() => setShowPassword((value) => !value)}
               aria-label={showPassword ? "Hide master password" : "Show master password"}
               aria-pressed={showPassword}
-              className={`absolute inset-y-0 end-0 grid w-11 place-items-center text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
+              className={`absolute top-1/2 right-1.5 -translate-y-1/2 p-1.5 text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
             >
               {showPassword ? (
                 <EyeOff className="size-4" aria-hidden="true" />
@@ -139,7 +138,7 @@ export function MasterPasswordSetup({
             disabled={busy}
             aria-invalid={confirm.length > 0 && !matches}
             aria-describedby={confirm.length > 0 && !matches ? `${confirmId}-hint` : undefined}
-            className={cn(dashboardInput, "min-h-11")}
+            className="w-full border border-border bg-background p-2.5 text-sm text-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
           />
           {confirm.length > 0 && !matches && (
             <p id={`${confirmId}-hint`} className="text-xs text-red-700 dark:text-red-400">
@@ -148,7 +147,7 @@ export function MasterPasswordSetup({
           )}
         </div>
 
-        <ul className="grid grid-cols-1 gap-1.5 bg-muted/40 p-4 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-1.5 border border-border bg-muted/20 p-3 sm:grid-cols-2">
           {REQUIREMENTS.map((requirement) => {
             const met = requirement.test(password);
             return (
@@ -182,7 +181,7 @@ export function MasterPasswordSetup({
           type="submit"
           disabled={!canSubmit}
           aria-busy={busy}
-          className={`inline-flex w-full items-center justify-center gap-2 min-h-11 px-5 text-sm sm:w-auto ${primaryButton}`}
+          className={`inline-flex w-full items-center justify-center gap-2 p-2.5 text-sm sm:w-auto ${primaryButton}`}
         >
           {busy && <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />}
           {busy ? "Creating keys…" : "Create master password"}

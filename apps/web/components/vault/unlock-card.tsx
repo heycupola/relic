@@ -1,10 +1,8 @@
 "use client";
 
-import { cn } from "@repo/ui/lib/utils";
-import { Eye, EyeOff, LoaderCircle, LockKeyhole } from "lucide-react";
+import { Eye, EyeOff, LoaderCircle, LockKeyhole, ShieldCheck, Timer } from "lucide-react";
 import { useId, useState } from "react";
-import { dashboardInput } from "@/components/dashboard/primitives";
-import { SealMark } from "@/components/seal-mark";
+import { DashboardCard } from "@/components/dashboard/primitives";
 import { StatusBox } from "@/components/status-box";
 import {
   type VaultLockReason,
@@ -48,27 +46,18 @@ export function UnlockCard({
   };
 
   return (
-    <section
-      aria-labelledby={`${inputId}-title`}
-      className="ph-no-capture dark stage flex flex-1 flex-col justify-center lg:min-h-[34rem]"
+    <DashboardCard
+      title={`Unlock ${projectName}`}
+      description="Enter your master password to decrypt this project in your browser."
+      className="ph-no-capture"
+      footer={
+        <span className="flex items-center gap-1.5">
+          <ShieldCheck className="size-3.5" aria-hidden="true" />
+          Secrets are decrypted locally with WebCrypto. The server only stores ciphertext.
+        </span>
+      }
     >
-      <SealMark
-        tone="dark"
-        parted={unlocking}
-        className="absolute -end-24 top-1/2 -z-10 size-[32rem] -translate-y-1/2 max-lg:hidden xl:-end-12"
-      />
-      <div className="max-w-[31rem] space-y-6 px-5 py-10 sm:px-10 lg:py-14">
-        <div className="space-y-3">
-          <h2
-            id={`${inputId}-title`}
-            className="font-display text-3xl leading-[1.1] tracking-[-0.035em] text-balance wrap-anywhere [font-weight:480] sm:text-4xl"
-          >
-            Unlock {projectName}
-          </h2>
-          <p className="leading-relaxed text-pretty text-foreground/75">
-            Enter your master password to decrypt this project in your browser.
-          </p>
-        </div>
+      <div className="space-y-4">
         {lockReason === "idle" && (
           <StatusBox variant="info">
             Vault locked after {vaultIdleLabel(idleTimeoutMs)} of inactivity. Unlock to continue.
@@ -98,14 +87,14 @@ export function UnlockCard({
                 disabled={unlocking}
                 aria-invalid={error.length > 0}
                 aria-describedby={error ? `${inputId}-error` : undefined}
-                className={cn(dashboardInput, "min-h-12 border-white/20 pe-11")}
+                className="w-full border border-border bg-background p-2.5 pr-11 text-sm text-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((value) => !value)}
                 aria-label={showPassword ? "Hide master password" : "Show master password"}
                 aria-pressed={showPassword}
-                className={`absolute inset-y-0 end-0 grid w-11 place-items-center text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
+                className={`absolute top-1/2 right-1.5 -translate-y-1/2 p-1.5 text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
               >
                 {showPassword ? (
                   <EyeOff className="size-4" aria-hidden="true" />
@@ -130,7 +119,7 @@ export function UnlockCard({
             type="submit"
             disabled={!password || unlocking}
             aria-busy={unlocking}
-            className={`inline-flex w-full items-center justify-center gap-2 min-h-12 px-6 text-[0.9375rem] sm:w-auto ${primaryButton}`}
+            className={`inline-flex w-full items-center justify-center gap-2 p-2.5 text-sm sm:w-auto ${primaryButton}`}
           >
             {unlocking ? (
               <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -141,17 +130,18 @@ export function UnlockCard({
           </button>
         </form>
 
-        <ul className="space-y-2 border-t border-white/10 pt-6 text-[13px] leading-5 text-foreground/65">
-          <li>
+        <ul className="space-y-1.5 border-t border-border pt-4 text-xs text-muted-foreground">
+          <li className="flex items-start gap-2">
+            <ShieldCheck className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             Your master password never leaves this browser. The unlocked key lives in memory only.
           </li>
-          <li>
+          <li className="flex items-start gap-2">
+            <Timer className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             Locks automatically after {vaultIdleLabel(idleTimeoutMs)} without activity, or when you
             close the tab.
           </li>
-          <li>Secrets are decrypted locally with WebCrypto. The server only stores ciphertext.</li>
         </ul>
       </div>
-    </section>
+    </DashboardCard>
   );
 }

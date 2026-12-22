@@ -1,9 +1,9 @@
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
+import { ContainerLines } from "@/components/container-lines";
 import { Header } from "@/components/header";
 import { MinifiedFooter } from "@/components/minified-footer";
-import { SealMark } from "@/components/seal-mark";
 import { Trans } from "@/lib/i18n";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 
@@ -15,9 +15,10 @@ export const metadata: Metadata = {
 export default function NotFound() {
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
+      <ContainerLines />
       <Header />
-      <main className="site-enter site-frame grid flex-1 md:grid-cols-2">
-        <div className="site-cell flex flex-col justify-center py-10 md:py-16">
+      <main className="site-container site-enter grid flex-1 items-center gap-6 py-12 sm:py-20 md:grid-cols-[1fr_auto]">
+        <div>
           <h1 className="site-title">
             <Trans id="common.notFound" />
           </h1>
@@ -47,20 +48,11 @@ export default function NotFound() {
             <ArrowUpRight className="size-4" aria-hidden="true" />
           </Link>
         </div>
-        <div
-          aria-hidden="true"
-          className="stage [--stage:var(--violet-500)] row-start-1 mx-2 h-64 sm:mx-3 md:col-start-2 md:ms-0 md:h-auto md:min-h-[34rem]"
-        >
-          <SealMark
-            parted
-            tone="violet"
-            className="absolute top-1/2 left-1/2 size-[28rem] -translate-x-1/2 -translate-y-[38%] md:size-[46rem] md:-translate-x-[38%] md:-translate-y-1/2"
-          />
+        <div className="row-start-1 font-mono text-[clamp(6rem,15vw,11rem)] leading-none font-semibold tracking-[-0.09em] text-ink select-none [mask-image:radial-gradient(circle,black_1px,transparent_1.5px)] [mask-size:3.5px_3.5px] md:col-start-2 md:pr-5">
+          404
         </div>
       </main>
-      <div className="site-frame">
-        <MinifiedFooter />
-      </div>
+      <MinifiedFooter />
     </div>
   );
 }

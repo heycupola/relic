@@ -9,12 +9,12 @@ export default function manifest(): MetadataRoute.Manifest {
     start_url: "/",
     scope: "/",
     display: "standalone",
-    background_color: "#07050d",
-    theme_color: "#07050d",
+    background_color: "#0E0E0E",
+    theme_color: "#0a0a0a",
     categories: ["developer tools", "security", "productivity"],
     icons: [
       {
-        src: "/relic-logo-dark.svg",
+        src: "/icon.svg",
         sizes: "any",
         type: "image/svg+xml",
       },
