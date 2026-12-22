@@ -43,12 +43,12 @@ jobs:
 
       - name: Commit generated changelog content
         run: |
-          if git diff --quiet -- apps/web/content/changelog/generated; then
+          if git diff --quiet -- apps/web/content/changelog/generated apps/web/lib/generated/content-sources.json; then
             echo "No changelog updates to commit."
             exit 0
           fi
 
-          git add apps/web/content/changelog/generated
+          git add apps/web/content/changelog/generated apps/web/lib/generated/content-sources.json
           git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" \
             commit -m "chore: sync changelog from GitHub releases"
           git fetch origin "$TARGET_BRANCH"

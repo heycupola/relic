@@ -5,6 +5,7 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import matter from "gray-matter";
 import { cache } from "react";
+import bundledSources from "./generated/content-sources.json";
 import { releaseSummary, releaseText } from "./release-text";
 import { ogImagePath, SITE_AUTHOR } from "./site";
 
@@ -325,16 +326,32 @@ function parseEntry(collection: ContentCollection, fileName: string, source: str
   };
 }
 
+interface ContentSource {
+  fileName: string;
+  source: string;
+}
+
+async function loadCollectionSources(collection: ContentCollection): Promise<ContentSource[]> {
+  const files = await getMarkdownFiles(COLLECTION_DIRECTORIES[collection]);
+  // The Worker has no MDX files at request time. HTML pages became dynamic after
+  // the root layout started reading locale cookies, so fall back to the build bundle.
+  if (files.length === 0) {
+    return bundledSources[collection];
+  }
+
+  return Promise.all(
+    files.map(async (fullPath) => ({
+      fileName: path.basename(fullPath),
+      source: await fs.readFile(fullPath, "utf8"),
+    })),
+  );
+}
+
 const getCollectionEntries = cache(
   async (collection: ContentCollection): Promise<ContentEntry[]> => {
-    const directory = COLLECTION_DIRECTORIES[collection];
-    const files = await getMarkdownFiles(directory);
-
-    const loadedEntries = await Promise.all(
-      files.map(async (fullPath) => {
-        const source = await fs.readFile(fullPath, "utf8");
-        return parseEntry(collection, path.basename(fullPath), source);
-      }),
+    const sources = await loadCollectionSources(collection);
+    const loadedEntries = sources.map(({ fileName, source }) =>
+      parseEntry(collection, fileName, source),
     );
 
     return loadedEntries

@@ -113,6 +113,8 @@ Changelog entries are in `content/changelog/**/*.mdx`. Generated from GitHub Rel
 bun run sync:changelog
 ```
 
+`sync:changelog` also writes `lib/generated/content-sources.json`. The deployed Worker reads that bundle because request-time rendering cannot open the MDX files.
+
 ## Structure
 
 ```
