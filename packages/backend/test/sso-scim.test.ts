@@ -408,7 +408,8 @@ describe("organization SSO", () => {
             spMetadata: {
               entityID: `${getSiteUrl()}/api/auth/sso/saml2/sp/metadata?providerId=entra`,
             },
-            mapping: { id: "nameID", email: "email", name: "displayName" },
+            idpMetadata: { entityID: "https://sts.windows.net/tenant/" },
+            mapping: { email: "email", name: "displayName" },
           },
         },
       }),
@@ -439,6 +440,10 @@ describe("organization SSO", () => {
       (provider) => provider.providerId === "entra",
     ) as Record<string, unknown>;
     expect(entraSettings.type).toBe("saml");
+    expect(entraSettings.samlConfig).toMatchObject({
+      idpEntityId: "https://sts.windows.net/tenant/",
+      hasIdpMetadata: false,
+    });
     expect(entraSettings.samlAcsUrl).toContain("/api/auth/sso/saml2/sp/acs/entra");
     expect(entraSettings.spMetadataUrl).toContain(
       "/api/auth/sso/saml2/sp/metadata?providerId=entra",
@@ -515,6 +520,21 @@ describe("organization SSO", () => {
     expect(signIn.url).toContain("https://idp.acme.test/authorize");
     expect(signIn.url).toContain("client_id=client-id-1234");
     expect(signIn.url).toContain(encodeURIComponent(`${getSiteUrl()}/api/auth/sso/callback/okta`));
+
+    // A SAML provider entered without metadata XML starts sign-in at its own URL.
+    await t.run((ctx) =>
+      ctx.runMutation(betterAuthAdapter.updateOne, {
+        input: {
+          model: "ssoProvider",
+          where: [{ field: "providerId", value: "entra" }],
+          update: { domainVerified: true },
+        },
+      }),
+    );
+    const samlSignIn = await withAuth(async (auth) =>
+      auth.api.signInSSO({ body: { providerId: "entra", callbackURL: "/dashboard" } }),
+    );
+    expect(samlSignIn.url).toContain("https://login.microsoftonline.com/tenant/saml2?SAMLRequest=");
 
     // SSO only signs in; it never touches the user's encrypted private key.
     const userAfter = await t.run((ctx) =>

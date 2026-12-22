@@ -20,6 +20,25 @@ function unwrap<T>(result: unknown, fallback: string): T {
   return response.data;
 }
 
+/** Better Auth requires a sign-in URL even when the metadata XML already carries one. */
+function entryPointFromMetadata(metadata: string | undefined): string | undefined {
+  if (!metadata) return undefined;
+  const services = new DOMParser()
+    .parseFromString(metadata, "application/xml")
+    .getElementsByTagNameNS("urn:oasis:names:tc:SAML:2.0:metadata", "SingleSignOnService");
+  const redirect = [...services].find((service) =>
+    service.getAttribute("Binding")?.endsWith(":HTTP-Redirect"),
+  );
+  return (redirect ?? services[0])?.getAttribute("Location") ?? undefined;
+}
+
+function buildIdpMetadata(input: { idpMetadata?: string; idpEntityId?: string }) {
+  return {
+    ...(input.idpMetadata ? { metadata: input.idpMetadata } : {}),
+    ...(input.idpEntityId ? { entityID: input.idpEntityId } : {}),
+  };
+}
+
 function buildRegisterBody(input: ProviderInput, organizationId: string) {
   if (input.type === "oidc") {
     return {
@@ -41,13 +60,13 @@ function buildRegisterBody(input: ProviderInput, organizationId: string) {
     domain: input.domain,
     organizationId,
     samlConfig: {
-      entryPoint: input.entryPoint ?? "",
-      cert: input.cert ?? "",
+      entryPoint: input.entryPoint ?? entryPointFromMetadata(input.idpMetadata) ?? "",
+      ...(input.cert ? { cert: input.cert } : {}),
       callbackUrl: input.callbackUrl,
       spMetadata: { entityID: input.spEntityId },
-      ...(input.idpMetadata ? { idpMetadata: { metadata: input.idpMetadata } } : {}),
+      idpMetadata: buildIdpMetadata(input),
       wantAssertionsSigned: true,
-      mapping: { id: "nameID", email: "email", name: "displayName" },
+      mapping: { email: "email", name: "displayName" },
     },
   };
 }
@@ -69,7 +88,7 @@ function buildUpdateBody(input: ProviderUpdateInput) {
     const samlConfig: Record<string, unknown> = {};
     if (input.entryPoint) samlConfig.entryPoint = input.entryPoint;
     if (input.cert) samlConfig.cert = input.cert;
-    if (input.idpMetadata) samlConfig.idpMetadata = { metadata: input.idpMetadata };
+    if (input.idpMetadata || input.idpEntityId) samlConfig.idpMetadata = buildIdpMetadata(input);
     if (Object.keys(samlConfig).length > 0) body.samlConfig = samlConfig;
   }
   return body;

@@ -158,7 +158,7 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
         }
       }),
       after: createAuthMiddleware(async (request) => {
-        // In Better Auth 1.6 the selection option applies only to registration.
+        // Better Auth enforces the selection option when it verifies, but still offers "preferred" here.
         if (request.path !== "/passkey/generate-authenticate-options") return;
         const options = request.context.returned;
         if (options && typeof options === "object" && "challenge" in options) {
@@ -218,6 +218,8 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
         },
       }),
       // The SSO plugin needs Node APIs, so it runs in ssoNode.ts; http.ts routes SSO requests there.
+      // Pinned to 1.6: SCIM 1.7 needs interactive transactions, which the Convex adapter does not
+      // support, and answers every SCIM request with 501.
       scim({
         // The token is bearer-only, so store only its SHA-256 hash at rest.
         storeSCIMToken: "hashed",

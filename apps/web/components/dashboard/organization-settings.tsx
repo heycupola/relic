@@ -83,6 +83,7 @@ export interface SsoProviderSettings {
     identifierFormat?: string;
     signatureAlgorithm?: string;
     digestAlgorithm?: string;
+    idpEntityId?: string;
     hasIdpMetadata: boolean;
   };
   domainVerification?: { identifier: string; token: string | null } | null;
@@ -134,6 +135,7 @@ export type ProviderInput =
       issuer: string;
       spEntityId: string;
       callbackUrl: string;
+      idpEntityId?: string;
       entryPoint?: string;
       cert?: string;
       idpMetadata?: string;
@@ -147,6 +149,7 @@ export interface ProviderUpdateInput {
   clientId?: string;
   clientSecret?: string;
   discoveryEndpoint?: string;
+  idpEntityId?: string;
   entryPoint?: string;
   cert?: string;
   idpMetadata?: string;
@@ -285,6 +288,7 @@ function ProviderFormDialog({
   const [discoveryEndpoint, setDiscoveryEndpoint] = useState(
     provider?.oidcConfig?.discoveryEndpoint ?? "",
   );
+  const [idpEntityId, setIdpEntityId] = useState(provider?.samlConfig?.idpEntityId ?? "");
   const [entryPoint, setEntryPoint] = useState(provider?.samlConfig?.entryPoint ?? "");
   const [cert, setCert] = useState("");
   const [idpMetadata, setIdpMetadata] = useState("");
@@ -347,11 +351,13 @@ function ProviderFormDialog({
       setError(t("org.oidcRequired"));
       return;
     }
+    // Sign-in needs the IdP's entity ID, which providers saved before Better Auth 1.7 may lack.
+    const hasIdpMetadata =
+      idpMetadata.trim() !== "" || (editing && provider?.samlConfig?.hasIdpMetadata === true);
     if (
-      !editing &&
       type === "saml" &&
-      !idpMetadata.trim() &&
-      (!entryPoint.trim() || !cert.trim())
+      !hasIdpMetadata &&
+      (!idpEntityId.trim() || (!editing && (!entryPoint.trim() || !cert.trim())))
     ) {
       setError(t("org.samlRequired"));
       return;
@@ -368,6 +374,7 @@ function ProviderFormDialog({
           clientId: clientId.trim() || undefined,
           clientSecret: clientSecret || undefined,
           discoveryEndpoint: discoveryEndpoint.trim() || undefined,
+          idpEntityId: idpEntityId.trim() || undefined,
           entryPoint: entryPoint.trim() || undefined,
           cert: cert.trim() || undefined,
           idpMetadata: idpMetadata.trim() || undefined,
@@ -390,6 +397,7 @@ function ProviderFormDialog({
           issuer: spEntityId,
           spEntityId,
           callbackUrl: acsUrl,
+          idpEntityId: idpEntityId.trim() || undefined,
           entryPoint: entryPoint.trim() || undefined,
           cert: cert.trim() || undefined,
           idpMetadata: idpMetadata.trim() || undefined,
@@ -560,6 +568,22 @@ function ProviderFormDialog({
                 disabled={busy}
                 spellCheck={false}
                 className={cn(inputClass, "font-mono text-xs")}
+              />
+            </Field>
+            <Field
+              label={t("org.idpEntityId")}
+              htmlFor="provider-idp-entity-id"
+              hint={t("org.idpEntityIdHint")}
+            >
+              <input
+                id="provider-idp-entity-id"
+                value={idpEntityId}
+                onChange={(event) => setIdpEntityId(event.target.value)}
+                placeholder="http://www.okta.com/exk1b2c3d4e5f6g7h8i9"
+                disabled={busy}
+                autoComplete="off"
+                spellCheck={false}
+                className={inputClass}
               />
             </Field>
             <Field
