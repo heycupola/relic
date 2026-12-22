@@ -12,7 +12,6 @@ import {
 } from "../../web/lib/site-copy";
 import geistSans400 from "../assets/geist-sans-400.bin";
 import geistSans600 from "../assets/geist-sans-600.bin";
-import seal from "../assets/seal.bin";
 
 const OG_SIZE = {
   width: 1200,
@@ -23,6 +22,8 @@ const BG = "#07050d";
 const FG = "#f8f5fd";
 const MUTED = "#a79fc0";
 const INK = "#beadf9";
+const HALF = "#241d43";
+const VIOLET = "#7453e5";
 const RULE = "1px solid #241d43";
 const CACHE_CONTROL = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800";
 const CACHE_NAME = `relic-og-v${OG_VERSION}`;
@@ -160,7 +161,6 @@ function renderCard({ type, title, description, footer }: OgImageOptions) {
     : Object.hasOwn(LEGAL_PAGES, type)
       ? "Legal"
       : null;
-  const imageUrl = `data:image/png;base64,${new Uint8Array(seal).toBase64()}`;
 
   return (
     <div
@@ -175,14 +175,21 @@ function renderCard({ type, title, description, footer }: OgImageOptions) {
         color: FG,
       }}
     >
+      <svg
+        width={620}
+        height={620}
+        viewBox="14 14 72 72"
+        style={{ position: "absolute", left: 770, top: 125 }}
+      >
+        <path d="M36 83.166A36 36 0 1 1 81.733 33H58A22 22 0 0 0 36 55Z" fill={HALF} />
+        <path d="M44 85.496V55A14 14 0 0 1 58 41H84.857A36 36 0 0 1 44 85.496Z" fill={VIOLET} />
+      </svg>
       <div
         style={{
           display: "flex",
           alignItems: "center",
           height: 124,
           padding: "0 48px",
-          borderLeft: RULE,
-          borderRight: RULE,
         }}
       >
         <Lockup height={48} />
@@ -204,15 +211,12 @@ function renderCard({ type, title, description, footer }: OgImageOptions) {
           withrelic.com
         </div>
       </div>
-      <div style={{ display: "flex", margin: "0 -48px", borderTop: RULE }} />
       <div
         style={{
           display: "flex",
           flexGrow: 1,
           alignItems: "center",
           padding: "0 36px 20px 48px",
-          borderLeft: RULE,
-          borderRight: RULE,
         }}
       >
         <div style={{ display: "flex", flexDirection: "column", width: 640 }}>
@@ -253,9 +257,6 @@ function renderCard({ type, title, description, footer }: OgImageOptions) {
               {footer}
             </div>
           )}
-        </div>
-        <div style={{ display: "flex", flexGrow: 1, justifyContent: "center" }}>
-          <img src={imageUrl} width={380} height={380} alt="" />
         </div>
       </div>
     </div>
