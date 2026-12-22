@@ -1,73 +1,213 @@
 "use client";
 
-import { ArrowUpRight } from "lucide-react";
-import Link from "next/link";
-import { useI18n, type MessageKey } from "@/lib/i18n";
+import { cn } from "@repo/ui/lib/utils";
+import { type ReactNode, useState } from "react";
+import { type MessageKey, useI18n } from "@/lib/i18n";
 import { AGENTS_PATH } from "@/lib/site";
-import { focusRing } from "@/lib/styles";
+import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
+import { DotField } from "./dots";
+import { Frame } from "./scene";
+import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 
-const MODES: {
-  title: MessageKey;
-  description: MessageKey;
-  command: string;
-}[] = [
+type Mode = "check" | "review";
+type Decision = "pending" | "allowed" | "denied";
+
+const MODES: { id: Mode; title: MessageKey; description: MessageKey; command: string }[] = [
   {
-    title: "home.agentsCheck",
-    description: "home.agentsCheckText",
-    command: "relic mcp --mode check",
-  },
-  {
+    id: "review",
     title: "home.agentsReview",
     description: "home.agentsReviewText",
     command: "relic mcp --mode review",
   },
+  {
+    id: "check",
+    title: "home.agentsCheck",
+    description: "home.agentsCheckText",
+    command: "relic mcp --mode check",
+  },
 ];
+
+const REQUEST = [
+  ["Command", "npm test -- checkout"],
+  ["Key names", "DATABASE_URL, STRIPE_SECRET_KEY"],
+  ["Environment", "development"],
+  ["Timeout", "120s"],
+] as const;
 
 export function AgentsHome() {
   const { t } = useI18n();
+  const [mode, setMode] = useState<Mode>("review");
+  const [decision, setDecision] = useState<Decision>("pending");
+
+  const select = (next: Mode) => {
+    setMode(next);
+    setDecision("pending");
+  };
 
   return (
     <SectionWrapper label={t("home.agents")} id="agents">
-      <div className="site-container py-12 sm:py-16">
-        <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
-          <div className="max-w-xl">
-            <h2 className="site-heading">{t("home.agents")}</h2>
-            <p className="mt-3 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
-              {t("home.agentsLead")}
-            </p>
+      <div className="mx-auto grid w-full max-w-5xl lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="flex flex-col px-5 pt-12 pb-8 sm:px-8 sm:pt-16 lg:py-14 lg:ps-12 lg:pe-10">
+          <SectionHead
+            title={t("home.agents")}
+            lead={t("home.agentsLead")}
+            className="sm:flex-col sm:items-start"
+          />
+          <div className="mt-7 border-t border-border">
+            {MODES.map(({ id, title, description, command }) => {
+              const active = mode === id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => select(id)}
+                  className={cn(
+                    "group relative block w-full border-b border-border py-4 ps-5 text-start transition-colors",
+                    active ? "bg-electric-ink/[0.06]" : "hover:bg-muted/40",
+                    focusRing,
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn(
+                      "absolute inset-y-0 start-0 w-0.5 bg-electric-ink transition-transform duration-300",
+                      !active && "scale-y-0",
+                    )}
+                  />
+                  <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 pe-4">
+                    <span className="font-medium">{t(title)}</span>
+                    <code
+                      lang="en-US"
+                      dir="ltr"
+                      className={cn(
+                        "font-mono text-xs transition-colors",
+                        active ? "text-ink" : "text-foreground/60",
+                      )}
+                    >
+                      {command}
+                    </code>
+                  </span>
+                  {active && (
+                    <span className="site-enter mt-1.5 block pe-4 text-sm leading-relaxed text-pretty text-foreground/65">
+                      {t(description)}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
           </div>
-          <Link
-            href={AGENTS_PATH}
-            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
-          >
-            {t("home.agentsSetup")} <ArrowUpRight className="size-4" aria-hidden="true" />
-          </Link>
+          <div className="mt-2 lg:mt-auto lg:pt-4">
+            <SectionLink href={AGENTS_PATH}>{t("home.agentsSetup")}</SectionLink>
+          </div>
         </div>
-        <ul className="mt-8 divide-y divide-border border-y border-border">
-          {MODES.map(({ title, description, command }) => (
-            <li
-              key={command}
-              className="grid gap-2 py-5 lg:grid-cols-[minmax(9.5rem,13rem)_minmax(0,1fr)_auto] lg:items-center lg:gap-6"
-            >
-              <p className="font-medium">{t(title)}</p>
-              <p className="min-w-0 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
-                {t(description)}
+        <div className="relative flex min-h-[33rem] flex-col justify-center overflow-hidden border-border px-4 py-10 max-lg:border-t sm:px-10 lg:border-s">
+          <DotField />
+          <Frame title="claude — shop" className="relative">
+            <div className="space-y-4 p-4 font-mono text-[13px] leading-6 sm:p-5">
+              <p>
+                <span className="text-ink select-none">&gt; </span>
+                {mode === "check"
+                  ? "Are the keys for checkout set?"
+                  : "Does checkout pass against the dev database?"}
               </p>
-              <code
-                lang="en-US"
-                dir="ltr"
-                className="shrink-0 font-mono text-sm whitespace-nowrap text-foreground/75 lg:justify-self-end"
-              >
-                {command}
-              </code>
-            </li>
-          ))}
-        </ul>
-        <p className="mt-5 max-w-2xl text-sm leading-relaxed text-pretty text-foreground/60">
-          {t("home.agentsNote")}
-        </p>
+              <Call name="check-keys" detail="DATABASE_URL, STRIPE_SECRET_KEY">
+                {'{ "ok": true, "checked": 2, "missing": [] }'}
+              </Call>
+              {mode === "check" ? (
+                <p>Yes. Both names exist. I can’t see their values.</p>
+              ) : (
+                <div aria-live="polite" className="space-y-4">
+                  <Call name="run-with-secrets" detail="npm test -- checkout">
+                    {decision === "pending" && "Waiting for approval…"}
+                    {decision === "allowed" && '{ "exitCode": 0 }'}
+                    {decision === "denied" && "Declined. The command did not run."}
+                  </Call>
+                  {decision !== "pending" && (
+                    <p className="site-enter">
+                      {decision === "allowed"
+                        ? "Yes. The checkout tests exit with 0."
+                        : "I couldn’t run the tests without your approval."}
+                    </p>
+                  )}
+                </div>
+              )}
+            </div>
+          </Frame>
+          {mode === "review" && (
+            <Frame className="site-enter relative -mt-3 ms-4 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.45)] sm:ms-16 lg:-me-3">
+              <div role="group" aria-label="Approve command with secrets?">
+                <div className="px-4 pt-4 pb-3 sm:px-5">
+                  <p className="font-medium">Approve command with secrets?</p>
+                  <p className="mt-0.5 text-[13px] leading-5 text-pretty text-foreground/65">
+                    An AI agent asked Relic to run this command. Nothing has been decrypted yet.
+                  </p>
+                </div>
+                <dl className="divide-y divide-border border-y border-border text-[13px]">
+                  {REQUEST.map(([name, value]) => (
+                    <div
+                      key={name}
+                      className="flex flex-wrap justify-between gap-x-4 px-4 py-2 sm:px-5"
+                    >
+                      <dt className="text-foreground/60">{name}</dt>
+                      <dd className="font-mono wrap-anywhere">{value}</dd>
+                    </div>
+                  ))}
+                </dl>
+                <div className="flex min-h-[4.25rem] items-center justify-end gap-2 px-4 py-3 text-[13px] sm:px-5">
+                  {decision === "pending" ? (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setDecision("denied")}
+                        className={`min-h-11 px-4 font-medium ${secondaryButton}`}
+                      >
+                        Deny
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setDecision("allowed")}
+                        className={`min-h-11 px-4 ${primaryButton}`}
+                      >
+                        Allow once
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <span className="me-auto text-foreground/65">
+                        {decision === "allowed" ? "Allowed once" : "Denied"}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setDecision("pending")}
+                        className={`min-h-11 px-4 font-medium ${secondaryButton}`}
+                      >
+                        {t("common.retry")}
+                      </button>
+                    </>
+                  )}
+                </div>
+              </div>
+            </Frame>
+          )}
+        </div>
       </div>
     </SectionWrapper>
+  );
+}
+
+function Call({ name, detail, children }: { name: string; detail: string; children: ReactNode }) {
+  return (
+    <div>
+      <p>
+        <span aria-hidden="true" className="text-ink select-none">
+          ●{" "}
+        </span>
+        relic · {name}
+      </p>
+      <p className="ps-4 text-foreground/60">{detail}</p>
+      <p className="ps-4 text-foreground/60">{children}</p>
+    </div>
   );
 }

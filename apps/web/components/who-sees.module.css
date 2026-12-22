@@ -1,0 +1,65 @@
+@property --seam {
+  syntax: "<percentage>";
+  inherits: true;
+  initial-value: 50%;
+}
+
+.seam {
+  transition: --seam 1100ms cubic-bezier(0.65, 0, 0.2, 1);
+}
+
+.seam[data-dragging="true"] {
+  transition-duration: 0ms;
+}
+
+.plain {
+  clip-path: inset(0 calc(100% - var(--seam)) 0 0);
+}
+
+.sealed {
+  clip-path: inset(0 0 0 var(--seam));
+}
+
+.edge {
+  position: absolute;
+  inset-block: 0;
+  left: var(--seam);
+  width: 1px;
+  background: var(--electric-ink);
+}
+
+.edge::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1.25rem;
+  height: 2.25rem;
+  translate: -50% -50%;
+  background:
+    linear-gradient(#fff, #fff) 0.4375rem 50% / 1px 0.75rem no-repeat,
+    linear-gradient(#fff, #fff) 0.75rem 50% / 1px 0.75rem no-repeat,
+    var(--electric-ink);
+}
+
+.seam:has(:focus-visible) .edge::after {
+  outline: 2px solid var(--foreground);
+  outline-offset: 2px;
+}
+
+.range {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: ew-resize;
+  opacity: 0;
+  touch-action: pan-y;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seam {
+    transition: none;
+  }
+}

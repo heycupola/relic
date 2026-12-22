@@ -9,6 +9,7 @@ import { HeroTransitionProvider } from "@/components/hero-art/transition";
 import { InstallSection } from "@/components/install-section";
 import { JsonLd } from "@/components/json-ld";
 import { Pricing } from "@/components/pricing";
+import { Testimonials } from "@/components/testimonials";
 import { Trust } from "@/components/trust";
 import { pageMetadata, publisher } from "@/lib/content-seo";
 import { FREE_PRICE_USD, PRO_PRICE_USD } from "@/lib/plans";
@@ -121,6 +122,9 @@ const structuredData = {
   ],
 };
 
+// Only the local demo sets this, so placeholder posts never reach the public site.
+const showTestimonials = process.env.RELIC_DEMO_TESTIMONIALS === "1";
+
 export default function Home() {
   return (
     <HeroTransitionProvider>
@@ -132,6 +136,7 @@ export default function Home() {
         <Features />
         <Clients />
         <Trust />
+        {showTestimonials && <Testimonials />}
         <Pricing />
         <FAQ />
       </ContentPageShell>

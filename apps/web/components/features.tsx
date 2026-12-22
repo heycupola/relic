@@ -1,24 +1,24 @@
 "use client";
 
+import { cn } from "@repo/ui/lib/utils";
 import { ArrowUpRight } from "lucide-react";
-import Link from "next/link";
-import { useI18n, type MessageKey } from "@/lib/i18n";
-import { AGENTS_PATH, SITE_DOCS_URL } from "@/lib/site";
+import { type MessageKey, useI18n } from "@/lib/i18n";
+import { SITE_DOCS_URL } from "@/lib/site";
 import { WORKFLOWS } from "@/lib/site-copy";
-import { focusRing } from "@/lib/styles";
+import { DotObject, type DotObjectName } from "./dots";
 import { SectionWrapper } from "./section-wrapper";
+import { WhoSees } from "./who-sees";
 
-const copy: Record<
-  (typeof WORKFLOWS)[number]["command"],
-  { title: MessageKey; description: MessageKey }
-> = {
-  relic: { title: "home.manage", description: "home.manageText" },
-  "relic run": { title: "home.run", description: "home.runText" },
-  "relic mcp": { title: "home.agent", description: "home.agentText" },
-  "relic guard": { title: "home.guard", description: "home.guardText" },
-  "relic push": { title: "home.push", description: "home.pushText" },
-  "relic access": { title: "home.protect", description: "home.protectText" },
-  "relic rotate": { title: "home.rotate", description: "home.rotateText" },
+// `relic mcp` has a section of its own.
+type Command = Exclude<(typeof WORKFLOWS)[number]["command"], "relic mcp">;
+
+const OBJECTS: Record<Command, { title: MessageKey; object: DotObjectName; seconds: number }> = {
+  relic: { title: "home.manage", object: "key", seconds: 12 },
+  "relic run": { title: "home.run", object: "keycap", seconds: 6 },
+  "relic guard": { title: "home.guard", object: "shield", seconds: 10 },
+  "relic push": { title: "home.push", object: "cloud", seconds: 8 },
+  "relic access": { title: "home.protect", object: "padlock", seconds: 9 },
+  "relic rotate": { title: "home.rotate", object: "rotate", seconds: 9 },
 };
 
 export function Features() {
@@ -26,41 +26,59 @@ export function Features() {
 
   return (
     <SectionWrapper label={t("home.features")} id="features">
-      <div className="site-container py-12 sm:py-16">
-        <h2 className="site-heading">{t("home.how")}</h2>
-        <ul className="mt-6 divide-y divide-border border-y border-border">
-          {WORKFLOWS.map(({ command, docs }) => {
-            const setup = command === "relic mcp";
-            const text = copy[command];
+      <h2 className="site-container site-heading pt-12 pb-7 sm:pt-16">{t("home.how")}</h2>
+      <WhoSees />
+      <ul className="mx-auto grid w-full max-w-5xl grid-cols-2 border-t border-border md:grid-cols-3">
+        {WORKFLOWS.filter((workflow) => workflow.command !== "relic mcp").map(
+          ({ command, docs }, index) => {
+            const { title, object, seconds } = OBJECTS[command as Command];
+            // The first column lines up with the section heading.
+            const inset = cn("px-4 sm:px-8", index % 3 === 0 && "lg:ps-12");
             return (
-              <li key={command}>
-                <Link
-                  href={setup ? AGENTS_PATH : `${SITE_DOCS_URL}${docs}`}
-                  target={setup ? undefined : "_blank"}
-                  rel={setup ? undefined : "noopener noreferrer"}
-                  className={`group grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1.5 py-5 lg:grid-cols-[minmax(9.5rem,13rem)_minmax(0,1fr)_auto_auto] lg:items-center lg:gap-x-6 ${focusRing}`}
+              <li
+                key={command}
+                className={cn(
+                  "min-w-0 border-border",
+                  index > 1 && "max-md:border-t",
+                  index > 2 && "md:border-t",
+                  index % 2 === 1 && "max-md:border-s",
+                  index % 3 !== 0 && "md:border-s",
+                )}
+              >
+                <a
+                  href={`${SITE_DOCS_URL}${docs}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex h-full flex-col transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
                 >
-                  <span className="min-w-0 font-medium text-pretty">{t(text.title)}</span>
-                  <span className="col-span-2 min-w-0 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65 lg:col-span-1">
-                    {t(text.description)}
-                  </span>
-                  <code
-                    lang="en-US"
-                    dir="ltr"
-                    className="col-start-1 shrink-0 font-mono text-sm whitespace-nowrap text-foreground/75 transition-colors group-hover:text-foreground lg:col-start-auto lg:justify-self-end"
-                  >
-                    {command}
-                  </code>
-                  <ArrowUpRight
-                    className="col-start-2 row-start-1 mt-1 size-4 shrink-0 text-foreground/50 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground lg:col-start-auto lg:row-start-auto lg:mt-0 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
-                    aria-hidden="true"
+                  <DotObject
+                    name={object}
+                    seconds={seconds}
+                    className="mx-auto mt-4 w-full max-w-64 transition-transform duration-500 ease-out group-hover:-translate-y-1.5 motion-reduce:transition-none sm:mt-6"
                   />
-                </Link>
+                  <span
+                    className={cn(
+                      "mt-auto flex items-start justify-between gap-3 pt-2 font-medium max-sm:text-sm",
+                      inset,
+                    )}
+                  >
+                    {t(title)}
+                    <ArrowUpRight
+                      className="mt-0.5 size-4 shrink-0 text-foreground/50 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <span className={cn("pt-1 pb-5 font-mono text-xs text-ink sm:pb-7", inset)}>
+                    <code lang="en-US" dir="ltr">
+                      {command}
+                    </code>
+                  </span>
+                </a>
               </li>
             );
-          })}
-        </ul>
-      </div>
+          },
+        )}
+      </ul>
     </SectionWrapper>
   );
 }
