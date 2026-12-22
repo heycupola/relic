@@ -43,53 +43,53 @@ Enums: `ApiKeyScope`, `EmailKind`, `ErrorSeverity`, `SecretValueType`.
 
 ## HTTP Routes
 
-| Method   | Path                      | Description                                                |
-| -------- | ------------------------- | ---------------------------------------------------------- |
-| GET/POST | `/api/auth/sso/*`         | Better Auth SSO plugin routed to the `ssoNode.ts` action   |
-| POST     | `/api/auth/sign-in/sso`   | Better Auth SSO sign-in routed to the `ssoNode.ts` action  |
-| POST     | `/api/secrets/export`     | Export encrypted values (API key)                          |
-| POST     | `/api/secrets/names`      | List names and scopes (API key)                            |
-| GET      | `/api/user/keys`          | Get user crypto keys (API key auth)                        |
-| POST     | `/api/sa/secrets/export`  | Export encrypted values (service account)                  |
-| POST     | `/api/sa/secrets/names`   | List names and scopes (service account)                    |
-| POST     | `/api/sa/rotation/status` | Check rotation status (service account)                    |
-| POST     | `/webhook/autumn`         | Autumn webhook, schedules a plan refresh                   |
-| POST     | `/webhook/resend`         | Resend email webhook (Svix signature)                      |
-| GET      | `/health`                 | Health check                                               |
+| Method   | Path                      | Description                                               |
+| -------- | ------------------------- | --------------------------------------------------------- |
+| GET/POST | `/api/auth/sso/*`         | Better Auth SSO plugin routed to the `ssoNode.ts` action  |
+| POST     | `/api/auth/sign-in/sso`   | Better Auth SSO sign-in routed to the `ssoNode.ts` action |
+| POST     | `/api/secrets/export`     | Export encrypted values (API key)                         |
+| POST     | `/api/secrets/names`      | List names and scopes (API key)                           |
+| GET      | `/api/user/keys`          | Get user crypto keys (API key auth)                       |
+| POST     | `/api/sa/secrets/export`  | Export encrypted values (service account)                 |
+| POST     | `/api/sa/secrets/names`   | List names and scopes (service account)                   |
+| POST     | `/api/sa/rotation/status` | Check rotation status (service account)                   |
+| POST     | `/webhook/autumn`         | Autumn webhook, schedules a plan refresh                  |
+| POST     | `/webhook/resend`         | Resend email webhook (Svix signature)                     |
+| GET      | `/health`                 | Health check                                              |
 
 Better Auth registers the remaining `/api/auth/*` routes in the default Convex runtime. `/api/auth/sso/*` and `/api/auth/sign-in/sso` route to the Node action in `ssoNode.ts` because `@better-auth/sso` depends on Node APIs. Every `/api/sa/` route requires a bearer service token. The server hashes the token for lookup and also checks the OIDC token if the account has a trust policy. OIDC does not replace the service token.
 
 ## Server Functions
 
-| Module                | Scope                                                               |
-| --------------------- | ------------------------------------------------------------------- |
-| `user.ts`             | Current user, checkout/portal links, account deletion, cron emails  |
-| `billing.ts`          | Plan refresh from Autumn, usage sync, billing overview              |
-| `userKey.ts`          | Encryption key storage and rotation                                 |
-| `project.ts`          | Project CRUD, archive/unarchive, plan-gated creation                |
-| `projectShare.ts`     | Collaborator sharing, revocation, atomic key rotation               |
-| `serviceAccount.ts`   | Service accounts, OIDC policies, token validation                   |
-| `environment.ts`      | Environment CRUD, protection, reordering                            |
-| `environmentShare.ts` | Read-only environment snapshots                                     |
-| `accessRequest.ts`    | Scoped access grants, protected environment grants, break-glass     |
-| `preview.ts`          | Expiring development previews                                       |
-| `folder.ts`           | Folder CRUD                                                         |
-| `secret.ts`           | Secret CRUD, soft delete/restore, bulk operations, export           |
-| `secretHistory.ts`    | Secret version history and rollback                                 |
-| `timeline.ts`         | Point-in-time environment comparison and restore                    |
-| `vault.ts`            | Personal vault items and development links                          |
-| `rotation.ts`         | Rotation policies, status, and digests                              |
-| `apiKey.ts`           | API key creation, revocation, validation                            |
-| `actionLog.ts`        | Audit log queries (by resource, by user)                            |
-| `audit.ts`            | SIEM audit export and signed webhook delivery                       |
-| `organization.ts`     | Organization SSO domain verification, SCIM deprovisioning, rotations |
-| `ssoNode.ts`          | Better Auth SSO plugin handler running in a Convex Node action      |
-| `deviceAuth.ts`       | Device code OAuth flow (code generation, polling, approval)         |
-| `emails.ts`           | Scheduled email delivery                                            |
-| `resend.ts`           | Email rendering and sending (React Email templates)                 |
-| `webhook.ts`          | Webhook idempotency                                                 |
+| Module                | Scope                                                                                                             |
+| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| `user.ts`             | Current user, checkout/portal links, account deletion, cron emails                                                |
+| `billing.ts`          | Plan refresh from Autumn, usage sync, billing overview                                                            |
+| `userKey.ts`          | Encryption key storage and rotation                                                                               |
+| `project.ts`          | Project CRUD, archive/unarchive, plan-gated creation                                                              |
+| `projectShare.ts`     | Collaborator sharing, revocation, atomic key rotation                                                             |
+| `serviceAccount.ts`   | Service accounts, OIDC policies, token validation                                                                 |
+| `environment.ts`      | Environment CRUD, protection, reordering                                                                          |
+| `environmentShare.ts` | Read-only environment snapshots                                                                                   |
+| `accessRequest.ts`    | Scoped access grants, protected environment grants, break-glass                                                   |
+| `preview.ts`          | Expiring development previews                                                                                     |
+| `folder.ts`           | Folder CRUD                                                                                                       |
+| `secret.ts`           | Secret CRUD, soft delete/restore, bulk operations, export                                                         |
+| `secretHistory.ts`    | Secret version history and rollback                                                                               |
+| `timeline.ts`         | Point-in-time environment comparison and restore                                                                  |
+| `vault.ts`            | Personal vault items and development links                                                                        |
+| `rotation.ts`         | Rotation policies, status, and digests                                                                            |
+| `apiKey.ts`           | API key creation, revocation, validation                                                                          |
+| `actionLog.ts`        | Audit log queries (by resource, by user)                                                                          |
+| `audit.ts`            | SIEM audit export and signed webhook delivery                                                                     |
+| `organization.ts`     | Organization SSO domain verification, SCIM deprovisioning, rotations                                              |
+| `ssoNode.ts`          | Better Auth SSO plugin handler running in a Convex Node action                                                    |
+| `deviceAuth.ts`       | Device code OAuth flow (code generation, polling, approval)                                                       |
+| `emails.ts`           | Scheduled email delivery                                                                                          |
+| `resend.ts`           | Email rendering and sending (React Email templates)                                                               |
+| `webhook.ts`          | Webhook idempotency                                                                                               |
 | `crons.ts`            | Preview/grant cleanup, plan reconcile (02:00), restriction emails (03:00), webhook cleanup (04:00), weekly digest |
-| `rateLimiter.ts`      | Rate limit configuration                                            |
+| `rateLimiter.ts`      | Rate limit configuration                                                                                          |
 
 ## Lib
 
