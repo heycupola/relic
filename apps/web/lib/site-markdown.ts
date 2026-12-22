@@ -90,6 +90,12 @@ relic init        # Link this directory to the project
 relic run -e development -- echo ok
 \`\`\`
 
+## Clients
+
+- CLI and terminal UI: install with curl, Homebrew, npm, Bun, or PowerShell. Prebuilt binaries are on [GitHub Releases](${SITE_RELEASES_URL}).
+- VS Code and Cursor: [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=cupola.relic-vscode) and [Open VSX](https://open-vsx.org/extension/cupola/relic-vscode).
+- Web vault, Chrome extension, and macOS menu bar app: see the [documentation](${SITE_DOCS_URL}). The Chrome Web Store listing is not live yet, and the first public desktop release has not shipped.
+
 ## How it works
 
 ${WORKFLOWS.map(({ command, title, description, docs }) => `- [${title}](${SITE_DOCS_URL}${docs}) (\`${command}\`): ${description}`).join("\n")}

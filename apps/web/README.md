@@ -170,6 +170,9 @@ The homepage uses **Hybrid Refined**. To try another animation, change the `artw
 `living`, `ascii`, `monogram`, `flow`, `orb`, and `original`. There is no runtime switcher or
 playground route. The lock stays still when the visitor prefers reduced motion.
 
+The Agents, Changelog, and Blog headers reuse that same Hybrid Refined sweep on the existing
+keycap, layers, and book drawings. Changelog entries and blog posts do not show those drawings.
+
 ## Deployment
 
 Production deploys are handled by `.github/workflows/deploy-web.yml`.
