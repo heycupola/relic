@@ -1,5 +1,11 @@
 # @repo/cli
 
+## 0.14.0
+
+### Minor Changes
+
+- 6dd8900: `relic browser install` now defaults to the Chrome Web Store extension ID (`mbofjldndffjneofkdkelbgbcneijleb`). Pass `--extension-id` only for an unpacked build.
+
 ## 0.13.0
 
 ### Minor Changes
