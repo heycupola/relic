@@ -9,7 +9,7 @@
   "team.projectsDescription": "Öffnen Sie ein Projekt, um Audit-Verlauf, Mitglieder und Änderungen zu prüfen.",
   "team.memberCount": "Mitglieder: {count}",
   "team.owner": "Eigentümer",
-  "team.collaborator": "Mitarbeitende",
+  "team.collaborator": "mitarbeitend",
   "team.ownedBy": "Eigentümer: {name}",
   "team.unknown": "unbekannt",
   "team.emptyProjects": "Noch keine aktiven Projekte",
