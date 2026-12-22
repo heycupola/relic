@@ -30,7 +30,7 @@ export function Select({ value, onChange, options, className, onKeyDown, ...prop
           if (e.key === "Escape") e.preventDefault();
           onKeyDown?.(e);
         }}
-        className="min-h-11 w-full cursor-pointer appearance-none truncate border border-foreground/20 bg-background px-3 py-2 pe-9 text-sm text-foreground transition-colors hover:border-foreground/40 focus:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50"
+        className="min-h-11 w-full cursor-pointer appearance-none truncate rounded-[0.625rem] border border-input bg-card px-3 py-2 pe-9 text-sm text-foreground transition-colors hover:border-foreground/40 focus:border-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground disabled:cursor-not-allowed disabled:opacity-50"
       >
         {options.map((option) => (
           <option key={option.value} value={option.value}>

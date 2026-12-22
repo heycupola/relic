@@ -7,7 +7,6 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityLogsCard } from "@/components/dashboard/activity-logs-card";
 import { ApiKeysCard } from "@/components/dashboard/api-keys-card";
 import { GetStartedCard } from "@/components/dashboard/get-started-card";
-import { PageHeader } from "@/components/dashboard/page-header";
 import { PlanCard } from "@/components/dashboard/plan-card";
 import { CardSkeleton } from "@/components/dashboard/primitives";
 import {
@@ -19,6 +18,7 @@ import { RotationCard } from "@/components/dashboard/rotation-card";
 import { ServiceAccountsCard } from "@/components/dashboard/service-accounts-card";
 import { type Stat, StatStrip } from "@/components/dashboard/stat-strip";
 import { Dialog } from "@/components/dialog";
+import { SealStill } from "@/components/seal/still";
 import { StatusBox } from "@/components/status-box";
 import { usePaginatedActionLogs } from "@/hooks/usePaginatedActionLogs";
 import { useProCheckout } from "@/hooks/useProCheckout";
@@ -291,10 +291,21 @@ export default function DashboardPage() {
       </Dialog>
 
       <div className="site-enter site-sheet">
-        <PageHeader title={greeting(t, firstName)} description={summary} />
+        <div className="dark stage stage-glow mt-3 sm:mt-4">
+          <SealStill className="absolute -end-20 -top-24 -z-10 w-[24rem] opacity-90 max-sm:opacity-45 sm:-end-6 sm:-top-28 sm:w-[30rem]" />
+          <div className="px-5 pt-10 pb-9 sm:px-7 sm:pt-16 sm:pb-12">
+            <h1 className="max-w-[14em] font-display text-[2.25rem] leading-[1.05] tracking-[-0.035em] text-balance wrap-anywhere [font-stretch:112%] [font-weight:480] sm:text-5xl">
+              {greeting(t, firstName)}
+            </h1>
+            <p className="mt-3 max-w-md leading-relaxed text-pretty text-foreground/75">
+              {summary}
+            </p>
+          </div>
+          <StatStrip stats={stats} isLoading={isLoading || logsLoading} />
+        </div>
 
         {(showGraceNotice || showRestrictedNotice) && (
-          <div className="space-y-3 bg-background p-5 sm:p-6">
+          <div className="space-y-3">
             {showGraceNotice && (
               <StatusBox variant="warning">
                 <h2 className="text-sm font-medium text-foreground">
@@ -324,10 +335,8 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <StatStrip stats={stats} isLoading={isLoading || logsLoading} />
-
-        <div className="grid gap-px xl:grid-cols-[minmax(0,1fr)_19rem]">
-          <div className="flex min-w-0 flex-col gap-px">
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_19rem]">
+          <div className="flex min-w-0 flex-col gap-4">
             {showGetStarted && (
               <GetStartedCard
                 hasProject={projects.length > 0}
@@ -353,7 +362,7 @@ export default function DashboardPage() {
             )}
           </div>
           <aside
-            className="grid min-w-0 gap-px md:grid-cols-2 xl:flex xl:flex-col"
+            className="grid min-w-0 gap-4 md:grid-cols-2 xl:flex xl:flex-col"
             aria-label={t("dashboard.section.planAndRotation")}
           >
             {isLoading ? (
@@ -369,22 +378,22 @@ export default function DashboardPage() {
             {rotationAlerts === undefined ? (
               <CardSkeleton label={t("dashboard.section.rotation")} rows={2} />
             ) : (
-              <RotationCard alerts={rotationAlerts} className="xl:flex-1" />
+              <RotationCard alerts={rotationAlerts} />
             )}
           </aside>
         </div>
 
         {!showGetStarted && <QuickActionsCard />}
 
-        <section aria-labelledby="machine-access-heading" className="flex flex-col gap-px">
-          <div className="space-y-1.5 bg-background px-5 pt-14 pb-6 sm:px-6">
+        <section aria-labelledby="machine-access-heading" className="flex flex-col gap-4">
+          <div className="space-y-1.5 px-2 pt-12 pb-1 sm:px-1">
             <h2 id="machine-access-heading" className="site-heading">
               {t("dashboard.machine.title")}
             </h2>
             <p className="text-sm text-foreground/65">{t("dashboard.machine.description")}</p>
           </div>
           <div
-            className={`grid gap-px ${!hasPro && apiKeysData?.length === 0 ? "md:grid-cols-2" : ""}`}
+            className={`grid gap-4 ${!hasPro && apiKeysData?.length === 0 ? "md:grid-cols-2" : ""}`}
           >
             {isLoading ? (
               <CardSkeleton label={t("dashboard.section.serviceAccounts")} rows={2} />

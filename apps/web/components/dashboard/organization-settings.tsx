@@ -960,7 +960,7 @@ export function OrganizationSettings({
       />
 
       {isLoading ? (
-        <div className="flex flex-col gap-px">
+        <div className="flex flex-col gap-4">
           <CardSkeleton label="organization" rows={2} />
           <CardSkeleton label="identity providers" rows={3} />
         </div>
@@ -987,16 +987,16 @@ export function OrganizationSettings({
           </EmptyState>
         </DashboardCard>
       ) : (
-        <div className="flex flex-col gap-px">
+        <div className="flex flex-col gap-4">
           {actionError && (
-            <p role="alert" className={`bg-background px-5 py-4 text-sm sm:px-6 ${tone.danger}`}>
+            <p role="alert" className={`panel px-5 py-4 text-sm sm:px-6 ${tone.danger}`}>
               {actionError}
             </p>
           )}
           {actionNotice && (
             <p
               role="status"
-              className={`flex items-center gap-2 bg-background px-5 py-4 text-sm sm:px-6 ${tone.success}`}
+              className={`flex items-center gap-2 panel px-5 py-4 text-sm sm:px-6 ${tone.success}`}
             >
               <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
               {actionNotice}
@@ -1018,7 +1018,7 @@ export function OrganizationSettings({
                   <select
                     value={selectedOrganizationId ?? selected.organization.id}
                     onChange={(event) => onSelectOrganization(event.target.value)}
-                    className="min-h-11 border border-border bg-background px-3 text-sm text-foreground focus-visible:border-foreground focus-visible:outline-none"
+                    className="min-h-11 rounded-[0.625rem] border border-input bg-card px-3 text-sm text-foreground focus-visible:border-foreground focus-visible:outline-none"
                   >
                     {data.organizations.map((organization) => (
                       <option key={organization.id} value={organization.id}>

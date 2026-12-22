@@ -9,18 +9,21 @@ import {
   FolderKanban,
   LayoutGrid,
   LogOut,
+  Search,
   Settings,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Logo } from "@/components/logo";
+import { SealMark } from "@/components/seal/mark";
 import { ViewControls } from "@/components/view-controls";
 import { authClient } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
+import { CommandPalette } from "./command-palette";
 import { PlanBadge } from "./primitives";
 
 const TABS = [
@@ -31,7 +34,7 @@ const TABS = [
   { href: "/dashboard/settings", label: "dashboard.nav.settings", icon: Settings },
 ] as const;
 
-const railLink = `flex min-h-10 w-full items-center gap-3 px-3 text-start text-sm font-medium text-foreground/65 transition-colors hover:bg-muted/60 hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:text-foreground aria-[current=page]:[&>svg]:text-ink ${focusRing}`;
+const railLink = `flex min-h-10 w-full items-center gap-3 rounded-[0.625rem] px-3 text-start text-sm font-medium text-foreground/65 transition-colors hover:bg-foreground/[0.05] hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_var(--border),0_1px_2px_rgb(38_24_84/0.06)] aria-[current=page]:[&>svg]:text-ink ${focusRing}`;
 const barLink = `inline-flex min-h-11 items-center gap-1.5 px-1 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`;
 
 /** The rail on wide screens; a top bar with scrolling tabs everywhere else. */
@@ -41,6 +44,12 @@ export function DashboardNav() {
   const pathname = usePathname();
   const { data: session } = authClient.useSession();
   const user = useQuery(api.user.getCurrentUser, session?.user ? {} : "skip");
+
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const pages = useMemo(
+    () => TABS.map(({ href, label, icon }) => ({ href, label: t(label), icon })),
+    [t],
+  );
 
   const tabsRef = useRef<HTMLElement>(null);
 
@@ -68,18 +77,33 @@ export function DashboardNav() {
     <Link
       href="/"
       aria-label={t("common.home")}
-      className={`inline-flex min-h-11 items-center ${focusRing}`}
+      className={`group inline-flex min-h-11 items-center gap-2.5 rounded-md ${focusRing}`}
     >
-      <Logo />
+      <SealMark className="size-7" />
+      <Logo className="h-[1.375rem] sm:h-[1.375rem]" />
     </Link>
   );
 
   return (
-    <div className="sticky top-0 z-40 bg-background lg:static">
+    <div className="sticky top-0 z-40 bg-sidebar/92 backdrop-blur-lg lg:static lg:bg-transparent lg:backdrop-blur-none">
+      <CommandPalette
+        open={paletteOpen}
+        onOpenChange={setPaletteOpen}
+        pages={pages}
+        signedIn={Boolean(session?.user)}
+      />
       <div className="lg:hidden">
         <div className="site-cell flex h-16 items-center justify-between pt-[env(safe-area-inset-top)]">
           {home}
-          <div className="flex items-center gap-4">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              aria-label={t("dashboard.nav.jump")}
+              className={`${barLink} min-w-11 justify-center`}
+            >
+              <Search className="size-[1.125rem]" aria-hidden="true" />
+            </button>
             <a href={SITE_DOCS_URL} target="_blank" rel="noopener noreferrer" className={barLink}>
               {t("common.docs")}
             </a>
@@ -92,7 +116,7 @@ export function DashboardNav() {
         <nav
           ref={tabsRef}
           aria-label={t("common.dashboard")}
-          className="scrollbar-none flex gap-6 overflow-x-auto border-y border-border px-5 sm:px-8"
+          className="scrollbar-none flex gap-6 overflow-x-auto border-b border-border px-5 sm:px-8"
         >
           {TABS.map(({ href, label }) => (
             <Link
@@ -108,8 +132,20 @@ export function DashboardNav() {
       </div>
 
       <div className="sticky top-0 hidden h-dvh flex-col overflow-y-auto lg:flex">
-        <div className="flex h-16 shrink-0 items-center px-8">{home}</div>
-        <nav aria-label={t("common.dashboard")} className="flex-1 space-y-0.5 px-5 pt-4">
+        <div className="flex h-[4.5rem] shrink-0 items-center px-6">{home}</div>
+        <div className="px-4 pb-4">
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            aria-keyshortcuts="Meta+K Control+K"
+            className={`flex min-h-10 w-full items-center gap-3 rounded-[0.625rem] bg-foreground/[0.05] px-3 text-start text-sm text-muted-foreground transition-colors hover:bg-foreground/[0.08] hover:text-foreground ${focusRing}`}
+          >
+            <Search className="size-4 shrink-0" aria-hidden="true" />
+            <span className="min-w-0 flex-1 truncate">{t("dashboard.nav.jump")}</span>
+            <kbd className="font-sans text-xs text-muted-foreground">⌘K</kbd>
+          </button>
+        </div>
+        <nav aria-label={t("common.dashboard")} className="flex-1 space-y-0.5 px-4">
           {TABS.map(({ href, label, icon: Icon }) => (
             <Link
               key={href}
@@ -122,7 +158,7 @@ export function DashboardNav() {
             </Link>
           ))}
         </nav>
-        <div className="space-y-0.5 px-5 py-4">
+        <div className="space-y-0.5 px-4 py-4">
           <a href={SITE_DOCS_URL} target="_blank" rel="noopener noreferrer" className={railLink}>
             <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
             {t("common.docs")}
@@ -132,7 +168,7 @@ export function DashboardNav() {
             {t("common.logout")}
           </button>
         </div>
-        <div className="flex min-h-[4.5rem] shrink-0 items-center gap-3 border-t border-border ps-8 pe-5">
+        <div className="flex min-h-[4.5rem] shrink-0 items-center gap-3 mx-4 border-t border-border ps-3">
           <div className="min-w-0 flex-1">
             {user && (
               <>

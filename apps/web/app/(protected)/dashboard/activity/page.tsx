@@ -67,10 +67,12 @@ export default function TeamActivityPage() {
         description="Audit timelines, project members, and SIEM export. Metadata only — secret values never leave your device."
       />
 
-      <StatStrip stats={stats} isLoading={isLoading} />
+      <div className="dark stage stage-glow *:border-t-0">
+        <StatStrip stats={stats} isLoading={isLoading} />
+      </div>
 
-      <div className="grid grid-cols-1 gap-px xl:grid-cols-5">
-        <div className="flex min-w-0 flex-col bg-background xl:col-span-3">
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-5">
+        <div className="panel flex min-w-0 flex-col overflow-hidden xl:col-span-3">
           <ActivityProjectsCard projects={projects} isLoading={isLoading} />
           <p className="border-t border-border px-5 py-4 text-[13px] leading-relaxed text-pretty text-muted-foreground sm:px-6">
             Timelines record actions, secret names, environments, counts, and collaborator emails.

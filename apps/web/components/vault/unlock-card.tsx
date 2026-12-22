@@ -3,8 +3,8 @@
 import { cn } from "@repo/ui/lib/utils";
 import { Eye, EyeOff, LoaderCircle, LockKeyhole } from "lucide-react";
 import { useId, useState } from "react";
-import { DotIcon } from "@/components/dot-icon";
-import { dashboardInput, DashboardCard } from "@/components/dashboard/primitives";
+import { dashboardInput } from "@/components/dashboard/primitives";
+import { Seal } from "@/components/seal";
 import { StatusBox } from "@/components/status-box";
 import {
   type VaultLockReason,
@@ -48,13 +48,26 @@ export function UnlockCard({
   };
 
   return (
-    <DashboardCard
-      title={`Unlock ${projectName}`}
-      description="Enter your master password to decrypt this project in your browser."
-      className="ph-no-capture"
-      bodyClassName="grid grid-cols-1 p-0 sm:p-0 md:grid-cols-[minmax(0,1fr)_19rem]"
+    <section
+      aria-labelledby={`${inputId}-title`}
+      className="ph-no-capture dark stage stage-glow flex flex-1 flex-col justify-center lg:min-h-[34rem]"
     >
-      <div className="space-y-5 p-5 sm:p-6 md:py-9">
+      <Seal
+        parted={unlocking}
+        className="pointer-events-none absolute -end-24 -top-28 -z-10 w-[24rem] max-lg:opacity-55 lg:top-1/2 lg:-end-10 lg:w-[36rem] lg:-translate-y-1/2 xl:end-0"
+      />
+      <div className="max-w-[31rem] space-y-6 px-5 py-10 sm:px-10 lg:py-14">
+        <div className="space-y-3">
+          <h2
+            id={`${inputId}-title`}
+            className="font-display text-3xl leading-[1.1] tracking-[-0.035em] text-balance wrap-anywhere [font-stretch:112%] [font-weight:480] sm:text-4xl"
+          >
+            Unlock {projectName}
+          </h2>
+          <p className="leading-relaxed text-pretty text-foreground/75">
+            Enter your master password to decrypt this project in your browser.
+          </p>
+        </div>
         {lockReason === "idle" && (
           <StatusBox variant="info">
             Vault locked after {vaultIdleLabel(idleTimeoutMs)} of inactivity. Unlock to continue.
@@ -84,7 +97,10 @@ export function UnlockCard({
                 disabled={unlocking}
                 aria-invalid={error.length > 0}
                 aria-describedby={error ? `${inputId}-error` : undefined}
-                className={cn(dashboardInput, "min-h-11 pe-11")}
+                className={cn(
+                  dashboardInput,
+                  "min-h-12 border-white/15 bg-black/35 pe-11 backdrop-blur-md",
+                )}
               />
               <button
                 type="button"
@@ -116,7 +132,7 @@ export function UnlockCard({
             type="submit"
             disabled={!password || unlocking}
             aria-busy={unlocking}
-            className={`inline-flex w-full items-center justify-center gap-2 min-h-11 px-5 text-sm sm:w-auto ${primaryButton}`}
+            className={`inline-flex w-full items-center justify-center gap-2 min-h-12 px-6 text-[0.9375rem] sm:w-auto ${primaryButton}`}
           >
             {unlocking ? (
               <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
@@ -126,11 +142,8 @@ export function UnlockCard({
             {unlocking ? "Unlocking…" : "Unlock vault"}
           </button>
         </form>
-      </div>
 
-      <div className="flex flex-col gap-6 border-border bg-muted/30 p-5 max-md:border-t sm:p-6 md:border-s md:py-9">
-        <DotIcon name="vault" />
-        <ul className="space-y-3 text-[13px] leading-5 text-foreground/65">
+        <ul className="space-y-2 border-t border-white/10 pt-6 text-[13px] leading-5 text-foreground/65">
           <li>
             Your master password never leaves this browser. The unlocked key lives in memory only.
           </li>
@@ -141,6 +154,6 @@ export function UnlockCard({
           <li>Secrets are decrypted locally with WebCrypto. The server only stores ciphertext.</li>
         </ul>
       </div>
-    </DashboardCard>
+    </section>
   );
 }

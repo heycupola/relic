@@ -97,7 +97,7 @@ export function Dialog({
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end justify-center p-0 pt-[env(safe-area-inset-top)] sm:items-center sm:p-4">
       <div
-        className="fixed inset-0 bg-black/55 backdrop-blur-xs"
+        className="fixed inset-0 bg-[#07050d]/60 backdrop-blur-sm"
         onClick={() => {
           if (dismissibleRef.current) onClose();
         }}
@@ -105,7 +105,7 @@ export function Dialog({
       />
       <div
         ref={panelRef}
-        className="site-enter relative z-10 w-full max-w-md border border-border bg-background max-h-[90dvh] overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] shadow-xl outline-none sm:max-h-[calc(100dvh-3rem)] sm:pb-0"
+        className="site-enter relative z-10 panel w-full max-w-md max-sm:rounded-b-none max-h-[90dvh] overflow-y-auto overscroll-contain pb-[env(safe-area-inset-bottom)] outline-none sm:max-h-[calc(100dvh-3rem)] sm:pb-0"
         role="dialog"
         lang={locale}
         aria-modal="true"

@@ -11,7 +11,7 @@ import { focusRing } from "@/lib/styles";
 export const thinScrollbar =
   "[&::-webkit-scrollbar]:w-1 [&::-webkit-scrollbar-track]:bg-transparent [&::-webkit-scrollbar-thumb]:bg-foreground/15 [&::-webkit-scrollbar-thumb]:hover:bg-foreground/30";
 
-export const dashboardInput = `w-full min-w-0 border border-border bg-background px-3 py-2 text-base text-foreground placeholder:text-muted-foreground transition-colors enabled:hover:border-foreground/35 focus-visible:border-foreground disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-red-600 sm:text-sm ${focusRing}`;
+export const dashboardInput = `w-full min-w-0 rounded-[0.625rem] border border-input bg-card px-3 py-2 text-base text-foreground placeholder:text-muted-foreground transition-colors enabled:hover:border-foreground/30 disabled:cursor-not-allowed disabled:opacity-50 aria-invalid:border-red-600 sm:text-sm ${focusRing}`;
 
 export const credentialRow =
   "flex flex-col gap-3 px-5 py-3.5 transition-colors hover:bg-muted/30 focus-within:bg-muted/30 sm:flex-row sm:items-center sm:gap-4 sm:px-6";
@@ -27,13 +27,13 @@ export const tone = {
 
 export type Tone = keyof typeof tone;
 
-/** Mono, lowercase status label with a square dot, e.g. `■ active`. */
+/** Mono, lowercase status label with a dot, e.g. `● active`. */
 export function StatusLabel({ status, toneName }: { status: string; toneName: Tone }) {
   return (
     <span
       className={cn("inline-flex shrink-0 items-center gap-1.5 font-mono text-xs", tone[toneName])}
     >
-      <span className="size-1.5 shrink-0 bg-current" aria-hidden="true" />
+      <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden="true" />
       {status}
     </span>
   );
@@ -45,7 +45,7 @@ export function PlanBadge({ hasPro, className }: { hasPro: boolean; className?: 
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center px-1.5 py-0.5 font-mono text-xs font-normal tracking-normal",
+        "inline-flex shrink-0 items-center rounded-md px-1.5 py-0.5 font-mono text-xs font-normal tracking-normal",
         hasPro ? "bg-electric-ink/10 text-ink" : "bg-muted text-foreground/70",
         className,
       )}
@@ -84,7 +84,7 @@ export function DashboardCard({
   return (
     <section
       aria-labelledby={headingId}
-      className={cn("flex min-w-0 flex-col bg-background", className)}
+      className={cn("panel flex min-w-0 flex-col overflow-hidden", className)}
     >
       <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border px-5 py-5 sm:px-6">
         <Heading id={headingId} className="text-lg font-medium tracking-tight text-foreground">
@@ -120,7 +120,7 @@ export function SettingsSection({
     <section
       aria-labelledby={headingId}
       className={cn(
-        "grid gap-4 bg-background px-5 py-7 sm:px-6 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-8 md:py-9",
+        "panel grid gap-4 px-5 py-6 sm:px-7 md:grid-cols-[13rem_minmax(0,1fr)] md:gap-8 md:py-8",
         className,
       )}
     >
@@ -155,7 +155,7 @@ export function ListSkeleton({ label, rows }: { label: string; rows: number }) {
 
 export function CardSkeleton({ label, rows = 3 }: { label: string; rows?: number }) {
   return (
-    <div className="min-w-0 bg-background">
+    <div className="panel min-w-0 overflow-hidden">
       <div aria-hidden="true" className="border-b border-border px-5 py-5 sm:px-6">
         <div className="h-4 w-32 bg-muted motion-safe:animate-pulse" />
       </div>
@@ -236,7 +236,7 @@ export function CommandLine({ command, className }: { command: string; className
     <div
       dir="ltr"
       className={cn(
-        "flex items-center gap-2 border border-border bg-muted/20 py-1 pe-1 ps-3 font-mono text-[13px] transition-colors focus-within:border-foreground/35 hover:border-foreground/35",
+        "flex items-center gap-2 rounded-[0.625rem] border border-border bg-muted/50 py-1 pe-1 ps-3 font-mono text-[13px] transition-colors focus-within:border-foreground/35 hover:border-foreground/35",
         className,
       )}
     >
@@ -283,7 +283,7 @@ export function Meter({ label, used, limit, valueLabel }: MeterProps) {
         </span>
       </div>
       <div
-        className="h-1 w-full bg-border"
+        className="h-1.5 w-full overflow-hidden rounded-full bg-muted"
         role="meter"
         aria-label={label}
         aria-valuemin={0}
@@ -292,7 +292,7 @@ export function Meter({ label, used, limit, valueLabel }: MeterProps) {
       >
         <div
           className={cn(
-            "h-full motion-safe:transition-[width] motion-safe:duration-300",
+            "h-full rounded-full motion-safe:transition-[width] motion-safe:duration-300",
             isOver ? "bg-amber-500" : "bg-electric-ink",
           )}
           style={{ width: `${percent}%` }}
@@ -326,9 +326,9 @@ export function SegmentedTabs<T extends string>({
           <label
             key={option.value}
             className={cn(
-              "relative inline-flex min-h-8 cursor-pointer items-center gap-1.5 px-2 text-[13px] font-medium transition-colors",
+              "relative inline-flex min-h-9 cursor-pointer items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors",
               selected
-                ? "bg-electric-ink/10 text-ink"
+                ? "bg-foreground/[0.07] text-foreground"
                 : "text-foreground/65 hover:bg-muted/60 hover:text-foreground",
             )}
           >
@@ -338,7 +338,7 @@ export function SegmentedTabs<T extends string>({
               value={option.value}
               checked={selected}
               onChange={() => onChange(option.value)}
-              className={`absolute inset-0 size-full cursor-pointer appearance-none ${focusRing}`}
+              className={`absolute inset-0 size-full cursor-pointer appearance-none rounded-lg ${focusRing}`}
             />
             {option.label}
             {option.count !== undefined && (

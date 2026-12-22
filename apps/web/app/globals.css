@@ -120,9 +120,9 @@ html:has(dialog:modal) {
   font-stretch: 112%;
 }
 
-/* Dashboard pages: cells stacked on one sheet, separated only by the hairlines between them. */
+/* Dashboard pages: panels that float on the ground of the shell. */
 @utility site-sheet {
-  @apply flex flex-1 flex-col gap-px bg-border after:min-h-12 after:flex-1 after:bg-background after:content-[""];
+  @apply flex flex-1 flex-col gap-4 px-3 pb-12 sm:px-6 lg:ps-2 lg:pe-6;
 }
 
 @utility site-title {

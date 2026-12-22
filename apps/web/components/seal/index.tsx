@@ -14,10 +14,19 @@ const FRAME_MS = 1000 / 40;
 const SLOW_MS = 34;
 const MIN_SCALE = 0.75;
 
+interface SealProps {
+  className?: string;
+  priority?: boolean;
+  /** Holds the halves apart, for example while a vault unlocks. */
+  parted?: boolean;
+}
+
 /** The mark as an object. It turns toward the pointer, and its halves part as you come closer. */
-export function Seal({ className, priority }: { className?: string; priority?: boolean }) {
+export function Seal({ className, priority, parted = false }: SealProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageRef = useRef<HTMLImageElement>(null);
+  const partedRef = useRef(parted);
+  partedRef.current = parted;
 
   useEffect(() => {
     const canvas = canvasRef.current;
@@ -64,7 +73,8 @@ export function Seal({ className, priority }: { className?: string; priority?: b
         const ease = 1 - Math.exp(-delta * 4.5);
         eased.x += (target.x - eased.x) * ease;
         eased.y += (target.y - eased.y) * ease;
-        eased.near += (target.near - eased.near) * ease;
+        const near = partedRef.current ? 1.6 : target.near;
+        eased.near += (near - eased.near) * ease;
         scene.render({
           tilt: [
             REST.tilt[0] + eased.x * 0.34 + Math.sin(time * 0.45) * 0.05,

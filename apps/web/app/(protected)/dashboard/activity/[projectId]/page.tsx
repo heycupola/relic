@@ -124,11 +124,11 @@ export default function ProjectActivityPage() {
             title="Project activity"
             description="Loading project timeline and members…"
           />
-          <div className="grid grid-cols-1 gap-px xl:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
             <div className="grid min-w-0">
               <CardSkeleton label="audit timeline" rows={5} />
             </div>
-            <div className="flex min-w-0 flex-col gap-px">
+            <div className="flex min-w-0 flex-col gap-4">
               <CardSkeleton label="members" rows={2} />
               <CardSkeleton label="change timeline" rows={3} />
             </div>
@@ -156,10 +156,12 @@ export default function ProjectActivityPage() {
             }
           />
 
-          <StatStrip stats={stats} />
+          <div className="dark stage stage-glow *:border-t-0">
+            <StatStrip stats={stats} />
+          </div>
 
-          <div className="grid grid-cols-1 gap-px xl:grid-cols-[minmax(0,1fr)_21rem]">
-            <div className="flex min-w-0 flex-col gap-px">
+          <div className="grid grid-cols-1 gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]">
+            <div className="flex min-w-0 flex-col gap-4">
               {logsLoading ? (
                 <CardSkeleton label="audit timeline" rows={5} />
               ) : (
@@ -176,10 +178,7 @@ export default function ProjectActivityPage() {
                 />
               )}
             </div>
-            <aside
-              className="flex min-w-0 flex-col gap-px *:last:flex-1"
-              aria-label="Members and change history"
-            >
+            <aside className="flex min-w-0 flex-col gap-4" aria-label="Members and change history">
               <ProjectMembersCard
                 members={activity.members}
                 canManage={activity.project.canManage}

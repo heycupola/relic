@@ -58,7 +58,7 @@ function SettingsSkeleton() {
   return (
     <div role="status" aria-busy="true">
       <span className="sr-only">{t("settings.loading")}</span>
-      <div aria-hidden="true" className="flex flex-col gap-px">
+      <div aria-hidden="true" className="flex flex-col gap-4">
         {sections.map((title) => (
           <SettingsSection key={title} title={t(title)}>
             <div className="space-y-5 py-1.5 motion-safe:animate-pulse">
@@ -161,7 +161,7 @@ export default function SettingsPage() {
     <div className="site-enter site-sheet">
       <PageHeader title={t("settings.title")} description={t("settings.description")} />
 
-      <div className="flex flex-col gap-px">
+      <div className="flex flex-col gap-4">
         {userData === undefined ? (
           <SettingsSkeleton />
         ) : (

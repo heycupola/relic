@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "Tevékenység",
   "dashboard.nav.organization": "Szervezet",
   "dashboard.nav.settings": "Beállítások",
+  "dashboard.nav.jump": "Ugrás projektre vagy oldalra",
+  "dashboard.nav.nothing": "Nincs találat",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "Az irányítópultot nem sikerült betölteni",
   "dashboard.error.description": "Próbáld újra egy pillanat múlva. Ha a hiba tartós, lépj kapcsolatba a támogatással.",

@@ -506,7 +506,7 @@ export function ActivityLogsCard({
                   aria-label={group.label}
                   className="not-first:border-t not-first:border-border"
                 >
-                  <h3 className="sticky top-0 z-10 border-b border-border bg-background px-5 py-2 font-mono text-xs text-muted-foreground sm:px-6">
+                  <h3 className="sticky top-0 z-10 border-b border-border bg-card px-5 py-2 font-mono text-xs text-muted-foreground sm:px-6">
                     {group.label}
                   </h3>
                   <ul className="divide-y divide-border">

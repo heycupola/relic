@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@repo/ui/lib/utils";
 import { Check, Copy, Eye, EyeOff, LoaderCircle, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
@@ -8,8 +9,9 @@ import { tone } from "@/components/dashboard/primitives";
 import { focusRing } from "@/lib/styles";
 import { decryptSecret } from "@/lib/vault-crypto";
 import type { VaultFolder, VaultSecret } from "@/lib/vault-types";
+import styles from "./secret-list.module.css";
 
-const iconAction = `inline-flex size-11 shrink-0 items-center justify-center text-muted-foreground transition-colors hover:text-foreground disabled:opacity-50 lg:size-9 ${focusRing}`;
+const iconAction = `inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-muted-foreground transition-colors hover:bg-foreground/[0.06] hover:text-foreground disabled:opacity-50 lg:size-9 ${focusRing}`;
 
 interface SecretRowProps {
   secret: VaultSecret;
@@ -68,7 +70,7 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
   const CopyIcon = copyState === "copied" ? Check : copyState === "failed" ? X : Copy;
 
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3 transition-colors focus-within:bg-muted/30 hover:bg-muted/30 sm:px-6 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto]">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3.5 transition-colors focus-within:bg-muted/40 hover:bg-muted/40 sm:px-6 lg:grid-cols-[minmax(0,16rem)_minmax(0,1fr)_auto]">
       <div className="min-w-0">
         <code className="block font-mono text-sm font-medium break-all text-foreground">
           {secret.key}
@@ -83,12 +85,17 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
       <div className="flex min-w-0 items-center gap-1 max-lg:col-span-2 max-lg:row-start-2">
         <div className="min-w-0 flex-1">
           {revealed && value !== null ? (
-            <code className="block max-h-40 overflow-auto py-1 font-mono text-[13px] leading-5 break-all whitespace-pre-wrap text-foreground">
+            <code
+              className={cn(
+                styles.revealed,
+                "text-plain block max-h-40 w-fit max-w-full overflow-auto rounded-lg px-2.5 py-1.5 font-mono text-[13px] leading-5 break-all whitespace-pre-wrap",
+              )}
+            >
               {value}
             </code>
           ) : (
             <span
-              className="font-mono text-[13px] tracking-widest text-foreground/35 select-none"
+              className="px-2.5 font-mono text-[13px] tracking-widest text-[var(--brand-violet-400)]/70 select-none"
               aria-label="Value hidden"
             >
               ••••••••••••

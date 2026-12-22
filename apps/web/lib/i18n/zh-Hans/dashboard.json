@@ -5,6 +5,8 @@
   "dashboard.nav.activity": "活动",
   "dashboard.nav.organization": "组织",
   "dashboard.nav.settings": "设置",
+  "dashboard.nav.jump": "跳转到项目或页面",
+  "dashboard.nav.nothing": "未找到结果",
   "dashboard.plan.pro": "Pro",
   "dashboard.error.title": "无法加载你的控制台",
   "dashboard.error.description": "请稍后重试。如果问题持续，请联系支持。",
