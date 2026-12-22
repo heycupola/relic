@@ -20,8 +20,8 @@ matching version) does all of it:
 
 ## Repository secrets
 
-None of these exist yet in the repository; add them under Settings → Secrets and
-variables → Actions. The workflow fails before building if any are missing.
+Add them under Settings → Secrets and variables → Actions. The workflow fails
+before building if any are missing.
 
 | Secret | What it is |
 | --- | --- |
@@ -37,9 +37,11 @@ Base64 on macOS: `base64 -i file.p12 | pbcopy`.
 
 ## One-time Sparkle key setup
 
-`apps/desktop/Resources/Info.plist` contains `SUPublicEDKey`; it ships as
-`REPLACE_WITH_SPARKLE_EDDSA_PUBLIC_KEY` until a key is configured. The release
-workflow refuses to run while that placeholder is present.
+The Sparkle key is configured: `apps/desktop/Resources/Info.plist` holds the
+public key in `SUPublicEDKey`, and the `SPARKLE_PRIVATE_KEY` secret holds the
+matching private key. Repeat these steps only to rotate the key. The release
+workflow refuses to run if `SUPublicEDKey` is the placeholder
+`REPLACE_WITH_SPARKLE_EDDSA_PUBLIC_KEY`.
 
 1. Download the Sparkle 2.11.0 release archive from
    https://github.com/sparkle-project/Sparkle/releases/tag/2.11.0 on a Mac with

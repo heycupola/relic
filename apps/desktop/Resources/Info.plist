@@ -15,7 +15,7 @@
   <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Relic</string>
   <key>SUFeedURL</key><string>__FEED_URL__</string>
   <!-- Replace with the public key printed by Sparkle's generate_keys; see RELEASING.md. -->
-  <key>SUPublicEDKey</key><string>REPLACE_WITH_SPARKLE_EDDSA_PUBLIC_KEY</string>
+  <key>SUPublicEDKey</key><string>BY7FdlrXCAacWP9O28uJri+xWtXl8R41yyjlD36eLIA=</string>
   <key>SUEnableAutomaticChecks</key><true/>
   <key>SURequireSignedFeed</key><true/>
   <key>SUVerifyUpdateBeforeExtraction</key><true/>

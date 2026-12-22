@@ -498,13 +498,13 @@ relic scan github --repo acme/web --commits 50 --runs 20 -e production
 Install or remove the native hosts for the Relic Chrome extension.
 
 ```bash
-relic browser install --extension-id <id>
+relic browser install [--extension-id <id>]
 relic browser uninstall
 ```
 
 The extension has two native hosts, `com.withrelic.browser_host` (save) and `com.withrelic.browser_fill` (macOS fill), and both trust the same extension ID. `relic browser install` writes both wrappers and their manifests for Chrome, Chromium, Brave and Edge on macOS and Linux. On Windows it writes `.bat` wrappers, one manifest per host and a registry entry for each browser. On macOS and Linux the wrappers are mode `700`. The command prints every path and registry key it writes.
 
-`--extension-id` takes the 32-letter Chrome extension ID and is required until the Chrome Web Store listing is live. `relic browser uninstall` removes both hosts' wrappers, manifests and registry entries.
+Without `--extension-id` it uses the Chrome Web Store ID `mbofjldndffjneofkdkelbgbcneijleb`. For an unpacked build, pass `--extension-id` with the 32-letter ID shown on the extension card. `relic browser uninstall` removes both hosts' wrappers, manifests and registry entries.
 
 ### `relic secrets`
 

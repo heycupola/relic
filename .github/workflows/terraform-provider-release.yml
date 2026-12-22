@@ -3,7 +3,7 @@
 #
 # Secrets:
 #   heycupola/relic:
-#     TERRAFORM_PROVIDER_REPO_TOKEN  Fine-grained PAT with contents read/write on
+#     TERRAFORM_PROVIDER_DEPLOY_KEY  SSH private key of a write deploy key on
 #                                    heycupola/terraform-provider-relic.
 #   heycupola/terraform-provider-relic:
 #     GPG_PRIVATE_KEY                Private key whose public key is registered in
@@ -31,12 +31,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Check release token
+      - name: Check deploy key
         env:
-          TERRAFORM_PROVIDER_REPO_TOKEN: ${{ secrets.TERRAFORM_PROVIDER_REPO_TOKEN }}
+          TERRAFORM_PROVIDER_DEPLOY_KEY: ${{ secrets.TERRAFORM_PROVIDER_DEPLOY_KEY }}
         run: |
-          if [ -z "${TERRAFORM_PROVIDER_REPO_TOKEN}" ]; then
-            echo "::error::TERRAFORM_PROVIDER_REPO_TOKEN is not set in heycupola/relic. Create a fine-grained PAT with contents read/write on heycupola/terraform-provider-relic and add it as a repository secret."
+          if [ -z "${TERRAFORM_PROVIDER_DEPLOY_KEY}" ]; then
+            echo "::error::TERRAFORM_PROVIDER_DEPLOY_KEY is not set in heycupola/relic. Add a write deploy key to heycupola/terraform-provider-relic and store its private key as this repository secret."
             exit 1
           fi
 
@@ -68,14 +68,19 @@ jobs:
 
       - name: Push mirror branch and tag
         env:
-          TERRAFORM_PROVIDER_REPO_TOKEN: ${{ secrets.TERRAFORM_PROVIDER_REPO_TOKEN }}
+          TERRAFORM_PROVIDER_DEPLOY_KEY: ${{ secrets.TERRAFORM_PROVIDER_DEPLOY_KEY }}
           VERSION: ${{ steps.version.outputs.version }}
           GIT_TERMINAL_PROMPT: "0"
         run: |
           set -euo pipefail
+          KEY_PATH="${RUNNER_TEMP}/terraform_provider_deploy_key"
+          printf '%s\n' "${TERRAFORM_PROVIDER_DEPLOY_KEY}" > "${KEY_PATH}"
+          chmod 600 "${KEY_PATH}"
+          export GIT_SSH_COMMAND="ssh -i ${KEY_PATH} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git subtree split --prefix=apps/terraform-provider -b tf-split
-          REMOTE="https://x-access-token:${TERRAFORM_PROVIDER_REPO_TOKEN}@github.com/heycupola/terraform-provider-relic.git"
+          REMOTE="git@github.com:heycupola/terraform-provider-relic.git"
           git push --force "${REMOTE}" tf-split:main
           git push "${REMOTE}" "tf-split:refs/tags/v${VERSION}"
