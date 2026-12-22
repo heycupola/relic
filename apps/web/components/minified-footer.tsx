@@ -1,31 +1,48 @@
-import Link from "next/link";
-import { SITE_DOCS_URL, SITE_RELEASES_URL, SITE_STATUS_URL } from "@/lib/site";
-import { focusRing } from "@/lib/styles";
+"use client";
 
-const externalLinks = [
-  { href: SITE_DOCS_URL, label: "Docs" },
-  { href: SITE_RELEASES_URL, label: "Binaries" },
-  { href: SITE_STATUS_URL, label: "Status" },
-];
+import Link from "next/link";
+import { Trans, useI18n } from "@/lib/i18n";
+import {
+  SITE_AUTHOR,
+  SITE_AUTHOR_URL,
+  SITE_DOCS_URL,
+  SITE_RELEASES_URL,
+  SITE_STATUS_URL,
+} from "@/lib/site";
+import { focusRing } from "@/lib/styles";
 
 const footerLink = `inline-flex min-h-11 items-center py-1 transition-colors hover:text-foreground ${focusRing}`;
 
 export function MinifiedFooter() {
+  const { t } = useI18n();
+  const externalLinks = [
+    { href: SITE_DOCS_URL, label: t("common.docs") },
+    { href: SITE_RELEASES_URL, label: t("common.binaries") },
+    { href: SITE_STATUS_URL, label: t("common.status") },
+  ];
+
   return (
     <footer className="border-t border-border pb-[env(safe-area-inset-bottom)]">
       <div className="site-container flex flex-col gap-2 py-5 text-[13px] text-foreground/65 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between sm:py-6">
         <p>
-          © {new Date().getFullYear()} Relic by{" "}
-          <a
-            href="https://cupo.la"
-            target="_blank"
-            rel="noopener noreferrer"
-            className={footerLink}
-          >
-            Cupola
-          </a>
+          <Trans
+            id="common.attribution"
+            values={{
+              year: new Date().getFullYear(),
+              author: (
+                <a
+                  href={SITE_AUTHOR_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={footerLink}
+                >
+                  {SITE_AUTHOR}
+                </a>
+              ),
+            }}
+          />
         </p>
-        <nav aria-label="Footer navigation" className="flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-5">
+        <nav aria-label={t("common.footer")} className="flex flex-wrap gap-x-4 gap-y-1 sm:gap-x-5">
           {externalLinks.map(({ href, label }) => (
             <a
               key={href}
@@ -38,13 +55,13 @@ export function MinifiedFooter() {
             </a>
           ))}
           <a href="mailto:support@withrelic.com" className={footerLink}>
-            Support
+            {t("common.support")}
           </a>
           <Link href="/privacy-policy" className={footerLink}>
-            Privacy
+            {t("common.privacy")}
           </Link>
           <Link href="/terms-of-service" className={footerLink}>
-            Terms
+            {t("common.terms")}
           </Link>
         </nav>
       </div>

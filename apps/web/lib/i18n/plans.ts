@@ -21,37 +21,37 @@ export function useLocalizedPlans() {
       {
         id: "sharing",
         highlight: t("plans.sharing"),
-        rest: `, ${t("plans.sharingMore", { count: PRO_COLLABORATORS_PER_PROJECT })}`,
+        rest: t("plans.sharingMore", { count: PRO_COLLABORATORS_PER_PROJECT }),
       },
       {
         id: "projects",
         highlight: t("plans.projects", { count: PRO_PROJECTS }),
-        rest: ` included (${t("plans.projectsMore")})`,
+        rest: t("plans.projectsMore"),
       },
       {
         id: "service-accounts",
         highlight: t("plans.oidc"),
-        rest: ` for ${t("plans.oidcMore")}`,
+        rest: t("plans.oidcMore"),
       },
       {
         id: "api-keys",
         highlight: t("plans.api"),
-        rest: ` for ${t("plans.apiMore")}`,
+        rest: t("plans.apiMore"),
       },
       {
         id: "protected-environments",
         highlight: t("plans.protected"),
-        rest: ` with ${t("plans.protectedMore")}`,
+        rest: t("plans.protectedMore"),
       },
       {
         id: "sso-scim",
         highlight: t("plans.sso"),
-        rest: ` ${t("plans.ssoMore")}`,
+        rest: t("plans.ssoMore"),
       },
       {
         id: "early-access",
         highlight: t("plans.rotation"),
-        rest: ` with ${t("plans.rotationMore")}`,
+        rest: t("plans.rotationMore"),
       },
     ];
     return {

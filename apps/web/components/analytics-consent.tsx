@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useId, useState } from "react";
 import { getCookieValue } from "@/lib/cookies";
+import { useI18n } from "@/lib/i18n";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 
 const CONSENT_KEY = "relic-cookie-consent";
@@ -66,6 +67,7 @@ interface AnalyticsConsentBannerProps {
 }
 
 export function AnalyticsConsentBanner({ onAccept, onReject }: AnalyticsConsentBannerProps) {
+  const { t } = useI18n();
   const titleId = useId();
   const descriptionId = useId();
 
@@ -79,19 +81,18 @@ export function AnalyticsConsentBanner({ onAccept, onReject }: AnalyticsConsentB
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="space-y-0.5">
             <h2 id={titleId} className="text-sm font-medium text-foreground">
-              Analytics cookies
+              {t("common.analytics")}
             </h2>
             <p
               id={descriptionId}
               className="text-xs text-muted-foreground leading-relaxed text-pretty sm:text-sm"
             >
-              We&apos;d like to use cookies to understand how Relic is used. Your secrets are never
-              part of this.{" "}
+              {t("common.consent")}{" "}
               <Link
                 href="/privacy-policy"
                 className={`underline underline-offset-4 text-foreground ${focusRing}`}
               >
-                Privacy Policy
+                {t("common.privacyPolicy")}
               </Link>
             </p>
           </div>
@@ -101,14 +102,14 @@ export function AnalyticsConsentBanner({ onAccept, onReject }: AnalyticsConsentB
               onClick={onReject}
               className={`min-h-11 flex-1 px-4 py-2 text-sm sm:flex-none ${secondaryButton}`}
             >
-              Reject
+              {t("common.reject")}
             </button>
             <button
               type="button"
               onClick={onAccept}
               className={`min-h-11 flex-1 px-4 py-2 text-sm sm:flex-none ${primaryButton}`}
             >
-              Accept
+              {t("common.accept")}
             </button>
           </div>
         </div>

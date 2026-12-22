@@ -11,6 +11,9 @@ import {
   SITE_TITLE,
   SITE_URL,
 } from "@/lib/site";
+import { I18nProvider } from "@/lib/i18n";
+import { htmlLang, localeDirection } from "@/lib/i18n/locales";
+import { getRequestI18n } from "@/lib/i18n/server";
 import { themeScript } from "@/lib/theme";
 
 import { ConvexClientProvider, PostHogProvider, ThemeProvider } from "./providers";
@@ -45,13 +48,20 @@ export const viewport: Viewport = {
   ],
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const { locale, preference, messages } = await getRequestI18n();
+
   return (
-    <html lang="en" className={`${geist.variable} ${geistMono.variable}`} suppressHydrationWarning>
+    <html
+      lang={htmlLang(locale)}
+      dir={localeDirection(locale)}
+      className={`${geist.variable} ${geistMono.variable}`}
+      suppressHydrationWarning
+    >
       <head>
         <link rel="manifest" href="/manifest.webmanifest" />
         <link
@@ -86,11 +96,13 @@ export default function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="font-sans antialiased" suppressHydrationWarning>
-        <PostHogProvider>
-          <ConvexClientProvider>
-            <ThemeProvider>{children}</ThemeProvider>
-          </ConvexClientProvider>
-        </PostHogProvider>
+        <I18nProvider locale={locale} preference={preference} messages={messages}>
+          <PostHogProvider>
+            <ConvexClientProvider>
+              <ThemeProvider>{children}</ThemeProvider>
+            </ConvexClientProvider>
+          </PostHogProvider>
+        </I18nProvider>
       </body>
     </html>
   );

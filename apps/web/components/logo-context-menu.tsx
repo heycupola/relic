@@ -2,6 +2,7 @@
 
 import { Copy, Download, FileText, Image, type LucideIcon } from "lucide-react";
 import { type KeyboardEvent, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useI18n, type MessageKey } from "@/lib/i18n";
 
 interface LogoContextMenuProps {
   x: number;
@@ -28,31 +29,32 @@ function download(path: string) {
   link.remove();
 }
 
-const MENU_ITEMS: { icon: LucideIcon; label: string; run: () => void | Promise<void> }[] = [
+const MENU_ITEMS: { icon: LucideIcon; label: MessageKey; run: () => void | Promise<void> }[] = [
   {
     icon: Copy,
-    label: "Copy logo as SVG",
+    label: "common.logoSvg",
     run: () => copySvg(isDarkTheme() ? "relic-logo-light.svg" : "relic-logo-dark.svg"),
   },
   {
     icon: FileText,
-    label: "Copy wordmark as SVG",
+    label: "common.wordmarkSvg",
     run: () =>
       copySvg(isDarkTheme() ? "relic-logo-wordmark-light.svg" : "relic-logo-wordmark-dark.svg"),
   },
   {
     icon: Download,
-    label: "Download logo PNG",
+    label: "common.logoPng",
     run: () => download(isDarkTheme() ? "/relic-logo-light.png" : "/relic-logo-dark.png"),
   },
   {
     icon: Image,
-    label: "Download brand assets",
+    label: "common.brandAssets",
     run: () => download("/relic-brand-assets.zip"),
   },
 ];
 
 export function LogoContextMenu({ x, y, onClose }: LogoContextMenuProps) {
+  const { t } = useI18n();
   const menuRef = useRef<HTMLDivElement>(null);
   const itemRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [position, setPosition] = useState({ x, y });
@@ -114,7 +116,7 @@ export function LogoContextMenu({ x, y, onClose }: LogoContextMenuProps) {
     try {
       await item.run();
     } catch (err) {
-      console.error(`${item.label} failed:`, err);
+      console.error(`${t(item.label)} failed:`, err);
     }
     onClose();
   };
@@ -125,7 +127,7 @@ export function LogoContextMenu({ x, y, onClose }: LogoContextMenuProps) {
       className="fixed z-50 min-w-[200px] border-2 border-border bg-popover py-1 shadow-md"
       style={{ left: position.x, top: position.y }}
       role="menu"
-      aria-label="Logo actions"
+      aria-label={t("common.logoActions")}
       onKeyDown={handleKeyDown}
     >
       {MENU_ITEMS.map((item, index) => (
@@ -142,7 +144,7 @@ export function LogoContextMenu({ x, y, onClose }: LogoContextMenuProps) {
           className="flex w-full items-center gap-3 px-3 py-2 text-sm text-popover-foreground transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground focus-visible:outline-none"
         >
           <item.icon className="h-4 w-4" aria-hidden="true" />
-          <span>{item.label}</span>
+          <span>{t(item.label)}</span>
         </button>
       ))}
     </div>

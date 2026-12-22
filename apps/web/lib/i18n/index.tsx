@@ -1,53 +1,121 @@
-import { Fragment, type ReactNode } from "react";
-import account from "./en/account.json";
-import agents from "./en/agents.json";
-import common from "./en/common.json";
-import dashboard from "./en/dashboard.json";
-import editorial from "./en/editorial.json";
-import home from "./en/home.json";
-import settings from "./en/settings.json";
+"use client";
 
-const messages = {
-  ...account,
-  ...agents,
-  ...common,
-  ...dashboard,
-  ...editorial,
-  ...home,
-  ...settings,
-};
+import {
+  createContext,
+  Fragment,
+  type ReactNode,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+} from "react";
+import {
+  DEFAULT_LOCALE,
+  htmlLang,
+  LOCALE_AUTO,
+  LOCALE_COOKIE,
+  localeDirection,
+  resolveLocale,
+  type Locale,
+} from "./locales";
+import {
+  englishMessages,
+  loadMessages,
+  type MessageKey,
+  type Messages,
+  translateFrom,
+} from "./messages";
 
-export type MessageKey = keyof typeof messages;
+export type { MessageKey } from "./messages";
 
 /** String substitutions for `t()`. Rich nodes belong in `<Trans>`. */
 export type TranslationValues = Record<string, string | number | null | undefined>;
 
 export type Translate = (key: MessageKey, values?: TranslationValues) => string;
 
-function replace(template: string, values: TranslationValues | undefined): string {
-  if (!values) return template;
-  return template.replace(/\{(\w+)\}/g, (token, name: string) => {
-    const value = values[name];
-    return value == null ? token : String(value);
-  });
+interface I18nContextValue {
+  locale: Locale;
+  preference: Locale | typeof LOCALE_AUTO;
+  t: Translate;
+  messages: Messages;
+  setPreference: (preference: Locale | typeof LOCALE_AUTO) => Promise<void>;
 }
 
-export function translate(key: MessageKey, values?: TranslationValues): string {
-  return replace(messages[key], values);
-}
-
-const english = {
-  locale: "en-US",
-  t: translate,
+const fallback: I18nContextValue = {
+  locale: DEFAULT_LOCALE,
+  preference: LOCALE_AUTO,
+  messages: englishMessages,
+  t: (key, values) => translateFrom(englishMessages, key, values),
+  setPreference: async () => {},
 };
 
-/** English catalogs only. Call sites render without a locale switcher. */
+const I18nContext = createContext<I18nContextValue>(fallback);
+
+function writeLocaleCookie(value: string) {
+  document.cookie = `${LOCALE_COOKIE}=${encodeURIComponent(value)}; Path=/; Max-Age=31536000; SameSite=Lax`;
+}
+
+function applyDocumentLocale(locale: Locale) {
+  document.documentElement.lang = htmlLang(locale);
+  document.documentElement.dir = localeDirection(locale);
+}
+
+function browserLocale(): Locale {
+  const languages = navigator.languages?.length ? [...navigator.languages] : [navigator.language];
+  return resolveLocale({ languages });
+}
+
+export function I18nProvider({
+  locale,
+  preference,
+  messages,
+  children,
+}: {
+  locale: Locale;
+  preference: Locale | typeof LOCALE_AUTO;
+  messages: Messages;
+  children: ReactNode;
+}) {
+  const [currentLocale, setCurrentLocale] = useState(locale);
+  const [currentPreference, setCurrentPreference] = useState(preference);
+  const [currentMessages, setCurrentMessages] = useState(messages);
+
+  const t = useCallback<Translate>(
+    (key, values) => translateFrom(currentMessages, key, values),
+    [currentMessages],
+  );
+
+  const setPreference = useCallback(async (next: Locale | typeof LOCALE_AUTO) => {
+    writeLocaleCookie(next);
+    const resolved = next === LOCALE_AUTO ? browserLocale() : next;
+    const nextMessages = await loadMessages(resolved);
+    setCurrentPreference(next);
+    setCurrentLocale(resolved);
+    setCurrentMessages(nextMessages);
+    applyDocumentLocale(resolved);
+  }, []);
+
+  const value = useMemo<I18nContextValue>(
+    () => ({
+      locale: currentLocale,
+      preference: currentPreference,
+      messages: currentMessages,
+      t,
+      setPreference,
+    }),
+    [currentLocale, currentPreference, currentMessages, t, setPreference],
+  );
+
+  return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
+}
+
 export function useI18n() {
-  return english;
+  return useContext(I18nContext);
 }
 
 export function Trans({ id, values }: { id: MessageKey; values?: Record<string, ReactNode> }) {
-  const template = messages[id];
+  const { messages } = useI18n();
+  const template = messages[id] ?? englishMessages[id];
   if (!values) return template;
   const parts: ReactNode[] = [];
   const pattern = /\{(\w+)\}/g;

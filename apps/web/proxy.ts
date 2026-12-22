@@ -40,6 +40,7 @@ const EU_EEA_COUNTRIES = new Set([
 
 export function proxy(request: NextRequest) {
   const response = NextResponse.next();
+  response.headers.set("Vary", "Accept-Language, Cookie");
 
   const country = request.headers.get("CF-IPCountry") ?? "";
   const isEU = EU_EEA_COUNTRIES.has(country.toUpperCase());

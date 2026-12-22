@@ -1,3 +1,5 @@
+"use client";
+
 import {
   ArrowUpRight,
   Bot,
@@ -9,6 +11,7 @@ import {
   SquareTerminal,
 } from "lucide-react";
 import Link from "next/link";
+import { useI18n, type MessageKey } from "@/lib/i18n";
 import { AGENTS_PATH, SITE_DOCS_URL } from "@/lib/site";
 import { WORKFLOWS } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
@@ -24,15 +27,31 @@ const icons = {
   "relic rotate": RefreshCw,
 };
 
+const copy: Record<
+  (typeof WORKFLOWS)[number]["command"],
+  { title: MessageKey; description: MessageKey }
+> = {
+  relic: { title: "home.manage", description: "home.manageText" },
+  "relic run": { title: "home.run", description: "home.runText" },
+  "relic mcp": { title: "home.agent", description: "home.agentText" },
+  "relic guard": { title: "home.guard", description: "home.guardText" },
+  "relic push": { title: "home.push", description: "home.pushText" },
+  "relic access": { title: "home.protect", description: "home.protectText" },
+  "relic rotate": { title: "home.rotate", description: "home.rotateText" },
+};
+
 export function Features() {
+  const { t } = useI18n();
+
   return (
-    <SectionWrapper label="Features" id="features">
+    <SectionWrapper label={t("home.features")} id="features">
       <div className="site-container py-12 sm:py-16">
-        <h2 className="site-heading">How it works</h2>
+        <h2 className="site-heading">{t("home.how")}</h2>
         <ul className="mt-6 divide-y divide-border border-y border-border">
-          {WORKFLOWS.map(({ title, description, command, docs }) => {
+          {WORKFLOWS.map(({ command, docs }) => {
             const Icon = icons[command];
             const setup = command === "relic mcp";
+            const text = copy[command];
             return (
               <li key={command}>
                 <Link
@@ -43,12 +62,16 @@ export function Features() {
                 >
                   <span className="flex items-center gap-3 font-medium">
                     <Icon className="size-[18px] text-ink" strokeWidth={1.7} aria-hidden="true" />
-                    {title}
+                    {t(text.title)}
                   </span>
                   <span className="col-span-2 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65 md:col-span-1">
-                    {description}
+                    {t(text.description)}
                   </span>
-                  <code className="col-start-1 font-mono text-sm text-foreground/75 transition-colors group-hover:text-foreground md:col-start-auto md:text-end">
+                  <code
+                    lang="en-US"
+                    dir="ltr"
+                    className="col-start-1 font-mono text-sm text-foreground/75 transition-colors group-hover:text-foreground md:col-start-auto md:text-end"
+                  >
                     {command}
                   </code>
                   <ArrowUpRight

@@ -2,6 +2,7 @@
 
 import "./globals.css";
 import { useEffect } from "react";
+import { useI18n } from "@/lib/i18n";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 import { themeScript } from "@/lib/theme";
 
@@ -12,6 +13,8 @@ export default function GlobalError({
   error: Error & { digest?: string };
   reset: () => void;
 }) {
+  const { t } = useI18n();
+
   useEffect(() => {
     console.error("Unhandled error:", error);
   }, [error]);
@@ -19,7 +22,7 @@ export default function GlobalError({
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
-        <title>Something went wrong - Relic</title>
+        <title>{t("common.error")} - Relic</title>
         <meta name="robots" content="noindex, nofollow" />
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
@@ -34,13 +37,13 @@ export default function GlobalError({
               className="dark:invert"
             />
             <div className="space-y-3">
-              <h1 className="text-3xl font-medium tracking-tight">Something went wrong</h1>
+              <h1 className="text-3xl font-medium tracking-tight">{t("common.error")}</h1>
               <p className="leading-relaxed text-pretty text-foreground/70">
-                This page couldn’t load. Try again or return to the homepage.
+                {t("common.errorDescription")}
               </p>
               {error.digest && (
                 <p className="font-mono text-xs wrap-anywhere text-foreground/65">
-                  Reference: {error.digest}
+                  {t("common.reference", { id: error.digest })}
                 </p>
               )}
             </div>
@@ -50,14 +53,14 @@ export default function GlobalError({
                 onClick={reset}
                 className={`min-h-11 px-4 py-2.5 text-sm ${primaryButton}`}
               >
-                Try again
+                {t("common.retry")}
               </button>
               {/* Plain anchor: the router may be the thing that failed. */}
               <a
                 href="/"
                 className={`inline-flex min-h-11 items-center justify-center px-4 py-2.5 text-sm text-center ${secondaryButton}`}
               >
-                Go home
+                {t("common.goHome")}
               </a>
             </div>
           </div>
