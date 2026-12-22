@@ -211,6 +211,8 @@ jobs:
           body_path: ${{ runner.temp }}/Relic-Desktop-${{ steps.version.outputs.version }}.md
           draft: false
           prerelease: false
+          # The CLI installers and the GitHub Action resolve releases/latest, so it must stay a CLI release.
+          make_latest: "false"
           files: |
             apps/desktop/dist/Relic-Desktop-${{ steps.version.outputs.version }}.zip
             appcast/appcast.xml

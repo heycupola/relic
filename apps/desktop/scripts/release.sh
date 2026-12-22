@@ -34,8 +34,8 @@ fi
 VERSION="$VERSION" BUILD_NUMBER="$BUILD_NUMBER" SIGN_IDENTITY="$SIGN_IDENTITY" \
   ARCHS="arm64 x86_64" sh scripts/bundle.sh
 
-/usr/bin/lipo -verify_arch arm64 "$APP/Contents/MacOS/RelicDesktop"
-/usr/bin/lipo -verify_arch x86_64 "$APP/Contents/MacOS/RelicDesktop"
+/usr/bin/lipo "$APP/Contents/MacOS/RelicDesktop" -verify_arch arm64
+/usr/bin/lipo "$APP/Contents/MacOS/RelicDesktop" -verify_arch x86_64
 /usr/bin/codesign --verify --deep --strict --verbose=2 "$APP"
 
 mkdir -p "$DIST"
