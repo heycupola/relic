@@ -203,7 +203,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                       <span
                         aria-hidden="true"
                         className={cn(
-                          "flex size-4 shrink-0 items-center justify-center border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground",
+                          "flex size-4 shrink-0 items-center justify-center rounded border transition-colors peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-foreground",
                           checked
                             ? "border-electric-ink bg-electric-ink"
                             : "bg-transparent border-foreground/40",

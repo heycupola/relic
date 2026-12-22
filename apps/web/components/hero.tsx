@@ -13,10 +13,13 @@ export async function Hero() {
   const release = (await getChangelogEntries()).find((entry) => !entry.deprecated);
 
   return (
-    <LocalizedSection labelId="home.intro" className="px-2 sm:px-3">
-      <div className="dark stage flex min-h-[min(52rem,calc(100svh-5rem))] flex-col">
+    <LocalizedSection labelId="home.intro">
+      <div className="relative isolate flex min-h-[min(54rem,calc(100svh-5rem))] flex-col overflow-hidden">
         <div className="group absolute -end-28 -top-20 -z-10 rounded-full md:-end-[9rem] md:top-1/2 md:-translate-y-1/2 xl:-end-[4rem]">
-          <SealMark className="seal-enter size-[22rem] text-[var(--violet-500)] md:size-[clamp(30rem,50vw,46rem)]" />
+          <SealMark
+            tone="page"
+            className="seal-enter size-[22rem] md:size-[clamp(30rem,50vw,46rem)]"
+          />
         </div>
         <div className="site-container flex flex-1 flex-col justify-end pt-[17rem] pb-9 md:justify-center md:pt-14 md:pb-10">
           {release && (
@@ -24,7 +27,7 @@ export async function Hero() {
               href={release.href}
               className={`site-enter group mb-5 inline-flex min-h-11 items-center gap-2.5 self-start text-sm text-foreground/70 transition-colors hover:text-foreground md:mb-7 ${focusRing}`}
             >
-              <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-xs text-foreground">
+              <span className="rounded-md bg-foreground/8 px-2 py-0.5 font-mono text-xs text-foreground">
                 {release.version}
               </span>
               <Trans id="editorial.releaseNotes" />

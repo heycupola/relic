@@ -193,8 +193,8 @@ export function AuditExportCard() {
         <div className="space-y-3 animate-pulse motion-reduce:animate-none" aria-busy="true">
           <span className="sr-only">Loading audit export settings…</span>
           <div className="h-3 w-24 bg-muted" />
-          <div className="h-10 w-full bg-muted/70" />
-          <div className="h-3 w-48 bg-muted/70" />
+          <div className="h-10 w-full rounded-lg bg-muted/70" />
+          <div className="h-3 w-48 rounded bg-muted/70" />
         </div>
       ) : (
         <>

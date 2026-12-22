@@ -55,6 +55,10 @@ html:has(dialog:modal) {
   background-color: var(--violet-900);
   color: var(--violet-50);
   box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12);
+
+  html.dark & {
+    background-color: var(--violet-950);
+  }
 }
 
 /* Always dark, in both themes: pair it with the `dark` class so tokens and utilities follow. */
@@ -63,8 +67,13 @@ html:has(dialog:modal) {
   isolation: isolate;
   overflow: hidden;
   color: var(--foreground);
-  background-color: var(--violet-950);
+  background-color: var(--stage, var(--violet-950));
   border-radius: clamp(1.125rem, 2vw, 1.75rem);
+
+  /* One step up from the page when the page itself is dark. */
+  html.dark & {
+    background-color: var(--stage, var(--violet-900));
+  }
 }
 
 @utility site-display {
@@ -124,12 +133,12 @@ html:has(dialog:modal) {
 
   /* The halves of the hero mark meet once, when the page opens. */
   .seal-enter path {
-    animation: seal-enter var(--duration-seal) var(--ease-settle) backwards;
-    --seal-from: -7px;
+    animation: seal-enter var(--duration-seal) var(--ease-seal) backwards;
+    --seal-from: -10px;
   }
 
   .seal-enter path + path {
-    --seal-from: 7px;
+    --seal-from: 10px;
   }
 
   .site-enter {
@@ -148,7 +157,6 @@ html:has(dialog:modal) {
 @keyframes seal-enter {
   from {
     translate: var(--seal-from) var(--seal-from);
-    opacity: 0;
   }
 }
 

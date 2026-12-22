@@ -53,8 +53,9 @@ export function UnlockCard({
       className="ph-no-capture dark stage flex flex-1 flex-col justify-center lg:min-h-[34rem]"
     >
       <SealMark
+        tone="dark"
         parted={unlocking}
-        className="absolute -end-20 -top-20 -z-10 size-[17rem] text-[var(--violet-800)] lg:-end-24 lg:top-1/2 lg:size-[32rem] lg:-translate-y-1/2 lg:text-[var(--violet-600)] xl:-end-12"
+        className="absolute -end-24 top-1/2 -z-10 size-[32rem] -translate-y-1/2 max-lg:hidden xl:-end-12"
       />
       <div className="max-w-[31rem] space-y-6 px-5 py-10 sm:px-10 lg:py-14">
         <div className="space-y-3">

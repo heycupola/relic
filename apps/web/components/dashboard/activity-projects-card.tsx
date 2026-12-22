@@ -123,7 +123,7 @@ export function ActivityProjectsCard({
         >
           <span className="sr-only">Loading projects…</span>
           {Array.from({ length: 3 }, (_, i) => (
-            <div key={i} className="h-12 w-full bg-muted/70" />
+            <div key={i} className="h-12 w-full rounded-lg bg-muted/70" />
           ))}
         </div>
       ) : projects.length === 0 ? (

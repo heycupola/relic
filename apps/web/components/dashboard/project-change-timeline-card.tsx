@@ -144,7 +144,7 @@ export function ProjectChangeTimelineCard({
                   type="button"
                   onClick={() => setAt(Math.max(0, serverTime - preset.offsetMs))}
                   className={cn(
-                    "border border-border px-2 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground hover:text-foreground",
+                    "rounded-lg border border-border px-2.5 py-1 text-xs text-muted-foreground transition-colors hover:border-foreground hover:text-foreground",
                     focusRing,
                   )}
                 >
@@ -164,8 +164,8 @@ export function ProjectChangeTimelineCard({
             >
               <span className="sr-only">Loading change timeline…</span>
               <div className="h-4 w-40 bg-muted" />
-              <div className="h-10 w-full bg-muted/70" />
-              <div className="h-10 w-full bg-muted/70" />
+              <div className="h-10 w-full rounded-lg bg-muted/70" />
+              <div className="h-10 w-full rounded-lg bg-muted/70" />
             </div>
           ) : (
             <>

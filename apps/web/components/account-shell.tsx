@@ -40,9 +40,9 @@ export function AccountShell({ children, className }: { children: ReactNode; cla
         </footer>
       </div>
       <div aria-hidden="true" className="hidden p-3 ps-0 lg:block">
-        <div className="stage sticky top-3 h-[calc(100dvh-1.5rem)]">
+        <div className="stage sticky [--stage:var(--violet-500)] top-3 h-[calc(100dvh-1.5rem)]">
           <div className="group absolute top-1/2 left-1/2 -translate-x-[38%] -translate-y-1/2 rounded-full rtl:-translate-x-[62%]">
-            <SealMark className="seal-enter size-[clamp(38rem,62vw,64rem)] text-[var(--violet-500)]" />
+            <SealMark tone="violet" className="seal-enter size-[clamp(38rem,62vw,64rem)]" />
           </div>
         </div>
       </div>

@@ -184,7 +184,7 @@ export function OidcPolicyDialog({
                   dir="ltr"
                   onClick={() => setProvider(p.id)}
                   aria-pressed={provider === p.id}
-                  className={`min-h-11 flex-1 border px-3 py-2 text-sm font-medium transition-colors ${focusRing} ${
+                  className={`min-h-11 flex-1 rounded-[0.625rem] border px-3 py-2 text-sm font-medium transition-colors ${focusRing} ${
                     provider === p.id
                       ? "border-electric-ink/40 bg-electric-ink/10 text-ink"
                       : "border-border text-foreground/70 hover:border-foreground/35 hover:text-foreground"
@@ -267,7 +267,7 @@ export function OidcPolicyDialog({
               type="button"
               onClick={handleRemove}
               disabled={isSaving}
-              className={`border border-red-600/40 p-2.5 text-sm text-red-700 transition-colors enabled:hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 ${focusRing}`}
+              className={`rounded-[0.625rem] border border-red-600/40 p-2.5 text-sm text-red-700 transition-colors enabled:hover:bg-red-500/10 disabled:cursor-not-allowed disabled:opacity-50 dark:text-red-400 ${focusRing}`}
             >
               {t("settings.remove")}
             </button>

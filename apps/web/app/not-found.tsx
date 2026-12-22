@@ -16,7 +16,7 @@ export default function NotFound() {
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
       <Header />
-      <main className="site-enter mx-auto grid w-full max-w-[90rem] flex-1 md:grid-cols-2">
+      <main className="site-enter site-frame grid flex-1 md:grid-cols-2">
         <div className="site-cell flex flex-col justify-center py-10 md:py-16">
           <h1 className="site-title">
             <Trans id="common.notFound" />
@@ -49,11 +49,12 @@ export default function NotFound() {
         </div>
         <div
           aria-hidden="true"
-          className="stage relative row-start-1 mx-2 h-64 sm:mx-3 md:col-start-2 md:ms-0 md:h-auto md:min-h-[34rem]"
+          className="stage [--stage:var(--violet-500)] row-start-1 mx-2 h-64 sm:mx-3 md:col-start-2 md:ms-0 md:h-auto md:min-h-[34rem]"
         >
           <SealMark
             parted
-            className="absolute top-1/2 left-1/2 size-[28rem] -translate-x-1/2 -translate-y-[38%] text-[var(--violet-500)] md:size-[46rem] md:-translate-x-[38%] md:-translate-y-1/2"
+            tone="violet"
+            className="absolute top-1/2 left-1/2 size-[28rem] -translate-x-1/2 -translate-y-[38%] md:size-[46rem] md:-translate-x-[38%] md:-translate-y-1/2"
           />
         </div>
       </main>

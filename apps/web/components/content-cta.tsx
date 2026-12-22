@@ -18,7 +18,10 @@ export function ContentCta({ titleId, descriptionId }: ContentCtaProps) {
   return (
     <SectionWrapper label={t("editorial.getStarted")} className="px-2 pt-24 sm:px-3 lg:pt-32">
       <div className="dark stage group mx-auto max-w-[88rem]">
-        <SealMark className="absolute -end-24 -bottom-40 -z-10 size-[24rem] text-[var(--violet-800)] lg:-end-16 lg:-bottom-64 lg:size-[40rem] lg:text-[var(--violet-600)]" />
+        <SealMark
+          tone="dark"
+          className="absolute -end-16 -bottom-64 -z-10 size-[40rem] max-lg:hidden"
+        />
         <div className="site-container py-14 sm:py-20 lg:py-24">
           <div className="site-display max-w-[16em]">
             <h2>{t(titleId)}</h2>

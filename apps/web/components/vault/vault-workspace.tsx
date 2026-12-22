@@ -474,7 +474,7 @@ export function VaultWorkspace({
                       value={folderFilter}
                       onChange={setFolderFilter}
                       aria-label="Filter by folder"
-                      className="min-w-0 flex-1 sm:w-44 sm:flex-none"
+                      className="min-w-0 flex-1 basis-32 sm:w-44 sm:flex-none"
                       options={[
                         { value: "all", label: "All folders" },
                         { value: "root", label: "Root" },
@@ -490,7 +490,7 @@ export function VaultWorkspace({
                       type="button"
                       onClick={() => setDialog({ mode: "create" })}
                       disabled={!envData}
-                      className={`inline-flex min-h-11 items-center justify-center gap-2 px-4 text-sm ${primaryButton}`}
+                      className={`inline-flex min-h-11 items-center justify-center gap-2 px-4 text-sm max-sm:w-full ${primaryButton}`}
                     >
                       <Plus className="size-4" aria-hidden="true" />
                       Add secret

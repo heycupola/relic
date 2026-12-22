@@ -4,7 +4,7 @@ import { Play, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
-import { focusRing } from "@/lib/styles";
+import { focusRing, secondaryButton } from "@/lib/styles";
 
 const demos: { name: MessageKey; src: string; label: MessageKey }[] = [
   { name: "home.overview", src: "/videos/demo.mp4", label: "home.overviewDemo" },
@@ -31,7 +31,7 @@ export function AppPreview() {
         type="button"
         aria-haspopup="dialog"
         onClick={() => play(demos[0]!)}
-        className={`group inline-flex h-12 items-center justify-center gap-2.5 rounded-[0.625rem] bg-white/8 px-5 font-medium shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)] transition-colors hover:bg-white/14 ${focusRing}`}
+        className={`group inline-flex h-12 items-center justify-center gap-2.5 px-5 font-medium ${secondaryButton}`}
       >
         <Play
           className="size-3.5 fill-current transition-transform group-hover:scale-110"

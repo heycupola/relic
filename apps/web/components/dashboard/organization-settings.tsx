@@ -412,7 +412,7 @@ function ProviderFormDialog({
                 aria-checked={type === option}
                 onClick={() => setType(option)}
                 className={cn(
-                  "border-2 px-3 py-2 text-sm transition-colors",
+                  "rounded-[0.625rem] border px-3 py-2 text-sm transition-colors",
                   focusRing,
                   type === option
                     ? "border-foreground bg-foreground text-background"
@@ -674,7 +674,7 @@ function ScimTokenDialog({
 
         {token ? (
           <>
-            <div className="space-y-2 border border-yellow-500/40 bg-yellow-500/5 p-3">
+            <div className="space-y-2 rounded-xl border border-yellow-500/40 bg-yellow-500/5 p-3">
               <p className="text-xs font-medium text-foreground">
                 Copy this token now. It won&apos;t be shown again.
               </p>

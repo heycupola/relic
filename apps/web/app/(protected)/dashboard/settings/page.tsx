@@ -343,7 +343,7 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={openDeleteDialog}
-                  className={`${settingButton} border border-red-600/40 transition-colors hover:border-red-600/60 hover:bg-red-500/10 ${tone.danger} ${focusRing}`}
+                  className={`${settingButton} rounded-[0.625rem] border border-red-600/40 transition-colors hover:border-red-600/60 hover:bg-red-500/10 ${tone.danger} ${focusRing}`}
                 >
                   <AlertTriangle className="size-4" aria-hidden="true" />
                   {t("settings.delete.title")}

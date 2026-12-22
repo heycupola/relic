@@ -292,14 +292,17 @@ export default function DashboardPage() {
 
       <div className="site-enter site-sheet">
         <div className="dark stage mt-3 sm:mt-4">
-          <SealMark className="absolute -end-16 -top-16 -z-10 size-[18rem] text-[var(--violet-800)] sm:-end-10 sm:-top-24 sm:size-[25rem] sm:text-[var(--violet-600)]" />
-          <div className="px-5 pt-10 pb-9 sm:px-7 sm:pt-16 sm:pb-12">
+          <div className="relative isolate overflow-hidden px-5 pt-10 pb-9 sm:px-7 sm:pt-16 sm:pb-12">
             <h1 className="max-w-[14em] font-display text-[2.25rem] leading-[1.05] tracking-[-0.035em] text-balance wrap-anywhere [font-weight:480] sm:text-5xl">
               {greeting(t, firstName)}
             </h1>
             <p className="mt-3 max-w-md leading-relaxed text-pretty text-foreground/75">
               {summary}
             </p>
+            <SealMark
+              tone="dark"
+              className="absolute -end-10 -top-24 -z-10 size-[25rem] max-md:hidden"
+            />
           </div>
           <StatStrip stats={stats} isLoading={isLoading || logsLoading} />
         </div>
