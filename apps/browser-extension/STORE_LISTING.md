@@ -36,7 +36,7 @@ SAVE API KEYS AND LOGINS
 FILL A SAVED LOGIN (macOS ONLY)
 • Open an HTTPS login page, click Relic, and open the Fill window.
 • Click Choose login, pick a login, and approve it on your Mac. Every fill needs a new approval.
-• The saved URL must match the site's exact HTTPS address, including the port.
+• The saved URL must match the site's exact HTTPS domain and port.
 • Fill supports simple login forms with one empty username field and one empty password field. Some sites are not supported.
 • Relic never submits the form. The site can read both fields once they are filled, so use Fill only on sites you trust.
 
