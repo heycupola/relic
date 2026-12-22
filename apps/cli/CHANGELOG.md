@@ -1,5 +1,21 @@
 # @repo/cli
 
+## 0.13.0
+
+### Minor Changes
+
+- 83f3882: Start `relic mcp --mode check` in a linked project to let a coding agent check requested key names without running code. Choose `--mode review` to approve a command and its exact keys locally. Reviewed runs return exit status without stdout or stderr. Existing `relic mcp` registrations keep their tool set and approval settings.
+
+  In VS Code or Cursor, use **Relic: Copy Key Check for Agent** on a static environment reference to copy a names-only task. The terminal sign-in screen now uses the same tagline as the website.
+
+- ff29c6d: Add scriptable `relic project`, `environment`, `folder`, `member`, `password`, and `secrets set/get/delete` commands; secret references; `relic rotate` for Stripe, AWS, and PostgreSQL; short-lived PostgreSQL leases with `relic run --db-lease`; `relic scan logs` and `relic scan github`; `relic browser install`; an MCP agent policy in `relic.toml`; Touch ID approvals through Relic Desktop; and protected environments with second-member grants and break-glass overrides.
+
+### Patch Changes
+
+- 77d15b2: `relic browser install --help` now says `--extension-id` is required until the Chrome Web Store listing is live, and the MCP `run-with-secrets` description says the `[[agent.commands]]` policy applies only when `relic.toml` defines it.
+- 77d15b2: Remove the model-settable `allowDangerousEnvDump` argument from the MCP `run-with-secrets` tool and gate environment-dump opt-in on `RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP=true` on the MCP server process (unavailable in review mode). Block high-signal interpreter environment-dump one-liners (`node`, `bun`, `deno`, `python`, `ruby`, `perl`, `php`) by default.
+- 77d15b2: Require a Pro plan on the project owner to enable protection on an environment. Turning protection off remains available on Free, and environments that are already protected stay enforced after a downgrade. Show the Pro upgrade prompt in `relic access protect` when the server returns `PROTECTED_ENVIRONMENT_PRO_REQUIRED`.
+
 ## 0.12.0
 
 ### Minor Changes

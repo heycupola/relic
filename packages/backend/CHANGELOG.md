@@ -1,5 +1,19 @@
 # @repo/backend
 
+## 0.3.0
+
+### Minor Changes
+
+- 77d15b2: Require a Pro plan on the project owner to enable protection on an environment. Turning protection off remains available on Free, and environments that are already protected stay enforced after a downgrade. Show the Pro upgrade prompt in `relic access protect` when the server returns `PROTECTED_ENVIRONMENT_PRO_REQUIRED`.
+- ff29c6d: Add scriptable `relic project`, `environment`, `folder`, `member`, `password`, and `secrets set/get/delete` commands; secret references; `relic rotate` for Stripe, AWS, and PostgreSQL; short-lived PostgreSQL leases with `relic run --db-lease`; `relic scan logs` and `relic scan github`; `relic browser install`; an MCP agent policy in `relic.toml`; Touch ID approvals through Relic Desktop; and protected environments with second-member grants and break-glass overrides.
+- ff29c6d: Add organization SSO (SAML 2.0 and OIDC) with SCIM provisioning, DNS domain verification, and deprovisioning that revokes project access and queues project key rotation.
+
+### Patch Changes
+
+- 77d15b2: Run organization SSO in a Node action so SAML can use Node's crypto, and require an active Pro plan to register an SSO provider or generate a SCIM token. Signing in with an existing provider stays available after a downgrade.
+- Updated dependencies [ff29c6d]
+  - @repo/crypto@0.1.0
+
 ## 0.2.0
 
 ### Minor Changes
