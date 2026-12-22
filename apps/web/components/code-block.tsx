@@ -57,13 +57,13 @@ export function CodeBlock({ language, label, wrap, children }: CodeBlockProps) {
   const captionId = captionLabels.get(caption);
 
   return (
-    <div className="code-block overflow-hidden border border-border bg-muted/25">
+    <div className="code-block panel overflow-hidden">
       <div
         lang={locale}
         dir="auto"
-        className="flex items-center justify-between gap-3 border-b border-border bg-background/60 py-1 ps-4 pe-1"
+        className="flex items-center justify-between gap-3 border-b border-border py-1 ps-4 pe-1.5"
       >
-        <bdi className="font-mono text-xs text-ink wrap-anywhere">
+        <bdi className="font-mono text-xs text-muted-foreground wrap-anywhere">
           {captionId ? t(captionId) : caption}
         </bdi>
         <button
@@ -76,7 +76,7 @@ export function CodeBlock({ language, label, wrap, children }: CodeBlockProps) {
                 ? t("common.copyFailed")
                 : t("editorial.copyCode")
           }
-          className={`inline-flex min-h-11 items-center gap-1.5 px-3 text-[13px] text-foreground/65 transition-colors hover:bg-muted/60 hover:text-foreground ${focusRing}`}
+          className={`inline-flex min-h-11 items-center gap-1.5 rounded-lg px-3 text-[13px] text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
         >
           {state === "copied" ? (
             <Check className="h-3.5 w-3.5" aria-hidden="true" />

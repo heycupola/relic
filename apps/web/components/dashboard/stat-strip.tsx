@@ -14,7 +14,7 @@ export function StatStrip({ stats, isLoading }: { stats: Stat[]; isLoading?: boo
   return (
     <dl
       aria-busy={isLoading}
-      className="grid grid-cols-2 border-t border-white/[0.08] bg-black/25 backdrop-blur-xl md:grid-cols-4"
+      className="grid grid-cols-2 border-t border-white/[0.08] md:grid-cols-4"
     >
       {stats.map(({ label, value, hint, hintTone }, index) => (
         <div

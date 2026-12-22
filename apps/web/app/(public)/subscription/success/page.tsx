@@ -134,7 +134,7 @@ export default function SubscriptionSuccessPage() {
       </div>
 
       {activation === "active" && (
-        <ul className="space-y-3 border-y border-border py-5 text-sm leading-relaxed">
+        <ul className="panel space-y-3 p-5 text-sm leading-relaxed">
           {proFeatures.map((feature) => (
             <li key={feature.id} className="flex items-start gap-3">
               <Check className="mt-1 size-4 shrink-0 text-ink" aria-hidden="true" />

@@ -24,7 +24,7 @@ export function StatusBox({ variant = "info", children, className }: StatusBoxPr
     <div
       role={variant === "error" ? "alert" : "status"}
       className={cn(
-        "flex items-start gap-3 border border-border bg-muted/20 px-4 py-3.5",
+        "flex items-start gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3.5",
         className,
       )}
     >

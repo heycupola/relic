@@ -116,7 +116,7 @@ export function Pricing() {
           </article>
           <article
             aria-labelledby="plan-pro"
-            className="dark stage stage-glow flex flex-col gap-8 rounded-[1.75rem] p-6 sm:p-9"
+            className="dark stage flex flex-col gap-8 rounded-[1.75rem] p-6 sm:p-9"
           >
             <div className="space-y-4">
               <h3 id="plan-pro" className="text-lg font-medium">

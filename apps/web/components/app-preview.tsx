@@ -31,7 +31,7 @@ export function AppPreview() {
         type="button"
         aria-haspopup="dialog"
         onClick={() => play(demos[0]!)}
-        className={`group inline-flex h-12 items-center justify-center gap-2.5 rounded-[0.625rem] bg-white/8 px-5 font-medium shadow-[inset_0_1px_0_rgb(255_255_255/0.1),inset_0_0_0_1px_rgb(255_255_255/0.08)] backdrop-blur-md transition-colors hover:bg-white/14 ${focusRing}`}
+        className={`group inline-flex h-12 items-center justify-center gap-2.5 rounded-[0.625rem] bg-white/8 px-5 font-medium shadow-[inset_0_0_0_1px_rgb(255_255_255/0.08)] transition-colors hover:bg-white/14 ${focusRing}`}
       >
         <Play
           className="size-3.5 fill-current transition-transform group-hover:scale-110"
@@ -46,7 +46,7 @@ export function AppPreview() {
           if (event.target === event.currentTarget) dialog.current?.close();
         }}
         onClose={() => setActive(null)}
-        className="panel m-auto w-[min(64rem,95vw)] overflow-hidden text-foreground backdrop:bg-[#07050d]/80 backdrop:backdrop-blur-sm"
+        className="panel m-auto w-[min(64rem,95vw)] overflow-hidden text-foreground backdrop:bg-[#07050d]/80"
       >
         <div className="flex items-center justify-between gap-1 px-1 sm:px-2">
           <div role="group" aria-label={t("home.chooseDemo")} className="flex text-xs sm:text-sm">

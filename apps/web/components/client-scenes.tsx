@@ -9,7 +9,7 @@ const violet = "text-[var(--violet-300)]";
 
 function Keycap({ children }: { children: ReactNode }) {
   return (
-    <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-sans text-[11px] text-white/80 shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]">
+    <kbd className="rounded bg-white/10 px-1.5 py-0.5 font-sans text-[11px] text-white/80">
       {children}
     </kbd>
   );
@@ -132,9 +132,7 @@ export function WebScene() {
                 )}
               >
                 {name}
-                <span
-                  className={index === 0 ? "text-[var(--ember-400)] lg:hidden" : "text-white/30"}
-                >
+                <span className={index === 0 ? "text-white lg:hidden" : "text-white/30"}>
                   {index === 0 ? "postgres://…" : "••••••••"}
                 </span>
               </li>
@@ -143,7 +141,7 @@ export function WebScene() {
         </ul>
         <div className="hidden space-y-5 border-s border-white/[0.07] bg-black/20 p-5 lg:block">
           <p className="font-mono text-[13px]">DATABASE_URL</p>
-          <p className="rounded-lg bg-black/40 p-3 font-mono text-[13px] leading-6 break-all text-[var(--ember-400)] shadow-[inset_0_0_0_1px_rgb(255_161_65/0.25)]">
+          <p className="rounded-lg bg-black/40 p-3 font-mono text-[13px] leading-6 break-all text-white">
             postgres://app@localhost:5432/shop
           </p>
           <p className="flex justify-between text-white/55">
@@ -210,7 +208,7 @@ export function MenuBarScene() {
       <div
         lang="en-US"
         dir="ltr"
-        className="window w-full max-w-[44rem] bg-[#1a162b]/85 text-start text-sm backdrop-blur-2xl"
+        className="window w-full max-w-[44rem] bg-[var(--violet-850)] text-start text-sm"
       >
         <p className="m-3 flex items-center gap-3 rounded-lg bg-white/[0.08] px-4 py-3 text-base text-white/50">
           <Search className="size-4" /> Search credentials

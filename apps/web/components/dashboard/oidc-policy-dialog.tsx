@@ -246,7 +246,7 @@ export function OidcPolicyDialog({
           </div>
 
           {provider && org && repo && (
-            <div className="border border-border bg-muted/20 p-3">
+            <div className="rounded-xl border border-border bg-muted/20 p-3">
               <p className="mb-1 text-xs text-muted-foreground">{t("settings.oidc.policy")}</p>
               <p dir="ltr" className="font-mono text-xs leading-5 wrap-anywhere text-foreground/80">
                 {buildPattern(provider, org, repo, branch || "*")}

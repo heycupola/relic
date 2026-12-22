@@ -1,9 +1,9 @@
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
-import { ContainerLines } from "@/components/container-lines";
 import { Header } from "@/components/header";
 import { MinifiedFooter } from "@/components/minified-footer";
+import { SealMark } from "@/components/seal-mark";
 import { Trans } from "@/lib/i18n";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 
@@ -15,10 +15,9 @@ export const metadata: Metadata = {
 export default function NotFound() {
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
-      <ContainerLines />
       <Header />
-      <main className="site-frame site-enter grid flex-1 md:grid-cols-2">
-        <div className="site-cell flex flex-col justify-end py-10 md:py-16">
+      <main className="site-enter mx-auto grid w-full max-w-[90rem] flex-1 md:grid-cols-2">
+        <div className="site-cell flex flex-col justify-center py-10 md:py-16">
           <h1 className="site-title">
             <Trans id="common.notFound" />
           </h1>
@@ -50,14 +49,15 @@ export default function NotFound() {
         </div>
         <div
           aria-hidden="true"
-          className="row-start-1 grid place-items-center bg-muted/40 py-14 border-b border-border md:border-b-0 md:col-start-2 md:border-s md:border-border"
+          className="stage relative row-start-1 mx-2 h-64 sm:mx-3 md:col-start-2 md:ms-0 md:h-auto md:min-h-[34rem]"
         >
-          <span className="font-mono text-[clamp(7rem,18vw,14rem)] leading-none font-semibold tracking-[-0.09em] text-ink select-none [mask-image:radial-gradient(circle,black_1px,transparent_1.5px)] [mask-size:3.5px_3.5px]">
-            404
-          </span>
+          <SealMark
+            parted
+            className="absolute top-1/2 left-1/2 size-[28rem] -translate-x-1/2 -translate-y-[38%] text-[var(--violet-500)] md:size-[46rem] md:-translate-x-[38%] md:-translate-y-1/2"
+          />
         </div>
       </main>
-      <div className="site-frame border-t border-border">
+      <div className="site-frame">
         <MinifiedFooter />
       </div>
     </div>

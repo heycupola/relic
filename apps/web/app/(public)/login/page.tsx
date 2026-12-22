@@ -142,7 +142,7 @@ export default function LoginPage() {
         {t("account.login.sso")}
       </OAuthButton>
       {showSso && (
-        <form onSubmit={signInWithSso} className="space-y-2 border border-border p-3 text-start">
+        <form onSubmit={signInWithSso} className="panel space-y-3 p-4 text-start">
           <label htmlFor="sso-email" className="block text-xs text-muted-foreground">
             {t("account.login.ssoEmail")}
           </label>
@@ -155,7 +155,7 @@ export default function LoginPage() {
             autoComplete="email"
             required
             disabled={pending !== null}
-            className="min-h-11 w-full border border-border bg-background px-2.5 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:outline-none"
+            className="min-h-11 w-full rounded-[0.625rem] border border-input bg-card px-3 text-sm text-foreground placeholder:text-muted-foreground focus-visible:border-foreground focus-visible:outline-none"
           />
           <button
             type="submit"

@@ -21,7 +21,6 @@
 
 .readable {
   clip-path: inset(0 calc(100% - var(--seam)) 0 0);
-  text-shadow: 0 0 1.1em rgb(255 161 65 / 0.45);
 }
 
 .sealed {
@@ -34,19 +33,16 @@
   inset: -1.5rem 0 -1.5rem var(--keys);
 }
 
-.light {
+.edge {
   position: absolute;
   inset-block: 0;
   left: var(--seam);
   width: 2px;
   margin-left: -1px;
-  background: linear-gradient(transparent, #ffd9a8 18%, #fff4e4 50%, #ffd9a8 82%, transparent);
-  box-shadow:
-    -10px 0 34px 4px rgb(255 150 60 / 0.4),
-    12px 0 40px 6px rgb(116 83 229 / 0.55);
+  background: var(--violet-400);
 }
 
-.light::after {
+.edge::after {
   content: "";
   position: absolute;
   top: 50%;
@@ -58,20 +54,16 @@
   background:
     linear-gradient(currentColor, currentColor) 0.6875rem 50% / 1px 0.875rem no-repeat,
     linear-gradient(currentColor, currentColor) 1rem 50% / 1px 0.875rem no-repeat,
-    linear-gradient(#3a2a76, #241d43);
-  color: rgb(255 255 255 / 0.65);
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.25),
-    0 0 0 1px rgb(255 255 255 / 0.12),
-    0 8px 20px rgb(0 0 0 / 0.5);
+    var(--violet-400);
+  color: var(--violet-950);
   transition: scale 200ms var(--ease-settle);
 }
 
-.track:hover .light::after {
+.track:hover .edge::after {
   scale: 1.08;
 }
 
-.track:has(:focus-visible) .light::after {
+.track:has(:focus-visible) .edge::after {
   outline: 2px solid #fff;
   outline-offset: 3px;
 }

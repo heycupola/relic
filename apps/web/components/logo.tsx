@@ -1,6 +1,6 @@
 import { cn } from "@repo/ui/lib/utils";
 import Image from "next/image";
-import { SealMark } from "./seal/mark";
+import { SealMark } from "./seal-mark";
 
 /** The lockup, in the proportions of `relic-lockup-*.svg`. Its halves part when a `group` is hovered. */
 export function Logo({ className }: { className?: string }) {

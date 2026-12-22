@@ -4,7 +4,7 @@ import { cn } from "@repo/ui/lib/utils";
 import { Eye, EyeOff, LoaderCircle, LockKeyhole } from "lucide-react";
 import { useId, useState } from "react";
 import { dashboardInput } from "@/components/dashboard/primitives";
-import { Seal } from "@/components/seal";
+import { SealMark } from "@/components/seal-mark";
 import { StatusBox } from "@/components/status-box";
 import {
   type VaultLockReason,
@@ -50,11 +50,11 @@ export function UnlockCard({
   return (
     <section
       aria-labelledby={`${inputId}-title`}
-      className="ph-no-capture dark stage stage-glow flex flex-1 flex-col justify-center lg:min-h-[34rem]"
+      className="ph-no-capture dark stage flex flex-1 flex-col justify-center lg:min-h-[34rem]"
     >
-      <Seal
+      <SealMark
         parted={unlocking}
-        className="pointer-events-none absolute -end-24 -top-28 -z-10 w-[24rem] max-lg:opacity-55 lg:top-1/2 lg:-end-10 lg:w-[36rem] lg:-translate-y-1/2 xl:end-0"
+        className="absolute -end-20 -top-20 -z-10 size-[17rem] text-[var(--violet-800)] lg:-end-24 lg:top-1/2 lg:size-[32rem] lg:-translate-y-1/2 lg:text-[var(--violet-600)] xl:-end-12"
       />
       <div className="max-w-[31rem] space-y-6 px-5 py-10 sm:px-10 lg:py-14">
         <div className="space-y-3">
@@ -97,10 +97,7 @@ export function UnlockCard({
                 disabled={unlocking}
                 aria-invalid={error.length > 0}
                 aria-describedby={error ? `${inputId}-error` : undefined}
-                className={cn(
-                  dashboardInput,
-                  "min-h-12 border-white/15 bg-black/35 pe-11 backdrop-blur-md",
-                )}
+                className={cn(dashboardInput, "min-h-12 border-white/20 pe-11")}
               />
               <button
                 type="button"

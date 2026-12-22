@@ -35,7 +35,7 @@ function AdjacentLink({ entry, newer }: { entry: ContentEntry; newer?: boolean }
   return (
     <Link
       href={entry.href}
-      className={`site-cell group flex min-w-0 flex-col gap-2 py-7 transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground ${newer ? "items-end text-end sm:col-start-2" : "items-start"}`}
+      className={`panel group flex min-w-0 flex-col gap-3 p-6 transition-colors hover:bg-muted ${focusRing} ${newer ? "items-end text-end sm:col-start-2" : "items-start"}`}
     >
       <span
         className={`inline-flex items-center gap-2 text-sm text-foreground/65 ${newer ? "flex-row-reverse" : ""}`}
@@ -43,7 +43,11 @@ function AdjacentLink({ entry, newer }: { entry: ContentEntry; newer?: boolean }
         <Arrow aria-hidden="true" className="size-4 shrink-0 rtl:rotate-180" />
         <Trans id={label} />
       </span>
-      <span className={blog ? "font-medium text-balance" : "font-mono"}>
+      <span
+        className={
+          "font-display text-xl leading-snug tracking-[-0.025em] text-balance [font-weight:480]"
+        }
+      >
         <bdi lang="en-US" dir="ltr">
           {blog ? entry.title : entry.version}
         </bdi>
@@ -59,9 +63,9 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
 
   return (
     <>
-      <article className="border-b border-border">
-        <header className="border-b border-border">
-          <div className="site-container site-enter pt-7 pb-9 sm:pt-10 sm:pb-12">
+      <article>
+        <header>
+          <div className="site-container site-enter pt-6 pb-10 sm:pt-10 sm:pb-16">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <Link
                 href={blog ? BLOG_PATH : CHANGELOG_PATH}
@@ -75,7 +79,7 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
               </Link>
               <CopyLinkButton url={url} />
             </div>
-            <p className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-xs text-foreground/65 sm:mt-10 sm:text-sm">
+            <p className="mt-7 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground/65 sm:mt-14">
               <span className="text-ink">
                 {blog ? (
                   <PostCategory category={entry.category} />
@@ -98,7 +102,7 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
             <h1
               lang="en-US"
               dir="ltr"
-              className={`mt-4 max-w-[56rem] ${blog ? "text-[clamp(2rem,7vw,3.25rem)] leading-[1.1] font-[550] tracking-[-0.045em] text-balance" : "site-title"}`}
+              className={`mt-4 max-w-[56rem] ${blog ? "font-display text-[clamp(2.125rem,7vw,4rem)] leading-[1.06] tracking-[-0.035em] text-balance [font-weight:480]" : "site-title"}`}
             >
               {title}
             </h1>
@@ -107,7 +111,7 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
                 <p
                   lang="en-US"
                   dir="ltr"
-                  className="mt-5 max-w-2xl text-base leading-relaxed text-pretty text-foreground/65 sm:text-lg"
+                  className="mt-6 max-w-2xl text-lg leading-relaxed text-pretty text-foreground/65 sm:text-xl sm:leading-relaxed"
                 >
                   {entry.description}
                 </p>
@@ -128,11 +132,11 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
           </div>
         </header>
 
-        <div className="site-frame site-rail">
-          <div className="site-cell lg:py-12">
+        <div className="site-split">
+          <div>
             {blog && headings && <TableOfContents headings={headings} />}
             {!blog && (
-              <aside className="space-y-5 border-b border-border py-6 lg:sticky lg:top-28 lg:border-0 lg:py-0">
+              <aside className="space-y-4 pb-9 lg:sticky lg:top-28 lg:pb-0">
                 <div className="space-y-3">
                   <h2 className="text-sm font-medium">
                     <Trans id="editorial.updateToLatest" />
@@ -153,10 +157,10 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
               </aside>
             )}
           </div>
-          <div className="site-cell py-8 sm:py-10 lg:py-12">
+          <div className="max-lg:pt-8">
             <div className="max-w-[46rem]">
               {!blog && entry.deprecated && (
-                <p className="mb-8 border-s-2 border-electric-ink bg-electric-ink/5 px-4 py-3 text-sm leading-relaxed">
+                <p className="mb-8 rounded-xl bg-electric-ink/8 px-4 py-3.5 text-sm leading-relaxed">
                   <Trans
                     id="editorial.unsupportedRelease"
                     values={{
@@ -207,9 +211,9 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
         <ContentRegion
           as="nav"
           ariaLabelId={blog ? "editorial.morePosts" : "editorial.moreReleases"}
-          className="border-b border-border"
+          className="site-container pt-16 lg:pt-24"
         >
-          <div className="site-frame grid divide-y divide-border sm:grid-cols-2 sm:divide-x sm:divide-y-0">
+          <div className="grid gap-3 sm:grid-cols-2">
             {previous && <AdjacentLink entry={previous} />}
             {next && <AdjacentLink entry={next} newer />}
           </div>

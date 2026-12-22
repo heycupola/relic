@@ -126,7 +126,7 @@ export function Header() {
   ));
 
   return (
-    <header className="sticky top-0 z-50 bg-background/92 backdrop-blur-lg pt-[env(safe-area-inset-top)] text-sm">
+    <header className="sticky top-0 z-50 bg-background pt-[env(safe-area-inset-top)] text-sm">
       <div className="site-container flex h-[4.25rem] items-center">
         <Link
           href="/"

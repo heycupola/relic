@@ -254,14 +254,14 @@ function AuthorizeContent() {
           description={t("account.authorize.description")}
         />
 
-        <dl className="ph-no-capture divide-y divide-border border-y border-border text-sm">
+        <dl className="ph-no-capture panel divide-y divide-border px-5 text-sm">
           <div className="py-5">
             <dt className="font-medium">{t("account.authorize.userCode")}</dt>
             <dd>
               <p role="status" className="mt-1 leading-relaxed text-pretty text-foreground/75">
                 {t("account.authorize.verifyCode")}
               </p>
-              <p className="mt-3 font-mono text-2xl font-medium tracking-[0.08em] wrap-anywhere text-ink sm:text-3xl">
+              <p className="mt-4 font-mono text-2xl font-medium tracking-[0.08em] wrap-anywhere text-ink sm:text-3xl">
                 <bdi dir="ltr">{userCode}</bdi>
               </p>
             </dd>

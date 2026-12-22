@@ -3,11 +3,11 @@ export const focusRing =
 
 const disabledState = "disabled:opacity-50 disabled:cursor-not-allowed";
 
-export const primaryButton = `rounded-[0.625rem] bg-foreground text-background font-medium shadow-[inset_0_1px_0_rgb(255_255_255/0.22),0_1px_2px_rgb(20_10_50/0.25),0_8px_20px_-10px_rgb(20_10_50/0.5)] hover:bg-foreground/88 active:translate-y-px transition-[background-color,translate] ${disabledState} ${focusRing}`;
+export const primaryButton = `rounded-[0.625rem] bg-foreground text-background font-medium hover:bg-foreground/88 active:translate-y-px transition-[background-color,translate] ${disabledState} ${focusRing}`;
 
-export const secondaryButton = `rounded-[0.625rem] bg-card text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_var(--input),0_1px_2px_rgb(20_10_50/0.06)] hover:bg-muted active:translate-y-px transition-[background-color,translate] ${disabledState} ${focusRing}`;
+export const secondaryButton = `rounded-[0.625rem] bg-card text-foreground shadow-[0_0_0_1px_var(--input)] hover:bg-muted active:translate-y-px transition-[background-color,translate] ${disabledState} ${focusRing}`;
 
-export const dangerButton = `rounded-[0.625rem] bg-red-700 text-white font-medium shadow-[inset_0_1px_0_rgb(255_255_255/0.2)] hover:bg-red-800 transition-colors ${disabledState} ${focusRing}`;
+export const dangerButton = `rounded-[0.625rem] bg-red-700 text-white font-medium hover:bg-red-800 transition-colors ${disabledState} ${focusRing}`;
 
 const rowActionBase = `rounded-lg inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-1.5 text-[13px] font-medium border border-input text-foreground transition-colors ${disabledState} ${focusRing}`;
 

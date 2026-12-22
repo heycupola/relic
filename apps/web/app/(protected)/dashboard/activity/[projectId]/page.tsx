@@ -156,7 +156,7 @@ export default function ProjectActivityPage() {
             }
           />
 
-          <div className="dark stage stage-glow *:border-t-0">
+          <div className="dark stage *:border-t-0">
             <StatStrip stats={stats} />
           </div>
 

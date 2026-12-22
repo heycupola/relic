@@ -81,11 +81,11 @@ export function Clients() {
         />
       </div>
       <div className="mt-10 px-2 sm:px-3 lg:mt-14">
-        <div className="dark stage mx-auto max-w-[88rem] bg-[url(/seal-close.webp)] bg-cover bg-center">
+        <div className="dark stage mx-auto max-w-[88rem]">
           <div
             role="tablist"
             aria-label={t("home.clients")}
-            className="scrollbar-none flex gap-1 overflow-x-auto bg-black/30 p-3 backdrop-blur-2xl sm:justify-center sm:p-4"
+            className="scrollbar-none flex gap-1 overflow-x-auto p-3 sm:justify-center sm:p-4"
           >
             {CLIENTS.map(({ title }, index) => (
               <button
@@ -98,7 +98,7 @@ export function Clients() {
                 tabIndex={selected === index ? 0 : -1}
                 onClick={() => setSelected(index)}
                 onKeyDown={navigate}
-                className="min-h-11 shrink-0 rounded-[0.625rem] px-4 text-[0.9375rem] text-foreground/65 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:bg-white/12 aria-selected:text-foreground aria-selected:shadow-[inset_0_1px_0_rgb(255_255_255/0.14)]"
+                className="min-h-11 shrink-0 rounded-[0.625rem] px-4 text-[0.9375rem] text-foreground/65 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:bg-white/12 aria-selected:text-foreground"
               >
                 {t(title)}
               </button>
@@ -111,7 +111,7 @@ export function Clients() {
             >
               <Scene />
             </div>
-            <div className="relative flex flex-col gap-x-10 gap-y-1 border-t border-white/[0.08] bg-[var(--violet-950)]/85 px-5 py-6 backdrop-blur-2xl sm:px-10 md:flex-row md:items-center md:justify-between">
+            <div className="relative flex flex-col gap-x-10 gap-y-1 border-t border-white/[0.08] px-5 py-6 sm:px-10 md:flex-row md:items-center md:justify-between">
               <p className="max-w-2xl text-base leading-relaxed text-pretty text-foreground/85 max-md:min-h-[5rem] lg:text-lg">
                 {t(description)}
               </p>

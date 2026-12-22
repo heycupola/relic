@@ -7,30 +7,24 @@ import { focusRing, primaryButton } from "@/lib/styles";
 import { AppPreview } from "./app-preview";
 import { InstallSection } from "./install-section";
 import { LocalizedSection } from "./localized-section";
-import { Seal } from "./seal";
+import { SealMark } from "./seal-mark";
 
 export async function Hero() {
   const release = (await getChangelogEntries()).find((entry) => !entry.deprecated);
 
   return (
     <LocalizedSection labelId="home.intro" className="px-2 sm:px-3">
-      <div className="dark stage stage-glow flex min-h-[min(54rem,calc(100svh-5rem))] flex-col">
-        <Seal
-          priority
-          className="pointer-events-none absolute -end-[16%] -top-[7.5rem] -z-10 w-[min(118%,34rem)] md:-end-[7rem] md:top-1/2 md:w-[clamp(34rem,56vw,56rem)] md:-translate-y-[54%] xl:end-[1rem]"
-        />
-        {/* Keeps the headline readable where it meets the seal. */}
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,var(--violet-950)_34%,transparent_68%)] md:bg-[linear-gradient(to_right,rgb(7_5_13/0.72)_22%,transparent_52%)] md:rtl:bg-[linear-gradient(to_left,rgb(7_5_13/0.72)_22%,transparent_52%)]"
-        />
-        <div className="site-container flex flex-1 flex-col justify-end pt-[19rem] pb-9 md:justify-center md:pt-14 md:pb-10">
+      <div className="dark stage flex min-h-[min(52rem,calc(100svh-5rem))] flex-col">
+        <div className="group absolute -end-28 -top-20 -z-10 rounded-full md:-end-[9rem] md:top-1/2 md:-translate-y-1/2 xl:-end-[4rem]">
+          <SealMark className="seal-enter size-[22rem] text-[var(--violet-500)] md:size-[clamp(30rem,50vw,46rem)]" />
+        </div>
+        <div className="site-container flex flex-1 flex-col justify-end pt-[17rem] pb-9 md:justify-center md:pt-14 md:pb-10">
           {release && (
             <Link
               href={release.href}
               className={`site-enter group mb-5 inline-flex min-h-11 items-center gap-2.5 self-start text-sm text-foreground/70 transition-colors hover:text-foreground md:mb-7 ${focusRing}`}
             >
-              <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-xs text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]">
+              <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-xs text-foreground">
                 {release.version}
               </span>
               <Trans id="editorial.releaseNotes" />

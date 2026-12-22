@@ -3,10 +3,8 @@
 import { Moon, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useContext } from "react";
 import { useI18n } from "@/lib/i18n";
 import { toggleTheme } from "@/lib/theme";
-import { HeroTransition } from "./hero-art/transition";
 
 const control =
   "group grid size-11 shrink-0 place-items-center rounded-[0.625rem] text-foreground/65 transition-colors hover:bg-muted/60 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground";
@@ -47,7 +45,6 @@ export function ViewControls({ themeOnly = false }: { themeOnly?: boolean }) {
 
 function MarkdownSwitch() {
   const router = useRouter();
-  const transition = useContext(HeroTransition);
   const { t } = useI18n();
   const markdown = usePathname() === "/llms";
   const label = markdown ? t("common.showWebsite") : t("common.showMarkdown");
@@ -60,9 +57,7 @@ function MarkdownSwitch() {
         // Keep a real Markdown URL for crawlers, new tabs, and copy-link.
         if (markdown) return;
         event.preventDefault();
-        const openReader = () => router.push("/llms");
-        if (transition?.current?.(openReader)) router.prefetch("/llms");
-        else openReader();
+        router.push("/llms");
       }}
       title={label}
       aria-label={label}

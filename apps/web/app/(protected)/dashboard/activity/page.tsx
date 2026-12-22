@@ -67,7 +67,7 @@ export default function TeamActivityPage() {
         description="Audit timelines, project members, and SIEM export. Metadata only — secret values never leave your device."
       />
 
-      <div className="dark stage stage-glow *:border-t-0">
+      <div className="dark stage *:border-t-0">
         <StatStrip stats={stats} isLoading={isLoading} />
       </div>
 

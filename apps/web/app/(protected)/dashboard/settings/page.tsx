@@ -275,7 +275,7 @@ export default function SettingsPage() {
                       key: (
                         <kbd
                           dir="ltr"
-                          className="border border-border bg-muted/40 px-1.5 py-px font-mono text-xs text-foreground"
+                          className="rounded-md border border-border bg-muted/40 px-1.5 py-px font-mono text-xs text-foreground"
                         >
                           p
                         </kbd>

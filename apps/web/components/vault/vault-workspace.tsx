@@ -174,7 +174,7 @@ function EnvironmentRail({ environments, activeId, onSelect, onCreate }: Environ
               className={cn(
                 "relative flex min-h-11 shrink-0 cursor-pointer items-center gap-3 rounded-[0.625rem] px-3.5 text-sm font-medium transition-colors lg:min-h-10",
                 selected
-                  ? "bg-card text-foreground shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_var(--border),0_1px_2px_rgb(38_24_84/0.06)]"
+                  ? "bg-card text-foreground shadow-[0_0_0_1px_var(--border),0_1px_2px_rgb(38_24_84/0.06)]"
                   : "text-foreground/65 hover:bg-foreground/[0.05] hover:text-foreground",
               )}
             >

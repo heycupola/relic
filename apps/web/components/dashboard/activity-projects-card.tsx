@@ -57,7 +57,7 @@ function ActivityProjectRow({ project }: { project: ActivityProject }) {
         )}
       >
         <span
-          className="flex size-8 shrink-0 items-center justify-center border border-border bg-muted/20"
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/20"
           aria-hidden="true"
         >
           <FolderKanban className="size-3.5 text-foreground/60" />

@@ -189,7 +189,7 @@ export function Features() {
             })}
           </ul>
           <div className="hidden lg:block">
-            <div className="dark stage stage-glow sticky top-24 grid min-h-[38rem] items-center px-10 py-14 xl:px-14">
+            <div className="dark stage sticky top-24 grid min-h-[38rem] items-center px-10 py-14 xl:px-14">
               <Window title="~/code/shop" className="min-h-[24rem]">
                 <Transcript key={selected} lines={DEMOS[selected].lines} />
               </Window>

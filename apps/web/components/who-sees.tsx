@@ -106,7 +106,7 @@ export function WhoSees() {
         />
       </div>
       <div className="mt-10 px-2 sm:px-3 lg:mt-14">
-        <div className="dark stage stage-glow mx-auto max-w-[88rem]">
+        <div className="dark stage mx-auto max-w-[88rem]">
           <div
             role="tablist"
             aria-label={t("home.sees")}
@@ -123,7 +123,7 @@ export function WhoSees() {
                 tabIndex={selected === index ? 0 : -1}
                 onClick={() => select(index)}
                 onKeyDown={navigate}
-                className="min-h-11 shrink-0 rounded-[0.625rem] px-4 text-[0.9375rem] text-foreground/60 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:bg-white/10 aria-selected:text-foreground aria-selected:shadow-[inset_0_1px_0_rgb(255_255_255/0.12)]"
+                className="min-h-11 shrink-0 rounded-[0.625rem] px-4 text-[0.9375rem] text-foreground/60 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:bg-white/10 aria-selected:text-foreground"
               >
                 {t(title)}
               </button>
@@ -155,7 +155,7 @@ export function WhoSees() {
                           aria-hidden="true"
                           className={cn(
                             styles.readable,
-                            "absolute inset-0 ps-4 text-plain md:ps-6",
+                            "absolute inset-0 ps-4 text-foreground md:ps-6",
                           )}
                         >
                           {value}
@@ -175,7 +175,7 @@ export function WhoSees() {
                   ))}
                 </dl>
                 <div className={styles.track}>
-                  <div aria-hidden="true" className={styles.light} />
+                  <div aria-hidden="true" className={styles.edge} />
                   <input
                     type="range"
                     min={0}
@@ -192,7 +192,7 @@ export function WhoSees() {
                 </div>
               </div>
             </div>
-            <div className="grid gap-x-10 gap-y-3 border-t border-white/[0.07] bg-black/20 px-5 py-6 sm:px-10 md:grid-cols-[36%_minmax(0,1fr)] md:gap-x-0 lg:py-8">
+            <div className="grid gap-x-10 gap-y-3 border-t border-white/[0.07] px-5 py-6 sm:px-10 md:grid-cols-[36%_minmax(0,1fr)] md:gap-x-0 lg:py-8">
               <code
                 lang="en-US"
                 dir="ltr"

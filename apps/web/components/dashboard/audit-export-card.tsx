@@ -266,13 +266,13 @@ export function AuditExportCard() {
                     <CopyButton
                       value={webhook.secret}
                       label="Copy signing secret"
-                      className="border border-border px-2 py-1.5 text-xs hover:border-foreground"
+                      className="rounded-lg border border-border px-2.5 py-1.5 text-xs hover:border-foreground"
                     >
                       Copy
                     </CopyButton>
                   </div>
                 </div>
-                <code className="block overflow-x-auto border border-border bg-muted/20 px-3 py-2 font-mono text-xs text-foreground">
+                <code className="block overflow-x-auto rounded-[0.625rem] border border-border bg-muted/20 px-3 py-2 font-mono text-xs text-foreground">
                   {showSecret ? webhook.secret : "whsec_••••••••••••••••••••••••"}
                 </code>
               </div>

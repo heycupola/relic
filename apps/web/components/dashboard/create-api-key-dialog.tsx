@@ -184,7 +184,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
               <legend className="text-sm text-foreground/70 mb-1.5">
                 {t("settings.apiKeys.permissions")}
               </legend>
-              <div className="border border-border divide-y divide-border">
+              <div className="overflow-hidden rounded-xl border border-border divide-y divide-border">
                 {AVAILABLE_SCOPES.map((scope) => {
                   const checked = selectedScopes.has(scope.id);
                   const descriptionId = `api-key-scope-${scope.id}-description`;
@@ -296,7 +296,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
           </div>
 
           <div className="relative">
-            <div className="p-3 border border-border bg-muted/30 font-mono text-xs text-foreground break-all pe-10 leading-relaxed select-all">
+            <div className="rounded-[0.625rem] p-3 border border-border bg-muted/30 font-mono text-xs text-foreground break-all pe-10 leading-relaxed select-all">
               <span dir="ltr" className="block">
                 {createdKey}
               </span>

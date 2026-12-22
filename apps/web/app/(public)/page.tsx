@@ -6,7 +6,6 @@ import { ContentPageShell } from "@/components/content-page-shell";
 import { FAQ } from "@/components/faq";
 import { Features } from "@/components/features";
 import { Hero } from "@/components/hero";
-import { HeroTransitionProvider } from "@/components/hero-art/transition";
 import { JsonLd } from "@/components/json-ld";
 import { Pricing } from "@/components/pricing";
 import { WhoSees } from "@/components/who-sees";
@@ -123,18 +122,16 @@ const structuredData = {
 
 export default function Home() {
   return (
-    <HeroTransitionProvider>
-      <ContentPageShell>
-        <JsonLd data={structuredData} />
-        <Hero />
-        <WhoSees />
-        <AgentScene />
-        <Features />
-        <Clients />
-        <Pricing />
-        <FAQ />
-        <Closing />
-      </ContentPageShell>
-    </HeroTransitionProvider>
+    <ContentPageShell>
+      <JsonLd data={structuredData} />
+      <Hero />
+      <WhoSees />
+      <AgentScene />
+      <Features />
+      <Clients />
+      <Pricing />
+      <FAQ />
+      <Closing />
+    </ContentPageShell>
   );
 }

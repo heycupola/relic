@@ -2,6 +2,7 @@ import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import type { BlogPost } from "@/lib/content";
 import { type MessageKey, Trans } from "@/lib/i18n";
+import { focusRing } from "@/lib/styles";
 import { ContentDate } from "./content-hero";
 
 const categoryLabels = new Map<string, MessageKey>([
@@ -26,20 +27,20 @@ function PostListItem({ post }: { post: BlogPost }) {
     <li>
       <Link
         href={post.href}
-        className="site-rail group transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
+        className={`group grid gap-x-16 gap-y-4 rounded-lg py-9 lg:grid-cols-[15rem_minmax(0,1fr)] lg:py-12 xl:gap-x-24 ${focusRing}`}
       >
-        <div className="site-cell flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-8 font-mono text-xs text-foreground/65 lg:flex-col lg:items-start lg:py-11">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-foreground/60 lg:flex-col lg:items-start lg:pt-2">
           <span className="text-ink">
             <PostCategory category={post.category} />
           </span>
           <ContentDate dateTime={post.isoDate} />
         </div>
 
-        <article className="site-cell relative pt-3 pb-8 lg:py-10">
+        <article className="relative">
           <h2
             lang="en-US"
             dir="ltr"
-            className="max-w-2xl pe-8 text-2xl leading-tight font-medium tracking-[-0.035em] text-balance sm:text-3xl"
+            className="max-w-2xl pe-10 font-display text-[1.75rem] leading-[1.12] tracking-[-0.03em] text-balance transition-colors [font-weight:480] group-hover:text-ink sm:text-4xl"
           >
             {post.title}
           </h2>
@@ -61,7 +62,7 @@ function PostListItem({ post }: { post: BlogPost }) {
           </div>
           <ArrowUpRight
             aria-hidden="true"
-            className="absolute end-5 top-4 size-5 text-foreground/55 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink sm:end-8 lg:top-11 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+            className="absolute end-0 top-2 size-5 text-foreground/45 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-ink rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
           />
         </article>
       </Link>
@@ -71,7 +72,7 @@ function PostListItem({ post }: { post: BlogPost }) {
 
 export function PostList({ posts }: { posts: BlogPost[] }) {
   return (
-    <ol className="divide-y divide-border">
+    <ol className="divide-y divide-border border-t border-border">
       {[...posts]
         .sort((a, b) => Number(b.featured) - Number(a.featured))
         .map((post) => (

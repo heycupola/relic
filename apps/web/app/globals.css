@@ -12,12 +12,10 @@
 
 :root {
   color-scheme: light;
-  --plain-ink: var(--ember-700);
 }
 
 .dark {
   color-scheme: dark;
-  --plain-ink: var(--ember-400);
 }
 
 html:has(dialog:modal) {
@@ -42,40 +40,21 @@ html:has(dialog:modal) {
   @apply site-frame site-cell;
 }
 
-/* A raised surface: a lit top edge, a fine ring, and a shadow that falls straight down. */
+/* A surface on the ground: one fine ring, no depth. */
 @utility panel {
-  --panel-edge: rgb(255 255 255 / 0.9);
-  --panel-ring: rgb(38 24 84 / 0.09);
   background-color: var(--card);
   color: var(--card-foreground);
   border-radius: 1rem;
-  box-shadow:
-    inset 0 1px 0 var(--panel-edge),
-    0 0 0 1px var(--panel-ring),
-    0 1px 2px rgb(38 24 84 / 0.05),
-    0 12px 32px -16px rgb(38 24 84 / 0.18);
-
-  .dark & {
-    --panel-edge: rgb(255 255 255 / 0.07);
-    --panel-ring: rgb(255 255 255 / 0.075);
-    box-shadow:
-      inset 0 1px 0 var(--panel-edge),
-      0 0 0 1px var(--panel-ring),
-      0 24px 48px -24px rgb(0 0 0 / 0.8);
-  }
+  box-shadow: 0 0 0 1px var(--border);
 }
 
-/* A window that floats above a stage. */
+/* A product window on a stage. */
 @utility window {
   overflow: hidden;
   border-radius: 0.875rem;
-  background-color: #0e0c19;
-  color: #f8f5fd;
-  box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.12),
-    0 0 0 1px rgb(255 255 255 / 0.09),
-    0 2px 6px rgb(0 0 0 / 0.4),
-    0 40px 80px -24px rgb(4 2 14 / 0.85);
+  background-color: var(--violet-900);
+  color: var(--violet-50);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.12);
 }
 
 /* Always dark, in both themes: pair it with the `dark` class so tokens and utilities follow. */
@@ -86,15 +65,6 @@ html:has(dialog:modal) {
   color: var(--foreground);
   background-color: var(--violet-950);
   border-radius: clamp(1.125rem, 2vw, 1.75rem);
-  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
-}
-
-/* Violet light from one side and a trace of ember from the other, like the inside of the lock. */
-@utility stage-glow {
-  background-image:
-    radial-gradient(60rem 34rem at 88% -8%, rgb(116 83 229 / 0.36), transparent 70%),
-    radial-gradient(46rem 30rem at 4% 108%, rgb(255 140 58 / 0.13), transparent 70%),
-    radial-gradient(50rem 40rem at 60% 120%, rgb(86 57 181 / 0.3), transparent 72%);
 }
 
 @utility site-display {
@@ -102,15 +72,11 @@ html:has(dialog:modal) {
   font-weight: 480;
 }
 
-/* The rail: headings on public pages, contents in articles, navigation in the dashboard. */
-@utility site-rail {
-  @apply grid grid-cols-1 lg:grid-cols-[17rem_minmax(0,1fr)];
+/* Contents or facts beside the text they belong to. */
+@utility site-split {
+  @apply site-container grid grid-cols-1 lg:grid-cols-[15rem_minmax(0,1fr)] lg:gap-x-16 xl:gap-x-24;
 
-  & > :first-child {
-    @apply min-w-0 lg:border-e lg:border-border;
-  }
-
-  & > :last-child {
+  & > * {
     @apply min-w-0;
   }
 }
@@ -138,10 +104,6 @@ html:has(dialog:modal) {
   }
 }
 
-@utility text-plain {
-  color: var(--plain-ink);
-}
-
 @utility scrollbar-none {
   -ms-overflow-style: none;
   scrollbar-width: none;
@@ -160,6 +122,16 @@ html:has(dialog:modal) {
     animation-duration: var(--duration-state);
   }
 
+  /* The halves of the hero mark meet once, when the page opens. */
+  .seal-enter path {
+    animation: seal-enter var(--duration-seal) var(--ease-settle) backwards;
+    --seal-from: -7px;
+  }
+
+  .seal-enter path + path {
+    --seal-from: 7px;
+  }
+
   .site-enter {
     animation: site-enter var(--duration-enter) var(--ease-settle) both;
   }
@@ -170,6 +142,13 @@ html:has(dialog:modal) {
       animation-timeline: view();
       animation-range: entry 0% entry 35%;
     }
+  }
+}
+
+@keyframes seal-enter {
+  from {
+    translate: var(--seal-from) var(--seal-from);
+    opacity: 0;
   }
 }
 

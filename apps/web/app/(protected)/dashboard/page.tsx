@@ -18,7 +18,7 @@ import { RotationCard } from "@/components/dashboard/rotation-card";
 import { ServiceAccountsCard } from "@/components/dashboard/service-accounts-card";
 import { type Stat, StatStrip } from "@/components/dashboard/stat-strip";
 import { Dialog } from "@/components/dialog";
-import { SealStill } from "@/components/seal/still";
+import { SealMark } from "@/components/seal-mark";
 import { StatusBox } from "@/components/status-box";
 import { usePaginatedActionLogs } from "@/hooks/usePaginatedActionLogs";
 import { useProCheckout } from "@/hooks/useProCheckout";
@@ -291,8 +291,8 @@ export default function DashboardPage() {
       </Dialog>
 
       <div className="site-enter site-sheet">
-        <div className="dark stage stage-glow mt-3 sm:mt-4">
-          <SealStill className="absolute -end-20 -top-24 -z-10 w-[24rem] opacity-90 max-sm:opacity-45 sm:-end-6 sm:-top-28 sm:w-[30rem]" />
+        <div className="dark stage mt-3 sm:mt-4">
+          <SealMark className="absolute -end-16 -top-16 -z-10 size-[18rem] text-[var(--violet-800)] sm:-end-10 sm:-top-24 sm:size-[25rem] sm:text-[var(--violet-600)]" />
           <div className="px-5 pt-10 pb-9 sm:px-7 sm:pt-16 sm:pb-12">
             <h1 className="max-w-[14em] font-display text-[2.25rem] leading-[1.05] tracking-[-0.035em] text-balance wrap-anywhere [font-weight:480] sm:text-5xl">
               {greeting(t, firstName)}

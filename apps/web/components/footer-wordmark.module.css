@@ -1,8 +1,0 @@
-/* The artwork is painted for dark surfaces, like the hero lock. */
-.art {
-  filter: invert(1) hue-rotate(180deg) brightness(0.74) saturate(1.1);
-}
-
-:global(.dark) .art {
-  filter: saturate(0.78);
-}

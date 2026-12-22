@@ -207,7 +207,7 @@ function CopyField({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 space-y-1.5">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <div className="flex items-center gap-2 border border-border bg-muted/20 ps-3">
+      <div className="flex items-center gap-2 rounded-[0.625rem] border border-border bg-muted/20 ps-3">
         <code className="min-w-0 flex-1 overflow-x-auto whitespace-nowrap font-mono text-xs text-foreground scrollbar-none">
           {value}
         </code>
@@ -1148,7 +1148,7 @@ export function OrganizationSettings({
                           <CopyField label="Redirect URI" value={provider.redirectUri} />
                           <div className="space-y-1.5">
                             <p className="text-xs text-muted-foreground">Client ID</p>
-                            <p className="flex min-h-[2.875rem] items-center border border-border bg-muted/20 px-3 font-mono text-xs text-foreground">
+                            <p className="flex min-h-[2.875rem] items-center rounded-[0.625rem] border border-border bg-muted/20 px-3 font-mono text-xs text-foreground">
                               {provider.oidcConfig?.clientIdLastFour ?? "****"}
                             </p>
                           </div>
@@ -1281,7 +1281,7 @@ export function OrganizationSettings({
                       return (
                         <div
                           key={connection.id}
-                          className="flex flex-wrap items-center justify-between gap-3 border border-border p-3"
+                          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border p-3"
                         >
                           <div className="min-w-0">
                             <p className="font-mono text-sm text-foreground">

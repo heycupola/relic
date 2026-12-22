@@ -88,7 +88,7 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
             <code
               className={cn(
                 styles.revealed,
-                "text-plain block max-h-40 w-fit max-w-full overflow-auto rounded-lg px-2.5 py-1.5 font-mono text-[13px] leading-5 break-all whitespace-pre-wrap",
+                "block bg-muted text-foreground max-h-40 w-fit max-w-full overflow-auto rounded-lg px-2.5 py-1.5 font-mono text-[13px] leading-5 break-all whitespace-pre-wrap",
               )}
             >
               {value}

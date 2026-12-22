@@ -13,7 +13,7 @@ import {
   StatusLabel,
   type Tone,
 } from "@/components/dashboard/primitives";
-import { SealMark } from "@/components/seal/mark";
+import { SealMark } from "@/components/seal-mark";
 import { StatusBox } from "@/components/status-box";
 import { formatTimeAgo, pluralize } from "@/lib/format";
 import { focusRing } from "@/lib/styles";

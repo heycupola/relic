@@ -33,7 +33,7 @@ const TABS = [
   { href: "/dashboard/settings", label: "dashboard.nav.settings", icon: Settings },
 ] as const;
 
-const railLink = `flex min-h-10 w-full items-center gap-3 rounded-[0.625rem] px-3 text-start text-sm font-medium text-foreground/65 transition-colors hover:bg-foreground/[0.05] hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-[inset_0_1px_0_rgb(255_255_255/0.08),0_0_0_1px_var(--border),0_1px_2px_rgb(38_24_84/0.06)] aria-[current=page]:[&>svg]:text-ink ${focusRing}`;
+const railLink = `flex min-h-10 w-full items-center gap-3 rounded-[0.625rem] px-3 text-start text-sm font-medium text-foreground/65 transition-colors hover:bg-foreground/[0.05] hover:text-foreground aria-[current=page]:bg-card aria-[current=page]:text-foreground aria-[current=page]:shadow-[0_0_0_1px_var(--border),0_1px_2px_rgb(38_24_84/0.06)] aria-[current=page]:[&>svg]:text-ink ${focusRing}`;
 const barLink = `inline-flex min-h-11 items-center gap-1.5 px-1 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`;
 
 /** The rail on wide screens; a top bar with scrolling tabs everywhere else. */
@@ -83,7 +83,7 @@ export function DashboardNav() {
   );
 
   return (
-    <div className="sticky top-0 z-40 bg-sidebar/92 backdrop-blur-lg lg:static lg:bg-transparent lg:backdrop-blur-none">
+    <div className="sticky top-0 z-40 bg-sidebar lg:static lg:bg-transparent">
       <CommandPalette
         open={paletteOpen}
         onOpenChange={setPaletteOpen}

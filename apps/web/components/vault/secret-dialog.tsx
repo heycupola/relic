@@ -249,7 +249,7 @@ export function SecretDialog({
                   autoCapitalize="off"
                   spellCheck={false}
                   disabled={saving}
-                  className="w-full resize-y border border-border bg-background p-2.5 font-mono text-sm text-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
+                  className="w-full resize-y rounded-[0.625rem] border border-input bg-card p-2.5 font-mono text-sm text-foreground transition-colors hover:border-foreground/50 focus:border-foreground focus:outline-none disabled:opacity-50"
                 />
               </div>
 

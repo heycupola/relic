@@ -97,7 +97,7 @@ export function Dialog({
   return createPortal(
     <div className="fixed inset-0 z-[70] flex items-end justify-center p-0 pt-[env(safe-area-inset-top)] sm:items-center sm:p-4">
       <div
-        className="fixed inset-0 bg-[#07050d]/60 backdrop-blur-sm"
+        className="fixed inset-0 bg-[#07050d]/60"
         onClick={() => {
           if (dismissibleRef.current) onClose();
         }}

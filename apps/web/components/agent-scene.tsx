@@ -19,7 +19,7 @@ const REQUEST = [
 ] as const;
 
 const dialogButton =
-  "h-9 rounded-lg px-3.5 text-[13px] font-medium shadow-[inset_0_1px_0_rgb(255_255_255/0.14),0_1px_2px_rgb(0_0_0/0.4)] transition-[background-color,translate] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white pointer-coarse:h-11";
+  "h-9 rounded-lg px-3.5 text-[13px] font-medium shadow-[0_1px_2px_rgb(0_0_0/0.4)] transition-[background-color,translate] active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white pointer-coarse:h-11";
 
 /** The approval dialog of the macOS app, wired to the transcript the agent gets back. */
 export function AgentScene() {
@@ -36,7 +36,7 @@ export function AgentScene() {
         />
       </div>
       <div className="mt-10 px-2 sm:px-3 lg:mt-14">
-        <div className="dark stage stage-glow mx-auto grid max-w-[88rem] gap-6 px-3 py-6 sm:p-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-center lg:gap-0 lg:px-16 lg:py-20">
+        <div className="dark stage mx-auto grid max-w-[88rem] gap-6 px-3 py-6 sm:p-10 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)] lg:items-center lg:gap-0 lg:px-16 lg:py-20">
           <Window title="claude — shop" className="lg:-me-24 lg:h-[31rem]">
             <div className="flex-1 space-y-5 p-5 font-mono text-[13px] leading-6 sm:p-7 lg:pe-32">
               <p>
@@ -90,10 +90,10 @@ export function AgentScene() {
             dir="ltr"
             role="group"
             aria-label="Approve command with secrets?"
-            className="window relative z-10 bg-[#1a162b]/90 text-start backdrop-blur-2xl max-lg:mx-2 sm:max-lg:mx-10"
+            className="window relative z-10 bg-[var(--violet-850)] text-start max-lg:mx-2 sm:max-lg:mx-10"
           >
             <div className="flex gap-3.5 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
-              <span className="grid size-11 shrink-0 place-items-center rounded-[0.7rem] bg-[var(--violet-950)] shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_0_0_1px_rgb(255_255_255/0.08)]">
+              <span className="grid size-11 shrink-0 place-items-center rounded-[0.7rem] bg-[var(--violet-950)] shadow-[0_0_0_1px_rgb(255_255_255/0.08)]">
                 {/* oxlint-disable-next-line nextjs/no-img-element */}
                 <img src="/relic-mark-light.svg" alt="" className="size-7" />
               </span>

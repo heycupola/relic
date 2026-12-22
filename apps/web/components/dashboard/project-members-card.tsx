@@ -57,7 +57,7 @@ export function ProjectMembersCard({
             return (
               <li key={member.id} className="flex items-start gap-3 px-5 py-3 sm:px-6">
                 <span
-                  className="mt-0.5 flex size-7 shrink-0 items-center justify-center border border-border bg-muted/20 font-mono text-xs uppercase text-foreground/70"
+                  className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded-lg border border-border bg-muted/20 font-mono text-xs uppercase text-foreground/70"
                   aria-hidden="true"
                 >
                   {(displayName ?? email).slice(0, 1)}
