@@ -22,7 +22,7 @@ export async function Hero() {
         {/* Keeps the headline readable where it meets the seal. */}
         <div
           aria-hidden="true"
-          className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,var(--brand-violet-950)_34%,transparent_68%)] md:bg-[linear-gradient(to_right,rgb(7_5_13/0.72)_22%,transparent_52%)] md:rtl:bg-[linear-gradient(to_left,rgb(7_5_13/0.72)_22%,transparent_52%)]"
+          className="absolute inset-0 -z-10 bg-[linear-gradient(to_top,var(--violet-950)_34%,transparent_68%)] md:bg-[linear-gradient(to_right,rgb(7_5_13/0.72)_22%,transparent_52%)] md:rtl:bg-[linear-gradient(to_left,rgb(7_5_13/0.72)_22%,transparent_52%)]"
         />
         <div className="site-container flex flex-1 flex-col justify-end pt-[19rem] pb-9 md:justify-center md:pt-14 md:pb-10">
           {release && (
@@ -40,7 +40,7 @@ export async function Hero() {
               />
             </Link>
           )}
-          <h1 className="site-enter font-display text-[clamp(2.375rem,10.4vw,3.5rem)] leading-[1.01] tracking-[-0.04em] text-balance [font-stretch:112%] [font-weight:480] md:max-w-[62%] md:text-[clamp(3rem,5.9vw,5.625rem)]">
+          <h1 className="site-enter font-display text-[clamp(2.375rem,10.4vw,3.5rem)] leading-[1.01] tracking-[-0.04em] text-balance [font-weight:480] md:max-w-[62%] md:text-[clamp(3rem,5.9vw,5.625rem)]">
             <Trans id="home.headline" />{" "}
             <span className="text-foreground/60">
               <Trans id="home.subhead" />

@@ -4,7 +4,7 @@ import { useEffect, useRef } from "react";
 import styles from "./footer-wordmark.module.css";
 import { clamp, glyph, noise, sample, tone } from "./hero-art/graphics";
 
-const LOGO_RATIO = 103 / 256;
+const LOGO_RATIO = 738 / 1977;
 // The wordmark rises out of the bottom bar, so only its upper part is drawn.
 const VISIBLE = 0.7;
 const SLOPE = 0.38;

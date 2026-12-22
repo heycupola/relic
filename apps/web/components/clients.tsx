@@ -111,7 +111,7 @@ export function Clients() {
             >
               <Scene />
             </div>
-            <div className="relative flex flex-col gap-x-10 gap-y-1 border-t border-white/[0.08] bg-[var(--brand-violet-950)]/85 px-5 py-6 backdrop-blur-2xl sm:px-10 md:flex-row md:items-center md:justify-between">
+            <div className="relative flex flex-col gap-x-10 gap-y-1 border-t border-white/[0.08] bg-[var(--violet-950)]/85 px-5 py-6 backdrop-blur-2xl sm:px-10 md:flex-row md:items-center md:justify-between">
               <p className="max-w-2xl text-base leading-relaxed text-pretty text-foreground/85 max-md:min-h-[5rem] lg:text-lg">
                 {t(description)}
               </p>

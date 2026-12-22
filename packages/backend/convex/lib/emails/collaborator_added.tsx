@@ -75,7 +75,7 @@ export const CollaboratorAddedEmail = ({
 export default CollaboratorAddedEmail;
 
 const main = {
-  backgroundColor: "#0A0A0A",
+  backgroundColor: "#07050D",
   fontFamily: "'Geist', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
   padding: "40px 0",
 };
@@ -168,7 +168,7 @@ const button = {
   backgroundColor: "#fafaf9",
   border: "2px solid #fafaf9",
   borderRadius: "0",
-  color: "#0A0A0A",
+  color: "#07050D",
   fontSize: "14px",
   fontWeight: "600",
   textDecoration: "none",

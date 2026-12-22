@@ -5,7 +5,7 @@ import { Window } from "./window";
 
 // Each scene copies the real client: names, order, and messages come from apps/docs and the apps.
 
-const violet = "text-[var(--brand-violet-300)]";
+const violet = "text-[var(--violet-300)]";
 
 function Keycap({ children }: { children: ReactNode }) {
   return (
@@ -56,7 +56,7 @@ export function TerminalScene() {
 }
 
 export function EditorScene() {
-  const keyword = "text-[var(--brand-violet-400)]";
+  const keyword = "text-[var(--violet-400)]";
   const lines: ReactNode[] = [
     <>
       <i className={keyword}>import</i> {"{ createClient }"} <i className={keyword}>from</i>{" "}
@@ -97,7 +97,7 @@ export function EditorScene() {
           &quot;REDIS_URL&quot; is not a secret in the Relic &quot;development&quot; environment.
         </p>
       </div>
-      <div className="flex h-8 items-center gap-5 bg-[var(--brand-violet-700)] px-4 text-xs">
+      <div className="flex h-8 items-center gap-5 bg-[var(--violet-700)] px-4 text-xs">
         <span className="flex items-center gap-1.5">
           <LockKeyhole className="size-3" /> development
         </span>
@@ -133,7 +133,7 @@ export function WebScene() {
               >
                 {name}
                 <span
-                  className={index === 0 ? "text-[var(--brand-ember)] lg:hidden" : "text-white/30"}
+                  className={index === 0 ? "text-[var(--ember-400)] lg:hidden" : "text-white/30"}
                 >
                   {index === 0 ? "postgres://…" : "••••••••"}
                 </span>
@@ -143,7 +143,7 @@ export function WebScene() {
         </ul>
         <div className="hidden space-y-5 border-s border-white/[0.07] bg-black/20 p-5 lg:block">
           <p className="font-mono text-[13px]">DATABASE_URL</p>
-          <p className="rounded-lg bg-black/40 p-3 font-mono text-[13px] leading-6 break-all text-[var(--brand-ember)] shadow-[inset_0_0_0_1px_rgb(255_161_65/0.25)]">
+          <p className="rounded-lg bg-black/40 p-3 font-mono text-[13px] leading-6 break-all text-[var(--ember-400)] shadow-[inset_0_0_0_1px_rgb(255_161_65/0.25)]">
             postgres://app@localhost:5432/shop
           </p>
           <p className="flex justify-between text-white/55">
@@ -189,7 +189,7 @@ export function ChromeScene() {
               <Eye className="size-4 text-white/60" />
             </p>
           </div>
-          <p className="rounded-lg bg-[var(--brand-violet-600)] py-2.5 text-center font-medium">
+          <p className="rounded-lg bg-[var(--violet-600)] py-2.5 text-center font-medium">
             Save to vault
           </p>
         </div>

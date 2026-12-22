@@ -6,7 +6,7 @@
 
 .seam {
   --keys: 0%;
-  transition: --seam 900ms var(--brand-ease);
+  transition: --seam 900ms var(--ease-settle);
 }
 
 .seam[data-dragging="true"] {
@@ -64,7 +64,7 @@
     inset 0 1px 0 rgb(255 255 255 / 0.25),
     0 0 0 1px rgb(255 255 255 / 0.12),
     0 8px 20px rgb(0 0 0 / 0.5);
-  transition: scale 200ms var(--brand-ease);
+  transition: scale 200ms var(--ease-settle);
 }
 
 .track:hover .light::after {

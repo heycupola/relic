@@ -37,7 +37,7 @@ export function StatStrip({ stats, isLoading }: { stats: Stat[]; isLoading?: boo
             </dd>
           ) : (
             <dd className="flex flex-1 flex-col gap-1">
-              <div className="flex-1 font-display text-2xl leading-8 tracking-[-0.03em] wrap-anywhere tabular-nums [font-stretch:112%] [font-weight:480] sm:text-[1.75rem]">
+              <div className="flex-1 font-display text-2xl leading-8 tracking-[-0.03em] wrap-anywhere tabular-nums [font-weight:480] sm:text-[1.75rem]">
                 {value}
               </div>
               <div

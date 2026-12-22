@@ -165,7 +165,7 @@ export function WhoSees() {
                           aria-hidden="true"
                           className={cn(
                             styles.sealed,
-                            "site-enter absolute inset-0 ps-4 text-[var(--brand-violet-400)] md:ps-6",
+                            "site-enter absolute inset-0 ps-4 text-[var(--violet-400)] md:ps-6",
                           )}
                         >
                           {viewer.sealed[index]}

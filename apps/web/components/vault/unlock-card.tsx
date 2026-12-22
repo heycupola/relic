@@ -60,7 +60,7 @@ export function UnlockCard({
         <div className="space-y-3">
           <h2
             id={`${inputId}-title`}
-            className="font-display text-3xl leading-[1.1] tracking-[-0.035em] text-balance wrap-anywhere [font-stretch:112%] [font-weight:480] sm:text-4xl"
+            className="font-display text-3xl leading-[1.1] tracking-[-0.035em] text-balance wrap-anywhere [font-weight:480] sm:text-4xl"
           >
             Unlock {projectName}
           </h2>

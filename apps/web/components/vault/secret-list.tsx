@@ -95,7 +95,7 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
             </code>
           ) : (
             <span
-              className="px-2.5 font-mono text-[13px] tracking-widest text-[var(--brand-violet-400)]/70 select-none"
+              className="px-2.5 font-mono text-[13px] tracking-widest text-[var(--violet-400)]/70 select-none"
               aria-label="Value hidden"
             >
               ••••••••••••

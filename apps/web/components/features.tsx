@@ -116,14 +116,14 @@ function Transcript({ lines }: { lines: Line[] }) {
           key={index}
           className={cn(
             "site-enter block min-h-7 text-white/90 lg:min-h-8",
-            tone === "ink" && "text-[var(--brand-violet-300)]",
+            tone === "ink" && "text-[var(--violet-300)]",
             tone === "muted" && "text-white/55",
           )}
           style={{ animationDelay: `${index * 45}ms` }}
         >
           {text.startsWith("$ ") ? (
             <>
-              <span className="text-[var(--brand-violet-400)] select-none">$ </span>
+              <span className="text-[var(--violet-400)] select-none">$ </span>
               {text.slice(2)}
             </>
           ) : (
@@ -154,7 +154,7 @@ export function Features() {
                       type="button"
                       aria-expanded={open}
                       onClick={() => setSelected(command)}
-                      className="flex min-h-14 w-full items-baseline justify-between gap-4 rounded-md py-4 text-start font-display text-xl tracking-[-0.02em] text-foreground/65 transition-colors [font-stretch:108%] [font-weight:480] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground aria-expanded:text-foreground lg:text-2xl"
+                      className="flex min-h-14 w-full items-baseline justify-between gap-4 rounded-md py-4 text-start font-display text-xl tracking-[-0.02em] text-foreground/65 transition-colors [font-weight:480] hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground aria-expanded:text-foreground lg:text-2xl"
                     >
                       {t(DEMOS[command].title)}
                       <code

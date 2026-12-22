@@ -16,7 +16,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Logo } from "@/components/logo";
-import { SealMark } from "@/components/seal/mark";
 import { ViewControls } from "@/components/view-controls";
 import { authClient } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -77,10 +76,9 @@ export function DashboardNav() {
     <Link
       href="/"
       aria-label={t("common.home")}
-      className={`group inline-flex min-h-11 items-center gap-2.5 rounded-md ${focusRing}`}
+      className={`group inline-flex min-h-11 items-center rounded-md ${focusRing}`}
     >
-      <SealMark className="size-7" />
-      <Logo className="h-[1.375rem] sm:h-[1.375rem]" />
+      <Logo />
     </Link>
   );
 

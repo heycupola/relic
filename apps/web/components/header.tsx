@@ -131,7 +131,7 @@ export function Header() {
         <Link
           href="/"
           aria-label={t("common.home")}
-          className={`inline-flex min-h-11 shrink-0 items-center py-2 ${focusRing}`}
+          className={`group inline-flex min-h-11 shrink-0 items-center rounded-md py-2 ${focusRing}`}
           onContextMenu={handleContextMenu}
           onClick={() => setMobileMenuOpen(false)}
         >

@@ -24,7 +24,7 @@ export function PageHeader({ title, description, actions, back }: PageHeaderProp
       )}
       <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0 space-y-2.5">
-          <h1 className="font-display text-[2rem] leading-[1.1] tracking-[-0.035em] text-balance wrap-anywhere [font-stretch:112%] [font-weight:480] sm:text-4xl">
+          <h1 className="font-display text-[2rem] leading-[1.1] tracking-[-0.035em] text-balance wrap-anywhere [font-weight:480] sm:text-4xl">
             {title}
           </h1>
           {description && (

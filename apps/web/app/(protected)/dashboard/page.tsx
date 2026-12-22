@@ -294,7 +294,7 @@ export default function DashboardPage() {
         <div className="dark stage stage-glow mt-3 sm:mt-4">
           <SealStill className="absolute -end-20 -top-24 -z-10 w-[24rem] opacity-90 max-sm:opacity-45 sm:-end-6 sm:-top-28 sm:w-[30rem]" />
           <div className="px-5 pt-10 pb-9 sm:px-7 sm:pt-16 sm:pb-12">
-            <h1 className="max-w-[14em] font-display text-[2.25rem] leading-[1.05] tracking-[-0.035em] text-balance wrap-anywhere [font-stretch:112%] [font-weight:480] sm:text-5xl">
+            <h1 className="max-w-[14em] font-display text-[2.25rem] leading-[1.05] tracking-[-0.035em] text-balance wrap-anywhere [font-weight:480] sm:text-5xl">
               {greeting(t, firstName)}
             </h1>
             <p className="mt-3 max-w-md leading-relaxed text-pretty text-foreground/75">

@@ -40,12 +40,12 @@ export function AgentScene() {
           <Window title="claude — shop" className="lg:-me-24 lg:h-[31rem]">
             <div className="flex-1 space-y-5 p-5 font-mono text-[13px] leading-6 sm:p-7 lg:pe-32">
               <p>
-                <span className="text-[var(--brand-violet-300)]">&gt; </span>
+                <span className="text-[var(--violet-300)]">&gt; </span>
                 Does checkout pass against the dev database?
               </p>
               <div>
                 <p className="text-white/85">
-                  <span className="text-[var(--brand-violet-400)]">● </span>
+                  <span className="text-[var(--violet-400)]">● </span>
                   relic · check-keys
                 </p>
                 <p className="ps-4 text-white/55">DATABASE_URL, STRIPE_SECRET_KEY</p>
@@ -57,7 +57,7 @@ export function AgentScene() {
                 <p className="text-white/85">
                   <span
                     className={cn(
-                      "text-[var(--brand-violet-400)]",
+                      "text-[var(--violet-400)]",
                       decision === "pending" && "animate-pulse",
                     )}
                   >
@@ -71,7 +71,7 @@ export function AgentScene() {
                 )}
                 {decision === "allowed" && (
                   <div className="site-enter">
-                    <p className="ps-4 text-[var(--brand-violet-300)]">{'{ "exitCode": 0 }'}</p>
+                    <p className="ps-4 text-[var(--violet-300)]">{'{ "exitCode": 0 }'}</p>
                     <p className="mt-5">Yes. The checkout tests exit with 0.</p>
                   </div>
                 )}
@@ -93,7 +93,7 @@ export function AgentScene() {
             className="window relative z-10 bg-[#1a162b]/90 text-start backdrop-blur-2xl max-lg:mx-2 sm:max-lg:mx-10"
           >
             <div className="flex gap-3.5 px-5 pt-5 pb-4 sm:px-6 sm:pt-6">
-              <span className="grid size-11 shrink-0 place-items-center rounded-[0.7rem] bg-[var(--brand-violet-950)] shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_0_0_1px_rgb(255_255_255/0.08)]">
+              <span className="grid size-11 shrink-0 place-items-center rounded-[0.7rem] bg-[var(--violet-950)] shadow-[inset_0_1px_0_rgb(255_255_255/0.18),0_0_0_1px_rgb(255_255_255/0.08)]">
                 {/* oxlint-disable-next-line nextjs/no-img-element */}
                 <img src="/relic-mark-light.svg" alt="" className="size-7" />
               </span>
@@ -138,7 +138,7 @@ export function AgentScene() {
                   <button
                     type="button"
                     onClick={() => setDecision("allowed")}
-                    className={`${dialogButton} bg-[var(--brand-violet-600)] hover:bg-[var(--brand-violet-500)]`}
+                    className={`${dialogButton} bg-[var(--violet-600)] hover:bg-[var(--violet-500)]`}
                   >
                     Allow once
                   </button>

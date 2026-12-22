@@ -6,16 +6,18 @@
     var(--font-geist-sans), ui-sans-serif, system-ui, "Noto Sans", "Noto Sans Arabic",
     "Noto Sans SC", "Noto Sans JP", "Noto Sans KR", sans-serif;
   --font-mono: var(--font-geist-mono), ui-monospace, monospace;
-  /* Mona Sans has no Cyrillic, Arabic or CJK; those fall through to the text face. */
-  --font-display: var(--font-mona-sans), var(--font-sans);
+  /* The display face has no Cyrillic, Arabic, or CJK; those fall through to the text face. */
+  --font-display: var(--font-relic-display), var(--font-sans);
 }
 
 :root {
   color-scheme: light;
+  --plain-ink: var(--ember-700);
 }
 
 .dark {
   color-scheme: dark;
+  --plain-ink: var(--ember-400);
 }
 
 html:has(dialog:modal) {
@@ -82,7 +84,7 @@ html:has(dialog:modal) {
   isolation: isolate;
   overflow: hidden;
   color: var(--foreground);
-  background-color: var(--brand-violet-950);
+  background-color: var(--violet-950);
   border-radius: clamp(1.125rem, 2vw, 1.75rem);
   box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.06);
 }
@@ -98,7 +100,6 @@ html:has(dialog:modal) {
 @utility site-display {
   @apply font-display text-[clamp(1.875rem,4.4vw,3.375rem)] leading-[1.08] tracking-[-0.035em] text-balance;
   font-weight: 480;
-  font-stretch: 112%;
 }
 
 /* The rail: headings on public pages, contents in articles, navigation in the dashboard. */
@@ -117,7 +118,6 @@ html:has(dialog:modal) {
 @utility site-heading {
   @apply font-display text-[1.625rem] leading-[1.2] tracking-[-0.03em] text-balance;
   font-weight: 480;
-  font-stretch: 112%;
 }
 
 /* Dashboard pages: panels that float on the ground of the shell. */
@@ -128,14 +128,13 @@ html:has(dialog:modal) {
 @utility site-title {
   @apply font-display text-[clamp(2.125rem,8vw,2.75rem)] leading-[1.06] tracking-[-0.035em] text-balance sm:text-5xl lg:text-[4rem];
   font-weight: 480;
-  font-stretch: 112%;
 }
 
 @utility text-ink {
   color: var(--electric-ink);
 
   .dark & {
-    color: var(--brand-lilac);
+    color: var(--violet-300);
   }
 }
 
@@ -158,11 +157,11 @@ html:has(dialog:modal) {
 
   ::view-transition-old(root),
   ::view-transition-new(root) {
-    animation-duration: var(--brand-duration-fast);
+    animation-duration: var(--duration-state);
   }
 
   .site-enter {
-    animation: site-enter var(--brand-duration-enter) var(--brand-ease) both;
+    animation: site-enter var(--duration-enter) var(--ease-settle) both;
   }
 
   @supports (animation-timeline: view()) {

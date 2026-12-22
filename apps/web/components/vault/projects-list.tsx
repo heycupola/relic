@@ -77,7 +77,7 @@ function ProjectRow({ project }: { project: VaultProjectSummary }) {
         <StatusLabel status={meta.label} toneName={meta.tone} />
       </div>
       <div className="mt-auto min-w-0 pt-10">
-        <p className="flex items-center gap-2 font-display text-xl tracking-[-0.025em] [font-stretch:108%] [font-weight:480]">
+        <p className="flex items-center gap-2 font-display text-xl tracking-[-0.025em] [font-weight:480]">
           <span className="truncate">{project.name}</span>
           {linkable && (
             <ArrowRight
@@ -99,7 +99,7 @@ function ProjectRow({ project }: { project: VaultProjectSummary }) {
         <Link
           href={`/dashboard/projects/${project.id}`}
           className={cn(
-            "panel group flex min-h-48 w-full flex-col p-5 transition-[translate] duration-300 ease-[var(--brand-ease)] motion-safe:hover:-translate-y-0.5",
+            "panel group flex min-h-48 w-full flex-col p-5 transition-[translate] duration-300 ease-[var(--ease-settle)] motion-safe:hover:-translate-y-0.5",
             focusRing,
           )}
         >

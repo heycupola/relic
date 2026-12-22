@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono, Mona_Sans } from "next/font/google";
+import { Geist, Geist_Mono } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 import {
   BLOG_FEED_PATH,
@@ -20,10 +21,10 @@ import { ConvexClientProvider, PostHogProvider, ThemeProvider } from "./provider
 
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist-sans" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono" });
-const monaSans = Mona_Sans({
-  subsets: ["latin", "latin-ext", "vietnamese"],
-  axes: ["wdth"],
-  variable: "--font-mona-sans",
+const relicDisplay = localFont({
+  src: "./fonts/RelicDisplayVF.woff2",
+  weight: "400 600",
+  variable: "--font-relic-display",
 });
 
 export const metadata: Metadata = {
@@ -64,7 +65,7 @@ export default async function RootLayout({
     <html
       lang={htmlLang(locale)}
       dir={localeDirection(locale)}
-      className={`${geist.variable} ${geistMono.variable} ${monaSans.variable}`}
+      className={`${geist.variable} ${geistMono.variable} ${relicDisplay.variable}`}
       suppressHydrationWarning
     >
       <head>

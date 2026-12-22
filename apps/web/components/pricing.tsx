@@ -30,7 +30,7 @@ function Price({ amount }: { amount: number }) {
   const { t } = useI18n();
   return (
     <p className="flex items-baseline gap-1.5">
-      <span className="font-display text-6xl tracking-[-0.045em] tabular-nums [font-stretch:112%] [font-weight:480]">
+      <span className="font-display text-6xl tracking-[-0.045em] tabular-nums [font-weight:480]">
         ${amount}
       </span>
       <span className="text-sm text-foreground/60">{t("plans.period")}</span>
