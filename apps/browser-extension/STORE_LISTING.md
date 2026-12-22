@@ -23,33 +23,38 @@ Save API keys and logins to your encrypted Relic vault. Fill supported logins on
 **Detailed description:**
 
 ```text
-Relic for Chrome connects your browser to your personal Relic vault through the Relic CLI on the same device.
+Save API keys and logins to your encrypted Relic vault without leaving the browser. On a Mac, fill a saved login on its own site after you approve it.
+
+Relic for Chrome works through the Relic CLI on the same device. You need the CLI and a Relic account to use it.
 
 SAVE API KEYS AND LOGINS
-• Open the Relic popup, type an API key or login, and choose Save to vault.
-• The Relic CLI encrypts the item on your device. The browser does not store the value.
-• Saving does not read pages, tabs, the clipboard, cookies, or saved browser passwords.
-• The save host can only save. It has no read, list, or export method.
+• Click Relic, type an API key or login, and choose Save to vault.
+• The Relic CLI encrypts the item on your device before it syncs.
+• Saving does not read web pages, tabs, the clipboard, cookies, or saved browser passwords.
+• Saving is one-way: this part of the extension cannot read, list, or export your vault.
 
-FILL A SAVED LOGIN (macOS)
-• Open a supported HTTPS login page, click Relic, and choose Fill.
-• Relic opens a separate window that stays open while you choose a login and approve the fill on your Mac.
-• The saved URL must match the site's exact HTTPS origin, including its port. Relic fills only one visible, same-origin POST form with two empty, required fields: username and password. It does not submit the form.
-• The site can read both fields once filled. Use Fill only on sites you trust.
-• Fill is opt-in and runs only after you click Choose login and approve a specific login on your Mac.
+FILL A SAVED LOGIN (macOS ONLY)
+• Open an HTTPS login page, click Relic, and open the Fill window.
+• Click Choose login, pick a login, and approve it on your Mac. Every fill needs a new approval.
+• The saved URL must match the site's exact HTTPS domain and port.
+• Fill supports simple login forms with one empty username field and one empty password field. Some sites are not supported.
+• Relic never submits the form. The site can read both fields once they are filled, so use Fill only on sites you trust.
 
 MINIMAL ACCESS
-• Permissions: nativeMessaging, activeTab, and scripting. No host permissions, browser storage, tabs, cookies, or clipboard access.
-• No background worker, persistent content scripts, analytics, telemetry, or remote code.
-• Save-only and fill requests use separate native hosts with separate privileges.
+• Three permissions: nativeMessaging, activeTab, and scripting.
+• No standing access to any site, and nothing fills on page load.
+• No analytics, telemetry, or remote code.
+• The extension does not store your keys or passwords in the browser.
 
-REQUIREMENTS
-• Install and sign in to the Relic CLI on the same device: https://withrelic.com
-• Run relic browser install once to connect the extension to the CLI (Relic CLI 0.14.0 or later).
-• Chrome 123 or later. Fill requires macOS.
-• Setup guide: https://docs.withrelic.com/guides/browser-extension
+GET STARTED
+1. Install the Relic CLI (0.14.0 or later) from https://withrelic.com
+2. Run relic login, then run relic once to set your master password.
+3. Run relic browser install to connect the extension.
 
-Relic is an end-to-end encrypted secrets manager for developers and AI agents. Learn more at https://withrelic.com
+Save works on macOS, Linux, and Windows. Fill requires macOS. Chrome 123 or later.
+
+Setup guide: https://docs.withrelic.com/guides/browser-extension
+Source code: https://github.com/heycupola/relic
 ```
 
 ## Single purpose
@@ -75,7 +80,7 @@ Required to identify the active tab's HTTPS origin and target only that tab when
 **`scripting`**
 
 ```text
-Required to run the fill function in the active tab's isolated world after you approve a specific login. No content scripts are declared and nothing runs until you click Choose login.
+Required to check the active tab's login form when you click Choose login, and to fill it after you approve a specific login. No content scripts are declared and nothing runs in a page before that click.
 ```
 
 **Host permissions:** None requested.
@@ -105,6 +110,25 @@ Upload these from [`store/`](store). The screenshots render the real popup and F
 
 - **Homepage URL:** https://withrelic.com
 - **Support URL:** https://github.com/heycupola/relic/issues
+
+## Distribution
+
+- **Payments:** Free of charge
+- **Visibility:** Public
+- **Regions:** All regions
+
+## Test instructions
+
+```text
+No test credentials needed. Sign in with any Google or GitHub account (free plan).
+1. Install the CLI: https://withrelic.com
+2. Run: relic login
+3. Run: relic (set a master password)
+4. Run: relic browser install
+5. Click the Relic icon, enter a name and any test value, then Save to vault. Run: relic vault list to see it.
+Fill needs macOS and a saved login whose URL matches the open HTTPS page.
+Guide: https://docs.withrelic.com/guides/browser-extension
+```
 
 ## Upload archive
 
