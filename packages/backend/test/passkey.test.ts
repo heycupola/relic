@@ -172,7 +172,7 @@ describe("passkeys", () => {
       });
       expect(verifyAuthenticationResponse).toHaveBeenCalledWith(
         expect.objectContaining({
-          expectedOrigin: origin,
+          expectedOrigin: [origin],
           expectedRPID: RP_ID,
           expectedChallenge: options.response.challenge,
           credential: expect.objectContaining({ id, counter: 0 }),
