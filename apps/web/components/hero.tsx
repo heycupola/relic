@@ -1,13 +1,25 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { getChangelogEntries } from "@/lib/content";
-import { Trans } from "@/lib/i18n";
+import { type MessageKey, Trans } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { focusRing, primaryButton } from "@/lib/styles";
 import { AppPreview } from "./app-preview";
 import { type ArtVariant, HeroCanvas } from "./hero-art/canvas";
 import { LocalizedSection } from "./localized-section";
 import { LockArt } from "./lock-art";
+
+/** A claim in the pitch. It leads to the section that shows it. */
+function Claim({ href, id }: { href: string; id: MessageKey }) {
+  return (
+    <a
+      href={href}
+      className={`bg-electric-ink/10 box-decoration-clone sm:whitespace-nowrap px-1 py-0.5 text-ink transition-colors hover:bg-electric-ink/20 ${focusRing}`}
+    >
+      <Trans id={id} />
+    </a>
+  );
+}
 
 export async function Hero({ artwork }: { artwork: ArtVariant | "original" }) {
   const release = (await getChangelogEntries()).find((entry) => !entry.deprecated);
@@ -35,8 +47,15 @@ export async function Hero({ artwork }: { artwork: ArtVariant | "original" }) {
             <Trans id="home.headline" /> <br />
             <Trans id="home.subhead" />
           </h1>
-          <p className="mt-5 max-w-[29rem] text-base leading-relaxed text-pretty text-foreground/65 lg:text-lg lg:leading-[1.55]">
-            <Trans id="home.description" />
+          <p className="mt-5 max-w-[29rem] text-base leading-relaxed text-pretty text-foreground/65 lg:text-lg lg:leading-[1.65]">
+            <Trans
+              id="home.description"
+              values={{
+                device: <Claim href="#features" id="home.claimDevice" />,
+                env: <Claim href="#follow" id="home.claimEnv" />,
+                names: <Claim href="#agents" id="home.claimNames" />,
+              }}
+            />
           </p>
           <div className="mt-8 flex flex-wrap items-center gap-3 text-sm">
             <a

@@ -9,6 +9,18 @@ interface FrameProps {
   localized?: boolean;
 }
 
+/** One line that says what to do with the scene below it. */
+export function Hint({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <p className={cn("flex items-baseline gap-2 text-sm text-foreground/75", className)}>
+      <span aria-hidden="true" className="text-ink rtl:-scale-x-100">
+        →
+      </span>
+      {children}
+    </p>
+  );
+}
+
 /** A window for product scenes. A screenshot-like scene stays in English. */
 export function Frame({ title, children, className, localized = false }: FrameProps) {
   return (

@@ -6,6 +6,7 @@ import { type MessageKey, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { WORKFLOWS } from "@/lib/site-copy";
 import { DotObject, type DotObjectName } from "./dots";
+import { FollowSecret } from "./follow-secret";
 import { SectionHead } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 import { WhoSees } from "./who-sees";
@@ -53,6 +54,7 @@ export function Features() {
         />
         <WhoSees />
       </div>
+      <FollowSecret />
       <ul className="mx-auto grid w-full max-w-5xl border-t border-border sm:grid-cols-2 md:grid-cols-3">
         {WORKFLOWS.filter((workflow) => workflow.command !== "relic mcp").map(
           ({ command, docs }, index) => {

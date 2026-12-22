@@ -1,15 +1,19 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, Bot, Check, Copy, type LucideIcon, SquareTerminal } from "lucide-react";
+import Link from "next/link";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
-import { useI18n } from "@/lib/i18n";
+import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
+import { AGENT_INSTALL_PROMPT } from "@/lib/agent-setup";
+import { Trans, useI18n } from "@/lib/i18n";
 import { detectInstallMethod, installMethodIndex } from "@/lib/install-method";
-import { SITE_DOCS_URL } from "@/lib/site";
+import { AGENTS_PATH, SITE_DOCS_URL } from "@/lib/site";
 import { INSTALL_METHODS } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
 import { CopyCommand } from "./copy-command";
 import { SectionWrapper } from "./section-wrapper";
+import { tabFromKey, Tabs } from "./tabs";
 
 interface InstallSectionProps {
   showWrapper?: boolean;
@@ -21,6 +25,7 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
   const id = useId();
   const [selected, setSelected] = useState<number | null>(null);
   const userChosen = useRef(false);
+  const [by, setBy] = useState(0);
   const method = selected == null ? null : INSTALL_METHODS[selected]!;
 
   useEffect(() => {
@@ -43,25 +48,8 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
   };
 
   const navigate = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const count = INSTALL_METHODS.length;
-    let next: number;
-    const current = selected ?? 0;
-    switch (event.key) {
-      case "ArrowLeft":
-        next = (current + count - 1) % count;
-        break;
-      case "ArrowRight":
-        next = (current + 1) % count;
-        break;
-      case "Home":
-        next = 0;
-        break;
-      case "End":
-        next = count - 1;
-        break;
-      default:
-        return;
-    }
+    const next = tabFromKey(event.key, selected ?? 0, INSTALL_METHODS.length);
+    if (next === undefined) return;
     event.preventDefault();
     choose(next);
     document.getElementById(`${id}-${next}`)?.focus();
@@ -119,9 +107,9 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
 
   return (
     <SectionWrapper id="install" label={t("common.installation")}>
-      <div className="site-container grid items-center gap-4 py-9 sm:py-12 md:grid-cols-[1fr_2fr] md:gap-10">
-        <div className="flex items-center justify-between gap-2 md:block">
-          <h2 className="site-heading">{t("common.install")}</h2>
+      <div className="site-container grid gap-x-10 gap-y-4 py-9 sm:py-12 md:grid-cols-[1fr_2fr]">
+        <div className="flex items-start justify-between gap-2 md:block">
+          <h2 className="site-heading max-md:pt-2">{t("common.install")}</h2>
           <a
             href={`${SITE_DOCS_URL}/introduction#installation`}
             target="_blank"
@@ -131,8 +119,120 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
             {t("common.installGuide")} <ArrowUpRight className="size-4" aria-hidden="true" />
           </a>
         </div>
-        {installer}
+        <div className="min-w-0">
+          <Tabs
+            id={`${id}-by`}
+            label={t("common.install")}
+            tabs={[
+              <InstallTab key="terminal" Icon={SquareTerminal} label={t("editorial.terminal")} />,
+              <InstallTab key="agent" Icon={Bot} label={t("home.installAgent")} />,
+            ]}
+            selected={by}
+            onSelect={setBy}
+            className="border-b border-border"
+            tabClassName="-mb-px border-b-2 border-transparent pe-6 aria-selected:border-electric-ink"
+          />
+          {/* Both ways share one cell, so the page keeps its height. */}
+          <div
+            id={`${id}-by-panel`}
+            role="tabpanel"
+            aria-labelledby={`${id}-by-${by}`}
+            className="grid pt-3"
+          >
+            <div className={cn("col-start-1 row-start-1 min-w-0", by !== 0 && "invisible")}>
+              {installer}
+              <p className="text-sm leading-relaxed text-pretty text-foreground/65">
+                <Trans
+                  id="home.installNext"
+                  values={{
+                    login: <Command>relic login</Command>,
+                    relic: <Command>relic</Command>,
+                  }}
+                />
+              </p>
+            </div>
+            <div className={cn("col-start-1 row-start-1 min-w-0 pt-2.5", by !== 1 && "invisible")}>
+              <AgentPrompt />
+            </div>
+          </div>
+        </div>
       </div>
     </SectionWrapper>
+  );
+}
+
+function Command({ children }: { children: string }) {
+  return (
+    <code
+      lang="en-US"
+      dir="ltr"
+      className="font-mono text-[13px] whitespace-nowrap text-foreground"
+    >
+      {children}
+    </code>
+  );
+}
+
+function InstallTab({ Icon, label }: { Icon: LucideIcon; label: string }) {
+  return (
+    <span className="flex items-center gap-2">
+      <Icon aria-hidden="true" className="size-4" />
+      {label}
+    </span>
+  );
+}
+
+/** A request for a coding agent. It asks for setup only: signing in and typing values stay with the person. */
+function AgentPrompt() {
+  const { t } = useI18n();
+  const { state, copy } = useCopyToClipboard();
+  const label = t("agents.copy");
+
+  return (
+    <div>
+      <div className="flex items-start gap-2 border border-border bg-muted/30 py-2 ps-3 pe-1 sm:ps-4 sm:pe-2">
+        <p
+          lang="en-US"
+          dir="ltr"
+          className="min-w-0 flex-1 py-2.5 font-mono text-xs leading-5 wrap-anywhere sm:text-[13px]"
+        >
+          {AGENT_INSTALL_PROMPT}
+        </p>
+        <button
+          type="button"
+          onClick={() => copy(AGENT_INSTALL_PROMPT)}
+          aria-label={label}
+          title={label}
+          className={cn(
+            "grid size-11 shrink-0 place-items-center text-foreground/65 transition-colors hover:bg-muted hover:text-foreground",
+            focusRing,
+          )}
+        >
+          {state === "copied" ? (
+            <Check className="size-4 text-ink" aria-hidden="true" />
+          ) : (
+            <Copy className="size-4" aria-hidden="true" />
+          )}
+        </button>
+      </div>
+      <p className="mt-3 text-sm leading-relaxed text-pretty text-foreground/65">
+        {t("home.installAgentNote")}{" "}
+        <Link
+          href={AGENTS_PATH}
+          className={`text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors hover:decoration-foreground ${focusRing}`}
+        >
+          {t("home.agentsSetup")}
+        </Link>
+      </p>
+      <output
+        aria-live="polite"
+        className={
+          state === "failed" ? "mt-2 block text-xs text-red-700 dark:text-red-400" : "sr-only"
+        }
+      >
+        {state === "copied" && t("common.copiedCommand")}
+        {state === "failed" && t("agents.copyFailed")}
+      </output>
+    </div>
   );
 }
