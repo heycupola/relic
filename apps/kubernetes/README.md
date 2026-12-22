@@ -19,17 +19,17 @@ Relic never sees plaintext. The service token is sent only to the Relic API, and
 
 ## What's in this directory
 
-| Path | Description |
-| --- | --- |
-| `*.go` | Provider service: Relic API client, decryption, HTTP server |
-| `testdata/test-vector.json` | Test vector generated with `packages/crypto` |
-| `scripts/generate-test-vector.ts` | Regenerates the test vector using `packages/crypto` |
-| `scripts/verify-test-vector.ts` | Verifies the test vector decrypts with `packages/crypto` |
-| `scripts/kind-smoke.sh` | End-to-end kind test with External Secrets Operator and a mock Relic API |
-| `scripts/kind/mock-relic` | Mock Relic export API used by the kind smoke test |
-| `charts/relic-kubernetes` | Helm chart for the provider |
-| `examples/` | Example `SecretStore`, `ExternalSecret`, and workload manifests |
-| `Dockerfile` | Static distroless image build |
+| Path                              | Description                                                              |
+| --------------------------------- | ------------------------------------------------------------------------ |
+| `*.go`                            | Provider service: Relic API client, decryption, HTTP server              |
+| `testdata/test-vector.json`       | Test vector generated with `packages/crypto`                             |
+| `scripts/generate-test-vector.ts` | Regenerates the test vector using `packages/crypto`                      |
+| `scripts/verify-test-vector.ts`   | Verifies the test vector decrypts with `packages/crypto`                 |
+| `scripts/kind-smoke.sh`           | End-to-end kind test with External Secrets Operator and a mock Relic API |
+| `scripts/kind/mock-relic`         | Mock Relic export API used by the kind smoke test                        |
+| `charts/relic-kubernetes`         | Helm chart for the provider                                              |
+| `examples/`                       | Example `SecretStore`, `ExternalSecret`, and workload manifests          |
+| `Dockerfile`                      | Static distroless image build                                            |
 
 ## Quick start
 
@@ -104,11 +104,11 @@ See `examples/filtered-secret-store.yaml`.
 
 ## HTTP API
 
-| Method | Path | Description |
-| --- | --- | --- |
-| `GET` | `/healthz`, `/readyz` | Liveness and readiness probes |
-| `GET` | `/v1/secrets?environment=<name>` | Decrypted secrets for one environment as a flat JSON object |
-| `POST` | `/v1/secrets` | Same, with a JSON body: `{"environmentName": "...", "folderName": "...", "scope": "...", "scopes": [...], "keys": [...]}` |
+| Method | Path                             | Description                                                                                                               |
+| ------ | -------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| `GET`  | `/healthz`, `/readyz`            | Liveness and readiness probes                                                                                             |
+| `GET`  | `/v1/secrets?environment=<name>` | Decrypted secrets for one environment as a flat JSON object                                                               |
+| `POST` | `/v1/secrets`                    | Same, with a JSON body: `{"environmentName": "...", "folderName": "...", "scope": "...", "scopes": [...], "keys": [...]}` |
 
 Query parameters: `environment` (required), `folder`, `scope`, `scopes` (comma separated), `keys` (comma separated). `environmentName` and `folderName` are accepted as aliases.
 
@@ -125,33 +125,33 @@ Error bodies are JSON: `{"error": "...", "code": "..."}`. Responses set `Cache-C
 
 ## Configuration
 
-| Environment variable | Required | Description |
-| --- | --- | --- |
-| `RELIC_SERVICE_TOKEN` | Yes* | Relic service account token |
-| `RELIC_SERVICE_TOKEN_FILE` | Yes* | Path to a file containing the service token; read on every request |
-| `RELIC_OIDC_TOKEN` | No | OIDC token for a service account with an OIDC trust policy |
-| `RELIC_OIDC_TOKEN_FILE` | No | Path to a projected/rotated OIDC token file; read on every request |
-| `RELIC_API_URL` | No | Relic API base URL. Default: `https://strong-viper-562.convex.site` |
-| `RELIC_API_TIMEOUT` | No | Timeout for Relic API requests. Default: `15s` |
-| `LISTEN_ADDR` | No | Address to listen on. Default: `:8080` |
+| Environment variable       | Required | Description                                                         |
+| -------------------------- | -------- | ------------------------------------------------------------------- |
+| `RELIC_SERVICE_TOKEN`      | Yes*     | Relic service account token                                         |
+| `RELIC_SERVICE_TOKEN_FILE` | Yes*     | Path to a file containing the service token; read on every request  |
+| `RELIC_OIDC_TOKEN`         | No       | OIDC token for a service account with an OIDC trust policy          |
+| `RELIC_OIDC_TOKEN_FILE`    | No       | Path to a projected/rotated OIDC token file; read on every request  |
+| `RELIC_API_URL`            | No       | Relic API base URL. Default: `https://strong-viper-562.convex.site` |
+| `RELIC_API_TIMEOUT`        | No       | Timeout for Relic API requests. Default: `15s`                      |
+| `LISTEN_ADDR`              | No       | Address to listen on. Default: `:8080`                              |
 
 \* Set either `RELIC_SERVICE_TOKEN` or `RELIC_SERVICE_TOKEN_FILE`.
 
 The Helm chart wires these from `relic.existingSecret` (default `relic-service-account`) using `service-token` and an optional `oidc-token` key. Key chart values:
 
-| Value | Default | Description |
-| --- | --- | --- |
-| `replicaCount` | `1` | Provider replicas |
-| `image.repository` | `ghcr.io/heycupola/relic-kubernetes` | Provider image |
-| `image.tag` | Chart `appVersion` | Provider image tag |
-| `relic.apiUrl` | `https://strong-viper-562.convex.site` | Relic API base URL |
-| `relic.apiTimeout` | `15s` | Relic API request timeout |
-| `relic.existingSecret` | `relic-service-account` | Secret holding the service token |
-| `relic.serviceTokenKey` | `service-token` | Key in that Secret for the service token |
-| `relic.oidcTokenKey` | `oidc-token` | Optional key in that Secret for an OIDC token |
-| `relic.serviceToken` | `""` | Creates a chart-managed Secret instead of using `existingSecret` (prefer `existingSecret`) |
-| `service.port` | `8080` | In-cluster Service and container port |
-| `networkPolicy.enabled` | `false` | Restrict ingress to `external-secrets` (and any `ingressFrom` peers) |
+| Value                   | Default                                | Description                                                                                |
+| ----------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------ |
+| `replicaCount`          | `1`                                    | Provider replicas                                                                          |
+| `image.repository`      | `ghcr.io/heycupola/relic-kubernetes`   | Provider image                                                                             |
+| `image.tag`             | Chart `appVersion`                     | Provider image tag                                                                         |
+| `relic.apiUrl`          | `https://strong-viper-562.convex.site` | Relic API base URL                                                                         |
+| `relic.apiTimeout`      | `15s`                                  | Relic API request timeout                                                                  |
+| `relic.existingSecret`  | `relic-service-account`                | Secret holding the service token                                                           |
+| `relic.serviceTokenKey` | `service-token`                        | Key in that Secret for the service token                                                   |
+| `relic.oidcTokenKey`    | `oidc-token`                           | Optional key in that Secret for an OIDC token                                              |
+| `relic.serviceToken`    | `""`                                   | Creates a chart-managed Secret instead of using `existingSecret` (prefer `existingSecret`) |
+| `service.port`          | `8080`                                 | In-cluster Service and container port                                                      |
+| `networkPolicy.enabled` | `false`                                | Restrict ingress to `external-secrets` (and any `ingressFrom` peers)                       |
 
 ## Security notes
 

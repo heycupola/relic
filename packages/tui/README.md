@@ -13,13 +13,13 @@ When a [coding agent](https://docs.withrelic.com/guides/coding-agents) reports a
 
 ## Screens
 
-| Screen          | Description                                 |
-| --------------- | ------------------------------------------- |
+| Screen          | Description                                      |
+| --------------- | ------------------------------------------------ |
 | Login           | Device code OAuth (Google, GitHub, passkey, SSO) |
-| Password Setup  | Master password creation and key generation |
-| Password Unlock | Master password verification on return      |
-| Home            | Project list with create, rename, archive   |
-| Project         | Environment, folder, and secret operations  |
+| Password Setup  | Master password creation and key generation      |
+| Password Unlock | Master password verification on return           |
+| Home            | Project list with create, rename, archive        |
+| Project         | Environment, folder, and secret operations       |
 
 ## Features
 
