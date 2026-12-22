@@ -9,10 +9,11 @@ import { SectionWrapper } from "./section-wrapper";
 
 const FAQS: { question: MessageKey; answer: MessageKey }[] = [
   { question: "home.readQuestion", answer: "home.readAnswer" },
-  { question: "home.importQuestion", answer: "home.importAnswer" },
   { question: "home.agentQuestion", answer: "home.agentAnswer" },
+  { question: "home.installQuestion", answer: "home.installAnswer" },
+  { question: "home.openQuestion", answer: "home.openAnswer" },
   { question: "home.envQuestion", answer: "home.envAnswer" },
-  { question: "home.syncQuestion", answer: "home.syncAnswer" },
+  { question: "home.importQuestion", answer: "home.importAnswer" },
   { question: "home.teamQuestion", answer: "home.teamAnswer" },
   { question: "home.ciQuestion", answer: "home.ciAnswer" },
   { question: "home.osQuestion", answer: "home.osAnswer" },

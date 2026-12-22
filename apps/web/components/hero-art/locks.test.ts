@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { CONTENT_SIZE } from "./content";
 import { WIDTH } from "./graphics";
 import { refinedSweep } from "./locks";
 
@@ -13,4 +14,11 @@ test("the lock rests for three seconds before the next left-to-right pass", () =
   expect(refinedSweep(7.49)).toBeNull();
   expect(refinedSweep(7.5)).toBe(0);
   expect(refinedSweep(9.75)).toBe(WIDTH / 4);
+});
+
+test("content drawings use the same sweep timing on their square canvas", () => {
+  expect(refinedSweep(0, CONTENT_SIZE)).toBe(CONTENT_SIZE / 2);
+  expect(refinedSweep(4.5, CONTENT_SIZE)).toBeNull();
+  expect(refinedSweep(7.5, CONTENT_SIZE)).toBe(0);
+  expect(refinedSweep(9.75, CONTENT_SIZE)).toBe(CONTENT_SIZE / 4);
 });

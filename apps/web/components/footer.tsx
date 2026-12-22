@@ -62,7 +62,7 @@ export function Footer() {
 
   return (
     <footer className="relative mt-auto text-sm text-foreground/65">
-      <div className="site-container grid gap-y-10 pt-12 sm:pt-16 lg:grid-cols-[1fr_2fr] lg:gap-x-10">
+      <div className="site-container grid gap-y-8 pt-10 sm:gap-y-10 sm:pt-16 lg:grid-cols-[1fr_2fr] lg:gap-x-10">
         <div>
           <p className="site-heading text-balance text-foreground">
             {t("home.headline")} <br />
@@ -70,14 +70,14 @@ export function Footer() {
           </p>
           <p className="mt-4">{t("common.encryptedOpenSource")}</p>
         </div>
-        <div className="grid grid-cols-2 gap-x-4 gap-y-8 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-x-4 gap-y-6 sm:grid-cols-3 sm:gap-y-8">
           {groups.map((group) => (
             <nav
               key={group.title}
               aria-label={t(group.title)}
               className="flex flex-col items-start"
             >
-              <h2 className="mb-2 font-medium text-foreground">{t(group.title)}</h2>
+              <h2 className="mb-1 font-medium text-foreground sm:mb-2">{t(group.title)}</h2>
               {group.links.map(({ label, href, translate }) => (
                 <Link
                   key={href}
@@ -93,7 +93,7 @@ export function Footer() {
           ))}
         </div>
       </div>
-      <div className="site-container mt-14 sm:mt-20">
+      <div className="site-container mt-10 sm:mt-20">
         <Link href="/" aria-label={t("common.home")} className={`block ${focusRing}`}>
           <FooterWordmark />
         </Link>

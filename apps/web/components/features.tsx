@@ -1,31 +1,12 @@
 "use client";
 
-import {
-  ArrowUpRight,
-  Bot,
-  CloudUpload,
-  KeyRound,
-  LockKeyhole,
-  RefreshCw,
-  ShieldCheck,
-  SquareTerminal,
-} from "lucide-react";
+import { ArrowUpRight } from "lucide-react";
 import Link from "next/link";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import { AGENTS_PATH, SITE_DOCS_URL } from "@/lib/site";
 import { WORKFLOWS } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
 import { SectionWrapper } from "./section-wrapper";
-
-const icons = {
-  relic: KeyRound,
-  "relic run": SquareTerminal,
-  "relic mcp": Bot,
-  "relic guard": ShieldCheck,
-  "relic push": CloudUpload,
-  "relic access": LockKeyhole,
-  "relic rotate": RefreshCw,
-};
 
 const copy: Record<
   (typeof WORKFLOWS)[number]["command"],
@@ -49,7 +30,6 @@ export function Features() {
         <h2 className="site-heading">{t("home.how")}</h2>
         <ul className="mt-6 divide-y divide-border border-y border-border">
           {WORKFLOWS.map(({ command, docs }) => {
-            const Icon = icons[command];
             const setup = command === "relic mcp";
             const text = copy[command];
             return (
@@ -58,24 +38,21 @@ export function Features() {
                   href={setup ? AGENTS_PATH : `${SITE_DOCS_URL}${docs}`}
                   target={setup ? undefined : "_blank"}
                   rel={setup ? undefined : "noopener noreferrer"}
-                  className={`group grid grid-cols-[1fr_auto] items-center gap-x-4 gap-y-2 py-5 md:grid-cols-[12rem_1fr_8rem_auto] md:gap-6 ${focusRing}`}
+                  className={`group grid min-h-11 grid-cols-[minmax(0,1fr)_auto] items-start gap-x-4 gap-y-1.5 py-5 lg:grid-cols-[minmax(9.5rem,13rem)_minmax(0,1fr)_auto_auto] lg:items-center lg:gap-x-6 ${focusRing}`}
                 >
-                  <span className="flex items-center gap-3 font-medium">
-                    <Icon className="size-[18px] text-ink" strokeWidth={1.7} aria-hidden="true" />
-                    {t(text.title)}
-                  </span>
-                  <span className="col-span-2 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65 md:col-span-1">
+                  <span className="min-w-0 font-medium text-pretty">{t(text.title)}</span>
+                  <span className="col-span-2 min-w-0 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65 lg:col-span-1">
                     {t(text.description)}
                   </span>
                   <code
                     lang="en-US"
                     dir="ltr"
-                    className="col-start-1 font-mono text-sm text-foreground/75 transition-colors group-hover:text-foreground md:col-start-auto md:text-end"
+                    className="col-start-1 shrink-0 font-mono text-sm whitespace-nowrap text-foreground/75 transition-colors group-hover:text-foreground lg:col-start-auto lg:justify-self-end"
                   >
                     {command}
                   </code>
                   <ArrowUpRight
-                    className="col-start-2 row-start-1 size-4 text-foreground/50 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground md:col-start-auto md:row-start-auto rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
+                    className="col-start-2 row-start-1 mt-1 size-4 shrink-0 text-foreground/50 transition-[color,translate] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-foreground lg:col-start-auto lg:row-start-auto lg:mt-0 rtl:-scale-x-100 rtl:group-hover:-translate-x-0.5"
                     aria-hidden="true"
                   />
                 </Link>
