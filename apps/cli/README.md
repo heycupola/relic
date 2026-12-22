@@ -283,11 +283,11 @@ relic scan github --repo acme/web --commits 50 --runs 20 -e production
 ### `relic browser`
 
 ```bash
-relic browser install --extension-id <id>
+relic browser install [--extension-id <id>]
 relic browser uninstall
 ```
 
-Writes both native host wrappers and manifests (`com.withrelic.browser_host` and `com.withrelic.browser_fill`) for Chrome, Chromium, Brave and Edge on macOS and Linux, or `.bat` wrappers, manifests and per-browser registry entries on Windows. `--extension-id` is required until the Chrome Web Store listing is live. `relic browser uninstall` removes both hosts. Wrapper files are mode `700` on macOS and Linux, and the command prints every path and registry key it writes.
+Writes both native host wrappers and manifests (`com.withrelic.browser_host` and `com.withrelic.browser_fill`) for Chrome, Chromium, Brave and Edge on macOS and Linux, or `.bat` wrappers, manifests and per-browser registry entries on Windows. Without `--extension-id` it uses the Chrome Web Store ID `mbofjldndffjneofkdkelbgbcneijleb`. Pass `--extension-id <id>` for an unpacked build. `relic browser uninstall` removes both hosts. Wrapper files are mode `700` on macOS and Linux, and the command prints every path and registry key it writes.
 
 ## Configuration
 

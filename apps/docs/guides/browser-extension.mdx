@@ -20,14 +20,14 @@ The extension requests only `nativeMessaging`, `activeTab`, and `scripting`. It 
 
 <Steps>
   <Step title="Install the extension">
-    Install it from the Chrome Web Store once the listing is live. Until then, or for a development build, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select `apps/browser-extension`.
+    Install it from the Chrome Web Store once the listing passes review. Until then, or for a development build, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select `apps/browser-extension`.
   </Step>
   <Step title="Install the native hosts">
     ```bash
-    relic browser install --extension-id <id>
+    relic browser install
     ```
 
-    This writes the save host and the macOS fill host for Chrome, Chromium, Brave, and Edge, and prints every file and registry key it writes. Pass `--extension-id <id>` with the ID shown on the extension card. It's required until the store listing is live. On Windows it writes `.bat` wrappers and registry entries.
+    This writes the save host and the macOS fill host for Chrome, Chromium, Brave, and Edge, and prints every file and registry key it writes. It uses the Chrome Web Store ID `mbofjldndffjneofkdkelbgbcneijleb` by default. For an unpacked build, add `--extension-id <id>` with the ID shown on the extension card. On Windows it writes `.bat` wrappers and registry entries.
   </Step>
   <Step title="Sign in">
     Run `relic login` if you haven't already.

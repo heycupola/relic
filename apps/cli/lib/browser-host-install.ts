@@ -13,9 +13,9 @@ export class BrowserInstallError extends Error {
   }
 }
 
-// Chrome Web Store ID used when --extension-id is omitted. The extension is
-// not published yet, so this stays empty until the listing is live.
-export const PUBLISHED_EXTENSION_ID = "";
+// Chrome Web Store ID used when --extension-id is omitted. Unpacked builds get
+// a different ID and must pass --extension-id.
+export const PUBLISHED_EXTENSION_ID = "mbofjldndffjneofkdkelbgbcneijleb";
 
 interface HostSpec {
   hostName: string;
