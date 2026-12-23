@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "Teljes hozzáféréssel hátralévő napok: {days}. Ezután a fiókod csak olvasható lesz. Válts Próra, hogy továbbra is módosíthass.",
   "dashboard.billing.readOnly": "A fiókod csak olvasható",
   "dashboard.billing.readOnlyDetail": "Nincs aktív csomagod. A titkaidat továbbra is olvashatod és exportálhatod. A módosításhoz válts Próra.",
-  "dashboard.billing.trial": "A próbaidőszak vége: {date}. Ezután a Pro ára {price}, hacsak le nem mondod.",
+  "dashboard.billing.trial": "A próbaidőszak vége: {date}. Ezután a {plan} ára {price}, hacsak le nem mondod.",
   "dashboard.billing.freeEnds": "Az ingyenes csomag megszűnik: {date}",
   "dashboard.billing.freeEndsDetail": "Válts addig Próra, hogy továbbra is módosíthass. Ezután is olvashatod és exportálhatod a titkaidat.",
   "dashboard.section.loading": "{label} betöltése…",

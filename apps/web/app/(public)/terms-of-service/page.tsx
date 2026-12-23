@@ -126,8 +126,9 @@ const sections = [
           <ul>
             <li>The Service is offered through paid subscription plans</li>
             <li>
-              A new Pro subscription may start with a 7-day trial. The trial requires a payment
-              method and becomes a paid subscription when it ends, unless you cancel before then
+              A new Pro or Team subscription may start with a 7-day trial. The trial requires a
+              payment method and becomes a paid subscription when it ends, unless you cancel before
+              then
             </li>
             <li>
               Without an active plan, you can still read, export, and delete your data, but you

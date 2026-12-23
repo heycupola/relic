@@ -112,7 +112,7 @@
   "plans.proStart": "Pro で始める",
   "plans.upgrade": "Pro にアップグレード",
   "plans.trialStart": "{days} 日間のトライアルを開始",
-  "plans.trialNote": "カードが必要です。解約しない場合、{days} 日後から Pro の料金は {price} です。",
+  "plans.trialNote": "カードが必要です。解約しない場合、{days} 日後から {plan} の料金は {price} です。",
   "plans.perPerson": "/ 人 / 月",
   "plans.teamMinimum": "最少 {count} 人",
   "plans.everythingPro": "Pro のすべての機能",

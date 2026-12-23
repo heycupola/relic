@@ -112,7 +112,7 @@
   "plans.proStart": "Get started with Pro",
   "plans.upgrade": "Upgrade to Pro",
   "plans.trialStart": "Start your {days}-day trial",
-  "plans.trialNote": "A card is required. After {days} days, Pro costs {price} unless you cancel.",
+  "plans.trialNote": "A card is required. After {days} days, {plan} costs {price} unless you cancel.",
   "plans.perPerson": "/ person / month",
   "plans.teamMinimum": "Minimum {count} people",
   "plans.everythingPro": "Everything in Pro",

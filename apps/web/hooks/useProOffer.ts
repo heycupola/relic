@@ -46,7 +46,7 @@ export function useProOffer() {
         : t("settings.plan.upgrade", { price: plans.proPriceLabel }),
     note:
       trialDays > 0
-        ? t("plans.trialNote", { days: trialDays, price: plans.proPriceLabel })
+        ? t("plans.trialNote", { plan: "Pro", days: trialDays, price: plans.proPriceLabel })
         : undefined,
   };
 }

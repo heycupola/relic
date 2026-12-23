@@ -112,7 +112,7 @@
   "plans.proStart": "Kezdés Pro csomaggal",
   "plans.upgrade": "Váltás Pro csomagra",
   "plans.trialStart": "{days} napos próbaidőszak indítása",
-  "plans.trialNote": "Bankkártya szükséges. {days} nap után a Pro ára {price}, hacsak le nem mondod.",
+  "plans.trialNote": "Bankkártya szükséges. {days} nap után a {plan} ára {price}, hacsak le nem mondod.",
   "plans.perPerson": "/ fő / hó",
   "plans.teamMinimum": "Legalább {count} fő",
   "plans.everythingPro": "Minden, ami a Próban van",

@@ -31,11 +31,18 @@ export type AutumnSnapshot = {
   hasActivePro: boolean;
   /** Only an organization's customer can have it. */
   hasActiveTeam: boolean;
+  teamTrialEndsAt?: number;
   /** The active Pro plan, when there is one. */
   planId?: string;
   trialEndsAt?: number;
   usage: Partial<Record<BillingFeatureId, number>>;
 };
+
+function getFreeTrial(trial: boolean) {
+  return trial
+    ? { durationLength: PRO_TRIAL_DAYS, durationType: "day" as const, cardRequired: true }
+    : null;
+}
 
 export const autumnApi = {
   async getSnapshot(customer: BillingCustomer): Promise<AutumnSnapshot> {
@@ -51,6 +58,8 @@ export const autumnApi = {
       active.find((s) => s.planId === LEGACY_PRO_PLAN_ID) ??
       active.find((s) => isNewProPlan(s.planId));
 
+    const team = active.find((s) => s.planId === TEAM_PLAN_ID);
+
     const usage: AutumnSnapshot["usage"] = {};
     for (const [featureId, balance] of Object.entries(result.balances)) {
       usage[featureId as BillingFeatureId] = balance.usage;
@@ -58,7 +67,8 @@ export const autumnApi = {
 
     return {
       hasActivePro: pro !== undefined,
-      hasActiveTeam: active.some((s) => s.planId === TEAM_PLAN_ID),
+      hasActiveTeam: team !== undefined,
+      teamTrialEndsAt: team?.trialEndsAt ?? undefined,
       planId: pro?.planId,
       trialEndsAt: pro?.trialEndsAt ?? undefined,
       usage,
@@ -85,9 +95,7 @@ export const autumnApi = {
       planId,
       // The $9 plan never had a trial, so leave its settings alone.
       ...(isNewProPlan(planId) && {
-        freeTrial: trial
-          ? { durationLength: PRO_TRIAL_DAYS, durationType: "day" as const, cardRequired: true }
-          : null,
+        freeTrial: getFreeTrial(trial),
       }),
       successUrl: `${getSiteUrl()}/subscription/success`,
       redirectMode: "if_required",
@@ -99,7 +107,7 @@ export const autumnApi = {
   /** Same as for Pro. The people above the included ones are reported once the plan is active. */
   async createTeamCheckoutUrl(
     customer: BillingCustomer,
-    returnPath: string,
+    { trial, returnPath }: { trial: boolean; returnPath: string },
   ): Promise<string | null> {
     await getClient().customers.getOrCreate({
       customerId: customer.id,
@@ -109,6 +117,7 @@ export const autumnApi = {
     const result = await getClient().billing.attach({
       customerId: customer.id,
       planId: TEAM_PLAN_ID,
+      freeTrial: getFreeTrial(trial),
       successUrl: `${getSiteUrl()}${returnPath}`,
       redirectMode: "if_required",
     });

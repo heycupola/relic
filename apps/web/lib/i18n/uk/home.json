@@ -112,7 +112,7 @@
   "plans.proStart": "Почати з Pro",
   "plans.upgrade": "Перейти на Pro",
   "plans.trialStart": "Почати пробний період (днів: {days})",
-  "plans.trialNote": "Потрібна картка. Днів у пробному періоді: {days}. Після цього Pro коштує {price}, якщо ви не скасуєте підписку.",
+  "plans.trialNote": "Потрібна картка. Днів у пробному періоді: {days}. Після цього {plan} коштує {price}, якщо ви не скасуєте підписку.",
   "plans.perPerson": "/ особа / місяць",
   "plans.teamMinimum": "Мінімум осіб: {count}",
   "plans.everythingPro": "Усе з Pro",

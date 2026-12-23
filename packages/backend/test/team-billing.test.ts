@@ -22,6 +22,8 @@ type Account = {
 // The shape of an RSA-wrapped key; this test never opens it.
 const WRAPPED_KEY = `${"A".repeat(342)}==`;
 
+const DAY = 24 * 60 * 60 * 1000;
+
 let t: TestConvex<typeof schema>;
 
 function createTestAuth(ctx: GenericCtx<DataModel>) {
@@ -64,9 +66,9 @@ async function createAccount(name: string): Promise<Account> {
   return { id, email, asUser: t.withIdentity({ subject: id, email, name }) };
 }
 
-async function createOrganization(owner: Account): Promise<string> {
+async function createOrganization(owner: Account, slug = "acme"): Promise<string> {
   const organization = await asSignedIn(owner, (auth, headers) =>
-    auth.api.createOrganization({ headers, body: { name: "Acme", slug: "acme" } }),
+    auth.api.createOrganization({ headers, body: { name: "Acme", slug } }),
   );
   return String(organization.id);
 }
@@ -143,7 +145,7 @@ describe("Team billing", () => {
     });
     expect(url).toContain("checkout");
     expect(mockBilling.checkouts).toEqual([
-      { customerId: customerOf(organizationId), planId: TEAM_PLAN_ID, trial: false },
+      { customerId: customerOf(organizationId), planId: TEAM_PLAN_ID, trial: true },
     ]);
 
     await pay(owner, organizationId);
@@ -238,6 +240,51 @@ describe("Team billing", () => {
       plan: "team",
       readOnlyAt: null,
     });
+  });
+
+  test("the trial is shown, and has no grace period when it ends unpaid", async () => {
+    const owner = await createAccount("owner");
+    const organizationId = await createOrganization(owner);
+    expect(await billingOf(owner, organizationId)).toMatchObject({ trialDays: 7 });
+
+    const trialEndsAt = Date.now() + 7 * DAY;
+    mockBilling.setTeam(customerOf(organizationId), true, trialEndsAt);
+    await t.action(internal.organizationBilling._refreshTeam, { organizationId });
+    expect(await billingOf(owner, organizationId)).toMatchObject({ plan: "team", trialEndsAt });
+
+    vi.setSystemTime(trialEndsAt + 1000);
+    mockBilling.setTeam(customerOf(organizationId), false);
+    await t.action(internal.organizationBilling._refreshTeam, { organizationId });
+    const ended = await billingOf(owner, organizationId);
+    expect(ended).toMatchObject({ plan: null, trialEndsAt: null, trialDays: 0, canStart: true });
+    expect(ended?.readOnlyAt).toBeLessThanOrEqual(Date.now());
+    expect(await owner.asUser.query(api.user.getCurrentUser, {})).toMatchObject({
+      planName: "No plan",
+    });
+  });
+
+  test("a trial that turns into a paid plan has the grace period", async () => {
+    const owner = await createAccount("owner");
+    const organizationId = await createOrganization(owner);
+    mockBilling.setTeam(customerOf(organizationId), true, Date.now() + 7 * DAY);
+    await t.action(internal.organizationBilling._refreshTeam, { organizationId });
+    await pay(owner, organizationId);
+    expect(await billingOf(owner, organizationId)).toMatchObject({ trialEndsAt: null });
+
+    mockBilling.setTeam(customerOf(organizationId), false);
+    await t.action(internal.organizationBilling._refreshTeam, { organizationId });
+    expect((await billingOf(owner, organizationId))?.readOnlyAt).toBeGreaterThan(Date.now());
+  });
+
+  test("a second organization gives its admin no second trial", async () => {
+    const owner = await createAccount("owner");
+    const first = await createOrganization(owner);
+    await pay(owner, first);
+    const second = await createOrganization(owner, "second");
+
+    expect(await billingOf(owner, second)).toMatchObject({ canStart: true, trialDays: 0 });
+    await owner.asUser.action(api.organizationBilling.startTeam, { organizationId: second });
+    expect(mockBilling.checkouts.at(-1)).toMatchObject({ trial: false });
   });
 
   test("Autumn never ends a plan that was set by hand", async () => {

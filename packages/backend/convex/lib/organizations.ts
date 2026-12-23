@@ -91,7 +91,11 @@ export async function getOrganizationPlanState(
 ): Promise<PlanState> {
   const plan = await findOrganizationPlan(ctx, organizationId);
   return getPlanState(
-    { hasPro: plan !== null && plan.endedAt === undefined, planDowngradedAt: plan?.endedAt },
+    {
+      hasPro: plan !== null && plan.endedAt === undefined,
+      planDowngradedAt: plan?.endedAt,
+      trialEndsAt: plan?.trialEndsAt,
+    },
     now,
   );
 }
@@ -125,6 +129,24 @@ export async function findMemberPlan(
     name = "Team";
   }
   return name && { name };
+}
+
+/**
+ * The trial is for organizations that never had a plan. Someone who already runs an organization
+ * that had one gets no second trial by creating another.
+ */
+export async function canStartTeamTrial(
+  ctx: Pick<QueryCtx, "db" | "runQuery">,
+  organizationId: string,
+  userId: string,
+): Promise<boolean> {
+  if (await findOrganizationPlan(ctx, organizationId)) return false;
+  for (const id of await listMemberOrganizationIds(ctx, userId)) {
+    if (!(await findOrganizationPlan(ctx, id))) continue;
+    const member = await findOrganizationMember(ctx, id, userId);
+    if (member && isOrganizationAdmin(member.role)) return false;
+  }
+  return true;
 }
 
 /** `billed` leaves out people the identity provider deactivated. */

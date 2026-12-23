@@ -112,7 +112,7 @@
   "plans.proStart": "Pro로 시작하기",
   "plans.upgrade": "Pro로 업그레이드",
   "plans.trialStart": "{days}일 체험 시작",
-  "plans.trialNote": "카드가 필요합니다. 취소하지 않으면 {days}일 후 Pro 요금은 {price}입니다.",
+  "plans.trialNote": "카드가 필요합니다. 취소하지 않으면 {days}일 후 {plan} 요금은 {price}입니다.",
   "plans.perPerson": "/ 인 / 월",
   "plans.teamMinimum": "최소 {count}명",
   "plans.everythingPro": "Pro의 모든 기능",

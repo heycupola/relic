@@ -112,7 +112,7 @@
   "plans.proStart": "开始使用 Pro",
   "plans.upgrade": "升级到 Pro",
   "plans.trialStart": "开始 {days} 天试用",
-  "plans.trialNote": "需要绑定银行卡。{days} 天后，除非您取消，Pro 的价格为 {price}。",
+  "plans.trialNote": "需要绑定银行卡。{days} 天后，除非您取消，{plan} 的价格为 {price}。",
   "plans.perPerson": "/ 人 / 月",
   "plans.teamMinimum": "最少 {count} 人",
   "plans.everythingPro": "包含 Pro 的全部功能",

@@ -112,7 +112,7 @@
   "plans.proStart": "Начать с Pro",
   "plans.upgrade": "Перейти на Pro",
   "plans.trialStart": "Начать пробный период (дней: {days})",
-  "plans.trialNote": "Нужна карта. Дней в пробном периоде: {days}. После этого Pro стоит {price}, если вы не отмените подписку.",
+  "plans.trialNote": "Нужна карта. Дней в пробном периоде: {days}. После этого {plan} стоит {price}, если вы не отмените подписку.",
   "plans.perPerson": "/ человек / месяц",
   "plans.teamMinimum": "Минимум человек: {count}",
   "plans.everythingPro": "Всё из Pro",

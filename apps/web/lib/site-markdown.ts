@@ -120,7 +120,7 @@ Both modes default to the development environment root. Check the available tool
 ## Pricing
 
 - Pro (${PRO_PRICE_LABEL}, or $${PRO_YEARLY_PRICE_USD}/year): for one person. ${PRO_PROJECTS} projects, then $${EXTRA_PROJECT_PRICE_USD}/month per extra project. Share each project with ${PRO_COLLABORATORS_PER_PROJECT} people. Includes service accounts, OIDC, API keys, protected environments, and key rotation. New customers start with a ${PRO_TRIAL_DAYS}-day trial that needs a card.
-- Team ($${TEAM_PRICE_PER_PERSON_USD}/person/month, minimum ${TEAM_MIN_PEOPLE} people): everything in Pro, plus projects that belong to the organization, roles, SSO, and SCIM.
+- Team ($${TEAM_PRICE_PER_PERSON_USD}/person/month, minimum ${TEAM_MIN_PEOPLE} people): everything in Pro, plus projects that belong to the organization, roles, SSO, and SCIM. Starts with a ${PRO_TRIAL_DAYS}-day trial that needs a card.
 - Enterprise: a dedicated or self-hosted Relic, priced by quote. See ${getAbsoluteUrl(ENTERPRISE_PATH)}.
 
 ## FAQ

@@ -20,7 +20,7 @@ export type MockBilling = {
     hasActivePro: boolean,
     subscription?: { planId?: string; trialEndsAt?: number },
   ): void;
-  setTeam(customerId: string, hasActiveTeam: boolean): void;
+  setTeam(customerId: string, hasActiveTeam: boolean, trialEndsAt?: number): void;
   getUsage(customerId: string, featureId: string): number;
   reset(): void;
   tracked: { customerId: string; featureId: string; value: number }[];

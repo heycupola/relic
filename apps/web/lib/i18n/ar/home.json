@@ -112,7 +112,7 @@
   "plans.proStart": "ابدأ مع Pro",
   "plans.upgrade": "الترقية إلى Pro",
   "plans.trialStart": "ابدأ التجربة (عدد الأيام: {days})",
-  "plans.trialNote": "يلزم وجود بطاقة. عدد أيام التجربة: {days}. بعد ذلك يكلف Pro {price} ما لم تقم بالإلغاء.",
+  "plans.trialNote": "يلزم وجود بطاقة. عدد أيام التجربة: {days}. بعد ذلك يكلف {plan} {price} ما لم تقم بالإلغاء.",
   "plans.perPerson": "/ شخص / شهر",
   "plans.teamMinimum": "الحد الأدنى لعدد الأشخاص: {count}",
   "plans.everythingPro": "كل ما في Pro",

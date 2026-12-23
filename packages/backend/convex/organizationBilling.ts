@@ -9,10 +9,12 @@ import { createError, ErrorCode, permissionError } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedQuery } from "./lib/middleware";
 import {
+  canStartTeamTrial,
   countSeats,
   findOrganization,
   findOrganizationMember,
   findOrganizationPlan,
+  getOrganizationPlanState,
   isOrganizationAdmin,
   toOrganizationCustomerId,
 } from "./lib/organizations";
@@ -20,6 +22,7 @@ import {
   GRACE_PERIOD_MS,
   getTeamMonthlyPrice,
   isNewPricingLive,
+  PRO_TRIAL_DAYS,
   TEAM_MIN_PEOPLE,
   TEAM_PLAN_ID,
   TEAM_PRICE_PER_PERSON_USD,
@@ -51,9 +54,13 @@ export async function handleMembersChanged(
 }
 
 export const _applyTeam = internalMutation({
-  args: { organizationId: v.string(), hasTeam: v.boolean() },
+  args: {
+    organizationId: v.string(),
+    hasTeam: v.boolean(),
+    trialEndsAt: v.optional(v.number()),
+  },
   returns: v.null(),
-  handler: async (ctx, { organizationId, hasTeam }) => {
+  handler: async (ctx, { organizationId, hasTeam, trialEndsAt }) => {
     if (!(await findOrganization(ctx, organizationId))) return null;
     const plan = await findOrganizationPlan(ctx, organizationId);
     const isActive = plan !== null && plan.endedAt === undefined;
@@ -71,12 +78,18 @@ export const _applyTeam = internalMutation({
       return null;
     }
 
-    if (isActive && plan.isSubscribed) return null;
+    if (isActive && plan.isSubscribed) {
+      if (plan.trialEndsAt !== trialEndsAt) {
+        await ctx.db.patch(plan._id, { trialEndsAt, updatedAt: now });
+      }
+      return null;
+    }
     if (!plan) {
       await ctx.db.insert("organizationPlan", {
         organizationId,
         plan: "team",
         isSubscribed: true,
+        trialEndsAt,
         createdAt: now,
         updatedAt: now,
       });
@@ -84,6 +97,7 @@ export const _applyTeam = internalMutation({
       await ctx.db.patch(plan._id, {
         plan: isActive ? plan.plan : "team",
         isSubscribed: true,
+        trialEndsAt,
         endedAt: undefined,
         updatedAt: now,
       });
@@ -100,13 +114,14 @@ async function refreshTeam(ctx: ActionCtx, organizationId: string): Promise<bool
     organizationId,
   });
   if (!organization) return false;
-  const { hasActiveTeam } = await autumnApi.getSnapshot({
+  const { hasActiveTeam, teamTrialEndsAt } = await autumnApi.getSnapshot({
     id: toOrganizationCustomerId(organizationId),
     name: organization.name,
   });
   await ctx.runMutation(internal.organizationBilling._applyTeam, {
     organizationId,
     hasTeam: hasActiveTeam,
+    trialEndsAt: teamTrialEndsAt,
   });
   return hasActiveTeam;
 }
@@ -131,7 +146,12 @@ export const _loadBillingAdmin = internalQuery({
   args: { organizationId: v.string(), userId: v.string() },
   returns: v.union(
     v.null(),
-    v.object({ name: v.string(), email: v.string(), hasPlan: v.boolean() }),
+    v.object({
+      name: v.string(),
+      email: v.string(),
+      hasPlan: v.boolean(),
+      canStartTrial: v.boolean(),
+    }),
   ),
   handler: async (ctx, { organizationId, userId }) => {
     const member = await findOrganizationMember(ctx, organizationId, userId);
@@ -144,6 +164,7 @@ export const _loadBillingAdmin = internalQuery({
       name: organization.name,
       email: user.email,
       hasPlan: plan !== null && plan.endedAt === undefined,
+      canStartTrial: await canStartTeamTrial(ctx, organizationId, userId),
     };
   },
 });
@@ -166,12 +187,22 @@ export const getTeamBilling = protectedQuery({
     const plan = await findOrganizationPlan(ctx, organizationId);
     const isActive = plan !== null && plan.endedAt === undefined;
     const { billed } = await countSeats(ctx, organizationId);
+    const state = await getOrganizationPlanState(ctx, organizationId);
+    const canStart = !isActive && isNewPricingLive();
     return {
       plan: isActive ? plan.plan : null,
       isSubscribed: isActive && plan.isSubscribed === true,
       /** When a plan that ended turns the projects read-only. */
-      readOnlyAt: plan?.endedAt === undefined ? null : plan.endedAt + GRACE_PERIOD_MS,
-      canStart: !isActive && isNewPricingLive(),
+      readOnlyAt:
+        plan?.endedAt === undefined
+          ? null
+          : state.inGracePeriod
+            ? plan.endedAt + GRACE_PERIOD_MS
+            : plan.endedAt,
+      trialEndsAt: state.isTrial ? (plan?.trialEndsAt ?? null) : null,
+      trialDays:
+        canStart && (await canStartTeamTrial(ctx, organizationId, ctx.userId)) ? PRO_TRIAL_DAYS : 0,
+      canStart,
       canManage: isOrganizationAdmin(member.role),
       people: billed,
       minimumPeople: TEAM_MIN_PEOPLE,
@@ -199,7 +230,10 @@ export const startTeam = protectedAction({
 
     const url = await autumnApi.createTeamCheckoutUrl(
       { id: toOrganizationCustomerId(organizationId), name: admin.name, email: admin.email },
-      `/dashboard/organization?organization=${encodeURIComponent(organizationId)}&checkout=done`,
+      {
+        trial: admin.canStartTrial,
+        returnPath: `/dashboard/organization?organization=${encodeURIComponent(organizationId)}&checkout=done`,
+      },
     );
     // Without a link, Autumn charged the card the organization already had.
     if (url === null) await refreshTeam(ctx, organizationId);

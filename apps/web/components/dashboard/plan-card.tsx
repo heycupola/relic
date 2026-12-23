@@ -90,6 +90,7 @@ export function PlanCard({
             {trialEndsAt !== undefined && (
               <p className="text-sm text-pretty text-foreground/75">
                 {t("dashboard.billing.trial", {
+                  plan: "Pro",
                   date: formatDate(trialEndsAt),
                   price: proPriceLabel,
                 })}

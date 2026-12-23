@@ -112,7 +112,7 @@
   "plans.proStart": "Bắt đầu với Pro",
   "plans.upgrade": "Nâng cấp lên Pro",
   "plans.trialStart": "Bắt đầu dùng thử {days} ngày",
-  "plans.trialNote": "Cần có thẻ. Sau {days} ngày, Pro có giá {price} trừ khi bạn hủy.",
+  "plans.trialNote": "Cần có thẻ. Sau {days} ngày, {plan} có giá {price} trừ khi bạn hủy.",
   "plans.perPerson": "/ người / tháng",
   "plans.teamMinimum": "Tối thiểu {count} người",
   "plans.everythingPro": "Mọi thứ trong Pro",

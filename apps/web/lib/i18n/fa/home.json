@@ -112,7 +112,7 @@
   "plans.proStart": "شروع با Pro",
   "plans.upgrade": "ارتقا به Pro",
   "plans.trialStart": "شروع دوره آزمایشی {days} روزه",
-  "plans.trialNote": "کارت بانکی لازم است. پس از {days} روز، اگر لغو نکنید، هزینه Pro برابر {price} است.",
+  "plans.trialNote": "کارت بانکی لازم است. پس از {days} روز، اگر لغو نکنید، هزینه {plan} برابر {price} است.",
   "plans.perPerson": "/ نفر / ماه",
   "plans.teamMinimum": "حداقل {count} نفر",
   "plans.everythingPro": "همه امکانات Pro",

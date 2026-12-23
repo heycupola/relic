@@ -112,7 +112,7 @@
   "plans.proStart": "Empezar con Pro",
   "plans.upgrade": "Pasar a Pro",
   "plans.trialStart": "Empezar la prueba de {days} días",
-  "plans.trialNote": "Se requiere una tarjeta. Después de {days} días, Pro cuesta {price}, salvo que canceles.",
+  "plans.trialNote": "Se requiere una tarjeta. Después de {days} días, {plan} cuesta {price}, salvo que canceles.",
   "plans.perPerson": "/ persona / mes",
   "plans.teamMinimum": "Mínimo {count} personas",
   "plans.everythingPro": "Todo lo de Pro",

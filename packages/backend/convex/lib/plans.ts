@@ -95,6 +95,7 @@ export const ADD_ON_PRICES_USD = {
   share: 1,
 } as const;
 
+/** The trial of both Pro and Team. */
 export const PRO_TRIAL_DAYS = 7;
 
 export const MAX_SERVICE_ACCOUNTS_PER_PROJECT = 5;

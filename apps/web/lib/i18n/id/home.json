@@ -112,7 +112,7 @@
   "plans.proStart": "Mulai dengan Pro",
   "plans.upgrade": "Tingkatkan ke Pro",
   "plans.trialStart": "Mulai uji coba {days} hari",
-  "plans.trialNote": "Kartu diperlukan. Setelah {days} hari, biaya Pro {price} kecuali Anda membatalkan.",
+  "plans.trialNote": "Kartu diperlukan. Setelah {days} hari, biaya {plan} {price} kecuali Anda membatalkan.",
   "plans.perPerson": "/ orang / bulan",
   "plans.teamMinimum": "Minimal {count} orang",
   "plans.everythingPro": "Semua yang ada di Pro",

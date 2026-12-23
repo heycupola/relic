@@ -48,6 +48,7 @@ const { _mockBilling } = vi.hoisted(() => {
   type Customer = {
     hasActivePro: boolean;
     hasActiveTeam?: boolean;
+    teamTrialEndsAt?: number;
     planId?: string;
     trialEndsAt?: number;
     usage: Record<string, number>;
@@ -82,9 +83,10 @@ const { _mockBilling } = vi.hoisted(() => {
       });
     }
 
-    setTeam(customerId: string, hasActiveTeam: boolean) {
+    setTeam(customerId: string, hasActiveTeam: boolean, trialEndsAt?: number) {
       const customer = this.customer(customerId);
       customer.hasActiveTeam = hasActiveTeam;
+      customer.teamTrialEndsAt = trialEndsAt;
       customer.usage.seats ??= 0;
     }
 
@@ -103,10 +105,23 @@ const { _mockBilling } = vi.hoisted(() => {
     api = {
       getSnapshot: async ({ id }: { id: string }) => {
         const customer = this.customer(id);
-        const { hasActivePro, hasActiveTeam = false, planId, trialEndsAt } = customer;
+        const {
+          hasActivePro,
+          hasActiveTeam = false,
+          teamTrialEndsAt,
+          planId,
+          trialEndsAt,
+        } = customer;
         return hasActivePro
-          ? { hasActivePro, hasActiveTeam, planId, trialEndsAt, usage: { ...customer.usage } }
-          : { hasActivePro, hasActiveTeam, usage: { ...customer.usage } };
+          ? {
+              hasActivePro,
+              hasActiveTeam,
+              teamTrialEndsAt,
+              planId,
+              trialEndsAt,
+              usage: { ...customer.usage },
+            }
+          : { hasActivePro, hasActiveTeam, teamTrialEndsAt, usage: { ...customer.usage } };
       },
       track: async (customerId: string, featureId: string, value: number) => {
         const customer = this.customer(customerId);
@@ -122,8 +137,8 @@ const { _mockBilling } = vi.hoisted(() => {
       },
       createPortalUrl: async (customerId: string) =>
         `https://billing.withrelic.com/mock/${customerId}`,
-      createTeamCheckoutUrl: async ({ id }: { id: string }) => {
-        this.checkouts.push({ customerId: id, planId: "team", trial: false });
+      createTeamCheckoutUrl: async ({ id }: { id: string }, { trial }: { trial: boolean }) => {
+        this.checkouts.push({ customerId: id, planId: "team", trial });
         return `https://checkout.withrelic.com/mock/${id}`;
       },
       cancelImmediately: async (customerId: string, planId: string) => {

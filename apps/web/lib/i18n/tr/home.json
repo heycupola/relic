@@ -112,7 +112,7 @@
   "plans.proStart": "Pro ile başlayın",
   "plans.upgrade": "Pro’ya yükselt",
   "plans.trialStart": "{days} günlük denemeyi başlatın",
-  "plans.trialNote": "Kart gerekir. İptal etmezseniz {days} gün sonra Pro {price}.",
+  "plans.trialNote": "Kart gerekir. İptal etmezseniz {days} gün sonra {plan} {price}.",
   "plans.perPerson": "/ kişi / ay",
   "plans.teamMinimum": "En az {count} kişi",
   "plans.everythingPro": "Pro’daki her şey",

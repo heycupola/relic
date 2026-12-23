@@ -112,7 +112,7 @@
   "plans.proStart": "Beginnen met Pro",
   "plans.upgrade": "Upgraden naar Pro",
   "plans.trialStart": "Proefperiode van {days} dagen starten",
-  "plans.trialNote": "Een kaart is vereist. Na {days} dagen kost Pro {price}, tenzij je opzegt.",
+  "plans.trialNote": "Een kaart is vereist. Na {days} dagen kost {plan} {price}, tenzij je opzegt.",
   "plans.perPerson": "/ persoon / maand",
   "plans.teamMinimum": "Minimaal {count} personen",
   "plans.everythingPro": "Alles van Pro",

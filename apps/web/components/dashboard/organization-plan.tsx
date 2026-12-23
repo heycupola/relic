@@ -15,6 +15,10 @@ export interface TeamBilling {
   plan: "team" | "enterprise" | null;
   isSubscribed: boolean;
   readOnlyAt: number | null;
+  /** When a running trial turns into a paid plan. */
+  trialEndsAt: number | null;
+  /** The length of the trial this organization would get now, or 0. */
+  trialDays: number;
   canStart: boolean;
   canManage: boolean;
   people: number;
@@ -40,13 +44,14 @@ export function OrganizationPlanCard({
 }: OrganizationPlanCardProps) {
   const { t } = useI18n();
   const { formatDate } = useFormat();
-  const { plan, isSubscribed, readOnlyAt, canStart, canManage } = billing;
+  const { plan, isSubscribed, readOnlyAt, trialEndsAt, trialDays, canStart, canManage } = billing;
   if (!plan && !canStart && readOnlyAt === null) return null;
 
   const total = t("org.planTotal", {
     count: Math.max(billing.people, billing.minimumPeople),
     price: `$${billing.monthlyPriceUsd}`,
   });
+  const monthlyPrice = t("plans.monthly", { price: `$${billing.monthlyPriceUsd}` });
   const ended =
     readOnlyAt === null
       ? null
@@ -67,7 +72,11 @@ export function OrganizationPlanCard({
             aria-busy={isPending}
             className={`min-h-11 px-3.5 text-sm ${primaryButton}`}
           >
-            {t(isPending ? "settings.checkout.redirectingToCheckout" : "plans.teamStart")}
+            {isPending
+              ? t("settings.checkout.redirectingToCheckout")
+              : trialDays > 0
+                ? t("plans.trialStart", { days: trialDays })
+                : t("plans.teamStart")}
           </button>
         ) : canManage && isSubscribed ? (
           <button
@@ -105,6 +114,18 @@ export function OrganizationPlanCard({
               })}
             </p>
           </>
+        )}
+        {trialEndsAt !== null && (
+          <p>
+            {t("dashboard.billing.trial", {
+              plan: "Team",
+              date: formatDate(trialEndsAt),
+              price: monthlyPrice,
+            })}
+          </p>
+        )}
+        {canStart && trialDays > 0 && (
+          <p>{t("plans.trialNote", { plan: "Team", days: trialDays, price: monthlyPrice })}</p>
         )}
         {plan && !isSubscribed && <p>{t("org.planArranged")}</p>}
         {canStart && !canManage && <p>{t("org.planAskAdmin")}</p>}

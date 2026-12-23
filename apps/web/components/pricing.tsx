@@ -8,7 +8,7 @@ import type { ReactNode } from "react";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { useProOffer } from "@/hooks/useProOffer";
 import { useI18n } from "@/lib/i18n";
-import { TEAM_MIN_PEOPLE, TEAM_PRICE_PER_PERSON_USD } from "@/lib/plans";
+import { PRO_TRIAL_DAYS, TEAM_MIN_PEOPLE, TEAM_PRICE_PER_PERSON_USD } from "@/lib/plans";
 import { ENTERPRISE_PATH } from "@/lib/site";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 import { BillingIntervalPicker } from "./billing-interval";
@@ -144,9 +144,16 @@ export function Pricing() {
               <Feature>{t("plans.roles")}</Feature>
               <Feature>{t("plans.sso")} (SAML 2.0, OIDC, Okta, Entra ID)</Feature>
             </ul>
-            <p className="text-sm text-foreground/60 tabular-nums">
-              {t("plans.teamMinimum", { count: TEAM_MIN_PEOPLE })}
-            </p>
+            <div className="space-y-1 text-sm text-foreground/60 tabular-nums">
+              <p>{t("plans.teamMinimum", { count: TEAM_MIN_PEOPLE })}</p>
+              <p>
+                {t("plans.trialNote", {
+                  plan: "Team",
+                  days: PRO_TRIAL_DAYS,
+                  price: `$${TEAM_PRICE_PER_PERSON_USD} ${t("plans.perPerson")}`,
+                })}
+              </p>
+            </div>
             <button
               type="button"
               onClick={handleTeamClick}

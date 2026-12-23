@@ -112,7 +112,7 @@
   "plans.proStart": "Kom igång med Pro",
   "plans.upgrade": "Uppgradera till Pro",
   "plans.trialStart": "Starta provperiod på {days} dagar",
-  "plans.trialNote": "Kort krävs. Efter {days} dagar kostar Pro {price} om du inte avslutar.",
+  "plans.trialNote": "Kort krävs. Efter {days} dagar kostar {plan} {price} om du inte avslutar.",
   "plans.perPerson": "/ person / månad",
   "plans.teamMinimum": "Minst {count} personer",
   "plans.everythingPro": "Allt i Pro",
