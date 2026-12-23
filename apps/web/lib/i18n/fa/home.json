@@ -109,6 +109,8 @@
   "plans.current": "طرح فعلی",
   "plans.proStart": "شروع با Pro",
   "plans.upgrade": "ارتقا به Pro",
+  "plans.trialStart": "شروع دوره آزمایشی {days} روزه",
+  "plans.trialNote": "کارت بانکی لازم است. پس از {days} روز، اگر لغو نکنید، هزینه Pro برابر {price} است.",
   "home.seesLead": "Relic مقدارها را روی دستگاه شما رمز می‌کند. خط را بکشید تا ببینید چه چیزی به سرور می‌رسد.",
   "home.storedValues": "مقدارهای محرمانه",
   "home.storedKeys": "کلید خصوصی شما",

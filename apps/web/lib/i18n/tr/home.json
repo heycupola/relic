@@ -109,6 +109,8 @@
   "plans.current": "Geçerli plan",
   "plans.proStart": "Pro ile başlayın",
   "plans.upgrade": "Pro’ya yükselt",
+  "plans.trialStart": "{days} günlük denemeyi başlatın",
+  "plans.trialNote": "Kart gerekir. İptal etmezseniz {days} gün sonra Pro {price}.",
   "home.seesLead": "Relic değerleri cihazınızda şifreler. Sunucuya neyin ulaştığını görmek için çizgiyi sürükleyin.",
   "home.storedValues": "Sır değerleri",
   "home.storedKeys": "Özel anahtarınız",

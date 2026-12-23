@@ -29,6 +29,10 @@ export interface User {
   emailVerified: boolean;
   image?: string;
   hasPro: boolean;
+  /** The plan as the server names it, such as "Pro trial". */
+  planName?: string;
+  /** False when the account has no plan, so its projects are read-only. */
+  canWrite?: boolean;
   publicKey?: string;
   encryptedPrivateKey?: string;
   salt?: string;
@@ -195,6 +199,8 @@ export type UnarchiveProjectResult =
 
 export interface ShareLimits {
   hasPro: boolean;
+  /** False when the included collaborators are the most a project can have. */
+  canPurchaseShares?: boolean;
   freeShareLimit: number;
   purchasedSharesCount: number;
   totalSharesCount: number;

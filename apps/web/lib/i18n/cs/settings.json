@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Je vyžadován plán Pro",
   "settings.upgrade.description": "Přejděte na Pro a odemkněte integraci CI/CD a další.",
   "settings.upgrade.addOns": "Potřebujete víc? {items}",
-  "settings.upgrade.action": "Přejít na Pro · {price}",
   "settings.encryption.title": "Šifrování",
   "settings.encryption.ready": "Šifrovací klíče jsou nastavené",
   "settings.encryption.notReady": "Šifrovací klíče ještě nejsou vytvořené",

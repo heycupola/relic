@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Pro-Plan erforderlich",
   "settings.upgrade.description": "Wechseln Sie zu Pro, um CI/CD-Integration und mehr freizuschalten.",
   "settings.upgrade.addOns": "Mehr benötigt? {items}",
-  "settings.upgrade.action": "Auf Pro upgraden · {price}",
   "settings.encryption.title": "Verschlüsselung",
   "settings.encryption.ready": "Verschlüsselungsschlüssel sind eingerichtet",
   "settings.encryption.notReady": "Verschlüsselungsschlüssel noch nicht erstellt",

@@ -59,7 +59,6 @@
   "settings.upgrade.title": "طرح Pro لازم است",
   "settings.upgrade.description": "برای باز کردن یکپارچه‌سازی CI/CD و موارد بیشتر به Pro ارتقا دهید.",
   "settings.upgrade.addOns": "بیشتر نیاز دارید؟ {items}",
-  "settings.upgrade.action": "ارتقا به Pro · {price}",
   "settings.encryption.title": "رمزنگاری",
   "settings.encryption.ready": "کلیدهای رمزنگاری آماده هستند",
   "settings.encryption.notReady": "کلیدهای رمزنگاری هنوز ساخته نشده‌اند",

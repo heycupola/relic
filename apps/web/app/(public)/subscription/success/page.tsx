@@ -1,7 +1,7 @@
 "use client";
 
 import { api } from "@repo/backend";
-import { useAction, useConvexAuth } from "convex/react";
+import { useAction, useConvexAuth, useQuery } from "convex/react";
 import { Check, CheckCircle, LoaderCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AccountHeading, AccountLink, AccountShell } from "@/components/account-shell";
@@ -91,7 +91,9 @@ const COPY: Record<Activation, { title: MessageKey; subtitle: MessageKey; status
 
 export default function SubscriptionSuccessPage() {
   const { t } = useI18n();
-  const { proFeatures } = useLocalizedPlans();
+  const { isAuthenticated } = useConvexAuth();
+  const billing = useQuery(api.billing.getBillingOverview, isAuthenticated ? {} : "skip");
+  const { proFeatures } = useLocalizedPlans(billing?.isPro ? billing : billing?.offer);
   const activation = usePlanActivation();
   const tracked = useRef(false);
   const copy = COPY[activation];

@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Pro-plan vereist",
   "settings.upgrade.description": "Upgrade naar Pro om CI/CD-integratie en meer te ontgrendelen.",
   "settings.upgrade.addOns": "Meer nodig? {items}",
-  "settings.upgrade.action": "Upgraden naar Pro · {price}",
   "settings.encryption.title": "Versleuteling",
   "settings.encryption.ready": "Versleutelingssleutels zijn ingesteld",
   "settings.encryption.notReady": "Versleutelingssleutels zijn nog niet aangemaakt",

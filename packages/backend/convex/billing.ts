@@ -29,6 +29,7 @@ import {
   LEGACY_PRO_PLAN_ID,
   PLAN_PRICES_USD,
   type PlanState,
+  PLANS,
   PRO_PLAN_ID,
   PRO_TRIAL_DAYS,
   paidSharesFor,
@@ -232,14 +233,16 @@ export const _canConfigureSso = internalQuery({
 });
 
 /** The trial is for people who never had Pro. */
+function canStartTrial(user: User): boolean {
+  return isNewPricingLive() && !user.hasPro && !user.planDowngradedAt && !user.subscriptionPlanId;
+}
+
 export const _loadCheckoutOptions = internalQuery({
   args: { userId: v.string() },
   returns: v.object({ planId: v.string(), trial: v.boolean() }),
   handler: async (ctx, { userId }) => {
     if (!isNewPricingLive()) return { planId: LEGACY_PRO_PLAN_ID, trial: false };
-    const user = await loadUser(ctx, userId);
-    const hadPro = user.hasPro || !!user.planDowngradedAt || !!user.subscriptionPlanId;
-    return { planId: PRO_PLAN_ID, trial: !hadPro };
+    return { planId: PRO_PLAN_ID, trial: canStartTrial(await loadUser(ctx, userId)) };
   },
 });
 
@@ -424,6 +427,7 @@ export const getBillingOverview = protectedQuery({
     const state = getPlanState(user);
     const projects = await listActiveOwnedProjects(ctx, ctx.userId);
     const included = state.limits.includedProjects;
+    const offered = isNewPricingLive() ? "pro" : "legacyPro";
 
     return {
       plan: state.isPro ? ("pro" as const) : state.plan,
@@ -439,6 +443,12 @@ export const getBillingOverview = protectedQuery({
       isRestricted: state.isRestricted && projects.length > included,
       limits: state.limits,
       prices: ADD_ON_PRICES_USD,
+      /** What this account gets when it starts Pro now. */
+      offer: {
+        priceUsd: PLAN_PRICES_USD[offered],
+        limits: PLANS[offered],
+        trialDays: canStartTrial(user) ? PRO_TRIAL_DAYS : 0,
+      },
       projects: {
         active: projects.length,
         included,

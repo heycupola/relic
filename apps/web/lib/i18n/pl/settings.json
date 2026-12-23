@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Wymagany plan Pro",
   "settings.upgrade.description": "Przejdź na Pro, aby odblokować integrację CI/CD i więcej.",
   "settings.upgrade.addOns": "Potrzebujesz więcej? {items}",
-  "settings.upgrade.action": "Przejdź na Pro · {price}",
   "settings.encryption.title": "Szyfrowanie",
   "settings.encryption.ready": "Klucze szyfrowania są skonfigurowane",
   "settings.encryption.notReady": "Klucze szyfrowania nie zostały jeszcze utworzone",

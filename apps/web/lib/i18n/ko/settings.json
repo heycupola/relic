@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Pro 요금제가 필요합니다",
   "settings.upgrade.description": "CI/CD 연동 등을 사용하려면 Pro로 업그레이드하세요.",
   "settings.upgrade.addOns": "더 필요하신가요? {items}",
-  "settings.upgrade.action": "Pro로 업그레이드 · {price}",
   "settings.encryption.title": "암호화",
   "settings.encryption.ready": "암호화 키가 설정되어 있습니다",
   "settings.encryption.notReady": "암호화 키가 아직 만들어지지 않았습니다",

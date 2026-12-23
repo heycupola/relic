@@ -109,6 +109,8 @@
   "plans.current": "Aktuální plán",
   "plans.proStart": "Začít s Pro",
   "plans.upgrade": "Přejít na Pro",
+  "plans.trialStart": "Spustit zkušební období (dny: {days})",
+  "plans.trialNote": "Je vyžadována karta. Délka zkušebního období ve dnech: {days}. Poté Pro stojí {price}, pokud ho nezrušíte.",
   "home.seesLead": "Relic šifruje hodnoty na vašem zařízení. Posunutím čáry uvidíte, co dorazí na server.",
   "home.storedValues": "Tajné hodnoty",
   "home.storedKeys": "Váš soukromý klíč",

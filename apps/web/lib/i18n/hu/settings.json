@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Pro csomag szükséges",
   "settings.upgrade.description": "Válts Pro csomagra a CI/CD-integráció és további funkciók feloldásához.",
   "settings.upgrade.addOns": "Többre van szükséged? {items}",
-  "settings.upgrade.action": "Váltás Pro csomagra · {price}",
   "settings.encryption.title": "Titkosítás",
   "settings.encryption.ready": "A titkosítási kulcsok be vannak állítva",
   "settings.encryption.notReady": "A titkosítási kulcsok még nincsenek létrehozva",

@@ -109,6 +109,8 @@
   "plans.current": "当前套餐",
   "plans.proStart": "开始使用 Pro",
   "plans.upgrade": "升级到 Pro",
+  "plans.trialStart": "开始 {days} 天试用",
+  "plans.trialNote": "需要绑定银行卡。{days} 天后，除非您取消，Pro 的价格为 {price}。",
   "home.seesLead": "Relic 在你的设备上加密值。拖动分界线，看看哪些内容会到达服务器。",
   "home.storedValues": "密钥的值",
   "home.storedKeys": "你的私钥",

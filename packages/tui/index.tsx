@@ -211,8 +211,8 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => Promise<void> }) {
 
 // NOTE: TaskBar wrapper that has access to user context.
 function AuthenticatedTaskBar() {
-  const { user, hasPro } = useUser();
-  return <TaskBar userEmail={user?.email} hasPro={hasPro} />;
+  const { user, hasPro, planName } = useUser();
+  return <TaskBar userEmail={user?.email} hasPro={hasPro} planName={planName} />;
 }
 
 function AppRouter() {

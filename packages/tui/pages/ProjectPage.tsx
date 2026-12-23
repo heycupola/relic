@@ -15,6 +15,7 @@ import { PasswordInput } from "../components/PasswordInput";
 import { ProjectItemList } from "../components/project/ProjectItemList";
 import { GuideBar } from "../components/shared/GuideBar";
 import { Modal } from "../components/shared/Modal";
+import { useUser } from "../context";
 import { useBulkImport } from "../hooks/useBulkImport";
 import { useCollaboratorActions } from "../hooks/useCollaboratorActions";
 import { useListNavigation } from "../hooks/useListNavigation";
@@ -105,6 +106,7 @@ export function ProjectPage({
     refetchProject,
     reloadProjectKey,
   } = useProjectPage(projectId);
+  const { canWrite } = useUser();
 
   const [viewLevel, setViewLevel] = useState<ViewLevel>("environments");
   const [selectedEnvId, setSelectedEnvId] = useState<string | null>(null);
@@ -853,7 +855,9 @@ export function ProjectPage({
                   {projectStatus === "archived"
                     ? "This project is archived and read-only."
                     : isOwner
-                      ? "Restricted: over the Free plan limit. Upgrade to Pro to edit."
+                      ? canWrite
+                        ? "Restricted: over the Free plan limit. Upgrade to Pro to edit."
+                        : "Read-only: no active plan. Get Pro to edit."
                       : "Restricted by the owner's plan. Values are read-only."}
                 </text>
               </box>

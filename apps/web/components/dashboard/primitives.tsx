@@ -4,7 +4,7 @@ import { cn } from "@repo/ui/lib/utils";
 import { Check, Copy, type LucideIcon, X } from "lucide-react";
 import { type ReactNode, useId } from "react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { useI18n } from "@/lib/i18n";
+import { type MessageKey, useI18n } from "@/lib/i18n";
 import { focusRing } from "@/lib/styles";
 
 /** Scrollbar styling shared by the scrollable lists on the dashboard. */
@@ -39,8 +39,27 @@ export function StatusLabel({ status, toneName }: { status: string; toneName: To
   );
 }
 
-export function PlanBadge({ hasPro, className }: { hasPro: boolean; className?: string }) {
+const PLAN_LABELS: Record<string, MessageKey> = {
+  Free: "common.free",
+  Pro: "dashboard.plan.pro",
+  "Pro trial": "dashboard.plan.trial",
+  "No plan": "dashboard.plan.none",
+};
+
+/** `planName` is the backend's English name of the plan. */
+export function usePlanLabel(hasPro: boolean, planName?: string): string {
   const { t } = useI18n();
+  return t(PLAN_LABELS[planName ?? ""] ?? (hasPro ? "dashboard.plan.pro" : "common.free"));
+}
+
+interface PlanBadgeProps {
+  hasPro: boolean;
+  planName?: string;
+  className?: string;
+}
+
+export function PlanBadge({ hasPro, planName, className }: PlanBadgeProps) {
+  const label = usePlanLabel(hasPro, planName);
 
   return (
     <span
@@ -50,7 +69,7 @@ export function PlanBadge({ hasPro, className }: { hasPro: boolean; className?: 
         className,
       )}
     >
-      {hasPro ? t("dashboard.plan.pro") : t("common.free")}
+      {label}
     </span>
   );
 }

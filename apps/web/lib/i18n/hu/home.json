@@ -109,6 +109,8 @@
   "plans.current": "Jelenlegi csomag",
   "plans.proStart": "Kezdés Pro csomaggal",
   "plans.upgrade": "Váltás Pro csomagra",
+  "plans.trialStart": "{days} napos próbaidőszak indítása",
+  "plans.trialNote": "Bankkártya szükséges. {days} nap után a Pro ára {price}, hacsak le nem mondod.",
   "home.seesLead": "A Relic a te eszközödön titkosítja az értékeket. Húzd el a vonalat, és nézd meg, mi jut el a szerverre.",
   "home.storedValues": "Titkos értékek",
   "home.storedKeys": "A privát kulcsod",

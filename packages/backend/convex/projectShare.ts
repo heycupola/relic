@@ -101,6 +101,7 @@ export const _getShareLimits = internalQuery({
 
     return {
       hasPro: isPro,
+      canPurchaseShares: isPro ? limits.canPurchaseShares : !isNewPricingLive(),
       freeShareLimit: included,
       purchasedSharesCount: isPro ? paidSharesFor(totalSharesCount, limits) : 0,
       totalSharesCount,

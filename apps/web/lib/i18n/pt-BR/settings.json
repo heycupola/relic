@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Plano Pro necessário",
   "settings.upgrade.description": "Mude para o Pro para liberar a integração de CI/CD e mais.",
   "settings.upgrade.addOns": "Precisa de mais? {items}",
-  "settings.upgrade.action": "Mudar para o Pro · {price}",
   "settings.encryption.title": "Criptografia",
   "settings.encryption.ready": "As chaves de criptografia estão configuradas",
   "settings.encryption.notReady": "As chaves de criptografia ainda não foram criadas",
