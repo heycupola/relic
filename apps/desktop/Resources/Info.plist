@@ -6,6 +6,7 @@
   <key>CFBundleName</key><string>Relic Desktop</string>
   <key>CFBundleDisplayName</key><string>Relic Desktop</string>
   <key>CFBundleExecutable</key><string>RelicDesktop</string>
+  <key>CFBundleIconFile</key><string>AppIcon</string>
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>CFBundleShortVersionString</key><string>__VERSION__</string>
   <key>CFBundleVersion</key><string>__BUILD_NUMBER__</string>
