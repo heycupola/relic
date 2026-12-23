@@ -622,6 +622,7 @@ Creates the secret, or updates it when it already exists in the target folder. R
 | `-f, --folder`      | Target folder (optional; defaults to the environment root)                                        |
 | `-s, --scope`       | Scope: `client`, `server`, or `shared` (default: the existing scope, or `shared` for a new secret) |
 | `-p, --project`     | Project ID (overrides `relic.toml`)                                                               |
+| `--json`            | Print what changed as JSON, without the value                                                     |
 
 Piped input has one trailing newline removed. Values cannot be empty and can be up to 10,000 characters. Keys follow the same rules as `relic import`: letters, numbers, and underscores, starting with a letter or underscore, up to 100 characters.
 
@@ -629,6 +630,8 @@ Piped input has one trailing newline removed. Values cannot be empty and can be 
 printf '%s' "$STRIPE_KEY" | relic secrets set STRIPE_KEY -e production -s server
 relic secrets set STRIPE_KEY -e production
 ```
+
+With `--json`, `set` prints `{"status":"created","projectId":"...","environment":"production","folder":null,"key":"STRIPE_KEY","scope":"server"}`. The status is `updated` when the secret already existed, and `deleted` for `relic secrets delete`.
 
 #### Get a secret
 
@@ -678,6 +681,7 @@ Deletes the secret after confirmation. In non-interactive shells, pass `--yes` t
 | `-f, --folder`      | Folder name (optional; defaults to the environment root) |
 | `-s, --scope`       | Scope filter: `client`, `server`, or `shared`            |
 | `-p, --project`     | Project ID (overrides `relic.toml`)                      |
+| `--json`            | Print what was deleted as JSON (needs `--yes`)           |
 | `-y, --yes`         | Skip the confirmation prompt                             |
 
 ```bash
