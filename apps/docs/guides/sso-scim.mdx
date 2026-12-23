@@ -20,7 +20,8 @@ Organizations can use their identity provider for sign-in (SAML 2.0 or OIDC) and
 ## Before You Start
 
 - You need an organization in Relic and an **owner** or **admin** role in it. Create one from
-  **Dashboard → Organization → New organization**.
+  **Dashboard → Organization → New organization**. See [Organizations](/guides/organizations) for
+  members, roles, and projects.
 - You need admin access to your identity provider (Okta or Microsoft Entra ID).
 - You need access to your email domain's DNS records. Relic requires a DNS TXT record to prove
   domain ownership before SSO sign-in is enabled.
@@ -195,15 +196,23 @@ verified email address.
 
 ## Deprovisioning and Key Rotation
 
-When SCIM deactivates or deletes a user (or an organization admin removes a member), Relic:
+What Relic revokes depends on how the person leaves:
 
-1. Removes the user's organization membership and signs out their sessions.
-2. Revokes every active project share held by that user and revokes their API keys.
-3. Queues a project key rotation for every affected project owner.
+| | Deactivated through SCIM | Removed from the organization |
+| --- | --- | --- |
+| Sign-in | Signed out and blocked | Not affected |
+| Projects of this organization | Access revoked | Access revoked |
+| Personal projects of its members | Access revoked | Access revoked |
+| Other projects shared with them | Access revoked | Not affected |
+| API keys | All revoked | Only keys limited to the affected projects |
+
+Relic also queues a project key rotation for every affected project. If the person owned one of
+the organization's projects, it passes to another member who already has its key. See
+[Organizations](/guides/organizations#when-someone-leaves).
 
 Relic cannot re-encrypt secret values on the server because it never holds the project key or
-plaintext. The project owner completes the rotation on their device from the Relic TUI: open the
-affected project, press `R`, and Relic generates a new project key, re-encrypts secrets and
+plaintext. The project owner, or an admin for an organization's project, completes the rotation on
+their device. Run `relic org rotate <project>`, or open the project in the TUI and press `R`. Relic generates a new project key, re-encrypts secrets and
 history, and rewraps the remaining collaborators and service accounts. The pending rotation is
 also shown on **Dashboard → Organization** so owners know which projects need attention.
 

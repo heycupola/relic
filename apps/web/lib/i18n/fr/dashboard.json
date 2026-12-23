@@ -179,5 +179,8 @@
   "dashboard.activity.onboardingCompleted": "Onboarding terminé",
   "dashboard.time.justNow": "à l’instant",
   "dashboard.time.today": "Aujourd’hui",
-  "dashboard.time.yesterday": "Hier"
+  "dashboard.time.yesterday": "Hier",
+  "dashboard.activity.projectMoved": "Projet déplacé dans une organisation",
+  "dashboard.activity.projectTransferred": "Projet transmis à un autre membre",
+  "dashboard.activity.roleUpdated": "Rôle du collaborateur modifié"
 }

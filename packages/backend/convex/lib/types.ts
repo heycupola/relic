@@ -48,6 +48,7 @@ export enum EmailKind {
   CollaboratorAdded = "collaborator-added",
   FreePlanEnding = "free-plan-ending",
   GracePeriodStarted = "grace-period-started",
+  OrganizationInvitation = "organization-invitation",
   PlanUpgraded = "plan-upgraded",
   ProtectedEnvironmentOverride = "protected-environment-override",
   RotationDigest = "rotation-digest",

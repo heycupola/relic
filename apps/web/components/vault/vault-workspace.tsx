@@ -303,11 +303,13 @@ export function VaultWorkspace({
 
   const activeFolderId =
     folderFilter !== "all" && folderFilter !== "root" ? folderFilter : undefined;
-  const ownership = project.isOwner
-    ? t("vault.ownedByYou")
-    : project.ownerName
-      ? t("vault.sharedBy", { name: project.ownerName })
-      : t("vault.sharedReadOnly");
+  const ownership = project.organizationName
+    ? [project.organizationName, ...(canEdit ? [] : [t("vault.readOnly")])].join(" · ")
+    : project.isOwner
+      ? t("vault.ownedByYou")
+      : project.ownerName
+        ? t("vault.sharedBy", { name: project.ownerName })
+        : t("vault.sharedReadOnly");
   const description = project.description ? `${project.description} · ${ownership}` : ownership;
 
   const openNewEnvironment = () => {

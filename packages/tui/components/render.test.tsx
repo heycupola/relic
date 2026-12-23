@@ -7,6 +7,7 @@ import { act, type ReactNode, useEffect } from "react";
 import { useBulkImport } from "../hooks/useBulkImport";
 import { TaskProvider } from "../hooks/useTaskQueue";
 import { THEME_COLORS } from "../utils/constants";
+import { ApproveMembersModal } from "./modals/ApproveMembersModal";
 import { BulkImportModal } from "./modals/BulkImportModal";
 import { CommandPaletteModal } from "./modals/CommandPaletteModal";
 import { ConfirmPaymentModal } from "./modals/ConfirmPaymentModal";
@@ -116,7 +117,9 @@ describe("ManageCollaboratorsModal", () => {
       <ManageCollaboratorsModal
         visible={true}
         projectName="api"
-        collaborators={[{ id: "s1", email: "a@example.com", name: "A", publicKey: null }]}
+        collaborators={[
+          { id: "s1", email: "a@example.com", name: "A", publicKey: null, role: "viewer" },
+        ]}
         shareLimits={{
           hasPro: true,
           freeShareLimit: 3,
@@ -131,6 +134,49 @@ describe("ManageCollaboratorsModal", () => {
     expect(frame).toContain("Manage collaborators");
     expect(frame).toContain("1/3 included");
     expect(frame).toContain("$1/month");
+    expect(frame).not.toContain("make editor");
+  });
+
+  test("changes roles in an organization's project, except for its admins", async () => {
+    const changes: string[] = [];
+    const { captureCharFrame, mockInput, renderOnce } = await render(
+      <ManageCollaboratorsModal
+        visible={true}
+        projectName="api"
+        hasRoles={true}
+        collaborators={[
+          { id: "s1", email: "a@example.com", name: "A", publicKey: null, role: "viewer" },
+          { id: "s2", email: "b@example.com", name: "B", publicKey: null, role: "admin" },
+        ]}
+        onSetRole={(collaborator, role) => changes.push(`${collaborator.id}:${role}`)}
+        onClose={noop}
+      />,
+    );
+    const frame = captureCharFrame();
+    expect(frame).toContain("(A) · viewer");
+    expect(frame).toContain("(B) · admin");
+    expect(frame).toContain("make editor");
+
+    await act(async () => mockInput.pressKey("e"));
+    await act(async () => mockInput.pressKey("j"));
+    await renderOnce();
+    await act(async () => mockInput.pressKey("e"));
+    expect(changes).toEqual(["s1:editor"]);
+  });
+});
+
+describe("ApproveMembersModal", () => {
+  test("names everyone who gets the key", async () => {
+    const { captureCharFrame } = await render(
+      <ApproveMembersModal
+        visible={true}
+        projectName="api"
+        members={[{ userId: "u1", email: "new@example.com", name: "New Person" }]}
+      />,
+    );
+    const frame = captureCharFrame();
+    expect(frame).toContain("new@example.com New Person");
+    expect(frame).toContain("give access");
   });
 });
 

@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "Nous n’avons pas encore pu confirmer votre offre. Consultez le tableau de bord dans quelques minutes.",
   "account.subscription.delayed.status": "Si votre offre n’est toujours pas à jour, contactez {email}.",
   "account.subscription.signedOut.title": "Vérifier votre abonnement",
-  "account.subscription.signedOut.description": "Connectez-vous pour voir votre offre et gérer votre abonnement."
+  "account.subscription.signedOut.description": "Connectez-vous pour voir votre offre et gérer votre abonnement.",
+  "account.invite.loading": "Chargement de votre invitation…",
+  "account.invite.title": "Rejoindre {organization}",
+  "account.invite.text": "{inviter} vous a invité dans cette organisation sur Relic. Vous la rejoindrez en tant que {email}.",
+  "account.invite.accept": "Rejoindre l’organisation",
+  "account.invite.joining": "Adhésion en cours…",
+  "account.invite.decline": "Refuser",
+  "account.invite.invalidTitle": "Cette invitation n’est pas utilisable",
+  "account.invite.invalidText": "Elle a peut-être expiré, été annulée ou été envoyée à une autre adresse. Vous êtes connecté en tant que {email}.",
+  "account.invite.switch": "Utiliser un autre compte"
 }

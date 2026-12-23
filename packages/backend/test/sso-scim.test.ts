@@ -633,8 +633,23 @@ describe("SCIM provisioning and deprovisioning", () => {
         .collect(),
     );
     expect(shareBefore.filter((share) => share.revokedAt === undefined)).toHaveLength(2);
-    // Deprovisioning via SCIM DELETE removes the member, revokes shares and API keys,
-    // clears sessions, and queues the same key rotation as removing a collaborator.
+    // Unrelated to the organization: a project owned by someone outside it, and two API keys.
+    const friend = await createAccount("friend@elsewhere.test");
+    const unrelated = await createSharedProject(friend, [scimAccount]);
+    for (const [name, projectId] of [
+      ["acme-project-key", project.projectId],
+      ["friend-project-key", unrelated.projectId],
+    ] as const) {
+      await scimAccount.asUser.mutation(api.apiKey.createApiKey, {
+        name,
+        scopes: ["secrets.read"],
+        expiresAt: Date.now() + 24 * 60 * 60 * 1000,
+        projectId,
+      });
+    }
+
+    // Deprovisioning via SCIM DELETE removes the member, revokes the access that came from the
+    // organization, and queues the same key rotation as removing a collaborator.
     const deleted = await scimRequest(scimToken, "DELETE", `/scim/v2/Users/${scimUserId}`);
     expect(deleted.status).toBe(204);
     const membershipAfter = await t.run((ctx) =>
@@ -698,7 +713,19 @@ describe("SCIM provisioning and deprovisioning", () => {
         .withIndex("by_user", (q) => q.eq("userId", scimUserId))
         .collect(),
     );
-    expect(apiKeys.every((key) => key.revokedAt !== undefined)).toBe(true);
+    const revokedKeys = apiKeys.filter((key) => key.revokedAt !== undefined);
+    expect(revokedKeys.map((key) => key.name)).toEqual(["acme-project-key"]);
+
+    const unrelatedShares = await t.run((ctx) =>
+      ctx.db
+        .query("projectShare")
+        .withIndex("by_project", (q) => q.eq("projectId", unrelated.projectId))
+        .collect(),
+    );
+    expect(unrelatedShares.map((share) => share.revokedAt)).toEqual([undefined]);
+    expect(
+      (await friend.asUser.query(api.organization.listPendingKeyRotations, {})).rotations,
+    ).toHaveLength(0);
 
     const sessions = await t.run((ctx) =>
       ctx.runQuery(betterAuthAdapter.findMany, {
@@ -707,7 +734,7 @@ describe("SCIM provisioning and deprovisioning", () => {
         paginationOpts: { numItems: 50, cursor: null },
       }),
     );
-    expect(sessions.page).toHaveLength(0);
+    expect(sessions.page).toHaveLength(1);
     // The owner sees the queued rotation and completes it with device-side crypto.
     const rotations = await owner.asUser.query(api.organization.listPendingKeyRotations, {});
     expect(rotations.rotations).toHaveLength(1);

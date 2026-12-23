@@ -2,22 +2,42 @@ import { type Infer, v } from "convex/values";
 import { doc } from "convex-helpers/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import type { MutationCtx } from "./_generated/server";
+import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { createProCheckoutUrl, requestUsageSync, toBillingCustomer } from "./billing";
-import { assertPlanAllowsWrites, assertProjectAccess, assertProjectOwner } from "./lib/access";
+import {
+  assertOrganizationCanWrite,
+  assertPlanAllowsWrites,
+  assertProjectAccess,
+  assertProjectManager,
+  assertProjectOwner,
+  assertProjectPlanAllowsWrites,
+  canEditProject,
+  canManageProject,
+  getProjectRole,
+} from "./lib/access";
 import {
   findActiveShare,
+  findUser,
   getProjectOrThrow,
   insertActionLog,
+  listActiveOrganizationProjects,
   listActiveOwnedProjects,
   listActiveSharesByProject,
   loadUser,
 } from "./lib/data";
-import { alreadyExistsError, createError, ErrorCode, limitReachedError } from "./lib/errors";
+import {
+  alreadyExistsError,
+  createError,
+  ErrorCode,
+  limitReachedError,
+  permissionError,
+} from "./lib/errors";
 import { generateSlug } from "./lib/helpers";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedMutation, protectedQuery } from "./lib/middleware";
+import { type OrganizationAccess, organizationAccessValidator } from "./lib/organizationSchema";
+import { findOrganization, findOrganizationMember } from "./lib/organizations";
 import {
   ADD_ON_PRICES_USD,
   getAccessibleProjectIds,
@@ -96,21 +116,41 @@ const createProjectResult = v.union(
   }),
 );
 
+/** Names are unique among one person's own projects, and among one organization's projects. */
 async function assertUniqueSlug(
   ctx: Pick<MutationCtx, "db">,
-  ownerId: string,
+  scope: { ownerId: string; organizationId?: string },
   slug: string,
   exceptId?: Id<"project">,
 ) {
-  const clash = await ctx.db
-    .query("project")
-    .withIndex("by_owner_slug", (q) => q.eq("ownerId", ownerId).eq("slug", slug))
-    .filter((q) => q.eq(q.field("isArchived"), false))
-    .first();
+  const { ownerId, organizationId } = scope;
+  const active =
+    organizationId === undefined
+      ? await ctx.db
+          .query("project")
+          .withIndex("by_owner_slug", (q) => q.eq("ownerId", ownerId).eq("slug", slug))
+          .filter((q) => q.eq(q.field("isArchived"), false))
+          .collect()
+      : await listActiveOrganizationProjects(ctx, organizationId);
+  const clash = active.some(
+    (project) =>
+      project._id !== exceptId &&
+      project.slug === slug &&
+      project.organizationId === organizationId,
+  );
+  if (clash) alreadyExistsError("project", ErrorSeverity.Medium);
+}
 
-  if (clash && clash._id !== exceptId) {
-    alreadyExistsError("project", ErrorSeverity.Medium);
+/** Any member may put projects in the organization while its plan covers them. */
+async function assertCanAddProjects(
+  ctx: Pick<MutationCtx, "db" | "runQuery">,
+  organizationId: string,
+  userId: string,
+) {
+  if (!(await findOrganizationMember(ctx, organizationId, userId))) {
+    permissionError("add projects to this organization");
   }
+  await assertOrganizationCanWrite(ctx, organizationId);
 }
 
 function validateProjectName(name: string): string {
@@ -136,13 +176,20 @@ export const _createProject = internalMutation({
     name: v.string(),
     encryptedProjectKey: v.string(),
     confirmPayment: v.boolean(),
+    organizationId: v.optional(v.string()),
+    organizationAccess: v.optional(organizationAccessValidator),
   },
   handler: async (ctx, args): Promise<CreateProjectGateResult> => {
+    const { organizationId } = args;
     const name = validateProjectName(args.name);
     const user = await loadUser(ctx, args.ownerId);
     const { plan, isPro, limits } = getPlanState(user);
     const count = (await listActiveOwnedProjects(ctx, args.ownerId)).length;
-    const isPaidProject = count >= limits.includedProjects;
+    const isPaidProject = organizationId === undefined && count >= limits.includedProjects;
+
+    if (organizationId !== undefined) {
+      await assertCanAddProjects(ctx, organizationId, args.ownerId);
+    }
 
     if (isPaidProject && !isPro) {
       return {
@@ -164,13 +211,16 @@ export const _createProject = internalMutation({
     }
 
     const slug = generateSlug(name);
-    await assertUniqueSlug(ctx, args.ownerId, slug);
+    await assertUniqueSlug(ctx, { ownerId: args.ownerId, organizationId }, slug);
 
     const now = Date.now();
     const projectId = await ctx.db.insert("project", {
       name,
       slug,
       ownerId: args.ownerId,
+      organizationId,
+      organizationAccess:
+        organizationId === undefined ? undefined : (args.organizationAccess ?? "none"),
       encryptedProjectKey: args.encryptedProjectKey,
       keyVersion: 1,
       shareUsageCount: 0,
@@ -184,8 +234,9 @@ export const _createProject = internalMutation({
       projectName: name,
       userId: args.ownerId,
       action: "project.created",
+      metadata: organizationId === undefined ? undefined : { organizationId },
     });
-    await requestUsageSync(ctx, args.ownerId);
+    if (organizationId === undefined) await requestUsageSync(ctx, args.ownerId);
 
     log.info("Project created", { projectId, userId: args.ownerId, isPaidProject });
     return { status: "success" as const, projectId };
@@ -197,6 +248,8 @@ export const createProject = protectedAction({
     name: v.string(),
     encryptedProjectKey: v.string(),
     confirmPayment: v.optional(v.boolean()),
+    organizationId: v.optional(v.string()),
+    organizationAccess: v.optional(organizationAccessValidator),
   },
   returns: createProjectResult,
   handler: async (ctx, args): Promise<Infer<typeof createProjectResult>> => {
@@ -207,6 +260,8 @@ export const createProject = protectedAction({
       name: args.name,
       encryptedProjectKey: args.encryptedProjectKey,
       confirmPayment: args.confirmPayment ?? false,
+      organizationId: args.organizationId,
+      organizationAccess: args.organizationAccess,
     });
 
     if (result.status !== "requiresProPlan") return result;
@@ -239,13 +294,15 @@ export const listUserProjects = protectedQuery({
       .collect();
 
     const accessible = getAccessibleProjectIds(
-      projects.filter((p) => !p.isArchived),
+      projects.filter((p) => !p.isArchived && p.organizationId === undefined),
       state,
     );
+    const organizationNames = await loadOrganizationNames(ctx, projects);
 
     return {
       projects: projects.map((p) => {
-        const isRestricted = !p.isArchived && !accessible.has(p._id);
+        const isRestricted =
+          !p.isArchived && p.organizationId === undefined && !accessible.has(p._id);
         return {
           id: p._id,
           name: p.name,
@@ -262,6 +319,8 @@ export const listUserProjects = protectedQuery({
               : ("owned" as const),
           ownerId: p.ownerId,
           shareUsageCount: p.shareUsageCount,
+          organizationId: p.organizationId ?? null,
+          organizationName: organizationNames.get(p.organizationId ?? "") ?? null,
         };
       }),
       isInGracePeriod: state.inGracePeriod,
@@ -283,12 +342,28 @@ export const getProject = protectedQuery({
       if (share) encryptedProjectKey = share.encryptedProjectKey;
     }
 
+    const role = await getProjectRole(ctx, project, ctx.userId);
+    const canManage = canManageProject(role);
+    // A rotation wraps the new key for the owner too, and an admin's device needs their key for it.
+    const owner = canManage ? await findUser(ctx, project.ownerId) : null;
+    const organization =
+      project.organizationId === undefined
+        ? null
+        : await findOrganization(ctx, project.organizationId);
+
     return {
       id: project._id,
       name: project.name,
       slug: project.slug,
       description: project.description,
       ownerId: project.ownerId,
+      ownerPublicKey: owner?.publicKey ?? null,
+      organizationId: project.organizationId ?? null,
+      organizationName: organization?.name ?? null,
+      organizationAccess: project.organizationAccess ?? null,
+      role,
+      canEdit: canEditProject(role),
+      canManage,
       isArchived: project.isArchived,
       keyVersion: project.keyVersion,
       encryptedProjectKey,
@@ -298,23 +373,115 @@ export const getProject = protectedQuery({
   },
 });
 
+async function loadOrganizationNames(
+  ctx: Pick<QueryCtx, "runQuery">,
+  projects: Doc<"project">[],
+): Promise<Map<string, string>> {
+  const names = new Map<string, string>();
+  for (const { organizationId } of projects) {
+    if (organizationId === undefined || names.has(organizationId)) continue;
+    const organization = await findOrganization(ctx, organizationId);
+    if (organization) names.set(organizationId, organization.name);
+  }
+  return names;
+}
+
+/** Moves a personal project into an organization. Its key, and everyone's copy of it, stay the same. */
+export const moveProjectToOrganization = protectedMutation({
+  args: {
+    projectId: v.id("project"),
+    organizationId: v.string(),
+    organizationAccess: v.optional(organizationAccessValidator),
+  },
+  returns: v.object({ success: v.boolean() }),
+  handler: async (ctx, args): Promise<{ success: boolean }> => {
+    const project = await getProjectOrThrow(ctx, args.projectId);
+    assertProjectOwner(ctx, project, "move this project");
+    await assertProjectAccess(ctx, project);
+    await checkRateLimit(ctx, "write");
+
+    if (project.organizationId !== undefined) {
+      createError({
+        code: ErrorCode.INVALID_OPERATION,
+        message: "This project already belongs to an organization",
+        severity: ErrorSeverity.Low,
+      });
+    }
+    await assertCanAddProjects(ctx, args.organizationId, ctx.userId);
+
+    const outsiders: string[] = [];
+    for (const share of await listActiveSharesByProject(ctx, project._id)) {
+      if (await findOrganizationMember(ctx, args.organizationId, share.userId)) continue;
+      outsiders.push((await findUser(ctx, share.userId))?.email ?? "a deleted account");
+    }
+    if (outsiders.length > 0) {
+      createError({
+        code: ErrorCode.INVALID_OPERATION,
+        message: `Not in the organization: ${outsiders.join(", ")}. Invite them, or remove them from the project first.`,
+        severity: ErrorSeverity.Medium,
+      });
+    }
+
+    await assertUniqueSlug(
+      ctx,
+      { ownerId: project.ownerId, organizationId: args.organizationId },
+      project.slug,
+    );
+    const organizationAccess: OrganizationAccess = args.organizationAccess ?? "none";
+    await ctx.db.patch(project._id, {
+      organizationId: args.organizationId,
+      organizationAccess,
+      updatedAt: Date.now(),
+    });
+    await insertActionLog(ctx, {
+      projectId: project._id,
+      projectName: project.name,
+      userId: ctx.userId,
+      action: "project.moved_to_organization",
+      metadata: { organizationId: args.organizationId, organizationAccess },
+    });
+    await requestUsageSync(ctx, ctx.userId);
+
+    log.info("Project moved to organization", {
+      projectId: project._id,
+      organizationId: args.organizationId,
+    });
+    return { success: true };
+  },
+});
+
 export const updateProject = protectedMutation({
   args: {
     projectId: v.id("project"),
     name: v.optional(v.string()),
+    organizationAccess: v.optional(organizationAccessValidator),
   },
   handler: async (ctx, args) => {
     const project = await getProjectOrThrow(ctx, args.projectId);
-    assertProjectOwner(ctx, project, "update project settings");
+    await assertProjectManager(ctx, project, "update project settings");
     await assertProjectAccess(ctx, project);
-    assertPlanAllowsWrites(await loadUser(ctx, ctx.userId));
+    await assertProjectPlanAllowsWrites(ctx, project);
     await checkRateLimit(ctx, "write");
 
     if (args.name !== undefined) {
       const name = validateProjectName(args.name);
       const slug = generateSlug(name);
-      await assertUniqueSlug(ctx, project.ownerId, slug, project._id);
+      await assertUniqueSlug(ctx, project, slug, project._id);
       await ctx.db.patch(project._id, { name, slug, updatedAt: Date.now() });
+    }
+
+    if (args.organizationAccess !== undefined) {
+      if (project.organizationId === undefined) {
+        createError({
+          code: ErrorCode.INVALID_OPERATION,
+          message: "This project doesn't belong to an organization",
+          severity: ErrorSeverity.Low,
+        });
+      }
+      await ctx.db.patch(project._id, {
+        organizationAccess: args.organizationAccess,
+        updatedAt: Date.now(),
+      });
     }
 
     await insertActionLog(ctx, {
@@ -322,6 +489,10 @@ export const updateProject = protectedMutation({
       projectName: args.name?.trim() ?? project.name,
       userId: ctx.userId,
       action: "project.updated",
+      metadata:
+        args.organizationAccess === undefined
+          ? undefined
+          : { organizationAccess: args.organizationAccess },
     });
 
     return { success: true };
@@ -356,7 +527,7 @@ export const _setArchived = internalMutation({
     const actor = { ...ctx, userId };
     const verb = archived ? "archive projects" : "unarchive projects";
 
-    assertProjectOwner(actor, project, verb);
+    await assertProjectManager(actor, project, verb);
     await assertProjectAccess(actor, project, { skipArchivedCheck: !archived });
 
     if (project.isArchived === archived) {
@@ -368,8 +539,10 @@ export const _setArchived = internalMutation({
     }
 
     if (archived) {
+      // An organization's members get access automatically, so their shares stay and are blocked
+      // while the project is archived.
       const shares = await listActiveSharesByProject(ctx, projectId);
-      if (shares.length > 0) {
+      if (shares.length > 0 && project.organizationId === undefined) {
         createError({
           code: ErrorCode.INVALID_OPERATION,
           message: `Cannot archive project with ${shares.length} active share(s). Revoke all shares first.`,
@@ -390,6 +563,9 @@ export const _setArchived = internalMutation({
           severity: ErrorSeverity.Medium,
         });
       }
+    } else if (project.organizationId !== undefined) {
+      await assertOrganizationCanWrite(ctx, project.organizationId);
+      await assertUniqueSlug(ctx, project, project.slug, projectId);
     } else {
       const user = await loadUser(ctx, userId);
       const { isPro, limits } = getPlanState(user);
@@ -399,7 +575,7 @@ export const _setArchived = internalMutation({
       if (isPaidProject && !isPro) {
         limitReachedError("projects", count, limits.includedProjects, ErrorSeverity.High);
       }
-      await assertUniqueSlug(ctx, userId, project.slug, projectId);
+      await assertUniqueSlug(ctx, project, project.slug, projectId);
 
       if (isPaidProject && confirmPayment !== true) {
         return {
@@ -418,7 +594,7 @@ export const _setArchived = internalMutation({
       userId,
       action: archived ? "project.archived" : "project.unarchived",
     });
-    await requestUsageSync(ctx, userId);
+    if (project.organizationId === undefined) await requestUsageSync(ctx, userId);
 
     log.info(archived ? "Project archived" : "Project unarchived", { projectId, userId });
     return { status: "success" as const };

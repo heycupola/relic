@@ -71,6 +71,7 @@
           "guides/importing",
           "guides/secret-history",
           "guides/project-collaboration",
+          "guides/organizations",
           "guides/sso-scim",
           "guides/rotation",
           "guides/automatic-rotation",

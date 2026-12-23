@@ -1,0 +1,108 @@
+---
+title: "Share projects across an organization"
+sidebarTitle: "Organizations"
+description: Invite members, keep projects in an organization, and choose who can view or edit them.
+keywords: ["organization", "team", "invite", "roles", "editor", "viewer", "members"]
+---
+
+An organization groups the people you work with. It can own projects, so they stay with the team when someone leaves, and it lets more than one person edit the same secrets.
+
+Create one from **Dashboard → Organization → New organization**. The same page manages members, projects, [single sign-on and SCIM](/guides/sso-scim).
+
+<Note>
+  Organization projects depend on the organization's plan and aren't available to every organization
+  yet. Without them, you can still invite members and set up single sign-on. The dashboard shows
+  **Move a project** when your organization can own projects.
+</Note>
+
+## Invite a member
+
+1. Open **Dashboard → Organization** and choose **Invite member**.
+2. Enter their email address and pick **member** or **admin**.
+3. They get an email with a link that works for 7 days. They need to sign in with the same, verified email address.
+
+You can resend or cancel an invitation from the member list. Someone who joins still sets their own master password before they can open a project.
+
+## Roles
+
+A person has a role in the organization and a role in each project.
+
+| Organization role | What it allows                                                            |
+| ----------------- | ------------------------------------------------------------------------- |
+| Owner, admin      | Manage members and every project the organization owns                     |
+| Member            | Open projects that are shared with them or open to every member           |
+
+| In an organization's project                  | Viewer | Editor | Organization admin | Project owner |
+| --------------------------------------------- | ------ | ------ | ------------------ | ------------- |
+| Read and use secrets, view history            | Yes    | Yes    | Yes                | Yes           |
+| Change secrets, folders, and environments     | No     | Yes    | Yes                | Yes           |
+| Set rotation policies, roll back              | No     | Yes    | Yes                | Yes           |
+| Protect environments, manage service accounts | No     | No     | Yes                | Yes           |
+| Add or remove people, change roles            | No     | No     | Yes                | Yes           |
+| Rename or archive the project                 | No     | No     | Yes                | Yes           |
+| [Share an environment](/guides/environment-sharing) snapshot | No | No | No          | Yes           |
+
+The project owner is the person who created it or moved it in. Projects outside an organization keep working as before: [collaborators are read-only](/guides/project-collaboration).
+
+## Add projects
+
+Create a project in the organization, or move one you own:
+
+```bash
+relic project create "Storefront" --org acme --access editor
+relic project move "Billing" --org acme
+```
+
+`--access` sets what every member gets: `none` (the default), `viewer`, or `editor`. Change it later with `relic project access "Storefront" viewer`, or from the dashboard. To give one person more than that, add them with a role:
+
+```bash
+relic member add sam@example.com -p <project-id> --role editor
+relic member role sam@example.com viewer -p <project-id>
+```
+
+In the TUI, press `n` on the project list and use `Tab` to pick the organization. Press `c` in a project to manage people and `e` to switch someone between viewer and editor.
+
+Moving a project doesn't change its key, its secrets, or who already has access. You can't move it back.
+
+## Give new members access
+
+Relic's servers never have a project key, so they can't hand one to a new member. Someone who can manage the project has to encrypt its key for them, once. Until then, the member shows up under **Waiting for access**.
+
+- **Dashboard:** open **Organization**, choose **Give access**, and enter your master password. The keys are encrypted in your browser.
+- **TUI:** open the project and press `a`.
+- **CLI:** `relic org waiting` lists who is waiting and `relic org approve` gives them access.
+
+```bash
+relic org waiting --org acme
+relic org approve sam@example.com --org acme
+```
+
+Someone who hasn't set a master password has no encryption key yet, so you can't approve them until they do.
+
+## When someone leaves
+
+Removing a member, or leaving, takes away:
+
+- their access to the organization's projects
+- their access to personal projects of people who are still in the organization
+- API keys limited to those projects
+
+Projects they own, and projects shared with them by people outside the organization, are not affected. If they owned one of the organization's projects, it passes to another member who already has its key, admins first. When nobody else has the key, Relic blocks the removal and names the project. Give another member access or archive the project, then try again.
+
+<Warning>
+  Relic can't block a removal or deactivation that comes from your identity provider. Make sure at least two
+  people have access to each project before you turn on SCIM.
+</Warning>
+
+The person may still have a copy of a project key, so Relic queues a rotation for each affected project. Finish it from the TUI with `R`, or from the CLI:
+
+```bash
+relic org rotations
+relic org rotate "Billing"
+```
+
+[SCIM deactivation](/guides/sso-scim#deprovisioning-and-key-rotation) goes further and signs the person out of Relic completely.
+
+## If the organization's plan ends
+
+You have 7 days to renew. After that, the organization's projects become read-only. Everyone keeps the access they had, `relic run` keeps working, and editors can still delete data.

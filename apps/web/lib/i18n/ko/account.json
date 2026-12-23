@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "아직 요금제를 확인하지 못했습니다. 몇 분 뒤 대시보드를 확인하세요.",
   "account.subscription.delayed.status": "요금제가 아직 업데이트되지 않았다면 {email}로 문의하세요.",
   "account.subscription.signedOut.title": "구독 확인",
-  "account.subscription.signedOut.description": "요금제를 보고 구독을 관리하려면 로그인하세요."
+  "account.subscription.signedOut.description": "요금제를 보고 구독을 관리하려면 로그인하세요.",
+  "account.invite.loading": "초대를 불러오는 중…",
+  "account.invite.title": "{organization} 참여하기",
+  "account.invite.text": "{inviter} 님이 Relic의 이 조직에 초대했습니다. {email} 계정으로 참여합니다.",
+  "account.invite.accept": "조직 참여",
+  "account.invite.joining": "참여하는 중…",
+  "account.invite.decline": "거절",
+  "account.invite.invalidTitle": "이 초대는 사용할 수 없습니다",
+  "account.invite.invalidText": "만료되었거나 취소되었거나 다른 주소로 보낸 초대일 수 있습니다. 현재 {email} 계정으로 로그인되어 있습니다.",
+  "account.invite.switch": "다른 계정 사용"
 }

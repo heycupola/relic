@@ -67,5 +67,12 @@ export const rateLimiter = new RateLimiter(components.rateLimiter, {
     period: MINUTE,
     capacity: 5,
   },
+  // Each one emails an address the sender typed.
+  organizationInvite: {
+    kind: "token bucket",
+    rate: 60,
+    period: HOUR,
+    capacity: 30,
+  },
   ...EXPORT_RATE_LIMIT_POLICIES,
 });

@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "Wir konnten Ihren Plan noch nicht bestätigen. Prüfen Sie das Dashboard in ein paar Minuten.",
   "account.subscription.delayed.status": "Wenn Ihr Plan weiterhin nicht aktualisiert ist, kontaktieren Sie {email}.",
   "account.subscription.signedOut.title": "Abonnement prüfen",
-  "account.subscription.signedOut.description": "Melden Sie sich an, um Ihren Plan zu sehen und das Abonnement zu verwalten."
+  "account.subscription.signedOut.description": "Melden Sie sich an, um Ihren Plan zu sehen und das Abonnement zu verwalten.",
+  "account.invite.loading": "Ihre Einladung wird geladen…",
+  "account.invite.title": "{organization} beitreten",
+  "account.invite.text": "{inviter} hat Sie zu dieser Organisation auf Relic eingeladen. Sie treten als {email} bei.",
+  "account.invite.accept": "Organisation beitreten",
+  "account.invite.joining": "Beitritt läuft…",
+  "account.invite.decline": "Ablehnen",
+  "account.invite.invalidTitle": "Diese Einladung kann nicht verwendet werden",
+  "account.invite.invalidText": "Sie ist abgelaufen, wurde zurückgezogen oder ging an eine andere Adresse. Sie sind als {email} angemeldet.",
+  "account.invite.switch": "Anderes Konto verwenden"
 }

@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "We konden je plan nog niet bevestigen. Kijk over een paar minuten op je dashboard.",
   "account.subscription.delayed.status": "Als je plan nog niet is bijgewerkt, neem contact op via {email}.",
   "account.subscription.signedOut.title": "Controleer je abonnement",
-  "account.subscription.signedOut.description": "Log in om je plan te zien en je abonnement te beheren."
+  "account.subscription.signedOut.description": "Log in om je plan te zien en je abonnement te beheren.",
+  "account.invite.loading": "Je uitnodiging laden…",
+  "account.invite.title": "Lid worden van {organization}",
+  "account.invite.text": "{inviter} heeft je uitgenodigd voor deze organisatie op Relic. Je wordt lid als {email}.",
+  "account.invite.accept": "Lid worden",
+  "account.invite.joining": "Bezig met lid worden…",
+  "account.invite.decline": "Weigeren",
+  "account.invite.invalidTitle": "Deze uitnodiging werkt niet",
+  "account.invite.invalidText": "De uitnodiging is verlopen, ingetrokken of naar een ander adres gestuurd. Je bent ingelogd als {email}.",
+  "account.invite.switch": "Een ander account gebruiken"
 }

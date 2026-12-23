@@ -179,5 +179,8 @@
   "dashboard.activity.onboardingCompleted": "オンボーディングを完了",
   "dashboard.time.justNow": "たった今",
   "dashboard.time.today": "今日",
-  "dashboard.time.yesterday": "昨日"
+  "dashboard.time.yesterday": "昨日",
+  "dashboard.activity.projectMoved": "プロジェクトを組織に移動",
+  "dashboard.activity.projectTransferred": "プロジェクトを別のメンバーに引き継ぎ",
+  "dashboard.activity.roleUpdated": "共同作業者のロールを変更"
 }

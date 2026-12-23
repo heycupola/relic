@@ -28,7 +28,8 @@ When a [coding agent](https://docs.withrelic.com/guides/coding-agents) reports a
 - Folder management (create, rename, delete)
 - Secret operations (view, create, update, delete)
 - Bulk import (`.env` and JSON formats)
-- Collaborator management (add, revoke with key rotation)
+- Collaborator management (add, change role, revoke with key rotation)
+- Organization projects (create, give waiting members access)
 - Pro plan upgrade and billing portal
 - Password change
 
@@ -56,7 +57,7 @@ When a [coding agent](https://docs.withrelic.com/guides/coding-agents) reports a
 │   └── ProjectPage.tsx
 ├── components/
 │   ├── shared/         # TaskBar, GuideBar, Modal, DeleteConfirmation
-│   ├── modals/         # CommandPalette, ManageCollaborators, BulkImport
+│   ├── modals/         # CommandPalette, ManageCollaborators, ApproveMembers, BulkImport
 │   └── forms/          # InlineInput
 ├── hooks/              # useProjects, useProjectPage, useSecrets, useSharing
 ├── convex/             # ConvexAuthProvider, useUserKeys, useDeviceAuth

@@ -37,7 +37,8 @@ function renderProjectTree(projects: ProjectWithDetails[]): void {
     const childPrefix = isLastProject ? TREE.EMPTY : TREE.VERTICAL;
 
     const badges: string[] = [];
-    if (project.isShared) badges.push("shared");
+    if (project.organizationName) badges.push(project.organizationName);
+    else if (project.isShared) badges.push("shared");
     if (project.isArchived) badges.push("archived");
     const badgeText = badges.length > 0 ? pc.dim(` (${badges.join(", ")})`) : "";
 
@@ -83,6 +84,10 @@ export function toProjectsJson(projects: ProjectWithDetails[]) {
     slug: project.slug,
     isShared: project.isShared,
     isArchived: project.isArchived,
+    organization: project.organizationId
+      ? { id: project.organizationId, name: project.organizationName ?? null }
+      : null,
+    canEdit: project.canEdit ?? !project.isShared,
     environments: project.environments.map((env) => ({
       id: env.id,
       name: env.name,

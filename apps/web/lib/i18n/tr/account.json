@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "Planınızı henüz doğrulayamadık. Birkaç dakika içinde panelinizi kontrol edin.",
   "account.subscription.delayed.status": "Planınız hâlâ güncellenmediyse {email} adresine yazın.",
   "account.subscription.signedOut.title": "Aboneliğinizi kontrol edin",
-  "account.subscription.signedOut.description": "Planınızı görmek ve aboneliğinizi yönetmek için oturum açın."
+  "account.subscription.signedOut.description": "Planınızı görmek ve aboneliğinizi yönetmek için oturum açın.",
+  "account.invite.loading": "Davetiniz yükleniyor…",
+  "account.invite.title": "{organization} kuruluşuna katılın",
+  "account.invite.text": "{inviter} sizi Relic’teki bu kuruluşa davet etti. {email} olarak katılacaksınız.",
+  "account.invite.accept": "Kuruluşa katıl",
+  "account.invite.joining": "Katılınıyor…",
+  "account.invite.decline": "Reddet",
+  "account.invite.invalidTitle": "Bu davet kullanılamıyor",
+  "account.invite.invalidText": "Süresi dolmuş, iptal edilmiş veya başka bir adrese gönderilmiş olabilir. {email} olarak oturum açtınız.",
+  "account.invite.switch": "Başka bir hesap kullan"
 }

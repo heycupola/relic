@@ -2,8 +2,9 @@ import type { Environment, Folder, ProjectListItem, ProtectedApi } from "./api";
 
 export type EnvironmentWithFolders = Environment & { folders: Folder[] };
 
-export interface ProjectWithDetails extends ProjectListItem {
-  isShared: boolean;
+export type ProjectSummary = ProjectListItem & { isShared: boolean };
+
+export interface ProjectWithDetails extends ProjectSummary {
   environments: EnvironmentWithFolders[];
 }
 
@@ -14,7 +15,7 @@ export type ProjectTreeApi = Pick<
 
 export async function listAllProjects(
   api: Pick<ProtectedApi, "listProjects" | "listSharedProjects">,
-): Promise<Array<ProjectListItem & { isShared: boolean }>> {
+): Promise<ProjectSummary[]> {
   const [owned, shared] = await Promise.all([api.listProjects(), api.listSharedProjects()]);
   return [
     ...owned.map((p) => ({ ...p, isShared: false })),

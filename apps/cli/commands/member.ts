@@ -27,13 +27,18 @@ import { exitWithTelemetry } from "../lib/telemetry";
 
 const MAX_ROTATION_ATTEMPTS = 3;
 
+export type MemberRole = "viewer" | "editor" | "admin";
+
 export interface MemberRecord {
   id: string;
   email: string;
   name: string;
   publicKey: string | null;
   sharedAt: number;
+  role?: MemberRole;
 }
+
+export type ShareRole = Exclude<MemberRole, "admin">;
 
 export interface ShareLimits {
   hasPro: boolean;
@@ -64,9 +69,12 @@ export interface MemberApi {
     userEmail: string;
     encryptedProjectKey: string;
     confirmPayment: boolean;
+    role?: ShareRole;
   }): Promise<ShareProjectResult>;
+  setShareRole(args: { shareId: string; role: ShareRole }): Promise<void>;
   revokeShare(shareId: string): Promise<void>;
   revokeShareWithRotation(args: { shareId: string } & RotationPayload): Promise<void>;
+  completePendingKeyRotation(args: { pendingRotationId: string } & RotationPayload): Promise<void>;
   listServiceAccounts(projectId: string): Promise<ServiceAccount[]>;
   getAllSecretsForProject(projectId: string): Promise<RotationInput["secrets"]>;
   getAllSecretHistoryForProject(projectId: string): Promise<NonNullable<RotationInput["history"]>>;
@@ -99,6 +107,29 @@ export class MemberCommandError extends Error {
   }
 }
 
+function toRotationArgs(payload: RotationPayload) {
+  return {
+    newEncryptedProjectKey: payload.newEncryptedProjectKey,
+    wrappedForOwnerId: payload.wrappedForOwnerId,
+    rewrappedShares: payload.rewrappedShares.map((share) => ({
+      shareId: share.shareId as Id<"projectShare">,
+      newEncryptedProjectKey: share.newEncryptedProjectKey,
+    })),
+    reEncryptedSecrets: payload.reEncryptedSecrets.map((secret) => ({
+      secretId: secret.secretId as Id<"secret">,
+      newEncryptedValue: secret.newEncryptedValue,
+    })),
+    rewrappedServiceAccounts: payload.rewrappedServiceAccounts.map((account) => ({
+      serviceAccountId: account.serviceAccountId as Id<"serviceAccount">,
+      newEncryptedProjectKey: account.newEncryptedProjectKey,
+    })),
+    reEncryptedHistory: payload.reEncryptedHistory.map((entry) => ({
+      historyId: entry.historyId as Id<"secretHistory">,
+      newEncryptedValue: entry.newEncryptedValue,
+    })),
+  };
+}
+
 export function createMemberApi(): MemberApi {
   const client = () => getApi();
   return {
@@ -114,6 +145,8 @@ export function createMemberApi(): MemberApi {
         name: share.userName,
         publicKey: share.userPublicKey,
         sharedAt: share.sharedAt,
+        // The owner has no share, so only the other roles can appear here.
+        role: share.role as MemberRole,
       }));
     },
     async getShareLimits(projectId) {
@@ -141,9 +174,18 @@ export function createMemberApi(): MemberApi {
           userEmail: args.userEmail,
           encryptedProjectKey: args.encryptedProjectKey,
           confirmPayment: args.confirmPayment,
+          role: args.role,
         }),
       );
       return result as ShareProjectResult;
+    },
+    async setShareRole(args) {
+      await client().withClient((convex) =>
+        convex.mutation(api.projectShare.setShareRole, {
+          shareId: args.shareId as Id<"projectShare">,
+          role: args.role,
+        }),
+      );
     },
     async revokeShare(shareId) {
       await client().withClient((convex) =>
@@ -156,23 +198,15 @@ export function createMemberApi(): MemberApi {
       await client().withClient((convex) =>
         convex.action(api.projectShare.revokeShareWithRotation, {
           shareId: args.shareId as Id<"projectShare">,
-          newEncryptedProjectKey: args.newEncryptedProjectKey,
-          rewrappedShares: args.rewrappedShares.map((share) => ({
-            shareId: share.shareId as Id<"projectShare">,
-            newEncryptedProjectKey: share.newEncryptedProjectKey,
-          })),
-          reEncryptedSecrets: args.reEncryptedSecrets.map((secret) => ({
-            secretId: secret.secretId as Id<"secret">,
-            newEncryptedValue: secret.newEncryptedValue,
-          })),
-          rewrappedServiceAccounts: args.rewrappedServiceAccounts.map((account) => ({
-            serviceAccountId: account.serviceAccountId as Id<"serviceAccount">,
-            newEncryptedProjectKey: account.newEncryptedProjectKey,
-          })),
-          reEncryptedHistory: args.reEncryptedHistory.map((entry) => ({
-            historyId: entry.historyId as Id<"secretHistory">,
-            newEncryptedValue: entry.newEncryptedValue,
-          })),
+          ...toRotationArgs(args),
+        }),
+      );
+    },
+    async completePendingKeyRotation(args) {
+      await client().withClient((convex) =>
+        convex.action(api.projectShare.completePendingKeyRotation, {
+          pendingRotationId: args.pendingRotationId as Id<"pendingKeyRotation">,
+          ...toRotationArgs(args),
         }),
       );
     },
@@ -243,7 +277,13 @@ export interface MemberListOptions {
 
 export interface MemberAddOptions {
   project?: string;
+  role?: string;
   yes?: boolean;
+  json?: boolean;
+}
+
+export interface MemberRoleOptions {
+  project?: string;
   json?: boolean;
 }
 
@@ -273,6 +313,7 @@ export function buildMemberListJson(projectId: string, members: MemberRecord[]) 
       id: member.id,
       email: member.email,
       name: member.name,
+      role: member.role ?? "viewer",
       sharedAt: new Date(member.sharedAt).toISOString(),
     })),
   };
@@ -286,6 +327,7 @@ export function formatMemberList(members: MemberRecord[]): string {
     email: member.email,
     name: member.name,
     id: member.id,
+    role: member.role ?? "viewer",
     sharedAt: new Date(member.sharedAt).toISOString().slice(0, 10),
   }));
   const width = (values: string[], header: string) =>
@@ -302,14 +344,18 @@ export function formatMemberList(members: MemberRecord[]): string {
     rows.map((row) => row.id),
     "SHARE ID",
   );
+  const roleWidth = width(
+    rows.map((row) => row.role),
+    "ROLE",
+  );
   return [
     "",
     pc.dim(
-      `  ${"EMAIL".padEnd(emailWidth)}  ${"NAME".padEnd(nameWidth)}  ${"SHARE ID".padEnd(idWidth)}  SHARED`,
+      `  ${"EMAIL".padEnd(emailWidth)}  ${"NAME".padEnd(nameWidth)}  ${"ROLE".padEnd(roleWidth)}  ${"SHARE ID".padEnd(idWidth)}  SHARED`,
     ),
     ...rows.map(
       (row) =>
-        `  ${pc.bold(row.email.padEnd(emailWidth))}  ${pc.dim(row.name.padEnd(nameWidth))}  ${pc.dim(row.id.padEnd(idWidth))}  ${pc.dim(row.sharedAt)}`,
+        `  ${pc.bold(row.email.padEnd(emailWidth))}  ${pc.dim(row.name.padEnd(nameWidth))}  ${row.role.padEnd(roleWidth)}  ${pc.dim(row.id.padEnd(idWidth))}  ${pc.dim(row.sharedAt)}`,
     ),
     "",
   ].join("\n");
@@ -394,7 +440,7 @@ function normalizeShareResult(result: ShareProjectResult): AddOutcome {
   return { kind: "failed", message: result.message };
 }
 
-async function withTransientRetry(
+export async function withTransientRetry(
   fn: () => Promise<void>,
   sleep: (ms: number) => Promise<void>,
 ): Promise<void> {
@@ -407,6 +453,51 @@ async function withTransientRetry(
       await sleep(1000 * 2 ** (attempt - 1));
     }
   }
+}
+
+function parseShareRole(value: string): ShareRole {
+  const role = value.trim().toLowerCase();
+  if (role === "viewer" || role === "editor") return role;
+  throw new MemberCommandError(`Invalid role "${value}". Use viewer or editor.`, "invalid_option");
+}
+
+/** Re-encrypts a project on this device, for everyone who keeps access. */
+export async function prepareRotation(
+  deps: Pick<MemberDeps, "api" | "unlockProjectKey" | "buildRotationPayload">,
+  args: { projectId: string; members: MemberRecord[]; revokedShareId: string },
+): Promise<RotationPayload> {
+  const { projectId, members, revokedShareId } = args;
+  const [user, project, serviceAccounts, secrets, history] = await Promise.all([
+    deps.api.getFullUser(),
+    deps.api.getProject(projectId),
+    deps.api.listServiceAccounts(projectId),
+    deps.api.getAllSecretsForProject(projectId),
+    deps.api.getAllSecretHistoryForProject(projectId),
+  ]);
+  if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
+    throw new MemberCommandError(NO_KEYS_MESSAGE);
+  }
+  // An organization admin wraps the new key for the project's owner, not for themselves.
+  const isOwner = project.ownerId === user.id;
+  const ownerPublicKey = isOwner ? user.publicKey : project.ownerPublicKey;
+  if (!ownerPublicKey) {
+    throw new MemberCommandError("The project owner has no encryption key. Contact support.");
+  }
+  const currentProjectKey = await deps.unlockProjectKey(
+    project.encryptedProjectKey,
+    user.encryptedPrivateKey,
+    user.salt,
+  );
+  return await deps.buildRotationPayload({
+    revokedShareId,
+    currentProjectKey,
+    ownerPublicKey,
+    ...(isOwner ? {} : { ownerId: project.ownerId }),
+    shares: members,
+    serviceAccounts,
+    secrets,
+    history,
+  });
 }
 
 export async function memberList(
@@ -449,6 +540,7 @@ export async function memberAdd(
     const projectId = await requireProjectId(deps, options.project);
     const userEmail = email.trim();
     if (!userEmail) throw new MemberCommandError("Email is required.", "invalid_option");
+    const role = options.role === undefined ? undefined : parseShareRole(options.role);
 
     spinner.text = "Checking collaborator limits...";
     const limits = await deps.api.getShareLimits(projectId);
@@ -491,6 +583,7 @@ export async function memberAdd(
         userEmail,
         encryptedProjectKey,
         confirmPayment: false,
+        ...(role === undefined ? {} : { role }),
       }),
     );
 
@@ -515,6 +608,7 @@ export async function memberAdd(
           userEmail,
           encryptedProjectKey,
           confirmPayment: true,
+          ...(role === undefined ? {} : { role }),
         }),
       );
     }
@@ -546,10 +640,55 @@ export async function memberAdd(
         projectId,
         email: userEmail,
         shareId: outcome.shareId,
+        role: role ?? "viewer",
       });
     } else {
-      spinner.succeed(pc.green(`Added ${userEmail} as a collaborator`));
+      spinner.succeed(
+        pc.green(`Added ${userEmail} as ${role === "editor" ? "an editor" : "a collaborator"}`),
+      );
       if (outcome.shareId) console.log(pc.dim(`  Share ID: ${outcome.shareId}`));
+    }
+  } catch (err) {
+    await fail(spinner, json, err, deps);
+  }
+}
+
+export async function memberRole(
+  identifier: string,
+  roleValue: string,
+  options: MemberRoleOptions,
+  deps: MemberDeps = defaultMemberDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
+  try {
+    const role = parseShareRole(roleValue);
+    await requireSession(deps);
+    const projectId = await requireProjectId(deps, options.project);
+    spinner.text = "Loading collaborators...";
+    const target = resolveMember(await deps.api.listMembers(projectId), identifier);
+    if (!target) {
+      throw new MemberCommandError(`Collaborator "${identifier}" not found in this project.`);
+    }
+    if (target.role === "admin") {
+      throw new MemberCommandError(
+        `${target.email} is an organization admin and can already manage this project.`,
+        "invalid_option",
+      );
+    }
+
+    spinner.text = "Changing role...";
+    await deps.api.setShareRole({ shareId: target.id, role });
+    trackEvent("cli_command_executed", { command: "member", action: "role", json });
+    if (json) {
+      spinner.stop();
+      printJson({
+        status: "updated",
+        projectId,
+        member: { id: target.id, email: target.email, role },
+      });
+    } else {
+      spinner.succeed(pc.green(`${target.email} is now ${role === "editor" ? "an" : "a"} ${role}`));
     }
   } catch (err) {
     await fail(spinner, json, err, deps);
@@ -618,33 +757,8 @@ export async function memberRemove(
       return;
     }
 
-    spinner.text = "Loading project keys...";
-    const [user, project, serviceAccounts, secrets, history] = await Promise.all([
-      deps.api.getFullUser(),
-      deps.api.getProject(projectId),
-      deps.api.listServiceAccounts(projectId),
-      deps.api.getAllSecretsForProject(projectId),
-      deps.api.getAllSecretHistoryForProject(projectId),
-    ]);
-    if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
-      throw new MemberCommandError(NO_KEYS_MESSAGE);
-    }
-    const currentProjectKey = await deps.unlockProjectKey(
-      project.encryptedProjectKey,
-      user.encryptedPrivateKey,
-      user.salt,
-    );
-
     spinner.text = "Rotating project key...";
-    const payload = await deps.buildRotationPayload({
-      revokedShareId: target.id,
-      currentProjectKey,
-      ownerPublicKey: user.publicKey,
-      shares: members,
-      serviceAccounts,
-      secrets,
-      history,
-    });
+    const payload = await prepareRotation(deps, { projectId, members, revokedShareId: target.id });
     await withTransientRetry(
       () => deps.api.revokeShareWithRotation({ shareId: target.id, ...payload }),
       deps.sleep,
@@ -675,17 +789,20 @@ export async function memberRemove(
 export interface MemberHandlers {
   list(options: MemberListOptions): Promise<void>;
   add(email: string, options: MemberAddOptions): Promise<void>;
+  role(identifier: string, role: string, options: MemberRoleOptions): Promise<void>;
   remove(identifier: string, options: MemberRemoveOptions): Promise<void>;
 }
 
 const defaultHandlers: MemberHandlers = {
   list: memberList,
   add: memberAdd,
+  role: memberRole,
   remove: memberRemove,
 };
 
 const MEMBER_HELP = `
-Collaborators can read a project's secrets with their own Relic account. Adding a
+Collaborators can read a project's secrets with their own Relic account. In a
+project that belongs to an organization, editors can change them too. Adding a
 member wraps the project key with their public key. Removing one revokes their
 share and, by default, rotates the project key exactly like the TUI: every secret,
 remaining collaborator key, active service account, and history entry is
@@ -695,6 +812,8 @@ Examples:
   $ relic member list --json
   $ relic member add alice@example.com
   $ relic member add alice@example.com --yes
+  $ relic member add alice@example.com --role editor
+  $ relic member role alice@example.com viewer
   $ relic member remove alice@example.com --yes
   $ relic member remove share_123 --yes --no-rotate`;
 
@@ -725,9 +844,24 @@ export function registerMemberCommands(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
     )
+    .option("--role <role>", "viewer or editor (organization projects only, default: viewer)")
     .option("-y, --yes", "Confirm adding a collaborator beyond the included share limit")
     .option("--json", "Output machine-readable JSON")
     .action((email: string, options: MemberAddOptions) => handlers.add(email, options));
+
+  member
+    .command("role")
+    .description("Change what a collaborator can do in an organization's project")
+    .argument("<member>", "Collaborator email address or share ID from `relic member list`")
+    .argument("<role>", "viewer or editor")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .option("--json", "Output machine-readable JSON")
+    .action((identifier: string, role: string, options: MemberRoleOptions) =>
+      handlers.role(identifier, role, options),
+    );
 
   member
     .command("remove")

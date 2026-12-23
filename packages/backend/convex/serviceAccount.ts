@@ -1,17 +1,16 @@
 import { v } from "convex/values";
-import { hasPaidAccess, MAX_SERVICE_ACCOUNTS_PER_PROJECT } from "./lib/plans";
-import { findUser, getProjectOrThrow } from "./lib/data";
+import { MAX_SERVICE_ACCOUNTS_PER_PROJECT } from "./lib/plans";
+import { getProjectOrThrow } from "./lib/data";
 import { doc } from "convex-helpers/validators";
-import { components, internal } from "./_generated/api";
-import type { Id } from "./_generated/dataModel";
+import { internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { assertProjectAccess } from "./lib/access";
+import { assertProjectAccess, assertProjectManager, getProjectPlanState } from "./lib/access";
 import {
   createError,
   credentialFailure,
   credentialFailureValidator,
   ErrorCode,
-  permissionError,
 } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { validateAudience, validateIssuerUrl, validateSubjectPattern } from "./lib/oidc";
@@ -52,6 +51,22 @@ function assertOidcAudienceRequired(
   }
 }
 
+async function assertPlanCovers(
+  ctx: ProtectedMutationCtx,
+  project: Doc<"project">,
+  personalMessage: string,
+): Promise<void> {
+  if ((await getProjectPlanState(ctx, project))?.isPro) return;
+  createError({
+    code:
+      project.organizationId === undefined
+        ? ErrorCode.PRO_PLAN_REQUIRED
+        : ErrorCode.TEAM_PLAN_REQUIRED,
+    message: project.organizationId === undefined ? personalMessage : undefined,
+    severity: ErrorSeverity.Medium,
+  });
+}
+
 export const createServiceAccount = protectedMutation({
   args: {
     projectId: v.id("project"),
@@ -86,23 +101,10 @@ export const createServiceAccount = protectedMutation({
   ): Promise<{ id: Id<"serviceAccount">; tokenPrefix: string }> => {
     await checkRateLimit(ctx, "write");
 
-    const currentUser = await ctx.runQuery(components.betterAuth.user.loadUserById, {
-      userId: ctx.userId,
-    });
-    if (!currentUser?.hasPro) {
-      throw createError({
-        code: ErrorCode.PRO_PLAN_REQUIRED,
-        message: "Service accounts require a Pro plan.",
-        severity: ErrorSeverity.Medium,
-      });
-    }
-
     const project = await getProjectOrThrow(ctx, args.projectId);
     await assertProjectAccess(ctx, project);
-
-    if (ctx.userId !== project.ownerId) {
-      throw permissionError("create service accounts for this project", ErrorSeverity.High);
-    }
+    await assertProjectManager(ctx, project, "create service accounts for this project");
+    await assertPlanCovers(ctx, project, "Service accounts require a Pro plan.");
 
     if (!args.name || args.name.trim().length === 0) {
       throw createError({
@@ -223,17 +225,6 @@ export const updateOidcPolicy = protectedMutation({
   handler: async (ctx: ProtectedMutationCtx, args) => {
     await checkRateLimit(ctx, "write");
 
-    const currentUser = await ctx.runQuery(components.betterAuth.user.loadUserById, {
-      userId: ctx.userId,
-    });
-    if (!currentUser?.hasPro) {
-      throw createError({
-        code: ErrorCode.PRO_PLAN_REQUIRED,
-        message: "OIDC trust policies require a Pro plan.",
-        severity: ErrorSeverity.Medium,
-      });
-    }
-
     const sa = await ctx.db.get(args.serviceAccountId);
     if (!sa) {
       throw createError({
@@ -245,9 +236,8 @@ export const updateOidcPolicy = protectedMutation({
 
     const project = await getProjectOrThrow(ctx, sa.projectId);
 
-    if (ctx.userId !== project.ownerId) {
-      throw permissionError("update OIDC policy for this service account", ErrorSeverity.High);
-    }
+    await assertProjectManager(ctx, project, "update OIDC policy for this service account");
+    await assertPlanCovers(ctx, project, "OIDC trust policies require a Pro plan.");
 
     if (sa.revokedAt) {
       throw createError({
@@ -327,9 +317,7 @@ export const listServiceAccounts = protectedQuery({
     const project = await getProjectOrThrow(ctx, args.projectId);
     await assertProjectAccess(ctx, project);
 
-    if (ctx.userId !== project.ownerId) {
-      throw permissionError("list service accounts for this project", ErrorSeverity.High);
-    }
+    await assertProjectManager(ctx, project, "list service accounts for this project");
 
     const accounts = await ctx.db
       .query("serviceAccount")
@@ -370,9 +358,7 @@ export const revokeServiceAccount = protectedMutation({
 
     const project = await getProjectOrThrow(ctx, sa.projectId);
 
-    if (ctx.userId !== project.ownerId) {
-      throw permissionError("revoke this service account", ErrorSeverity.High);
-    }
+    await assertProjectManager(ctx, project, "revoke this service account");
 
     if (sa.revokedAt) {
       throw createError({
@@ -453,12 +439,17 @@ export const _validateServiceToken = internalMutation({
       return credentialFailure(ErrorCode.PROJECT_INACCESSIBLE, "Project is archived");
     }
 
-    const owner = await findUser(ctx, project.ownerId);
-    if (!owner || !hasPaidAccess(owner)) {
-      return credentialFailure(
-        ErrorCode.PRO_PLAN_REQUIRED,
-        "Service accounts require the project owner to have a Pro plan.",
-      );
+    const plan = await getProjectPlanState(ctx, project);
+    if (!plan || (!plan.isPro && !plan.inGracePeriod)) {
+      return project.organizationId === undefined
+        ? credentialFailure(
+            ErrorCode.PRO_PLAN_REQUIRED,
+            "Service accounts require the project owner to have a Pro plan.",
+          )
+        : credentialFailure(
+            ErrorCode.TEAM_PLAN_REQUIRED,
+            "Service accounts require the organization to have an active plan.",
+          );
     }
 
     await ctx.db.patch(sa._id, { lastUsedAt: Date.now() });

@@ -1,12 +1,17 @@
 import { ConvexError } from "convex/values";
 import { useCallback } from "react";
 import { getProtectedApi } from "../api";
-import type { ShareLimits, ShareProjectResult } from "../types/api";
+import type { Project, ShareLimits, ShareProjectResult, ShareRole } from "../types/api";
 import { getProjectKey } from "../utils/crypto";
-import { buildRotationPayload, wrapProjectKeyFor } from "../utils/keyRotation";
+import {
+  buildProjectKeyGrants,
+  buildRotationPayload,
+  wrapProjectKeyFor,
+} from "../utils/keyRotation";
 import type { ProjectKeySource } from "./useSecrets";
 
 const MAX_ROTATION_ATTEMPTS = 3;
+const MAX_GRANTS_PER_CALL = 100;
 
 async function withTransientRetry(fn: () => Promise<void>): Promise<void> {
   for (let attempt = 1; ; attempt++) {
@@ -22,6 +27,7 @@ async function withTransientRetry(fn: () => Promise<void>): Promise<void> {
 
 export function useSharing(
   projectId: string,
+  project: Project | null,
   projectKey: ProjectKeySource | null,
   encryptedPrivateKey: string | null,
   salt: string | null,
@@ -76,9 +82,15 @@ export function useSharing(
     await api.revokeShare(shareId);
   }, []);
 
-  const revokeShareWithRotation = useCallback(
-    async (shareId: string) => {
-      if (!encryptedProjectKeySource || !encryptedPrivateKey || !salt) {
+  const setShareRole = useCallback(async (shareId: string, role: ShareRole) => {
+    const api = getProtectedApi();
+    await api.ensureAuth();
+    await api.setShareRole(shareId, role);
+  }, []);
+
+  const buildPayload = useCallback(
+    async (revokedShareId: string) => {
+      if (!project || !encryptedProjectKeySource || !encryptedPrivateKey || !salt) {
         throw new Error("Cannot rotate: Missing keys");
       }
 
@@ -94,61 +106,77 @@ export function useSharing(
           api.getAllSecretsForProject(projectId),
           api.getAllSecretHistoryForProject(projectId),
         ]);
-      if (!currentUser.publicKey) throw new Error("Current user has no public key");
+      // An organization admin wraps the new key for the project's owner, not for themselves.
+      const isOwner = project.ownerId === currentUser.id;
+      const ownerPublicKey = isOwner ? currentUser.publicKey : project.ownerPublicKey;
+      if (!ownerPublicKey) throw new Error("The project owner has no public key");
 
-      const payload = await buildRotationPayload({
-        revokedShareId: shareId,
+      return await buildRotationPayload({
+        revokedShareId,
         currentProjectKey,
-        ownerPublicKey: currentUser.publicKey,
+        ownerPublicKey,
+        ...(isOwner ? {} : { ownerId: project.ownerId }),
         shares,
         serviceAccounts,
         secrets: allSecrets,
         history,
       });
+    },
+    [project, projectId, encryptedProjectKeySource, encryptedPrivateKey, salt],
+  );
 
-      await withTransientRetry(() => api.revokeShareWithRotation({ shareId, ...payload }));
+  const grantAccess = useCallback(
+    async (keyVersion: number, members: Array<{ userId: string; publicKey: string | null }>) => {
+      if (!encryptedProjectKeySource || !encryptedPrivateKey || !salt) {
+        throw new Error("Cannot give access: Project key not available");
+      }
+      const api = getProtectedApi();
+      await api.ensureAuth();
+      const projectKey = await getProjectKey(encryptedProjectKeySource, encryptedPrivateKey, salt);
+      const grants = await buildProjectKeyGrants(projectKey, members);
+      for (let start = 0; start < grants.length; start += MAX_GRANTS_PER_CALL) {
+        await api.grantProjectKeys({
+          projectId,
+          keyVersion,
+          grants: grants.slice(start, start + MAX_GRANTS_PER_CALL),
+        });
+      }
     },
     [projectId, encryptedProjectKeySource, encryptedPrivateKey, salt],
+  );
+
+  const revokeShareWithRotation = useCallback(
+    async (shareId: string) => {
+      const api = getProtectedApi();
+      await api.ensureAuth();
+
+      const payload = await buildPayload(shareId);
+      await withTransientRetry(() => api.revokeShareWithRotation({ shareId, ...payload }));
+    },
+    [buildPayload],
   );
 
   const completePendingRotation = useCallback(
     async (pendingRotationId: string) => {
-      if (!encryptedProjectKeySource || !encryptedPrivateKey || !salt) {
-        throw new Error("Cannot rotate: Missing keys");
-      }
-
       const api = getProtectedApi();
       await api.ensureAuth();
 
-      const [currentProjectKey, currentUser, { shares }, serviceAccounts, allSecrets, history] =
-        await Promise.all([
-          getProjectKey(encryptedProjectKeySource, encryptedPrivateKey, salt),
-          api.getCurrentUser(),
-          api.listProjectShares(projectId),
-          api.listServiceAccounts(projectId),
-          api.getAllSecretsForProject(projectId),
-          api.getAllSecretHistoryForProject(projectId),
-        ]);
-      if (!currentUser.publicKey) throw new Error("Current user has no public key");
-
       // The removed collaborator's share is already revoked server-side, so every active share
       // returned here is rewrapped with the new project key.
-      const payload = await buildRotationPayload({
-        revokedShareId: "",
-        currentProjectKey,
-        ownerPublicKey: currentUser.publicKey,
-        shares,
-        serviceAccounts,
-        secrets: allSecrets,
-        history,
-      });
-
+      const payload = await buildPayload("");
       await withTransientRetry(() =>
         api.completePendingKeyRotation({ pendingRotationId, ...payload }),
       );
     },
-    [projectId, encryptedProjectKeySource, encryptedPrivateKey, salt],
+    [buildPayload],
   );
 
-  return { shareProject, revokeShare, revokeShareWithRotation, completePendingRotation };
+  return {
+    shareProject,
+    revokeShare,
+    revokeShareWithRotation,
+    completePendingRotation,
+    setShareRole,
+    grantAccess,
+  };
 }

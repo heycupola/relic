@@ -63,6 +63,8 @@ describe("toProjectsJson", () => {
         slug: "api",
         isShared: false,
         isArchived: false,
+        organization: null,
+        canEdit: true,
         environments: [
           {
             id: "proj_1_dev",
