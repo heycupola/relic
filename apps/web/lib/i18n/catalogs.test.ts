@@ -10,6 +10,7 @@ const FILES = [
   "common.json",
   "dashboard.json",
   "editorial.json",
+  "enterprise.json",
   "home.json",
   "settings.json",
   "team.json",

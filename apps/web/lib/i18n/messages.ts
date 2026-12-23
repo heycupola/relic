@@ -3,6 +3,7 @@ import agents from "./en/agents.json";
 import common from "./en/common.json";
 import dashboard from "./en/dashboard.json";
 import editorial from "./en/editorial.json";
+import enterprise from "./en/enterprise.json";
 import home from "./en/home.json";
 import settings from "./en/settings.json";
 import team from "./en/team.json";
@@ -15,6 +16,7 @@ export const englishMessages = {
   ...common,
   ...dashboard,
   ...editorial,
+  ...enterprise,
   ...home,
   ...settings,
   ...team,
@@ -30,6 +32,7 @@ const CATALOGS = [
   "common",
   "dashboard",
   "editorial",
+  "enterprise",
   "home",
   "settings",
   "team",
