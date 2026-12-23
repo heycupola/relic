@@ -84,13 +84,13 @@ verified email address.
    - `givenName` → `user.firstName`
    - `surname` → `user.lastName`
 5. Finish creating the app, then open **Sign On** and copy the **Identity Provider metadata** XML
-   (or note the **Sign on URL** and **Signing Certificate**).
+   (or note the **Issuer**, **Sign on URL**, and **Signing Certificate**).
 6. In Relic, open **Dashboard → Organization → Single sign-on → Add provider**, choose
    **SAML 2.0**, and enter:
    - **Provider ID:** for example `okta`
    - **Email domain:** your company email domain
-   - **IdP metadata XML:** paste the metadata XML from Okta (recommended), or enter the **IdP SSO
-     URL** and **X.509 signing certificate**
+   - **IdP metadata XML:** paste the metadata XML from Okta (recommended), or enter the **IdP entity
+     ID**, **IdP SSO URL**, and **X.509 signing certificate**
 7. Add the DNS TXT record shown by Relic and click **Verify domain**.
 8. Assign users or groups to the Okta app. They can now sign in with SSO.
 
@@ -151,8 +151,9 @@ verified email address.
 5. In Relic, add a **SAML 2.0** provider with:
    - **Provider ID:** for example `entra-id`
    - **Email domain:** your company email domain
-   - **IdP metadata XML:** paste the downloaded metadata XML (recommended), or enter the Entra
-     **Login URL** and the base64 signing certificate from **SAML Certificates**
+   - **IdP metadata XML:** paste the downloaded metadata XML (recommended), or enter the
+     **Microsoft Entra Identifier**, the **Login URL**, and the base64 signing certificate from
+     **SAML Certificates**
 6. Add the DNS TXT record shown by Relic and click **Verify domain**.
 7. Under **Users and groups**, assign the users or groups that should use Relic.
 

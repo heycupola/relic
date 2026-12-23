@@ -8,11 +8,8 @@ const schema = defineSchema({
     .index("by_planDowngradedAt", ["planDowngradedAt"])
     .index("by_hasPro", ["hasPro"]),
   passkey: tables.passkey.index("credentialID", ["credentialID"]),
-  deviceCode: tables.deviceCode
-    .index("by_userId", ["userId"])
-    .index("by_deviceCode", ["deviceCode"])
-    .index("by_userCode", ["userCode"])
-    .index("by_expiresAt", ["expiresAt"]),
+  // generatedSchema already indexes deviceCode and userCode; Convex rejects two indexes on the same fields.
+  deviceCode: tables.deviceCode.index("by_userId", ["userId"]).index("by_expiresAt", ["expiresAt"]),
   member: tables.member
     .index("by_organization_user", ["organizationId", "userId"])
     .index("by_user_organization", ["userId", "organizationId"]),

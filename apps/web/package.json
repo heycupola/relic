@@ -23,10 +23,10 @@
   "dependencies": {
     "@better-auth/passkey": "catalog:",
     "@better-auth/scim": "1.6.33",
-    "@better-auth/sso": "1.6.33",
+    "@better-auth/sso": "1.7.31",
     "@convex-dev/better-auth": "catalog:",
     "@mdx-js/mdx": "^3.1.1",
-    "@opennextjs/cloudflare": "^1.20.13",
+    "@opennextjs/cloudflare": "^1.21.2",
     "@repo/backend": "*",
     "@repo/ui": "*",
     "@tailwindcss/postcss": "catalog:",
@@ -51,6 +51,6 @@
     "@types/react-dom": "^19.3.0",
     "tw-animate-css": "catalog:",
     "typescript": "6.0.3",
-    "wrangler": "^4.153.0"
+    "wrangler": "^4.177.0"
   }
 }

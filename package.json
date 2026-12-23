@@ -9,11 +9,11 @@
       "!packages/telemetry-proxy"
     ],
     "catalog": {
-      "auth": "1.6.33",
+      "auth": "1.7.31",
       "autumn-js": "^1.4.6",
-      "@better-auth/passkey": "1.6.33",
-      "@convex-dev/better-auth": "^0.12.5",
-      "better-auth": "1.6.33",
+      "@better-auth/passkey": "1.7.31",
+      "@convex-dev/better-auth": "^0.13.1",
+      "better-auth": "1.7.31",
       "convex": "^1.46.0",
       "convex-helpers": "^0.1.128",
       "@tailwindcss/postcss": "^4.3.3",

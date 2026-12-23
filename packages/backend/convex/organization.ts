@@ -162,6 +162,7 @@ interface SanitizedSsoProvider {
     identifierFormat?: string;
     signatureAlgorithm?: string;
     digestAlgorithm?: string;
+    idpEntityId?: string;
     hasIdpMetadata: boolean;
   };
   domainVerification: { identifier: string; token: string | null } | null;
@@ -175,6 +176,9 @@ function sanitizeSsoProvider(
   const oidc = parseJsonObject(provider.oidcConfig);
   const saml = parseJsonObject(provider.samlConfig);
   const type = saml ? "saml" : "oidc";
+  const idpMetadata = (
+    saml?.idpMetadata && typeof saml.idpMetadata === "object" ? saml.idpMetadata : {}
+  ) as Record<string, unknown>;
   const samlConfig = saml
     ? {
         entryPoint: optionalString(saml.entryPoint),
@@ -186,11 +190,8 @@ function sanitizeSsoProvider(
         identifierFormat: optionalString(saml.identifierFormat),
         signatureAlgorithm: optionalString(saml.signatureAlgorithm),
         digestAlgorithm: optionalString(saml.digestAlgorithm),
-        hasIdpMetadata: Boolean(
-          saml.idpMetadata &&
-          typeof saml.idpMetadata === "object" &&
-          optionalString((saml.idpMetadata as Record<string, unknown>).metadata),
-        ),
+        idpEntityId: optionalString(idpMetadata.entityID),
+        hasIdpMetadata: Boolean(optionalString(idpMetadata.metadata)),
       }
     : undefined;
 

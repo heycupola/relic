@@ -5,16 +5,18 @@ import { useEffect, useRef, useState } from "react";
 
 const FRAME_MS = 1000 / 24;
 
-interface Surface {
+export interface Surface {
   ctx: CanvasRenderingContext2D;
   width: number;
   height: number;
   /** Seconds of visible time. Stays at 0 with reduced motion. */
   time: number;
+  /** True with reduced motion, when only one frame is painted. */
+  still: boolean;
 }
 
 /** Repaints a canvas while it is on screen. With reduced motion, it paints one still frame. */
-function useCanvas(paint: ((surface: Surface) => void) | null, deps: readonly unknown[]) {
+export function useCanvas(paint: ((surface: Surface) => void) | null, deps: readonly unknown[]) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -41,7 +43,7 @@ function useCanvas(paint: ((surface: Surface) => void) | null, deps: readonly un
       }
       ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
       ctx.clearRect(0, 0, width, height);
-      paint({ ctx, width, height, time });
+      paint({ ctx, width, height, time, still: motion.matches });
     };
     const tick = (now: number) => {
       if (!visible || document.hidden) return;
@@ -126,7 +128,7 @@ const GRID = 48;
 const SHEET = 8;
 const FRAMES = SHEET * SHEET;
 const FLOOR = 0.2;
-const TONES = [
+export const TONES = [
   [0.1, "#1d1730"],
   [0.24, "#382a5c"],
   [0.38, "#5e43aa"],
@@ -136,6 +138,10 @@ const TONES = [
   [0.9, "#ded6fd"],
   [2, "#ffffff"],
 ] as const;
+
+/** The tones are made for a dark page. On a light one they are turned around. */
+export const DOT_FILTER =
+  "[filter:invert(1)_hue-rotate(180deg)_brightness(0.74)_saturate(1.1)] dark:[filter:saturate(0.83)]";
 
 const sheets = new Map<DotObjectName, Promise<Uint8Array>>();
 
@@ -235,13 +241,6 @@ export function DotObject({ name, seconds = 9, className }: DotObjectProps) {
   }, [name, ref]);
 
   return (
-    <canvas
-      ref={ref}
-      aria-hidden="true"
-      className={cn(
-        "aspect-square [filter:invert(1)_hue-rotate(180deg)_brightness(0.74)_saturate(1.1)] dark:[filter:saturate(0.83)]",
-        className,
-      )}
-    />
+    <canvas ref={ref} aria-hidden="true" className={cn("aspect-square", DOT_FILTER, className)} />
   );
 }

@@ -7,7 +7,7 @@ import { type MessageKey, useI18n } from "@/lib/i18n";
 import { AGENTS_PATH } from "@/lib/site";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 import { DotField } from "./dots";
-import { Frame } from "./scene";
+import { Frame, Hint } from "./scene";
 import { SectionHead } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 
@@ -108,97 +108,123 @@ export function AgentsHome() {
         </div>
         <div className="relative flex min-h-[33rem] flex-col justify-center overflow-hidden border-border px-4 py-10 max-lg:border-t sm:px-10 lg:border-s">
           <DotField />
-          <Frame title="claude — shop" localized className="relative">
-            <div className="space-y-4 p-4 font-mono text-[13px] leading-6 sm:p-5">
-              <p>
-                <span className="text-ink select-none">&gt; </span>
-                {t(mode === "check" ? "home.agentAskKeys" : "home.agentAskRun")}
-              </p>
-              <Call name="check-keys" detail="DATABASE_URL, STRIPE_SECRET_KEY">
-                {'{ "ok": true, "checked": 2, "missing": [] }'}
-              </Call>
-              {mode === "check" ? (
-                <p>{t("home.agentKeysSet")}</p>
-              ) : (
+          {/* Both modes share one cell, so the page keeps its height. */}
+          <div className="grid items-center">
+            <div
+              className={cn("col-start-1 row-start-1 min-w-0", mode !== "review" && "invisible")}
+            >
+              <Hint className="relative mb-4 w-fit bg-background px-2 py-0.5">
+                {t("home.agentsHint")}
+              </Hint>
+              <Conversation question={t("home.agentAskRun")}>
                 <div aria-live="polite" className="space-y-4">
                   <Call name="run-with-secrets" detail="npm test -- checkout">
                     {decision === "pending" && t("home.agentWaiting")}
                     {decision === "allowed" && '{ "exitCode": 0 }'}
                     {decision === "denied" && t("home.agentDeclined")}
                   </Call>
-                  {decision !== "pending" && (
-                    <p className="site-enter">
-                      {t(decision === "allowed" ? "home.agentPassed" : "home.agentBlocked")}
+                  {/* Both answers keep their space, so the request does not move under the pointer. */}
+                  <div className="grid">
+                    {(["allowed", "denied"] as const).map((answer) => (
+                      <p
+                        key={answer}
+                        className={cn(
+                          "col-start-1 row-start-1",
+                          decision === answer ? "site-enter" : "invisible",
+                        )}
+                      >
+                        {t(answer === "allowed" ? "home.agentPassed" : "home.agentBlocked")}
+                      </p>
+                    ))}
+                  </div>
+                </div>
+              </Conversation>
+              <Frame
+                localized
+                className="relative -mt-3 ms-4 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.45)] sm:ms-16 lg:-me-3"
+              >
+                <div role="group" aria-label={t("home.approveTitle")}>
+                  <div className="px-4 pt-4 pb-3 sm:px-5">
+                    <p className="font-medium">{t("home.approveTitle")}</p>
+                    <p className="mt-0.5 text-[13px] leading-5 text-pretty text-foreground/65">
+                      {t("home.approveText")}
                     </p>
-                  )}
+                  </div>
+                  <dl className="divide-y divide-border border-y border-border text-[13px]">
+                    {REQUEST.map(([name, value]) => (
+                      <div
+                        key={name}
+                        className="flex flex-wrap justify-between gap-x-4 px-4 py-2 sm:px-5"
+                      >
+                        <dt className="text-foreground/60">{t(name)}</dt>
+                        <dd dir="ltr" className="font-mono wrap-anywhere">
+                          {value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                  <div className="flex min-h-[4.25rem] items-center justify-end gap-2 px-4 py-3 text-[13px] sm:px-5">
+                    {decision === "pending" ? (
+                      <>
+                        <button
+                          type="button"
+                          onClick={() => setDecision("denied")}
+                          className={`min-h-11 px-4 font-medium ${secondaryButton}`}
+                        >
+                          {t("home.deny")}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setDecision("allowed")}
+                          className={`min-h-11 px-4 ${primaryButton}`}
+                        >
+                          {t("home.allowOnce")}
+                        </button>
+                      </>
+                    ) : (
+                      <>
+                        <span className="me-auto text-foreground/65">
+                          {t(decision === "allowed" ? "home.allowed" : "home.denied")}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => setDecision("pending")}
+                          className={`min-h-11 px-4 font-medium ${secondaryButton}`}
+                        >
+                          {t("common.retry")}
+                        </button>
+                      </>
+                    )}
+                  </div>
                 </div>
-              )}
+              </Frame>
             </div>
-          </Frame>
-          {mode === "review" && (
-            <Frame
-              localized
-              className="site-enter relative -mt-3 ms-4 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.45)] sm:ms-16 lg:-me-3"
-            >
-              <div role="group" aria-label={t("home.approveTitle")}>
-                <div className="px-4 pt-4 pb-3 sm:px-5">
-                  <p className="font-medium">{t("home.approveTitle")}</p>
-                  <p className="mt-0.5 text-[13px] leading-5 text-pretty text-foreground/65">
-                    {t("home.approveText")}
-                  </p>
-                </div>
-                <dl className="divide-y divide-border border-y border-border text-[13px]">
-                  {REQUEST.map(([name, value]) => (
-                    <div
-                      key={name}
-                      className="flex flex-wrap justify-between gap-x-4 px-4 py-2 sm:px-5"
-                    >
-                      <dt className="text-foreground/60">{t(name)}</dt>
-                      <dd dir="ltr" className="font-mono wrap-anywhere">
-                        {value}
-                      </dd>
-                    </div>
-                  ))}
-                </dl>
-                <div className="flex min-h-[4.25rem] items-center justify-end gap-2 px-4 py-3 text-[13px] sm:px-5">
-                  {decision === "pending" ? (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setDecision("denied")}
-                        className={`min-h-11 px-4 font-medium ${secondaryButton}`}
-                      >
-                        {t("home.deny")}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setDecision("allowed")}
-                        className={`min-h-11 px-4 ${primaryButton}`}
-                      >
-                        {t("home.allowOnce")}
-                      </button>
-                    </>
-                  ) : (
-                    <>
-                      <span className="me-auto text-foreground/65">
-                        {t(decision === "allowed" ? "home.allowed" : "home.denied")}
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => setDecision("pending")}
-                        className={`min-h-11 px-4 font-medium ${secondaryButton}`}
-                      >
-                        {t("common.retry")}
-                      </button>
-                    </>
-                  )}
-                </div>
-              </div>
-            </Frame>
-          )}
+            <div className={cn("col-start-1 row-start-1 min-w-0", mode !== "check" && "invisible")}>
+              <Conversation question={t("home.agentAskKeys")}>
+                <p>{t("home.agentKeysSet")}</p>
+              </Conversation>
+            </div>
+          </div>
         </div>
       </div>
     </SectionWrapper>
+  );
+}
+
+function Conversation({ question, children }: { question: string; children: ReactNode }) {
+  return (
+    <Frame title="claude — shop" localized className="relative">
+      <div className="space-y-4 p-4 font-mono text-[13px] leading-6 sm:p-5">
+        <p>
+          <span className="text-ink select-none">&gt; </span>
+          {question}
+        </p>
+        <Call name="check-keys" detail="DATABASE_URL, STRIPE_SECRET_KEY">
+          {'{ "ok": true, "checked": 2, "missing": [] }'}
+        </Call>
+        {children}
+      </div>
+    </Frame>
   );
 }
 

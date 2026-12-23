@@ -37,7 +37,13 @@ import {
   resolveAgentTarget,
   reviewedEnvironment,
 } from "./agent";
-import { ApprovalGate, type CredentialSource, parseApprovalMode } from "./approval";
+import {
+  ApprovalGate,
+  type ApprovalMode,
+  type CredentialSource,
+  DEFAULT_APPROVAL_MODE,
+  parseApprovalMode,
+} from "./approval";
 import { listApprovalKeyNames } from "./key-names";
 import {
   type AgentPolicyRequest,
@@ -683,22 +689,31 @@ export function createMcpServer(
   return server;
 }
 
+/** Review mode always asks. The original tools ask unless the operator chose another policy. */
+export function resolveApprovalMode(options: McpOptions, target?: AgentTarget): ApprovalMode {
+  if (target?.mode === "review") return "ask";
+  return parseApprovalMode(options.approval ?? DEFAULT_APPROVAL_MODE);
+}
+
 export async function startMcpServer(options: McpOptions = {}): Promise<void> {
   const target = await resolveAgentTarget(options);
-  const gate = new ApprovalGate({
-    mode: target?.mode === "review" ? "ask" : parseApprovalMode(options.approval ?? "off"),
-  });
+  const gate = new ApprovalGate({ mode: resolveApprovalMode(options, target) });
   const server = createMcpServer(gate, target);
   const transport = new StdioServerTransport();
   await server.connect(transport);
   console.error(
     `Relic MCP server v${pkg.version} started${target ? ` (${target.mode} mode)` : ""}`,
   );
-  if (gate.enabled) {
+  if (gate.enabled && target?.mode !== "check") {
     console.error(
       gate.promptKind
         ? `Operator approval: ${gate.mode} (${gate.promptKind})`
         : `Operator approval: ${gate.mode}, but no trusted prompt is available; run-with-secrets will be refused`,
     );
+    if (!target && options.approval === undefined) {
+      console.error(
+        "Runs now need approval by default. To run without prompts, start the server with --approval off.",
+      );
+    }
   }
 }

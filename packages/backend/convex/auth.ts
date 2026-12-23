@@ -36,6 +36,32 @@ function requireUserVerification(verified: boolean | undefined) {
   }
 }
 
+/**
+ * Entra ID sends `active` as the string "True" or "False" in PATCH requests. The SCIM plugin only
+ * recognizes lowercase, and would answer 204 while leaving a deactivated user enabled.
+ */
+function normalizeScimActive(body: unknown) {
+  const operations = (body as { Operations?: unknown } | undefined)?.Operations;
+  if (!Array.isArray(operations)) return body;
+  const toBoolean = (value: unknown) => {
+    const text = typeof value === "string" ? value.trim().toLowerCase() : undefined;
+    return text === "true" ? true : text === "false" ? false : value;
+  };
+  return {
+    ...(body as object),
+    Operations: operations.map((operation: { path?: unknown; value?: unknown } | null) => {
+      if (operation?.path === "active") {
+        return { ...operation, value: toBoolean(operation.value) };
+      }
+      const value = operation?.value;
+      if (value && typeof value === "object" && "active" in value) {
+        return { ...operation, value: { ...value, active: toBoolean(value.active) } };
+      }
+      return operation;
+    }),
+  };
+}
+
 const authFunctions: AuthFunctions = internal.auth;
 
 export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
@@ -156,9 +182,12 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
             });
           }
         }
+        if (request.path === "/scim/v2/Users/:userId" && request.method === "PATCH") {
+          return { context: { body: normalizeScimActive(request.body) } };
+        }
       }),
       after: createAuthMiddleware(async (request) => {
-        // In Better Auth 1.6 the selection option applies only to registration.
+        // Better Auth enforces the selection option when it verifies, but still offers "preferred" here.
         if (request.path !== "/passkey/generate-authenticate-options") return;
         const options = request.context.returned;
         if (options && typeof options === "object" && "challenge" in options) {
@@ -218,6 +247,8 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
         },
       }),
       // The SSO plugin needs Node APIs, so it runs in ssoNode.ts; http.ts routes SSO requests there.
+      // Pinned to 1.6: SCIM 1.7 needs interactive transactions, which the Convex adapter does not
+      // support, and answers every SCIM request with 501.
       scim({
         // The token is bearer-only, so store only its SHA-256 hash at rest.
         storeSCIMToken: "hashed",

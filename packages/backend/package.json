@@ -24,12 +24,12 @@
   "dependencies": {
     "@better-auth/passkey": "catalog:",
     "@better-auth/scim": "1.6.33",
-    "@better-auth/sso": "1.6.33",
+    "@better-auth/sso": "1.7.31",
     "@convex-dev/better-auth": "catalog:",
     "@convex-dev/rate-limiter": "^0.4.1",
-    "@convex-dev/resend": "^0.2.8",
+    "@convex-dev/resend": "^0.2.10",
     "@react-email/components": "^1.0.12",
-    "@react-email/render": "^2.1.0",
+    "@react-email/render": "^2.3.2",
     "@repo/crypto": "*",
     "autumn-js": "catalog:",
     "better-auth": "catalog:",
@@ -37,8 +37,8 @@
     "convex-helpers": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-email": "^6.11.1",
-    "resend": "^6.32.1"
+    "react-email": "^6.11.21",
+    "resend": "^6.51.0"
   },
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
@@ -50,6 +50,7 @@
     "@vitest/coverage-v8": "^5.0.3",
     "auth": "catalog:",
     "convex-test": "^0.0.60",
+    "jose": "^6.3.1",
     "vitest": "^5.0.3"
   },
   "peerDependencies": {

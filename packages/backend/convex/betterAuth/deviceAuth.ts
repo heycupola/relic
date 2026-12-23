@@ -98,7 +98,7 @@ export const pollDeviceToken = mutation({
   handler: async (ctx, args) => {
     const deviceCodeEntry = await ctx.db
       .query("deviceCode")
-      .withIndex("by_deviceCode", (q) => q.eq("deviceCode", args.device_code))
+      .withIndex("deviceCode", (q) => q.eq("deviceCode", args.device_code))
       .first();
 
     if (!deviceCodeEntry) {
@@ -182,7 +182,7 @@ export const getDeviceCodeInfo = query({
   handler: async (ctx, args) => {
     const deviceCodeEntry = await ctx.db
       .query("deviceCode")
-      .withIndex("by_userCode", (q) => q.eq("userCode", args.user_code))
+      .withIndex("userCode", (q) => q.eq("userCode", args.user_code))
       .first();
 
     if (!deviceCodeEntry) {
@@ -215,7 +215,7 @@ export const approveDeviceCode = mutation({
   handler: async (ctx, args) => {
     const deviceCodeEntry = await ctx.db
       .query("deviceCode")
-      .withIndex("by_userCode", (q) => q.eq("userCode", args.user_code))
+      .withIndex("userCode", (q) => q.eq("userCode", args.user_code))
       .first();
 
     if (!deviceCodeEntry) {
@@ -252,7 +252,7 @@ export const denyDeviceCode = mutation({
   handler: async (ctx, args: { user_code: string }) => {
     const deviceCodeEntry = await ctx.db
       .query("deviceCode")
-      .withIndex("by_userCode", (q) => q.eq("userCode", args.user_code))
+      .withIndex("userCode", (q) => q.eq("userCode", args.user_code))
       .first();
 
     if (!deviceCodeEntry) {

@@ -152,7 +152,7 @@ describe("passkeys", () => {
       expect(key).toMatchObject({ userId: alice.userId, credentialID: id, name: "Passkey" });
       expect(verifyRegistrationResponse).toHaveBeenCalledWith(
         expect.objectContaining({
-          expectedOrigin: origin,
+          expectedOrigin: [origin],
           expectedRPID: RP_ID,
           expectedChallenge: registration.response.challenge,
         }),
@@ -172,7 +172,7 @@ describe("passkeys", () => {
       });
       expect(verifyAuthenticationResponse).toHaveBeenCalledWith(
         expect.objectContaining({
-          expectedOrigin: origin,
+          expectedOrigin: [origin],
           expectedRPID: RP_ID,
           expectedChallenge: options.response.challenge,
           credential: expect.objectContaining({ id, counter: 0 }),

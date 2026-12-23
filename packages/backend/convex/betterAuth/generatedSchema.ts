@@ -70,6 +70,7 @@ export const tables = {
   })
     .index("accountId", ["accountId"])
     .index("accountId_providerId", ["accountId", "providerId"])
+    .index("accountId_providerId_userId", ["accountId", "providerId", "userId"])
     .index("providerId_userId", ["providerId", "userId"])
     .index("userId", ["userId"]),
   verification: defineTable({
@@ -86,6 +87,8 @@ export const tables = {
     privateKey: v.string(),
     createdAt: v.number(),
     expiresAt: v.optional(v.union(v.null(), v.number())),
+    alg: v.optional(v.union(v.null(), v.string())),
+    crv: v.optional(v.union(v.null(), v.string())),
   }),
   deviceCode: defineTable({
     deviceCode: v.string(),
@@ -97,7 +100,9 @@ export const tables = {
     pollingInterval: v.optional(v.union(v.null(), v.number())),
     clientId: v.optional(v.union(v.null(), v.string())),
     scope: v.optional(v.union(v.null(), v.string())),
-  }),
+  })
+    .index("deviceCode", ["deviceCode"])
+    .index("userCode", ["userCode"]),
   passkey: defineTable({
     name: v.optional(v.union(v.null(), v.string())),
     publicKey: v.string(),

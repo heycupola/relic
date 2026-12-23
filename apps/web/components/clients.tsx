@@ -19,6 +19,7 @@ import styles from "./clients.module.css";
 import { DotField } from "./dots";
 import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
+import { tabFromKey } from "./tabs";
 
 interface ClientLink {
   href: string;
@@ -109,13 +110,7 @@ export function Clients() {
   };
 
   const navigate = (event: KeyboardEvent<HTMLButtonElement>) => {
-    const last = CLIENTS.length - 1;
-    const next = {
-      ArrowRight: selected === last ? 0 : selected + 1,
-      ArrowLeft: selected === 0 ? last : selected - 1,
-      Home: 0,
-      End: last,
-    }[event.key];
+    const next = tabFromKey(event.key, selected, CLIENTS.length);
     if (next === undefined) return;
     event.preventDefault();
     choose(next);

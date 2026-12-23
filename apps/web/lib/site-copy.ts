@@ -5,7 +5,7 @@ export const SITE_DESCRIPTION =
 export const SITE_TITLE = "Relic — Open-source secret manager for developers and AI agents";
 
 // Change with the artwork, template or static copy to refresh both the edge and link previews.
-export const OG_VERSION = "10";
+export const OG_VERSION = "11";
 
 export const AGENTS_TITLE = "Coding agents";
 export const AGENTS_DESCRIPTION =
@@ -48,6 +48,11 @@ export const INSTALL_METHODS = [
   { name: "npm", command: "npm install -g relic" },
   { name: "bun", command: "bun add -g relic" },
   { name: "PowerShell", command: "irm https://withrelic.com/install.ps1 | iex" },
+  {
+    name: "Scoop",
+    command:
+      "scoop install https://raw.githubusercontent.com/heycupola/relic/main/scoop/relic.json",
+  },
 ] as const;
 
 export const WORKFLOWS = [
