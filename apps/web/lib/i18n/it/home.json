@@ -148,7 +148,7 @@
   "home.followRun": "Eseguire un comando",
   "home.followCommit": "Fare un commit",
   "home.followShare": "Rimuovere un membro",
-  "home.runHint": "Fai clic sul disegno per andare avanti, o passa a un file .env.",
+  "home.runHint": "Premi Esegui. Poi prova lo stesso con un file .env.",
   "home.stepBefore": "Prima",
   "home.stepStart": "Avvio",
   "home.stepRunning": "In corso",
@@ -165,7 +165,7 @@
   "home.runStart": "Relic decifra in memoria i valori che hai scelto.",
   "home.runRunning": "Su macOS e Linux il tuo comando sostituisce Relic, quindi nessun processo di Relic conserva i valori.",
   "home.runAfter": "Il comando si è fermato. Relic non lascia alcun file in chiaro.",
-  "home.commitHint": "Fai clic sul file per farne il commit.",
+  "home.commitHint": "Premi Esegui. Quando il commit si ferma, fai clic sulla riga 4.",
   "home.commitFix": "Usa il nome",
   "home.commitLeak": "La riga 4 contiene la chiave stessa. Basta un commit per metterla nella cronologia Git.",
   "home.commitBlocked": "Il commit si ferma. Relic mostra la riga, il nome e un’anteprima mascherata.",
@@ -184,6 +184,8 @@
   "home.limitAudit": "Relic non ha avuto un audit di sicurezza a pagamento da parte di terzi.",
   "home.trustThreats": "Modello delle minacce",
   "home.installNext": "Poi esegui {login} per accedere e {relic} per aggiungere il tuo primo segreto.",
-  "home.runNext": "Passaggio successivo",
+  "home.runGo": "Esegui",
+  "home.installLead": "Inizia gratis. Open source.",
+  "home.shareTry": "Prova la chiave",
   "home.shareFits": "La chiave di {name} entra e i valori si aprono."
 }

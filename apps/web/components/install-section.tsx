@@ -1,17 +1,17 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { ArrowUpRight, Bot, Check, Copy, type LucideIcon, SquareTerminal } from "lucide-react";
+import { ArrowUpRight, Bot, type LucideIcon, SquareTerminal } from "lucide-react";
 import Link from "next/link";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { AGENT_INSTALL_PROMPT } from "@/lib/agent-setup";
+import { AGENT_INSTALL_PROMPT, MCP_CLIENTS } from "@/lib/agent-setup";
 import { Trans, useI18n } from "@/lib/i18n";
 import { detectInstallMethod, installMethodIndex } from "@/lib/install-method";
 import { AGENTS_PATH, SITE_DOCS_URL, SITE_RELEASES_URL } from "@/lib/site";
 import { INSTALL_METHODS } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
-import { CopyCommand } from "./copy-command";
+import { CopyButton, CopyCommand } from "./copy-command";
 import { SectionWrapper } from "./section-wrapper";
 import { tabFromKey, Tabs } from "./tabs";
 
@@ -96,6 +96,7 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
             key={method.name}
             command={method.command}
             compact={compact}
+            prominent={showWrapper}
             label={t("common.copyInstall")}
           />
         )}
@@ -108,13 +109,16 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
   return (
     <SectionWrapper id="install" label={t("common.installation")}>
       <div className="site-container grid gap-x-10 gap-y-4 py-9 sm:py-12 md:grid-cols-[1fr_2fr]">
-        <div className="flex items-start justify-between gap-2 md:block">
-          <h2 className="site-heading max-md:pt-2">{t("common.install")}</h2>
+        <div>
+          <h2 className="site-heading">{t("common.install")}</h2>
+          <p className="mt-3 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
+            {t("home.installLead")}
+          </p>
           <a
             href={`${SITE_DOCS_URL}/introduction#installation`}
             target="_blank"
             rel="noopener noreferrer"
-            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground md:mt-2 ${focusRing}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground md:mt-1 ${focusRing}`}
           >
             {t("common.installGuide")} <ArrowUpRight className="size-4" aria-hidden="true" />
           </a>
@@ -195,34 +199,28 @@ function InstallTab({ Icon, label }: { Icon: LucideIcon; label: string }) {
 function AgentPrompt() {
   const { t } = useI18n();
   const { state, copy } = useCopyToClipboard();
-  const label = t("agents.copy");
 
   return (
     <div>
-      <div className="flex items-start gap-2 border border-border bg-muted/30 py-2 ps-3 pe-1 sm:ps-4 sm:pe-2">
+      {/* Like the box people type into, with the agents it was tried on and one button. */}
+      <div className="border border-foreground/20 bg-muted/30">
         <p
           lang="en-US"
           dir="ltr"
-          className="min-w-0 flex-1 py-2.5 font-mono text-xs leading-5 wrap-anywhere sm:text-[13px]"
+          className="px-4 pt-4 pb-3 font-mono text-xs leading-5 wrap-anywhere sm:text-[13px] sm:leading-6"
         >
           {AGENT_INSTALL_PROMPT}
         </p>
-        <button
-          type="button"
-          onClick={() => copy(AGENT_INSTALL_PROMPT)}
-          aria-label={label}
-          title={label}
-          className={cn(
-            "grid size-11 shrink-0 place-items-center text-foreground/65 transition-colors hover:bg-muted hover:text-foreground",
-            focusRing,
-          )}
-        >
-          {state === "copied" ? (
-            <Check className="size-4 text-ink" aria-hidden="true" />
-          ) : (
-            <Copy className="size-4" aria-hidden="true" />
-          )}
-        </button>
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-t border-border py-1.5 ps-4 pe-1.5">
+          <p lang="en-US" dir="ltr" className="py-1 text-xs leading-5 text-foreground/60">
+            {MCP_CLIENTS.join(" · ")}
+          </p>
+          <span className="ms-auto">
+            <CopyButton state={state} onClick={() => copy(AGENT_INSTALL_PROMPT)}>
+              {t("agents.copy")}
+            </CopyButton>
+          </span>
+        </div>
       </div>
       <p className="mt-3 text-sm leading-relaxed text-pretty text-foreground/65">
         {t("home.installAgentNote")}{" "}

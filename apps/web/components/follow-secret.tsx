@@ -2,16 +2,18 @@
 
 import { cn } from "@repo/ui/lib/utils";
 import {
-  type CSSProperties,
-  type ReactNode,
-  useEffect,
-  useId,
-  useMemo,
-  useRef,
-  useState,
-} from "react";
+  ArrowLeftRight,
+  Check,
+  GitCommitHorizontal,
+  type LucideIcon,
+  Play,
+  RotateCcw,
+  SquareTerminal,
+  UserMinus,
+} from "lucide-react";
+import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
-import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
+import { focusRing, primaryButton, rowActionButton, rowDangerButton } from "@/lib/styles";
 import { DotScene } from "./dot-scene";
 import { type CommitState, drawCommit, drawCopy, drawLock, drawRun } from "./follow-art";
 import styles from "./follow-secret.module.css";
@@ -20,57 +22,99 @@ import { SectionHead } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 import { Tabs } from "./tabs";
 
-const SCENES = [
-  { title: "home.followRun", Scene: RunScene },
-  { title: "home.followCommit", Scene: CommitScene },
-  { title: "home.followShare", Scene: ShareScene },
-] as const;
+interface SceneProps {
+  /** Called when someone has seen the scene to its end. */
+  onDone: () => void;
+}
+
+const SCENES: { title: MessageKey; Icon: LucideIcon; Scene: (props: SceneProps) => ReactNode }[] = [
+  { title: "home.followRun", Icon: SquareTerminal, Scene: RunScene },
+  { title: "home.followCommit", Icon: GitCommitHorizontal, Scene: CommitScene },
+  { title: "home.followShare", Icon: UserMinus, Scene: ShareScene },
+];
+
+const gutter = "px-5 sm:px-8 lg:px-12";
 
 /** Three moments when a value could get out. Each scene can be tried. */
 export function FollowSecret() {
   const { t } = useI18n();
   const id = useId();
   const [selected, setSelected] = useState(0);
+  const [done, setDone] = useState<readonly number[]>([]);
+  const finish = useMemo(
+    () =>
+      SCENES.map(
+        (_, index) => () =>
+          setDone((current) => (current.includes(index) ? current : [...current, index])),
+      ),
+    [],
+  );
 
   return (
     <SectionWrapper label={t("home.follow")} id="follow">
-      <div className="mx-auto grid w-full max-w-5xl md:grid-cols-[1fr_2fr]">
-        <div className="min-w-0">
-          <SectionHead
-            title={t("home.follow")}
-            lead={t("home.followLead")}
-            className="px-5 sm:px-8 md:pe-6 lg:ps-12"
-          />
-          <Tabs
-            id={id}
-            label={t("home.follow")}
-            tabs={SCENES.map(({ title }) => t(title))}
-            selected={selected}
-            onSelect={setSelected}
-            className="border-border max-md:border-t md:flex-col md:border-b"
-            tabClassName="relative border-border px-3 py-2.5 before:absolute before:bg-electric-ink before:opacity-0 before:transition-opacity aria-selected:bg-electric-ink/[0.06] aria-selected:before:opacity-100 max-md:flex-1 max-md:before:inset-x-0 max-md:before:top-0 max-md:before:h-0.5 max-md:not-first:border-s sm:px-8 md:min-h-14 md:border-t md:text-start md:before:inset-y-0 md:before:start-0 md:before:w-[3px] lg:ps-12"
-          />
-        </div>
-        <div className="flex min-w-0 flex-col border-border max-md:border-t md:border-s">
-          {/* The scenes share one cell, so the page keeps its height when the tab changes. */}
-          <div
-            id={`${id}-panel`}
-            role="tabpanel"
-            aria-labelledby={`${id}-${selected}`}
-            className="grid flex-1"
-          >
-            {SCENES.map(({ title, Scene }, index) => (
-              <div
-                key={title}
+      <div className="mx-auto w-full max-w-5xl">
+        <SectionHead title={t("home.follow")} className={gutter}>
+          <p className="max-w-sm text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
+            {t("home.followLead")}
+          </p>
+        </SectionHead>
+        {/* The chosen tab has no line below it, so it opens into its scene. */}
+        <Tabs
+          id={id}
+          label={t("home.follow")}
+          tabs={SCENES.map(({ title, Icon }, index) => (
+            <span
+              key={title}
+              className="flex items-center gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-1.5"
+            >
+              <span
                 className={cn(
-                  "col-start-1 row-start-1 flex min-w-0 flex-col",
-                  selected !== index && "invisible",
+                  "grid size-6 shrink-0 place-items-center border font-mono text-[11px] leading-none transition-colors",
+                  selected === index
+                    ? "border-electric-ink bg-electric-ink text-white"
+                    : "border-foreground/25",
                 )}
               >
-                <Scene />
-              </div>
-            ))}
-          </div>
+                {done.includes(index) ? (
+                  <Check aria-hidden="true" className="size-3.5" strokeWidth={2.5} />
+                ) : (
+                  index + 1
+                )}
+              </span>
+              <span className="flex items-center gap-2">
+                {t(title)}
+                <Icon aria-hidden="true" className="size-4 opacity-60 max-md:hidden" />
+              </span>
+            </span>
+          ))}
+          selected={selected}
+          onSelect={setSelected}
+          className="border-t border-border"
+          tabClassName={cn(
+            "relative min-h-16 flex-1 basis-0 border-b border-border bg-muted/40 px-3 py-3 text-start text-[13px] leading-snug not-first:border-s hover:bg-muted/70 sm:px-8 sm:text-[0.9375rem] lg:first:ps-12",
+            "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-electric-ink before:opacity-0 before:transition-opacity",
+            "aria-selected:border-b-transparent aria-selected:bg-transparent aria-selected:before:opacity-100 aria-selected:hover:bg-transparent",
+          )}
+        />
+        {/* The scenes share one cell, so the page keeps its height when the tab changes. */}
+        <div
+          id={`${id}-panel`}
+          role="tabpanel"
+          aria-labelledby={`${id}-${selected}`}
+          className="grid"
+        >
+          {SCENES.map(({ title, Scene }, index) => (
+            <div
+              key={title}
+              className={cn(
+                "col-start-1 row-start-1 flex min-w-0 flex-col",
+                // A phone shows one scene at its own height. A wide screen keeps the height of the tallest.
+                selected !== index && "invisible max-md:hidden",
+              )}
+            >
+              <Scene onDone={finish[index]!} />
+            </div>
+          ))}
         </div>
       </div>
     </SectionWrapper>
@@ -79,41 +123,107 @@ export function FollowSecret() {
 
 function Stage({
   hint,
-  art,
+  aside,
   result,
   command,
   children,
 }: {
   hint: string;
-  /** The drawing on top. It fills the width of the scene. */
-  art: ReactNode;
+  /** A control that belongs to the whole scene. */
+  aside?: ReactNode;
   result: string;
-  command: string;
+  /** The real command behind the scene. */
+  command?: string;
   children: ReactNode;
 }) {
   return (
     <>
-      <Hint className="px-5 pt-5 sm:px-8">{hint}</Hint>
-      <div className="flex min-h-32 flex-1 flex-col px-5 pt-3 sm:min-h-36 sm:px-8 lg:pe-12">
-        {art}
+      <div
+        className={cn(
+          "flex min-h-[4.25rem] flex-wrap items-center justify-between gap-x-6 gap-y-2 pt-4",
+          gutter,
+        )}
+      >
+        <Hint>{hint}</Hint>
+        {aside}
       </div>
-      <div className="px-5 py-5 sm:px-8 lg:pe-12">{children}</div>
-      <div className="border-t border-border px-5 py-4 sm:px-8 lg:pe-12">
+      <div className={cn("flex flex-1 flex-col pt-3 pb-6", gutter)}>{children}</div>
+      <div
+        className={cn(
+          "flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1 border-t border-border py-4",
+          gutter,
+        )}
+      >
         <p
           aria-live="polite"
-          className="min-h-[3lh] text-[0.9375rem] leading-relaxed text-pretty sm:min-h-[2lh]"
+          className="min-h-[3lh] max-w-2xl min-w-0 flex-1 basis-80 text-[0.9375rem] leading-relaxed text-pretty sm:min-h-[2lh]"
         >
           {result}
         </p>
-        <code
-          lang="en-US"
-          dir="ltr"
-          className="mt-2 block font-mono text-xs leading-5 wrap-anywhere text-ink rtl:text-end"
-        >
-          {command}
-        </code>
+        {command && (
+          <code
+            lang="en-US"
+            dir="ltr"
+            className="font-mono text-xs leading-5 wrap-anywhere text-ink"
+          >
+            {command}
+          </code>
+        )}
       </div>
     </>
+  );
+}
+
+/** A command line with the button that runs it. */
+function Prompt({ command, children }: { command: string; children: ReactNode }) {
+  return (
+    <div className="flex min-h-14 items-center gap-3 py-1.5 ps-4 pe-1.5">
+      <code
+        lang="en-US"
+        dir="ltr"
+        className="scrollbar-none min-w-0 flex-1 overflow-x-auto py-2 font-mono text-xs whitespace-nowrap sm:text-[13px]"
+      >
+        <span aria-hidden="true" className="me-3 text-ink select-none">
+          $
+        </span>
+        {command}
+      </code>
+      {children}
+    </div>
+  );
+}
+
+function RunButton({
+  again,
+  next,
+  disabled,
+  onClick,
+}: {
+  again?: boolean;
+  /** Marks the button as the thing to press now. */
+  next: boolean;
+  disabled?: boolean;
+  onClick: () => void;
+}) {
+  const { t } = useI18n();
+  const Icon = again ? RotateCcw : Play;
+  return (
+    <button
+      type="button"
+      disabled={disabled}
+      onClick={onClick}
+      className={cn(
+        "inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm",
+        primaryButton,
+        next && styles.next,
+      )}
+    >
+      <Icon aria-hidden="true" className={cn("size-3.5", !again && "fill-current")} />
+      {/* On a phone the longer word would push the command out of its line. */}
+      <span className={cn(again && "max-sm:sr-only")}>
+        {t(again ? "common.retry" : "home.runGo")}
+      </span>
+    </button>
   );
 }
 
@@ -122,6 +232,7 @@ type Lane = readonly [from: number, to: number, exposure: Exposure] | null;
 
 const STEPS = ["home.stepBefore", "home.stepStart", "home.stepRunning", "home.stepAfter"] as const;
 const PLACES = ["home.placeFolder", "home.placeRelic", "home.placeCommand"] as const;
+const LAST = STEPS.length - 1;
 
 // Where a value can be read at each step, from apps/docs/development/runner.mdx.
 const RUNS: {
@@ -148,169 +259,155 @@ const RUNS: {
   },
 ];
 
-const EXPOSURES: Record<Exposure, { label: MessageKey; className: string }> = {
-  readable: { label: "home.stateVisible", className: "bg-electric-ink" },
-  encrypted: {
-    label: "home.stateEncrypted",
-    className: cn(styles.sealed, "border border-electric-ink/40"),
-  },
-};
-
-function RunScene() {
+function RunScene({ onDone }: SceneProps) {
   const { t } = useI18n();
-  const ref = useRef<HTMLDivElement>(null);
   const [run, setRun] = useState(1);
   const [step, setStep] = useState(0);
-  const [touched, setTouched] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const [ran, setRan] = useState<readonly boolean[]>([false, false]);
   const { command, lanes, results } = RUNS[run]!;
   const art = useMemo(() => drawRun(run, step), [run, step]);
+  const other = 1 - run;
 
-  // The run plays once when it comes into view, and stops as soon as someone takes over.
   useEffect(() => {
-    const element = ref.current;
-    if (!element || touched) return;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    let timer: ReturnType<typeof setInterval> | undefined;
-    const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return;
-        observer.disconnect();
-        timer = setInterval(
-          () => setStep((current) => Math.min(current + 1, STEPS.length - 1)),
-          1600,
-        );
+    if (!playing) return;
+    const timer = setTimeout(
+      () => {
+        setStep(step + 1);
+        if (step + 1 < LAST) return;
+        setPlaying(false);
+        const next = ran.map((value, index) => value || index === run);
+        setRan(next);
+        if (next.every(Boolean)) onDone();
       },
-      { threshold: 0.8 },
+      step === 2 ? 2400 : 1300,
     );
-    observer.observe(element);
-    return () => {
-      observer.disconnect();
-      clearInterval(timer);
-    };
-  }, [touched]);
+    return () => clearTimeout(timer);
+  }, [playing, step, run, ran, onDone]);
+
+  const choose = (index: number) => {
+    setRun(index);
+    setStep(0);
+    setPlaying(false);
+  };
 
   return (
     <Stage
       hint={t("home.runHint")}
-      art={
-        <button
-          type="button"
-          onClick={() => {
-            setTouched(true);
-            setStep((step + 1) % STEPS.length);
-          }}
-          className={`relative block w-full flex-1 cursor-pointer ${focusRing}`}
-        >
-          <span className="sr-only">{t("home.runNext")}</span>
-          <DotScene draw={art} state={`${run}-${step}`} className="absolute inset-0" />
-        </button>
-      }
       result={t(results[step]!)}
-      command={command}
-    >
-      <div ref={ref}>
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
-          <div
-            lang="en-US"
-            dir="ltr"
-            className="flex border border-foreground/20 font-mono text-xs"
-          >
-            {RUNS.map(({ name }, index) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={run === index}
-                onClick={() => {
-                  setTouched(true);
-                  setRun(index);
-                }}
-                className={cn(
-                  "min-h-11 px-4 text-foreground/65 transition-colors hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background",
-                  focusRing,
-                )}
-              >
-                {name}
-              </button>
-            ))}
-          </div>
-          <ul className="flex flex-wrap gap-x-5 gap-y-1 text-xs text-foreground/65">
-            {Object.values(EXPOSURES).map(({ label, className }) => (
-              <li key={label} className="flex items-center gap-2">
-                <span aria-hidden="true" className={cn("h-3 w-5", className)} />
-                {t(label)}
-              </li>
-            ))}
-          </ul>
-        </div>
-        <div className="relative mt-4 grid grid-cols-4 border border-border sm:grid-cols-[8.5rem_repeat(4,minmax(0,1fr))]">
-          {STEPS.map((name, index) => (
+      aside={
+        <div lang="en-US" dir="ltr" className="flex border border-foreground/20 font-mono text-xs">
+          {RUNS.map(({ name }, index) => (
             <button
               key={name}
               type="button"
-              aria-pressed={step === index}
-              onClick={() => {
-                setTouched(true);
-                setStep(index);
-              }}
+              aria-pressed={run === index}
+              onClick={() => choose(index)}
               className={cn(
-                "row-start-1 min-h-11 border-border px-1 text-xs text-foreground/60 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-pressed:font-medium aria-pressed:text-ink sm:border-s sm:text-[13px]",
-                index > 0 && "border-s",
-                // The first column holds the names of the places when there is room for them.
-                ["sm:col-start-2", "sm:col-start-3", "sm:col-start-4", "sm:col-start-5"][index],
+                "min-h-11 px-4 text-foreground/65 transition-colors hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background",
+                focusRing,
+                !playing && step === LAST && index === other && !ran[other] && styles.next,
               )}
             >
-              {t(name)}
+              {name}
             </button>
           ))}
-          {/* The chosen step, from the top of the table to the bottom. */}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-y-0 start-0 w-1/4 border-x border-electric-ink bg-electric-ink/[0.07] transition-transform duration-300 ease-out motion-reduce:transition-none sm:start-[8.5rem] sm:w-[calc((100%-8.5rem)/4)] translate-x-[calc(100%*var(--step))] rtl:translate-x-[calc(-100%*var(--step))]"
-            style={{ "--step": step } as CSSProperties}
+        </div>
+      }
+    >
+      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center">
+        <div className="relative min-h-28 flex-1 sm:min-h-36">
+          <DotScene
+            draw={art}
+            state={`${run}-${step}`}
+            className="absolute inset-0 rtl:-scale-x-100"
           />
+        </div>
+        <ul className="grid grid-cols-3 gap-x-2 pt-1 pb-5 text-center">
           {PLACES.map((place, row) => {
-            const lane = lanes[row];
-            const [from, to, exposure] = lane ?? [0, 0, "readable"];
-            const now = lane && step >= from && step < to;
+            const [from, to, exposure] = lanes[row] ?? [0, 0, "readable"];
+            const now = step >= from && step < to ? exposure : "none";
             return (
-              <div
-                key={place}
-                className="col-span-full grid border-t border-border sm:grid-cols-subgrid"
-              >
-                <span className="px-3 pt-2 text-[13px] text-foreground/75 sm:self-center sm:py-2">
-                  {t(place)}
-                  <span className="sr-only">
-                    : {now ? t(EXPOSURES[exposure].label) : t("home.stateNone")}
-                  </span>
+              <li key={place} className="flex min-w-0 flex-col items-center gap-1.5">
+                <span className="text-[13px] leading-tight text-foreground/75">{t(place)}</span>
+                <span
+                  className={cn(
+                    "border px-2 py-0.5 text-xs leading-5 transition-colors duration-300",
+                    now === "none" && "border-dashed border-foreground/20 text-foreground/50",
+                    now === "encrypted" && "border-electric-ink/50 bg-electric-ink/10 text-ink",
+                    now === "readable" &&
+                      (row === 0
+                        ? "border-red-600 bg-red-600 text-white"
+                        : "border-foreground bg-foreground text-background"),
+                  )}
+                >
+                  {t(
+                    now === "none"
+                      ? "home.stateNone"
+                      : now === "encrypted"
+                        ? "home.stateEncrypted"
+                        : "home.stateVisible",
+                  )}
                 </span>
-                <span aria-hidden="true" className="relative col-span-4 h-9 sm:h-12">
-                  <span className="absolute inset-x-0 top-1/2 h-px bg-border" />
-                  <span
-                    className={cn(
-                      styles.bar,
-                      "absolute inset-y-2 transition-opacity duration-300 sm:inset-y-3",
-                      EXPOSURES[exposure].className,
-                      !lane && "opacity-0",
-                      lane && step < from && "opacity-15",
-                    )}
-                    style={{ insetInlineStart: `${from * 25}%`, width: `${(to - from) * 25}%` }}
-                  />
-                </span>
-              </div>
+              </li>
             );
           })}
+        </ul>
+        <div className="border border-foreground/15 bg-muted/30">
+          <Prompt command={command}>
+            <RunButton
+              next={!playing && step === 0 && !ran[run]}
+              disabled={playing}
+              onClick={() => {
+                setStep(1);
+                setPlaying(true);
+              }}
+            />
+          </Prompt>
+          <div className="grid grid-cols-4 border-t border-border bg-background">
+            {STEPS.map((name, index) => (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={step === index}
+                onClick={() => {
+                  setPlaying(false);
+                  setStep(index);
+                }}
+                className="group flex min-h-12 flex-col items-center justify-center gap-1.5 pt-1 text-xs text-foreground/60 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-pressed:font-medium aria-pressed:text-foreground sm:text-[13px]"
+              >
+                <span aria-hidden="true" className="flex w-full items-center">
+                  <span
+                    className={cn(
+                      "h-px flex-1 transition-colors duration-300",
+                      index === 0 ? "invisible" : index <= step ? "bg-electric-ink" : "bg-border",
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      "size-2.5 border transition-colors duration-300",
+                      index <= step
+                        ? "border-electric-ink bg-electric-ink"
+                        : "border-foreground/40 group-hover:border-foreground",
+                      index === step && "ring-4 ring-electric-ink/20",
+                    )}
+                  />
+                  <span
+                    className={cn(
+                      "h-px flex-1 transition-colors duration-300",
+                      index === LAST ? "invisible" : index < step ? "bg-electric-ink" : "bg-border",
+                    )}
+                  />
+                </span>
+                {t(name)}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
     </Stage>
   );
 }
-
-const COMMIT_NEXT: Record<CommitState, CommitState> = {
-  leak: "blocked",
-  blocked: "fixed",
-  fixed: "done",
-  done: "leak",
-};
 
 const COMMIT_RESULTS: Record<CommitState, MessageKey> = {
   leak: "home.commitLeak",
@@ -319,128 +416,122 @@ const COMMIT_RESULTS: Record<CommitState, MessageKey> = {
   done: "home.commitDone",
 };
 
-function CommitScene() {
+function CommitScene({ onDone }: SceneProps) {
   const { t } = useI18n();
-  const [state, setState] = useState<CommitState>("leak");
-  const leaked = state === "leak" || state === "blocked";
-  const next = () => setState(COMMIT_NEXT[state]);
+  const [leaked, setLeaked] = useState(true);
+  const [outcome, setOutcome] = useState<"blocked" | "done" | null>(null);
+  const [attempt, setAttempt] = useState(0);
+  const state: CommitState = outcome ?? (leaked ? "leak" : "fixed");
   const art = useMemo(() => drawCommit(state), [state]);
-  const lines = [
-    "export const stripe = new Stripe(",
-    leaked ? '  "sk_test_example_4eC39HqLyj",' : "  process.env.STRIPE_SECRET_KEY!,",
-    ");",
-  ];
+
+  const commit = () => {
+    if (outcome === "done") {
+      setLeaked(true);
+      setOutcome(null);
+      return;
+    }
+    setAttempt(attempt + 1);
+    setOutcome(leaked ? "blocked" : "done");
+    if (!leaked) onDone();
+  };
 
   return (
     <Stage
       hint={t("home.commitHint")}
-      art={
-        <button
-          type="button"
-          onClick={next}
-          className={`relative block w-full flex-1 cursor-pointer ${focusRing}`}
-        >
-          <span className="sr-only">
-            {state === "blocked"
-              ? t("home.commitFix")
-              : state === "done"
-                ? t("common.retry")
-                : "git commit"}
-          </span>
-          <DotScene draw={art} state={state} className="absolute inset-0" />
-        </button>
-      }
       result={t(COMMIT_RESULTS[state])}
       command="relic guard install"
     >
-      <div className="border border-foreground/15">
-        <div lang="en-US" dir="ltr" className="font-mono text-[13px]">
+      <div className="mx-auto h-24 w-full max-w-3xl sm:h-32">
+        <DotScene draw={art} state={`${state}-${attempt}`} className="rtl:-scale-x-100" />
+      </div>
+      <div
+        lang="en-US"
+        dir="ltr"
+        className="mt-4 grid flex-1 border border-foreground/15 font-mono text-[13px] md:grid-cols-2"
+      >
+        <div className="min-w-0">
           <p className="border-b border-border px-4 py-2 text-xs text-foreground/60">
             src/billing.ts
           </p>
-          <div className="overflow-hidden py-3 leading-7">
-            {lines.map((line, index) => (
-              <p
-                key={index}
-                className={cn(
-                  "flex whitespace-pre transition-colors",
-                  index === 1 && (leaked ? "bg-red-600/10" : "bg-electric-ink/10"),
-                )}
+          <div className="py-3 leading-8">
+            <Line number={3}>export const stripe = new Stripe(</Line>
+            {/* The line with the key. It switches between the key and its name. */}
+            <button
+              type="button"
+              aria-pressed={!leaked}
+              aria-label={t("home.commitFix")}
+              title={t("home.commitFix")}
+              onClick={() => {
+                setLeaked(!leaked);
+                setOutcome(null);
+              }}
+              className={cn(
+                "group flex w-full items-center text-start transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground",
+                leaked
+                  ? "bg-red-600/10 hover:bg-red-600/20"
+                  : "bg-electric-ink/10 hover:bg-electric-ink/20",
+                outcome === "blocked" && styles.next,
+              )}
+            >
+              <span aria-hidden="true" className="w-10 shrink-0 pe-4 text-end text-foreground/40">
+                4
+              </span>
+              <span className="min-w-0 flex-1 truncate whitespace-pre max-sm:text-xs">
+                {leaked ? '  "sk_test_example_4eC39HqLyj",' : "  process.env.STRIPE_SECRET_KEY!,"}
+              </span>
+              <span
+                aria-hidden="true"
+                className="me-1.5 grid size-7 shrink-0 place-items-center border border-foreground/25 bg-background text-foreground/75 transition-colors group-hover:border-foreground group-hover:text-foreground"
               >
-                <span aria-hidden="true" className="w-10 shrink-0 pe-4 text-end text-foreground/40">
-                  {index + 3}
-                </span>
-                <span className="max-sm:text-xs max-sm:leading-7">{line}</span>
-              </p>
-            ))}
+                <ArrowLeftRight className="size-3.5" />
+              </span>
+            </button>
+            <Line number={5}>);</Line>
           </div>
+        </div>
+        <div className="flex min-w-0 flex-col border-border bg-muted/30 max-md:border-t md:border-s">
+          <Prompt command={'git commit -m "Add billing"'}>
+            <RunButton again={outcome === "done"} next={outcome === null} onClick={commit} />
+          </Prompt>
           {/* The output of `formatReport` in apps/cli/commands/guard.ts. */}
-          <div className="min-h-[8.75rem] max-sm:min-h-[9.5rem] border-t border-border bg-muted/30 px-4 py-3 text-xs leading-6">
-            {state === "blocked" && (
-              <div className="site-enter">
-                <p>
-                  <span className="text-ink">$</span> git commit -m &quot;Add billing&quot;
-                </p>
+          <div className="min-h-[5.75rem] flex-1 border-t border-border px-4 py-3 text-xs leading-6 max-sm:min-h-[9.5rem]">
+            {outcome === "blocked" && (
+              <div key={attempt} className="site-enter">
                 <p>
                   <span className="text-red-700 dark:text-red-400">✗</span> <b>relic guard</b> 1
                   finding in 1 file (staged)
                 </p>
-                <p className="mt-1 ps-4">src/billing.ts:4:4</p>
+                <p className="ps-4">src/billing.ts:4:4</p>
                 <p className="ps-4 text-foreground/65">
                   <span className="text-ink">STRIPE_SECRET_KEY</span> (development) sk********
                 </p>
               </div>
             )}
-            {state === "done" && (
+            {outcome === "done" && (
               <div className="site-enter">
-                <p>
-                  <span className="text-ink">$</span> git commit -m &quot;Add billing&quot;
-                </p>
                 <p>
                   <span className="text-green-700 dark:text-green-400">✓</span> <b>relic guard</b>{" "}
                   No leaks found in 1 file (staged)
                 </p>
-                <p className="mt-1 text-foreground/65">[main 3f2a91c] Add billing</p>
+                <p className="text-foreground/65">[main 3f2a91c] Add billing</p>
               </div>
             )}
-            {(state === "leak" || state === "fixed") && (
-              <p>
-                <span className="text-ink">$</span> git add src/billing.ts
-              </p>
-            )}
+            {outcome === null && <span aria-hidden="true" className={styles.cursor} />}
           </div>
-        </div>
-        <div className="flex justify-end border-t border-border p-3">
-          {state === "blocked" ? (
-            <button
-              type="button"
-              onClick={next}
-              className={`min-h-11 px-4 text-sm ${primaryButton}`}
-            >
-              {t("home.commitFix")}
-            </button>
-          ) : state === "done" ? (
-            <button
-              type="button"
-              onClick={next}
-              className={`min-h-11 px-4 text-sm ${secondaryButton}`}
-            >
-              {t("common.retry")}
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={next}
-              className={`min-h-11 px-4 text-sm ${primaryButton}`}
-            >
-              <code lang="en-US" className="font-mono text-[13px]">
-                git commit
-              </code>
-            </button>
-          )}
         </div>
       </div>
     </Stage>
+  );
+}
+
+function Line({ number, children }: { number: number; children: string }) {
+  return (
+    <p className="flex whitespace-pre">
+      <span aria-hidden="true" className="w-10 shrink-0 pe-4 text-end text-foreground/40">
+        {number}
+      </span>
+      <span className="max-sm:text-xs">{children}</span>
+    </p>
   );
 }
 
@@ -454,42 +545,73 @@ const PEOPLE: { name: string; role: MessageKey; removable?: boolean }[] = [
 // Synthetic ciphertext of one value, before and after the project gets a new key.
 const SEALED = ["pTyGJMuHbEL31IeL2HPcHyGcFRl1SPnX", "V5zjR3j1twdTKWTddB+XhkAS1voQG6yy"] as const;
 
-function ShareScene() {
+function ShareScene({ onDone }: SceneProps) {
   const { t } = useI18n();
   const [removed, setRemoved] = useState<string | null>(null);
-  const [tried, setTried] = useState("Ada");
+  const [tried, setTried] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const version = removed ? 4 : 3;
   const versionOf = (name: string) => (name === removed ? 3 : version);
-  const art = useMemo(
-    () => drawLock(version, tried === removed ? 3 : version),
-    [version, tried, removed],
-  );
+  const triedVersion = tried === null ? null : tried === removed ? 3 : version;
+  const art = useMemo(() => drawLock(version, triedVersion), [version, triedVersion]);
+  const others = PEOPLE.filter(({ name, removable }) => removable && name !== removed);
+
+  // What to press next: try a key, remove its owner, then try a key that still fits.
+  const next = !tried
+    ? { name: "Noah", action: "try" }
+    : !removed
+      ? {
+          name: PEOPLE.find(({ name }) => name === tried)?.removable ? tried : "Noah",
+          action: "remove",
+        }
+      : tried === removed
+        ? { name: others[0]!.name, action: "try" }
+        : null;
+
   const result = () => {
-    if (removed && tried === removed) return t("home.shareAfter", { name: removed });
-    if (removed || tried !== "Ada") return t("home.shareFits", { name: tried });
-    return t("home.shareBefore");
+    if (!tried) return t("home.shareBefore");
+    if (tried === removed) return t("home.shareAfter", { name: tried });
+    return t("home.shareFits", { name: tried });
   };
 
   return (
     <Stage
       hint={t("home.shareHint")}
-      art={
-        <div className="relative flex-1">
-          <DotScene draw={art} state={`${removed}-${tried}`} className="absolute inset-0" />
-        </div>
-      }
       result={result()}
       command={`relic member remove ${(removed ?? "noah").toLowerCase()}@example.com`}
+      aside={
+        // It keeps its place while hidden, so the scene does not move when it appears.
+        <button
+          type="button"
+          onClick={() => {
+            setRemoved(null);
+            setTried(null);
+          }}
+          className={cn(rowActionButton, !removed && "invisible")}
+        >
+          <RotateCcw aria-hidden="true" className="size-3.5" />
+          {t("common.retry")}
+        </button>
+      }
     >
-      <div className="border border-foreground/15 text-sm">
-        <div className="flex min-h-14 items-center justify-between gap-4 border-b border-border bg-muted/30 px-4 py-2">
-          <p lang="en-US" dir="ltr" className="min-w-0 font-mono text-xs leading-5">
-            <span className="block text-foreground/60">shop / DATABASE_URL</span>
-            <span className="block truncate text-ink">{SEALED[removed ? 1 : 0]}</span>
-          </p>
-          <KeyChip version={version} />
+      <div className="grid flex-1 gap-x-10 gap-y-4 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+        <div className="flex min-w-0 flex-col">
+          <div className="relative min-h-36 flex-1">
+            <DotScene
+              draw={art}
+              state={`${version}-${tried}-${attempt}`}
+              className="absolute inset-0"
+            />
+          </div>
+          <div className="flex min-h-14 items-center justify-between gap-4 border border-foreground/15 bg-muted/30 px-4 py-2">
+            <p lang="en-US" dir="ltr" className="min-w-0 font-mono text-xs leading-5">
+              <span className="block text-foreground/60">shop / DATABASE_URL</span>
+              <span className="block truncate text-ink">{SEALED[removed ? 1 : 0]}</span>
+            </p>
+            <KeyChip version={version} />
+          </div>
         </div>
-        <ul className="grid grid-cols-2 gap-px bg-border sm:grid-cols-4">
+        <ul className="grid content-start gap-px self-center border border-foreground/15 bg-border text-sm">
           {PEOPLE.map((person) => (
             <Person
               key={person.name}
@@ -497,19 +619,22 @@ function ShareScene() {
               version={versionOf(person.name)}
               tried={tried === person.name}
               removed={removed === person.name}
-              onTry={() => setTried(person.name)}
+              next={next?.name === person.name ? next.action : undefined}
+              onTry={() => {
+                setTried(person.name);
+                setAttempt(attempt + 1);
+                if (removed && person.name !== removed) onDone();
+              }}
+              settled={removed !== null}
               onRemove={
-                person.removable && !removed
+                person.removable
                   ? () => {
                       setRemoved(person.name);
                       setTried(person.name);
+                      setAttempt(attempt + 1);
                     }
                   : undefined
               }
-              onRetry={() => {
-                setRemoved(null);
-                setTried("Ada");
-              }}
             />
           ))}
         </ul>
@@ -524,53 +649,90 @@ interface PersonProps {
   version: number;
   tried: boolean;
   removed: boolean;
+  /** Someone has been removed, so nobody else can be. */
+  settled: boolean;
+  next?: string;
   onTry: () => void;
   onRemove?: () => void;
-  onRetry: () => void;
 }
 
 /** Someone with a copy of the project key. Their key can be tried in the lock. */
-function Person({ name, role, version, tried, removed, onTry, onRemove, onRetry }: PersonProps) {
+function Person({
+  name,
+  role,
+  version,
+  tried,
+  removed,
+  settled,
+  next,
+  onTry,
+  onRemove,
+}: PersonProps) {
   const { t } = useI18n();
   const art = useMemo(() => drawCopy(version, tried, removed), [version, tried, removed]);
 
   return (
-    <li className="flex min-w-0 flex-col bg-background">
-      <button
-        type="button"
-        aria-pressed={tried}
-        onClick={onTry}
-        className="relative block w-full px-3 pt-3 pb-2 text-start transition-colors hover:bg-muted/40 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-pressed:bg-electric-ink/[0.06]"
-      >
-        {tried && (
-          <span aria-hidden="true" className="absolute inset-x-0 top-0 h-0.5 bg-electric-ink" />
-        )}
-        <span className="block h-11">
-          <DotScene draw={art} state={`${version}-${tried}-${removed}`} cell={3} />
-        </span>
-        <span className="mt-1 flex items-baseline justify-between gap-2">
+    <li
+      className={cn(
+        "relative flex min-h-[3.75rem] flex-wrap items-center gap-x-3 gap-y-1 bg-background py-2 ps-4 pe-2 transition-colors",
+        tried && (removed ? "bg-red-600/[0.08]" : "bg-electric-ink/[0.07]"),
+      )}
+    >
+      {tried && (
+        <span
+          aria-hidden="true"
+          className={cn(
+            "absolute inset-y-0 start-0 w-0.5",
+            removed ? "bg-red-600" : "bg-electric-ink",
+          )}
+        />
+      )}
+      <span className="block h-8 w-14 shrink-0 max-sm:hidden">
+        <DotScene draw={art} state={`${version}-${tried}-${removed}`} cell={3} />
+      </span>
+      <span className="min-w-0 flex-1 basis-24">
+        <span className="flex items-baseline gap-2">
           <span dir="ltr" className={cn("truncate font-medium", removed && "line-through")}>
             {name}
           </span>
           <span
-            className={cn("text-xs whitespace-nowrap", removed ? "text-foreground/50" : "text-ink")}
+            key={version}
+            className={cn(
+              "px-1 text-xs whitespace-nowrap",
+              removed ? "text-foreground/50" : "text-ink",
+              version > 3 && styles.fresh,
+            )}
           >
             {t("home.shareKey", { version })}
           </span>
         </span>
         <span className="block truncate text-xs text-foreground/60">{t(role)}</span>
-      </button>
-      <span className="flex min-h-11 flex-1 items-end">
-        {(onRemove || removed) && (
+      </span>
+      <span className="flex shrink-0 gap-1.5">
+        {onRemove && (
           <button
             type="button"
-            onClick={removed ? onRetry : onRemove}
-            aria-label={removed ? undefined : `${t("settings.remove")}: ${name}`}
-            className="min-h-11 w-full border-t border-border px-3 text-start text-[13px] font-medium text-foreground/75 transition-colors hover:bg-muted/40 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground"
+            onClick={onRemove}
+            aria-label={`${t("settings.remove")}: ${name}`}
+            // It keeps its place after a removal, so the rows keep their height.
+            className={cn(
+              rowDangerButton,
+              next === "remove" && styles.next,
+              settled && "invisible",
+            )}
           >
-            {removed ? t("common.retry") : t("settings.remove")}
+            {t("settings.remove")}
           </button>
         )}
+        <button
+          type="button"
+          aria-pressed={tried}
+          aria-label={`${t("home.shareTry")}: ${name}`}
+          onClick={onTry}
+          className={cn(rowActionButton, next === "try" && styles.next)}
+        >
+          {t("home.shareTry")}
+        </button>
       </span>
     </li>
   );

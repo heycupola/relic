@@ -148,7 +148,7 @@
   "home.followRun": "Jalankan perintah",
   "home.followCommit": "Buat commit",
   "home.followShare": "Keluarkan anggota",
-  "home.runHint": "Klik gambar untuk lanjut, atau beralih ke berkas .env.",
+  "home.runHint": "Tekan Jalankan. Lalu coba hal yang sama dengan file .env.",
   "home.stepBefore": "Sebelum",
   "home.stepStart": "Mulai",
   "home.stepRunning": "Berjalan",
@@ -165,7 +165,7 @@
   "home.runStart": "Relic mendekripsi nilai yang Anda pilih di dalam memori.",
   "home.runRunning": "Di macOS dan Linux, perintah Anda menggantikan Relic, jadi tidak ada proses Relic yang menyimpan nilainya.",
   "home.runAfter": "Perintah sudah berhenti. Relic tidak meninggalkan berkas teks biasa.",
-  "home.commitHint": "Klik berkas untuk membuat commit.",
+  "home.commitHint": "Tekan Jalankan. Saat commit berhenti, klik baris 4.",
   "home.commitFix": "Gunakan namanya saja",
   "home.commitLeak": "Baris 4 berisi kuncinya langsung. Satu commit memasukkannya ke riwayat Git Anda.",
   "home.commitBlocked": "Commit berhenti. Relic menampilkan baris, nama, dan pratinjau yang disamarkan.",
@@ -184,6 +184,8 @@
   "home.limitAudit": "Relic belum menjalani audit keamanan berbayar oleh pihak ketiga.",
   "home.trustThreats": "Model ancaman",
   "home.installNext": "Lalu jalankan {login} untuk masuk dan {relic} untuk menambahkan rahasia pertama Anda.",
-  "home.runNext": "Langkah berikutnya",
+  "home.runGo": "Jalankan",
+  "home.installLead": "Gratis untuk memulai. Sumber terbuka.",
+  "home.shareTry": "Coba kunci",
   "home.shareFits": "Kunci {name} cocok, jadi nilainya terbuka."
 }

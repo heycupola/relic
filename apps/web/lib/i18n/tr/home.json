@@ -148,7 +148,7 @@
   "home.followRun": "Komut çalıştırma",
   "home.followCommit": "Commit atma",
   "home.followShare": "Ekipten çıkarma",
-  "home.runHint": "İlerlemek için çizime tıklayın ya da .env dosyasına geçin.",
+  "home.runHint": "Çalıştır’a basın. Sonra aynısını .env dosyasıyla deneyin.",
   "home.stepBefore": "Öncesi",
   "home.stepStart": "Başlangıç",
   "home.stepRunning": "Çalışırken",
@@ -165,7 +165,7 @@
   "home.runStart": "Relic seçtiğiniz değerlerin şifresini bellekte çözer.",
   "home.runRunning": "macOS ve Linux’ta komutunuz Relic’in yerini alır. Değerleri tutan bir Relic süreci kalmaz.",
   "home.runAfter": "Komut durdu. Relic geride düz metin dosyası bırakmaz.",
-  "home.commitHint": "Commit etmek için dosyaya tıklayın.",
+  "home.commitHint": "Çalıştır’a basın. Commit durunca 4. satıra tıklayın.",
   "home.commitFix": "Yerine adını kullan",
   "home.commitLeak": "4. satırda anahtarın kendisi var. Tek bir commit onu Git geçmişinize yazar.",
   "home.commitBlocked": "Commit durur. Relic satırı, adı ve maskelenmiş bir önizleme gösterir.",
@@ -184,6 +184,8 @@
   "home.limitAudit": "Relic ücretli bir üçüncü taraf güvenlik denetiminden geçmedi.",
   "home.trustThreats": "Tehdit modeli",
   "home.installNext": "Ardından giriş yapmak için {login}, ilk sırrınızı eklemek için {relic} çalıştırın.",
-  "home.runNext": "Sonraki adım",
+  "home.runGo": "Çalıştır",
+  "home.installLead": "Başlamak ücretsiz. Açık kaynak.",
+  "home.shareTry": "Anahtarı dene",
   "home.shareFits": "Anahtar uyuyor ({name}), değerler açılıyor."
 }

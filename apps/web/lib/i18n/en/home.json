@@ -148,7 +148,7 @@
   "home.followRun": "Run a command",
   "home.followCommit": "Make a commit",
   "home.followShare": "Remove a teammate",
-  "home.runHint": "Click the drawing to go on, or switch to a .env file.",
+  "home.runHint": "Press Run. Then try the same with a .env file.",
   "home.stepBefore": "Before",
   "home.stepStart": "Start",
   "home.stepRunning": "Running",
@@ -165,7 +165,7 @@
   "home.runStart": "Relic decrypts the values you chose, in memory.",
   "home.runRunning": "On macOS and Linux, your command replaces Relic, so no Relic process keeps the values.",
   "home.runAfter": "The command has stopped. Relic leaves no plain text file behind.",
-  "home.commitHint": "Click the file to commit it.",
+  "home.commitHint": "Press Run. When the commit stops, click line 4.",
   "home.commitFix": "Use the name instead",
   "home.commitLeak": "Line 4 holds the key itself. One commit puts it in your Git history.",
   "home.commitBlocked": "The commit stops. Relic shows the line, the name and a masked preview.",
@@ -184,6 +184,8 @@
   "home.limitAudit": "Relic has not had a paid third-party security audit.",
   "home.trustThreats": "Threat model",
   "home.installNext": "Then run {login} to sign in and {relic} to add your first secret.",
-  "home.runNext": "Next step",
+  "home.runGo": "Run",
+  "home.installLead": "Free to start. Open source.",
+  "home.shareTry": "Try key",
   "home.shareFits": "{name}’s key fits, so the values open."
 }

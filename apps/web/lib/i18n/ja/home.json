@@ -148,7 +148,7 @@
   "home.followRun": "コマンドを実行",
   "home.followCommit": "コミットを作成",
   "home.followShare": "メンバーを外す",
-  "home.runHint": "図をクリックして進めるか、.env ファイルに切り替えてください。",
+  "home.runHint": "「実行」を押してください。次に、.env ファイルでも試してください。",
   "home.stepBefore": "実行前",
   "home.stepStart": "開始",
   "home.stepRunning": "実行中",
@@ -165,7 +165,7 @@
   "home.runStart": "Relic は選んだ値をメモリ内で復号します。",
   "home.runRunning": "macOS と Linux では、コマンドが Relic と入れ替わるため、値を保持する Relic プロセスは残りません。",
   "home.runAfter": "コマンドは終了しました。Relic は平文ファイルを残しません。",
-  "home.commitHint": "ファイルをクリックしてコミットしてください。",
+  "home.commitHint": "「実行」を押してください。コミットが止まったら、4 行目をクリックしてください。",
   "home.commitFix": "代わりに名前を使う",
   "home.commitLeak": "4 行目にキーそのものがあります。一度コミットすると Git の履歴に残ります。",
   "home.commitBlocked": "コミットが止まります。Relic は行、名前、伏せ字のプレビューを表示します。",
@@ -184,6 +184,8 @@
   "home.limitAudit": "Relic は第三者による有償のセキュリティ監査を受けていません。",
   "home.trustThreats": "脅威モデル",
   "home.installNext": "次に {login} でサインインし、{relic} で最初のシークレットを追加します。",
-  "home.runNext": "次のステップ",
+  "home.runGo": "実行",
+  "home.installLead": "無料で始められます。オープンソース。",
+  "home.shareTry": "キーを試す",
   "home.shareFits": "{name} のキーが合い、値が開きます。"
 }

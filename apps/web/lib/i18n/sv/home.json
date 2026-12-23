@@ -148,7 +148,7 @@
   "home.followRun": "Kör ett kommando",
   "home.followCommit": "Gör en commit",
   "home.followShare": "Ta bort en person",
-  "home.runHint": "Klicka på teckningen för att gå vidare, eller byt till en .env-fil.",
+  "home.runHint": "Tryck på Kör. Prova sedan samma sak med en .env-fil.",
   "home.stepBefore": "Före",
   "home.stepStart": "Start",
   "home.stepRunning": "Körs",
@@ -165,7 +165,7 @@
   "home.runStart": "Relic dekrypterar de valda värdena i minnet.",
   "home.runRunning": "På macOS och Linux ersätter ditt kommando Relic, så ingen Relic-process behåller värdena.",
   "home.runAfter": "Kommandot har stoppat. Relic lämnar ingen fil i klartext.",
-  "home.commitHint": "Klicka på filen för att committa den.",
+  "home.commitHint": "Tryck på Kör. När commiten stoppas klickar du på rad 4.",
   "home.commitFix": "Använd namnet i stället",
   "home.commitLeak": "På rad 4 står själva nyckeln. En enda commit lägger den i din Git-historik.",
   "home.commitBlocked": "Commiten stoppas. Relic visar raden, namnet och en maskerad förhandsvisning.",
@@ -184,6 +184,8 @@
   "home.limitAudit": "Relic har inte genomgått någon betald säkerhetsgranskning av tredje part.",
   "home.trustThreats": "Hotmodell",
   "home.installNext": "Kör sedan {login} för att logga in och {relic} för att lägga till din första hemlighet.",
-  "home.runNext": "Nästa steg",
+  "home.runGo": "Kör",
+  "home.installLead": "Gratis att börja. Öppen källkod.",
+  "home.shareTry": "Prova nyckel",
   "home.shareFits": "Nyckeln för {name} passar, så värdena öppnas."
 }

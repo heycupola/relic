@@ -1,9 +1,13 @@
 import { cn } from "@repo/ui/lib/utils";
 import type React from "react";
 
-/** Empty space between two sections. The lines of the container run through it and hold the page together. */
+/** A narrow band of dots between two sections. It parts them without adding much to the length of the page. */
 export function SectionGap() {
-  return <div aria-hidden="true" className="h-16 border-b border-border sm:h-24 lg:h-32" />;
+  return (
+    <div aria-hidden="true" className="border-b border-border">
+      <div className="site-seam mx-auto h-6 w-full max-w-5xl sm:h-8" />
+    </div>
+  );
 }
 
 interface SectionWrapperProps {

@@ -148,7 +148,7 @@
   "home.followRun": "اجرای فرمان",
   "home.followCommit": "ساخت commit",
   "home.followShare": "حذف هم‌تیمی",
-  "home.runHint": "برای ادامه روی طرح کلیک کنید، یا به فایل ‎.env بروید.",
+  "home.runHint": "«اجرا» را بزنید. بعد همین کار را با فایل ‎.env امتحان کنید.",
   "home.stepBefore": "پیش از اجرا",
   "home.stepStart": "شروع",
   "home.stepRunning": "در حال اجرا",
@@ -165,7 +165,7 @@
   "home.runStart": "Relic مقادیری را که انتخاب کرده‌اید در حافظه رمزگشایی می‌کند.",
   "home.runRunning": "در macOS و Linux فرمان شما جای Relic را می‌گیرد، پس هیچ پردازهٔ Relic مقادیر را نگه نمی‌دارد.",
   "home.runAfter": "فرمان متوقف شده است. Relic هیچ فایل متن ساده‌ای به جا نمی‌گذارد.",
-  "home.commitHint": "برای commit کردن، روی فایل کلیک کنید.",
+  "home.commitHint": "«اجرا» را بزنید. وقتی commit متوقف شد، روی خط ۴ کلیک کنید.",
   "home.commitFix": "به‌جای آن از نام استفاده کن",
   "home.commitLeak": "خط ۴ خودِ کلید را دارد. یک commit کافی است تا وارد تاریخچهٔ Git شود.",
   "home.commitBlocked": "commit متوقف می‌شود. Relic خط، نام و پیش‌نمایش پوشیده را نشان می‌دهد.",
@@ -184,6 +184,8 @@
   "home.limitAudit": "Relic ممیزی امنیتی پولی توسط شخص ثالث نداشته است.",
   "home.trustThreats": "مدل تهدید",
   "home.installNext": "سپس {login} را برای ورود و {relic} را برای افزودن نخستین راز اجرا کنید.",
-  "home.runNext": "مرحلهٔ بعد",
+  "home.runGo": "اجرا",
+  "home.installLead": "شروع رایگان است. متن‌باز.",
+  "home.shareTry": "امتحان کلید",
   "home.shareFits": "کلید {name} می‌خورد و مقادیر باز می‌شوند."
 }

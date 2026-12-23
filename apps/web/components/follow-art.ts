@@ -313,20 +313,38 @@ export function drawCopy(version: number, chosen: boolean, removed: boolean): Dr
 }
 
 /** The project lock, cut open. Its pins match the cuts of the current key only. */
-export function drawLock(version: number, tried: number): Draw {
+export function drawLock(version: number, tried: number | null): Draw {
   const fits = version === tried;
   return (drawing) => {
     const { ctx, width, height, time, glide } = drawing;
-    const size = Math.min(width * 0.52, height * 2.1);
+    const size = Math.min(width * 0.52, height * 2.6);
     const left = width / 2 - size * 0.53;
-    const middle = height * 0.56;
-    const [bodyWidth, bodyHeight] = [size * 0.7, height * 0.8];
+    const middle = height * 0.66;
+    const [bodyWidth, bodyHeight] = [size * 0.7, height * 0.52];
     const top = middle - bodyHeight * 0.55;
 
-    const seat = glide("seat", fits || time < 0.35 ? 0 : 1, 0.2);
-    const shake = !fits && time < 0.9 ? Math.sin(time * 34) * (0.9 - time) * 1.6 : 0;
+    const wrong = tried !== null && !fits;
+    const seat = glide("seat", !wrong || time < 0.35 ? 0 : 1, 0.2);
+    const shake = wrong && time < 0.9 ? Math.sin(time * 34) * (0.9 - time) * 1.6 : 0;
     const enter = Math.max(0, 1 - time / 0.45) ** 2;
     const lit = glide("lit", fits && time > 0.4 ? 1 : 0, 0.14);
+
+    // The shackle springs open when the key fits. It is sized to stay inside the drawing when it does.
+    const reach = Math.min(bodyWidth * 0.27, top * 0.43);
+    const leg = top * 0.18;
+    ctx.lineWidth = Math.max(2, reach * 0.42);
+    ctx.strokeStyle = grey(mix(0.5, 0.95, lit));
+    ctx.save();
+    ctx.translate(left + bodyWidth / 2 + reach, top);
+    ctx.rotate(lit * 0.55);
+    ctx.translate(-reach, 0);
+    ctx.beginPath();
+    ctx.moveTo(-reach, 0);
+    ctx.lineTo(-reach, -leg);
+    ctx.arc(0, -leg, reach, Math.PI, 0);
+    ctx.lineTo(reach, leg);
+    ctx.stroke();
+    ctx.restore();
 
     ctx.fillStyle = shade(ctx, left, top, bodyWidth, bodyHeight, mix(0.42, 0.9, lit));
     box(ctx, left, top, bodyWidth, bodyHeight, 2.5);
@@ -346,7 +364,7 @@ export function drawLock(version: number, tried: number): Draw {
       ctx.fillStyle = grey(mix(0.45, 0.6, lit));
       ctx.fillRect(x, middle + bodyHeight * 0.4 - length * 0.55, size * 0.066, length * 0.55);
     });
-    drawKeyAt(drawing, key, size, tried, fits);
+    if (tried !== null) drawKeyAt(drawing, key, size, tried, fits);
 
     if (lit > 0.2) {
       for (let ray = 0; ray < 14; ray++) {

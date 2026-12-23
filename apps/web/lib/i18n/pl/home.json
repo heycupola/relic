@@ -148,7 +148,7 @@
   "home.followRun": "Uruchomienie polecenia",
   "home.followCommit": "Tworzenie commita",
   "home.followShare": "Usunięcie osoby",
-  "home.runHint": "Kliknij rysunek, aby przejść dalej, albo przełącz na plik .env.",
+  "home.runHint": "Naciśnij Uruchom. Potem spróbuj tego samego z plikiem .env.",
   "home.stepBefore": "Przed",
   "home.stepStart": "Start",
   "home.stepRunning": "W trakcie",
@@ -165,7 +165,7 @@
   "home.runStart": "Relic odszyfrowuje wybrane wartości w pamięci.",
   "home.runRunning": "W systemach macOS i Linux Twoje polecenie zastępuje Relic, więc żaden proces Relic nie trzyma wartości.",
   "home.runAfter": "Polecenie się zakończyło. Relic nie zostawia pliku ze zwykłym tekstem.",
-  "home.commitHint": "Kliknij plik, aby go zacommitować.",
+  "home.commitHint": "Naciśnij Uruchom. Gdy commit się zatrzyma, kliknij wiersz 4.",
   "home.commitFix": "Użyj nazwy",
   "home.commitLeak": "W wierszu 4 jest sam klucz. Jeden commit i trafia do historii Git.",
   "home.commitBlocked": "Commit się zatrzymuje. Relic pokazuje wiersz, nazwę i zamaskowany podgląd.",
@@ -184,6 +184,8 @@
   "home.limitAudit": "Relic nie przeszedł płatnego audytu bezpieczeństwa przez stronę trzecią.",
   "home.trustThreats": "Model zagrożeń",
   "home.installNext": "Następnie uruchom {login}, aby się zalogować, i {relic}, aby dodać pierwszy sekret.",
-  "home.runNext": "Następny krok",
+  "home.runGo": "Uruchom",
+  "home.installLead": "Zacznij bezpłatnie. Otwarty kod źródłowy.",
+  "home.shareTry": "Wypróbuj klucz",
   "home.shareFits": "Klucz pasuje ({name}), więc wartości się otwierają."
 }

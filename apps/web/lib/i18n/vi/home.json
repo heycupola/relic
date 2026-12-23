@@ -148,7 +148,7 @@
   "home.followRun": "Chạy lệnh",
   "home.followCommit": "Tạo commit",
   "home.followShare": "Gỡ thành viên",
-  "home.runHint": "Nhấp vào hình để đi tiếp, hoặc chuyển sang tệp .env.",
+  "home.runHint": "Nhấn Chạy. Sau đó thử lại với tệp .env.",
   "home.stepBefore": "Trước",
   "home.stepStart": "Bắt đầu",
   "home.stepRunning": "Đang chạy",
@@ -165,7 +165,7 @@
   "home.runStart": "Relic giải mã các giá trị bạn chọn trong bộ nhớ.",
   "home.runRunning": "Trên macOS và Linux, lệnh của bạn thay thế Relic, nên không tiến trình Relic nào giữ giá trị.",
   "home.runAfter": "Lệnh đã dừng. Relic không để lại tệp văn bản thuần nào.",
-  "home.commitHint": "Nhấp vào tệp để commit.",
+  "home.commitHint": "Nhấn Chạy. Khi commit dừng lại, hãy nhấp vào dòng 4.",
   "home.commitFix": "Dùng tên thay thế",
   "home.commitLeak": "Dòng 4 chứa chính khóa đó. Chỉ một commit là khóa nằm trong lịch sử Git.",
   "home.commitBlocked": "Commit bị chặn. Relic hiện dòng, tên và bản xem trước đã che.",
@@ -184,6 +184,8 @@
   "home.limitAudit": "Relic chưa trải qua kiểm định bảo mật trả phí của bên thứ ba.",
   "home.trustThreats": "Mô hình mối đe dọa",
   "home.installNext": "Sau đó chạy {login} để đăng nhập và {relic} để thêm bí mật đầu tiên.",
-  "home.runNext": "Bước tiếp theo",
+  "home.runGo": "Chạy",
+  "home.installLead": "Bắt đầu miễn phí. Mã nguồn mở.",
+  "home.shareTry": "Thử khóa",
   "home.shareFits": "Khóa của {name} khớp nên giá trị mở ra."
 }

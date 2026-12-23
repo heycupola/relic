@@ -1,4 +1,5 @@
 import { cn } from "@repo/ui/lib/utils";
+import { MousePointerClick } from "lucide-react";
 import type { ReactNode } from "react";
 
 interface FrameProps {
@@ -12,10 +13,8 @@ interface FrameProps {
 /** One line that says what to do with the scene below it. */
 export function Hint({ children, className }: { children: ReactNode; className?: string }) {
   return (
-    <p className={cn("flex items-baseline gap-2 text-sm text-foreground/75", className)}>
-      <span aria-hidden="true" className="text-ink rtl:-scale-x-100">
-        →
-      </span>
+    <p className={cn("flex items-center gap-2.5 text-sm font-medium", className)}>
+      <MousePointerClick aria-hidden="true" className="size-4 shrink-0 text-ink" />
       {children}
     </p>
   );
