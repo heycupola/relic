@@ -1,3 +1,4 @@
+import type { EncryptedSecret } from "@repo/crypto";
 import { ptr } from "bun:ffi";
 import type { Database } from "bun:sqlite";
 import { existsSync } from "node:fs";
@@ -153,14 +154,33 @@ function isMissingReferenceTarget(err: unknown): boolean {
   return /\b(?:environment|folder|secret) not found\b/i.test(parsed.message);
 }
 
+/** One environment and folder's ciphertexts, as an export or the local cache returns them. */
+interface SecretSource {
+  secrets: Array<{ key: string; encryptedValue: string }>;
+  environmentId: string;
+  folderId: string | null;
+}
+
+function locateSecret(
+  secret: { key: string; encryptedValue: string },
+  source: SecretSource,
+): EncryptedSecret {
+  return {
+    key: secret.key,
+    encryptedValue: secret.encryptedValue,
+    environmentId: source.environmentId,
+    folderId: source.folderId,
+  };
+}
+
 async function loadReferenceSecret(
-  load: () => Promise<{ secrets: Array<{ key: string; encryptedValue: string }> }>,
+  load: () => Promise<SecretSource>,
   key: string,
-): Promise<{ encryptedValue: string } | undefined> {
+): Promise<EncryptedSecret | undefined> {
   try {
     const result = await load();
     const secret = result.secrets.find((candidate) => candidate.key === key);
-    return secret ? { encryptedValue: secret.encryptedValue } : undefined;
+    return secret && locateSecret(secret, result);
   } catch (err) {
     if (isMissingReferenceTarget(err)) return undefined;
     throw err;
@@ -221,14 +241,14 @@ function referenceLocation(options: RunOptions): SecretReferenceOptions["locatio
 
 async function decryptSelection(
   projectKey: CryptoKey,
-  secrets: Array<{ key: string; encryptedValue: string }>,
+  source: SecretSource,
   keys?: ReadonlySet<string>,
   references?: SecretReferenceOptions,
 ): Promise<PrepareSecretsResult> {
-  const selected = keys ? secrets.filter((s) => keys.has(s.key)) : secrets;
+  const selected = keys ? source.secrets.filter((s) => keys.has(s.key)) : source.secrets;
   const decryptedSecrets = await decryptSecrets(
     projectKey,
-    selected.map((s) => ({ key: s.key, encryptedValue: s.encryptedValue })),
+    selected.map((s) => locateSecret(s, source)),
     references,
   );
 
@@ -314,7 +334,7 @@ export async function prepareSecretsWithApiKey(
     projectKey = await unwrap(await fetchAndCacheUserKeysViaApiKey(userKeyDb, apiKey));
   }
 
-  return decryptSelection(projectKey, result.secrets, fetchOptions.keys, {
+  return decryptSelection(projectKey, result, fetchOptions.keys, {
     location: referenceLocation(options),
     load: createApiKeyReferenceLoader(apiKey, projectId),
   });
@@ -356,7 +376,7 @@ export async function prepareSecretsWithServiceToken(
     result.salt,
   );
 
-  return decryptSelection(projectKey, result.secrets, fetchOptions.keys, {
+  return decryptSelection(projectKey, result, fetchOptions.keys, {
     location: referenceLocation(options),
     load: createServiceTokenReferenceLoader(serviceToken, oidcToken),
   });
@@ -387,13 +407,23 @@ function loadValidCachedSecrets(
   options: RunOptions,
   environmentId: string,
   folderId: string | undefined,
-): { secrets: SecretData[]; encryptedProjectKey: string } | null {
+): ResolvedSecrets | null {
   const cachedSecrets = getCachedSecrets(db, projectId, environmentId, folderId, options.scope);
   const cachedProjectKey = loadCachedEncryptedProjectKey(db, projectId);
   if (cachedSecrets && cachedProjectKey) {
-    return { secrets: cachedSecrets, encryptedProjectKey: cachedProjectKey };
+    return {
+      secrets: cachedSecrets,
+      encryptedProjectKey: cachedProjectKey,
+      environmentId,
+      folderId: folderId ?? null,
+    };
   }
   return null;
+}
+
+interface ResolvedSecrets extends SecretSource {
+  secrets: SecretData[];
+  encryptedProjectKey: string;
 }
 
 async function resolveSecrets(
@@ -402,7 +432,7 @@ async function resolveSecrets(
   options: RunOptions,
   api: ProtectedApi,
   fetchOptions: SecretFetchOptions,
-): Promise<{ secrets: SecretData[]; encryptedProjectKey: string }> {
+): Promise<ResolvedSecrets> {
   // A partial response must never populate the full folder cache. Personal runs also
   // require a fresh access check, even when no team credentials have been set yet.
   if (fetchOptions.push || fetchOptions.keys || fetchOptions.allowEmpty) {
@@ -419,7 +449,7 @@ async function resolveSecrets(
     if (result.count === 0 && !fetchOptions.allowEmpty) {
       throw new Error("No secrets found");
     }
-    return { secrets: result.secrets, encryptedProjectKey: result.encryptedProjectKey };
+    return result;
   }
 
   const cachedEnvironmentId = getCachedEnvironmentId(db, projectId, options.environment);
@@ -492,7 +522,7 @@ async function resolveSecrets(
     ? result.secrets.filter((s) => s.scope === options.scope)
     : result.secrets;
 
-  return { secrets, encryptedProjectKey: result.encryptedProjectKey };
+  return { ...result, secrets };
 }
 
 export async function resolveProjectKey(
@@ -524,16 +554,15 @@ export async function prepareSecrets(
   fetchOptions: SecretFetchOptions = {},
 ): Promise<PrepareSecretsResult> {
   const userKeys = readCachedUserKeys(userKeyDb) ?? (await fetchAndCacheUserKeys(userKeyDb, api));
-  const { secrets, encryptedProjectKey } = await resolveSecrets(
-    db,
-    projectId,
-    options,
+  const resolved = await resolveSecrets(db, projectId, options, api, fetchOptions);
+  const projectKey = await resolveProjectKey(
+    resolved.encryptedProjectKey,
+    userKeys,
+    userKeyDb,
     api,
-    fetchOptions,
   );
-  const projectKey = await resolveProjectKey(encryptedProjectKey, userKeys, userKeyDb, api);
 
-  return decryptSelection(projectKey, secrets, fetchOptions.keys, {
+  return decryptSelection(projectKey, resolved, fetchOptions.keys, {
     location: referenceLocation(options),
     load: createSessionReferenceLoader(api, projectId),
   });

@@ -3,6 +3,7 @@ import type { Id } from "@repo/backend";
 import { fingerprintPublicKey } from "@repo/backend/convex/lib/accessRequestSchema";
 import {
   createProjectKey,
+  encryptBoundSecret,
   encryptWithAES,
   exportPublicKey,
   generateRSAKeyPair,
@@ -48,16 +49,23 @@ describe("environment share client", () => {
       entries: [
         {
           folder: null,
+          folderId: null,
           key: "URL",
           encryptedValue: await encryptWithAES(projectKey, "fixture-root"),
         },
         {
           folder: "db",
+          folderId: "folder-db" as Id<"folder">,
           key: "URL",
-          encryptedValue: await encryptWithAES(projectKey, "fixture-db"),
+          encryptedValue: await encryptBoundSecret(projectKey, "fixture-db", {
+            key: "URL",
+            environmentId: "staging-id",
+            folderId: "folder-db",
+          }),
         },
         {
           folder: "db",
+          folderId: "folder-db" as Id<"folder">,
           key: "FLAG",
           encryptedValue: await encryptWithAES(projectKey, "fixture-flag"),
         },

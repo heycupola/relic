@@ -70,6 +70,14 @@ type serviceAccountExport struct {
 	Salt                string           `json:"salt"`
 }
 
+func (e *serviceAccountExport) location(key string) secretLocation {
+	location := secretLocation{EnvironmentID: e.EnvironmentID, Key: key}
+	if e.FolderID != nil {
+		location.FolderID = *e.FolderID
+	}
+	return location
+}
+
 // relicAPIError preserves the status, code, and safe message from the Relic
 // API so the HTTP handler can surface a useful error to External Secrets.
 type relicAPIError struct {

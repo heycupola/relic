@@ -1,9 +1,6 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import {
-  decryptSecret,
-  unwrapProjectKeyWithServiceToken,
-} from "../../../packages/crypto/index.ts";
+import { decryptSecret, unwrapProjectKeyWithServiceToken } from "../../../packages/crypto/index.ts";
 
 interface TestVector {
   serviceToken: string;
@@ -24,7 +21,7 @@ const projectKey = await unwrapProjectKeyWithServiceToken(
 );
 
 for (const secret of vector.secrets) {
-  const actual = await decryptSecret(projectKey, secret.encryptedValue);
+  const actual = await decryptSecret(projectKey, secret.encryptedValue, secret);
   if (actual !== secret.expectedValue) {
     throw new Error(`packages/crypto decrypted ${secret.key} to a different value than the vector`);
   }

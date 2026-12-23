@@ -136,6 +136,8 @@ export interface SecretVersion {
 
 export interface SecretHistory {
   secretId: string;
+  environmentId: string;
+  folderId?: string;
   key: string;
   isDeleted: boolean;
   currentVersion: number | null;
@@ -145,11 +147,6 @@ export interface SecretHistory {
   versions: SecretVersion[];
   encryptedProjectKey: string;
   retentionLimit: number;
-}
-
-export interface SecretHistoryForRotation {
-  id: string;
-  encryptedValue: string;
 }
 
 export interface EnvironmentData {

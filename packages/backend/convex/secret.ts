@@ -328,7 +328,9 @@ export const getAllSecretsForProject = protectedQuery({
   returns: v.array(
     v.object({
       id: v.id("secret"),
+      key: v.string(),
       environmentId: v.id("environment"),
+      folderId: v.union(v.id("folder"), v.null()),
       encryptedValue: v.string(),
     }),
   ),
@@ -336,7 +338,13 @@ export const getAllSecretsForProject = protectedQuery({
     ctx: ProtectedQueryCtx,
     args: { projectId: Id<"project"> },
   ): Promise<
-    Array<{ id: Id<"secret">; environmentId: Id<"environment">; encryptedValue: string }>
+    Array<{
+      id: Id<"secret">;
+      key: string;
+      environmentId: Id<"environment">;
+      folderId: Id<"folder"> | null;
+      encryptedValue: string;
+    }>
   > => {
     const project = await getProjectOrThrow(ctx, args.projectId);
 
@@ -360,7 +368,9 @@ export const getAllSecretsForProject = protectedQuery({
 
     return secrets.map((secret: Doc<"secret">) => ({
       id: secret._id,
+      key: secret.key,
       environmentId: secret.environmentId,
+      folderId: secret.folderId ?? null,
       // Non-owner key-rotation payloads never include protected-environment ciphertext.
       encryptedValue: protectedEnvironments.has(secret.environmentId) ? "" : secret.encryptedValue,
     }));

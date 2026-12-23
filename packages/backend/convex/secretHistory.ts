@@ -521,6 +521,9 @@ export const getSecretHistoryForRotation = protectedQuery({
     return {
       page: result.page.map((entry) => ({
         id: entry._id,
+        key: entry.key,
+        environmentId: entry.environmentId,
+        folderId: entry.folderId ?? null,
         encryptedValue: entry.encryptedValue,
         encryptionKeyVersion: entry.encryptionKeyVersion,
       })),

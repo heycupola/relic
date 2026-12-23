@@ -34,8 +34,8 @@ async function setup() {
   ]);
   const { projectKey } = await createProjectKey(owner.publicKey);
   const secrets = [
-    { id: "s1", encryptedValue: await encryptSecret(projectKey, "postgres://db") },
-    { id: "s2", encryptedValue: await encryptSecret(projectKey, "sk_live_123") },
+    { id: "s1", key: "s1", encryptedValue: await encryptSecret(projectKey, "postgres://db") },
+    { id: "s2", key: "s2", encryptedValue: await encryptSecret(projectKey, "sk_live_123") },
   ];
   return { owner, alice, bob, sa, revokedSa, projectKey, secrets };
 }
@@ -77,13 +77,15 @@ describe("buildRotationPayload", () => {
 
     for (const key of [ownerKey, aliceKey, saKey]) {
       const values = await Promise.all(
-        payload.reEncryptedSecrets.map((s) => decryptSecret(key, s.newEncryptedValue)),
+        payload.reEncryptedSecrets.map((s) =>
+          decryptSecret(key, s.newEncryptedValue, { key: "ANY" }),
+        ),
       );
       expect(values).toEqual(["postgres://db", "sk_live_123"]);
     }
 
     await expect(
-      decryptSecret(projectKey, payload.reEncryptedSecrets[0]!.newEncryptedValue),
+      decryptSecret(projectKey, payload.reEncryptedSecrets[0]!.newEncryptedValue, { key: "ANY" }),
     ).rejects.toThrow();
   });
 

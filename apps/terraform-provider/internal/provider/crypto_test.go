@@ -74,7 +74,7 @@ func TestDecryptMatchesPackagesCryptoVector(t *testing.T) {
 			t.Fatalf("secret %q is stored unencrypted in the vector", secret.Key)
 		}
 
-		got, err := decryptSecretValue(projectKey, secret.EncryptedValue)
+		got, err := decryptSecretValue(projectKey, secret.EncryptedValue, secretLocation{Key: secret.Key})
 		if err != nil {
 			t.Fatalf("decrypt secret %q: %v", secret.Key, err)
 		}
@@ -121,7 +121,7 @@ func TestDecryptSecretValueRejectsTamperedCiphertext(t *testing.T) {
 	}
 	combined[len(combined)-1] ^= 0xff
 
-	if _, err := decryptSecretValue(projectKey, base64.StdEncoding.EncodeToString(combined)); err == nil {
+	if _, err := decryptSecretValue(projectKey, base64.StdEncoding.EncodeToString(combined), secretLocation{Key: vector.Secrets[0].Key}); err == nil {
 		t.Fatal("expected decryption to fail for a tampered ciphertext")
 	}
 }
@@ -195,28 +195,28 @@ func TestCryptoRejectsInvalidInput(t *testing.T) {
 		{
 			name: "wrong AES key length",
 			run: func() error {
-				_, err := decryptAESGCM(make([]byte, 16), shortCiphertext, "test")
+				_, err := decryptAESGCM(make([]byte, 16), shortCiphertext, "test", nil)
 				return err
 			},
 		},
 		{
 			name: "empty ciphertext",
 			run: func() error {
-				_, err := decryptAESGCM(validKey, "", "test")
+				_, err := decryptAESGCM(validKey, "", "test", nil)
 				return err
 			},
 		},
 		{
 			name: "invalid ciphertext base64",
 			run: func() error {
-				_, err := decryptAESGCM(validKey, "not base64!", "test")
+				_, err := decryptAESGCM(validKey, "not base64!", "test", nil)
 				return err
 			},
 		},
 		{
 			name: "short ciphertext",
 			run: func() error {
-				_, err := decryptAESGCM(validKey, shortCiphertext, "test")
+				_, err := decryptAESGCM(validKey, shortCiphertext, "test", nil)
 				return err
 			},
 		},
@@ -242,5 +242,55 @@ func TestCryptoRejectsInvalidInput(t *testing.T) {
 				t.Fatal("expected an error")
 			}
 		})
+	}
+}
+
+func TestDecryptSecretValueBoundToLocation(t *testing.T) {
+	raw, err := os.ReadFile("testdata/bound-secret-vector.json")
+	if err != nil {
+		t.Fatalf("read bound secret vector: %v", err)
+	}
+	var vector struct {
+		ProjectKey string `json:"projectKey"`
+		Secrets    []struct {
+			EnvironmentID  string  `json:"environmentId"`
+			FolderID       *string `json:"folderId"`
+			Key            string  `json:"key"`
+			Plaintext      string  `json:"plaintext"`
+			EncryptedValue string  `json:"encryptedValue"`
+		} `json:"secrets"`
+	}
+	if err := json.Unmarshal(raw, &vector); err != nil {
+		t.Fatalf("parse bound secret vector: %v", err)
+	}
+	projectKey, err := base64.StdEncoding.DecodeString(vector.ProjectKey)
+	if err != nil {
+		t.Fatalf("decode project key: %v", err)
+	}
+	if len(vector.Secrets) == 0 {
+		t.Fatal("bound secret vector has no secrets")
+	}
+
+	for _, secret := range vector.Secrets {
+		export := ExportResponse{EnvironmentID: secret.EnvironmentID, FolderID: secret.FolderID}
+		location := export.location(secret.Key)
+		got, err := decryptSecretValue(projectKey, secret.EncryptedValue, location)
+		if err != nil {
+			t.Fatalf("decrypt bound secret %q: %v", secret.Key, err)
+		}
+		if got != secret.Plaintext {
+			t.Fatalf("bound secret %q does not match its plaintext", secret.Key)
+		}
+
+		for name, moved := range map[string]secretLocation{
+			"key":         {EnvironmentID: location.EnvironmentID, FolderID: location.FolderID, Key: "OTHER"},
+			"environment": {EnvironmentID: "env_other", FolderID: location.FolderID, Key: location.Key},
+			"folder":      {EnvironmentID: location.EnvironmentID, FolderID: "folder_other", Key: location.Key},
+			"unknown":     {Key: location.Key},
+		} {
+			if _, err := decryptSecretValue(projectKey, secret.EncryptedValue, moved); err == nil {
+				t.Errorf("secret %q decrypted with a different %s", secret.Key, name)
+			}
+		}
 	}
 }

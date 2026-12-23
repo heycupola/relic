@@ -2,6 +2,7 @@ import type { api } from "@repo/backend";
 import { fingerprintPublicKey } from "@repo/backend/convex/lib/accessRequestSchema";
 import {
   createProjectKey,
+  decryptSecret,
   decryptWithAES,
   encryptWithAES,
   unwrapAESKeyWithRSA,
@@ -65,7 +66,11 @@ export async function preparePublication(
   const projectKey = await unwrapAESKeyWithRSA(review.encryptedProjectKey, await unlock());
   const values: Record<string, string> = {};
   for (const entry of entries) {
-    values[sourcePath(entry)] = await decryptWithAES(projectKey, entry.encryptedValue);
+    values[sourcePath(entry)] = await decryptSecret(projectKey, entry.encryptedValue, {
+      key: entry.key,
+      environmentId: descriptor.environmentId,
+      folderId: entry.folderId,
+    });
   }
   // This is a new data key for one publication, never a rewrap of the project key.
   const { projectKey: snapshotKey, encryptedProjectKey: wrappedKey } =

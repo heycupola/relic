@@ -9,6 +9,7 @@ export interface HistoryRow {
   changeType: "current" | "deleted" | "updated" | "restored";
   changedAt: number;
   changedBy: string;
+  key: string;
   encryptedValue: string | null;
 }
 
@@ -22,6 +23,7 @@ export function buildHistoryRows(history: SecretHistory): HistoryRow[] {
       changeType: "current",
       changedAt: history.secret.updatedAt,
       changedBy: history.secret.updatedByEmail ?? history.secret.updatedBy,
+      key: history.secret.key,
       encryptedValue: history.secret.encryptedValue,
     });
   }
@@ -33,6 +35,7 @@ export function buildHistoryRows(history: SecretHistory): HistoryRow[] {
       changeType: entry.changeType,
       changedAt: entry.changedAt,
       changedBy: entry.changedByEmail ?? entry.changedBy,
+      key: entry.key,
       encryptedValue: entry.encryptedValue,
     });
   }

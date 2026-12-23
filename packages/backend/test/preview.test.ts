@@ -119,7 +119,11 @@ describe("owner-private previews", () => {
     );
     const values: Record<string, string> = {};
     for (const secret of result.secrets) {
-      values[secret.key] = await decryptSecret(key, secret.encryptedValue);
+      values[secret.key] = await decryptSecret(key, secret.encryptedValue, {
+        key: secret.key,
+        environmentId: result.environmentId,
+        folderId: result.folderId,
+      });
     }
     return values;
   }

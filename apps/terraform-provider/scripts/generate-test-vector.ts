@@ -88,7 +88,7 @@ const unwrappedProjectKey = await unwrapProjectKeyWithServiceToken(
   serviceAccountKeys.salt,
 );
 for (const secret of secrets) {
-  const decrypted = await decryptSecret(unwrappedProjectKey, secret.encryptedValue);
+  const decrypted = await decryptSecret(unwrappedProjectKey, secret.encryptedValue, secret);
   if (decrypted !== secret.plaintext) {
     throw new Error(`packages/crypto round-trip failed for ${secret.key}`);
   }

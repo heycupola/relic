@@ -52,6 +52,14 @@ type ExportResponse struct {
 	Salt                string            `json:"salt"`
 }
 
+func (r *ExportResponse) location(key string) secretLocation {
+	location := secretLocation{EnvironmentID: r.EnvironmentID, Key: key}
+	if r.FolderID != nil {
+		location.FolderID = *r.FolderID
+	}
+	return location
+}
+
 type apiError struct {
 	Error string `json:"error"`
 	Code  string `json:"code"`

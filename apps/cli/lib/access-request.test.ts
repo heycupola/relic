@@ -1,5 +1,6 @@
 import { beforeAll, beforeEach, describe, expect, test } from "bun:test";
 import {
+  encryptBoundSecret,
   encryptWithAES,
   exportPublicKey,
   generateAESKey,
@@ -85,7 +86,11 @@ class FakeServer {
     const projectKey = await generateAESKey();
     this.encryptedProjectKey = await wrapAESKeyWithRSA(projectKey, owner.keys.publicKey);
     for (const [key, value] of Object.entries(SYNTHETIC)) {
-      this.encryptedValues[key] = await encryptWithAES(projectKey, value);
+      this.encryptedValues[key] = await encryptBoundSecret(projectKey, value, {
+        key,
+        environmentId: "env_1",
+        folderId: "folder_1",
+      });
     }
     this.review = {
       request: {
