@@ -1,9 +1,10 @@
 import { describe, expect, mock, test } from "bun:test";
 import { resolve } from "node:path";
 import robots from "../app/robots";
+import { recentUrls } from "../scripts/submit-indexnow";
 import { entrySchema, getEntryMetadata } from "./content-seo";
 import { matchingExcerpt, releaseSummary, releaseText } from "./release-text";
-import { getAbsoluteUrl, PUBLIC_SITE_ROUTES, SITE_URL } from "./site";
+import { COMPARISON_PATH, getAbsoluteUrl, PUBLIC_SITE_ROUTES, SITE_URL } from "./site";
 
 mock.module("server-only", () => ({}));
 
@@ -75,6 +76,23 @@ describe("Public content discovery", () => {
       });
       expect(trail?.itemListElement?.at(-1)).toMatchObject({ item: url, position: 3 });
     }
+  });
+});
+
+describe("Search engine submission", () => {
+  test("llms.txt and index.md link to a published comparison", () => {
+    expect(posts.map((post) => post.href)).toContain(COMPARISON_PATH);
+  });
+
+  test("submits only pages that changed in the last three days", () => {
+    const page = (path: string, date: string) =>
+      `<url>\n<loc>${SITE_URL}${path}</loc>\n<lastmod>${date}</lastmod>\n</url>`;
+    const sitemap = [
+      page("/new", "2026-12-22"),
+      page("/old", "2026-03-08"),
+      `<url>\n<loc>${SITE_URL}/undated</loc>\n</url>`,
+    ].join("\n");
+    expect(recentUrls(sitemap, new Date("2026-12-23T12:00:00Z"))).toEqual([`${SITE_URL}/new`]);
   });
 });
 

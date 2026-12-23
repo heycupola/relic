@@ -135,3 +135,9 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: bunx wrangler deploy
+
+      # Search engines find the changes later on their own, so a failure here must not fail a deploy.
+      - name: Submit changed pages to IndexNow
+        continue-on-error: true
+        working-directory: apps/web
+        run: bun run scripts/submit-indexnow.ts

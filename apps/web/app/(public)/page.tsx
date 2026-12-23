@@ -22,6 +22,7 @@ import {
   SITE_FAQS,
   SITE_GITHUB_URL,
   SITE_NAME,
+  SITE_PROFILES,
   SITE_RELEASES_URL,
   SITE_SLOGAN,
   SITE_TITLE,
@@ -44,7 +45,7 @@ const structuredData = {
     {
       ...publisher,
       slogan: SITE_SLOGAN,
-      sameAs: [SITE_GITHUB_URL, SITE_X_URL],
+      sameAs: [...SITE_PROFILES, SITE_X_URL],
     },
     {
       "@type": "WebSite",
