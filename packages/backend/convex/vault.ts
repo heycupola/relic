@@ -1,6 +1,8 @@
 import { v } from "convex/values";
 import { components } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
+import { assertPlanAllowsWrites } from "./lib/access";
+import { loadUser } from "./lib/data";
 import { createError, ErrorCode, permissionError } from "./lib/errors";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
 import { checkRateLimit } from "./lib/rateLimit";
@@ -161,6 +163,7 @@ export const put = protectedMutation({
     if (args.ownerId !== ctx.userId) {
       permissionError("write to another user's vault");
     }
+    assertPlanAllowsWrites(await loadUser(ctx, ctx.userId));
 
     // A client still holding a rotated-out key pair must not write items it can no longer open.
     const user = await ctx.runQuery(components.betterAuth.user.loadUserById, {

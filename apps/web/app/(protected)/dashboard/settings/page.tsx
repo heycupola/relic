@@ -25,6 +25,7 @@ import {
 } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
 import { useProCheckout } from "@/hooks/useProCheckout";
+import { useProOffer } from "@/hooks/useProOffer";
 import { authClient } from "@/lib/auth";
 import { useFormat } from "@/lib/format";
 import { Trans, useI18n } from "@/lib/i18n";
@@ -81,7 +82,6 @@ function SettingsSkeleton() {
 export default function SettingsPage() {
   const { t } = useI18n();
   const { formatDate } = useFormat();
-  const { addOns, proPriceLabel } = useLocalizedPlans();
 
   useEffect(() => {
     trackWebEvent("web_page_viewed", { page: "settings" });
@@ -89,6 +89,9 @@ export default function SettingsPage() {
 
   const { data: session } = authClient.useSession();
   const userData = useQuery(api.user.getCurrentUser, session?.user ? {} : "skip");
+  const billing = useQuery(api.billing.getBillingOverview, session?.user ? {} : "skip");
+  const current = useLocalizedPlans(billing?.isPro ? billing : undefined);
+  const offer = useProOffer();
   const deleteAccountAction = useAction(api.user.deleteAccount);
   const portal = useBillingPortal();
   const checkout = useProCheckout();
@@ -199,7 +202,7 @@ export default function SettingsPage() {
               title={
                 <span className="flex items-center gap-2.5">
                   {t("settings.plan.title")}
-                  <PlanBadge hasPro={userData.hasPro} />
+                  <PlanBadge hasPro={userData.hasPro} planName={userData.planName} />
                 </span>
               }
             >
@@ -207,12 +210,15 @@ export default function SettingsPage() {
                 <div className="space-y-2 text-pretty">
                   <p>
                     {userData.hasPro
-                      ? t("settings.plan.proDescription", { price: proPriceLabel })
+                      ? t("settings.plan.proDescription", { price: current.proPriceLabel })
                       : t("settings.plan.freeDescription")}
                   </p>
                   <p className="text-[13px] tabular-nums text-muted-foreground">
-                    {t("settings.plan.addOns", { items: addOns.join(" · ") })}
+                    {t("settings.plan.addOns", {
+                      items: (userData.hasPro ? current : offer).addOns.join(" · "),
+                    })}
                   </p>
+                  {!userData.hasPro && offer.note && <p>{offer.note}</p>}
                 </div>
                 {userData.hasPro ? (
                   <button
@@ -233,9 +239,7 @@ export default function SettingsPage() {
                     aria-busy={checkout.isPending}
                     className={`${settingButton} tabular-nums ${primaryButton}`}
                   >
-                    {checkout.isPending
-                      ? t("settings.checkout.redirecting")
-                      : t("settings.plan.upgrade", { price: proPriceLabel })}
+                    {checkout.isPending ? t("settings.checkout.redirecting") : offer.action}
                     <ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" />
                   </button>
                 )}

@@ -8,6 +8,7 @@ import { registerConnectCommands } from "./commands/connect";
 import { registerDevCommands } from "./commands/dev";
 import { registerEnvCommands } from "./commands/env";
 import { registerEnvironmentCommands } from "./commands/environment";
+import { registerExportCommand } from "./commands/export";
 import { registerFolderCommands } from "./commands/folder";
 import { type GuardScanOptions, guardInstall, guardScan, guardUninstall } from "./commands/guard";
 import { history, rollback } from "./commands/history";
@@ -121,6 +122,7 @@ const COMMAND_GROUPS = [
       "run",
       "shell",
       "import",
+      "export",
       "push",
       "check",
       "guard",
@@ -650,6 +652,7 @@ scanCmd
   .action((options: ScanGithubOptions) => scanGithub(options));
 
 registerSecretsCommands(program);
+registerExportCommand(program);
 
 program
   .command("history")

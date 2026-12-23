@@ -3,16 +3,26 @@ import {
   GRACE_PERIOD_DAYS,
   MAX_API_KEYS_PER_USER,
   MAX_SERVICE_ACCOUNTS_PER_PROJECT,
+  PLAN_PRICES_USD,
+  type PlanLimits,
   PLANS,
 } from "@repo/backend/convex/lib/plans";
 
-// Limits come from the backend entitlements; the price must match the Autumn `pro_plan`.
+/** The terms of Pro that a page describes. The dashboard gets them from the account's billing. */
+export type ProTerms = { priceUsd: number; limits: PlanLimits };
+
+// The public pages describe the plan on sale. Limits and prices come from the backend.
+export const PRO_ON_SALE: ProTerms = {
+  priceUsd: PLAN_PRICES_USD.legacyPro,
+  limits: PLANS.legacyPro,
+};
+
 export const FREE_PRICE_USD = 0;
-export const PRO_PRICE_USD = 9;
+export const PRO_PRICE_USD = PRO_ON_SALE.priceUsd;
 
 export const FREE_PROJECTS = PLANS.free.includedProjects;
-export const PRO_PROJECTS = PLANS.pro.includedProjects;
-export const PRO_COLLABORATORS_PER_PROJECT = PLANS.pro.includedSharesPerProject;
+export const PRO_PROJECTS = PRO_ON_SALE.limits.includedProjects;
+export const PRO_COLLABORATORS_PER_PROJECT = PRO_ON_SALE.limits.includedSharesPerProject;
 export const EXTRA_PROJECT_PRICE_USD = ADD_ON_PRICES_USD.project;
 export const EXTRA_COLLABORATOR_PRICE_USD = ADD_ON_PRICES_USD.share;
 export const MAX_API_KEYS = MAX_API_KEYS_PER_USER;

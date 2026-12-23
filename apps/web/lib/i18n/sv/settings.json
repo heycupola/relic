@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Pro-plan krävs",
   "settings.upgrade.description": "Uppgradera till Pro för att låsa upp CI/CD-integration och mer.",
   "settings.upgrade.addOns": "Behöver du mer? {items}",
-  "settings.upgrade.action": "Uppgradera till Pro · {price}",
   "settings.encryption.title": "Kryptering",
   "settings.encryption.ready": "Krypteringsnycklar är konfigurerade",
   "settings.encryption.notReady": "Krypteringsnycklar har inte skapats än",

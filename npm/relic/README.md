@@ -77,6 +77,7 @@ Ask which required keys are missing. The server checks names only. For locally a
 | `relic run`             | Run a command with secrets injected                                              |
 | `relic shell`           | Open a subshell with secrets loaded                                              |
 | `relic import`          | Import secrets from a `.env`/JSON file, Doppler, Infisical, Vercel, or 1Password |
+| `relic export`          | Write an environment to a `.env` file or JSON                                    |
 | `relic push`            | Sync secrets to Vercel, Cloudflare Workers, GitHub Actions, or Fly.io            |
 | `relic check`           | Check that required keys exist in an environment (names only)                    |
 | `relic guard scan`      | Scan files, staged changes, or commits for leaked secrets                        |

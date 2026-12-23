@@ -12,6 +12,7 @@ const emailData = v.union(
     userName: v.string(),
     ownedProjectCount: v.number(),
     sharedProjectCount: v.number(),
+    readOnly: v.optional(v.boolean()),
   }),
   v.object({
     kind: v.literal(EmailKind.CollaboratorAdded),
@@ -23,8 +24,21 @@ const emailData = v.union(
     kind: v.literal(EmailKind.GracePeriodStarted),
     userName: v.string(),
     daysRemaining: v.number(),
+    readOnlyAfter: v.optional(v.boolean()),
   }),
-  v.object({ kind: v.literal(EmailKind.PlanUpgraded), userName: v.string() }),
+  v.object({
+    kind: v.literal(EmailKind.FreePlanEnding),
+    userName: v.string(),
+    endsAt: v.number(),
+    priceUsd: v.number(),
+    trialDays: v.number(),
+  }),
+  v.object({
+    kind: v.literal(EmailKind.PlanUpgraded),
+    userName: v.string(),
+    sharesPerProject: v.optional(v.number()),
+    trialEndsAt: v.optional(v.number()),
+  }),
   v.object({
     kind: v.literal(EmailKind.ProtectedEnvironmentOverride),
     userName: v.string(),

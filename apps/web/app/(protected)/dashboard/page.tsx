@@ -101,7 +101,7 @@ function greeting(t: Translate, name?: string) {
 
 export default function DashboardPage() {
   const { t } = useI18n();
-  const { formatTimeAgo } = useFormat();
+  const { formatDate, formatTimeAgo } = useFormat();
   useEffect(() => {
     trackWebEvent("web_page_viewed", { page: "dashboard" });
   }, []);
@@ -180,7 +180,9 @@ export default function DashboardPage() {
     ? Math.max(0, billing.projects.active - billing.projects.included)
     : 0;
   const showGraceNotice = billing?.inGracePeriod && excessProjects > 0;
-  const showRestrictedNotice = billing?.isRestricted && excessProjects > 0;
+  const showReadOnlyNotice = billing?.canWrite === false;
+  const showRestrictedNotice = billing?.isRestricted && excessProjects > 0 && !showReadOnlyNotice;
+  const freeEndsAt = billing?.freeEndsAt ?? null;
   const isNewUser = !isLoading && projects.length === 0;
 
   const [getStartedDismissed, dismissGetStarted] = useGetStartedDismissed();
@@ -308,7 +310,7 @@ export default function DashboardPage() {
         </header>
         <StatStrip stats={stats} isLoading={isLoading || logsLoading} />
 
-        {(showGraceNotice || showRestrictedNotice) && (
+        {(showGraceNotice || showRestrictedNotice || showReadOnlyNotice || freeEndsAt !== null) && (
           <div className="space-y-3 bg-background px-5 py-5 sm:px-6">
             {showGraceNotice && (
               <StatusBox variant="warning">
@@ -316,11 +318,31 @@ export default function DashboardPage() {
                   {t("dashboard.billing.ended")}
                 </h2>
                 <p className="mt-1 text-pretty">
-                  {t("dashboard.billing.grace", {
-                    days: billing.gracePeriodDaysRemaining,
-                    count: excessProjects,
-                  })}
+                  {billing.plan === "none"
+                    ? t("dashboard.billing.graceReadOnly", {
+                        days: billing.gracePeriodDaysRemaining,
+                      })
+                    : t("dashboard.billing.grace", {
+                        days: billing.gracePeriodDaysRemaining,
+                        count: excessProjects,
+                      })}
                 </p>
+              </StatusBox>
+            )}
+            {showReadOnlyNotice && (
+              <StatusBox variant="warning">
+                <h2 className="text-sm font-medium text-foreground">
+                  {t("dashboard.billing.readOnly")}
+                </h2>
+                <p className="mt-1 text-pretty">{t("dashboard.billing.readOnlyDetail")}</p>
+              </StatusBox>
+            )}
+            {freeEndsAt !== null && (
+              <StatusBox variant="warning">
+                <h2 className="text-sm font-medium text-foreground">
+                  {t("dashboard.billing.freeEnds", { date: formatDate(freeEndsAt) })}
+                </h2>
+                <p className="mt-1 text-pretty">{t("dashboard.billing.freeEndsDetail")}</p>
               </StatusBox>
             )}
             {showRestrictedNotice && (
@@ -374,6 +396,9 @@ export default function DashboardPage() {
             ) : (
               <PlanCard
                 hasPro={hasPro}
+                planName={billing.planName}
+                terms={billing.isPro ? billing : undefined}
+                trialEndsAt={billing.trialEndsAt}
                 projectsUsed={billing.projects.active}
                 projectsIncluded={billing.projects.included}
                 activeApiKeys={activeApiKeys}

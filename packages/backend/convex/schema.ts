@@ -344,6 +344,14 @@ export default defineSchema({
     .index("by_webhook", ["webhookId"])
     .index("by_webhook_event", ["webhookId", "eventId"])
     .index("by_next_attempt", ["nextAttemptAt"]),
+  // The Autumn plan behind `hasPro`. Pro subscribers without a record are on the $9 plan.
+  userPlan: defineTable({
+    userId: v.string(),
+    subscriptionPlanId: v.optional(v.string()),
+    trialEndsAt: v.optional(v.number()),
+    freeEndNoticeSentAt: v.optional(v.number()),
+    updatedAt: v.number(),
+  }).index("by_user", ["userId"]),
   billingSync: defineTable({
     userId: v.string(),
     dirty: v.boolean(),

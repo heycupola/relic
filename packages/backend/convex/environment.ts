@@ -228,7 +228,7 @@ export const deleteEnvironment = protectedMutation({
 
     const project = await getProjectOrThrow(ctx, environment.projectId);
 
-    await assertProjectWriteAccess(ctx, project);
+    await assertProjectWriteAccess(ctx, project, { allowWithoutPlan: true });
 
     await checkRateLimit(ctx, "delete");
 
@@ -482,7 +482,7 @@ export const setEnvironmentProtection = protectedMutation({
       { environmentId: args.environmentId },
     );
     const project = await getProjectOrThrow(ctx, environment.projectId);
-    await assertProjectWriteAccess(ctx, project);
+    await assertProjectWriteAccess(ctx, project, { allowWithoutPlan: !args.isProtected });
     await checkRateLimit(ctx, "write");
 
     const isProtected = args.isProtected;

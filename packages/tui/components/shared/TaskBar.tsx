@@ -43,9 +43,10 @@ const STATUS_CONFIG: Record<
 interface TaskBarProps {
   userEmail?: string;
   hasPro?: boolean;
+  planName?: string;
 }
 
-export function TaskBar({ userEmail, hasPro }: TaskBarProps) {
+export function TaskBar({ userEmail, hasPro, planName = "" }: TaskBarProps) {
   const { width, height } = useTerminalDimensions();
   const { task } = useTaskQueue();
   const [spinnerFrame, setSpinnerFrame] = useState(0);
@@ -66,7 +67,6 @@ export function TaskBar({ userEmail, hasPro }: TaskBarProps) {
   const isIdle = task.status === "idle";
 
   const version = process.env._RELIC_VERSION;
-  const planLabel = hasPro ? "Pro" : "Free";
   const separatorColor = isResult ? config.textColor : THEME_COLORS.textDim;
   const userTextColor = isResult ? config.textColor : THEME_COLORS.textMuted;
 
@@ -74,7 +74,7 @@ export function TaskBar({ userEmail, hasPro }: TaskBarProps) {
   const innerWidth = Math.max(0, width - 2);
   const maxEmailLength = Math.max(8, Math.floor(innerWidth / 3));
   const email = userEmail ? truncate(userEmail, maxEmailLength) : "";
-  const rightText = [email && `${email} · ${planLabel}`, version && `v${version}`]
+  const rightText = [email && `${email} · ${planName}`, version && `v${version}`]
     .filter(Boolean)
     .join(" · ");
   const messageRoom = Math.max(0, innerWidth - rightText.length - 2);
@@ -123,7 +123,7 @@ export function TaskBar({ userEmail, hasPro }: TaskBarProps) {
                 isResult ? config.textColor : hasPro ? THEME_COLORS.success : THEME_COLORS.textMuted
               }
             >
-              {planLabel}
+              {planName}
             </span>
           </>
         )}

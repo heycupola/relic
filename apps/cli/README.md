@@ -22,6 +22,7 @@ See the [installation guide](https://docs.withrelic.com/introduction#installatio
 | `relic run`                    | Run a command with secrets injected                             |
 | `relic shell`                  | Open a subshell with secrets loaded                             |
 | `relic import`                 | Import secrets from a file or provider                          |
+| `relic export`                 | Write an environment to a `.env` file or JSON                   |
 | `relic push`                   | Sync secrets to a deploy platform                               |
 | `relic check`                  | Check required keys exist (names only)                          |
 | `relic guard scan`             | Scan for leaked secrets and dotenv files                        |
@@ -131,6 +132,25 @@ cat secrets.json | relic import - -e staging --skip-existing
 ```
 
 See the [importing guide](https://docs.withrelic.com/guides/importing) for all sources and flags.
+
+### `relic export`
+
+```bash
+relic export -e <environment> [options]
+```
+
+Decrypts an environment and all its folders on your device and writes them as dotenv text to stdout, or to a file with `--output`. Files are created with `0600` permissions and are not encrypted.
+
+| Flag                | Description                                                        |
+| ------------------- | ------------------------------------------------------------------ |
+| `-e, --environment` | Environment name (required)                                        |
+| `-f, --folder`      | Export one folder                                                  |
+| `-s, --scope`       | Scope filter: `client`, `server`, or `shared`                      |
+| `-p, --project`     | Project ID (overrides `relic.toml`)                                |
+| `-o, --output`      | Write to a file instead of stdout                                  |
+| `--grant`           | Access grant for a protected environment                           |
+| `--json`            | JSON with each secret's type, scope, and folder                    |
+| `-y, --yes`         | Skip the prompts before printing to a terminal or replacing a file |
 
 ### `relic push`
 
@@ -409,6 +429,7 @@ deploy:
 │   ├── upgrade.ts      # relic upgrade
 │   ├── shell.ts        # relic shell
 │   ├── import.ts       # relic import
+│   ├── export.ts       # relic export
 │   ├── push.ts         # relic push
 │   ├── check.ts        # relic check
 │   └── telemetry.ts    # relic telemetry
