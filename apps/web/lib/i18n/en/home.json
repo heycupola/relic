@@ -148,7 +148,6 @@
   "home.followShare": "Remove a teammate",
   "home.placeFolder": "Project folder",
   "home.placeCommand": "Your command",
-  "home.stateNone": "No value",
   "home.envBefore": "The values already sit in your project as plain text.",
   "home.envRunning": "Now the values are in your app and in the file.",
   "home.envAfter": "Your app has stopped. The file is still there.",
@@ -173,5 +172,6 @@
   "home.installLead": "Free to start. Open source.",
   "home.shareTry": "Try key",
   "home.shareRemove": "Remove {name}",
-  "home.shareFits": "{name}’s key fits, so the values open."
+  "home.shareFits": "{name}’s key fits, so the values open.",
+  "home.shareOld": "{name}’s old key no longer fits, so the values stay closed."
 }

@@ -148,7 +148,6 @@
   "home.followShare": "Remover alguém",
   "home.placeFolder": "Pasta do projeto",
   "home.placeCommand": "Seu comando",
-  "home.stateNone": "Sem valor",
   "home.envBefore": "Os valores já estão no seu projeto como texto simples.",
   "home.envRunning": "Agora os valores estão no seu app e no arquivo.",
   "home.envAfter": "Seu app parou. O arquivo continua lá.",
@@ -162,7 +161,7 @@
   "home.commitDone": "O commit é concluído e a chave fica fora do Git.",
   "home.shareKey": "Chave {version}",
   "home.shareBefore": "Cada pessoa do projeto tem uma cópia da chave, criptografada para ela.",
-  "home.shareAfter": "O Relic cria uma nova chave e criptografa todos os valores de novo. O que {name} já copiou continua com essa pessoa.",
+  "home.shareAfter": "O Relic cria uma nova chave e criptografa cada valor de novo. O que {name} já copiou fica com essa pessoa.",
   "home.limits": "O que o Relic não faz",
   "home.limitCommand": "Um comando que você aprova pode ler os valores que você passa. Execute só código em que confia.",
   "home.limitPassword": "Não conseguimos recuperar sua senha mestra. Sem ela, seus valores continuam criptografados.",
@@ -173,5 +172,6 @@
   "home.installLead": "Comece grátis. Código aberto.",
   "home.shareTry": "Testar chave",
   "home.shareRemove": "Remover {name}",
-  "home.shareFits": "A chave de {name} encaixa e os valores se abrem."
+  "home.shareFits": "A chave de {name} encaixa e os valores se abrem.",
+  "home.shareOld": "A chave antiga de {name} não encaixa mais e os valores continuam fechados."
 }

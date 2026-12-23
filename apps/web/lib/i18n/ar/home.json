@@ -148,7 +148,6 @@
   "home.followShare": "إزالة زميل",
   "home.placeFolder": "مجلد المشروع",
   "home.placeCommand": "أمرك",
-  "home.stateNone": "لا قيمة",
   "home.envBefore": "القيم موجودة أصلًا في مشروعك كنص عادي.",
   "home.envRunning": "القيم الآن في تطبيقك وفي الملف.",
   "home.envAfter": "توقف تطبيقك. الملف ما زال موجودًا.",
@@ -173,5 +172,6 @@
   "home.installLead": "البدء مجاني. مفتوح المصدر.",
   "home.shareTry": "جرّب المفتاح",
   "home.shareRemove": "إزالة {name}",
-  "home.shareFits": "مفتاح {name} مناسب، فتُفتح القيم."
+  "home.shareFits": "مفتاح {name} مناسب، فتُفتح القيم.",
+  "home.shareOld": "مفتاح {name} القديم لم يعد مناسبًا، فتبقى القيم مغلقة."
 }

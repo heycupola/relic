@@ -148,7 +148,6 @@
   "home.followShare": "Gỡ thành viên",
   "home.placeFolder": "Thư mục dự án",
   "home.placeCommand": "Lệnh của bạn",
-  "home.stateNone": "Không có giá trị",
   "home.envBefore": "Giá trị đã nằm sẵn trong dự án dưới dạng văn bản thuần.",
   "home.envRunning": "Giờ giá trị nằm trong cả ứng dụng lẫn tệp.",
   "home.envAfter": "Ứng dụng đã dừng. Tệp vẫn còn đó.",
@@ -173,5 +172,6 @@
   "home.installLead": "Bắt đầu miễn phí. Mã nguồn mở.",
   "home.shareTry": "Thử khóa",
   "home.shareRemove": "Gỡ {name}",
-  "home.shareFits": "Khóa của {name} khớp nên giá trị mở ra."
+  "home.shareFits": "Khóa của {name} khớp nên giá trị mở ra.",
+  "home.shareOld": "Khóa cũ của {name} không còn khớp nên giá trị vẫn đóng."
 }

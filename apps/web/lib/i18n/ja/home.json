@@ -148,7 +148,6 @@
   "home.followShare": "メンバーを外す",
   "home.placeFolder": "プロジェクトフォルダー",
   "home.placeCommand": "あなたのコマンド",
-  "home.stateNone": "値なし",
   "home.envBefore": "値はすでに平文でプロジェクトにあります。",
   "home.envRunning": "値はアプリとファイルの両方にあります。",
   "home.envAfter": "アプリは終了しました。ファイルは残っています。",
@@ -173,5 +172,6 @@
   "home.installLead": "無料で始められます。オープンソース。",
   "home.shareTry": "キーを試す",
   "home.shareRemove": "{name} を外す",
-  "home.shareFits": "{name} のキーが合い、値が開きます。"
+  "home.shareFits": "{name} のキーが合い、値が開きます。",
+  "home.shareOld": "{name} の古いキーはもう合わず、値は閉じたままです。"
 }

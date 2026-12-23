@@ -148,7 +148,6 @@
   "home.followShare": "Retirer un membre",
   "home.placeFolder": "Dossier du projet",
   "home.placeCommand": "Votre commande",
-  "home.stateNone": "Aucune valeur",
   "home.envBefore": "Les valeurs sont déjà en clair dans votre projet.",
   "home.envRunning": "Les valeurs sont maintenant dans votre app et dans le fichier.",
   "home.envAfter": "Votre app est arrêtée. Le fichier est toujours là.",
@@ -173,5 +172,6 @@
   "home.installLead": "Gratuit pour commencer. Open source.",
   "home.shareTry": "Essayer la clé",
   "home.shareRemove": "Retirer {name}",
-  "home.shareFits": "La clé de {name} convient et les valeurs s’ouvrent."
+  "home.shareFits": "La clé de {name} convient et les valeurs s’ouvrent.",
+  "home.shareOld": "L’ancienne clé de {name} ne convient plus et les valeurs restent fermées."
 }

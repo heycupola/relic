@@ -148,7 +148,6 @@
   "home.followShare": "حذف هم‌تیمی",
   "home.placeFolder": "پوشهٔ پروژه",
   "home.placeCommand": "فرمان شما",
-  "home.stateNone": "بدون مقدار",
   "home.envBefore": "مقادیر از قبل به‌صورت متن ساده در پروژه‌تان هستند.",
   "home.envRunning": "حالا مقادیر هم در برنامه‌تان هستند و هم در فایل.",
   "home.envAfter": "برنامه‌تان متوقف شده است. فایل هنوز آنجاست.",
@@ -173,5 +172,6 @@
   "home.installLead": "شروع رایگان است. متن‌باز.",
   "home.shareTry": "امتحان کلید",
   "home.shareRemove": "حذف {name}",
-  "home.shareFits": "کلید {name} می‌خورد و مقادیر باز می‌شوند."
+  "home.shareFits": "کلید {name} می‌خورد و مقادیر باز می‌شوند.",
+  "home.shareOld": "کلید قدیمی {name} دیگر نمی‌خورد و مقادیر بسته می‌مانند."
 }

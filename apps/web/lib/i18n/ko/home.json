@@ -148,7 +148,6 @@
   "home.followShare": "팀원 제거",
   "home.placeFolder": "프로젝트 폴더",
   "home.placeCommand": "내 명령",
-  "home.stateNone": "값 없음",
   "home.envBefore": "값이 이미 프로젝트에 평문으로 있습니다.",
   "home.envRunning": "이제 값이 앱과 파일 양쪽에 있습니다.",
   "home.envAfter": "앱이 종료되었습니다. 파일은 그대로 남아 있습니다.",
@@ -173,5 +172,6 @@
   "home.installLead": "무료로 시작하세요. 오픈 소스.",
   "home.shareTry": "키 넣어 보기",
   "home.shareRemove": "{name} 제거",
-  "home.shareFits": "{name} 님의 키가 맞아 값이 열립니다."
+  "home.shareFits": "{name} 님의 키가 맞아 값이 열립니다.",
+  "home.shareOld": "{name} 님의 이전 키는 더 이상 맞지 않아 값이 닫힌 채로 남습니다."
 }

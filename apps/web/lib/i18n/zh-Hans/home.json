@@ -148,7 +148,6 @@
   "home.followShare": "移除成员",
   "home.placeFolder": "项目文件夹",
   "home.placeCommand": "你的命令",
-  "home.stateNone": "没有值",
   "home.envBefore": "值已经以明文形式存在于你的项目中。",
   "home.envRunning": "现在值同时在应用和文件中。",
   "home.envAfter": "应用已停止。文件仍在那里。",
@@ -173,5 +172,6 @@
   "home.installLead": "免费开始使用。开源。",
   "home.shareTry": "试用密钥",
   "home.shareRemove": "移除 {name}",
-  "home.shareFits": "{name} 的密钥匹配，值随之打开。"
+  "home.shareFits": "{name} 的密钥匹配，值随之打开。",
+  "home.shareOld": "{name} 的旧密钥已不再匹配，值保持关闭。"
 }

@@ -148,7 +148,6 @@
   "home.followShare": "Keluarkan anggota",
   "home.placeFolder": "Folder proyek",
   "home.placeCommand": "Perintah Anda",
-  "home.stateNone": "Tidak ada nilai",
   "home.envBefore": "Nilainya sudah ada di proyek Anda sebagai teks biasa.",
   "home.envRunning": "Kini nilainya ada di aplikasi dan di berkas.",
   "home.envAfter": "Aplikasi Anda sudah berhenti. Berkasnya masih ada.",
@@ -173,5 +172,6 @@
   "home.installLead": "Gratis untuk memulai. Sumber terbuka.",
   "home.shareTry": "Coba kunci",
   "home.shareRemove": "Keluarkan {name}",
-  "home.shareFits": "Kunci {name} cocok, jadi nilainya terbuka."
+  "home.shareFits": "Kunci {name} cocok, jadi nilainya terbuka.",
+  "home.shareOld": "Kunci lama {name} tidak cocok lagi, jadi nilainya tetap tertutup."
 }

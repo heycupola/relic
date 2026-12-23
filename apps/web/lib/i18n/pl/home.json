@@ -148,7 +148,6 @@
   "home.followShare": "Usunięcie osoby",
   "home.placeFolder": "Folder projektu",
   "home.placeCommand": "Twoje polecenie",
-  "home.stateNone": "Brak wartości",
   "home.envBefore": "Wartości już leżą w projekcie jako zwykły tekst.",
   "home.envRunning": "Teraz wartości są w aplikacji i w pliku.",
   "home.envAfter": "Aplikacja się zatrzymała. Plik nadal tam jest.",
@@ -173,5 +172,6 @@
   "home.installLead": "Zacznij bezpłatnie. Otwarty kod źródłowy.",
   "home.shareTry": "Wypróbuj klucz",
   "home.shareRemove": "Usuń: {name}",
-  "home.shareFits": "Klucz pasuje ({name}), więc wartości się otwierają."
+  "home.shareFits": "Klucz pasuje ({name}), więc wartości się otwierają.",
+  "home.shareOld": "Stary klucz już nie pasuje ({name}), więc wartości pozostają zamknięte."
 }

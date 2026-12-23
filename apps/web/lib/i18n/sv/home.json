@@ -148,7 +148,6 @@
   "home.followShare": "Ta bort en person",
   "home.placeFolder": "Projektmapp",
   "home.placeCommand": "Ditt kommando",
-  "home.stateNone": "Inget värde",
   "home.envBefore": "Värdena ligger redan i projektet som klartext.",
   "home.envRunning": "Nu finns värdena i din app och i filen.",
   "home.envAfter": "Din app har stoppat. Filen finns kvar.",
@@ -173,5 +172,6 @@
   "home.installLead": "Gratis att börja. Öppen källkod.",
   "home.shareTry": "Prova nyckel",
   "home.shareRemove": "Ta bort {name}",
-  "home.shareFits": "Nyckeln för {name} passar, så värdena öppnas."
+  "home.shareFits": "Nyckeln för {name} passar, så värdena öppnas.",
+  "home.shareOld": "Den gamla nyckeln för {name} passar inte längre, så värdena förblir stängda."
 }

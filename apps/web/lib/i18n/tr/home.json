@@ -148,7 +148,6 @@
   "home.followShare": "Ekipten çıkarma",
   "home.placeFolder": "Proje klasörü",
   "home.placeCommand": "Komutunuz",
-  "home.stateNone": "Değer yok",
   "home.envBefore": "Değerler zaten projenizde düz metin olarak duruyor.",
   "home.envRunning": "Değerler artık hem uygulamanızda hem dosyada.",
   "home.envAfter": "Uygulamanız durdu. Dosya hâlâ orada.",
@@ -173,5 +172,6 @@
   "home.installLead": "Başlamak ücretsiz. Açık kaynak.",
   "home.shareTry": "Anahtarı dene",
   "home.shareRemove": "Ekipten çıkar: {name}",
-  "home.shareFits": "Anahtar uyuyor ({name}), değerler açılıyor."
+  "home.shareFits": "Anahtar uyuyor ({name}), değerler açılıyor.",
+  "home.shareOld": "Eski anahtar artık uymuyor ({name}), değerler kapalı kalıyor."
 }

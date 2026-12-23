@@ -148,7 +148,6 @@
   "home.followShare": "Csapattag eltávolítása",
   "home.placeFolder": "Projektmappa",
   "home.placeCommand": "A parancsod",
-  "home.stateNone": "Nincs érték",
   "home.envBefore": "Az értékek már most is sima szövegként vannak a projektedben.",
   "home.envRunning": "Az értékek most az alkalmazásban és a fájlban is ott vannak.",
   "home.envAfter": "Az alkalmazás leállt. A fájl még mindig ott van.",
@@ -173,5 +172,6 @@
   "home.installLead": "Ingyen elkezdheted. Nyílt forráskódú.",
   "home.shareTry": "Kulcs kipróbálása",
   "home.shareRemove": "{name} eltávolítása",
-  "home.shareFits": "{name} kulcsa illik, így az értékek megnyílnak."
+  "home.shareFits": "{name} kulcsa illik, így az értékek megnyílnak.",
+  "home.shareOld": "{name} régi kulcsa már nem illik, így az értékek zárva maradnak."
 }

@@ -148,7 +148,6 @@
   "home.followShare": "Quitar a alguien",
   "home.placeFolder": "Carpeta del proyecto",
   "home.placeCommand": "Tu comando",
-  "home.stateNone": "Sin valor",
   "home.envBefore": "Los valores ya están en tu proyecto como texto sin cifrar.",
   "home.envRunning": "Ahora los valores están en tu app y en el archivo.",
   "home.envAfter": "Tu app se ha detenido. El archivo sigue ahí.",
@@ -173,5 +172,6 @@
   "home.installLead": "Empieza gratis. Código abierto.",
   "home.shareTry": "Probar clave",
   "home.shareRemove": "Quitar a {name}",
-  "home.shareFits": "La clave de {name} encaja y los valores se abren."
+  "home.shareFits": "La clave de {name} encaja y los valores se abren.",
+  "home.shareOld": "La clave antigua de {name} ya no encaja y los valores siguen cerrados."
 }

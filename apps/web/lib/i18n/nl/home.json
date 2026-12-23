@@ -148,7 +148,6 @@
   "home.followShare": "Een teamlid verwijderen",
   "home.placeFolder": "Projectmap",
   "home.placeCommand": "Je commando",
-  "home.stateNone": "Geen waarde",
   "home.envBefore": "De waarden staan al als platte tekst in je project.",
   "home.envRunning": "Nu staan de waarden in je app en in het bestand.",
   "home.envAfter": "Je app is gestopt. Het bestand staat er nog.",
@@ -173,5 +172,6 @@
   "home.installLead": "Gratis beginnen. Open source.",
   "home.shareTry": "Sleutel proberen",
   "home.shareRemove": "{name} verwijderen",
-  "home.shareFits": "De sleutel van {name} past, dus de waarden gaan open."
+  "home.shareFits": "De sleutel van {name} past, dus de waarden gaan open.",
+  "home.shareOld": "De oude sleutel van {name} past niet meer, dus de waarden blijven dicht."
 }

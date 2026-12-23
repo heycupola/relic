@@ -148,7 +148,6 @@
   "home.followShare": "Odebrání kolegy",
   "home.placeFolder": "Složka projektu",
   "home.placeCommand": "Váš příkaz",
-  "home.stateNone": "Žádná hodnota",
   "home.envBefore": "Hodnoty už v projektu leží jako prostý text.",
   "home.envRunning": "Hodnoty jsou teď v aplikaci i v souboru.",
   "home.envAfter": "Aplikace skončila. Soubor tam pořád je.",
@@ -173,5 +172,6 @@
   "home.installLead": "Začít můžete zdarma. Otevřený zdrojový kód.",
   "home.shareTry": "Zkusit klíč",
   "home.shareRemove": "Odebrat: {name}",
-  "home.shareFits": "Klíč sedí ({name}) a hodnoty se otevřou."
+  "home.shareFits": "Klíč sedí ({name}) a hodnoty se otevřou.",
+  "home.shareOld": "Starý klíč už nesedí ({name}) a hodnoty zůstanou zavřené."
 }

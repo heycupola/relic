@@ -148,7 +148,6 @@
   "home.followShare": "Person entfernen",
   "home.placeFolder": "Projektordner",
   "home.placeCommand": "Ihr Befehl",
-  "home.stateNone": "Kein Wert",
   "home.envBefore": "Die Werte liegen bereits als Klartext in Ihrem Projekt.",
   "home.envRunning": "Jetzt sind die Werte in Ihrer App und in der Datei.",
   "home.envAfter": "Ihre App ist beendet. Die Datei ist noch da.",
@@ -173,5 +172,6 @@
   "home.installLead": "Kostenlos starten. Open Source.",
   "home.shareTry": "Schlüssel testen",
   "home.shareRemove": "{name} entfernen",
-  "home.shareFits": "Der Schlüssel von {name} passt, und die Werte öffnen sich."
+  "home.shareFits": "Der Schlüssel von {name} passt, und die Werte öffnen sich.",
+  "home.shareOld": "Der alte Schlüssel von {name} passt nicht mehr, und die Werte bleiben verschlossen."
 }
