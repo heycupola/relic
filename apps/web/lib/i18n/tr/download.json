@@ -5,7 +5,6 @@
   "download.first": "Buradan başlayın. Mac uygulaması ve iki eklenti de CLI üzerinden çalışır.",
   "download.files": "Doğrudan indirmeler",
   "download.release": "{version} sürüm notları",
-  "download.apps": "Uygulamalar ve eklentiler",
   "download.mac": "Mac için indir",
   "download.macNeeds": "macOS 14 veya üstü ve CLI gerekir",
   "download.needsCli": "CLI gerekir",

@@ -5,7 +5,6 @@
   "download.first": "Mulai dari sini. Aplikasi Mac dan kedua ekstensi bekerja melalui CLI.",
   "download.files": "Unduhan langsung",
   "download.release": "Catatan rilis {version}",
-  "download.apps": "Aplikasi dan ekstensi",
   "download.mac": "Unduh untuk Mac",
   "download.macNeeds": "Memerlukan macOS 14 atau lebih baru dan CLI",
   "download.needsCli": "Memerlukan CLI",

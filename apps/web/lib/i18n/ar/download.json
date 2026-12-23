@@ -5,7 +5,6 @@
   "download.first": "ابدأ من هنا. يعمل تطبيق Mac والإضافتان من خلال CLI.",
   "download.files": "تنزيلات مباشرة",
   "download.release": "ملاحظات إصدار {version}",
-  "download.apps": "التطبيقات والإضافات",
   "download.mac": "تنزيل لنظام Mac",
   "download.macNeeds": "يتطلب macOS 14 أو أحدث وCLI",
   "download.needsCli": "يتطلب CLI",

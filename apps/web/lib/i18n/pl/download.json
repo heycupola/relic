@@ -5,7 +5,6 @@
   "download.first": "Zacznij tutaj. Aplikacja na Maca i oba rozszerzenia działają przez CLI.",
   "download.files": "Pliki do pobrania",
   "download.release": "Informacje o wydaniu {version}",
-  "download.apps": "Aplikacje i rozszerzenia",
   "download.mac": "Pobierz na Maca",
   "download.macNeeds": "Wymaga macOS 14 lub nowszego oraz CLI",
   "download.needsCli": "Wymaga CLI",
