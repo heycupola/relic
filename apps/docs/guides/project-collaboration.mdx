@@ -18,6 +18,11 @@ The collaborator can now decrypt the project key with their own private key and 
 
 ## What Collaborators Can Do
 
+<Tip>
+  This page is about projects you own yourself. To let several people edit the same secrets, use an
+  [organization](/guides/organizations).
+</Tip>
+
 Shared projects are read-only for collaborators. They can browse environments and folders, reveal values, view secret history and rotation status, and use secrets with `relic run` and `relic shell`. Only the owner can create, rename, or delete environments, folders, and secrets, import secrets, roll back to an earlier version, set rotation policies, and manage collaborators.
 
 <Note>
@@ -67,13 +72,13 @@ When you revoke a collaborator, you have two options:
 
 The collaborator's share is marked as revoked. They can no longer fetch secrets. However, they previously had access to the project key.
 
-Press `d` on a collaborator, then `y` to confirm.
+Press `d` on a collaborator, then `s` to revoke only.
 
 ### Revoke with key rotation
 
 For maximum security, revoke with key rotation. This generates a new project key and re-encrypts everything.
 
-Press `d` on a collaborator, then `r` to revoke and rotate.
+Press `d` on a collaborator, then `Enter` to revoke and rotate.
 
 <Steps>
   <Step title="Share revoked">The collaborator loses access immediately.</Step>
@@ -111,7 +116,7 @@ Press `d` on a collaborator, then `r` to revoke and rotate.
 | Archive project       | Yes   | No           |
 | Rename project        | Yes   | No           |
 
-Shared projects are read-only for collaborators. Only the project owner can change environments, folders, secrets, or collaborators, or rename and archive the project.
+Shared projects are read-only for collaborators. Only the project owner can change environments, folders, secrets, or collaborators, or rename and archive the project. Projects in an [organization](/guides/organizations#roles) have viewer, editor, and admin roles instead.
 
 ## Limits
 

@@ -15,7 +15,8 @@ See the [installation guide](https://docs.withrelic.com/introduction#installatio
 | `relic logout`                 | Clear session, cached keys, and password                        |
 | `relic whoami`                 | Show current user (name, email, plan); exits 1 if not logged in |
 | `relic projects`               | List projects with environments and folders                     |
-| `relic project`                | Create, rename, or archive a project                            |
+| `relic project`                | Create, rename, archive, or move a project                      |
+| `relic org`                    | List organization projects and give members access              |
 | `relic environment`            | Create, rename, or delete a project environment                 |
 | `relic folder`                 | Create, rename, or delete a folder in an environment            |
 | `relic init`                   | Create `relic.toml` and `.relic/` (with its own `.gitignore`)   |

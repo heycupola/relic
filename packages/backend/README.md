@@ -26,7 +26,8 @@ Enums: `ApiKeyScope`, `EmailKind`, `ErrorSeverity`, `SecretValueType`.
 | Table                        | Description                                         |
 | ---------------------------- | --------------------------------------------------- |
 | `project`                    | Projects with encrypted key, archive status, owner  |
-| `projectShare`               | Project sharing (encrypted key per collaborator)    |
+| `projectShare`               | Project sharing (encrypted key and role per person) |
+| `organizationPlan`           | Organizations that may own projects                 |
 | `environment`                | Environments per project (dev, staging, production) |
 | `folder`                     | Folders within environments                         |
 | `secret`                     | Encrypted secrets with scope, tags, soft delete     |
@@ -61,35 +62,36 @@ Better Auth registers the remaining `/api/auth/*` routes in the default Convex r
 
 ## Server Functions
 
-| Module                | Scope                                                                                                             |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| `user.ts`             | Current user, checkout/portal links, account deletion, cron emails                                                |
-| `billing.ts`          | Plan refresh from Autumn, usage sync, billing overview                                                            |
-| `userKey.ts`          | Encryption key storage and rotation                                                                               |
-| `project.ts`          | Project CRUD, archive/unarchive, plan-gated creation                                                              |
-| `projectShare.ts`     | Collaborator sharing, revocation, atomic key rotation                                                             |
-| `serviceAccount.ts`   | Service accounts, OIDC policies, token validation                                                                 |
-| `environment.ts`      | Environment CRUD, protection, reordering                                                                          |
-| `environmentShare.ts` | Read-only environment snapshots                                                                                   |
-| `accessRequest.ts`    | Scoped access grants, protected environment grants, break-glass                                                   |
-| `preview.ts`          | Expiring development previews                                                                                     |
-| `folder.ts`           | Folder CRUD                                                                                                       |
-| `secret.ts`           | Secret CRUD, soft delete/restore, bulk operations, export                                                         |
-| `secretHistory.ts`    | Secret version history and rollback                                                                               |
-| `timeline.ts`         | Point-in-time environment comparison and restore                                                                  |
-| `vault.ts`            | Personal vault items and development links                                                                        |
-| `rotation.ts`         | Rotation policies, status, and digests                                                                            |
-| `apiKey.ts`           | API key creation, revocation, validation                                                                          |
-| `actionLog.ts`        | Audit log queries (by resource, by user)                                                                          |
-| `audit.ts`            | SIEM audit export and signed webhook delivery                                                                     |
-| `organization.ts`     | Organization SSO domain verification, SCIM deprovisioning, rotations                                              |
-| `ssoNode.ts`          | Better Auth SSO plugin handler running in a Convex Node action                                                    |
-| `deviceAuth.ts`       | Device code OAuth flow (code generation, polling, approval)                                                       |
-| `emails.ts`           | Scheduled email delivery                                                                                          |
-| `resend.ts`           | Email rendering and sending (React Email templates)                                                               |
-| `webhook.ts`          | Webhook idempotency                                                                                               |
-| `crons.ts`            | Preview/grant cleanup, plan reconcile (02:00), restriction emails (03:00), webhook cleanup (04:00), weekly digest |
-| `rateLimiter.ts`      | Rate limit configuration                                                                                          |
+| Module                   | Scope                                                                                                             |
+| ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
+| `user.ts`                | Current user, checkout/portal links, account deletion, cron emails                                                |
+| `billing.ts`             | Plan refresh from Autumn, usage sync, billing overview                                                            |
+| `userKey.ts`             | Encryption key storage and rotation                                                                               |
+| `project.ts`             | Project CRUD, archive/unarchive, plan-gated creation                                                              |
+| `projectShare.ts`        | Collaborator sharing, revocation, atomic key rotation                                                             |
+| `organizationProject.ts` | Organization projects, members waiting for a key, turning an organization's plan on or off                        |
+| `serviceAccount.ts`      | Service accounts, OIDC policies, token validation                                                                 |
+| `environment.ts`         | Environment CRUD, protection, reordering                                                                          |
+| `environmentShare.ts`    | Read-only environment snapshots                                                                                   |
+| `accessRequest.ts`       | Scoped access grants, protected environment grants, break-glass                                                   |
+| `preview.ts`             | Expiring development previews                                                                                     |
+| `folder.ts`              | Folder CRUD                                                                                                       |
+| `secret.ts`              | Secret CRUD, soft delete/restore, bulk operations, export                                                         |
+| `secretHistory.ts`       | Secret version history and rollback                                                                               |
+| `timeline.ts`            | Point-in-time environment comparison and restore                                                                  |
+| `vault.ts`               | Personal vault items and development links                                                                        |
+| `rotation.ts`            | Rotation policies, status, and digests                                                                            |
+| `apiKey.ts`              | API key creation, revocation, validation                                                                          |
+| `actionLog.ts`           | Audit log queries (by resource, by user)                                                                          |
+| `audit.ts`               | SIEM audit export and signed webhook delivery                                                                     |
+| `organization.ts`        | Organization SSO domain verification, SCIM deprovisioning, rotations                                              |
+| `ssoNode.ts`             | Better Auth SSO plugin handler running in a Convex Node action                                                    |
+| `deviceAuth.ts`          | Device code OAuth flow (code generation, polling, approval)                                                       |
+| `emails.ts`              | Scheduled email delivery                                                                                          |
+| `resend.ts`              | Email rendering and sending (React Email templates)                                                               |
+| `webhook.ts`             | Webhook idempotency                                                                                               |
+| `crons.ts`               | Preview/grant cleanup, plan reconcile (02:00), restriction emails (03:00), webhook cleanup (04:00), weekly digest |
+| `rateLimiter.ts`         | Rate limit configuration                                                                                          |
 
 ## Lib
 
@@ -111,12 +113,14 @@ Better Auth registers the remaining `/api/auth/*` routes in the default Convex r
 
 ## Access Control
 
-Project access checks depend on the operation. For example, only the project owner can create, list, update, or revoke service accounts. For shared project access, the backend checks that:
+Project access checks depend on the operation. `getProjectRole` in `lib/access.ts` returns `owner`, `admin`, `editor`, `viewer`, or nothing. Owners and organization admins manage a project, including its members and service accounts. Editors change its contents. Personal shares are always `viewer`. For shared project access, the backend checks that:
 
 1. Resource exists
 2. Project not archived
 3. User owns the project or has an active share
-4. Shared access requires the project to be within the owner's plan
+4. Shared access to a personal project requires it to be within the owner's plan
+
+An organization can own projects only while it has an active `organizationPlan` row, which `internal.organizationProject._setOrganizationPlan` writes. After the plan ends and the grace period passes, its projects are read-only.
 
 ## Billing
 
