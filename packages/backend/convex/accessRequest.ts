@@ -2,7 +2,7 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { isUnlockedByOwnerPlan } from "./lib/access";
+import { getProjectPlanState, isUnlockedByOwnerPlan } from "./lib/access";
 import {
   ACCESS_REQUEST_LIST_BYTES,
   ACCESS_REQUEST_LIST_LIMIT,
@@ -51,7 +51,6 @@ import {
 import { generateSlug } from "./lib/helpers";
 import { createLogger } from "./lib/logger";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
-import { getPlanState, hasPaidAccess } from "./lib/plans";
 import { isEnvironmentProtected, projectOwnerIds, requestKind } from "./lib/protectedEnvironment";
 import { checkRateLimit } from "./lib/rateLimit";
 import {
@@ -466,8 +465,7 @@ async function assertApprovable(
     });
   }
 
-  const owner = await loadUser(ctx, ctx.userId);
-  if (!getPlanState(owner, now).limits.canShare) {
+  if (!(await getProjectPlanState(ctx, project, now))?.limits.canShare) {
     createError({
       code: ErrorCode.PRO_PLAN_REQUIRED,
       message: "Pro plan required to approve access requests",
@@ -727,7 +725,8 @@ export const create = protectedMutation({
     } else {
       if (allKeys) invalidArguments("Select at least one key");
       const owner = await findUser(ctx, project.ownerId);
-      if (!owner?.publicKey || !getPlanState(owner).limits.canShare) projectUnavailable();
+      const plan = await getProjectPlanState(ctx, project, now);
+      if (!owner?.publicKey || !plan?.limits.canShare) projectUnavailable();
     }
 
     const today = await ctx.db
@@ -1117,7 +1116,7 @@ export const getForReview = protectedQuery({
     const getUser = userLookup(ctx);
     const requester = await getUser(request.requesterId);
     const requesterPublicKey = requester?.publicKey ?? null;
-    const owner = await loadUser(ctx, ctx.userId);
+    const plan = await getProjectPlanState(ctx, project, now);
     const source = await resolveRequestedSource(ctx, project, request);
     const protectedRead = requestKind(request) === "protected_read";
     const requesterIsMember =
@@ -1133,7 +1132,7 @@ export const getForReview = protectedQuery({
       projectKeyVersion: project.keyVersion,
       ownerCanApprove: protectedRead
         ? !project.isArchived && requesterIsMember
-        : getPlanState(owner, now).limits.canShare && !project.isArchived,
+        : plan?.limits.canShare === true && !project.isArchived,
       source: {
         ready: source.ok,
         problem: source.ok ? null : source.problem,
@@ -1603,8 +1602,9 @@ export const fetchGrant = protectedMutation({
     if (!project || project.isArchived || project.ownerId !== request.ownerId) {
       return credentialFailure(ErrorCode.PROJECT_INACCESSIBLE, "This project is not accessible");
     }
-    const owner = await findUser(ctx, project.ownerId);
-    if (!owner || !hasPaidAccess(owner, now) || !(await isUnlockedByOwnerPlan(ctx, project))) {
+    const plan = await getProjectPlanState(ctx, project, now);
+    const paid = plan !== null && (plan.isPro || plan.inGracePeriod);
+    if (!paid || !(await isUnlockedByOwnerPlan(ctx, project))) {
       return credentialFailure(
         ErrorCode.PROJECT_INACCESSIBLE,
         "This project is not accessible on the owner's current plan",

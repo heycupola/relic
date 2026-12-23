@@ -8,6 +8,7 @@ import {
   AccountDeletedEmail,
   CollaboratorAddedEmail,
   GracePeriodStartedEmail,
+  OrganizationInvitationEmail,
   PlanUpgradedEmail,
   ProtectedEnvironmentOverrideEmail,
   RotationDigestEmail,
@@ -60,6 +61,12 @@ type EmailData =
       kind: EmailKind.GracePeriodStarted;
       userName: string;
       daysRemaining: number;
+    }
+  | {
+      kind: EmailKind.OrganizationInvitation;
+      inviterName: string;
+      organizationName: string;
+      invitationId: string;
     }
   | {
       kind: EmailKind.PlanUpgraded;
@@ -124,6 +131,14 @@ async function renderEmailTemplate(data: EmailData): Promise<string> {
           upgradeUrl: getUpgradeUrl(),
         }),
       );
+    case EmailKind.OrganizationInvitation:
+      return await render(
+        OrganizationInvitationEmail({
+          inviterName: data.inviterName,
+          organizationName: data.organizationName,
+          inviteUrl: `${getSiteUrl()}/invite/${encodeURIComponent(data.invitationId)}`,
+        }),
+      );
     case EmailKind.PlanUpgraded:
       return await render(
         PlanUpgradedEmail({
@@ -180,6 +195,8 @@ function getEmailSubject(kind: EmailKind): string {
       return "You've been added to a project";
     case EmailKind.GracePeriodStarted:
       return "Your Relic plan has changed";
+    case EmailKind.OrganizationInvitation:
+      return "You've been invited to an organization on Relic";
     case EmailKind.PlanUpgraded:
       return "Welcome to Relic Pro";
     case EmailKind.ProtectedEnvironmentOverride:

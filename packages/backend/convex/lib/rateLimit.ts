@@ -13,6 +13,7 @@ const LIMITS = {
   keyRotation: "keyRotation",
   deviceCodeRequest: "deviceCodeRequest",
   deviceAuthDecision: "deviceAuthDecision",
+  organizationInvite: "organizationInvite",
   apiKeyExport: "apiKeyExport",
   serviceAccountExport: "serviceAccountExport",
 } as const;

@@ -231,6 +231,7 @@ http.route({
     if (
       payload.type === "email.delivered" &&
       emailKind !== EmailKind.AccountDeleted &&
+      emailKind !== EmailKind.OrganizationInvitation &&
       emailKind !== EmailKind.RotationDigest &&
       emailKind !== EmailKind.ProtectedEnvironmentOverride
     ) {

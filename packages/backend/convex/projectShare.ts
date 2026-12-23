@@ -7,8 +7,13 @@ import { internalMutation, internalQuery } from "./_generated/server";
 import { requestUsageSync } from "./billing";
 import { invalidateProjectCache } from "./environment";
 import {
+  assertOrganizationCanWrite,
   assertProjectAccess,
-  assertProjectOwner,
+  assertProjectManager,
+  canEditProject,
+  canManageProject,
+  getProjectRole,
+  getProjectPlanState,
   isProjectAccessible,
   isUnlockedByOwnerPlan,
 } from "./lib/access";
@@ -30,9 +35,11 @@ import {
   permissionError,
 } from "./lib/errors";
 import { createLogger } from "./lib/logger";
+import { projectAccessRoleValidator } from "./lib/organizationSchema";
+import { findOrganization, findOrganizationMember, isOrganizationAdmin } from "./lib/organizations";
 import { inferValueChangedAt } from "./lib/rotation";
 import { loadKeyRotationTimestamps } from "./lib/rotationData";
-import { protectedAction, protectedQuery } from "./lib/middleware";
+import { protectedAction, protectedMutation, protectedQuery } from "./lib/middleware";
 import { ADD_ON_PRICES_USD, getPlanState, PLANS, paidSharesFor } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { EmailKind, ErrorSeverity } from "./lib/types";
@@ -73,6 +80,33 @@ function assertNotRevoked(share: Doc<"projectShare">) {
   }
 }
 
+/** Someone who gets access from the organization would be offered the key again right away. */
+async function assertNotGrantedByOrganization(
+  ctx: Pick<QueryCtx, "runQuery">,
+  project: Doc<"project">,
+  userId: string,
+) {
+  if (project.organizationId === undefined) return;
+  const member = await findOrganizationMember(ctx, project.organizationId, userId);
+  if (!member) return;
+  if (isOrganizationAdmin(member.role)) {
+    createError({
+      code: ErrorCode.INVALID_OPERATION,
+      message:
+        "Organization owners and admins have access to every project. Change their role in the organization first.",
+      severity: ErrorSeverity.Medium,
+    });
+  }
+  if ((project.organizationAccess ?? "none") !== "none") {
+    createError({
+      code: ErrorCode.INVALID_OPERATION,
+      message:
+        "Everyone in the organization has access to this project. Turn that off for the project first.",
+      severity: ErrorSeverity.Medium,
+    });
+  }
+}
+
 async function revokeAndCount(ctx: MutationCtx, share: Doc<"projectShare">) {
   const now = Date.now();
   await ctx.db.patch(share._id, { revokedAt: now, updatedAt: now });
@@ -87,9 +121,21 @@ export const _getShareLimits = internalQuery({
     const project = await getProjectOrThrow(ctx, projectId);
     await assertProjectAccess({ ...ctx, userId }, project);
 
+    const totalSharesCount = (await listActiveSharesByProject(ctx, projectId)).length;
+    if (project.organizationId !== undefined) {
+      // Members are paid for by the organization, so there is always room for one more here.
+      const plan = await getProjectPlanState(ctx, project);
+      return {
+        hasPro: plan?.isPro ?? false,
+        freeShareLimit: totalSharesCount + 1,
+        purchasedSharesCount: 0,
+        totalSharesCount,
+        unusedShares: 1,
+      };
+    }
+
     const owner = await loadUser(ctx, project.ownerId);
     const { isPro } = getPlanState(owner);
-    const totalSharesCount = (await listActiveSharesByProject(ctx, projectId)).length;
     const included = PLANS.pro.includedSharesPerProject;
 
     return {
@@ -137,17 +183,27 @@ export const _shareProject = internalMutation({
     userEmail: v.string(),
     encryptedProjectKey: v.string(),
     confirmPayment: v.boolean(),
+    role: v.optional(projectAccessRoleValidator),
   },
   handler: async (ctx, args): Promise<ShareGateResult> => {
     const actor = { ...ctx, userId: args.userId };
     const project = await getProjectOrThrow(ctx, args.projectId);
     await assertProjectAccess(actor, project);
-    assertProjectOwner(actor, project, "share this project");
+    await assertProjectManager(actor, project, "share this project");
+    const { organizationId } = project;
+    if (organizationId !== undefined) await assertOrganizationCanWrite(ctx, organizationId);
+    if (args.role === "editor" && organizationId === undefined) {
+      createError({
+        code: ErrorCode.INVALID_OPERATION,
+        message: "Only an organization's project can have editors",
+        severity: ErrorSeverity.Medium,
+      });
+    }
 
     // Free users get the upgrade prompt before any payload validation, so clients can probe with an empty key.
     const owner = await loadUser(ctx, args.userId);
     const { limits } = getPlanState(owner);
-    if (!limits.canShare) {
+    if (organizationId === undefined && !limits.canShare) {
       return {
         success: false as const,
         requiresProPlan: true as const,
@@ -184,6 +240,9 @@ export const _shareProject = internalMutation({
         severity: ErrorSeverity.Medium,
       });
     }
+    if (target._id === project.ownerId && target._id !== args.userId) {
+      alreadyExistsError("share", ErrorSeverity.Medium);
+    }
     if (target._id === args.userId) {
       createError({
         code: ErrorCode.INVALID_OPERATION,
@@ -195,8 +254,20 @@ export const _shareProject = internalMutation({
       alreadyExistsError("share", ErrorSeverity.Medium);
     }
 
+    if (
+      organizationId !== undefined &&
+      !(await findOrganizationMember(ctx, organizationId, target._id))
+    ) {
+      createError({
+        code: ErrorCode.INVALID_OPERATION,
+        message: "This person isn't in the organization yet. Invite them to it first.",
+        severity: ErrorSeverity.Medium,
+      });
+    }
+
     const activeCount = (await listActiveSharesByProject(ctx, project._id)).length;
-    const isPaidShare = activeCount >= limits.includedSharesPerProject;
+    const isPaidShare =
+      organizationId === undefined && activeCount >= limits.includedSharesPerProject;
 
     if (isPaidShare && !args.confirmPayment) {
       return {
@@ -212,6 +283,7 @@ export const _shareProject = internalMutation({
       projectId: project._id,
       userId: target._id,
       encryptedProjectKey: args.encryptedProjectKey,
+      role: args.role,
       sharedBy: args.userId,
       sharedAt: now,
       createdAt: now,
@@ -224,9 +296,9 @@ export const _shareProject = internalMutation({
       projectName: project.name,
       userId: args.userId,
       action: "share.added",
-      metadata: { sharedUserId: target._id, sharedUserEmail: target.email },
+      metadata: { sharedUserId: target._id, sharedUserEmail: target.email, role: args.role },
     });
-    await requestUsageSync(ctx, args.userId);
+    if (organizationId === undefined) await requestUsageSync(ctx, args.userId);
     await ctx.scheduler.runAfter(0, internal.emails._send, {
       userId: target._id,
       to: target.email,
@@ -249,6 +321,7 @@ export const shareProject = protectedAction({
     userEmail: v.string(),
     encryptedProjectKey: v.string(),
     confirmPayment: v.optional(v.boolean()),
+    role: v.optional(projectAccessRoleValidator),
   },
   handler: async (ctx, args): Promise<ShareProjectResult> => {
     await checkRateLimit(ctx, "write");
@@ -259,6 +332,7 @@ export const shareProject = protectedAction({
       userEmail: args.userEmail,
       encryptedProjectKey: args.encryptedProjectKey,
       confirmPayment: args.confirmPayment ?? false,
+      role: args.role,
     });
 
     if ("requiresProPlan" in result) {
@@ -275,8 +349,9 @@ export const _revokeShare = internalMutation({
     const share = await loadShareOrThrow(ctx, shareId);
     const project = await getProjectOrThrow(ctx, share.projectId);
     await assertProjectAccess(actor, project);
-    assertProjectOwner(actor, project, "revoke this share");
+    await assertProjectManager(actor, project, "revoke this share");
     assertNotRevoked(share);
+    await assertNotGrantedByOrganization(ctx, project, share.userId);
 
     await revokeAndCount(ctx, share);
 
@@ -292,7 +367,7 @@ export const _revokeShare = internalMutation({
         keyRotated: false,
       },
     });
-    await requestUsageSync(ctx, userId);
+    if (project.organizationId === undefined) await requestUsageSync(ctx, userId);
 
     log.info("Share revoked", { shareId, projectId: share.projectId, userId });
     return { success: true };
@@ -326,6 +401,8 @@ export const rotationPayloadArgs = {
   reEncryptedHistory: v.optional(
     v.array(v.object({ historyId: v.id("secretHistory"), newEncryptedValue: v.string() })),
   ),
+  /** Whose public key wraps newEncryptedProjectKey. Clients before 0.16 leave it out. */
+  wrappedForOwnerId: v.optional(v.string()),
 };
 
 const rotationArgs = {
@@ -342,6 +419,7 @@ type RotationPayload = {
     newEncryptedProjectKey: string;
   }>;
   reEncryptedHistory?: Array<{ historyId: Id<"secretHistory">; newEncryptedValue: string }>;
+  wrappedForOwnerId?: string;
 };
 
 function assertCovers(expected: string[], provided: string[], what: string) {
@@ -377,6 +455,18 @@ export async function rotateProjectKeyWithPayload(
   },
 ) {
   const { project, actorUserId, remainingShares, payload } = args;
+  // Older clients always wrap the new key for the person rotating it. From an admin, that would
+  // replace the owner's copy with one the owner can't open.
+  if ((payload.wrappedForOwnerId ?? actorUserId) !== project.ownerId) {
+    createError({
+      code: ErrorCode.INVALID_OPERATION,
+      message:
+        payload.wrappedForOwnerId === undefined
+          ? "Update Relic to rotate the key of a project someone else created."
+          : "This project has a new owner. Reload and try again.",
+      severity: ErrorSeverity.High,
+    });
+  }
   const serviceAccounts = await ctx.db
     .query("serviceAccount")
     .withIndex("by_project_revoked", (q) =>
@@ -472,6 +562,38 @@ export async function rotateProjectKeyWithPayload(
   };
 }
 
+/** Changes what one person may do in an organization's project. Their key stays the same. */
+export const setShareRole = protectedMutation({
+  args: { shareId: v.id("projectShare"), role: projectAccessRoleValidator },
+  returns: v.object({ success: v.boolean() }),
+  handler: async (ctx, { shareId, role }): Promise<{ success: boolean }> => {
+    const share = await loadShareOrThrow(ctx, shareId);
+    const project = await getProjectOrThrow(ctx, share.projectId);
+    await assertProjectAccess(ctx, project);
+    await assertProjectManager(ctx, project, "change roles");
+    await checkRateLimit(ctx, "write");
+    assertNotRevoked(share);
+    if (project.organizationId === undefined) {
+      createError({
+        code: ErrorCode.INVALID_OPERATION,
+        message: "Only an organization's project can have editors",
+        severity: ErrorSeverity.Medium,
+      });
+    }
+
+    await ctx.db.patch(share._id, { role, updatedAt: Date.now() });
+    const user = await findUser(ctx, share.userId);
+    await insertActionLog(ctx, {
+      projectId: project._id,
+      projectName: project.name,
+      userId: ctx.userId,
+      action: "share.role_updated",
+      metadata: { shareId, sharedUserId: share.userId, sharedUserEmail: user?.email, role },
+    });
+    return { success: true };
+  },
+});
+
 /** Revokes a share and rotates the project key in a single transaction, so no state is ever half-rotated. */
 export const _revokeShareWithRotation = internalMutation({
   args: { userId: v.string(), ...rotationArgs },
@@ -480,8 +602,9 @@ export const _revokeShareWithRotation = internalMutation({
     const share = await loadShareOrThrow(ctx, args.shareId);
     const project = await getProjectOrThrow(ctx, share.projectId);
     await assertProjectAccess(actor, project);
-    assertProjectOwner(actor, project, "revoke this share");
+    await assertProjectManager(actor, project, "revoke this share");
     assertNotRevoked(share);
+    await assertNotGrantedByOrganization(ctx, project, share.userId);
 
     const remainingShares = (await listActiveSharesByProject(ctx, project._id)).filter(
       (s) => s._id !== share._id,
@@ -526,7 +649,7 @@ export const _revokeShareWithRotation = internalMutation({
         historyPurged: rotation.historyPurged,
       },
     });
-    await requestUsageSync(ctx, args.userId);
+    if (project.organizationId === undefined) await requestUsageSync(ctx, args.userId);
 
     log.info("Share revoked with key rotation", {
       shareId: share._id,
@@ -572,7 +695,7 @@ export const _completePendingKeyRotation = internalMutation({
       });
     }
     const project = await getProjectOrThrow(ctx, pending.projectId);
-    if (project.ownerId !== args.userId) {
+    if (!canManageProject(await getProjectRole(ctx, project, args.userId))) {
       permissionError("rotate this project key");
     }
 
@@ -614,7 +737,7 @@ export const _completePendingKeyRotation = internalMutation({
         sharedUserEmail: pending.revokedUserEmail,
       },
     });
-    await requestUsageSync(ctx, args.userId);
+    if (project.organizationId === undefined) await requestUsageSync(ctx, args.userId);
 
     log.info("Completed pending key rotation", {
       pendingRotationId: pending._id,
@@ -646,7 +769,7 @@ export const listActiveProjectSharesByProject = protectedQuery({
   handler: async (ctx, args) => {
     const project = await getProjectOrThrow(ctx, args.projectId);
     await assertProjectAccess(ctx, project);
-    assertProjectOwner(ctx, project, "list shares for this project");
+    await assertProjectManager(ctx, project, "list shares for this project");
 
     const getUser = userCache(ctx);
     const shares = await listActiveSharesByProject(ctx, args.projectId);
@@ -665,6 +788,7 @@ export const listActiveProjectSharesByProject = protectedQuery({
             userEmail: user?.email || "Unknown",
             userName: user?.name || "Unknown",
             userPublicKey: user?.publicKey || null,
+            role: (await getProjectRole(ctx, project, share.userId)) ?? "viewer",
             sharedBy: share.sharedBy,
             sharedByEmail: sharedBy?.email || "Unknown",
             sharedAt: share.sharedAt,
@@ -681,6 +805,15 @@ export const listActiveSharedProjectsForCurrentUser = protectedQuery({
   handler: async (ctx) => {
     const getUser = userCache(ctx);
     const shares = await listActiveSharesByUser(ctx, ctx.userId);
+    const organizations = new Map<string, ReturnType<typeof findOrganization>>();
+    const getOrganization = (id: string) => {
+      let pending = organizations.get(id);
+      if (!pending) {
+        pending = findOrganization(ctx, id);
+        organizations.set(id, pending);
+      }
+      return pending;
+    };
 
     const results = await Promise.all(
       shares.map(async (share) => {
@@ -693,6 +826,12 @@ export const listActiveSharedProjectsForCurrentUser = protectedQuery({
         ]);
 
         const isRestricted = !unlocked;
+        const role = await getProjectRole(ctx, project, ctx.userId);
+        if (!role) return null;
+        const organization =
+          project.organizationId === undefined
+            ? null
+            : await getOrganization(project.organizationId);
         return {
           id: share._id,
           projectId: share.projectId,
@@ -701,6 +840,11 @@ export const listActiveSharedProjectsForCurrentUser = protectedQuery({
           ownerId: project.ownerId,
           ownerEmail: owner?.email || "Unknown",
           ownerName: owner?.name || "Unknown",
+          organizationId: project.organizationId ?? null,
+          organizationName: organization?.name ?? null,
+          role,
+          canEdit: canEditProject(role),
+          canManage: canManageProject(role),
           sharedAt: share.sharedAt,
           encryptedProjectKey:
             isRestricted || project.isArchived ? null : share.encryptedProjectKey,

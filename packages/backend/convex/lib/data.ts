@@ -33,7 +33,8 @@ export async function getProjectOrThrow(
   return project;
 }
 
-export async function listActiveOwnedProjects(
+/** Every active project whose key is wrapped for this person, organization projects included. */
+export async function listActiveHeldProjects(
   ctx: Pick<QueryCtx, "db">,
   ownerId: string,
 ): Promise<Doc<"project">[]> {
@@ -41,6 +42,26 @@ export async function listActiveOwnedProjects(
     .query("project")
     .withIndex("by_owner_archived", (q) => q.eq("ownerId", ownerId).eq("isArchived", false))
     .collect();
+}
+
+export async function listActiveOrganizationProjects(
+  ctx: Pick<QueryCtx, "db">,
+  organizationId: string,
+): Promise<Doc<"project">[]> {
+  return await ctx.db
+    .query("project")
+    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+    .filter((q) => q.eq(q.field("isArchived"), false))
+    .collect();
+}
+
+/** Personal projects only: an organization's projects never count toward one person's plan. */
+export async function listActiveOwnedProjects(
+  ctx: Pick<QueryCtx, "db">,
+  ownerId: string,
+): Promise<Doc<"project">[]> {
+  const projects = await listActiveHeldProjects(ctx, ownerId);
+  return projects.filter((project) => project.organizationId === undefined);
 }
 
 export async function listActiveSharesByProject(

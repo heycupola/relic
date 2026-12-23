@@ -4,7 +4,12 @@ import { doc } from "convex-helpers/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
-import { assertProjectAccess, assertProjectWriteAccess } from "./lib/access";
+import {
+  assertProjectAccess,
+  assertProjectWriteAccess,
+  canManageProject,
+  getProjectRole,
+} from "./lib/access";
 import { alreadyExistsError, createError, ErrorCode, notFoundError } from "./lib/errors";
 import { generateSlug } from "./lib/helpers";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
@@ -354,9 +359,9 @@ export const getAllSecretsForProject = protectedQuery({
       projectId: args.projectId,
     });
 
-    const isOwner = project.ownerId === ctx.userId;
+    const canRotateKey = canManageProject(await getProjectRole(ctx, project, ctx.userId));
     const protectedEnvironments = new Set<Id<"environment">>();
-    if (!isOwner) {
+    if (!canRotateKey) {
       const environments = await ctx.db
         .query("environment")
         .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
@@ -371,7 +376,7 @@ export const getAllSecretsForProject = protectedQuery({
       key: secret.key,
       environmentId: secret.environmentId,
       folderId: secret.folderId ?? null,
-      // Non-owner key-rotation payloads never include protected-environment ciphertext.
+      // Only people who can rotate the project key get protected-environment ciphertext here.
       encryptedValue: protectedEnvironments.has(secret.environmentId) ? "" : secret.encryptedValue,
     }));
   },

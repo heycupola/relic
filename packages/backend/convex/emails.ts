@@ -24,6 +24,12 @@ const emailData = v.union(
     userName: v.string(),
     daysRemaining: v.number(),
   }),
+  v.object({
+    kind: v.literal(EmailKind.OrganizationInvitation),
+    inviterName: v.string(),
+    organizationName: v.string(),
+    invitationId: v.string(),
+  }),
   v.object({ kind: v.literal(EmailKind.PlanUpgraded), userName: v.string() }),
   v.object({
     kind: v.literal(EmailKind.ProtectedEnvironmentOverride),

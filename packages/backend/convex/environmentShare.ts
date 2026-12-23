@@ -1,7 +1,12 @@
 import { type Infer, v } from "convex/values";
 import { components } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { assertProjectWriteAccess, isUnlockedByOwnerPlan } from "./lib/access";
+import {
+  assertProjectOwner,
+  assertProjectWriteAccess,
+  getProjectPlanState,
+  isUnlockedByOwnerPlan,
+} from "./lib/access";
 import { fingerprintPublicKey, isReservedGrantKey } from "./lib/accessRequestSchema";
 import { hashKey } from "./lib/crypto";
 import {
@@ -14,7 +19,6 @@ import {
 import { createError, ErrorCode, notFoundError, permissionError } from "./lib/errors";
 import { generateSlug } from "./lib/helpers";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
-import { getPlanState, hasPaidAccess } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import type { ProtectedMutationCtx } from "./lib/types";
 import { RSA_WRAPPED_AES_KEY } from "./lib/vaultSchema";
@@ -55,6 +59,7 @@ async function ownedShare(ctx: ProtectedMutationCtx, id: Id<"environmentShare">)
 async function resolveTarget(ctx: ProtectedMutationCtx, target: Infer<typeof recipient>) {
   const project = await getProjectOrThrow(ctx, target.projectId);
   await assertProjectWriteAccess(ctx, project);
+  assertProjectOwner(ctx, project, "share an environment");
   const name = target.environment.trim();
   if (!name || name.length > 128 || target.email.length > 320) reject("Invalid share target.");
   const environment = await ctx.db
@@ -169,10 +174,11 @@ async function prepare(
 ) {
   const project = await getProjectOrThrow(ctx, target.projectId);
   await assertProjectWriteAccess(ctx, project);
+  assertProjectOwner(ctx, project, "share an environment");
   const owner = await loadUser(ctx, ctx.userId);
   if (!owner.emailVerified) reject("Verify your email before sharing an environment.");
-  const { limits } = getPlanState(owner);
-  if (!limits.canShare)
+  const limits = (await getProjectPlanState(ctx, project))?.limits;
+  if (!limits?.canShare)
     createError({ code: ErrorCode.PRO_PLAN_REQUIRED, message: "Sharing requires Pro." });
   const environment = await ctx.db.get(target.environmentId);
   if (!environment || environment.projectId !== project._id) notFoundError("environment");
@@ -366,11 +372,13 @@ export const resolve = protectedMutation({
     if (!share || share.recipientId !== ctx.userId) notFoundError("share");
     const project = await getProjectOrThrow(ctx, share.projectId);
     const owner = await findUser(ctx, share.ownerId);
+    const plan = await getProjectPlanState(ctx, project);
     if (
       project.isArchived ||
       project.ownerId !== share.ownerId ||
       !owner?.emailVerified ||
-      !hasPaidAccess(owner) ||
+      !plan ||
+      (!plan.isPro && !plan.inGracePeriod) ||
       !(await isUnlockedByOwnerPlan(ctx, project))
     ) {
       permissionError("use this environment share");

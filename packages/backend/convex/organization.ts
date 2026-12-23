@@ -1,15 +1,28 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import type { ActionCtx, MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
+import { canManageProject, getProjectRole } from "./lib/access";
 import { betterAuthAdapter, type BetterAuthWhere } from "./lib/betterAuthStore";
-import { revokeUserProjectAccess } from "./lib/deprovisioning";
+import {
+  listActiveOrganizationProjects,
+  listActiveSharesByProject,
+  listActiveSharesByUser,
+} from "./lib/data";
+import { findSuccessorShare, revokeUserProjectAccess } from "./lib/deprovisioning";
 import { parseProviderDomains, verifyDomainOwnership } from "./lib/domainVerification";
 import { createError, ErrorCode, permissionError } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedQuery } from "./lib/middleware";
+import { findOrganizationPlan, isOrganizationAdmin as isOrgAdmin } from "./lib/organizations";
 import { checkRateLimit } from "./lib/rateLimit";
 import { getSiteUrl } from "./lib/site";
-import { ErrorSeverity, type ProtectedActionCtx, type ProtectedQueryCtx } from "./lib/types";
+import {
+  EmailKind,
+  ErrorSeverity,
+  type ProtectedActionCtx,
+  type ProtectedQueryCtx,
+} from "./lib/types";
 
 const log = createLogger("organization");
 
@@ -112,10 +125,6 @@ function parseRoles(role: string): string[] {
     .split(",")
     .map((entry) => entry.trim())
     .filter(Boolean);
-}
-
-function isOrgAdmin(role: string): boolean {
-  return parseRoles(role).some((entry) => entry === "owner" || entry === "admin");
 }
 
 function maskClientId(clientId: unknown): string {
@@ -320,10 +329,27 @@ export const getOrganizationSettings = protectedQuery({
       return ownerDiff || a.email.localeCompare(b.email);
     });
 
+    let invitations: Array<{ id: string; email: string; role: string; expiresAt: number }> = [];
     let ssoProviders: SanitizedSsoProvider[] = [];
     let scimConnections: Array<{ id: string; providerId: string }> = [];
 
     if (selectedMembership.isAdmin) {
+      const now = Date.now();
+      invitations = (
+        await findMany(ctx, "invitation", [
+          { field: "organizationId", value: selectedMembership.id },
+          { field: "status", value: "pending" },
+        ])
+      )
+        .map((row) => ({
+          id: String(row._id),
+          email: String(row.email),
+          role: String(row.role ?? "member"),
+          expiresAt: Number(row.expiresAt),
+        }))
+        .filter((invitation) => invitation.expiresAt > now)
+        .sort((a, b) => a.email.localeCompare(b.email));
+
       const providerRows = (await findMany(ctx, "ssoProvider", [
         { field: "organizationId", value: selectedMembership.id },
       ])) as SsoProviderRow[];
@@ -370,6 +396,7 @@ export const getOrganizationSettings = protectedQuery({
         role: selectedMembership.role,
         isAdmin: selectedMembership.isAdmin,
         members,
+        invitations,
         ssoProviders,
         scimConnections,
       },
@@ -384,6 +411,18 @@ export const listPendingKeyRotations = protectedQuery({
       .query("pendingKeyRotation")
       .withIndex("by_owner", (q) => q.eq("ownerId", ctx.userId))
       .collect();
+    // An organization's admins can finish a rotation too, so it doesn't wait for one person.
+    for (const share of await listActiveSharesByUser(ctx, ctx.userId)) {
+      const project = await ctx.db.get(share.projectId);
+      if (project?.organizationId === undefined) continue;
+      if (!canManageProject(await getProjectRole(ctx, project, ctx.userId))) continue;
+      rows.push(
+        ...(await ctx.db
+          .query("pendingKeyRotation")
+          .withIndex("by_project", (q) => q.eq("projectId", project._id))
+          .collect()),
+      );
+    }
     const rotations = await Promise.all(
       rows.map(async (row) => {
         const project = await ctx.db.get(row.projectId);
@@ -437,6 +476,109 @@ export const _canLinkScimUser = internalQuery({
   },
 });
 
+/**
+ * Projects that would be left without anyone who can open them if this member went. Only someone
+ * who already holds a project's key can take it over.
+ */
+export const _listProjectsOnlyMemberHolds = internalQuery({
+  args: {
+    organizationId: v.string(),
+    member: v.union(v.object({ userId: v.string() }), v.object({ memberIdOrEmail: v.string() })),
+  },
+  returns: v.array(v.string()),
+  handler: async (ctx, { organizationId, member }) => {
+    let userId: string | null;
+    if ("userId" in member) {
+      userId = member.userId;
+    } else if (member.memberIdOrEmail.includes("@")) {
+      const user = await findOne(ctx, "user", [
+        { field: "email", value: member.memberIdOrEmail.toLowerCase() },
+      ]);
+      userId = user ? String(user._id) : null;
+    } else {
+      const row = await findOne(ctx, "member", [{ field: "_id", value: member.memberIdOrEmail }]);
+      userId = row ? String(row.userId) : null;
+    }
+    if (!userId) return [];
+
+    const names: string[] = [];
+    for (const project of await listActiveOrganizationProjects(ctx, organizationId)) {
+      if (project.ownerId !== userId) continue;
+      if (!(await findSuccessorShare(ctx, project))) names.push(project.name);
+    }
+    return names;
+  },
+});
+
+export const _countActiveProjects = internalQuery({
+  args: { organizationId: v.string() },
+  returns: v.number(),
+  handler: async (ctx, { organizationId }) =>
+    (await listActiveOrganizationProjects(ctx, organizationId)).length,
+});
+
+/** Archived projects outlive a deleted organization as their owners' personal projects. */
+export const _releaseArchivedProjects = internalMutation({
+  args: { organizationId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { organizationId }) => {
+    const projects = await ctx.db
+      .query("project")
+      .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+      .collect();
+    const now = Date.now();
+    for (const project of projects) {
+      for (const share of await listActiveSharesByProject(ctx, project._id)) {
+        await ctx.db.patch(share._id, { revokedAt: now, updatedAt: now });
+      }
+      await ctx.db.patch(project._id, {
+        organizationId: undefined,
+        organizationAccess: undefined,
+        shareUsageCount: 0,
+        updatedAt: now,
+      });
+    }
+    const plan = await findOrganizationPlan(ctx, organizationId);
+    if (plan) await ctx.db.delete(plan._id);
+    return null;
+  },
+});
+
+/** Throws before an invitation is created or resent when this person sent too many. */
+export const _checkInvitationRateLimit = internalMutation({
+  args: { inviterId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { inviterId }) => {
+    await checkRateLimit(ctx, "organizationInvite", inviterId);
+    return null;
+  },
+});
+
+/** Better Auth runs its invitation hook in the request; this moves the email out of it. */
+export const _queueInvitationEmail = internalMutation({
+  args: {
+    inviterId: v.string(),
+    to: v.string(),
+    inviterName: v.string(),
+    organizationName: v.string(),
+    invitationId: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await ctx.scheduler.runAfter(0, internal.emails._send, {
+      userId: args.inviterId,
+      to: args.to,
+      data: {
+        kind: EmailKind.OrganizationInvitation,
+        inviterName: args.inviterName,
+        organizationName: args.organizationName,
+        invitationId: args.invitationId,
+      },
+    });
+    return null;
+  },
+});
+
 export const _handleMemberRemoved = internalMutation({
   args: {
     userId: v.string(),
@@ -460,6 +602,7 @@ export const _handleMemberRemoved = internalMutation({
       email: args.email,
       reason: "deprovisioned",
       requestedBy: "system:organization",
+      organizationId: args.organizationId,
     });
   },
 });

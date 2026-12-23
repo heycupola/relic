@@ -1,7 +1,12 @@
 import { type Infer, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { QueryCtx } from "./_generated/server";
-import { assertProjectAccess, assertProjectWriteAccess } from "./lib/access";
+import {
+  assertProjectAccess,
+  assertProjectWriteAccess,
+  canEditProject,
+  getProjectRole,
+} from "./lib/access";
 import { getProjectOrThrow } from "./lib/data";
 import { createError, ErrorCode, notFoundError } from "./lib/errors";
 import { generateSlug } from "./lib/helpers";
@@ -516,7 +521,7 @@ export const getTimelinePlan = protectedQuery({
       keyVersion: project.keyVersion,
       retentionLimit: await getRetentionLimit(ctx, project),
       historyPurgedAt,
-      canRestore: project.ownerId === ctx.userId,
+      canRestore: canEditProject(await getProjectRole(ctx, project, ctx.userId)),
       items,
     };
   },

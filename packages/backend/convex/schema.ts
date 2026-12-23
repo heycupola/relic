@@ -1,11 +1,17 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { accessRequestTables } from "./lib/accessRequestSchema";
+import {
+  organizationAccessValidator,
+  organizationTables,
+  projectAccessRoleValidator,
+} from "./lib/organizationSchema";
 import { previewTables } from "./lib/previewSchema";
 import { vaultTables } from "./lib/vaultSchema";
 
 export default defineSchema({
   ...accessRequestTables,
+  ...organizationTables,
   ...previewTables,
   ...vaultTables,
   // Independent, read-only publications. Deliberately not a projectShare: a recipient
@@ -55,7 +61,11 @@ export default defineSchema({
     name: v.string(),
     slug: v.string(),
     description: v.optional(v.string()),
+    // The person whose key wraps encryptedProjectKey. For an organization's project this is the
+    // member who created it, until they leave and it passes to another member.
     ownerId: v.string(),
+    organizationId: v.optional(v.string()),
+    organizationAccess: v.optional(organizationAccessValidator),
     encryptedProjectKey: v.string(),
     keyVersion: v.number(),
     shareUsageCount: v.number(),
@@ -65,11 +75,13 @@ export default defineSchema({
   })
     .index("by_owner", ["ownerId"])
     .index("by_owner_archived", ["ownerId", "isArchived"])
-    .index("by_owner_slug", ["ownerId", "slug"]),
+    .index("by_owner_slug", ["ownerId", "slug"])
+    .index("by_organization", ["organizationId"]),
   projectShare: defineTable({
     projectId: v.id("project"),
     userId: v.string(),
     encryptedProjectKey: v.string(),
+    role: v.optional(projectAccessRoleValidator),
     sharedBy: v.string(),
     sharedAt: v.number(),
     revokedAt: v.optional(v.number()),
@@ -191,6 +203,8 @@ export default defineSchema({
       v.literal("project.archived"),
       v.literal("project.unarchived"),
       v.literal("project.key_rotated"),
+      v.literal("project.moved_to_organization"),
+      v.literal("project.transferred"),
       v.literal("secret.created"),
       v.literal("secret.updated"),
       v.literal("secret.deleted"),
@@ -210,6 +224,7 @@ export default defineSchema({
       v.literal("share.added"),
       v.literal("share.revoked"),
       v.literal("share.key_updated"),
+      v.literal("share.role_updated"),
       v.literal("keys.rotated"),
       v.literal("apikey.created"),
       v.literal("apikey.revoked"),
@@ -263,6 +278,9 @@ export default defineSchema({
         allKeys: v.optional(v.boolean()),
         keyCount: v.optional(v.number()),
         grantExpiresAt: v.optional(v.number()),
+        organizationId: v.optional(v.string()),
+        organizationAccess: v.optional(organizationAccessValidator),
+        role: v.optional(projectAccessRoleValidator),
       }),
     ),
     timestamp: v.number(),

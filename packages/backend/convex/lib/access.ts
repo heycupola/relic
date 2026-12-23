@@ -2,7 +2,12 @@ import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { findActiveShare, findUser, listActiveOwnedProjects } from "./data";
 import { createError, ErrorCode, permissionError } from "./errors";
-import { getAccessibleProjectIds, getPlanState } from "./plans";
+import {
+  findOrganizationMember,
+  getOrganizationPlanState,
+  isOrganizationAdmin,
+} from "./organizations";
+import { getAccessibleProjectIds, getPlanState, type PlanState } from "./plans";
 import { ErrorSeverity } from "./types";
 
 export enum ProjectAccessReason {
@@ -18,13 +23,65 @@ export type ProjectAccessResult = {
   gracePeriodDaysRemaining?: number;
 };
 
-type AccessCtx = Pick<QueryCtx, "db" | "runQuery"> & { userId: string };
+type ReaderCtx = Pick<QueryCtx, "db" | "runQuery">;
+type AccessCtx = ReaderCtx & { userId: string };
 
-/** False when the owner was downgraded, the grace period ended and this project is over the free allowance. */
+/**
+ * - owner: holds the project's own copy of the key
+ * - admin: an owner or admin of the organization the project belongs to
+ * - editor: may change secrets, folders and environments
+ * - viewer: may read
+ */
+export type ProjectRole = "owner" | "admin" | "editor" | "viewer";
+
+export function canEditProject(role: ProjectRole | null): boolean {
+  return role === "owner" || role === "admin" || role === "editor";
+}
+
+export function canManageProject(role: ProjectRole | null): boolean {
+  return role === "owner" || role === "admin";
+}
+
+/** Null without a wrapped project key, or, for an organization's project, without membership. */
+export async function getProjectRole(
+  ctx: ReaderCtx,
+  project: Doc<"project">,
+  userId: string,
+): Promise<ProjectRole | null> {
+  if (project.ownerId === userId) return "owner";
+  const share = await findActiveShare(ctx, project._id, userId);
+  if (!share) return null;
+  if (project.organizationId === undefined) return "viewer";
+
+  const member = await findOrganizationMember(ctx, project.organizationId, userId);
+  if (!member) return null;
+  if (isOrganizationAdmin(member.role)) return "admin";
+  return share.role === "editor" || project.organizationAccess === "editor" ? "editor" : "viewer";
+}
+
+/** The plan that pays for this project: the organization's, or the owner's. */
+export async function getProjectPlanState(
+  ctx: ReaderCtx,
+  project: Doc<"project">,
+  now = Date.now(),
+): Promise<PlanState | null> {
+  if (project.organizationId !== undefined) {
+    return await getOrganizationPlanState(ctx, project.organizationId, now);
+  }
+  const owner = await findUser(ctx, project.ownerId);
+  return owner ? getPlanState(owner, now) : null;
+}
+
+/**
+ * False when the owner was downgraded, the grace period ended and this project is over the free
+ * allowance. An organization's projects stay readable after its plan ends; they stop taking writes.
+ */
 export async function isUnlockedByOwnerPlan(
-  ctx: Pick<QueryCtx, "db" | "runQuery">,
+  ctx: ReaderCtx,
   project: Doc<"project">,
 ): Promise<boolean> {
+  if (project.organizationId !== undefined) return true;
+
   const owner = await findUser(ctx, project.ownerId);
   if (!owner) return false;
 
@@ -43,12 +100,11 @@ export async function isProjectAccessible(
     return { accessible: false, reason: ProjectAccessReason.Archived };
   }
 
-  if (project.ownerId === ctx.userId) {
+  const role = await getProjectRole(ctx, project, ctx.userId);
+  if (role === "owner") {
     return { accessible: true, reason: ProjectAccessReason.WithinLimit };
   }
-
-  const share = await findActiveShare(ctx, project._id, ctx.userId);
-  if (!share || !(await isUnlockedByOwnerPlan(ctx, project))) {
+  if (!role || !(await isUnlockedByOwnerPlan(ctx, project))) {
     return { accessible: false, reason: ProjectAccessReason.Restricted };
   }
 
@@ -64,8 +120,7 @@ export async function assertProjectAccess(
   if (accessible) return;
 
   if (reason === ProjectAccessReason.Archived && options?.skipArchivedCheck) {
-    if (project.ownerId === ctx.userId) return;
-    if (await findActiveShare(ctx, project._id, ctx.userId)) return;
+    if (await getProjectRole(ctx, project, ctx.userId)) return;
     permissionError("access this project", ErrorSeverity.High);
   }
 
@@ -83,21 +138,44 @@ export async function assertProjectAccess(
   });
 }
 
-/** Shared projects are read-only for collaborators; only the owner may change their contents. */
-export async function assertProjectWriteAccess(
-  ctx: AccessCtx,
-  project: Doc<"project">,
+/** An organization's project takes changes only while the organization's plan is active. */
+export async function assertOrganizationCanWrite(
+  ctx: ReaderCtx,
+  organizationId: string,
 ): Promise<void> {
-  await assertProjectAccess(ctx, project);
-  if (project.ownerId !== ctx.userId) {
+  const state = await getOrganizationPlanState(ctx, organizationId);
+  if (state.isRestricted) {
     createError({
-      code: ErrorCode.INSUFFICIENT_PERMISSION,
-      message: "This project is shared with you as read-only. Ask the owner to make changes.",
+      code: ErrorCode.TEAM_PLAN_REQUIRED,
+      message:
+        "This organization's plan doesn't include projects. Existing projects are read-only.",
       severity: ErrorSeverity.Medium,
     });
   }
 }
 
+/** Personal shares are read-only. In an organization, editors and admins may change contents too. */
+export async function assertProjectWriteAccess(
+  ctx: AccessCtx,
+  project: Doc<"project">,
+): Promise<void> {
+  await assertProjectAccess(ctx, project);
+  if (!canEditProject(await getProjectRole(ctx, project, ctx.userId))) {
+    createError({
+      code: ErrorCode.INSUFFICIENT_PERMISSION,
+      message:
+        project.organizationId === undefined
+          ? "This project is shared with you as read-only. Ask the owner to make changes."
+          : "You have read-only access to this project. Ask an organization admin for the editor role.",
+      severity: ErrorSeverity.Medium,
+    });
+  }
+  if (project.organizationId !== undefined) {
+    await assertOrganizationCanWrite(ctx, project.organizationId);
+  }
+}
+
+/** For actions that need the owner's own copy of the project key. */
 export function assertProjectOwner(
   ctx: { userId: string },
   project: Doc<"project">,
@@ -110,4 +188,21 @@ export function assertProjectOwner(
       severity: ErrorSeverity.High,
     });
   }
+}
+
+/** The project owner, or an admin of the organization the project belongs to. */
+export async function assertProjectManager(
+  ctx: AccessCtx,
+  project: Doc<"project">,
+  action: string,
+): Promise<void> {
+  if (canManageProject(await getProjectRole(ctx, project, ctx.userId))) return;
+  createError({
+    code: ErrorCode.INSUFFICIENT_PERMISSION,
+    message:
+      project.organizationId === undefined
+        ? `Only the project owner can ${action}`
+        : `Only the project owner or an organization admin can ${action}`,
+    severity: ErrorSeverity.High,
+  });
 }

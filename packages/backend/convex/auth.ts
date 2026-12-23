@@ -23,6 +23,29 @@ function canRun(ctx: GenericCtx<DataModel>): ctx is CtxWithRun {
   return "runMutation" in ctx && "runQuery" in ctx;
 }
 
+const INVITATION_TTL_SECONDS = 7 * 24 * 60 * 60;
+const MAX_ORGANIZATION_MEMBERS = 1000;
+
+/**
+ * Stops a member from leaving or being removed while an organization project would be left with
+ * nobody who can open it. SCIM skips this: an identity provider's removal always goes through.
+ */
+async function assertMemberCanGo(
+  ctx: CtxWithRun,
+  organizationId: string,
+  member: { userId: string } | { memberIdOrEmail: string },
+) {
+  const names = await ctx.runQuery(internal.organization._listProjectsOnlyMemberHolds, {
+    organizationId,
+    member,
+  });
+  if (names.length === 0) return;
+  throw new APIError("BAD_REQUEST", {
+    code: "MEMBER_HOLDS_PROJECTS",
+    message: `Only this member can open ${names.join(", ")}. Give another member access, or archive the project, then try again.`,
+  });
+}
+
 const SITE_URL = getSiteUrl();
 // WebAuthn runs on the public web origin, not the Convex HTTP proxy's hostname.
 const relyingParty = new URL(SITE_URL);
@@ -161,6 +184,34 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
             });
           }
         }
+        if (request.path === "/organization/invite-member" && canRun(ctx)) {
+          const session = await getSessionFromCtx(request);
+          if (session) {
+            await ctx.runMutation(internal.organization._checkInvitationRateLimit, {
+              inviterId: session.user.id,
+            });
+          }
+        }
+        if (
+          (request.path === "/organization/leave" ||
+            request.path === "/organization/remove-member") &&
+          canRun(ctx)
+        ) {
+          const session = await getSessionFromCtx(request);
+          const active = (session?.session as { activeOrganizationId?: string } | undefined)
+            ?.activeOrganizationId;
+          const organizationId = request.body?.organizationId ?? active;
+          if (session && typeof organizationId === "string") {
+            const target = request.body?.memberIdOrEmail;
+            await assertMemberCanGo(
+              ctx,
+              organizationId,
+              request.path === "/organization/leave"
+                ? { userId: session.user.id }
+                : { memberIdOrEmail: String(target ?? "") },
+            );
+          }
+        }
         if (
           request.path === "/passkey/delete-passkey" ||
           request.path === "/passkey/update-passkey"
@@ -187,6 +238,21 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
         }
       }),
       after: createAuthMiddleware(async (request) => {
+        // Leaving doesn't run afterRemoveMember, but must take away the same access.
+        if (request.path === "/organization/leave" && canRun(ctx)) {
+          const left = request.context.returned as
+            | { userId?: unknown; organizationId?: unknown }
+            | undefined;
+          if (typeof left?.userId === "string" && typeof left.organizationId === "string") {
+            await ctx.runMutation(internal.organization._handleMemberRemoved, {
+              userId: left.userId,
+              organizationId: left.organizationId,
+              organizationName: "",
+              email: request.context.session?.user.email,
+            });
+          }
+          return;
+        }
         // Better Auth enforces the selection option when it verifies, but still offers "preferred" here.
         if (request.path !== "/passkey/generate-authenticate-options") return;
         const options = request.context.returned;
@@ -234,7 +300,38 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
       // Provides the enforced `banned` state SCIM uses for `active: false`.
       admin({ defaultRole: "user", adminRoles: ["admin"] }),
       organization({
+        membershipLimit: MAX_ORGANIZATION_MEMBERS,
+        invitationExpiresIn: INVITATION_TTL_SECONDS,
+        requireEmailVerificationOnInvitation: true,
+        sendInvitationEmail: async ({ id, email, inviter, organization: invitedTo }) => {
+          if (!canRun(ctx)) return;
+          await ctx.runMutation(internal.organization._queueInvitationEmail, {
+            inviterId: inviter.user.id,
+            to: email,
+            inviterName: inviter.user.name || inviter.user.email,
+            organizationName: invitedTo.name,
+            invitationId: id,
+          });
+        },
         organizationHooks: {
+          beforeDeleteOrganization: async ({ organization: deleted }) => {
+            if (!canRun(ctx)) return;
+            const active = await ctx.runQuery(internal.organization._countActiveProjects, {
+              organizationId: deleted.id,
+            });
+            if (active > 0) {
+              throw new APIError("BAD_REQUEST", {
+                code: "ORGANIZATION_HAS_PROJECTS",
+                message: "Archive this organization's projects before deleting it.",
+              });
+            }
+          },
+          afterDeleteOrganization: async ({ organization: deleted }) => {
+            if (!canRun(ctx)) return;
+            await ctx.runMutation(internal.organization._releaseArchivedProjects, {
+              organizationId: deleted.id,
+            });
+          },
           afterRemoveMember: async ({ member, user, organization: removedFrom }) => {
             if (!canRun(ctx)) return;
             await ctx.runMutation(internal.organization._handleMemberRemoved, {
