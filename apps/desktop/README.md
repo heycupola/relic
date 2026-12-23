@@ -54,7 +54,7 @@ doesn't install anything, sign in, notarize or publish a release. See
 
 ## First run
 
-1. Click the lock icon in the menu bar (or press the global shortcut, default **⌃⌥R**).
+1. Click the Relic icon in the menu bar (or press the global shortcut, default **⌃⌥R**).
 2. Press **↩** to open Settings, enter the absolute path of `relic` (for example
    `/opt/homebrew/bin/relic` or `~/.bun/bin/relic` written out in full), or use **Choose…**.
 3. Click **Trust**. The app records the resolved path and a SHA-256 of the file.
