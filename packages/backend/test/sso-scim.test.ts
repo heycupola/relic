@@ -162,33 +162,30 @@ async function generateScimToken(organizationId: string, admin: TestAccount, pro
   });
 }
 
+/** Sends the request through the deployed HTTP routes, as an identity provider does. */
 async function scimRequest(
   token: string,
   method: string,
   path: string,
   body?: unknown,
 ): Promise<{ status: number; json: Record<string, unknown> | null; text: string }> {
-  return await withAuth(async (auth) => {
-    const response = await auth.handler(
-      new Request(`${getSiteUrl()}/api/auth${path}`, {
-        method,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          "Content-Type": "application/scim+json",
-          Accept: "application/scim+json",
-        },
-        body: body === undefined ? undefined : JSON.stringify(body),
-      }),
-    );
-    const text = await response.text();
-    let json: Record<string, unknown> | null = null;
-    try {
-      json = text ? (JSON.parse(text) as Record<string, unknown>) : null;
-    } catch {
-      json = null;
-    }
-    return { status: response.status, json, text };
+  const response = await t.fetch(`/api/auth${path}`, {
+    method,
+    headers: {
+      Authorization: `Bearer ${token}`,
+      "Content-Type": "application/scim+json",
+      Accept: "application/scim+json",
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
   });
+  const text = await response.text();
+  let json: Record<string, unknown> | null = null;
+  try {
+    json = text ? (JSON.parse(text) as Record<string, unknown>) : null;
+  } catch {
+    json = null;
+  }
+  return { status: response.status, json, text };
 }
 
 async function shareProjectWith(owner: TestAccount, collaborator: TestAccount) {
@@ -408,7 +405,8 @@ describe("organization SSO", () => {
             spMetadata: {
               entityID: `${getSiteUrl()}/api/auth/sso/saml2/sp/metadata?providerId=entra`,
             },
-            mapping: { id: "nameID", email: "email", name: "displayName" },
+            idpMetadata: { entityID: "https://sts.windows.net/tenant/" },
+            mapping: { email: "email", name: "displayName" },
           },
         },
       }),
@@ -439,6 +437,10 @@ describe("organization SSO", () => {
       (provider) => provider.providerId === "entra",
     ) as Record<string, unknown>;
     expect(entraSettings.type).toBe("saml");
+    expect(entraSettings.samlConfig).toMatchObject({
+      idpEntityId: "https://sts.windows.net/tenant/",
+      hasIdpMetadata: false,
+    });
     expect(entraSettings.samlAcsUrl).toContain("/api/auth/sso/saml2/sp/acs/entra");
     expect(entraSettings.spMetadataUrl).toContain(
       "/api/auth/sso/saml2/sp/metadata?providerId=entra",
@@ -515,6 +517,21 @@ describe("organization SSO", () => {
     expect(signIn.url).toContain("https://idp.acme.test/authorize");
     expect(signIn.url).toContain("client_id=client-id-1234");
     expect(signIn.url).toContain(encodeURIComponent(`${getSiteUrl()}/api/auth/sso/callback/okta`));
+
+    // A SAML provider entered without metadata XML starts sign-in at its own URL.
+    await t.run((ctx) =>
+      ctx.runMutation(betterAuthAdapter.updateOne, {
+        input: {
+          model: "ssoProvider",
+          where: [{ field: "providerId", value: "entra" }],
+          update: { domainVerified: true },
+        },
+      }),
+    );
+    const samlSignIn = await withAuth(async (auth) =>
+      auth.api.signInSSO({ body: { providerId: "entra", callbackURL: "/dashboard" } }),
+    );
+    expect(samlSignIn.url).toContain("https://login.microsoftonline.com/tenant/saml2?SAMLRequest=");
 
     // SSO only signs in; it never touches the user's encrypted private key.
     const userAfter = await t.run((ctx) =>
@@ -898,6 +915,67 @@ describe("SCIM provisioning and deprovisioning", () => {
         (entry) => entry.action === "share.revoked" && entry.metadata?.reason === "deactivated",
       ),
     ).toBe(true);
+  });
+
+  test.each([
+    {
+      client: "Okta PUT",
+      method: "PUT",
+      body: (email: string, active: boolean) => ({ ...scimUserBody(email), active }),
+    },
+    {
+      client: "Okta PATCH",
+      method: "PATCH",
+      body: (_email: string, active: boolean) => ({
+        schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        Operations: [{ op: "replace", value: { active } }],
+      }),
+    },
+    {
+      client: "Entra ID PATCH",
+      method: "PATCH",
+      body: (_email: string, active: boolean) => ({
+        schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        Operations: [{ op: "Replace", path: "active", value: active ? "True" : "False" }],
+      }),
+    },
+    {
+      client: "Entra ID PATCH without a path",
+      method: "PATCH",
+      body: (_email: string, active: boolean) => ({
+        schemas: ["urn:ietf:params:scim:api:messages:2.0:PatchOp"],
+        Operations: [{ op: "Replace", value: { active: active ? "True" : "False" } }],
+      }),
+    },
+  ])("$client deactivates a user, ends their sessions, and can reactivate them", async (idp) => {
+    await setupComponent();
+    const owner = await createAccount("owner@acme.test");
+    const org = await createOrganization(owner, "Acme", "acme");
+    const scimToken = await generateScimToken(String(org.id), owner);
+    const email = "leaver@acme.test";
+    const created = await scimRequest(scimToken, "POST", "/scim/v2/Users", scimUserBody(email));
+    const userId = String(created.json?.id);
+    await sessionCookie(userId);
+    const path = `/scim/v2/Users/${userId}`;
+    const state = () =>
+      withAuth(async (_auth, context) => ({
+        banned: ((await context.internalAdapter.findUserById(userId)) as { banned?: boolean })
+          .banned,
+        sessions: (await context.internalAdapter.listSessions(userId)).length,
+      }));
+    expect(await state()).toMatchObject({ sessions: 1 });
+
+    const rejected = await scimRequest("wrong", idp.method, path, idp.body(email, false));
+    expect(rejected.status).toBe(401);
+    expect(await state()).toMatchObject({ sessions: 1 });
+
+    const deactivated = await scimRequest(scimToken, idp.method, path, idp.body(email, false));
+    expect(deactivated.status).toBeLessThan(300);
+    expect(await state()).toEqual({ banned: true, sessions: 0 });
+
+    const reactivated = await scimRequest(scimToken, idp.method, path, idp.body(email, true));
+    expect(reactivated.status).toBeLessThan(300);
+    expect(await state()).toMatchObject({ banned: false });
   });
 
   test("SCIM links existing users only when they are members or match a verified SSO domain", async () => {
