@@ -328,7 +328,7 @@ export interface SecretsDeleteOptions extends SecretsSetOptions {
   yes?: boolean;
 }
 
-interface SecretsTarget {
+export interface SecretsTarget {
   environment: Environment;
   folder?: Folder;
   data: EnvironmentData;
@@ -341,7 +341,7 @@ interface ProjectContext {
   encryptedProjectKey: string;
 }
 
-function parseScope(scope?: string): SecretScope | undefined {
+export function parseScope(scope?: string): SecretScope | undefined {
   if (scope === undefined) return undefined;
   const normalized = scope.toLowerCase() as SecretScope;
   if (!SCOPES.includes(normalized)) {
@@ -350,19 +350,19 @@ function parseScope(scope?: string): SecretScope | undefined {
   return normalized;
 }
 
-async function requireSession(deps: SecretsDeps): Promise<void> {
+export async function requireSession(deps: SecretsDeps): Promise<void> {
   if (!(await deps.hasSession())) {
     throw new SecretsCommandError(NOT_LOGGED_IN_MESSAGE, "not_logged_in");
   }
 }
 
-async function requireProjectId(deps: SecretsDeps, project?: string): Promise<string> {
+export async function requireProjectId(deps: SecretsDeps, project?: string): Promise<string> {
   const projectId = await deps.resolveProjectId(project);
   if (!projectId) throw new SecretsCommandError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
   return projectId;
 }
 
-async function resolveTarget(
+export async function resolveTarget(
   api: ProtectedApi,
   projectId: string,
   options: { environment: string; folder?: string },
