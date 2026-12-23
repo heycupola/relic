@@ -1,5 +1,5 @@
 import { Autumn } from "autumn-js";
-import { type BillingFeatureId, LEGACY_PRO_PLAN_ID, PRO_PLAN_ID, PRO_TRIAL_DAYS } from "./plans";
+import { type BillingFeatureId, isNewProPlan, LEGACY_PRO_PLAN_ID, PRO_TRIAL_DAYS } from "./plans";
 import { getSiteUrl } from "./site";
 
 let client: Autumn | null = null;
@@ -41,7 +41,7 @@ export const autumnApi = {
     // The old plan wins, so nobody loses its entitlements while both are attached.
     const pro =
       active.find((s) => s.planId === LEGACY_PRO_PLAN_ID) ??
-      active.find((s) => s.planId === PRO_PLAN_ID);
+      active.find((s) => isNewProPlan(s.planId));
 
     const usage: AutumnSnapshot["usage"] = {};
     for (const [featureId, balance] of Object.entries(result.balances)) {
@@ -75,7 +75,7 @@ export const autumnApi = {
       customerId: customer.id,
       planId,
       // The $9 plan never had a trial, so leave its settings alone.
-      ...(planId === PRO_PLAN_ID && {
+      ...(isNewProPlan(planId) && {
         freeTrial: trial
           ? { durationLength: PRO_TRIAL_DAYS, durationType: "day" as const, cardRequired: true }
           : null,

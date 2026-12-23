@@ -4,7 +4,13 @@ import type { Id, TableNames } from "./_generated/dataModel";
 import { internalAction, internalMutation } from "./_generated/server";
 import { deleteAccessRequestsForProject, deleteAccessRequestsForRequester } from "./accessRequest";
 import type { Id as BetterAuthId } from "./betterAuth/_generated/dataModel";
-import { createProCheckoutUrl, refreshPlan, requestUsageSync, toBillingCustomer } from "./billing";
+import {
+  billingIntervalValidator,
+  createProCheckoutUrl,
+  refreshPlan,
+  requestUsageSync,
+  toBillingCustomer,
+} from "./billing";
 import { autumnApi } from "./lib/autumn";
 import {
   findUser,
@@ -26,8 +32,8 @@ import { sendEmail, sendEmailDirect } from "./resend";
 const log = createLogger("user");
 
 export const getProPlan = protectedAction({
-  args: {},
-  handler: async (ctx) => {
+  args: { interval: v.optional(billingIntervalValidator) },
+  handler: async (ctx, { interval }) => {
     await checkRateLimit(ctx, "write");
 
     const refreshed = await refreshPlan(ctx, ctx.userId);
@@ -38,7 +44,7 @@ export const getProPlan = protectedAction({
     const user = await ctx.runQuery(components.betterAuth.user.loadUserById, {
       userId: ctx.userId,
     });
-    const checkoutLink = await createProCheckoutUrl(ctx, toBillingCustomer(user));
+    const checkoutLink = await createProCheckoutUrl(ctx, toBillingCustomer(user), interval);
 
     return { success: true, hasPro: false, checkoutLink, sessionId: null };
   },

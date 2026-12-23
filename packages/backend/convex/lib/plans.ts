@@ -1,10 +1,18 @@
 // Single source of truth for plan entitlements. The Autumn dashboard must mirror these
-// numbers (plans `pro_plan` and `pro_12`, features `projects` and `additional_shares`), since
+// numbers (plans `pro_plan`, `pro_12` and `pro_12_yearly`, features `projects` and `additional_shares`), since
 // Autumn only bills for the usage we report; it never decides access.
 
 /** The $9 plan sold until the new pricing. Its subscribers keep the price and the entitlements. */
 export const LEGACY_PRO_PLAN_ID = "pro_plan";
 export const PRO_PLAN_ID = "pro_12";
+/** The same plan as `pro_12`, paid once a year. */
+export const PRO_YEARLY_PLAN_ID = "pro_12_yearly";
+
+export type BillingInterval = "month" | "year";
+
+export function isNewProPlan(planId: string | undefined): boolean {
+  return planId === PRO_PLAN_ID || planId === PRO_YEARLY_PLAN_ID;
+}
 
 export const BillingFeature = {
   Projects: "projects",
@@ -70,6 +78,7 @@ export const PLANS: Record<PlanId, PlanLimits> = {
 };
 
 export const PLAN_PRICES_USD = { legacyPro: 9, pro: 12 } as const;
+export const PRO_YEARLY_PRICE_USD = 120;
 
 export const TEAM_PRICE_PER_PERSON_USD = 10;
 export const TEAM_MIN_PEOPLE = 3;
@@ -164,7 +173,7 @@ export function getPlanState(
   schedule = getPricingSchedule(),
 ): PlanState {
   const plan: PlanId = user.hasPro
-    ? user.subscriptionPlanId === PRO_PLAN_ID
+    ? isNewProPlan(user.subscriptionPlanId)
       ? "pro"
       : "legacyPro"
     : hasFreePlan(user, now, schedule)

@@ -69,6 +69,7 @@ type EmailData =
       userName: string;
       endsAt: number;
       priceUsd: number;
+      yearlyPriceUsd: number;
       trialDays: number;
     }
   | {
@@ -144,6 +145,7 @@ async function renderEmailTemplate(data: EmailData): Promise<string> {
           userName: data.userName,
           endsAt: data.endsAt,
           priceUsd: data.priceUsd,
+          yearlyPriceUsd: data.yearlyPriceUsd,
           trialDays: data.trialDays,
           upgradeUrl: getUpgradeUrl(),
         }),

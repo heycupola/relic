@@ -8,19 +8,12 @@ import type { ReactNode } from "react";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { useProOffer } from "@/hooks/useProOffer";
 import { useI18n } from "@/lib/i18n";
-import { useLocalizedPlans } from "@/lib/i18n/plans";
-import {
-  PRO_PRICE_USD,
-  PRO_TRIAL_DAYS,
-  TEAM_MIN_PEOPLE,
-  TEAM_PRICE_PER_PERSON_USD,
-} from "@/lib/plans";
+import { TEAM_MIN_PEOPLE, TEAM_PRICE_PER_PERSON_USD } from "@/lib/plans";
 import { ENTERPRISE_PATH } from "@/lib/site";
 import { primaryButton, secondaryButton } from "@/lib/styles";
+import { BillingIntervalPicker } from "./billing-interval";
 import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
-
-const UPGRADE_LOGIN_URL = `/login?returnUrl=${encodeURIComponent("/dashboard?action=upgrade")}`;
 
 const TEAM_PATH = "/dashboard/organization";
 
@@ -49,17 +42,17 @@ export function Pricing() {
   const userData = useQuery(api.user.getCurrentUser, isAuthenticated ? {} : "skip");
   const checkout = useProCheckout();
   const offer = useProOffer();
-  const plans = useLocalizedPlans();
 
   const hasPro = userData?.hasPro ?? false;
 
   const handleProClick = async () => {
     if (isLoading || hasPro) return;
     if (!isAuthenticated) {
-      router.push(UPGRADE_LOGIN_URL);
+      const upgradePath = `/dashboard?action=upgrade&billing=${offer.interval}`;
+      router.push(`/login?returnUrl=${encodeURIComponent(upgradePath)}`);
       return;
     }
-    if ((await checkout.startCheckout()) === "already_pro") router.push("/dashboard");
+    if ((await checkout.startCheckout(offer.interval)) === "already_pro") router.push("/dashboard");
   };
 
   const handleTeamClick = () => {
@@ -71,18 +64,17 @@ export function Pricing() {
     if (isLoading) return t("common.loading");
     if (checkout.isPending) return t("settings.checkout.redirectingToCheckout");
     if (hasPro) return t("plans.current");
-    if (!isAuthenticated) return t("plans.trialStart", { days: PRO_TRIAL_DAYS });
     return offer.action;
   })();
-  const proNote = isAuthenticated
-    ? offer.note
-    : t("plans.trialNote", { days: PRO_TRIAL_DAYS, price: plans.proPriceLabel });
 
   return (
     <SectionWrapper label={t("common.pricing")} id="pricing">
       <div className="site-container">
         <SectionHead title={t("common.pricing")}>
-          <SectionLink href={ENTERPRISE_PATH}>{t("common.enterprise")}</SectionLink>
+          <div className="flex flex-wrap items-center gap-x-6 gap-y-2">
+            <BillingIntervalPicker offer={offer} />
+            <SectionLink href={ENTERPRISE_PATH}>{t("common.enterprise")}</SectionLink>
+          </div>
         </SectionHead>
       </div>
       <div className="mx-auto w-full max-w-5xl">
@@ -96,10 +88,13 @@ export function Pricing() {
               <h3 id="plan-pro" className="text-xl font-medium tracking-tight">
                 Pro
               </h3>
-              <Price amount={PRO_PRICE_USD} period={t("plans.period")} />
+              <Price
+                amount={offer.priceUsd}
+                period={t(offer.interval === "year" ? "plans.periodYear" : "plans.period")}
+              />
             </div>
             <ul className="space-y-3 text-sm text-foreground/75">
-              {plans.proFeatures.map((feature) => (
+              {offer.proFeatures.map((feature) => (
                 <Feature key={feature.id}>
                   {feature.highlight}
                   {feature.rest}
@@ -112,10 +107,11 @@ export function Pricing() {
               <Feature>{t("plans.guard")}</Feature>
             </ul>
             <div className="space-y-1 text-sm text-foreground/60 tabular-nums">
-              {plans.addOns.map((addOn) => (
+              {offer.yearlyNote && <p>{offer.yearlyNote}</p>}
+              {offer.addOns.map((addOn) => (
                 <p key={addOn}>{addOn}</p>
               ))}
-              {!hasPro && proNote && <p>{proNote}</p>}
+              {!hasPro && offer.note && <p>{offer.note}</p>}
               {checkout.error && (
                 <p role="alert" className="text-red-700 dark:text-red-400">
                   {checkout.error}

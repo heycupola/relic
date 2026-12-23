@@ -133,7 +133,10 @@ const sections = [
               Without an active plan, you can still read, export, and delete your data, but you
               cannot add or change it
             </li>
-            <li>Paid subscriptions are billed in advance on a recurring basis</li>
+            <li>
+              Paid subscriptions are billed in advance, every month or every year depending on the
+              billing period you choose, and renew until you cancel
+            </li>
             <li>
               We may change our pricing with 30 days&apos; advance notice; continued use after the
               effective date constitutes acceptance of the new pricing

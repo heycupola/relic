@@ -19,6 +19,7 @@ import { protectedAction, protectedQuery } from "./lib/middleware";
 import {
   ADD_ON_PRICES_USD,
   BillingFeature,
+  type BillingInterval,
   type BillingFeatureId,
   FREE_END_NOTICE_MS,
   GRACE_PERIOD_DAYS,
@@ -32,12 +33,17 @@ import {
   PLANS,
   PRO_PLAN_ID,
   PRO_TRIAL_DAYS,
+  PRO_YEARLY_PLAN_ID,
+  PRO_YEARLY_PRICE_USD,
   paidSharesFor,
 } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
+import { getSiteUrl } from "./lib/site";
 import { EmailKind, ErrorSeverity } from "./lib/types";
 
 const log = createLogger("billing");
+
+export const billingIntervalValidator = v.union(v.literal("month"), v.literal("year"));
 
 const MAX_SYNC_ATTEMPTS = 6;
 const STALE_SYNC_MS = 10 * 60 * 1000;
@@ -238,20 +244,32 @@ function canStartTrial(user: User): boolean {
 }
 
 export const _loadCheckoutOptions = internalQuery({
-  args: { userId: v.string() },
+  args: { userId: v.string(), interval: billingIntervalValidator },
   returns: v.object({ planId: v.string(), trial: v.boolean() }),
-  handler: async (ctx, { userId }) => {
+  handler: async (ctx, { userId, interval }) => {
     if (!isNewPricingLive()) return { planId: LEGACY_PRO_PLAN_ID, trial: false };
-    return { planId: PRO_PLAN_ID, trial: canStartTrial(await loadUser(ctx, userId)) };
+    return {
+      planId: interval === "year" ? PRO_YEARLY_PLAN_ID : PRO_PLAN_ID,
+      trial: canStartTrial(await loadUser(ctx, userId)),
+    };
   },
 });
 
+/**
+ * Clients that can't ask for a billing interval, such as the terminal, leave it out. They get the
+ * dashboard page where the person picks one.
+ */
 export async function createProCheckoutUrl(
   ctx: Pick<ActionCtx, "runQuery">,
   customer: BillingCustomer,
+  interval?: BillingInterval,
 ): Promise<string | null> {
+  if (interval === undefined && isNewPricingLive()) {
+    return `${getSiteUrl()}/dashboard?action=upgrade`;
+  }
   const options = await ctx.runQuery(internal.billing._loadCheckoutOptions, {
     userId: customer.id,
+    interval: interval ?? "month",
   });
   return await autumnApi.createProCheckoutUrl(customer, options);
 }
@@ -428,12 +446,17 @@ export const getBillingOverview = protectedQuery({
     const projects = await listActiveOwnedProjects(ctx, ctx.userId);
     const included = state.limits.includedProjects;
     const offered = isNewPricingLive() ? "pro" : "legacyPro";
+    const isYearly = state.isPro && user.subscriptionPlanId === PRO_YEARLY_PLAN_ID;
 
     return {
       plan: state.isPro ? ("pro" as const) : state.plan,
       planName: getPlanName(state),
-      priceUsd:
-        state.plan === "legacyPro" || state.plan === "pro" ? PLAN_PRICES_USD[state.plan] : 0,
+      priceUsd: isYearly
+        ? PRO_YEARLY_PRICE_USD
+        : state.plan === "legacyPro" || state.plan === "pro"
+          ? PLAN_PRICES_USD[state.plan]
+          : 0,
+      interval: isYearly ? ("year" as const) : ("month" as const),
       canWrite: state.canWrite,
       trialEndsAt: state.isTrial ? user.trialEndsAt : undefined,
       freeEndsAt: state.plan === "free" ? getPricingSchedule().freeEndsAt : null,
@@ -446,6 +469,7 @@ export const getBillingOverview = protectedQuery({
       /** What this account gets when it starts Pro now. */
       offer: {
         priceUsd: PLAN_PRICES_USD[offered],
+        yearlyPriceUsd: offered === "pro" ? PRO_YEARLY_PRICE_USD : null,
         limits: PLANS[offered],
         trialDays: canStartTrial(user) ? PRO_TRIAL_DAYS : 0,
       },
@@ -534,6 +558,7 @@ export const _announceFreeEndPage = internalMutation({
           userName: user.name,
           endsAt: freeEndsAt,
           priceUsd: PLAN_PRICES_USD.pro,
+          yearlyPriceUsd: PRO_YEARLY_PRICE_USD,
           trialDays: PRO_TRIAL_DAYS,
         },
       });

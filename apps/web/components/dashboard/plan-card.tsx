@@ -4,6 +4,7 @@ import { api } from "@repo/backend";
 import { useAction } from "convex/react";
 import { ArrowRight, Check, ExternalLink } from "lucide-react";
 import { useState } from "react";
+import { BillingIntervalPicker } from "@/components/billing-interval";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { useProOffer } from "@/hooks/useProOffer";
 import { useFormat } from "@/lib/format";
@@ -129,9 +130,10 @@ export function PlanCard({
                 </li>
               ))}
             </ul>
+            <BillingIntervalPicker offer={offer} />
             <button
               type="button"
-              onClick={() => void checkout.startCheckout()}
+              onClick={() => void checkout.startCheckout(offer.interval)}
               disabled={checkout.isPending}
               aria-busy={checkout.isPending}
               className={`group flex w-full items-center justify-center gap-2 px-3 py-2.5 text-sm tabular-nums ${primaryButton}`}
@@ -144,6 +146,9 @@ export function PlanCard({
                 />
               )}
             </button>
+            {offer.yearlyNote && (
+              <p className="text-xs leading-5 text-muted-foreground">{offer.yearlyNote}</p>
+            )}
             {offer.note && <p className="text-xs leading-5 text-muted-foreground">{offer.note}</p>}
             {checkout.error && (
               <p role="alert" className={`text-sm wrap-anywhere ${tone.danger}`}>

@@ -23,6 +23,7 @@ import {
   getAccessibleProjectIds,
   getPlanState,
   PLAN_PRICES_USD,
+  PRO_YEARLY_PRICE_USD,
 } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { ErrorSeverity, type ProtectedActionCtx } from "./lib/types";
@@ -148,7 +149,7 @@ export const _createProject = internalMutation({
         status: "requiresProPlan" as const,
         message:
           plan === "none"
-            ? `Relic Pro is required to create projects. It costs $${PLAN_PRICES_USD.pro}/month.`
+            ? `Relic Pro is required to create projects. It costs $${PLAN_PRICES_USD.pro}/month or $${PRO_YEARLY_PRICE_USD}/year.`
             : `Project limit reached (${count}/${limits.includedProjects}). Upgrade to Pro for more projects.`,
       };
     }
