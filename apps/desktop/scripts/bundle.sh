@@ -44,9 +44,10 @@ fi
 
 APP=".build/Relic Desktop.app"
 rm -rf "$APP"
-mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks"
+mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Frameworks" "$APP/Contents/Resources"
 cp "$BIN" "$APP/Contents/MacOS/RelicDesktop"
 ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
+iconutil -c icns Resources/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 
 sed -e "s|__VERSION__|$VERSION|g" \
     -e "s|__BUILD_NUMBER__|$BUILD_NUMBER|g" \

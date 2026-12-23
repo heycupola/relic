@@ -25,7 +25,9 @@ env:
 jobs:
   test:
     name: Test Relic Desktop
-    runs-on: macos-latest
+    # Intel label: macos-latest is arm64, where GitHub has repeatedly had no free machine
+    # and cancels the job after 15 minutes. The app is built universal either way.
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v5
 
@@ -36,7 +38,7 @@ jobs:
   release:
     name: Build, sign, notarize, and publish
     needs: test
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     timeout-minutes: 60
 
     steps:
@@ -207,6 +209,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
+          # Manual runs create the tag here. Without this it lands on the default branch, not the built commit.
+          target_commitish: ${{ github.sha }}
           name: Relic Desktop ${{ steps.version.outputs.version }}
           body_path: ${{ runner.temp }}/Relic-Desktop-${{ steps.version.outputs.version }}.md
           draft: false
