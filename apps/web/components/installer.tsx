@@ -138,89 +138,88 @@ export function InstallPanel({ className }: { className?: string }) {
   const copied = by === 0 ? prompt.state : command.state;
 
   return (
-    <div
-      id="install"
-      className={cn("relative scroll-mt-24 border border-foreground/20 bg-background", className)}
-    >
-      <h2 className="sr-only">{t("common.install")}</h2>
-      <Tabs
-        id={`${id}-by`}
-        label={t("common.install")}
-        tabs={[t("home.installAgent"), t("editorial.terminal")]}
-        selected={by}
-        onSelect={setBy}
-        className="border-b border-border"
-        tabClassName="-mb-px border-b-2 border-transparent px-4 aria-selected:border-electric-ink sm:px-5"
-      />
-      {/* Both ways share one cell, so the page keeps its height. The one that is not shown takes no focus. */}
-      <div
-        id={`${id}-by-panel`}
-        role="tabpanel"
-        aria-labelledby={`${id}-by-${by}`}
-        className="grid bg-muted/30"
-      >
-        <div inert={by !== 0} className={cn(pane, by !== 0 && "invisible")}>
-          <p
-            lang="en-US"
-            dir="ltr"
-            className="min-w-0 flex-1 font-mono text-[13px] leading-6 text-pretty wrap-anywhere"
-          >
-            {AGENT_INSTALL_PROMPT}
-          </p>
-          <span className="shrink-0 self-end sm:self-center">
-            <CopyButton state={prompt.state} onClick={() => prompt.copy(AGENT_INSTALL_PROMPT)}>
-              {t("agents.copy")}
-            </CopyButton>
-          </span>
-        </div>
-        <div inert={by !== 1} className={cn(pane, by !== 1 && "invisible")}>
-          <div className="min-w-0 flex-1">
-            {/* With room for it, the choice of command stands in the bar of tabs above. */}
-            <MethodTabs
-              id={id}
-              selected={selected}
-              onSelect={choose}
-              className="-mt-2 flex-nowrap gap-x-0 overflow-x-auto [scrollbar-width:none] *:shrink-0 md:absolute md:end-5 md:top-0.5 md:mt-0 md:gap-x-3"
-            />
-            <div
-              id={`${id}-command`}
-              role="tabpanel"
-              aria-labelledby={selected == null ? undefined : `${id}-${selected}`}
+    <div id="install" className={cn("scroll-mt-24", className)}>
+      <h2 className="mb-3 text-base font-medium">{t("common.install")}</h2>
+      <div className="relative border border-foreground/20 bg-background">
+        <Tabs
+          id={`${id}-by`}
+          label={t("common.install")}
+          tabs={[t("home.installAgent"), t("editorial.terminal")]}
+          selected={by}
+          onSelect={setBy}
+          className="border-b border-border"
+          tabClassName="-mb-px border-b-2 border-transparent px-4 aria-selected:border-electric-ink sm:px-5"
+        />
+        {/* Both ways share one cell, so the page keeps its height. The one that is not shown takes no focus. */}
+        <div
+          id={`${id}-by-panel`}
+          role="tabpanel"
+          aria-labelledby={`${id}-by-${by}`}
+          className="grid bg-muted/30"
+        >
+          <div inert={by !== 0} className={cn(pane, by !== 0 && "invisible")}>
+            <p
+              lang="en-US"
+              dir="ltr"
+              className="min-w-0 flex-1 font-mono text-[13px] leading-6 text-pretty wrap-anywhere"
             >
-              <code
-                lang="en-US"
-                dir="ltr"
-                className="block overflow-x-auto font-mono text-[13px] leading-6 whitespace-nowrap [scrollbar-width:none] max-md:pt-2 [&::-webkit-scrollbar]:hidden"
-              >
-                <span aria-hidden="true" className="me-3 text-ink select-none">
-                  $
-                </span>
-                {method?.command}
-              </code>
-            </div>
+              {AGENT_INSTALL_PROMPT}
+            </p>
+            <span className="shrink-0 self-end sm:self-center">
+              <CopyButton state={prompt.state} onClick={() => prompt.copy(AGENT_INSTALL_PROMPT)}>
+                {t("agents.copy")}
+              </CopyButton>
+            </span>
           </div>
-          <span className="shrink-0 self-end sm:self-center">
-            <CopyButton
-              state={command.state}
-              label={t("common.copyInstall")}
-              onClick={() => method && command.copy(method.command)}
-            >
-              {t("common.copy")}
-            </CopyButton>
-          </span>
+          <div inert={by !== 1} className={cn(pane, by !== 1 && "invisible")}>
+            <div className="min-w-0 flex-1">
+              {/* With room for it, the choice of command stands in the bar of tabs above. */}
+              <MethodTabs
+                id={id}
+                selected={selected}
+                onSelect={choose}
+                className="-mt-2 flex-nowrap gap-x-0 overflow-x-auto [scrollbar-width:none] *:shrink-0 md:absolute md:end-5 md:top-0.5 md:mt-0 md:gap-x-3"
+              />
+              <div
+                id={`${id}-command`}
+                role="tabpanel"
+                aria-labelledby={selected == null ? undefined : `${id}-${selected}`}
+              >
+                <code
+                  lang="en-US"
+                  dir="ltr"
+                  className="block overflow-x-auto font-mono text-[13px] leading-6 whitespace-nowrap [scrollbar-width:none] max-md:pt-2 [&::-webkit-scrollbar]:hidden"
+                >
+                  <span aria-hidden="true" className="me-3 text-ink select-none">
+                    $
+                  </span>
+                  {method?.command}
+                </code>
+              </div>
+            </div>
+            <span className="shrink-0 self-end sm:self-center">
+              <CopyButton
+                state={command.state}
+                label={t("common.copyInstall")}
+                onClick={() => method && command.copy(method.command)}
+              >
+                {t("common.copy")}
+              </CopyButton>
+            </span>
+          </div>
         </div>
+        <output
+          aria-live="polite"
+          className={
+            copied === "failed"
+              ? "block border-t border-border px-4 py-2 text-xs text-red-700 sm:px-5 dark:text-red-400"
+              : "sr-only"
+          }
+        >
+          {copied === "copied" && t("common.copiedCommand")}
+          {copied === "failed" && (by === 0 ? t("agents.copyFailed") : t("common.copyManually"))}
+        </output>
       </div>
-      <output
-        aria-live="polite"
-        className={
-          copied === "failed"
-            ? "block border-t border-border px-4 py-2 text-xs text-red-700 sm:px-5 dark:text-red-400"
-            : "sr-only"
-        }
-      >
-        {copied === "copied" && t("common.copiedCommand")}
-        {copied === "failed" && (by === 0 ? t("agents.copyFailed") : t("common.copyManually"))}
-      </output>
     </div>
   );
 }
