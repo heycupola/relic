@@ -102,7 +102,7 @@ relic mcp --mode review -e development -f api
 
 - `check` exposes only `check-keys`. The names-only API answers whether requested keys exist. The result contains `ok`, `checked`, and `missing`.
 - `review` adds `run-with-secrets`. Each request needs an explicit list of keys and fresh local approval before Relic loads their values. The process receives the selected values plus a small set of system variables. Both output streams are discarded.
-- Without `--mode`, the original tools remain available. `--approval ask` or `--approval session` adds local confirmation to that tool set; the default is `off`. Neither setting changes the original output policy.
+- Without `--mode`, the original tools remain available. Each `run-with-secrets` request needs local approval by default (`--approval ask`). `--approval session` also lets you reuse an approval for the exact request, and `--approval off` runs commands without asking. No setting changes the original output policy.
 
 See the [tool schemas](https://docs.withrelic.com/development/mcp) and [example project](../../examples/agent-handoff).
 

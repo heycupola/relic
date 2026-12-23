@@ -88,7 +88,7 @@ claude mcp add --scope local relic -- relic mcp --mode check
 
 The only tool is `check-keys`. It checks names in `development` by default. If the agent also needs to run tests, change the server arguments to `mcp --mode review`. You approve each command and its exact key list locally. The command receives those values; the agent gets the exit status without logs.
 
-Check `relic mcp --help` for `--mode` first. Omitting it enables the original, broader tool set with best-effort output redaction. An approved program can still read its environment. Review the code it runs.
+Check `relic mcp --help` for `--mode` first. Omitting it enables the original, broader tool set, which asks you before each run and returns output with best-effort redaction. An approved program can still read its environment. Review the code it runs.
 
 Using [Wrapper](https://wrapper.sh) to follow your agent from a phone? Share the agent’s terminal in check mode. Keep sign-in and secret editing in a private terminal.
 

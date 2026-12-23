@@ -285,10 +285,10 @@ Configure a [coding agent](/guides/coding-agents) to launch the local MCP server
 ```bash
 relic mcp --mode check                         # Check names only
 relic mcp --mode review -e development -f api  # Also review individual runs
-relic mcp --approval ask                       # Original tools, including redacted logs
+relic mcp                                      # Original tools, including redacted logs
 ```
 
-With `--mode`, the server pins the linked project and defaults to the `development` root. Set `-e, --environment` and `-f, --folder` at startup. Without `--mode`, the original tools remain available and `--approval` defaults to `off`. See [MCP modes and tool inputs](/development/mcp#restricted-modes).
+With `--mode`, the server pins the linked project and defaults to the `development` root. Set `-e, --environment` and `-f, --folder` at startup. Without `--mode`, the original tools remain available and `--approval` defaults to `ask`, so you approve each run. See [MCP modes and tool inputs](/development/mcp#restricted-modes).
 
 ### `relic upgrade`
 

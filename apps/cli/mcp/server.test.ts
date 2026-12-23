@@ -25,6 +25,7 @@ import {
 import { RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP } from "./run-command";
 import {
   createMcpServer,
+  resolveApprovalMode,
   type McpServerOptions,
   type RunWithSecretsArgs,
   type RunWithSecretsDeps,
@@ -319,6 +320,29 @@ describe("runWithSecrets with approval on", () => {
     expect(isError(result)).toBe(false);
     expect(calls[0]!.request?.keyNames).toBeNull();
     expect(calls[0]!.text).toContain("Key names: (not listed)");
+  });
+});
+
+describe("resolveApprovalMode", () => {
+  const target = { projectId: "p1", environment: "development" };
+
+  test("asks by default and keeps an explicit choice", () => {
+    expect(resolveApprovalMode({})).toBe("ask");
+    expect(resolveApprovalMode({ approval: "session" })).toBe("session");
+    expect(resolveApprovalMode({ approval: "off" })).toBe("off");
+  });
+
+  test("review mode always asks", () => {
+    expect(resolveApprovalMode({}, { ...target, mode: "review" })).toBe("ask");
+  });
+
+  test("the default refuses a run when no prompt is available", async () => {
+    const h = harness();
+    const gate = new ApprovalGate({ mode: resolveApprovalMode({}), prompt: null });
+    const result = await runWithSecrets(args(), gate, undefined, h.deps);
+    expect(result).toMatchObject({ isError: true });
+    expect(JSON.stringify(result)).toContain("mcp#require-local-approval");
+    expect(h.events).toEqual([]);
   });
 });
 

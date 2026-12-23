@@ -60,7 +60,7 @@ In a linked project, configure your client to start `relic mcp --mode check`. Fo
 }
 ```
 
-Ask which required keys are missing. The server checks names only. For locally approved commands that return status without logs, switch to `--mode review`. Check `relic mcp --help` for support before connecting. Omitting `--mode` enables a broader set of tools.
+Ask which required keys are missing. The server checks names only. For locally approved commands that return status without logs, switch to `--mode review`. Check `relic mcp --help` for support before connecting. Omitting `--mode` enables a broader set of tools and asks you before each run.
 
 [Client configurations](https://withrelic.com/agents) · [MCP reference](https://docs.withrelic.com/development/mcp)
 
