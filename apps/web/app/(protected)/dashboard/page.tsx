@@ -6,6 +6,7 @@ import { LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityLogsCard } from "@/components/dashboard/activity-logs-card";
 import { ApiKeysCard } from "@/components/dashboard/api-keys-card";
+import { AppsCard } from "@/components/dashboard/app-promos";
 import { GetStartedCard } from "@/components/dashboard/get-started-card";
 import { PlanCard } from "@/components/dashboard/plan-card";
 import { CardSkeleton } from "@/components/dashboard/primitives";
@@ -20,6 +21,7 @@ import { type Stat, StatStrip } from "@/components/dashboard/stat-strip";
 import { Dialog } from "@/components/dialog";
 import { ContentArt } from "@/components/hero-art/content-art";
 import { StatusBox } from "@/components/status-box";
+import { useDismissed } from "@/hooks/useDismissed";
 import { usePaginatedActionLogs } from "@/hooks/usePaginatedActionLogs";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { authClient } from "@/lib/auth";
@@ -62,29 +64,6 @@ const STATUS_ORDER = { owned: 0, shared: 0, restricted: 1, archived: 2 } as cons
 const GET_STARTED_DISMISSED_KEY = "relic:get-started-dismissed";
 /** Owners whose first project is older than this are past onboarding even if no secret shows up in the first page of activity. */
 const ESTABLISHED_AFTER_MS = 7 * 86_400_000;
-
-function useGetStartedDismissed() {
-  const [dismissed, setDismissed] = useState(false);
-
-  useEffect(() => {
-    try {
-      setDismissed(localStorage.getItem(GET_STARTED_DISMISSED_KEY) === "1");
-    } catch {
-      // Storage can be unavailable (private mode, blocked cookies).
-    }
-  }, []);
-
-  const dismiss = () => {
-    setDismissed(true);
-    try {
-      localStorage.setItem(GET_STARTED_DISMISSED_KEY, "1");
-    } catch {
-      // Then it only stays hidden for this page view.
-    }
-  };
-
-  return [dismissed, dismiss] as const;
-}
 
 function greeting(t: Translate, name?: string) {
   const hour = new Date().getHours();
@@ -185,7 +164,7 @@ export default function DashboardPage() {
   const freeEndsAt = billing?.freeEndsAt ?? null;
   const isNewUser = !isLoading && projects.length === 0;
 
-  const [getStartedDismissed, dismissGetStarted] = useGetStartedDismissed();
+  const [getStartedDismissed, dismissGetStarted] = useDismissed(GET_STARTED_DISMISSED_KEY);
   const hasSecrets =
     actionLogs.some((log) => log.action.startsWith("secret")) ||
     ownedActive.some((p) => p.since !== undefined && Date.now() - p.since > ESTABLISHED_AFTER_MS);
@@ -412,6 +391,7 @@ export default function DashboardPage() {
           </aside>
         </div>
 
+        {!isLoading && !logsLoading && !showGetStarted && <AppsCard />}
         {!showGetStarted && <QuickActionsCard />}
 
         <section aria-labelledby="machine-access-heading" className="flex flex-col gap-px">

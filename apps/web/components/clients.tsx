@@ -12,7 +12,14 @@ import {
 import Link from "next/link";
 import { type ComponentType, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
-import { SITE_DOCS_URL, SITE_OPENVSX_URL, SITE_RELEASES_URL, SITE_VSCODE_URL } from "@/lib/site";
+import {
+  DOWNLOAD_PATH,
+  SITE_CHROME_URL,
+  SITE_DOCS_URL,
+  SITE_OPENVSX_URL,
+  SITE_RELEASES_URL,
+  SITE_VSCODE_URL,
+} from "@/lib/site";
 import { primaryButton } from "@/lib/styles";
 import { ChromeScene, EditorScene, MenuBarScene, TerminalScene, WebScene } from "./client-scenes";
 import styles from "./clients.module.css";
@@ -29,8 +36,7 @@ interface ClientLink {
 const CLIENTS: {
   title: MessageKey;
   text: MessageKey;
-  /** Missing for a client that people cannot install yet. */
-  action?: ClientLink;
+  action: ClientLink;
   link: ClientLink;
   Icon: LucideIcon;
   Scene: ComponentType;
@@ -64,6 +70,7 @@ const CLIENTS: {
     text: "home.clientChromeText",
     Icon: Puzzle,
     Scene: ChromeScene,
+    action: { href: SITE_CHROME_URL, label: "download.chrome" },
     link: { href: `${SITE_DOCS_URL}/guides/browser-extension`, label: "home.clientsDocs" },
   },
   {
@@ -71,6 +78,7 @@ const CLIENTS: {
     text: "home.clientDesktopText",
     Icon: AppWindowMac,
     Scene: MenuBarScene,
+    action: { href: `${DOWNLOAD_PATH}#mac`, label: "download.mac" },
     link: { href: `${SITE_DOCS_URL}/guides/desktop-app`, label: "home.clientsDocs" },
   },
 ];
@@ -121,7 +129,7 @@ export function Clients() {
     <SectionWrapper label={t("home.clients")} id="clients">
       <div className="site-container">
         <SectionHead title={t("home.clients")}>
-          <SectionLink href={SITE_DOCS_URL}>{t("home.clientsDocs")}</SectionLink>
+          <SectionLink href={DOWNLOAD_PATH}>{t("download.all")}</SectionLink>
         </SectionHead>
       </div>
       <div
@@ -183,7 +191,7 @@ export function Clients() {
                   {t(text)}
                 </p>
                 <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 md:flex-row-reverse">
-                  {action && <ActionLink {...action} />}
+                  <ActionLink {...action} />
                   <SectionLink href={link.href}>{t(link.label)}</SectionLink>
                 </div>
               </div>

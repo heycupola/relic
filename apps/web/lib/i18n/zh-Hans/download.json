@@ -1,0 +1,21 @@
+{
+  "download.nav": "下载",
+  "download.title": "下载 Relic",
+  "download.description": "在终端、菜单栏、编辑器或浏览器中使用 Relic。",
+  "download.first": "从这里开始。Mac 应用和两个扩展都通过 CLI 工作。",
+  "download.files": "直接下载",
+  "download.release": "{version} 版本说明",
+  "download.apps": "应用和扩展",
+  "download.mac": "下载 Mac 版",
+  "download.macNeeds": "需要 macOS 14 或更高版本以及 CLI",
+  "download.needsCli": "需要 CLI",
+  "download.chrome": "添加到 Chrome",
+  "download.connect": "然后将其连接到 CLI",
+  "download.more": "代理、CI 和服务器",
+  "download.agentsText": "让代理检查缺少哪些密钥，或运行你批准的命令。",
+  "download.actionsText": "在工作流中安装 Relic，并使用你的机密运行步骤。",
+  "download.kubernetesText": "通过 External Secrets Operator 将机密同步到集群。",
+  "download.everywhere": "在你工作的地方使用 Relic",
+  "download.all": "所有下载",
+  "download.hide": "隐藏此建议"
+}

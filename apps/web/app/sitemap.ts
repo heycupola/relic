@@ -4,17 +4,19 @@ import {
   AGENTS_PATH,
   BLOG_PATH,
   CHANGELOG_PATH,
+  DOWNLOAD_PATH,
   ENTERPRISE_PATH,
   getAbsoluteUrl,
   PUBLIC_SITE_ROUTES,
 } from "@/lib/site";
-import { AGENTS_UPDATED, ENTERPRISE_UPDATED, LEGAL_PAGES } from "@/lib/site-copy";
+import { AGENTS_UPDATED, DOWNLOAD_UPDATED, ENTERPRISE_UPDATED, LEGAL_PAGES } from "@/lib/site-copy";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const [posts, releases] = await Promise.all([getBlogPosts(), getChangelogEntries()]);
   const supported = releases.filter((release) => !release.deprecated);
   const dates = new Map<string, string>();
   dates.set(AGENTS_PATH, AGENTS_UPDATED);
+  dates.set(DOWNLOAD_PATH, DOWNLOAD_UPDATED);
   dates.set(ENTERPRISE_PATH, ENTERPRISE_UPDATED);
 
   for (const [slug, page] of Object.entries(LEGAL_PAGES)) {

@@ -16,8 +16,11 @@ import {
   CHANGELOG_FEED_PATH,
   CHANGELOG_PATH,
   COMPARISON_PATH,
+  DOWNLOAD_PATH,
   ENTERPRISE_PATH,
   getAbsoluteUrl,
+  MAC_DOWNLOAD_PATH,
+  SITE_CHROME_URL,
   SITE_DESCRIPTION,
   SITE_DOCS_URL,
   SITE_FAQS,
@@ -25,7 +28,7 @@ import {
   SITE_RELEASES_URL,
   SITE_URL,
 } from "./site";
-import { INSTALL_METHODS, WORKFLOWS } from "./site-copy";
+import { DESKTOP_INSTALL_COMMAND, INSTALL_METHODS, WORKFLOWS } from "./site-copy";
 
 const resources = `- [Documentation](${SITE_DOCS_URL}/introduction)
 - [CLI reference](${SITE_DOCS_URL}/guides/cli)
@@ -39,6 +42,7 @@ const resources = `- [Documentation](${SITE_DOCS_URL}/introduction)
 - [CI/CD](${SITE_DOCS_URL}/guides/ci-cd-integration)
 - [Relic compared with Doppler, Infisical, 1Password, and dotenvx](${getAbsoluteUrl(COMPARISON_PATH)})
 - [Source code](${SITE_GITHUB_URL})
+- [Downloads](${getAbsoluteUrl(DOWNLOAD_PATH)}): The CLI, Mac app, and extensions.
 - [Releases and binaries](${SITE_RELEASES_URL})
 - [Changelog](${getAbsoluteUrl(CHANGELOG_PATH)})
 - [Enterprise](${getAbsoluteUrl(ENTERPRISE_PATH)}): Dedicated and self-hosted deployments.
@@ -98,8 +102,9 @@ relic run -e development -- echo ok
 
 - CLI and terminal UI: install with curl, Homebrew, npm, Bun, or PowerShell. Prebuilt binaries are on [GitHub Releases](${SITE_RELEASES_URL}).
 - VS Code and Cursor: [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=cupola.relic-vscode) and [Open VSX](https://open-vsx.org/extension/cupola/relic-vscode).
-- macOS menu bar app: \`brew install --cask heycupola/tap/relic-desktop\`. See the [desktop guide](${SITE_DOCS_URL}/guides/desktop-app).
-- Web vault and Chrome extension: see the [documentation](${SITE_DOCS_URL}). The Chrome Web Store listing is not live yet.
+- macOS menu bar app: [download](${getAbsoluteUrl(MAC_DOWNLOAD_PATH)}) or \`${DESKTOP_INSTALL_COMMAND}\`. See the [desktop guide](${SITE_DOCS_URL}/guides/desktop-app).
+- Chrome extension: [Chrome Web Store](${SITE_CHROME_URL}), then run \`relic browser install\`.
+- Web vault: see the [web vault guide](${SITE_DOCS_URL}/guides/web-vault).
 
 ## How it works
 
