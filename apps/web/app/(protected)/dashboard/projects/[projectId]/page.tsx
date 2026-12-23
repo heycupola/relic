@@ -143,6 +143,7 @@ export default function ProjectVaultPage() {
     encryptedProjectKey: project.encryptedProjectKey,
     isOwner,
     ownerName,
+    organizationName: project.organizationName ?? undefined,
   };
 
   const userKeys =
@@ -163,11 +164,11 @@ export default function ProjectVaultPage() {
       onSelectEnvironment={setSelectedEnvironmentId}
       environmentData={environmentData}
       isLoadingEnvironment={activeEnvironmentId !== null && environmentData === undefined}
-      canEdit={isOwner}
+      canEdit={project.canEdit}
       onCreateSecret={handleCreateSecret}
       onUpdateSecret={handleUpdateSecret}
       onDeleteSecret={handleDeleteSecret}
-      onCreateEnvironment={isOwner ? handleCreateEnvironment : undefined}
+      onCreateEnvironment={project.canEdit ? handleCreateEnvironment : undefined}
       onCreateKeys={handleCreateKeys}
     />
   );

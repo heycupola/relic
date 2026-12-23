@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "Plán se zatím nepodařilo potvrdit. Za pár minut zkontrolujte přehled.",
   "account.subscription.delayed.status": "Pokud se plán stále neaktualizoval, napište na {email}.",
   "account.subscription.signedOut.title": "Zkontrolujte předplatné",
-  "account.subscription.signedOut.description": "Přihlaste se, abyste viděli svůj plán a mohli spravovat předplatné."
+  "account.subscription.signedOut.description": "Přihlaste se, abyste viděli svůj plán a mohli spravovat předplatné.",
+  "account.invite.loading": "Načítání pozvánky…",
+  "account.invite.title": "Připojit se k {organization}",
+  "account.invite.text": "{inviter} vás zve do této organizace v Relicu. Připojíte se jako {email}.",
+  "account.invite.accept": "Připojit se k organizaci",
+  "account.invite.joining": "Připojování…",
+  "account.invite.decline": "Odmítnout",
+  "account.invite.invalidTitle": "Tuto pozvánku nelze použít",
+  "account.invite.invalidText": "Možná vypršela, byla zrušena nebo byla odeslána na jinou adresu. Jste přihlášeni jako {email}.",
+  "account.invite.switch": "Použít jiný účet"
 }

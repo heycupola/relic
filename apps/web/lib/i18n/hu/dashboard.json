@@ -171,5 +171,8 @@
   "dashboard.activity.onboardingCompleted": "Bevezetés kész",
   "dashboard.time.justNow": "éppen most",
   "dashboard.time.today": "Ma",
-  "dashboard.time.yesterday": "Tegnap"
+  "dashboard.time.yesterday": "Tegnap",
+  "dashboard.activity.projectMoved": "Projekt szervezetbe helyezve",
+  "dashboard.activity.projectTransferred": "Projekt átadva egy másik tagnak",
+  "dashboard.activity.roleUpdated": "Közreműködő szerepe módosítva"
 }

@@ -171,5 +171,8 @@
   "dashboard.activity.onboardingCompleted": "Знайомство завершено",
   "dashboard.time.justNow": "щойно",
   "dashboard.time.today": "Сьогодні",
-  "dashboard.time.yesterday": "Учора"
+  "dashboard.time.yesterday": "Учора",
+  "dashboard.activity.projectMoved": "Проєкт перенесено до організації",
+  "dashboard.activity.projectTransferred": "Проєкт передано іншому учаснику",
+  "dashboard.activity.roleUpdated": "Роль учасника змінено"
 }

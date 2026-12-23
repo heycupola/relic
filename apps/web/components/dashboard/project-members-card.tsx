@@ -2,13 +2,23 @@
 
 import { Users } from "lucide-react";
 import { useFormat } from "@/lib/format";
-import { useI18n } from "@/lib/i18n";
+import { type MessageKey, useI18n } from "@/lib/i18n";
 import { CopyButton, DashboardCard, EmptyState, StatusLabel } from "./primitives";
+
+type ProjectRole = "owner" | "admin" | "editor" | "viewer";
+
+const ROLE_LABELS: Record<ProjectRole, MessageKey> = {
+  owner: "team.owner",
+  admin: "org.roleAdmin",
+  editor: "team.roleEditor",
+  viewer: "team.roleViewer",
+};
 
 export interface ProjectMember {
   id: string;
   userId: string;
   role: "owner" | "collaborator";
+  accessRole: ProjectRole | null;
   email: string | null;
   name: string | null;
   sharedAt: number;
@@ -19,9 +29,14 @@ export interface ProjectMember {
 export function ProjectMembersCard({
   members,
   canManage,
+  canEdit,
+  hasRoles,
 }: {
   members: ProjectMember[];
   canManage: boolean;
+  canEdit: boolean;
+  /** Only an organization's project has roles; other collaborators are read-only. */
+  hasRoles: boolean;
 }) {
   const { t } = useI18n();
   const { formatDate } = useFormat();
@@ -42,8 +57,10 @@ export function ProjectMembersCard({
         collaborators.length === 0
           ? t("team.noCollaborators")
           : canManage
-            ? t("team.manageShares")
-            : t("team.readOnly")
+            ? t(hasRoles ? "team.manageRoles" : "team.manageShares")
+            : canEdit
+              ? undefined
+              : t("team.readOnly")
       }
     >
       {members.length === 0 ? (
@@ -73,7 +90,13 @@ export function ProjectMembersCard({
                       </span>
                     )}
                     <StatusLabel
-                      status={t(member.role === "owner" ? "team.owner" : "team.collaborator")}
+                      status={t(
+                        hasRoles
+                          ? ROLE_LABELS[member.accessRole ?? "viewer"]
+                          : member.role === "owner"
+                            ? "team.owner"
+                            : "team.collaborator",
+                      )}
                       toneName={member.role === "owner" ? "success" : "info"}
                     />
                   </div>

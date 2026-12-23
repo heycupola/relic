@@ -36,6 +36,7 @@ export default function ProjectsPage() {
         status: project.status,
         isOwner: true,
         shareCount: project.shareUsageCount ?? 0,
+        organizationName: project.organizationName ?? undefined,
         updatedAt: project.updatedAt,
       });
     }
@@ -49,6 +50,7 @@ export default function ProjectsPage() {
         isOwner: false,
         shareCount: 0,
         ownerName: share.ownerName !== "Unknown" ? share.ownerName : share.ownerEmail,
+        organizationName: share.organizationName ?? undefined,
         updatedAt: share.sharedAt,
       });
     }

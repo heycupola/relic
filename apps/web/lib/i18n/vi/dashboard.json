@@ -171,5 +171,8 @@
   "dashboard.activity.onboardingCompleted": "Đã hoàn tất hướng dẫn ban đầu",
   "dashboard.time.justNow": "vừa xong",
   "dashboard.time.today": "Hôm nay",
-  "dashboard.time.yesterday": "Hôm qua"
+  "dashboard.time.yesterday": "Hôm qua",
+  "dashboard.activity.projectMoved": "Đã chuyển dự án vào tổ chức",
+  "dashboard.activity.projectTransferred": "Đã giao dự án cho thành viên khác",
+  "dashboard.activity.roleUpdated": "Đã đổi vai trò cộng tác viên"
 }

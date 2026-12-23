@@ -171,5 +171,8 @@
   "dashboard.activity.onboardingCompleted": "راه‌اندازی اولیه کامل شد",
   "dashboard.time.justNow": "همین حالا",
   "dashboard.time.today": "امروز",
-  "dashboard.time.yesterday": "دیروز"
+  "dashboard.time.yesterday": "دیروز",
+  "dashboard.activity.projectMoved": "پروژه به یک سازمان منتقل شد",
+  "dashboard.activity.projectTransferred": "پروژه به عضو دیگری سپرده شد",
+  "dashboard.activity.roleUpdated": "نقش همکار تغییر کرد"
 }

@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "We couldn’t confirm your plan yet. Check your dashboard in a few minutes.",
   "account.subscription.delayed.status": "If your plan still hasn’t updated, contact {email}.",
   "account.subscription.signedOut.title": "Check your subscription",
-  "account.subscription.signedOut.description": "Sign in to see your plan and manage your subscription."
+  "account.subscription.signedOut.description": "Sign in to see your plan and manage your subscription.",
+  "account.invite.loading": "Loading your invitation…",
+  "account.invite.title": "Join {organization}",
+  "account.invite.text": "{inviter} invited you to this organization on Relic. You’ll join as {email}.",
+  "account.invite.accept": "Join organization",
+  "account.invite.joining": "Joining…",
+  "account.invite.decline": "Decline",
+  "account.invite.invalidTitle": "This invitation can’t be used",
+  "account.invite.invalidText": "It may have expired, been cancelled, or been sent to another address. You’re signed in as {email}.",
+  "account.invite.switch": "Use another account"
 }

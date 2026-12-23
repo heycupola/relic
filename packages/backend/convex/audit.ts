@@ -4,6 +4,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
 import {
   assertProjectAccess,
+  canEditProject,
   canManageProject,
   getProjectRole,
   isUnlockedByOwnerPlan,
@@ -27,6 +28,7 @@ import {
 } from "./lib/data";
 import { createError, ErrorCode } from "./lib/errors";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { findOrganization } from "./lib/organizations";
 import { signSvixPayload } from "./lib/svix";
 import { ErrorSeverity } from "./lib/types";
 
@@ -215,6 +217,12 @@ export const getProjectActivity = protectedQuery({
       }),
     );
 
+    const role = await getProjectRole(ctx, project, ctx.userId);
+    const organization =
+      project.organizationId === undefined
+        ? null
+        : await findOrganization(ctx, project.organizationId);
+
     return {
       project: {
         id: project._id,
@@ -225,7 +233,9 @@ export const getProjectActivity = protectedQuery({
         isArchived: project.isArchived,
         createdAt: project.createdAt,
         updatedAt: project.updatedAt,
-        canManage: canManageProject(await getProjectRole(ctx, project, ctx.userId)),
+        organizationName: organization?.name ?? null,
+        canEdit: canEditProject(role),
+        canManage: canManageProject(role),
       },
       members: [
         {
