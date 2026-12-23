@@ -53,7 +53,7 @@ jobs:
       matrix:
         include:
           # Intel label for both Macs: macos-latest is arm64, where GitHub has
-          # repeatedly had no free machine. Both targets cross-compile.
+          # repeatedly had no free machine. The arm64 target cross-compiles.
           - os: macos-26-intel
             platform: darwin-arm64
             target: aarch64-apple-darwin
