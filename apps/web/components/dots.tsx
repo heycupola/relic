@@ -31,8 +31,15 @@ export interface Surface {
   still: boolean;
 }
 
-/** Repaints a canvas while it is on screen. With reduced motion, it paints one still frame. */
-export function useCanvas(paint: ((surface: Surface) => void) | null, deps: readonly unknown[]) {
+/**
+ * Repaints a canvas while it is on screen. With reduced motion, it paints one still frame.
+ * `settled` says that the next frame would be the same as the last, and then it is not painted.
+ */
+export function useCanvas(
+  paint: ((surface: Surface) => void) | null,
+  deps: readonly unknown[],
+  settled?: () => boolean,
+) {
   const ref = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -65,6 +72,7 @@ export function useCanvas(paint: ((surface: Surface) => void) | null, deps: read
       if (!visible || document.hidden) return;
       if (!motion.matches) request = requestAnimationFrame(tick);
       if (previous && now - previous < FRAME_MS - 2) return;
+      if (previous && settled?.()) return;
       time = motion.matches ? 0 : time + (previous ? Math.min(0.1, (now - previous) / 1000) : 0);
       previous = now;
       draw();
