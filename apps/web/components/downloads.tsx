@@ -16,10 +16,16 @@ import {
 } from "@/lib/site";
 import { DESKTOP_INSTALL_COMMAND } from "@/lib/site-copy";
 import { focusRing, primaryButton } from "@/lib/styles";
-import { ChromeScene, EditorScene, MenuBarScene, WebScene } from "./client-scenes";
+import {
+  ChromeScene,
+  CommandScene,
+  EditorScene,
+  MenuBarScene,
+  TerminalScene,
+  WebScene,
+} from "./client-scenes";
 import { CopyCommand } from "./copy-command";
 import { DotField } from "./dots";
-import { Installer } from "./installer";
 import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 
@@ -71,6 +77,20 @@ export function DownloadButton({ href, label }: { href: string; label: MessageKe
   );
 }
 
+/** The terminal UI, with the same project in the CLI beside it. */
+function TerminalShowcase() {
+  return (
+    <div className="grid gap-4 sm:gap-6 lg:grid-cols-[3fr_2fr]">
+      <div className="h-[21rem] sm:h-[24rem]">
+        <TerminalScene />
+      </div>
+      <div className="lg:h-[24rem]">
+        <CommandScene />
+      </div>
+    </div>
+  );
+}
+
 export function DownloadCli({ release }: { release?: { version: string; href: string } }) {
   const { t } = useI18n();
   return (
@@ -84,24 +104,21 @@ export function DownloadCli({ release }: { release?: { version: string; href: st
           )}
         </SectionHead>
       </div>
-      <div className="mx-auto grid w-full max-w-5xl divide-y divide-border border-t border-border md:grid-cols-[3fr_2fr] md:divide-x md:divide-y-0">
-        <div className="min-w-0 px-5 py-6 sm:px-8 lg:ps-12">
-          <h3 className="mb-2 font-medium">{t("common.install")}</h3>
-          <Installer />
-        </div>
-        <div className="flex min-w-0 flex-col">
-          <h3 className="px-5 pt-6 pb-3 font-medium sm:px-8">{t("download.files")}</h3>
-          <ul className="flex flex-1 flex-col divide-y divide-border border-t border-border">
+      <div className="mx-auto w-full max-w-5xl border-t border-border">
+        <Stage Scene={TerminalShowcase} className="lg:px-12" sceneClassName="h-auto" />
+        <div className="border-t border-border">
+          <h3 className="px-5 pt-6 pb-4 font-medium sm:px-8 lg:px-12">{t("download.files")}</h3>
+          <ul className="grid gap-px border-t border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
             {FILES.map(({ system, chip, file }) => (
-              <li key={file} className="flex flex-1">
+              <li key={file} className="flex bg-background">
                 <a
                   href={`${LATEST}/${file}`}
-                  className="group flex min-h-12 flex-1 items-center gap-3 px-5 text-sm transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground sm:px-8 lg:pe-12"
+                  className="group flex min-h-14 flex-1 items-center gap-2.5 px-5 text-sm transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground sm:px-8 lg:px-6 lg:in-[li:first-child]:ps-12 lg:in-[li:last-child]:pe-12"
                 >
                   <span className="font-medium">{system}</span>
-                  <span className="text-foreground/60">{chip}</span>
+                  <span className="whitespace-nowrap text-foreground/60">{chip}</span>
                   <Download
-                    className="ms-auto size-4 text-foreground/50 transition-colors group-hover:text-foreground"
+                    className="ms-auto size-4 shrink-0 text-foreground/50 transition-colors group-hover:text-foreground"
                     aria-hidden="true"
                   />
                 </a>
@@ -115,7 +132,15 @@ export function DownloadCli({ release }: { release?: { version: string; href: st
 }
 
 /** Plays a scene from its start when it comes into view. */
-function Stage({ Scene, className }: { Scene: ComponentType; className?: string }) {
+function Stage({
+  Scene,
+  className,
+  sceneClassName = "h-[23rem]",
+}: {
+  Scene: ComponentType;
+  className?: string;
+  sceneClassName?: string;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
 
@@ -140,7 +165,7 @@ function Stage({ Scene, className }: { Scene: ComponentType; className?: string 
       className={cn("relative overflow-hidden px-4 py-6 sm:px-8 sm:py-10", className)}
     >
       <DotField />
-      <div key={String(seen)} className="relative h-[23rem]">
+      <div key={String(seen)} className={cn("relative", sceneClassName)}>
         <Scene />
       </div>
     </div>
