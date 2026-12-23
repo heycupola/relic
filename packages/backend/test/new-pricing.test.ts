@@ -152,6 +152,17 @@ describe("new pricing", () => {
     ]);
   });
 
+  test("the overview offers what checkout sells", async () => {
+    const offer = async () => (await owner.asUser.query(api.billing.getBillingOverview, {})).offer;
+    expect(await offer()).toMatchObject({ priceUsd: 9, trialDays: 0, limits: { sso: true } });
+    launch();
+    expect(await offer()).toMatchObject({
+      priceUsd: 12,
+      trialDays: 7,
+      limits: { includedSharesPerProject: 2, canPurchaseShares: false, sso: false },
+    });
+  });
+
   test("people who had Pro get no second trial", async () => {
     await setPlan(t, owner.userId, "pro");
     await setPlan(t, owner.userId, "free");
@@ -185,6 +196,7 @@ describe("new pricing", () => {
       priceUsd: 12,
       trialEndsAt,
       canWrite: true,
+      offer: { trialDays: 0 },
     });
     await createProject(owner);
   });
@@ -256,6 +268,7 @@ describe("new pricing", () => {
       encryptedProjectKey: "epk",
     });
     await owner.asUser.query(api.environment.getEnvironmentData, { environmentId });
+    await owner.asUser.mutation(api.secret.exportSecrets, { projectId, environmentId });
 
     await expectConvexError(
       () =>
