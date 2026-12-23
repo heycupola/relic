@@ -76,7 +76,7 @@ or `relic vault expiry ITEM_ID --clear`. A local expiry does not revoke a provid
 
 ## Approve agent commands
 
-When the Relic CLI runs `relic mcp --approval ask` or `--approval session`, each
+When the Relic CLI runs `relic mcp` (`--approval ask`, the default) or `--approval session`, each
 command that needs secrets is sent to this app over a local Unix socket at
 `~/.config/relic/desktop/approval.sock`. The app shows the exact command and
 arguments, working directory, secret key names (never values), environment,

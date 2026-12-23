@@ -257,7 +257,7 @@ Relic caches data locally to reduce API calls. If you need to reset it:
 
 - **Unknown `--mode` option:** check `relic mcp --help` in the environment that launches the agent. Use a CLI that supports the flag. Removing it enables the broader tool set.
 - **No linked project:** start the client in the directory containing `relic.toml`. After changing the project, environment or folder, restart the MCP server.
-- **No approval prompt:** review mode requires a macOS dialog or a controlling Unix terminal. Stay in [check mode](/guides/coding-agents) if the host doesn't provide one.
+- **No approval prompt:** review mode and the original `run-with-secrets` tool require a macOS dialog or a controlling Unix terminal. Stay in [check mode](/guides/coding-agents) if the host doesn't provide one, or see [Require local approval](/development/mcp#require-local-approval) for the original tools.
 - **A key exists but a test fails:** a name check doesn't validate the value. Review mode deliberately returns no logs. Investigate in a private terminal.
 
 ## What never to paste (Discord / GitHub / DMs)

@@ -18,7 +18,7 @@ Inspect the connected Relic server's tool schemas. Do not change its flags, star
 
 ## Original MCP tool set
 
-When `check-keys` is absent and the operator intentionally enabled the original tools, `get-current-project` identifies the workspace and `list-secrets` returns key metadata. Use `list-projects` only when necessary. This version of `run-with-secrets` takes an environment instead of a key list and can return logs. Redaction is best effort; avoid commands that print sensitive data. Common env dumps (including interpreter `process.env` / `os.environ` one-liners) are refused by default and can only be enabled by the operator via `RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP=true` on the MCP server process; never ask operators to set it. Do not assume a local approval prompt is enabled.
+When `check-keys` is absent and the operator intentionally enabled the original tools, `get-current-project` identifies the workspace and `list-secrets` returns key metadata. Use `list-projects` only when necessary. This version of `run-with-secrets` takes an environment instead of a key list and can return logs. Redaction is best effort; avoid commands that print sensitive data. Common env dumps (including interpreter `process.env` / `os.environ` one-liners) are refused by default and can only be enabled by the operator via `RELIC_MCP_ALLOW_DANGEROUS_ENV_DUMP=true` on the MCP server process; never ask operators to set it. Each run normally waits for local approval; never ask operators to turn it off, and do not assume it is on.
 
 ## CLI Commands
 

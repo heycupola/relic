@@ -48,7 +48,7 @@ import { type LaunchFlags, resolveLaunchFlags } from "./lib/delivery";
 import { ProfileError } from "./lib/profiles";
 import type { PushOptions } from "./lib/push/types";
 import type { McpOptions } from "./mcp/agent";
-import { APPROVAL_MODES } from "./mcp/approval";
+import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE } from "./mcp/approval";
 import pkg from "./package.json";
 
 // Chrome owns stdout on this path. Do not initialize the interactive CLI or its telemetry.
@@ -393,7 +393,7 @@ program
   .addOption(
     new Option(
       "--approval <policy>",
-      "Original tool set only: local approval for runs (default: off)",
+      `Original tool set only: local approval for runs (default: ${DEFAULT_APPROVAL_MODE})`,
     ).choices([...APPROVAL_MODES]),
   )
   .addHelpText(
@@ -403,8 +403,9 @@ Start in a linked project after 'relic login':
   relic mcp --mode check                 Check only the names an agent asks about
   relic mcp --mode review -f api         Approve the exact command and keys before each run
 
-Without --mode, the original tools can list projects and run commands with best-effort
-output redaction. Configure your client at https://withrelic.com/agents`,
+Without --mode, the original tools can list projects and, after you approve each run,
+run commands with best-effort output redaction. --approval off skips the prompt.
+Configure your client at https://withrelic.com/agents`,
   )
   .action(async (options: McpOptions) => {
     const { startMcpServer, McpSetupError } = await import("./mcp/server");

@@ -49,11 +49,15 @@ Use [client setup](https://withrelic.com/agents) for project configurations, inc
 
 ### Require local approval
 
-For the original tool set, start the server with `relic mcp --approval ask` to review each `run-with-secrets` request before Relic fetches the values. In your client's configuration, use `"args": ["mcp", "--approval", "ask"]`. This keeps the original output policy: the client receives logs with best-effort redaction.
+For the original tool set, `relic mcp` asks you to review each `run-with-secrets` request before Relic fetches the values. Set `--approval` to change that. Every setting keeps the original output policy: the client receives logs with best-effort redaction.
 
-- `off` is the default and keeps the existing behavior.
-- `ask` prompts on each run. Review the command, arguments, working directory, key names, credential source, project and environment.
+- `ask` is the default. It prompts on each run. Review the command, arguments, working directory, key names, credential source, project and environment.
 - `session` also lets you approve the exact request for up to 15 minutes in this server process. Changing the request requires another approval. Service token requests always require a fresh decision.
+- `off` runs every request without asking. In your client's configuration, use `"args": ["mcp", "--approval", "off"]`. An agent misled by a file or web page can then run a command that reads your secrets, so use it only where no one can answer a prompt.
+
+CLI versions up to 0.14.0 default to `off`. If you use one, pass `--approval ask` explicitly.
+
+After you upgrade, a server started without `--approval` refuses runs where no prompt is available. This includes Windows, containers, and CI jobs with a service token. The other tools keep working. With a local login, use [check mode](#restricted-modes) there. With a service token, set `--approval off` if you accept unprompted runs.
 
 On macOS, if [Relic Desktop](/guides/desktop-app) is running, it asks you to approve the request and requires Touch ID or your login password. If the app isn't running, Relic falls back to a native system dialog. Supported Unix systems use a controlling terminal. In approval modes, denial, timeout or an unavailable prompt prevents execution. Use `ask` when the assistant can change the files the command runs.
 

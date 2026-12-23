@@ -8,6 +8,8 @@ export { PromptBusyError, PromptUnavailableError } from "./approval-errors";
 
 export const APPROVAL_MODES = ["off", "ask", "session"] as const;
 export type ApprovalMode = (typeof APPROVAL_MODES)[number];
+/** Policy for the original tool set when the operator doesn't pass `--approval`. */
+export const DEFAULT_APPROVAL_MODE: ApprovalMode = "ask";
 
 export const DEFAULT_APPROVAL_TIMEOUT_MS = 120_000;
 export const MAX_SESSION_TTL_MS = 15 * 60_000;
@@ -74,7 +76,8 @@ const REFUSAL_MESSAGES: Record<ApprovalRefusal, string> = {
   denied: "The operator denied this request.",
   timeout: "The operator did not answer the approval prompt in time.",
   unavailable:
-    "No trusted local approval prompt is available (Relic Desktop app, macOS dialog or controlling terminal).",
+    "No trusted local approval prompt is available (Relic Desktop app, macOS dialog or controlling terminal). " +
+    "The operator can review the approval setting: https://docs.withrelic.com/development/mcp#require-local-approval.",
   failed: "The approval prompt failed.",
   busy: "Too many approval requests are already waiting for the operator.",
   invalid: "The request cannot be shown to the operator in full.",
