@@ -33,6 +33,7 @@
     "format": "turbo run format",
     "check-types": "turbo run check-types",
     "test": "turbo run test",
+    "verify": "turbo run lint format:check check-types --filter='!@repo/runner' && bun run --cwd apps/cli test",
     "prepare": "lefthook install",
     "lint:fix": "turbo run lint:fix",
     "format:check": "turbo run format:check"
