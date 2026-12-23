@@ -77,9 +77,6 @@ export async function Hero({ artwork }: { artwork: ArtVariant | "original" }) {
             <Trans id="common.installGuide" />
             <ArrowUpRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
           </a>
-          <p className="text-foreground/60 sm:ms-auto">
-            <Trans id="home.installLead" />
-          </p>
         </div>
       </div>
     </LocalizedSection>
