@@ -31,8 +31,8 @@ describe("MultiPatternMatcher", () => {
   });
 
   test("matches non-ascii text", () => {
-    expect(found(["şifre-ğizli"], "x = 'şifre-ğizli';")).toEqual([
-      { pattern: "şifre-ğizli", at: 5, text: "şifre-ğizli" },
+    expect(found(["pässwörd-日本"], "x = 'pässwörd-日本';")).toEqual([
+      { pattern: "pässwörd-日本", at: 5, text: "pässwörd-日本" },
     ]);
   });
 

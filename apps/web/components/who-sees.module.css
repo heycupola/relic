@@ -20,6 +20,28 @@
   clip-path: inset(0 0 0 var(--seam));
 }
 
+/* The names of the two sides. Each one sits against the line and is cut off where its side ends. */
+.device,
+.server {
+  position: absolute;
+  inset-block: 0;
+  overflow: hidden;
+  line-height: 2.75rem;
+  white-space: nowrap;
+}
+
+.device {
+  left: 0;
+  width: var(--seam);
+  text-align: right;
+}
+
+.server {
+  right: 0;
+  left: var(--seam);
+  text-align: left;
+}
+
 .edge {
   position: absolute;
   inset-block: 0;

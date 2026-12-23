@@ -1,14 +1,13 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { ArrowUpRight, Bot, type LucideIcon, SquareTerminal } from "lucide-react";
-import Link from "next/link";
+import { ArrowUpRight } from "lucide-react";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { AGENT_INSTALL_PROMPT, MCP_CLIENTS } from "@/lib/agent-setup";
 import { Trans, useI18n } from "@/lib/i18n";
 import { detectInstallMethod, installMethodIndex } from "@/lib/install-method";
-import { AGENTS_PATH, SITE_DOCS_URL, SITE_RELEASES_URL } from "@/lib/site";
+import { SITE_DOCS_URL, SITE_RELEASES_URL } from "@/lib/site";
 import { INSTALL_METHODS } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
 import { CopyButton, CopyCommand } from "./copy-command";
@@ -127,10 +126,7 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
           <Tabs
             id={`${id}-by`}
             label={t("common.install")}
-            tabs={[
-              <InstallTab key="agent" Icon={Bot} label={t("home.installAgent")} />,
-              <InstallTab key="terminal" Icon={SquareTerminal} label={t("editorial.terminal")} />,
-            ]}
+            tabs={[t("home.installAgent"), t("editorial.terminal")]}
             selected={by}
             onSelect={setBy}
             className="border-b border-border"
@@ -186,15 +182,6 @@ function Command({ children }: { children: string }) {
   );
 }
 
-function InstallTab({ Icon, label }: { Icon: LucideIcon; label: string }) {
-  return (
-    <span className="flex items-center gap-2">
-      <Icon aria-hidden="true" className="size-4" />
-      {label}
-    </span>
-  );
-}
-
 /** A request for a coding agent. It asks for setup only: signing in and typing values stay with the person. */
 function AgentPrompt() {
   const { t } = useI18n();
@@ -222,15 +209,6 @@ function AgentPrompt() {
           </span>
         </div>
       </div>
-      <p className="mt-3 text-sm leading-relaxed text-pretty text-foreground/65">
-        {t("home.installAgentNote")}{" "}
-        <Link
-          href={AGENTS_PATH}
-          className={`text-foreground underline decoration-foreground/30 underline-offset-4 transition-colors hover:decoration-foreground ${focusRing}`}
-        >
-          {t("home.agentsSetup")}
-        </Link>
-      </p>
       <output
         aria-live="polite"
         className={
