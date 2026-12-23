@@ -1,5 +1,16 @@
 # @repo/cli
 
+## 0.15.0
+
+### Minor Changes
+
+- 7e56667: `relic mcp` now asks for local approval before each `run-with-secrets` call when `--approval` isn't set. Previously, it ran commands without asking. If no prompt is available, such as on Windows, in containers, or in CI with a service token, the run is refused; pass `--approval off` to keep the old behavior. `--mode check`, `--mode review`, and explicit `--approval` settings don't change.
+
+### Patch Changes
+
+- 7e56667: Update dependencies to pick up upstream security fixes, including the MCP SDK used by `relic mcp`.
+- 18f26ac: Read secret values that are bound to their environment, folder, and name. Relic does not write this format yet, so nothing changes for existing secrets.
+
 ## 0.14.0
 
 ### Minor Changes
