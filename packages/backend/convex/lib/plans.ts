@@ -71,6 +71,9 @@ export const PLANS: Record<PlanId, PlanLimits> = {
 
 export const PLAN_PRICES_USD = { legacyPro: 9, pro: 12 } as const;
 
+export const TEAM_PRICE_PER_PERSON_USD = 10;
+export const TEAM_MIN_PEOPLE = 3;
+
 export const ADD_ON_PRICES_USD = {
   project: 2,
   share: 1,

@@ -101,7 +101,7 @@
   "team.lastDelivery": "Son gönderim",
   "team.jsonl": "JSON Lines dışa aktarımı",
   "team.jsonlText": "Her satırda, Datadog ve Splunk HEC’in beklediği alanlarla bir JSON nesnesi.",
-  "org.description": "Ekibiniz için tek oturum açma ve SCIM sağlama. Kurmak için Pro gerekir.",
+  "org.description": "Ekibiniz için tek oturum açma ve SCIM ile kullanıcı yönetimi. Bunları kurmak için Team gerekir.",
   "org.new": "Yeni kuruluş",
   "org.create": "Kuruluş oluştur",
   "org.createText": "Kuruluşlar ekibinizin SSO ve SCIM ayarlarını bir araya getirir.",

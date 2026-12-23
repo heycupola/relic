@@ -101,7 +101,7 @@
   "team.lastDelivery": "Poslední doručení",
   "team.jsonl": "Export JSON Lines",
   "team.jsonlText": "Jeden objekt JSON na řádek s poli, která očekává Datadog a Splunk HEC.",
-  "org.description": "Jednotné přihlášení a správa přes SCIM pro váš tým. Nastavení vyžaduje Pro.",
+  "org.description": "Jednotné přihlášení a SCIM provisioning pro váš tým. Nastavení vyžaduje Team.",
   "org.new": "Nová organizace",
   "org.create": "Vytvořit organizaci",
   "org.createText": "Organizace sdružují nastavení SSO a SCIM vašeho týmu.",

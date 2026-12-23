@@ -2,7 +2,7 @@
 
 import { Plus } from "lucide-react";
 import { useI18n, type MessageKey } from "@/lib/i18n";
-import { EXTRA_COLLABORATOR_PRICE_USD, PRO_COLLABORATORS_PER_PROJECT } from "@/lib/plans";
+import { PRO_COLLABORATORS_PER_PROJECT, TEAM_PRICE_PER_PERSON_USD } from "@/lib/plans";
 import { SITE_X_URL } from "@/lib/site";
 import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
@@ -46,7 +46,7 @@ export function FAQ() {
               <p className="site-enter px-5 pb-5 text-[0.9375rem] leading-relaxed text-pretty text-foreground/70 sm:ps-8 sm:pe-16">
                 {t(answer, {
                   count: PRO_COLLABORATORS_PER_PROJECT,
-                  price: `$${EXTRA_COLLABORATOR_PRICE_USD}`,
+                  price: `$${TEAM_PRICE_PER_PERSON_USD}`,
                 })}
               </p>
             </details>

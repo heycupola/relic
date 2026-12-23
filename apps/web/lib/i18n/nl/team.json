@@ -101,7 +101,7 @@
   "team.lastDelivery": "Laatste levering",
   "team.jsonl": "JSON Lines-export",
   "team.jsonlText": "Eén JSON-object per regel, met de velden die Datadog en Splunk HEC verwachten.",
-  "org.description": "Single sign-on en SCIM-provisioning voor je team. Instellen vereist Pro.",
+  "org.description": "Single sign-on en SCIM-provisioning voor je team. Voor het instellen is Team vereist.",
   "org.new": "Nieuwe organisatie",
   "org.create": "Organisatie maken",
   "org.createText": "Organisaties bundelen de SSO- en SCIM-instellingen van je team.",

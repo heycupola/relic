@@ -101,7 +101,7 @@
   "team.lastDelivery": "آخرین ارسال",
   "team.jsonl": "خروجی JSON Lines",
   "team.jsonlText": "در هر خط یک شیء JSON، با فیلدهایی که Datadog و Splunk HEC انتظار دارند.",
-  "org.description": "ورود یکپارچه و مدیریت SCIM برای تیم شما. تنظیم آن به Pro نیاز دارد.",
+  "org.description": "ورود یکپارچه و SCIM برای تیم شما. راه‌اندازی آن‌ها به Team نیاز دارد.",
   "org.new": "سازمان تازه",
   "org.create": "ساخت سازمان",
   "org.createText": "سازمان‌ها تنظیمات SSO و SCIM تیم شما را یک‌جا نگه می‌دارند.",

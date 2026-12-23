@@ -101,7 +101,7 @@
   "team.lastDelivery": "最後の配信",
   "team.jsonl": "JSON Lines の書き出し",
   "team.jsonlText": "1 行に 1 つの JSON オブジェクト。Datadog と Splunk HEC が求めるフィールドを含みます。",
-  "org.description": "チーム向けのシングルサインオンと SCIM プロビジョニング。設定には Pro が必要です。",
+  "org.description": "チーム向けのシングルサインオンと SCIM プロビジョニング。設定には Team が必要です。",
   "org.new": "新しい組織",
   "org.create": "組織を作成",
   "org.createText": "組織は、チームの SSO と SCIM の設定をまとめます。",

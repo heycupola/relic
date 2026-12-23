@@ -101,7 +101,7 @@
   "team.lastDelivery": "آخر إرسال",
   "team.jsonl": "تصدير JSON Lines",
   "team.jsonlText": "كائن JSON واحد في كل سطر، بالحقول التي يتوقعها Datadog وSplunk HEC.",
-  "org.description": "تسجيل دخول موحّد وتوفير SCIM لفريقك. يتطلب الإعداد خطة Pro.",
+  "org.description": "تسجيل دخول موحّد وتوفير SCIM لفريقك. يتطلب إعدادهما Team.",
   "org.new": "مؤسسة جديدة",
   "org.create": "إنشاء مؤسسة",
   "org.createText": "تجمع المؤسسات إعدادات SSO وSCIM لفريقك.",

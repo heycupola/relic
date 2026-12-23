@@ -101,7 +101,7 @@
   "team.lastDelivery": "마지막 전송",
   "team.jsonl": "JSON Lines 내보내기",
   "team.jsonlText": "한 줄에 JSON 객체 하나씩, Datadog과 Splunk HEC에 필요한 필드를 담습니다.",
-  "org.description": "팀을 위한 싱글 사인온과 SCIM 프로비저닝입니다. 설정하려면 Pro가 필요합니다.",
+  "org.description": "팀을 위한 싱글 사인온과 SCIM 프로비저닝입니다. 설정하려면 Team이 필요합니다.",
   "org.new": "새 조직",
   "org.create": "조직 만들기",
   "org.createText": "조직은 팀의 SSO와 SCIM 설정을 한곳에 모읍니다.",

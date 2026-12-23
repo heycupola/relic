@@ -101,7 +101,7 @@
   "team.lastDelivery": "Pengiriman terakhir",
   "team.jsonl": "Ekspor JSON Lines",
   "team.jsonlText": "Satu objek JSON per baris, dengan kolom yang diharapkan Datadog dan Splunk HEC.",
-  "org.description": "Single sign-on dan penyediaan SCIM untuk tim Anda. Pengaturannya memerlukan Pro.",
+  "org.description": "Single sign-on dan penyediaan SCIM untuk tim Anda. Penyiapannya memerlukan Team.",
   "org.new": "Organisasi baru",
   "org.create": "Buat organisasi",
   "org.createText": "Organisasi mengelompokkan pengaturan SSO dan SCIM tim Anda.",

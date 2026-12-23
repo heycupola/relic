@@ -101,7 +101,7 @@
   "team.lastDelivery": "上次投递",
   "team.jsonl": "JSON Lines 导出",
   "team.jsonlText": "每行一个 JSON 对象，包含 Datadog 和 Splunk HEC 所需的字段。",
-  "org.description": "为你的团队提供单点登录和 SCIM 预配。配置需要 Pro。",
+  "org.description": "为您的团队提供单点登录和 SCIM 配置。设置需要 Team。",
   "org.new": "新建组织",
   "org.create": "创建组织",
   "org.createText": "组织用来集中管理团队的 SSO 和 SCIM 配置。",

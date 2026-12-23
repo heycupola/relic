@@ -101,7 +101,7 @@
   "team.lastDelivery": "Utolsó kézbesítés",
   "team.jsonl": "JSON Lines export",
   "team.jsonlText": "Soronként egy JSON-objektum, a Datadog és a Splunk HEC által várt mezőkkel.",
-  "org.description": "Egyszeri bejelentkezés és SCIM-kezelés a csapatodnak. A beállításhoz Pro szükséges.",
+  "org.description": "Egyszeri bejelentkezés és SCIM-kiépítés a csapatodnak. A beállításukhoz Team csomag kell.",
   "org.new": "Új szervezet",
   "org.create": "Szervezet létrehozása",
   "org.createText": "A szervezetek fogják össze a csapatod SSO- és SCIM-beállításait.",

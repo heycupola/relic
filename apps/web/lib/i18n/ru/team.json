@@ -101,7 +101,7 @@
   "team.lastDelivery": "Последняя доставка",
   "team.jsonl": "Экспорт JSON Lines",
   "team.jsonlText": "Один объект JSON в строке с полями, которые ожидают Datadog и Splunk HEC.",
-  "org.description": "Единый вход и управление через SCIM для вашей команды. Для настройки нужен Pro.",
+  "org.description": "Единый вход и SCIM для вашей команды. Для настройки нужен Team.",
   "org.new": "Новая организация",
   "org.create": "Создать организацию",
   "org.createText": "Организации объединяют настройки SSO и SCIM вашей команды.",

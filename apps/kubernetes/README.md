@@ -35,7 +35,7 @@ Relic never sees plaintext. The service token is sent only to the Relic API, and
 
 Relic publishes the provider image at `ghcr.io/heycupola/relic-kubernetes`. The chart defaults to that image tagged with the chart's `appVersion` (`0.1.0`), so you can install the chart without building anything.
 
-Create a Relic service account and store its token in a Kubernetes Secret. Service accounts require a Pro plan and are created by the project owner:
+Create a Relic service account and store its token in a Kubernetes Secret. Service accounts require a Pro or Team plan and are created by the project owner:
 
 ```bash
 relic service-account create --name kubernetes-production --project <project-id>

@@ -101,7 +101,7 @@
   "team.lastDelivery": "Lần gửi gần nhất",
   "team.jsonl": "Xuất JSON Lines",
   "team.jsonlText": "Mỗi dòng một đối tượng JSON, với các trường mà Datadog và Splunk HEC cần.",
-  "org.description": "Đăng nhập một lần và cấp phát SCIM cho nhóm của bạn. Cần gói Pro để cấu hình.",
+  "org.description": "Đăng nhập một lần và cấp phát SCIM cho nhóm của bạn. Cần có Team để thiết lập.",
   "org.new": "Tổ chức mới",
   "org.create": "Tạo tổ chức",
   "org.createText": "Tổ chức gom cấu hình SSO và SCIM của nhóm bạn.",

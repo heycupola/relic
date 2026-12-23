@@ -101,7 +101,7 @@
   "team.lastDelivery": "Último envío",
   "team.jsonl": "Exportación JSON Lines",
   "team.jsonlText": "Un objeto JSON por línea, con los campos que esperan Datadog y Splunk HEC.",
-  "org.description": "Inicio de sesión único y aprovisionamiento SCIM para tu equipo. Configurarlos requiere Pro.",
+  "org.description": "Inicio de sesión único y aprovisionamiento SCIM para tu equipo. Para configurarlos se necesita Team.",
   "org.new": "Nueva organización",
   "org.create": "Crear organización",
   "org.createText": "Las organizaciones agrupan la configuración de SSO y SCIM de tu equipo.",
