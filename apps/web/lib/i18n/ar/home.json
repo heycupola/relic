@@ -148,7 +148,7 @@
   "home.followRun": "تشغيل أمر",
   "home.followCommit": "إنشاء commit",
   "home.followShare": "إزالة زميل",
-  "home.runHint": "قارن بين الاثنين، ثم اختر خطوة.",
+  "home.runHint": "انقر على الرسم للمتابعة، أو انتقل إلى ملف ‎.env.",
   "home.stepBefore": "قبل",
   "home.stepStart": "البدء",
   "home.stepRunning": "أثناء التشغيل",
@@ -165,13 +165,13 @@
   "home.runStart": "يفك Relic تشفير القيم التي اخترتها في الذاكرة.",
   "home.runRunning": "على macOS وLinux يحل أمرك محل Relic، فلا تبقى عملية Relic تحتفظ بالقيم.",
   "home.runAfter": "توقف الأمر. لا يترك Relic أي ملف بنص عادي.",
-  "home.commitHint": "جرّب عمل commit لهذا الملف.",
+  "home.commitHint": "انقر على الملف لعمل commit له.",
   "home.commitFix": "استخدم الاسم بدلًا منها",
   "home.commitLeak": "السطر 4 يحوي المفتاح نفسه. يكفي commit واحد ليدخل سجل Git.",
   "home.commitBlocked": "يتوقف الـ commit. يعرض Relic السطر والاسم ومعاينة مقنّعة.",
   "home.commitFixed": "الآن لا يحوي الكود سوى الاسم.",
   "home.commitDone": "يكتمل الـ commit ويبقى المفتاح خارج Git.",
-  "home.shareHint": "أزل شخصًا من المشروع.",
+  "home.shareHint": "جرّب مفتاح أحدهم، ثم أزل زميلًا.",
   "home.shareKey": "المفتاح {version}",
   "home.roleOwner": "المالك",
   "home.roleCollaborator": "متعاون",
@@ -183,5 +183,7 @@
   "home.limitPassword": "لا يمكننا استعادة كلمة المرور الرئيسية. من دونها تبقى قيمك مشفّرة.",
   "home.limitAudit": "لم يخضع Relic لتدقيق أمني مدفوع من طرف ثالث.",
   "home.trustThreats": "نموذج التهديدات",
-  "home.installNext": "ثم شغّل {login} لتسجيل الدخول و{relic} لإضافة أول سر لك."
+  "home.installNext": "ثم شغّل {login} لتسجيل الدخول و{relic} لإضافة أول سر لك.",
+  "home.runNext": "الخطوة التالية",
+  "home.shareFits": "مفتاح {name} مناسب، فتُفتح القيم."
 }

@@ -1,6 +1,11 @@
 import { cn } from "@repo/ui/lib/utils";
 import type React from "react";
 
+/** Empty space between two sections. The lines of the container run through it and hold the page together. */
+export function SectionGap() {
+  return <div aria-hidden="true" className="h-16 border-b border-border sm:h-24 lg:h-32" />;
+}
+
 interface SectionWrapperProps {
   children: React.ReactNode;
   label: string;

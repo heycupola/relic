@@ -148,7 +148,7 @@
   "home.followRun": "Kör ett kommando",
   "home.followCommit": "Gör en commit",
   "home.followShare": "Ta bort en person",
-  "home.runHint": "Jämför de två och välj sedan ett steg.",
+  "home.runHint": "Klicka på teckningen för att gå vidare, eller byt till en .env-fil.",
   "home.stepBefore": "Före",
   "home.stepStart": "Start",
   "home.stepRunning": "Körs",
@@ -165,13 +165,13 @@
   "home.runStart": "Relic dekrypterar de valda värdena i minnet.",
   "home.runRunning": "På macOS och Linux ersätter ditt kommando Relic, så ingen Relic-process behåller värdena.",
   "home.runAfter": "Kommandot har stoppat. Relic lämnar ingen fil i klartext.",
-  "home.commitHint": "Försök att committa den här filen.",
+  "home.commitHint": "Klicka på filen för att committa den.",
   "home.commitFix": "Använd namnet i stället",
   "home.commitLeak": "På rad 4 står själva nyckeln. En enda commit lägger den i din Git-historik.",
   "home.commitBlocked": "Commiten stoppas. Relic visar raden, namnet och en maskerad förhandsvisning.",
   "home.commitFixed": "Nu finns bara namnet i koden.",
   "home.commitDone": "Commiten går igenom och nyckeln hålls utanför Git.",
-  "home.shareHint": "Ta bort någon från projektet.",
+  "home.shareHint": "Prova någons nyckel och ta sedan bort en person.",
   "home.shareKey": "Nyckel {version}",
   "home.roleOwner": "Ägare",
   "home.roleCollaborator": "Medarbetare",
@@ -183,5 +183,7 @@
   "home.limitPassword": "Vi kan inte återställa ditt huvudlösenord. Utan det förblir dina värden krypterade.",
   "home.limitAudit": "Relic har inte genomgått någon betald säkerhetsgranskning av tredje part.",
   "home.trustThreats": "Hotmodell",
-  "home.installNext": "Kör sedan {login} för att logga in och {relic} för att lägga till din första hemlighet."
+  "home.installNext": "Kör sedan {login} för att logga in och {relic} för att lägga till din första hemlighet.",
+  "home.runNext": "Nästa steg",
+  "home.shareFits": "Nyckeln för {name} passar, så värdena öppnas."
 }

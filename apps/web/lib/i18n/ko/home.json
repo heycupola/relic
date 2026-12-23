@@ -148,7 +148,7 @@
   "home.followRun": "명령 실행",
   "home.followCommit": "커밋 만들기",
   "home.followShare": "팀원 제거",
-  "home.runHint": "둘을 비교한 뒤 단계를 고르세요.",
+  "home.runHint": "그림을 클릭해 진행하거나 .env 파일로 전환하세요.",
   "home.stepBefore": "실행 전",
   "home.stepStart": "시작",
   "home.stepRunning": "실행 중",
@@ -165,13 +165,13 @@
   "home.runStart": "Relic이 선택한 값을 메모리에서 복호화합니다.",
   "home.runRunning": "macOS와 Linux에서는 명령이 Relic을 대체하므로 값을 가진 Relic 프로세스가 남지 않습니다.",
   "home.runAfter": "명령이 종료되었습니다. Relic은 평문 파일을 남기지 않습니다.",
-  "home.commitHint": "이 파일을 커밋해 보세요.",
+  "home.commitHint": "파일을 클릭해 커밋하세요.",
   "home.commitFix": "대신 이름 사용",
   "home.commitLeak": "4번째 줄에 키 자체가 있습니다. 커밋 한 번이면 Git 기록에 남습니다.",
   "home.commitBlocked": "커밋이 멈춥니다. Relic은 줄, 이름, 가려진 미리보기를 보여 줍니다.",
   "home.commitFixed": "이제 코드에는 이름만 있습니다.",
   "home.commitDone": "커밋이 완료되고 키는 Git에 들어가지 않습니다.",
-  "home.shareHint": "프로젝트에서 누군가를 제거해 보세요.",
+  "home.shareHint": "누군가의 키를 넣어 본 뒤 팀원을 제거해 보세요.",
   "home.shareKey": "키 {version}",
   "home.roleOwner": "소유자",
   "home.roleCollaborator": "공동 작업자",
@@ -183,5 +183,7 @@
   "home.limitPassword": "마스터 비밀번호는 복구할 수 없습니다. 비밀번호가 없으면 값은 암호화된 채로 남습니다.",
   "home.limitAudit": "Relic은 유료 제3자 보안 감사를 받은 적이 없습니다.",
   "home.trustThreats": "위협 모델",
-  "home.installNext": "그런 다음 {login}으로 로그인하고 {relic}으로 첫 시크릿을 추가하세요."
+  "home.installNext": "그런 다음 {login}으로 로그인하고 {relic}으로 첫 시크릿을 추가하세요.",
+  "home.runNext": "다음 단계",
+  "home.shareFits": "{name} 님의 키가 맞아 값이 열립니다."
 }

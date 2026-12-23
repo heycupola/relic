@@ -148,7 +148,7 @@
   "home.followRun": "Komut çalıştırma",
   "home.followCommit": "Commit atma",
   "home.followShare": "Ekipten çıkarma",
-  "home.runHint": "İkisini karşılaştırın, sonra bir adım seçin.",
+  "home.runHint": "İlerlemek için çizime tıklayın ya da .env dosyasına geçin.",
   "home.stepBefore": "Öncesi",
   "home.stepStart": "Başlangıç",
   "home.stepRunning": "Çalışırken",
@@ -165,13 +165,13 @@
   "home.runStart": "Relic seçtiğiniz değerlerin şifresini bellekte çözer.",
   "home.runRunning": "macOS ve Linux’ta komutunuz Relic’in yerini alır. Değerleri tutan bir Relic süreci kalmaz.",
   "home.runAfter": "Komut durdu. Relic geride düz metin dosyası bırakmaz.",
-  "home.commitHint": "Bu dosyayı commit etmeyi deneyin.",
+  "home.commitHint": "Commit etmek için dosyaya tıklayın.",
   "home.commitFix": "Yerine adını kullan",
   "home.commitLeak": "4. satırda anahtarın kendisi var. Tek bir commit onu Git geçmişinize yazar.",
   "home.commitBlocked": "Commit durur. Relic satırı, adı ve maskelenmiş bir önizleme gösterir.",
   "home.commitFixed": "Artık kodda yalnızca ad var.",
   "home.commitDone": "Commit tamamlanır, anahtar Git’e girmez.",
-  "home.shareHint": "Projeden birini çıkarın.",
+  "home.shareHint": "Birinin anahtarını deneyin, sonra ekipten birini çıkarın.",
   "home.shareKey": "Anahtar {version}",
   "home.roleOwner": "Sahip",
   "home.roleCollaborator": "İşbirlikçi",
@@ -183,5 +183,7 @@
   "home.limitPassword": "Ana parolanızı kurtaramayız. Parola olmadan değerleriniz şifreli kalır.",
   "home.limitAudit": "Relic ücretli bir üçüncü taraf güvenlik denetiminden geçmedi.",
   "home.trustThreats": "Tehdit modeli",
-  "home.installNext": "Ardından giriş yapmak için {login}, ilk sırrınızı eklemek için {relic} çalıştırın."
+  "home.installNext": "Ardından giriş yapmak için {login}, ilk sırrınızı eklemek için {relic} çalıştırın.",
+  "home.runNext": "Sonraki adım",
+  "home.shareFits": "Anahtar uyuyor ({name}), değerler açılıyor."
 }

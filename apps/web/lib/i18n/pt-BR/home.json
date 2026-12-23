@@ -148,7 +148,7 @@
   "home.followRun": "Executar um comando",
   "home.followCommit": "Fazer um commit",
   "home.followShare": "Remover alguém",
-  "home.runHint": "Compare os dois e depois escolha uma etapa.",
+  "home.runHint": "Clique no desenho para avançar ou mude para um arquivo .env.",
   "home.stepBefore": "Antes",
   "home.stepStart": "Início",
   "home.stepRunning": "Rodando",
@@ -165,13 +165,13 @@
   "home.runStart": "O Relic descriptografa na memória os valores que você escolheu.",
   "home.runRunning": "No macOS e no Linux, seu comando substitui o Relic, então nenhum processo do Relic guarda os valores.",
   "home.runAfter": "O comando parou. O Relic não deixa nenhum arquivo em texto simples.",
-  "home.commitHint": "Tente fazer commit deste arquivo.",
+  "home.commitHint": "Clique no arquivo para fazer o commit.",
   "home.commitFix": "Usar o nome",
   "home.commitLeak": "A linha 4 contém a própria chave. Um commit basta para ela entrar no histórico do Git.",
   "home.commitBlocked": "O commit para. O Relic mostra a linha, o nome e uma prévia mascarada.",
   "home.commitFixed": "Agora o código contém só o nome.",
   "home.commitDone": "O commit é concluído e a chave fica fora do Git.",
-  "home.shareHint": "Remova alguém do projeto.",
+  "home.shareHint": "Teste a chave de alguém e depois remova uma pessoa.",
   "home.shareKey": "Chave {version}",
   "home.roleOwner": "Dono",
   "home.roleCollaborator": "Colaborador",
@@ -183,5 +183,7 @@
   "home.limitPassword": "Não conseguimos recuperar sua senha mestra. Sem ela, seus valores continuam criptografados.",
   "home.limitAudit": "O Relic não passou por uma auditoria de segurança paga feita por terceiros.",
   "home.trustThreats": "Modelo de ameaças",
-  "home.installNext": "Depois execute {login} para entrar e {relic} para adicionar seu primeiro segredo."
+  "home.installNext": "Depois execute {login} para entrar e {relic} para adicionar seu primeiro segredo.",
+  "home.runNext": "Próxima etapa",
+  "home.shareFits": "A chave de {name} encaixa e os valores se abrem."
 }

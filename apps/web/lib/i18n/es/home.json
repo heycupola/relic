@@ -148,7 +148,7 @@
   "home.followRun": "Ejecutar un comando",
   "home.followCommit": "Hacer un commit",
   "home.followShare": "Quitar a alguien",
-  "home.runHint": "Compara los dos y luego elige un paso.",
+  "home.runHint": "Haz clic en el dibujo para avanzar o cambia a un archivo .env.",
   "home.stepBefore": "Antes",
   "home.stepStart": "Inicio",
   "home.stepRunning": "En marcha",
@@ -165,13 +165,13 @@
   "home.runStart": "Relic descifra en memoria los valores que elegiste.",
   "home.runRunning": "En macOS y Linux, tu comando reemplaza a Relic, así que ningún proceso de Relic conserva los valores.",
   "home.runAfter": "El comando se ha detenido. Relic no deja ningún archivo sin cifrar.",
-  "home.commitHint": "Intenta hacer commit de este archivo.",
+  "home.commitHint": "Haz clic en el archivo para hacer commit.",
   "home.commitFix": "Usar el nombre",
   "home.commitLeak": "La línea 4 contiene la propia clave. Un commit basta para dejarla en tu historial de Git.",
   "home.commitBlocked": "El commit se detiene. Relic muestra la línea, el nombre y una vista previa enmascarada.",
   "home.commitFixed": "Ahora el código solo contiene el nombre.",
   "home.commitDone": "El commit se completa y la clave queda fuera de Git.",
-  "home.shareHint": "Quita a alguien del proyecto.",
+  "home.shareHint": "Prueba la clave de alguien y luego quita a una persona.",
   "home.shareKey": "Clave {version}",
   "home.roleOwner": "Propietario",
   "home.roleCollaborator": "Colaborador",
@@ -183,5 +183,7 @@
   "home.limitPassword": "No podemos recuperar tu contraseña maestra. Sin ella, tus valores siguen cifrados.",
   "home.limitAudit": "Relic no ha pasado una auditoría de seguridad externa de pago.",
   "home.trustThreats": "Modelo de amenazas",
-  "home.installNext": "Después ejecuta {login} para iniciar sesión y {relic} para añadir tu primer secreto."
+  "home.installNext": "Después ejecuta {login} para iniciar sesión y {relic} para añadir tu primer secreto.",
+  "home.runNext": "Paso siguiente",
+  "home.shareFits": "La clave de {name} encaja y los valores se abren."
 }

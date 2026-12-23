@@ -148,7 +148,7 @@
   "home.followRun": "运行命令",
   "home.followCommit": "创建提交",
   "home.followShare": "移除成员",
-  "home.runHint": "比较两者，然后选择一个步骤。",
+  "home.runHint": "点击图画继续，或切换到 .env 文件。",
   "home.stepBefore": "之前",
   "home.stepStart": "启动",
   "home.stepRunning": "运行中",
@@ -165,13 +165,13 @@
   "home.runStart": "Relic 在内存中解密你选择的值。",
   "home.runRunning": "在 macOS 和 Linux 上，你的命令会取代 Relic，因此没有 Relic 进程保留这些值。",
   "home.runAfter": "命令已停止。Relic 不会留下明文文件。",
-  "home.commitHint": "试着提交这个文件。",
+  "home.commitHint": "点击文件进行提交。",
   "home.commitFix": "改用名称",
   "home.commitLeak": "第 4 行就是密钥本身。提交一次，它就进入 Git 历史。",
   "home.commitBlocked": "提交被拦下。Relic 显示行号、名称和打码预览。",
   "home.commitFixed": "现在代码中只有名称。",
   "home.commitDone": "提交成功，密钥没有进入 Git。",
-  "home.shareHint": "从项目中移除一个人。",
+  "home.shareHint": "先试试某个人的密钥，再移除一位成员。",
   "home.shareKey": "密钥 {version}",
   "home.roleOwner": "所有者",
   "home.roleCollaborator": "协作者",
@@ -183,5 +183,7 @@
   "home.limitPassword": "我们无法恢复你的主密码。没有它，你的值将保持加密状态。",
   "home.limitAudit": "Relic 没有接受过付费的第三方安全审计。",
   "home.trustThreats": "威胁模型",
-  "home.installNext": "然后运行 {login} 登录，再运行 {relic} 添加第一个密钥。"
+  "home.installNext": "然后运行 {login} 登录，再运行 {relic} 添加第一个密钥。",
+  "home.runNext": "下一步",
+  "home.shareFits": "{name} 的密钥匹配，值随之打开。"
 }

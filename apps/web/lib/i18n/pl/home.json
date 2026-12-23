@@ -148,7 +148,7 @@
   "home.followRun": "Uruchomienie polecenia",
   "home.followCommit": "Tworzenie commita",
   "home.followShare": "Usunięcie osoby",
-  "home.runHint": "Porównaj oba, a potem wybierz krok.",
+  "home.runHint": "Kliknij rysunek, aby przejść dalej, albo przełącz na plik .env.",
   "home.stepBefore": "Przed",
   "home.stepStart": "Start",
   "home.stepRunning": "W trakcie",
@@ -165,13 +165,13 @@
   "home.runStart": "Relic odszyfrowuje wybrane wartości w pamięci.",
   "home.runRunning": "W systemach macOS i Linux Twoje polecenie zastępuje Relic, więc żaden proces Relic nie trzyma wartości.",
   "home.runAfter": "Polecenie się zakończyło. Relic nie zostawia pliku ze zwykłym tekstem.",
-  "home.commitHint": "Spróbuj zacommitować ten plik.",
+  "home.commitHint": "Kliknij plik, aby go zacommitować.",
   "home.commitFix": "Użyj nazwy",
   "home.commitLeak": "W wierszu 4 jest sam klucz. Jeden commit i trafia do historii Git.",
   "home.commitBlocked": "Commit się zatrzymuje. Relic pokazuje wiersz, nazwę i zamaskowany podgląd.",
   "home.commitFixed": "Teraz w kodzie jest tylko nazwa.",
   "home.commitDone": "Commit przechodzi, a klucz nie trafia do Git.",
-  "home.shareHint": "Usuń kogoś z projektu.",
+  "home.shareHint": "Wypróbuj czyjś klucz, a potem usuń kogoś z zespołu.",
   "home.shareKey": "Klucz {version}",
   "home.roleOwner": "Właściciel",
   "home.roleCollaborator": "Współpracownik",
@@ -183,5 +183,7 @@
   "home.limitPassword": "Nie możemy odzyskać Twojego hasła głównego. Bez niego wartości pozostają zaszyfrowane.",
   "home.limitAudit": "Relic nie przeszedł płatnego audytu bezpieczeństwa przez stronę trzecią.",
   "home.trustThreats": "Model zagrożeń",
-  "home.installNext": "Następnie uruchom {login}, aby się zalogować, i {relic}, aby dodać pierwszy sekret."
+  "home.installNext": "Następnie uruchom {login}, aby się zalogować, i {relic}, aby dodać pierwszy sekret.",
+  "home.runNext": "Następny krok",
+  "home.shareFits": "Klucz pasuje ({name}), więc wartości się otwierają."
 }

@@ -148,7 +148,7 @@
   "home.followRun": "Parancs futtatása",
   "home.followCommit": "Commit készítése",
   "home.followShare": "Csapattag eltávolítása",
-  "home.runHint": "Hasonlítsd össze a kettőt, majd válassz egy lépést.",
+  "home.runHint": "Kattints a rajzra a továbblépéshez, vagy válts .env fájlra.",
   "home.stepBefore": "Előtte",
   "home.stepStart": "Indulás",
   "home.stepRunning": "Futás",
@@ -165,13 +165,13 @@
   "home.runStart": "A Relic a memóriában fejti vissza a kiválasztott értékeket.",
   "home.runRunning": "macOS-en és Linuxon a parancsod a Relic helyére lép, így egyetlen Relic-folyamat sem őrzi az értékeket.",
   "home.runAfter": "A parancs leállt. A Relic nem hagy maga után sima szöveges fájlt.",
-  "home.commitHint": "Próbáld meg commitolni ezt a fájlt.",
+  "home.commitHint": "Kattints a fájlra a commitoláshoz.",
   "home.commitFix": "Inkább a név használata",
   "home.commitLeak": "A 4. sorban maga a kulcs áll. Egyetlen commit, és bekerül a Git-előzményekbe.",
   "home.commitBlocked": "A commit megáll. A Relic a sort, a nevet és egy maszkolt előnézetet mutat.",
   "home.commitFixed": "A kódban már csak a név van.",
   "home.commitDone": "A commit lefut, a kulcs pedig kimarad a Gitből.",
-  "home.shareHint": "Távolíts el valakit a projektből.",
+  "home.shareHint": "Próbáld ki valaki kulcsát, majd távolíts el egy csapattagot.",
   "home.shareKey": "{version}. kulcs",
   "home.roleOwner": "Tulajdonos",
   "home.roleCollaborator": "Közreműködő",
@@ -183,5 +183,7 @@
   "home.limitPassword": "A mesterjelszavadat nem tudjuk visszaállítani. Nélküle az értékeid titkosítva maradnak.",
   "home.limitAudit": "A Relicen még nem végzett külső fél fizetett biztonsági auditot.",
   "home.trustThreats": "Fenyegetésmodell",
-  "home.installNext": "Ezután futtasd a {login} parancsot a bejelentkezéshez és a {relic} parancsot az első titok hozzáadásához."
+  "home.installNext": "Ezután futtasd a {login} parancsot a bejelentkezéshez és a {relic} parancsot az első titok hozzáadásához.",
+  "home.runNext": "Következő lépés",
+  "home.shareFits": "{name} kulcsa illik, így az értékek megnyílnak."
 }

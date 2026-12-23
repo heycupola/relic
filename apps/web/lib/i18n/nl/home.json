@@ -148,7 +148,7 @@
   "home.followRun": "Een commando uitvoeren",
   "home.followCommit": "Een commit maken",
   "home.followShare": "Een teamlid verwijderen",
-  "home.runHint": "Vergelijk de twee en kies dan een stap.",
+  "home.runHint": "Klik op de tekening om verder te gaan, of schakel over naar een .env-bestand.",
   "home.stepBefore": "Vooraf",
   "home.stepStart": "Start",
   "home.stepRunning": "Actief",
@@ -165,13 +165,13 @@
   "home.runStart": "Relic ontsleutelt de gekozen waarden in het geheugen.",
   "home.runRunning": "Op macOS en Linux vervangt je commando Relic, dus geen enkel Relic-proces houdt de waarden vast.",
   "home.runAfter": "Het commando is gestopt. Relic laat geen bestand met platte tekst achter.",
-  "home.commitHint": "Probeer dit bestand te committen.",
+  "home.commitHint": "Klik op het bestand om het te committen.",
   "home.commitFix": "Gebruik de naam",
   "home.commitLeak": "Op regel 4 staat de sleutel zelf. Eén commit en hij zit in je Git-geschiedenis.",
   "home.commitBlocked": "De commit stopt. Relic toont de regel, de naam en een gemaskeerd voorbeeld.",
   "home.commitFixed": "Nu staat alleen de naam in de code.",
   "home.commitDone": "De commit gaat door en de sleutel blijft buiten Git.",
-  "home.shareHint": "Verwijder iemand uit het project.",
+  "home.shareHint": "Probeer iemands sleutel en verwijder dan een teamlid.",
   "home.shareKey": "Sleutel {version}",
   "home.roleOwner": "Eigenaar",
   "home.roleCollaborator": "Samenwerker",
@@ -183,5 +183,7 @@
   "home.limitPassword": "We kunnen je hoofdwachtwoord niet herstellen. Zonder dat wachtwoord blijven je waarden versleuteld.",
   "home.limitAudit": "Relic heeft geen betaalde beveiligingsaudit door een derde partij gehad.",
   "home.trustThreats": "Dreigingsmodel",
-  "home.installNext": "Voer daarna {login} uit om in te loggen en {relic} om je eerste geheim toe te voegen."
+  "home.installNext": "Voer daarna {login} uit om in te loggen en {relic} om je eerste geheim toe te voegen.",
+  "home.runNext": "Volgende stap",
+  "home.shareFits": "De sleutel van {name} past, dus de waarden gaan open."
 }

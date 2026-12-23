@@ -148,7 +148,7 @@
   "home.followRun": "Run a command",
   "home.followCommit": "Make a commit",
   "home.followShare": "Remove a teammate",
-  "home.runHint": "Compare the two, then pick a step.",
+  "home.runHint": "Click the drawing to go on, or switch to a .env file.",
   "home.stepBefore": "Before",
   "home.stepStart": "Start",
   "home.stepRunning": "Running",
@@ -165,13 +165,13 @@
   "home.runStart": "Relic decrypts the values you chose, in memory.",
   "home.runRunning": "On macOS and Linux, your command replaces Relic, so no Relic process keeps the values.",
   "home.runAfter": "The command has stopped. Relic leaves no plain text file behind.",
-  "home.commitHint": "Try to commit this file.",
+  "home.commitHint": "Click the file to commit it.",
   "home.commitFix": "Use the name instead",
   "home.commitLeak": "Line 4 holds the key itself. One commit puts it in your Git history.",
   "home.commitBlocked": "The commit stops. Relic shows the line, the name and a masked preview.",
   "home.commitFixed": "Now the code holds only the name.",
   "home.commitDone": "The commit goes through, and the key stays out of Git.",
-  "home.shareHint": "Remove someone from the project.",
+  "home.shareHint": "Try someone’s key, then remove a teammate.",
   "home.shareKey": "Key {version}",
   "home.roleOwner": "Owner",
   "home.roleCollaborator": "Collaborator",
@@ -183,5 +183,7 @@
   "home.limitPassword": "We can’t recover your master password. Without it, your values stay encrypted.",
   "home.limitAudit": "Relic has not had a paid third-party security audit.",
   "home.trustThreats": "Threat model",
-  "home.installNext": "Then run {login} to sign in and {relic} to add your first secret."
+  "home.installNext": "Then run {login} to sign in and {relic} to add your first secret.",
+  "home.runNext": "Next step",
+  "home.shareFits": "{name}’s key fits, so the values open."
 }

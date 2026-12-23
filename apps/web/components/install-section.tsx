@@ -8,7 +8,7 @@ import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { AGENT_INSTALL_PROMPT } from "@/lib/agent-setup";
 import { Trans, useI18n } from "@/lib/i18n";
 import { detectInstallMethod, installMethodIndex } from "@/lib/install-method";
-import { AGENTS_PATH, SITE_DOCS_URL } from "@/lib/site";
+import { AGENTS_PATH, SITE_DOCS_URL, SITE_RELEASES_URL } from "@/lib/site";
 import { INSTALL_METHODS } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
 import { CopyCommand } from "./copy-command";
@@ -124,8 +124,8 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
             id={`${id}-by`}
             label={t("common.install")}
             tabs={[
-              <InstallTab key="terminal" Icon={SquareTerminal} label={t("editorial.terminal")} />,
               <InstallTab key="agent" Icon={Bot} label={t("home.installAgent")} />,
+              <InstallTab key="terminal" Icon={SquareTerminal} label={t("editorial.terminal")} />,
             ]}
             selected={by}
             onSelect={setBy}
@@ -139,7 +139,7 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
             aria-labelledby={`${id}-by-${by}`}
             className="grid pt-3"
           >
-            <div className={cn("col-start-1 row-start-1 min-w-0", by !== 0 && "invisible")}>
+            <div className={cn("col-start-1 row-start-1 min-w-0", by !== 1 && "invisible")}>
               {installer}
               <p className="text-sm leading-relaxed text-pretty text-foreground/65">
                 <Trans
@@ -150,8 +150,17 @@ export function InstallSection({ showWrapper = true, compact = false }: InstallS
                   }}
                 />
               </p>
+              <a
+                href={SITE_RELEASES_URL}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={`mt-1 inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
+              >
+                {t("home.clientCliLink")}
+                <ArrowUpRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />
+              </a>
             </div>
-            <div className={cn("col-start-1 row-start-1 min-w-0 pt-2.5", by !== 1 && "invisible")}>
+            <div className={cn("col-start-1 row-start-1 min-w-0 pt-2.5", by !== 0 && "invisible")}>
               <AgentPrompt />
             </div>
           </div>

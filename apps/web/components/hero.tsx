@@ -51,7 +51,7 @@ export async function Hero({ artwork }: { artwork: ArtVariant | "original" }) {
             <Trans
               id="home.description"
               values={{
-                device: <Claim href="#features" id="home.claimDevice" />,
+                device: <Claim href="#how" id="home.claimDevice" />,
                 env: <Claim href="#follow" id="home.claimEnv" />,
                 names: <Claim href="#agents" id="home.claimNames" />,
               }}

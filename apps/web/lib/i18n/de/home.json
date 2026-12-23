@@ -148,7 +148,7 @@
   "home.followRun": "Befehl ausführen",
   "home.followCommit": "Commit erstellen",
   "home.followShare": "Person entfernen",
-  "home.runHint": "Vergleichen Sie beide und wählen Sie dann einen Schritt.",
+  "home.runHint": "Klicken Sie auf die Zeichnung, um weiterzugehen, oder wechseln Sie zur .env-Datei.",
   "home.stepBefore": "Vorher",
   "home.stepStart": "Start",
   "home.stepRunning": "Läuft",
@@ -165,13 +165,13 @@
   "home.runStart": "Relic entschlüsselt die ausgewählten Werte im Arbeitsspeicher.",
   "home.runRunning": "Unter macOS und Linux ersetzt Ihr Befehl Relic. Kein Relic-Prozess behält die Werte.",
   "home.runAfter": "Der Befehl ist beendet. Relic hinterlässt keine Klartextdatei.",
-  "home.commitHint": "Versuchen Sie, diese Datei zu committen.",
+  "home.commitHint": "Klicken Sie auf die Datei, um sie zu committen.",
   "home.commitFix": "Stattdessen den Namen verwenden",
   "home.commitLeak": "In Zeile 4 steht der Schlüssel selbst. Ein Commit genügt, und er steht im Git-Verlauf.",
   "home.commitBlocked": "Der Commit stoppt. Relic zeigt die Zeile, den Namen und eine maskierte Vorschau.",
   "home.commitFixed": "Jetzt steht nur noch der Name im Code.",
   "home.commitDone": "Der Commit geht durch, und der Schlüssel bleibt aus Git heraus.",
-  "home.shareHint": "Entfernen Sie jemanden aus dem Projekt.",
+  "home.shareHint": "Probieren Sie einen Schlüssel aus und entfernen Sie dann jemanden.",
   "home.shareKey": "Schlüssel {version}",
   "home.roleOwner": "Inhaber",
   "home.roleCollaborator": "Mitarbeit",
@@ -183,5 +183,7 @@
   "home.limitPassword": "Wir können Ihr Master-Passwort nicht wiederherstellen. Ohne es bleiben Ihre Werte verschlüsselt.",
   "home.limitAudit": "Relic wurde bisher keinem bezahlten Sicherheitsaudit durch Dritte unterzogen.",
   "home.trustThreats": "Bedrohungsmodell",
-  "home.installNext": "Führen Sie dann {login} aus, um sich anzumelden, und {relic}, um Ihr erstes Secret hinzuzufügen."
+  "home.installNext": "Führen Sie dann {login} aus, um sich anzumelden, und {relic}, um Ihr erstes Secret hinzuzufügen.",
+  "home.runNext": "Nächster Schritt",
+  "home.shareFits": "Der Schlüssel von {name} passt, und die Werte öffnen sich."
 }

@@ -148,7 +148,7 @@
   "home.followRun": "Lancer une commande",
   "home.followCommit": "Faire un commit",
   "home.followShare": "Retirer un membre",
-  "home.runHint": "Comparez les deux, puis choisissez une étape.",
+  "home.runHint": "Cliquez sur le dessin pour avancer, ou passez au fichier .env.",
   "home.stepBefore": "Avant",
   "home.stepStart": "Départ",
   "home.stepRunning": "En cours",
@@ -165,13 +165,13 @@
   "home.runStart": "Relic déchiffre en mémoire les valeurs que vous avez choisies.",
   "home.runRunning": "Sous macOS et Linux, votre commande remplace Relic : aucun processus Relic ne garde les valeurs.",
   "home.runAfter": "La commande est terminée. Relic ne laisse aucun fichier en clair.",
-  "home.commitHint": "Essayez de commiter ce fichier.",
+  "home.commitHint": "Cliquez sur le fichier pour le commiter.",
   "home.commitFix": "Utiliser le nom",
   "home.commitLeak": "La ligne 4 contient la clé elle-même. Un seul commit la met dans votre historique Git.",
   "home.commitBlocked": "Le commit s’arrête. Relic montre la ligne, le nom et un aperçu masqué.",
   "home.commitFixed": "Le code ne contient plus que le nom.",
   "home.commitDone": "Le commit passe et la clé reste hors de Git.",
-  "home.shareHint": "Retirez quelqu’un du projet.",
+  "home.shareHint": "Essayez la clé de quelqu’un, puis retirez un membre.",
   "home.shareKey": "Clé {version}",
   "home.roleOwner": "Propriétaire",
   "home.roleCollaborator": "Collaborateur",
@@ -183,5 +183,7 @@
   "home.limitPassword": "Nous ne pouvons pas récupérer votre mot de passe maître. Sans lui, vos valeurs restent chiffrées.",
   "home.limitAudit": "Relic n’a pas fait l’objet d’un audit de sécurité payant par un tiers.",
   "home.trustThreats": "Modèle de menace",
-  "home.installNext": "Lancez ensuite {login} pour vous connecter et {relic} pour ajouter votre premier secret."
+  "home.installNext": "Lancez ensuite {login} pour vous connecter et {relic} pour ajouter votre premier secret.",
+  "home.runNext": "Étape suivante",
+  "home.shareFits": "La clé de {name} convient et les valeurs s’ouvrent."
 }
