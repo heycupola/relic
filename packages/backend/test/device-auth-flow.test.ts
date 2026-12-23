@@ -1,6 +1,6 @@
 import { convexTest, type TestConvex } from "convex-test";
 import { beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "../convex/_generated/api";
+import { api, components } from "../convex/_generated/api";
 import { internal as betterAuthInternal } from "../convex/betterAuth/_generated/api";
 import { ErrorCode } from "../convex/lib/errors.ts";
 import schema from "../convex/schema";
@@ -342,6 +342,35 @@ describe("Device Auth Flow", () => {
       );
 
       vi.useRealTimers();
+    });
+  });
+
+  // Production drops the data of a ConvexError thrown inside a component, which convex-test does
+  // not reproduce. A component function that throws here breaks `relic login` once deployed.
+  describe("Component results", () => {
+    test("should return failures instead of throwing them", async () => {
+      const { device_code, user_code } = await t.mutation(api.deviceAuth.requestDeviceCode, {});
+      const { pollDeviceToken, approveDeviceCode, denyDeviceCode } =
+        components.betterAuth.deviceAuth;
+      const poll = (code: string) =>
+        t.run((ctx) => ctx.runMutation(pollDeviceToken, { device_code: code }));
+      const approve = (code: string) =>
+        t.run((ctx) =>
+          ctx.runMutation(approveDeviceCode, { userId: user.userId, user_code: code }),
+        );
+      const deny = (code: string) =>
+        t.run((ctx) => ctx.runMutation(denyDeviceCode, { user_code: code }));
+
+      expect(await poll("missing")).toEqual({ error: "not_found" });
+      expect(await approve("missing")).toEqual({ error: "not_found" });
+      expect(await deny("missing")).toEqual({ error: "not_found" });
+
+      expect(await poll(device_code)).toEqual({ error: "pending" });
+      expect(await poll(device_code)).toEqual({ error: "polling_too_fast" });
+
+      expect(await deny(user_code)).toEqual({ success: true });
+      expect(await approve(user_code)).toEqual({ error: "already_used" });
+      expect(await deny(user_code)).toEqual({ error: "already_used" });
     });
   });
 
