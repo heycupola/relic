@@ -112,9 +112,9 @@ export default function ProjectActivityPage() {
         {
           label: t("team.created"),
           value: format.formatDate(activity.project.createdAt),
-          hint: t(
-            activity.project.canManage ? "vault.ownedByYou" : "dashboard.projects.sharedWithMe",
-          ),
+          hint:
+            activity.project.organizationName ??
+            t(activity.project.canManage ? "vault.ownedByYou" : "dashboard.projects.sharedWithMe"),
         },
       ]
     : [];
@@ -145,6 +145,7 @@ export default function ProjectActivityPage() {
             title={activity.project.name}
             description={
               activity.project.description ??
+              activity.project.organizationName ??
               t(activity.project.canManage ? "team.youOwn" : "team.sharedWithYou")
             }
             actions={
@@ -185,6 +186,8 @@ export default function ProjectActivityPage() {
               <ProjectMembersCard
                 members={activity.members}
                 canManage={activity.project.canManage}
+                canEdit={activity.project.canEdit}
+                hasRoles={activity.project.organizationName !== null}
               />
               {projectId && (
                 <ProjectChangeTimelineCard

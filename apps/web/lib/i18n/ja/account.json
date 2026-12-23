@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "まだプランを確認できませんでした。数分後にダッシュボードを確認してください。",
   "account.subscription.delayed.status": "プランがまだ更新されない場合は {email} までご連絡ください。",
   "account.subscription.signedOut.title": "サブスクリプションを確認",
-  "account.subscription.signedOut.description": "プランの確認とサブスクリプションの管理にはサインインしてください。"
+  "account.subscription.signedOut.description": "プランの確認とサブスクリプションの管理にはサインインしてください。",
+  "account.invite.loading": "招待を読み込んでいます…",
+  "account.invite.title": "{organization} に参加",
+  "account.invite.text": "{inviter} さんから Relic のこの組織に招待されました。{email} として参加します。",
+  "account.invite.accept": "組織に参加",
+  "account.invite.joining": "参加しています…",
+  "account.invite.decline": "辞退",
+  "account.invite.invalidTitle": "この招待は使用できません",
+  "account.invite.invalidText": "期限切れか、取り消されたか、別のアドレス宛ての可能性があります。現在 {email} としてログインしています。",
+  "account.invite.switch": "別のアカウントを使う"
 }

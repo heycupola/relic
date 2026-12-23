@@ -19,17 +19,18 @@ Pages are organized into `(protected)` and `(public)` route groups. Protected pa
 
 **Protected** (require auth):
 
-| Route                             | Description                                      |
-| --------------------------------- | ------------------------------------------------ |
-| `/dashboard`                      | Projects, API keys, activity                     |
-| `/dashboard/projects`             | Browser vault for projects                       |
-| `/dashboard/projects/[projectId]` | View, add, and edit secrets in the browser       |
-| `/dashboard/activity`             | Audit timelines and SIEM export webhooks         |
-| `/dashboard/activity/[projectId]` | Audit timeline for one project                   |
-| `/dashboard/organization`         | Organization members, Single sign-on (SSO), SCIM |
-| `/dashboard/settings`             | Account settings, passkeys, billing              |
-| `/onboarding`                     | Post-signup flow                                 |
-| `/oauth/authorize`                | CLI device code authorization                    |
+| Route                             | Description                                       |
+| --------------------------------- | ------------------------------------------------- |
+| `/dashboard`                      | Projects, API keys, activity                      |
+| `/dashboard/projects`             | Browser vault for projects                        |
+| `/dashboard/projects/[projectId]` | View, add, and edit secrets in the browser        |
+| `/dashboard/activity`             | Audit timelines and SIEM export webhooks          |
+| `/dashboard/activity/[projectId]` | Audit timeline for one project                    |
+| `/dashboard/organization`         | Organization members, projects, access, SSO, SCIM |
+| `/invite/[invitationId]`          | Accept or decline an organization invitation      |
+| `/dashboard/settings`             | Account settings, passkeys, billing               |
+| `/onboarding`                     | Post-signup flow                                  |
+| `/oauth/authorize`                | CLI device code authorization                     |
 
 **Public** (no auth required):
 

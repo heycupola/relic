@@ -1,0 +1,551 @@
+import { api, type Id } from "@repo/backend";
+import { buildProjectKeyGrants, type ProjectKeyGrant } from "@repo/crypto";
+import { trackEvent } from "@repo/logger";
+import type { Command } from "commander";
+import pc from "picocolors";
+import { getApi, type OrganizationAccess } from "../lib/api";
+import { NO_KEYS_MESSAGE } from "../lib/cli";
+import { printJson } from "../lib/json";
+import {
+  confirmAction,
+  createSpinner,
+  defaultResourceDeps,
+  requireUserSession,
+  type ResourceCommandDeps,
+  ResourceCommandError,
+  reportResourceError,
+  resolveOrganization,
+} from "../lib/resources";
+import { defaultMemberDeps, type MemberDeps, prepareRotation, withTransientRetry } from "./member";
+
+const MAX_GRANTS_PER_CALL = 100;
+
+export interface OrganizationProjectRow {
+  id: string;
+  name: string;
+  organizationAccess: OrganizationAccess;
+  memberCount: number;
+  role: string | null;
+  canManage: boolean;
+}
+
+export interface WaitingMember {
+  userId: string;
+  email: string;
+  name: string;
+  /** Null until they set a master password. */
+  publicKey: string | null;
+}
+
+export interface PendingGrant {
+  projectId: string;
+  projectName: string;
+  organizationId: string;
+  keyVersion: number;
+  encryptedProjectKey: string;
+  members: WaitingMember[];
+}
+
+export interface PendingRotation {
+  id: string;
+  projectId: string;
+  projectName: string;
+  revokedUserEmail: string | null;
+  requestedAt: number;
+}
+
+export interface OrgApi {
+  listOrganizationProjects(
+    organizationId: string,
+  ): Promise<{ canAddProjects: boolean; projects: OrganizationProjectRow[] }>;
+  listPendingKeyGrants(organizationId: string): Promise<PendingGrant[]>;
+  grantProjectKeys(args: {
+    projectId: string;
+    keyVersion: number;
+    grants: ProjectKeyGrant[];
+  }): Promise<{ granted: number }>;
+  listPendingKeyRotations(): Promise<PendingRotation[]>;
+}
+
+export interface OrgCommandDeps extends ResourceCommandDeps {
+  org: OrgApi;
+  member: Pick<MemberDeps, "api" | "unlockProjectKey" | "buildRotationPayload" | "sleep">;
+}
+
+export function createOrgApi(): OrgApi {
+  const client = () => getApi();
+  return {
+    listOrganizationProjects: (organizationId) =>
+      client().withClient((convex) =>
+        convex.query(api.organizationProject.listOrganizationProjects, { organizationId }),
+      ),
+    async listPendingKeyGrants(organizationId) {
+      const result = await client().withClient((convex) =>
+        convex.query(api.organizationProject.listPendingKeyGrants, { organizationId }),
+      );
+      return result.projects;
+    },
+    grantProjectKeys: (args) =>
+      client().withClient((convex) =>
+        convex.mutation(api.organizationProject.grantProjectKeys, {
+          ...args,
+          projectId: args.projectId as Id<"project">,
+        }),
+      ),
+    async listPendingKeyRotations() {
+      const result = await client().withClient((convex) =>
+        convex.query(api.organization.listPendingKeyRotations, {}),
+      );
+      return result.rotations;
+    },
+  };
+}
+
+export const defaultOrgDeps: OrgCommandDeps = {
+  ...defaultResourceDeps,
+  org: createOrgApi(),
+  member: defaultMemberDeps,
+};
+
+export interface OrgOptions {
+  org?: string;
+  json?: boolean;
+}
+
+export interface OrgApproveOptions extends OrgOptions {
+  project?: string;
+  yes?: boolean;
+}
+
+export interface OrgRotateOptions {
+  json?: boolean;
+  yes?: boolean;
+}
+
+function table(headers: string[], rows: string[][]): string {
+  const widths = headers.map((header, column) =>
+    Math.max(header.length, ...rows.map((row) => row[column]!.length)),
+  );
+  const line = (cells: string[]) =>
+    `  ${cells.map((cell, column) => cell.padEnd(widths[column]!)).join("  ")}`.trimEnd();
+  return ["", pc.dim(line(headers)), ...rows.map(line), ""].join("\n");
+}
+
+export async function orgList(
+  options: Pick<OrgOptions, "json"> = {},
+  deps: OrgCommandDeps = defaultOrgDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = createSpinner(json, "Loading organizations...");
+  try {
+    await requireUserSession(deps);
+    const organizations = await deps.api().listOrganizations();
+    trackEvent("cli_command_executed", { command: "org", action: "list", json });
+    spinner.stop();
+    if (json) {
+      printJson({
+        organizations: organizations.map(({ id, name, slug, role }) => ({ id, name, slug, role })),
+      });
+    } else if (organizations.length === 0) {
+      console.log(`\n  ${pc.dim("You're not a member of any organization.")}\n`);
+    } else {
+      console.log(
+        table(
+          ["NAME", "SLUG", "ROLE", "ID"],
+          organizations.map((item) => [item.name, item.slug, item.role, item.id]),
+        ),
+      );
+    }
+  } catch (err) {
+    return reportResourceError(err, json, spinner, deps);
+  }
+}
+
+export async function orgProjects(
+  options: OrgOptions = {},
+  deps: OrgCommandDeps = defaultOrgDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = createSpinner(json, "Loading projects...");
+  try {
+    await requireUserSession(deps);
+    const organization = await resolveOrganization(deps.api(), options.org);
+    const { projects } = await deps.org.listOrganizationProjects(organization.id);
+    trackEvent("cli_command_executed", { command: "org", action: "projects", json });
+    spinner.stop();
+    if (json) {
+      printJson({
+        organization: { id: organization.id, name: organization.name },
+        projects: projects.map((project) => ({
+          id: project.id,
+          name: project.name,
+          organizationAccess: project.organizationAccess,
+          memberCount: project.memberCount,
+          role: project.role,
+        })),
+      });
+    } else if (projects.length === 0) {
+      console.log(`\n  ${pc.dim(`No projects in ${organization.name}.`)}\n`);
+    } else {
+      console.log(
+        table(
+          ["NAME", "YOUR ROLE", "EVERY MEMBER", "PEOPLE", "ID"],
+          projects.map((project) => [
+            project.name,
+            project.role ?? "waiting for access",
+            project.organizationAccess,
+            String(project.memberCount),
+            project.id,
+          ]),
+        ),
+      );
+    }
+  } catch (err) {
+    return reportResourceError(err, json, spinner, deps);
+  }
+}
+
+export async function orgWaiting(
+  options: OrgOptions = {},
+  deps: OrgCommandDeps = defaultOrgDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = createSpinner(json, "Loading members...");
+  try {
+    await requireUserSession(deps);
+    const organization = await resolveOrganization(deps.api(), options.org);
+    const pending = await deps.org.listPendingKeyGrants(organization.id);
+    trackEvent("cli_command_executed", { command: "org", action: "waiting", json });
+    spinner.stop();
+    if (json) {
+      printJson({
+        organization: { id: organization.id, name: organization.name },
+        projects: pending.map((project) => ({
+          id: project.projectId,
+          name: project.projectName,
+          members: project.members.map((member) => ({
+            email: member.email,
+            name: member.name,
+            canApprove: member.publicKey !== null,
+          })),
+        })),
+      });
+    } else if (pending.length === 0) {
+      console.log(`\n  ${pc.dim("Nobody is waiting for access.")}\n`);
+    } else {
+      console.log(
+        table(
+          ["PROJECT", "EMAIL", "NAME", "STATUS"],
+          pending.flatMap((project) =>
+            project.members.map((member) => [
+              project.projectName,
+              member.email,
+              member.name,
+              member.publicKey ? "ready to approve" : "hasn't set a master password",
+            ]),
+          ),
+        ),
+      );
+      console.log(pc.dim("  Give them access with `relic org approve`.\n"));
+    }
+  } catch (err) {
+    return reportResourceError(err, json, spinner, deps);
+  }
+}
+
+/** Keeps the people who can receive a key now, narrowed to the given emails and project. */
+export function selectGrants(
+  pending: PendingGrant[],
+  emails: string[],
+  project?: string,
+): PendingGrant[] {
+  const wanted = new Set(emails.map((email) => email.trim().toLowerCase()));
+  const reference = project?.trim().toLowerCase();
+  return pending
+    .filter(
+      (item) =>
+        !reference ||
+        item.projectId.toLowerCase() === reference ||
+        item.projectName.toLowerCase() === reference,
+    )
+    .map((item) => ({
+      ...item,
+      members: item.members.filter(
+        (member) =>
+          member.publicKey !== null &&
+          (wanted.size === 0 || wanted.has(member.email.toLowerCase())),
+      ),
+    }))
+    .filter((item) => item.members.length > 0);
+}
+
+export async function orgApprove(
+  emails: string[],
+  options: OrgApproveOptions = {},
+  deps: OrgCommandDeps = defaultOrgDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = createSpinner(json, "Loading members...");
+  try {
+    await requireUserSession(deps);
+    const organization = await resolveOrganization(deps.api(), options.org);
+    const pending = await deps.org.listPendingKeyGrants(organization.id);
+    const selected = selectGrants(pending, emails, options.project);
+
+    const found = new Set(
+      selected.flatMap((item) => item.members.map((member) => member.email.toLowerCase())),
+    );
+    const missing = emails.filter((email) => !found.has(email.trim().toLowerCase()));
+    if (missing.length > 0) {
+      throw new ResourceCommandError(
+        `Not ready to approve: ${missing.join(", ")}. Check \`relic org waiting\`.`,
+        "invalid_option",
+      );
+    }
+    if (selected.length === 0) {
+      spinner.stop();
+      if (json) printJson({ status: "approved", projects: [] });
+      else console.log(`\n  ${pc.dim("Nobody is ready to approve.")}\n`);
+      return;
+    }
+
+    spinner.stop();
+    if (!json) {
+      console.log();
+      for (const item of selected) {
+        console.log(`  ${pc.bold(item.projectName)}`);
+        for (const member of item.members) {
+          console.log(`    ${member.email} ${pc.dim(member.name)}`);
+        }
+      }
+      console.log();
+    }
+    const confirmed = await confirmAction(
+      "Give these people the project keys? They can decrypt the secrets.",
+      options,
+      deps,
+    );
+    if (!confirmed) {
+      console.log(pc.dim("Cancelled. Nobody got access."));
+      return;
+    }
+
+    spinner.start("Encrypting project keys...");
+    const user = await deps.api().getFullUser();
+    if (!user.encryptedPrivateKey || !user.salt) throw new ResourceCommandError(NO_KEYS_MESSAGE);
+
+    let granted = 0;
+    for (const item of selected) {
+      const projectKey = await deps.member.unlockProjectKey(
+        item.encryptedProjectKey,
+        user.encryptedPrivateKey,
+        user.salt,
+      );
+      const grants = await buildProjectKeyGrants(projectKey, item.members);
+      for (let start = 0; start < grants.length; start += MAX_GRANTS_PER_CALL) {
+        const result = await deps.org.grantProjectKeys({
+          projectId: item.projectId,
+          keyVersion: item.keyVersion,
+          grants: grants.slice(start, start + MAX_GRANTS_PER_CALL),
+        });
+        granted += result.granted;
+      }
+    }
+
+    trackEvent("cli_command_executed", { command: "org", action: "approve", json, granted });
+    if (json) {
+      spinner.stop();
+      printJson({
+        status: "approved",
+        projects: selected.map((item) => ({
+          id: item.projectId,
+          name: item.projectName,
+          members: item.members.map((member) => member.email),
+        })),
+      });
+    } else {
+      spinner.succeed(pc.green(`Gave access ${granted === 1 ? "once" : `${granted} times`}`));
+    }
+  } catch (err) {
+    return reportResourceError(err, json, spinner, deps);
+  }
+}
+
+export async function orgRotations(
+  options: Pick<OrgOptions, "json"> = {},
+  deps: OrgCommandDeps = defaultOrgDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = createSpinner(json, "Loading key rotations...");
+  try {
+    await requireUserSession(deps);
+    const rotations = await deps.org.listPendingKeyRotations();
+    trackEvent("cli_command_executed", { command: "org", action: "rotations", json });
+    spinner.stop();
+    if (json) {
+      printJson({
+        rotations: rotations.map((rotation) => ({
+          projectId: rotation.projectId,
+          projectName: rotation.projectName,
+          removedEmail: rotation.revokedUserEmail,
+          requestedAt: new Date(rotation.requestedAt).toISOString(),
+        })),
+      });
+    } else if (rotations.length === 0) {
+      console.log(`\n  ${pc.dim("No project key is waiting for a rotation.")}\n`);
+    } else {
+      console.log(
+        table(
+          ["PROJECT", "REMOVED", "SINCE", "PROJECT ID"],
+          rotations.map((rotation) => [
+            rotation.projectName,
+            rotation.revokedUserEmail ?? "unknown",
+            new Date(rotation.requestedAt).toISOString().slice(0, 10),
+            rotation.projectId,
+          ]),
+        ),
+      );
+      console.log(pc.dim("  Finish one with `relic org rotate <project>`.\n"));
+    }
+  } catch (err) {
+    return reportResourceError(err, json, spinner, deps);
+  }
+}
+
+export async function orgRotate(
+  projectReference: string,
+  options: OrgRotateOptions = {},
+  deps: OrgCommandDeps = defaultOrgDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = createSpinner(json, "Loading key rotations...");
+  try {
+    await requireUserSession(deps);
+    const reference = projectReference.trim().toLowerCase();
+    const matches = (await deps.org.listPendingKeyRotations()).filter(
+      (item) =>
+        item.projectId.toLowerCase() === reference || item.projectName.toLowerCase() === reference,
+    );
+    const projectIds = new Set(matches.map((item) => item.projectId));
+    if (projectIds.size > 1) {
+      throw new ResourceCommandError(
+        `Multiple projects are named "${projectReference}". Use a project ID from \`relic org rotations\`.`,
+        "invalid_option",
+      );
+    }
+    const rotation = matches[0];
+    if (!rotation) {
+      throw new ResourceCommandError(
+        `No key rotation is waiting for "${projectReference}".`,
+        "project_not_found",
+      );
+    }
+
+    spinner.stop();
+    const confirmed = await confirmAction(
+      `Rotate the key of "${rotation.projectName}"? This re-encrypts all secrets and cannot be undone.`,
+      options,
+      deps,
+    );
+    if (!confirmed) {
+      console.log(pc.dim("Cancelled. Nothing was rotated."));
+      return;
+    }
+
+    spinner.start("Rotating project key...");
+    const members = await deps.member.api.listMembers(rotation.projectId);
+    // The person who was removed has no active share left, so every listed member keeps access.
+    const payload = await prepareRotation(deps.member, {
+      projectId: rotation.projectId,
+      members,
+      revokedShareId: "",
+    });
+    await withTransientRetry(
+      () =>
+        deps.member.api.completePendingKeyRotation({ pendingRotationId: rotation.id, ...payload }),
+      deps.member.sleep,
+    );
+
+    trackEvent("cli_command_executed", { command: "org", action: "rotate", json });
+    if (json) {
+      spinner.stop();
+      printJson({
+        status: "rotated",
+        project: { id: rotation.projectId, name: rotation.projectName },
+      });
+    } else {
+      spinner.succeed(pc.green(`Rotated the key of "${rotation.projectName}"`));
+    }
+  } catch (err) {
+    return reportResourceError(err, json, spinner, deps);
+  }
+}
+
+const ORG_HELP = `
+An organization's admins can open every project it owns, and a project can also be
+open to every member. Relic's servers never have a project key, so someone who has
+it must give it to new members from their own device: \`relic org waiting\` shows
+who needs access and \`relic org approve\` encrypts the key for them.
+
+Invite and remove members in the web dashboard.
+
+Examples:
+  $ relic org list
+  $ relic org projects --org acme
+  $ relic org waiting --json
+  $ relic org approve alice@example.com
+  $ relic org approve --project api --yes
+  $ relic org rotate api --yes`;
+
+export function registerOrgCommands(program: Command): void {
+  const org = program
+    .command("org")
+    .description("See organization projects and give members access")
+    .addHelpText("after", ORG_HELP);
+  const orgFlag = ["--org <organization>", "Organization ID, slug, or name"] as const;
+  const jsonFlag = ["--json", "Output machine-readable JSON"] as const;
+
+  org
+    .command("list")
+    .description("List your organizations")
+    .option(...jsonFlag)
+    .action((options: OrgOptions) => orgList(options));
+
+  org
+    .command("projects")
+    .description("List an organization's projects")
+    .option(...orgFlag)
+    .option(...jsonFlag)
+    .action((options: OrgOptions) => orgProjects(options));
+
+  org
+    .command("waiting")
+    .description("List members who are waiting for a project key")
+    .option(...orgFlag)
+    .option(...jsonFlag)
+    .action((options: OrgOptions) => orgWaiting(options));
+
+  org
+    .command("approve")
+    .description("Encrypt project keys for waiting members")
+    .argument("[emails...]", "Members to approve (default: everyone who is ready)")
+    .option(...orgFlag)
+    .option("-p, --project <project>", "Only this project (ID or name)")
+    .option("-y, --yes", "Skip the confirmation prompt")
+    .option(...jsonFlag)
+    .action((emails: string[], options: OrgApproveOptions) => orgApprove(emails, options));
+
+  org
+    .command("rotations")
+    .description("List project keys to rotate after someone lost access")
+    .option(...jsonFlag)
+    .action((options: OrgOptions) => orgRotations(options));
+
+  org
+    .command("rotate")
+    .description("Finish a waiting key rotation")
+    .argument("<project>", "Project ID or name from `relic org rotations`")
+    .option("-y, --yes", "Skip the confirmation prompt")
+    .option(...jsonFlag)
+    .action((project: string, options: OrgRotateOptions) => orgRotate(project, options));
+}

@@ -40,6 +40,12 @@ const emailData = v.union(
     trialEndsAt: v.optional(v.number()),
   }),
   v.object({
+    kind: v.literal(EmailKind.OrganizationInvitation),
+    inviterName: v.string(),
+    organizationName: v.string(),
+    invitationId: v.string(),
+  }),
+  v.object({
     kind: v.literal(EmailKind.ProtectedEnvironmentOverride),
     userName: v.string(),
     projectName: v.string(),

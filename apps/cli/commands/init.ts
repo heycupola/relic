@@ -10,10 +10,15 @@ import {
   getConfigFilePath,
   saveConfig,
 } from "../lib/config";
-import { listAllProjects } from "../lib/projects";
+import { listAllProjects, type ProjectSummary } from "../lib/projects";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 const log = createLogger("cli");
+
+function projectLabel(project: ProjectSummary): string {
+  const origin = project.organizationName ?? (project.isShared ? "shared" : null);
+  return origin ? `${project.name} ${pc.dim(`(${origin})`)}` : project.name;
+}
 
 export default async function init() {
   p.intro(pc.bgCyan(pc.black(" relic init ")));
@@ -50,7 +55,7 @@ export default async function init() {
       message: "Select a project",
       options: allProjects.map((project) => ({
         value: project.id,
-        label: project.isShared ? `${project.name} ${pc.dim("(shared)")}` : project.name,
+        label: projectLabel(project),
       })),
     });
 

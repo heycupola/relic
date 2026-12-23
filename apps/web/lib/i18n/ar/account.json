@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "لم نتمكن بعد من تأكيد خطتك. تحقق من لوحة التحكم خلال دقائق.",
   "account.subscription.delayed.status": "إذا لم تُحدَّث خطتك بعد، تواصل مع {email}.",
   "account.subscription.signedOut.title": "تحقق من اشتراكك",
-  "account.subscription.signedOut.description": "سجّل الدخول لرؤية خطتك وإدارة الاشتراك."
+  "account.subscription.signedOut.description": "سجّل الدخول لرؤية خطتك وإدارة الاشتراك.",
+  "account.invite.loading": "جارٍ تحميل دعوتك…",
+  "account.invite.title": "الانضمام إلى {organization}",
+  "account.invite.text": "دعاك {inviter} إلى هذه المؤسسة على Relic. ستنضم باسم {email}.",
+  "account.invite.accept": "الانضمام إلى المؤسسة",
+  "account.invite.joining": "جارٍ الانضمام…",
+  "account.invite.decline": "رفض",
+  "account.invite.invalidTitle": "لا يمكن استخدام هذه الدعوة",
+  "account.invite.invalidText": "ربما انتهت صلاحيتها أو أُلغيت أو أُرسلت إلى عنوان آخر. أنت مسجّل الدخول باسم {email}.",
+  "account.invite.switch": "استخدام حساب آخر"
 }

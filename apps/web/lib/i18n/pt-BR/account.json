@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "Ainda não conseguimos confirmar seu plano. Confira o painel em alguns minutos.",
   "account.subscription.delayed.status": "Se o plano ainda não atualizou, fale com {email}.",
   "account.subscription.signedOut.title": "Verifique sua assinatura",
-  "account.subscription.signedOut.description": "Entre para ver seu plano e gerenciar a assinatura."
+  "account.subscription.signedOut.description": "Entre para ver seu plano e gerenciar a assinatura.",
+  "account.invite.loading": "Carregando seu convite…",
+  "account.invite.title": "Entrar em {organization}",
+  "account.invite.text": "{inviter} convidou você para esta organização no Relic. Você entrará como {email}.",
+  "account.invite.accept": "Entrar na organização",
+  "account.invite.joining": "Entrando…",
+  "account.invite.decline": "Recusar",
+  "account.invite.invalidTitle": "Este convite não pode ser usado",
+  "account.invite.invalidText": "Ele pode ter expirado, sido cancelado ou enviado para outro endereço. Você entrou como {email}.",
+  "account.invite.switch": "Usar outra conta"
 }

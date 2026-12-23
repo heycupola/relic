@@ -179,5 +179,8 @@
   "dashboard.activity.onboardingCompleted": "İlk kurulum tamamlandı",
   "dashboard.time.justNow": "az önce",
   "dashboard.time.today": "Bugün",
-  "dashboard.time.yesterday": "Dün"
+  "dashboard.time.yesterday": "Dün",
+  "dashboard.activity.projectMoved": "Proje bir kuruluşa taşındı",
+  "dashboard.activity.projectTransferred": "Proje başka bir üyeye devredildi",
+  "dashboard.activity.roleUpdated": "İşbirlikçi rolü değiştirildi"
 }

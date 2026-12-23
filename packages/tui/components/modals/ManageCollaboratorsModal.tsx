@@ -2,7 +2,7 @@
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useState } from "react";
 import { useTaskQueue } from "../../hooks/useTaskQueue";
-import type { ShareLimits } from "../../types/api";
+import type { ProjectRole, ShareLimits, ShareRole } from "../../types/api";
 import { PRICING, SPINNER_FRAMES, SPINNER_INTERVAL, THEME_COLORS } from "../../utils/constants";
 import { truncate } from "../../utils/ui";
 import { InlineInput } from "../forms/InlineInput";
@@ -19,6 +19,7 @@ interface Collaborator {
   email: string;
   name: string;
   publicKey: string | null;
+  role: ProjectRole;
 }
 
 interface ManageCollaboratorsModalProps {
@@ -29,7 +30,10 @@ interface ManageCollaboratorsModalProps {
   shareLimits?: ShareLimits | null;
   /** Set while another modal (payment, checkout) is on top so keys and paste don't leak here. */
   inputDisabled?: boolean;
+  /** Only an organization's project has roles; other collaborators are read-only. */
+  hasRoles?: boolean;
   onAdd?: (email: string) => void;
+  onSetRole?: (collaborator: Collaborator, role: ShareRole) => void;
   onRevoke?: (collaborator: Collaborator) => void;
   onRevokeWithRotation?: (collaborator: Collaborator) => void;
   onClose: () => void;
@@ -57,7 +61,9 @@ export function ManageCollaboratorsModal({
   projectName,
   collaborators,
   onClose,
+  hasRoles = false,
   onAdd,
+  onSetRole,
   onRevoke,
   onRevokeWithRotation,
   pendingEmail,
@@ -142,13 +148,23 @@ export function ManageCollaboratorsModal({
       setSelectedIndex((p) => (p < collaborators.length - 1 ? p + 1 : 0));
     } else if (key.name === "d") {
       const collab = collaborators[selectedIndex];
-      if (collab) setConfirmingDelete(collab);
+      if (collab && collab.role !== "admin") setConfirmingDelete(collab);
+    } else if (key.name === "e" && hasRoles) {
+      const collab = collaborators[selectedIndex];
+      if (collab && collab.role !== "admin") {
+        onSetRole?.(collab, collab.role === "editor" ? "viewer" : "editor");
+      }
     }
   });
 
   if (!visible) return null;
 
-  const limitText = getLimitText(collaborators.length, shareLimits);
+  const limitText = hasRoles
+    ? plural(collaborators.length, "collaborator")
+    : getLimitText(collaborators.length, shareLimits);
+  const selected = collaborators[selectedIndex];
+  // Organization admins always have access, so they can't be changed or revoked here.
+  const isFixed = !selected || selected.role === "admin";
   const showPendingEmail = pendingEmail && !collaborators.some((c) => c.email === pendingEmail);
   const isListEmpty = collaborators.length === 0 && !creatingCollab && !showPendingEmail;
   const scrollOffset = Math.max(0, selectedIndex - MAX_VISIBLE + 1);
@@ -175,7 +191,16 @@ export function ManageCollaboratorsModal({
             ]
           : [
               { key: "n", description: "add", disabled: busy },
-              { key: "d", description: "revoke", disabled: busy || collaborators.length === 0 },
+              ...(hasRoles
+                ? [
+                    {
+                      key: "e",
+                      description: selected?.role === "editor" ? "make viewer" : "make editor",
+                      disabled: busy || isFixed,
+                    },
+                  ]
+                : []),
+              { key: "d", description: "revoke", disabled: busy || isFixed },
               { key: "esc", description: "close", disabled: isRunning },
             ]
       }
@@ -196,7 +221,8 @@ export function ManageCollaboratorsModal({
                 const isSelected = index === selectedIndex && !creatingCollab && !showPendingEmail;
                 const isConfirming = confirmingDelete?.id === collab.id;
                 const email = truncate(collab.email, INNER_WIDTH - 4);
-                const nameRoom = INNER_WIDTH - 2 - email.length - 3;
+                const role = hasRoles ? ` · ${collab.role}` : "";
+                const nameRoom = INNER_WIDTH - 2 - email.length - role.length - 3;
 
                 return (
                   <box key={collab.id} flexDirection="column">
@@ -212,6 +238,7 @@ export function ManageCollaboratorsModal({
                             ({truncate(collab.name, nameRoom)})
                           </span>
                         )}
+                        {role && <span fg={THEME_COLORS.textDim}>{role}</span>}
                       </text>
                     </box>
                     {isConfirming && (

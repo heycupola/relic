@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "A csomagodat még nem sikerült megerősíteni. Néhány perc múlva nézd meg az irányítópultot.",
   "account.subscription.delayed.status": "Ha a csomagod még mindig nem frissült, írj a {email} címre.",
   "account.subscription.signedOut.title": "Ellenőrizd az előfizetésed",
-  "account.subscription.signedOut.description": "Jelentkezz be a csomagod megtekintéséhez és az előfizetés kezeléséhez."
+  "account.subscription.signedOut.description": "Jelentkezz be a csomagod megtekintéséhez és az előfizetés kezeléséhez.",
+  "account.invite.loading": "Meghívó betöltése…",
+  "account.invite.title": "Csatlakozás ehhez: {organization}",
+  "account.invite.text": "{inviter} meghívott ebbe a szervezetbe a Relicben. {email} címmel fogsz csatlakozni.",
+  "account.invite.accept": "Csatlakozás a szervezethez",
+  "account.invite.joining": "Csatlakozás…",
+  "account.invite.decline": "Elutasítás",
+  "account.invite.invalidTitle": "Ez a meghívó nem használható",
+  "account.invite.invalidText": "Lehet, hogy lejárt, visszavonták, vagy másik címre szólt. {email} címmel vagy bejelentkezve.",
+  "account.invite.switch": "Másik fiók használata"
 }

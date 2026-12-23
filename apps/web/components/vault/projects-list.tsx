@@ -29,6 +29,7 @@ export interface VaultProjectSummary {
   isOwner: boolean;
   shareCount: number;
   ownerName?: string;
+  organizationName?: string;
   updatedAt?: number;
 }
 
@@ -67,7 +68,9 @@ function ProjectRow({ project }: { project: VaultProjectSummary }) {
     project.status === "shared" || (project.isOwner && project.status !== "archived");
 
   const details: string[] = [];
-  if (!project.isOwner && project.ownerName) {
+  if (project.organizationName) {
+    details.push(project.organizationName);
+  } else if (!project.isOwner && project.ownerName) {
     details.push(t("dashboard.projects.by", { owner: project.ownerName }));
   }
   if (project.isOwner && project.shareCount > 0) {

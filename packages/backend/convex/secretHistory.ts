@@ -2,9 +2,14 @@ import { paginationOptsValidator } from "convex/server";
 import { type Infer, v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, type MutationCtx } from "./_generated/server";
+import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Id as BetterAuthId } from "./betterAuth/_generated/dataModel";
-import { assertProjectAccess, assertProjectWriteAccess } from "./lib/access";
+import {
+  assertProjectAccess,
+  assertProjectManager,
+  assertProjectWriteAccess,
+  getProjectPlanState,
+} from "./lib/access";
 import { alreadyExistsError, createError, ErrorCode, notFoundError } from "./lib/errors";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
 import { consumeProtectedRead, isEnvironmentProtected } from "./lib/protectedEnvironment";
@@ -69,17 +74,11 @@ const secretHistoryResultValidator = v.object({
 type SecretHistoryResult = Infer<typeof secretHistoryResultValidator>;
 
 export async function getRetentionLimit(
-  ctx: Pick<MutationCtx, "runQuery">,
+  ctx: Pick<QueryCtx, "db" | "runQuery">,
   project: Doc<"project">,
 ): Promise<number> {
-  try {
-    const owner = await ctx.runQuery(components.betterAuth.user.loadUserById, {
-      userId: project.ownerId as BetterAuthId<"user">,
-    });
-    return owner.hasPro ? historyRetention.pro : historyRetention.free;
-  } catch {
-    return historyRetention.free;
-  }
+  const plan = await getProjectPlanState(ctx, project);
+  return plan?.isPro ? historyRetention.pro : historyRetention.free;
 }
 
 async function loadEmail(
@@ -505,13 +504,7 @@ export const getSecretHistoryForRotation = protectedQuery({
 
     await assertProjectAccess(ctx, project);
 
-    if (project.ownerId !== ctx.userId) {
-      throw createError({
-        code: ErrorCode.INSUFFICIENT_PERMISSION,
-        message: "Only the project owner can rotate project keys",
-        severity: ErrorSeverity.High,
-      });
-    }
+    await assertProjectManager(ctx, project, "rotate project keys");
 
     const result = await ctx.db
       .query("secretHistory")

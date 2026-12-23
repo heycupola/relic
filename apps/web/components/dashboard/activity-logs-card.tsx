@@ -3,6 +3,7 @@
 import { cn } from "@repo/ui/lib/utils";
 import {
   Activity,
+  Building2,
   Archive,
   Bot,
   Check,
@@ -21,6 +22,7 @@ import {
   UserMinus,
   UserPlus,
   Upload,
+  Users,
   UserX,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -229,6 +231,14 @@ export function describe(
         tone: "danger",
         category: "team",
       };
+    case "share.role_updated":
+      return {
+        text: t("dashboard.activity.roleUpdated"),
+        subject: m.sharedUserEmail,
+        icon: Pencil,
+        tone: "warning",
+        category: "team",
+      };
     case "share.key_updated":
       return {
         text: t("dashboard.activity.collaboratorKeyUpdated"),
@@ -247,6 +257,20 @@ export function describe(
       return {
         text: t("dashboard.activity.projectUpdated"),
         icon: Pencil,
+        tone: "warning",
+        category: "projects",
+      };
+    case "project.moved_to_organization":
+      return {
+        text: t("dashboard.activity.projectMoved"),
+        icon: Building2,
+        tone: "info",
+        category: "projects",
+      };
+    case "project.transferred":
+      return {
+        text: t("dashboard.activity.projectTransferred"),
+        icon: Users,
         tone: "warning",
         category: "projects",
       };

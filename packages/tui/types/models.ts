@@ -1,4 +1,4 @@
-import type { ProjectStatus, SecretScope, SecretValueType } from "./api";
+import type { ProjectRole, ProjectStatus, SecretScope, SecretValueType } from "./api";
 
 export type { ProjectStatus, SecretScope, SecretValueType };
 
@@ -7,6 +7,8 @@ export interface Project {
   name: string;
   status: ProjectStatus;
   isOwner: boolean;
+  canManage: boolean;
+  organizationName: string | null;
 }
 
 export interface Environment {
@@ -39,6 +41,7 @@ export interface SharedUser {
   email: string;
   name: string;
   publicKey: string | null;
+  role: ProjectRole;
 }
 
 export interface LogEntry {
@@ -56,6 +59,7 @@ export type ModalType =
   | "createFolder"
   | "createSecret"
   | "manageCollaborators"
+  | "approveMembers"
   | "secretHistory"
   | "commandPalette"
   | "bulkImport"

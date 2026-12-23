@@ -179,5 +179,8 @@
   "dashboard.activity.onboardingCompleted": "Onboarding voltooid",
   "dashboard.time.justNow": "zojuist",
   "dashboard.time.today": "Vandaag",
-  "dashboard.time.yesterday": "Gisteren"
+  "dashboard.time.yesterday": "Gisteren",
+  "dashboard.activity.projectMoved": "Project naar een organisatie verplaatst",
+  "dashboard.activity.projectTransferred": "Project overgedragen aan een ander lid",
+  "dashboard.activity.roleUpdated": "Rol van samenwerker gewijzigd"
 }

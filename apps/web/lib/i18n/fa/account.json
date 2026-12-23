@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "هنوز نتوانستیم طرح شما را تأیید کنیم. چند دقیقه دیگر داشبورد را بررسی کنید.",
   "account.subscription.delayed.status": "اگر طرح هنوز به‌روز نشده، با {email} تماس بگیرید.",
   "account.subscription.signedOut.title": "اشتراک خود را بررسی کنید",
-  "account.subscription.signedOut.description": "برای دیدن طرح و مدیریت اشتراک وارد شوید."
+  "account.subscription.signedOut.description": "برای دیدن طرح و مدیریت اشتراک وارد شوید.",
+  "account.invite.loading": "در حال بارگیری دعوت شما…",
+  "account.invite.title": "پیوستن به {organization}",
+  "account.invite.text": "{inviter} شما را به این سازمان در Relic دعوت کرده است. با {email} می‌پیوندید.",
+  "account.invite.accept": "پیوستن به سازمان",
+  "account.invite.joining": "در حال پیوستن…",
+  "account.invite.decline": "رد کردن",
+  "account.invite.invalidTitle": "این دعوت قابل استفاده نیست",
+  "account.invite.invalidText": "شاید منقضی یا لغو شده یا به نشانی دیگری فرستاده شده باشد. شما با {email} وارد شده‌اید.",
+  "account.invite.switch": "استفاده از حساب دیگر"
 }

@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "Kami belum dapat mengonfirmasi paket Anda. Periksa dasbor dalam beberapa menit.",
   "account.subscription.delayed.status": "Jika paket Anda masih belum diperbarui, hubungi {email}.",
   "account.subscription.signedOut.title": "Periksa langganan Anda",
-  "account.subscription.signedOut.description": "Masuk untuk melihat paket dan mengelola langganan Anda."
+  "account.subscription.signedOut.description": "Masuk untuk melihat paket dan mengelola langganan Anda.",
+  "account.invite.loading": "Memuat undangan Anda…",
+  "account.invite.title": "Bergabung dengan {organization}",
+  "account.invite.text": "{inviter} mengundang Anda ke organisasi ini di Relic. Anda akan bergabung sebagai {email}.",
+  "account.invite.accept": "Bergabung",
+  "account.invite.joining": "Bergabung…",
+  "account.invite.decline": "Tolak",
+  "account.invite.invalidTitle": "Undangan ini tidak dapat digunakan",
+  "account.invite.invalidText": "Mungkin sudah kedaluwarsa, dibatalkan, atau dikirim ke alamat lain. Anda masuk sebagai {email}.",
+  "account.invite.switch": "Gunakan akun lain"
 }

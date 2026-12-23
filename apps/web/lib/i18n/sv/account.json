@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "Vi kunde inte bekräfta din plan än. Kontrollera instrumentpanelen om några minuter.",
   "account.subscription.delayed.status": "Om din plan fortfarande inte har uppdaterats, kontakta {email}.",
   "account.subscription.signedOut.title": "Kontrollera din prenumeration",
-  "account.subscription.signedOut.description": "Logga in för att se din plan och hantera prenumerationen."
+  "account.subscription.signedOut.description": "Logga in för att se din plan och hantera prenumerationen.",
+  "account.invite.loading": "Läser in din inbjudan…",
+  "account.invite.title": "Gå med i {organization}",
+  "account.invite.text": "{inviter} har bjudit in dig till den här organisationen på Relic. Du går med som {email}.",
+  "account.invite.accept": "Gå med i organisationen",
+  "account.invite.joining": "Går med…",
+  "account.invite.decline": "Avböj",
+  "account.invite.invalidTitle": "Inbjudan kan inte användas",
+  "account.invite.invalidText": "Den kan ha gått ut, återkallats eller skickats till en annan adress. Du är inloggad som {email}.",
+  "account.invite.switch": "Använd ett annat konto"
 }

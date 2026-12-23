@@ -34,6 +34,8 @@ export interface RotationInput {
   revokedShareId: string;
   currentProjectKey: CryptoKey;
   ownerPublicKey: string;
+  /** Set when an organization admin rotates a project whose key belongs to someone else. */
+  ownerId?: string;
   shares: RotationShare[];
   serviceAccounts: RotationServiceAccount[];
   secrets: RotationSecret[];
@@ -42,6 +44,7 @@ export interface RotationInput {
 
 export interface RotationPayload {
   newEncryptedProjectKey: string;
+  wrappedForOwnerId?: string;
   rewrappedShares: Array<{ shareId: string; newEncryptedProjectKey: string }>;
   reEncryptedSecrets: Array<{ secretId: string; newEncryptedValue: string }>;
   rewrappedServiceAccounts: Array<{ serviceAccountId: string; newEncryptedProjectKey: string }>;
@@ -50,6 +53,32 @@ export interface RotationPayload {
 
 export async function wrapProjectKeyFor(projectKey: CryptoKey, publicKey: string): Promise<string> {
   return await wrapAESKeyWithRSA(projectKey, await importPublicKey(publicKey));
+}
+
+export interface ProjectKeyGrant {
+  userId: string;
+  publicKey: string;
+  encryptedProjectKey: string;
+}
+
+/** Wraps a project key for organization members. Members without keys of their own are skipped. */
+export async function buildProjectKeyGrants(
+  projectKey: CryptoKey,
+  members: Array<{ userId: string; publicKey: string | null }>,
+): Promise<ProjectKeyGrant[]> {
+  return await Promise.all(
+    members.flatMap(({ userId, publicKey }) =>
+      publicKey
+        ? [
+            wrapProjectKeyFor(projectKey, publicKey).then((encryptedProjectKey) => ({
+              userId,
+              publicKey,
+              encryptedProjectKey,
+            })),
+          ]
+        : [],
+    ),
+  );
 }
 
 /** Keeps each value in the format it already uses, bound to the same location. */
@@ -96,6 +125,7 @@ export async function buildRotationPayload({
   revokedShareId,
   currentProjectKey,
   ownerPublicKey,
+  ownerId,
   shares,
   serviceAccounts,
   secrets,
@@ -144,6 +174,7 @@ export async function buildRotationPayload({
 
   return {
     newEncryptedProjectKey,
+    ...(ownerId === undefined ? {} : { wrappedForOwnerId: ownerId }),
     rewrappedShares,
     reEncryptedSecrets,
     rewrappedServiceAccounts,

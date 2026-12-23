@@ -27,6 +27,8 @@ import {
   memberAdd,
   memberList,
   memberRemove,
+  memberRole,
+  prepareRotation,
   registerMemberCommands,
   resolveMember,
 } from "./member";
@@ -117,7 +119,9 @@ function makeApi(overrides: Partial<MemberApi> = {}): MemberApi {
     getProject: unexpected("getProject"),
     shareProject: unexpected("shareProject"),
     revokeShare: unexpected("revokeShare"),
+    setShareRole: unexpected("setShareRole"),
     revokeShareWithRotation: unexpected("revokeShareWithRotation"),
+    completePendingKeyRotation: unexpected("completePendingKeyRotation"),
     listServiceAccounts: unexpected("listServiceAccounts"),
     getAllSecretsForProject: unexpected("getAllSecretsForProject"),
     getAllSecretHistoryForProject: unexpected("getAllSecretHistoryForProject"),
@@ -204,6 +208,9 @@ function setupCli() {
     add: async (email, options) => {
       calls.push(["add", email, options]);
     },
+    role: async (identifier, role, options) => {
+      calls.push(["role", identifier, role, options]);
+    },
     remove: async (identifier, options) => {
       calls.push(["remove", identifier, options]);
     },
@@ -223,10 +230,10 @@ function plain(value: unknown) {
 }
 
 describe("member command parsing", () => {
-  test("registers list, add and remove", () => {
+  test("registers list, add, role and remove", () => {
     const { program } = setupCli();
     const member = program.commands.find((cmd) => cmd.name() === "member");
-    expect(member?.commands.map((cmd) => cmd.name())).toEqual(["list", "add", "remove"]);
+    expect(member?.commands.map((cmd) => cmd.name())).toEqual(["list", "add", "role", "remove"]);
   });
 
   test("parses list, add and remove options", async () => {
@@ -279,6 +286,7 @@ describe("member helpers", () => {
           id: "share_alice",
           email: "alice@example.com",
           name: "Alice",
+          role: "viewer",
           sharedAt: "2026-12-21T00:00:00.000Z",
         },
       ],
@@ -315,6 +323,7 @@ describe("member list", () => {
           id: "share_alice",
           email: "alice@example.com",
           name: "Alice",
+          role: "viewer",
           sharedAt: "2026-12-21T00:00:00.000Z",
         },
       ],
@@ -327,6 +336,79 @@ describe("member list", () => {
     const { code, payload } = await captureJsonFailure(() => memberList({ json: true }, deps));
     expect(code).toBe(1);
     expect(payload.error.code).toBe("not_logged_in");
+  });
+});
+
+describe("member role", () => {
+  test("changes a collaborator's role", async () => {
+    const calls: unknown[] = [];
+    const api = makeApi({
+      listMembers: async () => [member({ id: "share_alice", email: "alice@example.com" })],
+      setShareRole: async (args) => {
+        calls.push(args);
+      },
+    });
+    const { deps } = makeDeps(api);
+    const output = await captureJson(() =>
+      memberRole("alice@example.com", "Editor", { project: PROJECT_ID, json: true }, deps),
+    );
+    expect(output).toMatchObject({ status: "updated", member: { role: "editor" } });
+    expect(calls).toEqual([{ shareId: "share_alice", role: "editor" }]);
+  });
+
+  test("rejects an unknown role and an organization admin", async () => {
+    const api = makeApi({
+      listMembers: async () => [
+        member({ id: "share_alice", email: "alice@example.com", role: "admin" }),
+      ],
+    });
+    const { deps } = makeDeps(api);
+    const run = (role: string) =>
+      captureJsonFailure(() => memberRole("share_alice", role, { json: true }, deps));
+    expect((await run("owner")).payload.error.code).toBe("invalid_option");
+    expect((await run("editor")).payload.error.message).toContain("organization admin");
+  });
+});
+
+describe("prepareRotation", () => {
+  test("wraps the new key for the project owner when an admin rotates", async () => {
+    const { projectKey } = await createProjectKey(owner.keys.publicKey);
+    const api = makeApi({
+      getFullUser: async () => ({
+        ...ownerFullUser(),
+        id: "user_alice",
+        publicKey: alice.keys.publicKey,
+        encryptedPrivateKey: alice.keys.encryptedPrivateKey,
+        salt: alice.keys.salt,
+      }),
+      getProject: async () => ({
+        ...project(await wrapProjectKeyFor(projectKey, alice.keys.publicKey)),
+        ownerPublicKey: owner.keys.publicKey,
+      }),
+      listServiceAccounts: async () => [],
+      getAllSecretsForProject: async () => [],
+      getAllSecretHistoryForProject: async () => [],
+    });
+    const { deps } = makeDeps(api);
+    const payload = await prepareRotation(deps, {
+      projectId: PROJECT_ID,
+      members: [
+        member({
+          id: "share_alice",
+          email: "alice@example.com",
+          publicKey: alice.keys.publicKey,
+        }),
+      ],
+      revokedShareId: "",
+    });
+
+    expect(payload.wrappedForOwnerId).toBe("user_owner");
+    const [forOwner, forAlice] = await Promise.all([
+      unwrapAESKeyWithRSA(payload.newEncryptedProjectKey, owner.privateKey),
+      unwrapAESKeyWithRSA(payload.rewrappedShares[0]!.newEncryptedProjectKey, alice.privateKey),
+    ]);
+    expect(await rawKey(forOwner)).toBe(await rawKey(forAlice));
+    expect(await rawKey(forOwner)).not.toBe(await rawKey(projectKey));
   });
 });
 
@@ -364,8 +446,11 @@ describe("member add", () => {
       projectId: PROJECT_ID,
       email: "alice@example.com",
       shareId: "share_alice",
+      role: "viewer",
     });
     expect(shareCalls).toHaveLength(1);
+    // A backend from before roles existed rejects a field it doesn't know.
+    expect(shareCalls[0]).not.toHaveProperty("role");
     expect(shareCalls[0]).toMatchObject({
       projectId: PROJECT_ID,
       userEmail: "alice@example.com",

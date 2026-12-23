@@ -112,19 +112,36 @@ export function useProjectPage(projectId: string) {
     setSecretRotationPolicy,
   } = useSecrets(projectKey, encryptedPrivateKey, salt, reloadProjectKey);
 
-  const { shareProject, revokeShare, revokeShareWithRotation, completePendingRotation } =
-    useSharing(projectId, projectKey, encryptedPrivateKey, salt, shareLimits);
+  const {
+    shareProject,
+    revokeShare,
+    revokeShareWithRotation,
+    completePendingRotation,
+    setShareRole,
+    grantAccess,
+  } = useSharing(projectId, project, projectKey, encryptedPrivateKey, salt, shareLimits);
 
   const pendingRotations = useQuery(api.organization.listPendingKeyRotations);
-  const pendingRotation = isOwner
+  const canEdit = project?.canEdit ?? false;
+  const canManage = project?.canManage ?? false;
+  const pendingRotation = canManage
     ? (pendingRotations?.rotations.find((rotation) => rotation.projectId === projectId) ?? null)
     : null;
+
+  const organizationId = project?.organizationId ?? null;
+  const keyGrants = useQuery(
+    api.organizationProject.listPendingKeyGrants,
+    canManage && organizationId ? { organizationId } : "skip",
+  );
+  const pendingGrant = keyGrants?.projects.find((grant) => grant.projectId === projectId) ?? null;
 
   const isLoading = isLoadingProject || isLoadingEnvs || isLoadingSecrets;
 
   return {
     project,
     isOwner,
+    canEdit,
+    canManage,
     liveStatus,
     projectKey,
     projectKeyError,
@@ -163,5 +180,8 @@ export function useProjectPage(projectId: string) {
     revokeShareWithRotation,
     completePendingRotation,
     pendingRotation,
+    pendingGrant,
+    setShareRole,
+    grantAccess,
   };
 }

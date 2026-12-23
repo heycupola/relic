@@ -4,6 +4,8 @@ import type { Id, TableNames } from "./_generated/dataModel";
 import { internalAction, internalMutation } from "./_generated/server";
 import { deleteAccessRequestsForProject, deleteAccessRequestsForRequester } from "./accessRequest";
 import type { Id as BetterAuthId } from "./betterAuth/_generated/dataModel";
+import { betterAuthAdapter } from "./lib/betterAuthStore";
+import { findSuccessorShare, transferProject } from "./lib/deprovisioning";
 import { createProCheckoutUrl, refreshPlan, requestUsageSync, toBillingCustomer } from "./billing";
 import { autumnApi } from "./lib/autumn";
 import {
@@ -334,6 +336,18 @@ export const _cascadeDeleteUserData = internalMutation({
           .first();
         if (!project) break;
 
+        // Never delete an organization's secrets while another member can still open them.
+        const successor = await findSuccessorShare(ctx, project);
+        if (successor) {
+          await transferProject(ctx, project, successor, {
+            userId,
+            reason: "deprovisioned",
+            requestedBy: anonymousId,
+          });
+          budget -= 5;
+          continue;
+        }
+
         const projectId = project._id;
         const removed = await deleteAccessRequestsForProject(
           ctx,
@@ -531,6 +545,12 @@ export const _cascadeDeleteUserData = internalMutation({
         if (budget <= 0 || deliveries.length === deliveryBudget) return await continueLater();
         await ctx.db.delete(auditWebhook._id);
       }
+
+      const memberships = await ctx.runMutation(betterAuthAdapter.deleteMany, {
+        input: { model: "member", where: [{ field: "userId", value: userId }] },
+        paginationOpts: { numItems: 100, cursor: null },
+      });
+      if (!memberships.isDone) return await continueLater();
 
       phase = "ownLogs";
     }

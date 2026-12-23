@@ -73,12 +73,14 @@ With `--json`, errors are printed as `{"error": {"code": "...", "message": "..."
 
 ### `relic project`
 
-Create, rename, and archive projects from scripts without opening the TUI.
+Create, rename, archive, and move projects from scripts without opening the TUI.
 
 ```bash
-relic project create <name> [--yes] [--json]
+relic project create <name> [--org <organization>] [--access <level>] [--yes] [--json]
 relic project rename <project> <name> [--json]
 relic project archive <project> [-y] [--json]
+relic project move <project> --org <organization> [--access <level>] [-y] [--json]
+relic project access <project> <none|viewer|editor> [--json]
 ```
 
 `<project>` is a project ID, name, or slug. Project creation generates a fresh AES-256 project key on your device and wraps it with your RSA public key, the same way the TUI does. You need encryption keys first; run `relic` once to set up your master password.
@@ -86,7 +88,9 @@ relic project archive <project> [-y] [--json]
 | Flag           | Description                                                          |
 | -------------- | -------------------------------------------------------------------- |
 | `--json`       | Print the result as JSON                                             |
-| `-y, --yes`    | Confirm paid project creation, or skip the archive confirmation      |
+| `-y, --yes`    | Confirm paid project creation, or skip the archive or move prompt    |
+| `--org`        | [Organization](/guides/organizations) ID, slug, or name              |
+| `--access`     | What every member gets: `none` (default), `viewer`, or `editor`      |
 
 **Examples:**
 
@@ -94,6 +98,7 @@ relic project archive <project> [-y] [--json]
 relic project create "Web App"
 relic project rename "Web App" "Website"
 relic project archive "Website" --yes
+relic project create "Storefront" --org acme --access editor
 ```
 
 With `--json`, `create` and `rename` print `{ "id": "...", "name": "..." }` and `archive` prints `{ "id": "...", "name": "...", "isArchived": true }`. When a project needs a paid slot, a non-interactive run or `--json` without `--yes` fails with `invalid_option`; re-run with `--yes` to confirm.
@@ -238,11 +243,12 @@ relic service-account revoke --name "ci-deploy"
 
 ### `relic member`
 
-Manage collaborators for a project. You must be the project owner.
+Manage collaborators for a project. You must be the project owner, or an admin of the organization that owns it.
 
 ```bash
 relic member list [-p <project>] [--json]
-relic member add <email> [-p <project>] [--yes] [--json]
+relic member add <email> [-p <project>] [--role <viewer|editor>] [--yes] [--json]
+relic member role <email-or-share-id> <viewer|editor> [-p <project>] [--json]
 relic member remove <email-or-share-id> [-p <project>] [--yes] [--no-rotate] [--json]
 ```
 
@@ -251,6 +257,7 @@ relic member remove <email-or-share-id> [-p <project>] [--yes] [--no-rotate] [--
 | `-p, --project` | Project ID (overrides `relic.toml`)                                                        |
 | `--json`        | Print machine-readable JSON                                                                |
 | `-y, --yes`     | Confirm a paid share, or skip the removal prompt (required with `--json` or when not TTY) |
+| `--role`        | On add, `viewer` (default) or `editor`. Organization projects only                         |
 | `--no-rotate`   | On remove, revoke the share without rotating the project key                               |
 
 `member add` wraps the project key for the collaborator's public key. The collaborator must already have a Relic account with encryption keys set up. `member remove` rotates the project key by default, re-encrypting every secret, remaining collaborator key, active service account key, and history entry on your device before sending the rotation, exactly like revoke with rotation in the TUI. Use `--no-rotate` to revoke without rotation; the collaborator keeps the project key they already received.
@@ -278,6 +285,28 @@ relic member list -p your-project-id --json
 relic member add alice@example.com
 relic member remove alice@example.com --yes
 ```
+
+### `relic org`
+
+See an [organization's](/guides/organizations) projects, give waiting members access, and finish key rotations.
+
+```bash
+relic org list [--json]
+relic org projects [--org <organization>] [--json]
+relic org waiting [--org <organization>] [--json]
+relic org approve [emails...] [--org <organization>] [-p <project>] [-y] [--json]
+relic org rotations [--json]
+relic org rotate <project> [-y] [--json]
+```
+
+| Flag            | Description                                                                      |
+| --------------- | -------------------------------------------------------------------------------- |
+| `--org`         | Organization ID, slug, or name. Optional when you belong to one organization     |
+| `-p, --project` | On approve, only this project                                                    |
+| `-y, --yes`     | Skip the confirmation prompt (required with `--json` or when not a TTY)          |
+| `--json`        | Print machine-readable JSON                                                      |
+
+`approve` encrypts each project key for the waiting members on your device. Without emails, it approves everyone who has set a master password. `rotate` creates a new project key after someone lost access and re-encrypts the project's secrets on your device.
 
 ### `relic mcp`
 
@@ -593,6 +622,7 @@ Creates the secret, or updates it when it already exists in the target folder. R
 | `-f, --folder`      | Target folder (optional; defaults to the environment root)                                        |
 | `-s, --scope`       | Scope: `client`, `server`, or `shared` (default: the existing scope, or `shared` for a new secret) |
 | `-p, --project`     | Project ID (overrides `relic.toml`)                                                               |
+| `--json`            | Print what changed as JSON, without the value                                                     |
 
 Piped input has one trailing newline removed. Values cannot be empty and can be up to 10,000 characters. Keys follow the same rules as `relic import`: letters, numbers, and underscores, starting with a letter or underscore, up to 100 characters.
 
@@ -600,6 +630,8 @@ Piped input has one trailing newline removed. Values cannot be empty and can be 
 printf '%s' "$STRIPE_KEY" | relic secrets set STRIPE_KEY -e production -s server
 relic secrets set STRIPE_KEY -e production
 ```
+
+With `--json`, `set` prints `{"status":"created","projectId":"...","environment":"production","folder":null,"key":"STRIPE_KEY","scope":"server"}`. The status is `updated` when the secret already existed, and `deleted` for `relic secrets delete`.
 
 #### Get a secret
 
@@ -649,6 +681,7 @@ Deletes the secret after confirmation. In non-interactive shells, pass `--yes` t
 | `-f, --folder`      | Folder name (optional; defaults to the environment root) |
 | `-s, --scope`       | Scope filter: `client`, `server`, or `shared`            |
 | `-p, --project`     | Project ID (overrides `relic.toml`)                      |
+| `--json`            | Print what was deleted as JSON (needs `--yes`)           |
 | `-y, --yes`         | Skip the confirmation prompt                             |
 
 ```bash

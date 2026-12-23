@@ -412,6 +412,7 @@ export async function wrapAESKeyWithRSA(
 export async function unwrapAESKeyWithRSA(
   wrappedKey: string,
   rsaPrivateKey: CryptoKey,
+  extractable = false,
 ): Promise<CryptoKey> {
   assertNonEmptyString(wrappedKey, "wrappedKey");
 
@@ -427,7 +428,7 @@ export async function unwrapAESKeyWithRSA(
         name: "AES-GCM",
         length: 256,
       },
-      false,
+      extractable,
       ["encrypt", "decrypt"],
     );
   } catch (error) {
@@ -560,6 +561,38 @@ export async function unwrapProjectKey(
     userSalt,
   );
   return await unwrapAESKeyWithRSA(encryptedProjectKey, privateKey);
+}
+
+/**
+ * Wraps a project key for organization members. The vault keeps its key non-extractable, and
+ * wrapping needs an extractable one, so this asks for the password again and drops the key after.
+ */
+export async function buildProjectKeyGrants({
+  encryptedProjectKey,
+  encryptedPrivateKey,
+  salt,
+  password,
+  members,
+}: {
+  encryptedProjectKey: string;
+  encryptedPrivateKey: string;
+  salt: string;
+  password: string;
+  members: Array<{ userId: string; publicKey: string | null }>;
+}): Promise<Array<{ userId: string; publicKey: string; encryptedProjectKey: string }>> {
+  const privateKey = await decryptPrivateKeyWithPassword(encryptedPrivateKey, password, salt);
+  const projectKey = await unwrapAESKeyWithRSA(encryptedProjectKey, privateKey, true);
+  return await Promise.all(
+    members.flatMap(({ userId, publicKey }) =>
+      publicKey
+        ? [
+            importPublicKey(publicKey)
+              .then((key) => wrapAESKeyWithRSA(projectKey, key))
+              .then((wrapped) => ({ userId, publicKey, encryptedProjectKey: wrapped })),
+          ]
+        : [],
+    ),
+  );
 }
 
 /** Marks a value that is bound to its location. A colon never occurs in base64. */

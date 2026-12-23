@@ -16,6 +16,7 @@ import {
 } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { hasPaidOrganization } from "./lib/organizations";
 import { checkRateLimit } from "./lib/rateLimit";
 import type { ProtectedMutationCtx, ProtectedQueryCtx } from "./lib/types";
 import { ApiKeyScope, ErrorSeverity, hasScopes, validateScopes } from "./lib/types";
@@ -40,7 +41,10 @@ export const createApiKey = protectedMutation({
     const currentUser = await ctx.runQuery(components.betterAuth.user.loadUserById, {
       userId: ctx.userId,
     });
-    if (!currentUser?.hasPro) {
+    if (
+      !currentUser?.hasPro &&
+      !(await hasPaidOrganization(ctx, ctx.userId, { allowGracePeriod: false }))
+    ) {
       throw createError({
         code: ErrorCode.PRO_PLAN_REQUIRED,
         message:
@@ -287,7 +291,11 @@ export const _validateApiKey = internalMutation({
     }
 
     const user = await findUser(ctx, keyDoc.userId);
-    if (!user || !hasPaidAccess(user)) {
+    if (
+      !user ||
+      (!hasPaidAccess(user) &&
+        !(await hasPaidOrganization(ctx, user._id, { allowGracePeriod: true })))
+    ) {
       return credentialFailure(
         ErrorCode.PRO_PLAN_REQUIRED,
         "CI/CD integration requires a Pro plan. Consider using service accounts for passwordless access.",

@@ -4,7 +4,14 @@ import { Command } from "commander";
 import { ConvexError } from "convex/values";
 import type { ProjectListItem } from "../lib/api";
 import type { ResourceApi, ResourceCommandDeps } from "../lib/resources";
-import { projectArchive, projectCreate, projectRename, registerProjectCommands } from "./project";
+import {
+  projectAccess,
+  projectArchive,
+  projectCreate,
+  projectMove,
+  projectRename,
+  registerProjectCommands,
+} from "./project";
 
 const PASSWORD = "synthetic-password";
 const USER_KEYS = await createUserKeys(PASSWORD);
@@ -329,9 +336,88 @@ describe("projectCreate", () => {
   });
 });
 
+const ACME = { id: "org_1", name: "Acme", slug: "acme", role: "owner", isAdmin: true };
+const BETA = { id: "org_2", name: "Beta", slug: "beta", role: "member", isAdmin: false };
+
+describe("organization projects", () => {
+  test("creates a project in an organization", async () => {
+    const created: Array<Record<string, unknown>> = [];
+    const api = makeApi({
+      getFullUser: async () => ({
+        id: "user_1",
+        name: "Test User",
+        email: "test@example.com",
+        hasPro: false,
+        ...USER_KEYS,
+      }),
+      listOrganizations: async () => [ACME, BETA],
+      createProject: async (args) => {
+        created.push(args);
+        return { status: "success", projectId: "proj_new" };
+      },
+    });
+    const { deps, exits } = makeDeps(api);
+
+    await projectCreate("Api", { org: "acme", access: "editor", json: true }, deps);
+    expect(created[0]).toMatchObject({ organizationId: "org_1", organizationAccess: "editor" });
+    expect(jsonOutput()).toMatchObject({ organizationId: "org_1", organizationAccess: "editor" });
+
+    await projectCreate("Personal", { json: true }, deps);
+    expect(created[1]).not.toHaveProperty("organizationId");
+    expect(exits).toEqual([]);
+
+    await projectCreate("Api", { access: "editor", json: true }, deps);
+    await projectCreate("Api", { org: "acme", access: "owner", json: true }, deps);
+    await projectCreate("Api", { org: "unknown", json: true }, deps);
+    expect(exits).toEqual([1, 1, 1]);
+    expect(created).toHaveLength(2);
+  });
+
+  test("asks before moving a project and needs --org when there is a choice", async () => {
+    const moved: unknown[] = [];
+    const api = makeApi({
+      listProjects: async () => [project("proj_1", "Api")],
+      listOrganizations: async () => [ACME, BETA],
+      moveProjectToOrganization: async (args) => {
+        moved.push(args);
+      },
+    });
+    const { deps, exits, confirms } = makeDeps(api);
+
+    await projectMove("api", { yes: true, json: true }, deps);
+    expect(exits).toEqual([1]);
+    expect(moved).toEqual([]);
+
+    await projectMove("api", { org: "Acme" }, deps);
+    expect(confirms[0]).toContain("can't move it back");
+    expect(moved).toEqual([
+      { projectId: "proj_1", organizationId: "org_1", organizationAccess: "none" },
+    ]);
+  });
+
+  test("lets an admin manage a project someone else owns", async () => {
+    const updated: unknown[] = [];
+    const api = makeApi({
+      listProjects: async () => [project("proj_1", "Personal")],
+      listSharedProjects: async () => [
+        project("proj_2", "Api", { status: "shared", organizationId: "org_1", canManage: true }),
+      ],
+      updateProject: async (args) => {
+        updated.push(args);
+      },
+    });
+    const { deps, exits } = makeDeps(api);
+
+    await projectAccess("api", "viewer", { json: true }, deps);
+    expect(updated).toEqual([{ projectId: "proj_2", organizationAccess: "viewer" }]);
+    await projectAccess("personal", "viewer", { json: true }, deps);
+    expect(exits).toEqual([1]);
+  });
+});
+
 describe("projectRename", () => {
   test("resolves a project by name or slug and renames it", async () => {
-    const updated: Array<{ projectId: string; name: string }> = [];
+    const updated: Array<{ projectId: string; name?: string }> = [];
     const api = makeApi({
       listProjects: async () => [project("proj_1", "Api"), project("proj_2", "Web App")],
       updateProject: async (args) => {
@@ -448,7 +534,7 @@ describe("projectArchive", () => {
 });
 
 describe("registerProjectCommands", () => {
-  test("registers create, rename, and archive without clashing with projects", () => {
+  test("registers its subcommands without clashing with projects", () => {
     const program = new Command().enablePositionalOptions();
     program.command("projects");
     registerProjectCommands(program);
@@ -458,6 +544,8 @@ describe("registerProjectCommands", () => {
     expect(project.commands.map((command) => command.name())).toEqual([
       "create",
       "rename",
+      "move",
+      "access",
       "archive",
     ]);
     for (const command of project.commands) {

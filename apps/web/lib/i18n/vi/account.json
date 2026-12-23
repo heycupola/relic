@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "Chúng tôi chưa xác nhận được gói của bạn. Hãy kiểm tra bảng điều khiển sau vài phút.",
   "account.subscription.delayed.status": "Nếu gói vẫn chưa cập nhật, hãy liên hệ {email}.",
   "account.subscription.signedOut.title": "Kiểm tra gói đăng ký",
-  "account.subscription.signedOut.description": "Đăng nhập để xem gói và quản lý đăng ký."
+  "account.subscription.signedOut.description": "Đăng nhập để xem gói và quản lý đăng ký.",
+  "account.invite.loading": "Đang tải lời mời…",
+  "account.invite.title": "Tham gia {organization}",
+  "account.invite.text": "{inviter} đã mời bạn vào tổ chức này trên Relic. Bạn sẽ tham gia bằng {email}.",
+  "account.invite.accept": "Tham gia tổ chức",
+  "account.invite.joining": "Đang tham gia…",
+  "account.invite.decline": "Từ chối",
+  "account.invite.invalidTitle": "Không thể dùng lời mời này",
+  "account.invite.invalidText": "Lời mời có thể đã hết hạn, bị hủy hoặc được gửi đến địa chỉ khác. Bạn đang đăng nhập bằng {email}.",
+  "account.invite.switch": "Dùng tài khoản khác"
 }

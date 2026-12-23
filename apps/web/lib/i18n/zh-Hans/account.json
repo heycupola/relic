@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "我们还无法确认你的套餐。请几分钟后查看控制台。",
   "account.subscription.delayed.status": "如果套餐仍未更新，请联系 {email}。",
   "account.subscription.signedOut.title": "查看你的订阅",
-  "account.subscription.signedOut.description": "登录后可查看套餐并管理订阅。"
+  "account.subscription.signedOut.description": "登录后可查看套餐并管理订阅。",
+  "account.invite.loading": "正在加载邀请…",
+  "account.invite.title": "加入 {organization}",
+  "account.invite.text": "{inviter} 邀请你加入 Relic 上的这个组织。你将以 {email} 的身份加入。",
+  "account.invite.accept": "加入组织",
+  "account.invite.joining": "正在加入…",
+  "account.invite.decline": "拒绝",
+  "account.invite.invalidTitle": "此邀请无法使用",
+  "account.invite.invalidText": "它可能已过期、被取消，或发送给了其他地址。你当前以 {email} 登录。",
+  "account.invite.switch": "使用其他账号"
 }
