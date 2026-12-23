@@ -37,7 +37,7 @@
     "convex-helpers": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
-    "react-email": "^6.11.21",
+    "react-email": "^6.11.22",
     "resend": "^6.51.0"
   },
   "devDependencies": {
