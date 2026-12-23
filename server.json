@@ -3,7 +3,7 @@
   "name": "io.github.heycupola/relic",
   "title": "Relic",
   "description": "Use encrypted secrets over MCP. Opt into key checks or locally approved, status-only runs.",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "websiteUrl": "https://docs.withrelic.com/development/mcp",
   "icons": [
     {
@@ -21,7 +21,7 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "relic",
-      "version": "0.14.0",
+      "version": "0.15.0",
       "runtimeHint": "npx",
       "packageArguments": [
         {
