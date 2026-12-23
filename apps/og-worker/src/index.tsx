@@ -1,6 +1,7 @@
 import { ImageResponse } from "@cf-wasm/og/workerd";
 import {
   AGENTS_TITLE,
+  DOWNLOAD_TITLE,
   ENTERPRISE_TITLE,
   HERO_LINES,
   LEGAL_PAGES,
@@ -31,6 +32,7 @@ const FONTS = [
 type StaticPageType =
   | "home"
   | "agents"
+  | "download"
   | "enterprise"
   | "blog-index"
   | "changelog-index"
@@ -51,6 +53,10 @@ const STATIC_IMAGES: Record<Exclude<StaticPageType, LegalSlug>, OgImageOptions> 
   agents: {
     type: "agents",
     title: AGENTS_TITLE,
+  },
+  download: {
+    type: "download",
+    title: DOWNLOAD_TITLE,
   },
   enterprise: {
     type: "enterprise",
@@ -103,6 +109,7 @@ function resolveImageOptions(url: URL): OgImageOptions | Response {
   if (
     type === "home" ||
     type === "agents" ||
+    type === "download" ||
     type === "enterprise" ||
     type === "blog-index" ||
     type === "changelog-index"

@@ -1,0 +1,21 @@
+{
+  "download.nav": "Ladda ner",
+  "download.title": "Ladda ner Relic",
+  "download.description": "Använd Relic från terminalen, menyraden, redigeraren eller webbläsaren.",
+  "download.first": "Börja här. Mac-appen och båda tilläggen fungerar via CLI.",
+  "download.files": "Direkta nedladdningar",
+  "download.release": "Versionsinformation för {version}",
+  "download.apps": "Appar och tillägg",
+  "download.mac": "Ladda ner för Mac",
+  "download.macNeeds": "Kräver macOS 14 eller senare och CLI",
+  "download.needsCli": "Kräver CLI",
+  "download.chrome": "Lägg till i Chrome",
+  "download.connect": "Anslut det sedan till CLI",
+  "download.more": "Agenter, CI och servrar",
+  "download.agentsText": "Låt din agent kontrollera vilka nycklar som saknas eller köra kommandon du godkänner.",
+  "download.actionsText": "Installera Relic i ett arbetsflöde och kör steg med dina hemligheter.",
+  "download.kubernetesText": "Synka hemligheter till ett kluster med External Secrets Operator.",
+  "download.everywhere": "Relic där du arbetar",
+  "download.all": "Alla nedladdningar",
+  "download.hide": "Dölj det här förslaget"
+}

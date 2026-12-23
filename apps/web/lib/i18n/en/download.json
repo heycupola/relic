@@ -1,0 +1,21 @@
+{
+  "download.nav": "Download",
+  "download.title": "Download Relic",
+  "download.description": "Use Relic from your terminal, menu bar, editor, or browser.",
+  "download.first": "Start here. The Mac app and both extensions work through the CLI.",
+  "download.files": "Direct downloads",
+  "download.release": "{version} release notes",
+  "download.apps": "Apps and extensions",
+  "download.mac": "Download for Mac",
+  "download.macNeeds": "Needs macOS 14 or later and the CLI",
+  "download.needsCli": "Needs the CLI",
+  "download.chrome": "Add to Chrome",
+  "download.connect": "Then connect it to the CLI",
+  "download.more": "Agents, CI, and servers",
+  "download.agentsText": "Let your agent check which keys are missing, or run commands you approve.",
+  "download.actionsText": "Install Relic in a workflow and run steps with your secrets.",
+  "download.kubernetesText": "Sync secrets to a cluster with External Secrets Operator.",
+  "download.everywhere": "Relic, where you work",
+  "download.all": "All downloads",
+  "download.hide": "Hide this suggestion"
+}

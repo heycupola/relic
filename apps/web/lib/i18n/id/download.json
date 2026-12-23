@@ -1,0 +1,21 @@
+{
+  "download.nav": "Unduh",
+  "download.title": "Unduh Relic",
+  "download.description": "Gunakan Relic dari terminal, bilah menu, editor, atau peramban.",
+  "download.first": "Mulai dari sini. Aplikasi Mac dan kedua ekstensi bekerja melalui CLI.",
+  "download.files": "Unduhan langsung",
+  "download.release": "Catatan rilis {version}",
+  "download.apps": "Aplikasi dan ekstensi",
+  "download.mac": "Unduh untuk Mac",
+  "download.macNeeds": "Memerlukan macOS 14 atau lebih baru dan CLI",
+  "download.needsCli": "Memerlukan CLI",
+  "download.chrome": "Tambahkan ke Chrome",
+  "download.connect": "Lalu hubungkan ke CLI",
+  "download.more": "Agen, CI, dan server",
+  "download.agentsText": "Biarkan agen memeriksa kunci yang belum ada atau menjalankan perintah yang Anda setujui.",
+  "download.actionsText": "Pasang Relic di alur kerja dan jalankan langkah dengan rahasia Anda.",
+  "download.kubernetesText": "Sinkronkan rahasia ke klaster dengan External Secrets Operator.",
+  "download.everywhere": "Relic di tempat Anda bekerja",
+  "download.all": "Semua unduhan",
+  "download.hide": "Sembunyikan saran ini"
+}

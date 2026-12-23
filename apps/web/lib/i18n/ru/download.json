@@ -1,0 +1,21 @@
+{
+  "download.nav": "Скачать",
+  "download.title": "Скачать Relic",
+  "download.description": "Пользуйтесь Relic в терминале, строке меню, редакторе или браузере.",
+  "download.first": "Начните отсюда. Приложение для Mac и оба расширения работают через CLI.",
+  "download.files": "Прямые загрузки",
+  "download.release": "Что нового в {version}",
+  "download.apps": "Приложения и расширения",
+  "download.mac": "Скачать для Mac",
+  "download.macNeeds": "Нужны macOS 14 или новее и CLI",
+  "download.needsCli": "Нужен CLI",
+  "download.chrome": "Добавить в Chrome",
+  "download.connect": "Затем подключите его к CLI",
+  "download.more": "Агенты, CI и серверы",
+  "download.agentsText": "Агент может проверить, каких ключей не хватает, или выполнить одобренные вами команды.",
+  "download.actionsText": "Установите Relic в рабочий процесс и запускайте шаги со своими секретами.",
+  "download.kubernetesText": "Синхронизируйте секреты с кластером через External Secrets Operator.",
+  "download.everywhere": "Relic там, где вы работаете",
+  "download.all": "Все загрузки",
+  "download.hide": "Скрыть это предложение"
+}
