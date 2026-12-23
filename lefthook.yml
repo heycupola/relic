@@ -8,3 +8,8 @@ pre-commit:
       glob: "*.{js,jsx,ts,tsx,json,jsonc}"
       run: bunx oxfmt --write --no-error-on-unmatched-pattern {staged_files}
       stage_fixed: true
+
+pre-push:
+  commands:
+    checks:
+      run: bunx turbo run lint format:check check-types --filter='!@repo/runner'
