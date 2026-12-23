@@ -27,6 +27,10 @@ const SHEET = 4;
 const FRAMES = SHEET * SHEET;
 const FLOOR = 0.2;
 const CHANGE_MS = 360;
+// A sway opens up in about `RISE` seconds and dies down in a few times `FALL`. A nudge pushes for `PUSH_MS`.
+const RISE = 0.22;
+const FALL = 0.7;
+const PUSH_MS = 420;
 
 type Colour = readonly [red: number, green: number, blue: number];
 
@@ -124,9 +128,18 @@ interface View {
   tone: SwayTone;
   accent: SwayTone;
   seconds: number;
-  /** How far the object is through its sway, in turns. */
+  swaying: boolean;
+  delay: number;
+  /** A nudge that the next frame takes up, and the time in which it pushes the object. */
+  nudged: boolean;
+  pushFrom: number;
+  pushUntil: number;
+  /** How far the object is through its sway, in turns, and how wide it sways, from 0 to 1. */
   turn: number;
+  reach: number;
   painted: number;
+  /** What the canvas shows, once the object has come to rest and no change is under way. */
+  rest: string | null;
   sheet: Glide<Sheet>;
   tones: Glide<readonly Colour[]>;
   accents: Glide<readonly Colour[]>;
@@ -163,6 +176,15 @@ function turnTo(
   glide.since = now;
 }
 
+const state = ({ name, tone, accent }: View) => `${name} ${tone} ${accent}`;
+
+/** The canvas already shows the object as it is: at rest, in its last shape and colours. */
+const settled = (view: View) =>
+  !view.swaying &&
+  !view.nudged &&
+  view.rest === state(view) &&
+  view.sheet.to === loaded.get(view.name);
+
 const css = ([red, green, blue]: Colour) =>
   `rgb(${Math.round(red)} ${Math.round(green)} ${Math.round(blue)})`;
 
@@ -177,11 +199,27 @@ function paint(view: View, { ctx, width, still }: Surface) {
   const next = view.sheet.to;
   if (!next || !view.tones.to || !view.accents.to) return;
 
-  // The sway goes on from where it was, so a change of speed does not make the object jump.
+  // An object at rest faces the reader. It sways while something goes on in it, and a nudge makes
+  // it sway once: a little less each time, until it rests again.
   const passed = view.painted ? Math.min(0.1, (now - view.painted) / 1000) : 0;
   view.painted = now;
-  view.turn = still ? 0 : view.turn + passed / view.seconds;
-  const position = ((Math.sin(view.turn * Math.PI * 2) + 1) / 2) * (FRAMES - 1);
+  if (view.nudged) {
+    view.nudged = false;
+    view.pushFrom = now + view.delay;
+    view.pushUntil = view.pushFrom + PUSH_MS;
+  }
+  const pushed = !still && (view.swaying || (now >= view.pushFrom && now < view.pushUntil));
+  view.reach = pushed
+    ? view.reach + (1 - view.reach) * (1 - Math.exp(-passed / RISE))
+    : view.reach * Math.exp(-passed / FALL);
+  if (still || (!pushed && view.reach < 0.03)) {
+    view.reach = 0;
+    view.turn = 0;
+  } else {
+    view.turn += passed / view.seconds;
+  }
+  const sway = view.reach * Math.sin(view.turn * Math.PI * 2);
+  const position = ((sway + 1) / 2) * (FRAMES - 1);
   const current = Math.min(FRAMES - 2, Math.floor(position));
   const blend = position - current;
   const start = (frame: number) =>
@@ -190,8 +228,13 @@ function paint(view: View, { ctx, width, still }: Surface) {
 
   const morph = progress(view.sheet, now, still);
   const previous = morph < 1 ? view.sheet.from : null;
-  const tones = mix(view.tones.from, view.tones.to, progress(view.tones, now, still));
-  const accents = mix(view.accents.from, view.accents.to, progress(view.accents, now, still));
+  const [toned, accented] = [progress(view.tones, now, still), progress(view.accents, now, still)];
+  const tones = mix(view.tones.from, view.tones.to, toned);
+  const accents = mix(view.accents.from, view.accents.to, accented);
+  const calm = view.reach === 0 && now >= view.pushUntil && morph + toned + accented >= 3;
+  view.rest = calm ? state(view) : null;
+  // The next frame may come much later. It starts from this one, not from the time in between.
+  if (calm) view.painted = 0;
   const plain = LIMITS.map(() => new Path2D());
   const marked = LIMITS.map(() => new Path2D());
   const cell = width / GRID;
@@ -243,20 +286,29 @@ interface SwayObjectProps {
   accent?: SwayTone;
   /** Length of one sway, there and back. */
   seconds?: number;
-  /** Where in its sway the object starts, from 0 to 1, so that two objects do not move in step. */
-  offset?: number;
+  /** The object keeps swaying while this is set: something is going on in it. */
+  swaying?: boolean;
+  /** A new number makes the object sway once and come to rest. Zero leaves it alone. */
+  nudge?: number;
+  /** Milliseconds before it answers a nudge, so that objects in a row do not move in step. */
+  delay?: number;
   /** Set while nobody can see the object, so that it is not painted. */
   paused?: boolean;
   className?: string;
 }
 
-/** An object drawn in dots that sways from side to side, in the style of the hero lock. */
+/**
+ * An object drawn in dots, in the style of the hero lock. It stands still and faces the reader
+ * until it is nudged or has something to do. Then it sways from side to side.
+ */
 export function SwayObject({
   name,
   tone = "ink",
   accent = "ink",
-  seconds = 8,
-  offset = 0,
+  seconds = 2.6,
+  swaying = false,
+  nudge = 0,
+  delay = 0,
   paused = false,
   className,
 }: SwayObjectProps) {
@@ -267,21 +319,32 @@ export function SwayObject({
     tone,
     accent,
     seconds,
-    turn: offset,
+    swaying,
+    delay,
+    nudged: false,
+    pushFrom: 0,
+    pushUntil: 0,
+    turn: 0,
+    reach: 0,
     painted: 0,
+    rest: null,
     sheet: { from: null, to: null, since: 0 },
     tones: { from: null, to: null, since: 0 },
     accents: { from: null, to: null, since: 0 },
   };
-  Object.assign(view.current, { name, tone, accent, seconds });
+  Object.assign(view.current, { name, tone, accent, seconds, swaying, delay });
 
-  // A moving object picks up a new state with its next frame. A still one has to be painted again.
+  // The next frame picks up a new state. With reduced motion there is none, so the object is painted again.
   const still = useReducedMotion();
-  const ref = useCanvas(paused ? null : (surface) => view.current && paint(view.current, surface), [
-    paused,
-    ready,
-    still && `${name} ${tone} ${accent}`,
-  ]);
+  const ref = useCanvas(
+    paused ? null : (surface) => view.current && paint(view.current, surface),
+    [paused, ready, still && `${name} ${tone} ${accent}`],
+    () => view.current !== null && settled(view.current),
+  );
+
+  useEffect(() => {
+    if (nudge && view.current) view.current.nudged = true;
+  }, [nudge]);
 
   useEffect(() => {
     const canvas = ref.current;

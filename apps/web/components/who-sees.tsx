@@ -5,21 +5,23 @@ import { type CSSProperties, useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 import styles from "./who-sees.module.css";
 
-// Synthetic values. The second one of each pair has the shape of real ciphertext.
+// Synthetic values. Each one is longer than its row at every width, so neither side of the line has
+// an empty end. The key is in parts, which no real key is, so that nothing takes it for one. The
+// second value of each pair has the shape of real ciphertext.
 const SECRETS = [
   [
     "DATABASE_URL",
-    "postgres://app@localhost:5432/shop",
+    "postgres://shop_app@db.internal.example:5432/shop?sslmode=verify-full&connect_timeout=10&application_name=checkout",
     "pTyGJMuHbEL31IeL2HPcHyGcFRl1SPnXNYvMIHa/2o76umfXfKm/r5kJP1VrT+1FJors/6ILi8IHn5kxsC7tVO/HbkQfyy/K",
   ],
   [
     "STRIPE_SECRET_KEY",
-    "sk_test_example_4eC39HqLyjWDarjtT1",
+    "sk_test_example_4eC39HqLyjWDarjtT1.tmitEmx3GGHLmsTiBwXC.sViCE7hj8ikCrUXzEwxM.SudViBGsy8hErfABfPnY",
     "V5zjR3j1twdTKWTddB+XhkAS1voQG6yyzyN9zHYIa4UOrGNATMuDJawTgsu8PO+799nKSNrh9UCauSDmLhuVtcqcYezdZ/tD",
   ],
   [
     "REDIS_URL",
-    "redis://localhost:6379/0?family=4",
+    "redis://cache.internal.example:6379/0?family=4&connectTimeout=10000&maxRetriesPerRequest=3&keyPrefix=shop:",
     "Dj8hYs5suKcNd8Zra9A9sKPxZ9W3qLy7zKUVQDT7S8sTQCBNR3YbDgbleph1QHt61QTC4XATWS8PHp9NHfYjFM5DI4pZj59f",
   ],
 ] as const;
