@@ -5,7 +5,6 @@
   "download.first": "Začněte tady. Aplikace pro Mac i obě rozšíření fungují přes CLI.",
   "download.files": "Přímé stažení",
   "download.release": "Poznámky k vydání {version}",
-  "download.apps": "Aplikace a rozšíření",
   "download.mac": "Stáhnout pro Mac",
   "download.macNeeds": "Vyžaduje macOS 14 nebo novější a CLI",
   "download.needsCli": "Vyžaduje CLI",

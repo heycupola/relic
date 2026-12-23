@@ -5,7 +5,6 @@
   "download.first": "Начните отсюда. Приложение для Mac и оба расширения работают через CLI.",
   "download.files": "Прямые загрузки",
   "download.release": "Что нового в {version}",
-  "download.apps": "Приложения и расширения",
   "download.mac": "Скачать для Mac",
   "download.macNeeds": "Нужны macOS 14 или новее и CLI",
   "download.needsCli": "Нужен CLI",

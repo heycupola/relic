@@ -5,7 +5,6 @@
   "download.first": "从这里开始。Mac 应用和两个扩展都通过 CLI 工作。",
   "download.files": "直接下载",
   "download.release": "{version} 版本说明",
-  "download.apps": "应用和扩展",
   "download.mac": "下载 Mac 版",
   "download.macNeeds": "需要 macOS 14 或更高版本以及 CLI",
   "download.needsCli": "需要 CLI",

@@ -5,7 +5,6 @@
   "download.first": "از اینجا شروع کنید. برنامهٔ Mac و هر دو افزونه از طریق CLI کار می‌کنند.",
   "download.files": "دانلود مستقیم",
   "download.release": "یادداشت‌های انتشار {version}",
-  "download.apps": "برنامه‌ها و افزونه‌ها",
   "download.mac": "دانلود برای Mac",
   "download.macNeeds": "به macOS 14 یا جدیدتر و CLI نیاز دارد",
   "download.needsCli": "به CLI نیاز دارد",

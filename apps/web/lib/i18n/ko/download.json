@@ -5,7 +5,6 @@
   "download.first": "여기서 시작하세요. Mac 앱과 두 확장 프로그램은 CLI를 통해 작동합니다.",
   "download.files": "직접 다운로드",
   "download.release": "{version} 릴리스 노트",
-  "download.apps": "앱 및 확장 프로그램",
   "download.mac": "Mac용 다운로드",
   "download.macNeeds": "macOS 14 이상과 CLI가 필요합니다",
   "download.needsCli": "CLI가 필요합니다",
