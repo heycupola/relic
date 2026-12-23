@@ -509,6 +509,33 @@ describe("secrets set, get, and delete", () => {
       expect(output()).not.toContain(VALUE);
     });
 
+    test("--json reports what changed without the value", async () => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: OTHER_VALUE }]);
+      const { api } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false, stdin: VALUE });
+      const { deps, exits } = createDeps(api, terminal);
+
+      await secretsSet("NEW_KEY", { environment: "development", json: true }, deps);
+      expect(JSON.parse(stdoutText())).toMatchObject({
+        status: "created",
+        environment: "development",
+        folder: null,
+        key: "NEW_KEY",
+        scope: "shared",
+      });
+      logSpy.mockClear();
+      await secretsSet("STRIPE_KEY", { environment: "development", json: true }, deps);
+      expect(JSON.parse(stdoutText())).toMatchObject({ status: "updated", key: "STRIPE_KEY" });
+      expect(exits).toEqual([]);
+      expect(output()).not.toContain(VALUE);
+
+      logSpy.mockClear();
+      await expect(
+        secretsSet("bad-key", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(JSON.parse(stdoutText()).error.code).toBe("invalid_option");
+    });
+
     test("prompts with a hidden prompt on a TTY and updates an existing secret", async () => {
       const data = await seedEnvironmentData([
         {
@@ -838,6 +865,27 @@ describe("secrets set, get, and delete", () => {
       expect(calls.deleteSecret).toEqual(["s1"]);
     });
 
+    test("--json needs --yes and prints what was deleted", async () => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api, calls } = createFakeApi(data);
+      const { deps } = createDeps(api, createTerminal({ stdinIsTTY: true }));
+
+      await expect(
+        secretsDelete("STRIPE_KEY", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(JSON.parse(stdoutText()).error.code).toBe("invalid_option");
+      expect(calls.deleteSecret).toEqual([]);
+
+      logSpy.mockClear();
+      await secretsDelete(
+        "STRIPE_KEY",
+        { environment: "development", json: true, yes: true },
+        deps,
+      );
+      expect(JSON.parse(stdoutText())).toMatchObject({ status: "deleted", key: "STRIPE_KEY" });
+      expect(calls.deleteSecret).toEqual(["s1"]);
+    });
+
     test("targets a folder and applies the scope filter", async () => {
       const data = await seedEnvironmentData([
         { id: "s_root", key: "DATABASE_URL", value: OTHER_VALUE },
@@ -973,6 +1021,7 @@ describe("registerSecretsCommands", () => {
         "proj_1",
         "--scope",
         "server",
+        "--json",
       ],
       { from: "user" },
     );
@@ -988,7 +1037,13 @@ describe("registerSecretsCommands", () => {
       [
         "set",
         "NEW_KEY",
-        { environment: "development", folder: "database", project: "proj_1", scope: "server" },
+        {
+          environment: "development",
+          folder: "database",
+          project: "proj_1",
+          scope: "server",
+          json: true,
+        },
       ],
       ["get", "NEW_KEY", { environment: "development", json: true, yes: true }],
       ["delete", "NEW_KEY", { environment: "development", yes: true }],

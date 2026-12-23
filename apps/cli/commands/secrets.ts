@@ -317,10 +317,10 @@ export interface SecretsSetOptions {
   folder?: string;
   project?: string;
   scope?: string;
+  json?: boolean;
 }
 
 export interface SecretsGetOptions extends SecretsSetOptions {
-  json?: boolean;
   yes?: boolean;
 }
 
@@ -554,7 +554,8 @@ export async function secretsSet(
   options: SecretsSetOptions,
   deps: SecretsDeps = createSecretsDeps(),
 ): Promise<void> {
-  const spinner = ora("Checking authentication...").start();
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
   try {
     if (!isValidKey(key)) {
       throw new SecretsCommandError(
@@ -618,11 +619,29 @@ export async function secretsSet(
       command: "secrets",
       action: "set",
       created: !existing,
+      json,
     });
+    if (json) {
+      spinner.stop();
+      printJson({
+        status: existing ? "updated" : "created",
+        projectId,
+        environment: target.environment.name,
+        folder: target.folder?.name ?? null,
+        key,
+        scope: resolvedScope,
+      });
+      return;
+    }
     spinner.succeed(pc.green(`${existing ? "Updated" : "Created"} ${key} in ${target.location}`));
   } catch (err) {
     const failure = toSecretsFailure(err);
-    spinner.fail(pc.red(failure.message));
+    if (json) {
+      spinner.stop();
+      printJsonError(failure.code, failure.message);
+    } else {
+      spinner.fail(pc.red(failure.message));
+    }
     await deps.exit(1);
   }
 }
@@ -698,13 +717,16 @@ export async function secretsDelete(
   options: SecretsDeleteOptions,
   deps: SecretsDeps = createSecretsDeps(),
 ): Promise<void> {
-  const spinner = ora("Checking authentication...").start();
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
   try {
     const scope = parseScope(options.scope);
     await requireSession(deps);
-    if (!options.yes && !deps.terminal.stdinIsTTY) {
+    if (!options.yes && (json || !deps.terminal.stdinIsTTY)) {
       throw new SecretsCommandError(
-        "Confirmation required. Re-run with --yes in non-interactive shells.",
+        json
+          ? "Confirmation required. Re-run with --yes (--json cannot show the confirmation prompt)."
+          : "Confirmation required. Re-run with --yes in non-interactive shells.",
         "invalid_option",
       );
     }
@@ -728,11 +750,27 @@ export async function secretsDelete(
 
     spinner.start("Deleting...");
     await api.deleteSecret(secret.id);
-    trackEvent("cli_command_executed", { command: "secrets", action: "delete" });
+    trackEvent("cli_command_executed", { command: "secrets", action: "delete", json });
+    if (json) {
+      spinner.stop();
+      printJson({
+        status: "deleted",
+        projectId,
+        environment: target.environment.name,
+        folder: target.folder?.name ?? null,
+        key,
+      });
+      return;
+    }
     spinner.succeed(pc.green(`Deleted ${key} from ${target.location}`));
   } catch (err) {
     const failure = toSecretsFailure(err);
-    spinner.fail(pc.red(failure.message));
+    if (json) {
+      spinner.stop();
+      printJsonError(failure.code, failure.message);
+    } else {
+      spinner.fail(pc.red(failure.message));
+    }
     await deps.exit(1);
   }
 }
@@ -769,6 +807,7 @@ export function registerSecretsCommands(program: Command): void {
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
     )
     .option("-s, --scope <scope>", "Scope: client, server, or shared (optional)")
+    .option("--json", "Output machine-readable JSON")
     .action((key: string, options: SecretsSetOptions) => secretsSet(key, options));
 
   secretsCommand
@@ -797,6 +836,7 @@ export function registerSecretsCommands(program: Command): void {
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
     )
     .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
+    .option("--json", "Output machine-readable JSON (needs --yes)")
     .option("-y, --yes", "Skip the confirmation prompt")
     .action((key: string, options: SecretsDeleteOptions) => secretsDelete(key, options));
 }

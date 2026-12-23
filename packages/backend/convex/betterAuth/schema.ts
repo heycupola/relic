@@ -13,11 +13,9 @@ const schema = defineSchema({
   member: tables.member
     .index("by_organization_user", ["organizationId", "userId"])
     .index("by_user_organization", ["userId", "organizationId"]),
-  invitation: tables.invitation.index("by_email_organization_status", [
-    "email",
-    "organizationId",
-    "status",
-  ]),
+  invitation: tables.invitation
+    .index("by_email_organization_status", ["email", "organizationId", "status"])
+    .index("by_organization_status", ["organizationId", "status"]),
   ssoProvider: tables.ssoProvider
     .index("by_organization", ["organizationId"])
     .index("by_domain", ["domain"])
