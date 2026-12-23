@@ -1,18 +1,9 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import {
-  AppWindowMac,
-  ArrowRight,
-  ArrowUpRight,
-  CodeXml,
-  Download,
-  Globe,
-  type LucideIcon,
-  Puzzle,
-} from "lucide-react";
+import { ArrowRight, ArrowUpRight, Download } from "lucide-react";
 import Link from "next/link";
-import { Fragment, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentType, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import {
   AGENTS_PATH,
@@ -25,6 +16,7 @@ import {
 } from "@/lib/site";
 import { DESKTOP_INSTALL_COMMAND } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
+import { ChromePicture, EditorPicture, MenuBarPicture, WebPicture } from "./client-pictures";
 import { TerminalScene } from "./client-scenes";
 import { CopyCommand } from "./copy-command";
 import { DotField } from "./dots";
@@ -92,35 +84,35 @@ const APPS: {
   title: MessageKey;
   text: MessageKey;
   action: { href: string; label: MessageKey };
-  Icon: LucideIcon;
+  Picture: ComponentType;
 }[] = [
   {
     id: "mac",
     title: "home.clientDesktop",
     text: "home.clientDesktopText",
     action: { href: MAC_DOWNLOAD_PATH, label: "download.nav" },
-    Icon: AppWindowMac,
+    Picture: MenuBarPicture,
   },
   {
     id: "editor",
     title: "home.clientEditor",
     text: "download.editorText",
     action: { href: SITE_VSCODE_URL, label: "dashboard.commands.install" },
-    Icon: CodeXml,
+    Picture: EditorPicture,
   },
   {
     id: "chrome",
     title: "home.clientChrome",
     text: "home.clientChromeText",
     action: { href: SITE_CHROME_URL, label: "dashboard.commands.install" },
-    Icon: Puzzle,
+    Picture: ChromePicture,
   },
   {
     id: "web",
     title: "home.clientWeb",
     text: "download.webText",
     action: { href: "/dashboard/projects", label: "download.open" },
-    Icon: Globe,
+    Picture: WebPicture,
   },
 ];
 
@@ -131,7 +123,7 @@ interface AppActionProps {
   describedBy: string;
 }
 
-/** The one action of an app. Its link covers the whole row. */
+/** The one action of an app. Its link covers the whole card. */
 function AppAction({ href, label, describedBy }: AppActionProps) {
   const { t } = useI18n();
   const id = `${describedBy}-action`;
@@ -143,7 +135,7 @@ function AppAction({ href, label, describedBy }: AppActionProps) {
     id,
     "aria-labelledby": `${id} ${describedBy}`,
     className:
-      "inline-flex shrink-0 items-center gap-1.5 text-sm font-medium text-foreground/80 transition-colors group-hover:text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground",
+      "mt-auto inline-flex items-center gap-1.5 self-start text-sm font-medium text-foreground/80 transition-colors group-hover:text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-foreground",
     children: (
       <>
         {t(label)}
@@ -158,14 +150,14 @@ function AppAction({ href, label, describedBy }: AppActionProps) {
   return <a {...link} {...(external && { target: "_blank", rel: "noopener noreferrer" })} />;
 }
 
-/** Every way to use Relic on one screen: the CLI and terminal UI, with the apps listed beside them. */
+/** Every way to use Relic on one screen: the CLI and terminal UI first, then a card for each app. */
 export function DownloadGrid() {
   const { t } = useI18n();
   return (
     <SectionWrapper label={t("download.everywhere")}>
-      <div className="mx-auto grid w-full max-w-5xl gap-px bg-border lg:grid-cols-[11fr_9fr]">
-        <article id="cli" className="flex min-w-0 scroll-mt-20 flex-col bg-background">
-          <div className="px-5 py-6 sm:px-8 sm:py-8 lg:ps-12">
+      <div className="mx-auto w-full max-w-5xl">
+        <article id="cli" className="grid scroll-mt-20 lg:grid-cols-[11fr_9fr]">
+          <div className="min-w-0 px-5 py-6 sm:px-8 sm:py-8 lg:py-10 lg:ps-12">
             <h2 className="site-heading">{t("home.clientCli")}</h2>
             <p className="mt-2 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
               {t("download.first")}
@@ -174,32 +166,24 @@ export function DownloadGrid() {
               <Installer />
             </div>
           </div>
-          <Preview className="h-[17rem] border-t border-border sm:h-[19rem] lg:min-h-[19rem] lg:flex-1">
+          <Preview className="h-[17rem] border-t border-border sm:h-[19rem] lg:h-auto lg:min-h-[17.5rem] lg:border-s lg:border-t-0">
             {/* The window is drawn larger and scaled down, so its lines fit. Its lower border is out of view. */}
-            <div className="absolute top-0 left-0 h-[calc(125%+2px)] w-[125%] origin-top-left scale-80 px-6 pt-8 sm:px-10 sm:pt-10 lg:ps-[3.75rem]">
+            <div className="absolute top-0 left-0 h-[calc(125%+2px)] w-[125%] origin-top-left scale-80 px-6 pt-8 sm:px-10 sm:pt-10 lg:pe-[3.75rem]">
               <TerminalScene />
             </div>
           </Preview>
         </article>
-        <ul className="grid min-w-0 gap-px lg:auto-rows-fr">
-          {APPS.map(({ id, title, text, action, Icon }) => (
-            <li key={id} id={id} className="group relative flex min-w-0 scroll-mt-20 bg-background">
-              <div className="flex flex-1 items-center gap-5 px-5 py-5 transition-colors group-hover:bg-muted/30 sm:px-8 lg:pe-12">
-                <Icon
-                  className="size-5 shrink-0 text-foreground/50 transition-colors group-hover:text-ink"
-                  strokeWidth={1.5}
-                  aria-hidden="true"
-                />
-                <div className="min-w-0 flex-1">
-                  <h2 id={`${id}-name`} className="font-medium">
-                    {t(title)}
-                  </h2>
-                  <p className="mt-0.5 text-sm leading-relaxed text-pretty text-foreground/60">
-                    {t(text)}
-                  </p>
-                </div>
-                <AppAction {...action} describedBy={`${id}-name`} />
-              </div>
+        <ul className="grid gap-x-4 gap-y-8 min-[22rem]:grid-cols-2 border-t border-border px-5 py-6 sm:gap-x-6 sm:px-8 sm:py-8 lg:grid-cols-4 lg:px-12 lg:pt-7">
+          {APPS.map(({ id, title, text, action, Picture }) => (
+            <li key={id} id={id} className="group relative flex min-w-0 scroll-mt-20 flex-col">
+              <Picture />
+              <h2 id={`${id}-name`} className="mt-4 font-medium">
+                {t(title)}
+              </h2>
+              <p className="mt-0.5 mb-3 text-sm leading-relaxed text-pretty text-foreground/60">
+                {t(text)}
+              </p>
+              <AppAction {...action} describedBy={`${id}-name`} />
             </li>
           ))}
         </ul>

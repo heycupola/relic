@@ -38,7 +38,7 @@ export default async function DownloadPage() {
     <ContentPageShell>
       <JsonLd data={[page, breadcrumbs({ name: DOWNLOAD_TITLE, path: DOWNLOAD_PATH })]} />
       <header className="border-b border-border">
-        <div className="site-container site-enter py-6 sm:py-7">
+        <div className="site-container site-enter py-6">
           <h1 className="site-title">
             <Trans id="download.title" />
           </h1>

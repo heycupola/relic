@@ -77,7 +77,7 @@ export function TerminalScene() {
                     time={2.4}
                     className="text-end"
                     before="••••••••••••"
-                    after={<span className="text-ink">example-session-7f3a</span>}
+                    after={<span className="text-ink">example-7f3a</span>}
                   />
                 ) : (
                   "••••••••••••"
