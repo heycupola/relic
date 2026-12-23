@@ -11,7 +11,7 @@ import {
   type SecretFetchOptions,
 } from "../commands/run";
 import { getCacheDb } from "../helpers/cache";
-import { getApi, type ProtectedApi } from "../lib/api";
+import { getApi, getPlanLabel, type ProtectedApi } from "../lib/api";
 import {
   getErrorMessage,
   hasActiveSession,
@@ -447,7 +447,7 @@ export function createMcpServer(
 
       try {
         const user = await apiClient().getCurrentUser();
-        return json({ name: user.name, email: user.email, plan: user.hasPro ? "Pro" : "Free" });
+        return json({ name: user.name, email: user.email, plan: getPlanLabel(user) });
       } catch (err) {
         return failure("fetch user", err);
       }

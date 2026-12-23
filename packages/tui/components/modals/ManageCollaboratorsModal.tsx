@@ -50,6 +50,9 @@ function plural(count: number, word: string): string {
 function getLimitText(count: number, shareLimits: ShareLimits | null | undefined): string {
   if (!shareLimits) return plural(count, "collaborator");
   if (!shareLimits.hasPro) return `${plural(count, "collaborator")} · Pro required`;
+  if (shareLimits.canPurchaseShares === false) {
+    return `${count}/${shareLimits.freeShareLimit} collaborators`;
+  }
   return `${count}/${shareLimits.freeShareLimit} included · ${PRICING.collaboratorPrice} each beyond`;
 }
 

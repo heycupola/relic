@@ -109,6 +109,8 @@
   "plans.current": "Huidig plan",
   "plans.proStart": "Beginnen met Pro",
   "plans.upgrade": "Upgraden naar Pro",
+  "plans.trialStart": "Proefperiode van {days} dagen starten",
+  "plans.trialNote": "Een kaart is vereist. Na {days} dagen kost Pro {price}, tenzij je opzegt.",
   "home.seesLead": "Relic versleutelt waarden op je apparaat. Sleep de lijn om te zien wat de server bereikt.",
   "home.storedValues": "Geheime waarden",
   "home.storedKeys": "Je privésleutel",

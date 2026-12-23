@@ -46,6 +46,7 @@ export enum EmailKind {
   AccessRestricted = "access-restricted",
   AccountDeleted = "account-deleted",
   CollaboratorAdded = "collaborator-added",
+  FreePlanEnding = "free-plan-ending",
   GracePeriodStarted = "grace-period-started",
   OrganizationInvitation = "organization-invitation",
   PlanUpgraded = "plan-upgraded",

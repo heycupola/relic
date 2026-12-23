@@ -109,6 +109,8 @@
   "plans.current": "Nuvarande plan",
   "plans.proStart": "Kom igång med Pro",
   "plans.upgrade": "Uppgradera till Pro",
+  "plans.trialStart": "Starta provperiod på {days} dagar",
+  "plans.trialNote": "Kort krävs. Efter {days} dagar kostar Pro {price} om du inte avslutar.",
   "home.seesLead": "Relic krypterar värden på din enhet. Dra i linjen för att se vad som når servern.",
   "home.storedValues": "Hemliga värden",
   "home.storedKeys": "Din privata nyckel",

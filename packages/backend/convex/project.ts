@@ -4,17 +4,18 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
-import { requestUsageSync, toBillingCustomer } from "./billing";
+import { createProCheckoutUrl, requestUsageSync, toBillingCustomer } from "./billing";
 import {
   assertOrganizationCanWrite,
+  assertPlanAllowsWrites,
   assertProjectAccess,
   assertProjectManager,
   assertProjectOwner,
+  assertProjectPlanAllowsWrites,
   canEditProject,
   canManageProject,
   getProjectRole,
 } from "./lib/access";
-import { autumnApi } from "./lib/autumn";
 import {
   findActiveShare,
   findUser,
@@ -37,7 +38,12 @@ import { createLogger } from "./lib/logger";
 import { protectedAction, protectedMutation, protectedQuery } from "./lib/middleware";
 import { type OrganizationAccess, organizationAccessValidator } from "./lib/organizationSchema";
 import { findOrganization, findOrganizationMember } from "./lib/organizations";
-import { ADD_ON_PRICES_USD, getAccessibleProjectIds, getPlanState } from "./lib/plans";
+import {
+  ADD_ON_PRICES_USD,
+  getAccessibleProjectIds,
+  getPlanState,
+  PLAN_PRICES_USD,
+} from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { ErrorSeverity, type ProtectedActionCtx } from "./lib/types";
 import schema from "./schema";
@@ -176,7 +182,7 @@ export const _createProject = internalMutation({
     const { organizationId } = args;
     const name = validateProjectName(args.name);
     const user = await loadUser(ctx, args.ownerId);
-    const { isPro, limits } = getPlanState(user);
+    const { plan, isPro, limits } = getPlanState(user);
     const count = (await listActiveOwnedProjects(ctx, args.ownerId)).length;
     const isPaidProject = organizationId === undefined && count >= limits.includedProjects;
 
@@ -187,7 +193,10 @@ export const _createProject = internalMutation({
     if (isPaidProject && !isPro) {
       return {
         status: "requiresProPlan" as const,
-        message: `Project limit reached (${count}/${limits.includedProjects}). Upgrade to Pro for more projects.`,
+        message:
+          plan === "none"
+            ? `Relic Pro is required to create projects. It costs $${PLAN_PRICES_USD.pro}/month.`
+            : `Project limit reached (${count}/${limits.includedProjects}). Upgrade to Pro for more projects.`,
       };
     }
 
@@ -262,7 +271,8 @@ export const createProject = protectedAction({
 
 export async function createCheckoutUrlSafely(ctx: ProtectedActionCtx): Promise<string | null> {
   try {
-    return await autumnApi.createProCheckoutUrl(
+    return await createProCheckoutUrl(
+      ctx,
       toBillingCustomer({ _id: ctx.userId, name: ctx.name ?? "", email: ctx.email ?? "" }),
     );
   } catch (error) {
@@ -449,6 +459,7 @@ export const updateProject = protectedMutation({
     const project = await getProjectOrThrow(ctx, args.projectId);
     await assertProjectManager(ctx, project, "update project settings");
     await assertProjectAccess(ctx, project);
+    await assertProjectPlanAllowsWrites(ctx, project);
     await checkRateLimit(ctx, "write");
 
     if (args.name !== undefined) {
@@ -557,6 +568,7 @@ export const _setArchived = internalMutation({
     } else {
       const user = await loadUser(ctx, userId);
       const { isPro, limits } = getPlanState(user);
+      assertPlanAllowsWrites(user);
       const count = (await listActiveOwnedProjects(ctx, userId)).length;
       const isPaidProject = count >= limits.includedProjects;
       if (isPaidProject && !isPro) {

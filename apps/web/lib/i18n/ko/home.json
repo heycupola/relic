@@ -109,6 +109,8 @@
   "plans.current": "현재 요금제",
   "plans.proStart": "Pro로 시작하기",
   "plans.upgrade": "Pro로 업그레이드",
+  "plans.trialStart": "{days}일 체험 시작",
+  "plans.trialNote": "카드가 필요합니다. 취소하지 않으면 {days}일 후 Pro 요금은 {price}입니다.",
   "home.seesLead": "Relic은 기기에서 값을 암호화합니다. 선을 끌어 서버에 무엇이 도달하는지 확인하세요.",
   "home.storedValues": "시크릿 값",
   "home.storedKeys": "개인 키",

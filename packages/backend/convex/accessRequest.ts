@@ -120,7 +120,7 @@ function namesMatch(requested: string, doc: { name: string; slug: string }): boo
   return folded === doc.name.toLowerCase() || folded === doc.slug;
 }
 
-function userLookup(ctx: Pick<QueryCtx, "runQuery">) {
+function userLookup(ctx: Pick<QueryCtx, "db" | "runQuery">) {
   const cache = new Map<string, Promise<User | null>>();
   return (userId: string) => {
     let pending = cache.get(userId);

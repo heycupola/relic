@@ -109,6 +109,8 @@
   "plans.current": "Paket saat ini",
   "plans.proStart": "Mulai dengan Pro",
   "plans.upgrade": "Tingkatkan ke Pro",
+  "plans.trialStart": "Mulai uji coba {days} hari",
+  "plans.trialNote": "Kartu diperlukan. Setelah {days} hari, biaya Pro {price} kecuali Anda membatalkan.",
   "home.seesLead": "Relic mengenkripsi nilai di perangkat Anda. Geser garis untuk melihat apa yang sampai ke server.",
   "home.storedValues": "Nilai rahasia",
   "home.storedKeys": "Kunci privat Anda",

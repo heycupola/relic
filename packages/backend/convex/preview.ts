@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
-import { assertProjectAccess } from "./lib/access";
+import { assertProjectAccess, assertProjectPlanAllowsWrites } from "./lib/access";
 import { getProjectOrThrow, loadUser } from "./lib/data";
 import { createError, ErrorCode, permissionError } from "./lib/errors";
 import { generateSlug } from "./lib/helpers";
@@ -187,6 +187,7 @@ export const create = protectedMutation({
     }
 
     const project = await loadOwnedProject(ctx, args.projectId);
+    await assertProjectPlanAllowsWrites(ctx, project);
     await checkRateLimit(ctx, "write");
 
     if (await findRealEnvironment(ctx, project._id, args.name)) {

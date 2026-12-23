@@ -7,7 +7,7 @@ import {
   getOrganizationPlanState,
   isOrganizationAdmin,
 } from "./organizations";
-import { getAccessibleProjectIds, getPlanState, type PlanState } from "./plans";
+import { getAccessibleProjectIds, getPlanState, type PlanFields, type PlanState } from "./plans";
 import { ErrorSeverity } from "./types";
 
 export enum ProjectAccessReason {
@@ -25,6 +25,18 @@ export type ProjectAccessResult = {
 
 type ReaderCtx = Pick<QueryCtx, "db" | "runQuery">;
 type AccessCtx = ReaderCtx & { userId: string };
+
+/** Stops an account without a plan from adding or changing anything. Reading stays allowed. */
+export function assertPlanAllowsWrites(account: PlanFields | null, isOwnAccount = true): void {
+  if (account && getPlanState(account).canWrite) return;
+  createError({
+    code: ErrorCode.PRO_PLAN_REQUIRED,
+    message: isOwnAccount
+      ? "Your account has no active plan, so it is read-only. You can still read and export your secrets. Choose a plan at https://withrelic.com/dashboard?action=upgrade to make changes."
+      : "The project owner has no active plan, so this project is read-only.",
+    severity: ErrorSeverity.Medium,
+  });
+}
 
 /**
  * - owner: holds the project's own copy of the key
@@ -154,10 +166,23 @@ export async function assertOrganizationCanWrite(
   }
 }
 
+/** The organization's plan decides for its projects, and the owner's plan for personal ones. */
+export async function assertProjectPlanAllowsWrites(
+  ctx: AccessCtx,
+  project: Doc<"project">,
+): Promise<void> {
+  if (project.organizationId !== undefined) {
+    await assertOrganizationCanWrite(ctx, project.organizationId);
+  } else {
+    assertPlanAllowsWrites(await findUser(ctx, project.ownerId), project.ownerId === ctx.userId);
+  }
+}
+
 /** Personal shares are read-only. In an organization, editors and admins may change contents too. */
 export async function assertProjectWriteAccess(
   ctx: AccessCtx,
   project: Doc<"project">,
+  options?: { allowWithoutPlan?: boolean },
 ): Promise<void> {
   await assertProjectAccess(ctx, project);
   if (!canEditProject(await getProjectRole(ctx, project, ctx.userId))) {
@@ -170,9 +195,8 @@ export async function assertProjectWriteAccess(
       severity: ErrorSeverity.Medium,
     });
   }
-  if (project.organizationId !== undefined) {
-    await assertOrganizationCanWrite(ctx, project.organizationId);
-  }
+  // Without a plan people can still remove data.
+  if (!options?.allowWithoutPlan) await assertProjectPlanAllowsWrites(ctx, project);
 }
 
 /** For actions that need the owner's own copy of the project key. */

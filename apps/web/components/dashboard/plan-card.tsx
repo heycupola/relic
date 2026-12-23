@@ -5,14 +5,20 @@ import { useAction } from "convex/react";
 import { ArrowRight, Check, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { useProCheckout } from "@/hooks/useProCheckout";
+import { useProOffer } from "@/hooks/useProOffer";
+import { useFormat } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useLocalizedPlans } from "@/lib/i18n/plans";
-import { MAX_API_KEYS } from "@/lib/plans";
+import { MAX_API_KEYS, type ProTerms } from "@/lib/plans";
 import { primaryButton, secondaryButton } from "@/lib/styles";
-import { DashboardCard, Meter, tone } from "./primitives";
+import { DashboardCard, Meter, tone, usePlanLabel } from "./primitives";
 
 interface PlanCardProps {
   hasPro: boolean;
+  planName: string;
+  /** The terms of the account's own Pro plan. */
+  terms?: ProTerms;
+  trialEndsAt?: number;
   projectsUsed: number;
   projectsIncluded: number;
   activeApiKeys: number;
@@ -40,15 +46,32 @@ export function useBillingPortal() {
   return { open, isPending, error };
 }
 
-export function PlanCard({ hasPro, projectsUsed, projectsIncluded, activeApiKeys }: PlanCardProps) {
+export function PlanCard({
+  hasPro,
+  planName,
+  terms,
+  trialEndsAt,
+  projectsUsed,
+  projectsIncluded,
+  activeApiKeys,
+}: PlanCardProps) {
   const { t } = useI18n();
-  const { addOns, proFeatures, proPriceLabel } = useLocalizedPlans();
+  const { formatDate } = useFormat();
+  const { addOns, proPriceLabel } = useLocalizedPlans(terms);
+  const offer = useProOffer();
+  const planLabel = usePlanLabel(hasPro, planName);
   const portal = useBillingPortal();
   const checkout = useProCheckout();
 
   return (
     <DashboardCard
-      title={hasPro ? t("settings.plan.proTitle") : t("settings.plan.freeTitle")}
+      title={
+        hasPro
+          ? t("settings.plan.proTitle")
+          : planName === "Free"
+            ? t("settings.plan.freeTitle")
+            : planLabel
+      }
       action={
         hasPro && <span className="text-sm tabular-nums text-foreground/65">{proPriceLabel}</span>
       }
@@ -63,6 +86,14 @@ export function PlanCard({ hasPro, projectsUsed, projectsIncluded, activeApiKeys
 
         {hasPro ? (
           <div className="space-y-2">
+            {trialEndsAt !== undefined && (
+              <p className="text-sm text-pretty text-foreground/75">
+                {t("dashboard.billing.trial", {
+                  date: formatDate(trialEndsAt),
+                  price: proPriceLabel,
+                })}
+              </p>
+            )}
             <button
               type="button"
               onClick={() => void portal.open()}
@@ -88,7 +119,7 @@ export function PlanCard({ hasPro, projectsUsed, projectsIncluded, activeApiKeys
           <div className="space-y-3 border-t border-border pt-4">
             <h3 className="text-sm font-medium">{t("settings.plan.included")}</h3>
             <ul className="space-y-2 text-[13px] leading-5">
-              {proFeatures.map((feature) => (
+              {offer.proFeatures.map((feature) => (
                 <li key={feature.id} className="flex items-start gap-2">
                   <Check className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden="true" />
                   <span className="text-foreground/70">
@@ -105,9 +136,7 @@ export function PlanCard({ hasPro, projectsUsed, projectsIncluded, activeApiKeys
               aria-busy={checkout.isPending}
               className={`group flex w-full items-center justify-center gap-2 px-3 py-2.5 text-sm tabular-nums ${primaryButton}`}
             >
-              {checkout.isPending
-                ? t("settings.checkout.redirectingToCheckout")
-                : t("settings.plan.upgrade", { price: proPriceLabel })}
+              {checkout.isPending ? t("settings.checkout.redirectingToCheckout") : offer.action}
               {!checkout.isPending && (
                 <ArrowRight
                   className="size-4 motion-safe:transition-transform rtl:rotate-180 motion-safe:ltr:group-hover:translate-x-0.5 motion-safe:rtl:group-hover:-translate-x-0.5"
@@ -115,6 +144,7 @@ export function PlanCard({ hasPro, projectsUsed, projectsIncluded, activeApiKeys
                 />
               )}
             </button>
+            {offer.note && <p className="text-xs leading-5 text-muted-foreground">{offer.note}</p>}
             {checkout.error && (
               <p role="alert" className={`text-sm wrap-anywhere ${tone.danger}`}>
                 {checkout.error}

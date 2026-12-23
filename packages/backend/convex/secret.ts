@@ -796,7 +796,7 @@ export const deleteSecret = protectedMutation({
 
     const project = await getProjectOrThrow(ctx, secret.projectId);
 
-    await assertProjectWriteAccess(ctx, project);
+    await assertProjectWriteAccess(ctx, project, { allowWithoutPlan: true });
 
     await checkRateLimit(ctx, "delete");
 

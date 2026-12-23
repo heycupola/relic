@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Pro プランが必要です",
   "settings.upgrade.description": "CI/CD 連携などを使うには Pro にアップグレードしてください。",
   "settings.upgrade.addOns": "さらに必要ですか？ {items}",
-  "settings.upgrade.action": "Pro にアップグレード · {price}",
   "settings.encryption.title": "暗号化",
   "settings.encryption.ready": "暗号化キーが設定されています",
   "settings.encryption.notReady": "暗号化キーはまだ作成されていません",

@@ -40,7 +40,13 @@ import { findOrganization, findOrganizationMember, isOrganizationAdmin } from ".
 import { inferValueChangedAt } from "./lib/rotation";
 import { loadKeyRotationTimestamps } from "./lib/rotationData";
 import { protectedAction, protectedMutation, protectedQuery } from "./lib/middleware";
-import { ADD_ON_PRICES_USD, getPlanState, PLANS, paidSharesFor } from "./lib/plans";
+import {
+  ADD_ON_PRICES_USD,
+  getPlanState,
+  isNewPricingLive,
+  PLANS,
+  paidSharesFor,
+} from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { EmailKind, ErrorSeverity } from "./lib/types";
 import { createCheckoutUrlSafely } from "./project";
@@ -52,7 +58,7 @@ const log = createLogger("projectShare");
 const EMAIL_PATTERN =
   /^[a-zA-Z0-9](?:[a-zA-Z0-9._+-]*[a-zA-Z0-9])?@[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+$/;
 
-function userCache(ctx: Pick<QueryCtx, "runQuery">) {
+function userCache(ctx: Pick<QueryCtx, "db" | "runQuery">) {
   const cache = new Map<string, Promise<User | null>>();
   return (userId: string) => {
     let pending = cache.get(userId);
@@ -127,6 +133,7 @@ export const _getShareLimits = internalQuery({
       const plan = await getProjectPlanState(ctx, project);
       return {
         hasPro: plan?.isPro ?? false,
+        canPurchaseShares: false,
         freeShareLimit: totalSharesCount + 1,
         purchasedSharesCount: 0,
         totalSharesCount,
@@ -135,13 +142,15 @@ export const _getShareLimits = internalQuery({
     }
 
     const owner = await loadUser(ctx, project.ownerId);
-    const { isPro } = getPlanState(owner);
-    const included = PLANS.pro.includedSharesPerProject;
+    const { isPro, limits } = getPlanState(owner);
+    const included = (isPro ? limits : isNewPricingLive() ? PLANS.pro : PLANS.legacyPro)
+      .includedSharesPerProject;
 
     return {
       hasPro: isPro,
+      canPurchaseShares: isPro ? limits.canPurchaseShares : !isNewPricingLive(),
       freeShareLimit: included,
-      purchasedSharesCount: isPro ? paidSharesFor(totalSharesCount) : 0,
+      purchasedSharesCount: isPro ? paidSharesFor(totalSharesCount, limits) : 0,
       totalSharesCount,
       unusedShares: isPro ? Math.max(0, included - totalSharesCount) : 0,
     };
@@ -268,6 +277,14 @@ export const _shareProject = internalMutation({
     const activeCount = (await listActiveSharesByProject(ctx, project._id)).length;
     const isPaidShare =
       organizationId === undefined && activeCount >= limits.includedSharesPerProject;
+
+    if (isPaidShare && !limits.canPurchaseShares) {
+      createError({
+        code: ErrorCode.PROJECT_SHARES_LIMIT_REACHED,
+        message: `Pro includes ${limits.includedSharesPerProject} collaborators per project. Use a Team plan to share with more people.`,
+        severity: ErrorSeverity.Medium,
+      });
+    }
 
     if (isPaidShare && !args.confirmPayment) {
       return {

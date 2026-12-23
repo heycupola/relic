@@ -484,16 +484,53 @@ describe("organization projects", () => {
       const createFolder = (name: string) =>
         owner.asUser.mutation(api.folder.createFolder, { environmentId, name });
 
-      await createFolder("during-grace");
+      const { id: folderId } = await createFolder("during-grace");
       vi.setSystemTime(Date.now() + 8 * 24 * 60 * 60 * 1000);
       expect(await readValue(owner, projectId)).toBe(SECRET_VALUE);
       await expectConvexError(() => createFolder("after"), ErrorCode.TEAM_PLAN_REQUIRED);
+      await expectConvexError(
+        () => owner.asUser.mutation(api.project.updateProject, { projectId, name: "renamed" }),
+        ErrorCode.TEAM_PLAN_REQUIRED,
+      );
+      // Removing data stays possible, as it is for an account without a plan.
+      await owner.asUser.mutation(api.folder.deleteFolder, { folderId });
       await expectConvexError(
         () => createProject(owner, organizationId, "none", "another"),
         ErrorCode.TEAM_PLAN_REQUIRED,
       );
     } finally {
       vi.useRealTimers();
+    }
+  });
+
+  test("the organization's plan covers members without a plan of their own", async () => {
+    vi.stubEnv("NEW_PRICING_LAUNCHED_AT", new Date(Date.now() - 60_000).toISOString());
+    try {
+      const owner = await createAccount("owner@acme.test", ownerKeys);
+      const organizationId = await createOrganization(owner);
+      expect(await owner.asUser.query(api.user.getCurrentUser, {})).toMatchObject({
+        canWrite: false,
+      });
+
+      const { projectId, projectKey } = await createProject(owner, organizationId, "editor");
+      const { environmentId } = await addSecret(owner, projectId, projectKey);
+      // More people than the two that Pro includes.
+      const members = [];
+      for (const name of ["one", "two", "three"]) {
+        const member = await createAccount(`${name}@acme.test`);
+        await join(organizationId, member);
+        await share(owner, member, projectId, projectKey);
+        members.push(member);
+      }
+      await members[2]!.asUser.mutation(api.folder.createFolder, { environmentId, name: "api" });
+      await owner.asUser.mutation(api.project.updateProject, { projectId, name: "Renamed" });
+      const personal = await owner.asUser.action(api.project.createProject, {
+        name: "personal",
+        encryptedProjectKey: "wrapped-key",
+      });
+      expect(personal.status).toBe("requiresProPlan");
+    } finally {
+      vi.unstubAllEnvs();
     }
   });
 

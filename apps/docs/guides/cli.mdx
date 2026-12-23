@@ -399,6 +399,41 @@ relic import vercel -e production
 
 See [Migrating to Relic](/guides/importing) for provider flags, conflict handling, and parsing rules.
 
+### `relic export`
+
+Decrypt an environment on your device and write it out, for a backup or a move to another tool. Without `--folder`, the export covers the environment and every folder in it.
+
+```bash
+relic export -e <environment> [options]
+```
+
+| Flag                | Description                                                        |
+| ------------------- | ------------------------------------------------------------------ |
+| `-e, --environment` | Environment name (required)                                        |
+| `-f, --folder`      | Export one folder                                                  |
+| `-s, --scope`       | Scope filter: `client`, `server`, or `shared`                      |
+| `-p, --project`     | Project ID (defaults to `relic.toml` or `RELIC_PROJECT_ID`)        |
+| `-o, --output`      | Write to a file instead of stdout                                  |
+| `--grant`           | Use a specific approved access grant for a protected environment   |
+| `--json`            | Output a JSON array with the type, scope, and folder of each secret |
+| `-y, --yes`         | Skip the prompts before printing to a terminal or replacing a file |
+
+```bash
+relic export -e production -o production.env
+relic export -e production --folder database --json
+```
+
+<Warning>
+  The output is plain text. Files are created so that only your user can read them, but they are not
+  encrypted. Delete them when you no longer need them, and never commit them.
+</Warning>
+
+- The dotenv output can be read back with `relic import`. Folders appear as comments, so to keep folders, export and import them one at a time with `--folder`.
+- [References](/guides/secret-references) such as `${{ shared.DATABASE_URL }}` are written as they are stored, not resolved.
+- If the same key exists in more than one folder, Relic warns you, because most tools keep only the last one.
+- In a [protected environment](/guides/protected-environments), each run exports one location and needs an access grant for it.
+- Every export is recorded in the project's activity log.
+
 ### `relic push`
 
 Sync an environment's secrets into a deploy platform's secret store. Supported targets are Vercel, Cloudflare Workers, GitHub Actions, and Fly.io. See [Platform Sync](/guides/platform-sync) for authentication and platform options.

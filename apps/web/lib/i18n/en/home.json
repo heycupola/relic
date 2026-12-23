@@ -109,6 +109,8 @@
   "plans.current": "Current plan",
   "plans.proStart": "Get started with Pro",
   "plans.upgrade": "Upgrade to Pro",
+  "plans.trialStart": "Start your {days}-day trial",
+  "plans.trialNote": "A card is required. After {days} days, Pro costs {price} unless you cancel.",
   "home.seesLead": "Relic encrypts values on your device. Drag the line to see what reaches the server.",
   "home.storedValues": "Secret values",
   "home.storedKeys": "Your private key",

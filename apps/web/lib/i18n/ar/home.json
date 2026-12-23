@@ -109,6 +109,8 @@
   "plans.current": "الخطة الحالية",
   "plans.proStart": "ابدأ مع Pro",
   "plans.upgrade": "الترقية إلى Pro",
+  "plans.trialStart": "ابدأ التجربة (عدد الأيام: {days})",
+  "plans.trialNote": "يلزم وجود بطاقة. عدد أيام التجربة: {days}. بعد ذلك يكلف Pro {price} ما لم تقم بالإلغاء.",
   "home.seesLead": "يشفّر Relic القيم على جهازك. اسحب الخط لترى ما يصل إلى الخادم.",
   "home.storedValues": "القيم السرية",
   "home.storedKeys": "مفتاحك الخاص",

@@ -59,7 +59,6 @@
   "settings.upgrade.title": "需要 Pro 套餐",
   "settings.upgrade.description": "升级到 Pro 以解锁 CI/CD 集成等功能。",
   "settings.upgrade.addOns": "需要更多？{items}",
-  "settings.upgrade.action": "升级到 Pro · {price}",
   "settings.encryption.title": "加密",
   "settings.encryption.ready": "加密密钥已设置",
   "settings.encryption.notReady": "尚未创建加密密钥",

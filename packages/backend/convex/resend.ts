@@ -7,6 +7,7 @@ import {
   AccessRestrictedEmail,
   AccountDeletedEmail,
   CollaboratorAddedEmail,
+  FreePlanEndingEmail,
   GracePeriodStartedEmail,
   OrganizationInvitationEmail,
   PlanUpgradedEmail,
@@ -44,6 +45,7 @@ type EmailData =
       userName: string;
       ownedProjectCount: number;
       sharedProjectCount: number;
+      readOnly?: boolean;
     }
   | {
       kind: EmailKind.AccountDeleted;
@@ -61,6 +63,14 @@ type EmailData =
       kind: EmailKind.GracePeriodStarted;
       userName: string;
       daysRemaining: number;
+      readOnlyAfter?: boolean;
+    }
+  | {
+      kind: EmailKind.FreePlanEnding;
+      userName: string;
+      endsAt: number;
+      priceUsd: number;
+      trialDays: number;
     }
   | {
       kind: EmailKind.OrganizationInvitation;
@@ -71,6 +81,8 @@ type EmailData =
   | {
       kind: EmailKind.PlanUpgraded;
       userName: string;
+      sharesPerProject?: number;
+      trialEndsAt?: number;
     }
   | {
       kind: EmailKind.ProtectedEnvironmentOverride;
@@ -103,6 +115,7 @@ async function renderEmailTemplate(data: EmailData): Promise<string> {
           userName: data.userName,
           ownedProjectCount: data.ownedProjectCount,
           sharedProjectCount: data.sharedProjectCount,
+          readOnly: data.readOnly,
           upgradeUrl: getUpgradeUrl(),
         }),
       );
@@ -128,6 +141,17 @@ async function renderEmailTemplate(data: EmailData): Promise<string> {
         GracePeriodStartedEmail({
           userName: data.userName,
           daysRemaining: data.daysRemaining,
+          readOnlyAfter: data.readOnlyAfter,
+          upgradeUrl: getUpgradeUrl(),
+        }),
+      );
+    case EmailKind.FreePlanEnding:
+      return await render(
+        FreePlanEndingEmail({
+          userName: data.userName,
+          endsAt: data.endsAt,
+          priceUsd: data.priceUsd,
+          trialDays: data.trialDays,
           upgradeUrl: getUpgradeUrl(),
         }),
       );
@@ -143,6 +167,8 @@ async function renderEmailTemplate(data: EmailData): Promise<string> {
       return await render(
         PlanUpgradedEmail({
           userName: data.userName,
+          sharesPerProject: data.sharesPerProject,
+          trialEndsAt: data.trialEndsAt,
           dashboardUrl: getDashboardUrl(),
         }),
       );
@@ -193,6 +219,8 @@ function getEmailSubject(kind: EmailKind): string {
       return "Your Relic account has been deleted";
     case EmailKind.CollaboratorAdded:
       return "You've been added to a project";
+    case EmailKind.FreePlanEnding:
+      return "The Relic Free plan is ending";
     case EmailKind.GracePeriodStarted:
       return "Your Relic plan has changed";
     case EmailKind.OrganizationInvitation:
