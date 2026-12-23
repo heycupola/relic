@@ -1,7 +1,6 @@
 import { ContentHero } from "@/components/content-hero";
 import { ContentPageShell } from "@/components/content-page-shell";
-import { DownloadApps, DownloadCli, DownloadServers } from "@/components/downloads";
-import { Installer } from "@/components/installer";
+import { DownloadServers, DownloadShowcase } from "@/components/downloads";
 import { JsonLd } from "@/components/json-ld";
 import { SectionGap } from "@/components/section-wrapper";
 import { getChangelogEntries } from "@/lib/content";
@@ -44,16 +43,8 @@ export default async function DownloadPage() {
         artwork="keycap"
         ariaLabelId="download.nav"
         description={<Trans id="download.description" />}
-        action={
-          <div className="w-full max-w-xl min-w-0">
-            <Installer />
-          </div>
-        }
       />
-      <SectionGap />
-      <DownloadCli release={release && { version: release.version, href: release.href }} />
-      <SectionGap />
-      <DownloadApps />
+      <DownloadShowcase release={release && { version: release.version, href: release.href }} />
       <SectionGap />
       <DownloadServers />
     </ContentPageShell>

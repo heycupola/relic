@@ -5,7 +5,6 @@
   "download.first": "Kezdd itt. A Mac-alkalmazás és mindkét bővítmény a CLI-n keresztül működik.",
   "download.files": "Közvetlen letöltések",
   "download.release": "{version} kiadási megjegyzések",
-  "download.apps": "Alkalmazások és bővítmények",
   "download.mac": "Letöltés Macre",
   "download.macNeeds": "macOS 14 vagy újabb és a CLI szükséges",
   "download.needsCli": "A CLI szükséges",

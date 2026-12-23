@@ -5,7 +5,6 @@
   "download.first": "Börja här. Mac-appen och båda tilläggen fungerar via CLI.",
   "download.files": "Direkta nedladdningar",
   "download.release": "Versionsinformation för {version}",
-  "download.apps": "Appar och tillägg",
   "download.mac": "Ladda ner för Mac",
   "download.macNeeds": "Kräver macOS 14 eller senare och CLI",
   "download.needsCli": "Kräver CLI",

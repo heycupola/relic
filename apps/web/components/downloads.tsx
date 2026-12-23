@@ -1,9 +1,18 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { ArrowUpRight, Download } from "lucide-react";
+import {
+  AppWindowMac,
+  ArrowUpRight,
+  CodeXml,
+  Download,
+  Globe,
+  type LucideIcon,
+  Puzzle,
+  SquareTerminal,
+} from "lucide-react";
 import Link from "next/link";
-import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentType, type KeyboardEvent, useEffect, useState } from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import {
   AGENTS_PATH,
@@ -26,8 +35,10 @@ import {
 } from "./client-scenes";
 import { CopyCommand } from "./copy-command";
 import { DotField } from "./dots";
+import { Installer } from "./installer";
 import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
+import { tabFromKey } from "./tabs";
 
 // GitHub keeps `latest` on the CLI: desktop releases are never marked as the latest one.
 const LATEST = `${SITE_RELEASES_URL}/latest/download`;
@@ -77,214 +88,262 @@ export function DownloadButton({ href, label }: { href: string; label: MessageKe
   );
 }
 
-/** The terminal UI, with the same project in the CLI beside it. */
+/** The terminal UI. With room for it, the CLI stands beside it on the same project. */
 function TerminalShowcase() {
   return (
-    <div className="grid gap-4 sm:gap-6 lg:grid-cols-[3fr_2fr]">
-      <div className="h-[21rem] sm:h-[24rem]">
-        <TerminalScene />
-      </div>
-      <div className="lg:h-[24rem]">
+    <div className="grid h-full gap-6 lg:grid-cols-[3fr_2fr]">
+      <TerminalScene />
+      <div className="max-lg:hidden">
         <CommandScene />
       </div>
     </div>
   );
 }
 
-export function DownloadCli({ release }: { release?: { version: string; href: string } }) {
-  const { t } = useI18n();
-  return (
-    <SectionWrapper label={t("home.clientCli")} id="cli">
-      <div className="site-container">
-        <SectionHead title={t("home.clientCli")} lead={t("download.first")}>
-          {release && (
-            <SectionLink href={release.href}>
-              {t("download.release", { version: release.version })}
-            </SectionLink>
-          )}
-        </SectionHead>
-      </div>
-      <div className="mx-auto w-full max-w-5xl border-t border-border">
-        <Stage Scene={TerminalShowcase} className="lg:px-12" sceneClassName="h-auto" />
-        <div className="border-t border-border">
-          <h3 className="px-5 pt-6 pb-4 font-medium sm:px-8 lg:px-12">{t("download.files")}</h3>
-          <ul className="grid gap-px border-t border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
-            {FILES.map(({ system, chip, file }) => (
-              <li key={file} className="flex bg-background">
-                <a
-                  href={`${LATEST}/${file}`}
-                  className="group flex min-h-14 flex-1 items-center gap-2.5 px-5 text-sm transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground sm:px-8 lg:px-6 lg:in-[li:first-child]:ps-12 lg:in-[li:last-child]:pe-12"
-                >
-                  <span className="font-medium">{system}</span>
-                  <span className="whitespace-nowrap text-foreground/60">{chip}</span>
-                  <Download
-                    className="ms-auto size-4 shrink-0 text-foreground/50 transition-colors group-hover:text-foreground"
-                    aria-hidden="true"
-                  />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </SectionWrapper>
-  );
-}
+const actions = "flex flex-wrap items-center gap-x-5 gap-y-2";
 
-/** Plays a scene from its start when it comes into view. */
-function Stage({
-  Scene,
-  className,
-  sceneClassName = "h-[23rem]",
-}: {
-  Scene: ComponentType;
-  className?: string;
-  sceneClassName?: string;
-}) {
-  const ref = useRef<HTMLDivElement>(null);
-  const [seen, setSeen] = useState(false);
-
-  useEffect(() => {
-    if (!ref.current) return;
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (!entries.some((entry) => entry.isIntersecting)) return;
-        setSeen(true);
-        observer.disconnect();
-      },
-      { threshold: 0.4 },
-    );
-    observer.observe(ref.current);
-    return () => observer.disconnect();
-  }, []);
-
-  return (
-    <div
-      ref={ref}
-      aria-hidden="true"
-      className={cn("relative overflow-hidden px-4 py-6 sm:px-8 sm:py-10", className)}
-    >
-      <DotField />
-      <div key={String(seen)} className={cn("relative", sceneClassName)}>
-        <Scene />
-      </div>
-    </div>
-  );
-}
-
-interface AppProps {
+interface Product {
+  /** The place of the product on the page, such as `/download#mac`. */
   id: string;
   title: MessageKey;
   text: MessageKey;
-  needs?: MessageKey;
-  children: ReactNode;
+  needs: MessageKey | null;
+  link: { href: string; label: MessageKey };
+  Icon: LucideIcon;
+  Scene: ComponentType;
+  Action: ComponentType;
 }
 
-function AppText({
-  id,
-  title,
-  text,
-  needs,
-  children,
-  className,
-}: AppProps & { className?: string }) {
-  const { t } = useI18n();
-  return (
-    <div className={cn("flex min-w-0 flex-col px-5 py-6 sm:px-8 sm:py-8", className)}>
-      <h3 id={id} className="scroll-mt-28 text-lg font-medium tracking-tight">
-        {t(title)}
-      </h3>
-      <p className="mt-2 text-[0.9375rem] leading-relaxed text-pretty text-foreground/70">
-        {t(text)}
-      </p>
-      {needs && <p className="mt-2 text-sm text-foreground/55">{t(needs)}</p>}
-      <div className="mt-6 space-y-4">{children}</div>
-    </div>
-  );
-}
-
-export function DownloadApps() {
-  const { t } = useI18n();
-  return (
-    <SectionWrapper label={t("download.apps")} id="apps">
-      <div className="site-container">
-        <SectionHead title={t("download.apps")} />
+const PRODUCTS: Product[] = [
+  {
+    id: "cli",
+    title: "home.clientCli",
+    text: "home.clientCliText",
+    needs: "download.first",
+    link: { href: SITE_RELEASES_URL, label: "home.clientCliLink" },
+    Icon: SquareTerminal,
+    Scene: TerminalShowcase,
+    Action: Installer,
+  },
+  {
+    id: "mac",
+    title: "home.clientDesktop",
+    text: "home.clientDesktopText",
+    needs: "download.macNeeds",
+    link: { href: `${SITE_DOCS_URL}/guides/desktop-app`, label: "home.clientsDocs" },
+    Icon: AppWindowMac,
+    Scene: MenuBarScene,
+    Action: () => (
+      <div className="space-y-4">
+        <DownloadButton href={MAC_DOWNLOAD_PATH} label="download.mac" />
+        <CopyCommand command={DESKTOP_INSTALL_COMMAND} compact />
       </div>
-      <div className="mx-auto w-full max-w-5xl divide-y divide-border border-t border-border">
-        <div className="grid md:grid-cols-2">
-          <Stage Scene={MenuBarScene} className="border-border md:order-2 md:border-s" />
-          <AppText
-            id="mac"
-            title="home.clientDesktop"
-            text="home.clientDesktopText"
-            needs="download.macNeeds"
-            className="border-border max-md:border-t md:justify-center lg:ps-12"
-          >
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <DownloadButton href={MAC_DOWNLOAD_PATH} label="download.mac" />
-              <SectionLink href={`${SITE_DOCS_URL}/guides/desktop-app`}>
-                {t("home.clientsDocs")}
-              </SectionLink>
-            </div>
-            <CopyCommand command={DESKTOP_INSTALL_COMMAND} compact />
-          </AppText>
+    ),
+  },
+  {
+    id: "editor",
+    title: "home.clientEditor",
+    text: "home.clientEditorText",
+    needs: "download.needsCli",
+    link: { href: `${SITE_DOCS_URL}/guides/editor`, label: "home.clientsDocs" },
+    Icon: CodeXml,
+    Scene: EditorScene,
+    Action: function EditorAction() {
+      const { t } = useI18n();
+      return (
+        <div className={actions}>
+          <DownloadButton href={SITE_VSCODE_URL} label="home.clientEditorAction" />
+          <SectionLink href={SITE_OPENVSX_URL}>{t("home.clientEditorAlt")}</SectionLink>
         </div>
-        <div className="grid divide-y divide-border md:grid-cols-2 md:divide-x md:divide-y-0">
-          <div className="min-w-0">
-            <Stage Scene={EditorScene} className="border-b border-border" />
-            <AppText
-              id="editor"
-              title="home.clientEditor"
-              text="home.clientEditorText"
-              needs="download.needsCli"
-              className="lg:ps-12"
-            >
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                <DownloadButton href={SITE_VSCODE_URL} label="home.clientEditorAction" />
-                <SectionLink href={SITE_OPENVSX_URL}>{t("home.clientEditorAlt")}</SectionLink>
-              </div>
-            </AppText>
-          </div>
-          <div className="min-w-0">
-            <Stage Scene={ChromeScene} className="border-b border-border" />
-            <AppText
-              id="chrome"
-              title="home.clientChrome"
-              text="home.clientChromeText"
-              needs="download.needsCli"
-              className="lg:pe-12"
-            >
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                <DownloadButton href={SITE_CHROME_URL} label="download.chrome" />
-                <SectionLink href={`${SITE_DOCS_URL}/guides/browser-extension`}>
-                  {t("home.clientsDocs")}
-                </SectionLink>
-              </div>
-              <div>
-                <p className="mb-2 text-sm text-foreground/70">{t("download.connect")}</p>
-                <CopyCommand command="relic browser install" compact />
-              </div>
-            </AppText>
-          </div>
+      );
+    },
+  },
+  {
+    id: "chrome",
+    title: "home.clientChrome",
+    text: "home.clientChromeText",
+    needs: "download.needsCli",
+    link: { href: `${SITE_DOCS_URL}/guides/browser-extension`, label: "home.clientsDocs" },
+    Icon: Puzzle,
+    Scene: ChromeScene,
+    Action: function ChromeAction() {
+      const { t } = useI18n();
+      return (
+        <div>
+          <DownloadButton href={SITE_CHROME_URL} label="download.chrome" />
+          <p className="mt-4 mb-2 text-sm text-foreground/70">{t("download.connect")}</p>
+          <CopyCommand command="relic browser install" compact />
         </div>
-        <div className="grid md:grid-cols-[3fr_2fr]">
-          <Stage Scene={WebScene} className="border-border md:border-e" />
-          <AppText
-            id="web"
-            title="home.clientWeb"
-            text="home.clientWebText"
-            className="border-border max-md:border-t md:justify-center lg:pe-12"
+      );
+    },
+  },
+  {
+    id: "web",
+    title: "home.clientWeb",
+    text: "home.clientWebText",
+    needs: null,
+    link: { href: `${SITE_DOCS_URL}/guides/web-vault`, label: "home.clientsDocs" },
+    Icon: Globe,
+    Scene: WebScene,
+    Action: () => <DownloadButton href="/dashboard/projects" label="home.clientWebAction" />,
+  },
+];
+
+/** Every way to use Relic in one place. Choosing a product swaps its install steps and preview. */
+export function DownloadShowcase({ release }: { release?: { version: string; href: string } }) {
+  const { t } = useI18n();
+  const [selected, setSelected] = useState(0);
+  const { Scene } = PRODUCTS[selected]!;
+
+  // A link such as `/download#mac` opens the page on that product.
+  useEffect(() => {
+    const read = () => {
+      const index = PRODUCTS.findIndex(({ id }) => `#${id}` === window.location.hash);
+      if (index >= 0) setSelected(index);
+    };
+    read();
+    window.addEventListener("hashchange", read);
+    return () => window.removeEventListener("hashchange", read);
+  }, []);
+
+  const choose = (index: number) => {
+    setSelected(index);
+    window.history.replaceState(null, "", `#${PRODUCTS[index]!.id}`);
+  };
+
+  const navigate = (event: KeyboardEvent<HTMLButtonElement>) => {
+    const next = tabFromKey(event.key, selected, PRODUCTS.length);
+    if (next === undefined) return;
+    event.preventDefault();
+    choose(next);
+    document.getElementById(`product-${PRODUCTS[next]!.id}`)?.focus();
+  };
+
+  return (
+    <SectionWrapper label={t("download.nav")}>
+      <div className="mx-auto w-full max-w-5xl">
+        <div
+          role="tablist"
+          aria-label={t("download.everywhere")}
+          className="grid gap-px border-b border-border bg-border sm:grid-cols-5"
+        >
+          {PRODUCTS.map(({ id, title, Icon }, index) => (
+            <button
+              key={id}
+              id={`product-${id}`}
+              type="button"
+              role="tab"
+              aria-selected={selected === index}
+              aria-controls="download-panel"
+              tabIndex={selected === index ? 0 : -1}
+              onClick={() => choose(index)}
+              onKeyDown={navigate}
+              className="group relative min-w-0 bg-background text-start text-sm font-medium text-foreground/65 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-selected:text-foreground"
+            >
+              {/* A link lands here and not on the button, which would take the focus. */}
+              <span
+                id={id}
+                className={cn(
+                  "flex h-full min-h-12 scroll-mt-24 gap-3 px-5 transition-colors group-hover:bg-muted/30 group-aria-selected:bg-muted/50 max-sm:items-center sm:flex-col sm:px-4 sm:py-4 lg:px-6",
+                  // The first product lines up with the page title.
+                  index === 0 && "sm:ps-8 lg:ps-12",
+                )}
+              >
+                <Icon
+                  aria-hidden="true"
+                  className="size-[1.125rem] shrink-0 group-aria-selected:text-ink sm:size-5"
+                />
+                {t(title)}
+              </span>
+              {selected === index && (
+                <span
+                  aria-hidden="true"
+                  className="absolute bg-electric-ink max-sm:inset-y-0 max-sm:start-0 max-sm:w-0.5 sm:inset-x-0 sm:top-0 sm:h-0.5"
+                />
+              )}
+            </button>
+          ))}
+        </div>
+        <div
+          id="download-panel"
+          role="tabpanel"
+          aria-labelledby={`product-${PRODUCTS[selected]!.id}`}
+        >
+          {/* With room for it, the rows share one cell, so the preview stays in place. */}
+          <div className="grid">
+            {PRODUCTS.map(({ id, title, text, needs, link, Action }, index) => (
+              <div
+                key={id}
+                inert={selected !== index}
+                className={cn(
+                  "col-start-1 row-start-1 grid min-w-0 gap-x-8 gap-y-5 px-5 py-6 sm:px-8 md:grid-cols-[minmax(0,1fr)_29rem] md:items-center lg:grid-cols-[2fr_3fr] lg:gap-x-12 lg:px-12",
+                  selected !== index && "invisible max-md:hidden",
+                )}
+              >
+                <div className="min-w-0">
+                  <h2 className="sr-only">{t(title)}</h2>
+                  <p className="text-[0.9375rem] leading-relaxed text-pretty text-foreground/70">
+                    {t(text)}
+                  </p>
+                  {needs && (
+                    <p className="mt-2 text-sm text-pretty text-foreground/60">{t(needs)}</p>
+                  )}
+                  <div className="mt-1">
+                    {id === "cli" && release ? (
+                      <SectionLink href={release.href}>
+                        {t("download.release", { version: release.version })}
+                      </SectionLink>
+                    ) : (
+                      <SectionLink href={link.href}>{t(link.label)}</SectionLink>
+                    )}
+                  </div>
+                </div>
+                <div className="min-w-0">
+                  <Action />
+                </div>
+              </div>
+            ))}
+          </div>
+          <div
+            aria-hidden="true"
+            className="relative overflow-hidden border-t border-border px-4 py-6 sm:px-8 sm:py-8 lg:px-12"
           >
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <DownloadButton href="/dashboard/projects" label="home.clientWebAction" />
-              <SectionLink href={`${SITE_DOCS_URL}/guides/web-vault`}>
-                {t("home.clientsDocs")}
-              </SectionLink>
+            <DotField />
+            <div key={selected} className="relative h-[21rem] sm:h-[23rem]">
+              <Scene />
             </div>
-          </AppText>
+          </div>
+          {selected === 0 && <Files />}
         </div>
       </div>
     </SectionWrapper>
+  );
+}
+
+/** The CLI as an archive for each system. */
+function Files() {
+  const { t } = useI18n();
+  return (
+    <div className="border-t border-border">
+      <h3 className="px-5 pt-6 pb-4 font-medium sm:px-8 lg:px-12">{t("download.files")}</h3>
+      <ul className="grid gap-px border-t border-border bg-border sm:grid-cols-2 lg:grid-cols-4">
+        {FILES.map(({ system, chip, file }) => (
+          <li key={file} className="flex bg-background">
+            <a
+              href={`${LATEST}/${file}`}
+              className="group flex min-h-14 flex-1 items-center gap-2.5 px-5 text-sm transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground sm:px-8 lg:px-6 lg:in-[li:first-child]:ps-12 lg:in-[li:last-child]:pe-12"
+            >
+              <span className="font-medium">{system}</span>
+              <span className="whitespace-nowrap text-foreground/60">{chip}</span>
+              <Download
+                className="ms-auto size-4 shrink-0 text-foreground/50 transition-colors group-hover:text-foreground"
+                aria-hidden="true"
+              />
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
 

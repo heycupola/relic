@@ -5,7 +5,6 @@
   "download.first": "Bắt đầu từ đây. Ứng dụng Mac và cả hai tiện ích đều hoạt động qua CLI.",
   "download.files": "Tải trực tiếp",
   "download.release": "Ghi chú phát hành {version}",
-  "download.apps": "Ứng dụng và tiện ích",
   "download.mac": "Tải cho Mac",
   "download.macNeeds": "Cần macOS 14 trở lên và CLI",
   "download.needsCli": "Cần CLI",
