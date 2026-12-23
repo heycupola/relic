@@ -1,4 +1,9 @@
-import type { RotationHistoryEntry, RotationSecret } from "@repo/crypto";
+import type {
+  ProjectKeyGrant,
+  RotationHistoryEntry,
+  RotationPayload,
+  RotationSecret,
+} from "@repo/crypto";
 import { CONVEX_URL, ensureValidJwt, getPasswordFromStorage } from "@repo/auth";
 import {
   api,
@@ -25,6 +30,7 @@ import type {
   SharedUser,
   ShareLimits,
   ShareProjectResult,
+  ShareRole,
   UnarchiveProjectResult,
   User,
 } from "./types/api";
@@ -49,6 +55,29 @@ export interface ProtectedApiOptions {
  */
 function toId<T extends TableNames>(id: string): Id<T> {
   return id as Id<T>;
+}
+
+function toRotationArgs(payload: RotationPayload) {
+  return {
+    newEncryptedProjectKey: payload.newEncryptedProjectKey,
+    wrappedForOwnerId: payload.wrappedForOwnerId,
+    rewrappedShares: payload.rewrappedShares.map((s) => ({
+      shareId: toId<"projectShare">(s.shareId),
+      newEncryptedProjectKey: s.newEncryptedProjectKey,
+    })),
+    reEncryptedSecrets: payload.reEncryptedSecrets.map((s) => ({
+      secretId: toId<"secret">(s.secretId),
+      newEncryptedValue: s.newEncryptedValue,
+    })),
+    rewrappedServiceAccounts: payload.rewrappedServiceAccounts.map((s) => ({
+      serviceAccountId: toId<"serviceAccount">(s.serviceAccountId),
+      newEncryptedProjectKey: s.newEncryptedProjectKey,
+    })),
+    reEncryptedHistory: payload.reEncryptedHistory.map((h) => ({
+      historyId: toId<"secretHistory">(h.historyId),
+      newEncryptedValue: h.newEncryptedValue,
+    })),
+  };
 }
 
 export class ProtectedApi {
@@ -200,6 +229,7 @@ export class ProtectedApi {
     name: string;
     encryptedProjectKey: string;
     confirmPayment?: boolean;
+    organizationId?: string;
   }): Promise<CreateProjectResult> {
     return await this.withAuth(() => this.client.action(api.project.createProject, args));
   }
@@ -523,6 +553,7 @@ export class ProtectedApi {
         name: share.userName,
         publicKey: share.userPublicKey,
         sharedAt: share.sharedAt,
+        role: share.role,
       })),
     };
   }
@@ -552,66 +583,48 @@ export class ProtectedApi {
     );
   }
 
-  async revokeShareWithRotation(args: {
-    shareId: string;
-    newEncryptedProjectKey: string;
-    rewrappedShares: Array<{ shareId: string; newEncryptedProjectKey: string }>;
-    reEncryptedSecrets: Array<{ secretId: string; newEncryptedValue: string }>;
-    rewrappedServiceAccounts: Array<{ serviceAccountId: string; newEncryptedProjectKey: string }>;
-    reEncryptedHistory: Array<{ historyId: string; newEncryptedValue: string }>;
-  }): Promise<void> {
+  async setShareRole(shareId: string, role: ShareRole): Promise<void> {
     await this.withAuth(() =>
-      this.client.action(api.projectShare.revokeShareWithRotation, {
-        shareId: toId<"projectShare">(args.shareId),
-        newEncryptedProjectKey: args.newEncryptedProjectKey,
-        rewrappedShares: args.rewrappedShares.map((s) => ({
-          shareId: toId<"projectShare">(s.shareId),
-          newEncryptedProjectKey: s.newEncryptedProjectKey,
-        })),
-        reEncryptedSecrets: args.reEncryptedSecrets.map((s) => ({
-          secretId: toId<"secret">(s.secretId),
-          newEncryptedValue: s.newEncryptedValue,
-        })),
-        rewrappedServiceAccounts: args.rewrappedServiceAccounts.map((s) => ({
-          serviceAccountId: toId<"serviceAccount">(s.serviceAccountId),
-          newEncryptedProjectKey: s.newEncryptedProjectKey,
-        })),
-        reEncryptedHistory: args.reEncryptedHistory.map((h) => ({
-          historyId: toId<"secretHistory">(h.historyId),
-          newEncryptedValue: h.newEncryptedValue,
-        })),
+      this.client.mutation(api.projectShare.setShareRole, {
+        shareId: toId<"projectShare">(shareId),
+        role,
       }),
     );
   }
 
-  async completePendingKeyRotation(args: {
-    pendingRotationId: string;
-    newEncryptedProjectKey: string;
-    rewrappedShares: Array<{ shareId: string; newEncryptedProjectKey: string }>;
-    reEncryptedSecrets: Array<{ secretId: string; newEncryptedValue: string }>;
-    rewrappedServiceAccounts: Array<{ serviceAccountId: string; newEncryptedProjectKey: string }>;
-    reEncryptedHistory: Array<{ historyId: string; newEncryptedValue: string }>;
-  }): Promise<void> {
+  async grantProjectKeys(args: {
+    projectId: string;
+    keyVersion: number;
+    grants: ProjectKeyGrant[];
+  }): Promise<{ granted: number }> {
+    return await this.withAuth(() =>
+      this.client.mutation(api.organizationProject.grantProjectKeys, {
+        ...args,
+        projectId: toId<"project">(args.projectId),
+      }),
+    );
+  }
+
+  async revokeShareWithRotation({
+    shareId,
+    ...payload
+  }: { shareId: string } & RotationPayload): Promise<void> {
+    await this.withAuth(() =>
+      this.client.action(api.projectShare.revokeShareWithRotation, {
+        shareId: toId<"projectShare">(shareId),
+        ...toRotationArgs(payload),
+      }),
+    );
+  }
+
+  async completePendingKeyRotation({
+    pendingRotationId,
+    ...payload
+  }: { pendingRotationId: string } & RotationPayload): Promise<void> {
     await this.withAuth(() =>
       this.client.action(api.projectShare.completePendingKeyRotation, {
-        pendingRotationId: toId<"pendingKeyRotation">(args.pendingRotationId),
-        newEncryptedProjectKey: args.newEncryptedProjectKey,
-        rewrappedShares: args.rewrappedShares.map((s) => ({
-          shareId: toId<"projectShare">(s.shareId),
-          newEncryptedProjectKey: s.newEncryptedProjectKey,
-        })),
-        reEncryptedSecrets: args.reEncryptedSecrets.map((s) => ({
-          secretId: toId<"secret">(s.secretId),
-          newEncryptedValue: s.newEncryptedValue,
-        })),
-        rewrappedServiceAccounts: args.rewrappedServiceAccounts.map((s) => ({
-          serviceAccountId: toId<"serviceAccount">(s.serviceAccountId),
-          newEncryptedProjectKey: s.newEncryptedProjectKey,
-        })),
-        reEncryptedHistory: args.reEncryptedHistory.map((h) => ({
-          historyId: toId<"secretHistory">(h.historyId),
-          newEncryptedValue: h.newEncryptedValue,
-        })),
+        pendingRotationId: toId<"pendingKeyRotation">(pendingRotationId),
+        ...toRotationArgs(payload),
       }),
     );
   }

@@ -3,24 +3,20 @@ import { createLogger, trackError } from "@repo/logger";
 import { useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getProtectedApi } from "../api";
-import { useUser } from "../context";
 import type { Project as ApiProject, SharedUser, ShareLimits } from "../types/api";
 
 const logger = createLogger("tui");
 
 export function useProject(projectId: string) {
-  const { user } = useUser();
-
   const projectData = useQuery(api.project.getProject, {
     projectId: projectId as Id<"project">,
   });
 
-  // NOTE: Only fetch shares list if the current user is the project owner.
-  // Non-owners (shared users) don't need this data and don't have permission to fetch it.
-  const isOwner = projectData && user ? projectData.ownerId === user.id : false;
+  // NOTE: Only owners and organization admins may list the people in a project.
+  const canManage = projectData?.canManage ?? false;
   const sharesData = useQuery(
     api.projectShare.listActiveProjectSharesByProject,
-    isOwner ? { projectId: projectId as Id<"project"> } : "skip",
+    canManage ? { projectId: projectId as Id<"project"> } : "skip",
   );
 
   const [shareLimits, setShareLimits] = useState<ShareLimits | null>(null);
@@ -42,15 +38,14 @@ export function useProject(projectId: string) {
     }
   }, [projectId]);
 
-  // NOTE: Only fetch share limits for owners (non-owners don't need this data).
   useEffect(() => {
-    if (isOwner) {
+    if (canManage) {
       fetchShareLimits();
     } else {
       setShareLimits(null);
       setLimitsLoading(false);
     }
-  }, [isOwner, fetchShareLimits]);
+  }, [canManage, fetchShareLimits]);
 
   const project = useMemo<ApiProject | null>(() => {
     if (!projectData) return null;
@@ -60,6 +55,11 @@ export function useProject(projectId: string) {
       slug: projectData.slug,
       description: projectData.description,
       ownerId: projectData.ownerId,
+      ownerPublicKey: projectData.ownerPublicKey,
+      organizationId: projectData.organizationId,
+      organizationName: projectData.organizationName,
+      canEdit: projectData.canEdit,
+      canManage: projectData.canManage,
       isArchived: projectData.isArchived,
       keyVersion: projectData.keyVersion,
       encryptedProjectKey: projectData.encryptedProjectKey,
@@ -77,13 +77,12 @@ export function useProject(projectId: string) {
       name: share.userName,
       publicKey: share.userPublicKey,
       sharedAt: share.sharedAt,
+      role: share.role,
     }));
   }, [sharesData]);
 
-  // NOTE: For owners: wait for project, shares, and limits.
-  // For non-owners: only wait for project data (shares query is skipped).
   const isLoading =
-    projectData === undefined || (isOwner && (sharesData === undefined || limitsLoading));
+    projectData === undefined || (canManage && (sharesData === undefined || limitsLoading));
 
   return {
     project,

@@ -18,6 +18,7 @@ import logout from "./commands/logout";
 import { registerMemberCommands } from "./commands/member";
 import { registerPasswordCommands } from "./commands/password";
 import { registerProfileCommands } from "./commands/profile";
+import { registerOrgCommands } from "./commands/org";
 import { registerProjectCommands } from "./commands/project";
 import projects, { type ProjectsOptions } from "./commands/projects";
 import push from "./commands/push";
@@ -104,6 +105,7 @@ const COMMAND_GROUPS = [
       "environment",
       "folder",
       "member",
+      "org",
       "init",
       "dev",
       "profile",
@@ -258,6 +260,7 @@ registerEnvCommands(program);
 registerTimelineCommands(program);
 registerDevCommands(program);
 registerMemberCommands(program);
+registerOrgCommands(program);
 registerPasswordCommands(program);
 
 const telemetryCmd = program

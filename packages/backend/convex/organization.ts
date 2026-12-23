@@ -14,7 +14,11 @@ import { parseProviderDomains, verifyDomainOwnership } from "./lib/domainVerific
 import { createError, ErrorCode, permissionError } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedQuery } from "./lib/middleware";
-import { findOrganizationPlan, isOrganizationAdmin as isOrgAdmin } from "./lib/organizations";
+import {
+  findOrganizationPlan,
+  getOrganizationPlanState,
+  isOrganizationAdmin as isOrgAdmin,
+} from "./lib/organizations";
 import { checkRateLimit } from "./lib/rateLimit";
 import { getSiteUrl } from "./lib/site";
 import {
@@ -258,6 +262,7 @@ export const getOrganizationSettings = protectedQuery({
       slug: string;
       role: string;
       isAdmin: boolean;
+      canAddProjects: boolean;
     }> = [];
 
     for (const membership of memberships) {
@@ -271,6 +276,7 @@ export const getOrganizationSettings = protectedQuery({
         slug: organization.slug,
         role: membership.role,
         isAdmin: isOrgAdmin(membership.role),
+        canAddProjects: !(await getOrganizationPlanState(ctx, organization._id)).isRestricted,
       });
     }
 

@@ -775,9 +775,11 @@ export async function unwrapProjectKeyWithServiceToken(
 }
 
 export {
+  buildProjectKeyGrants,
   buildRotationPayload,
   reEncryptHistoryEntries,
   wrapProjectKeyFor,
+  type ProjectKeyGrant,
   type RotationHistoryEntry,
   type RotationInput,
   type RotationPayload,

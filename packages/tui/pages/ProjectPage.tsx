@@ -4,6 +4,7 @@ import { extractErrorMessage } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { InlineInput } from "../components/forms/InlineInput";
+import { ApproveMembersModal } from "../components/modals/ApproveMembersModal";
 import { BulkImportModal } from "../components/modals/BulkImportModal";
 import { CheckoutRedirectModal } from "../components/modals/CheckoutRedirectModal";
 import { CommandPaletteModal } from "../components/modals/CommandPaletteModal";
@@ -47,7 +48,8 @@ interface ProjectPageProps {
 const PAGE_SIZE = 10;
 const CONTENT_WIDTH = 66;
 const COMMAND_CATEGORIES = ["Navigate", "Create", "Manage", "View"];
-const OWNER_ONLY_MESSAGE = "Only the project owner can manage collaborators";
+const MANAGERS_ONLY_MESSAGE =
+  "Only the project owner or an organization admin can manage collaborators";
 const READ_ONLY_MESSAGE = "This project is read-only while it's restricted";
 const SHARED_READ_ONLY_MESSAGE =
   "This project is shared with you as read-only. Ask the owner to make changes.";
@@ -72,6 +74,8 @@ export function ProjectPage({
   const {
     project,
     isOwner,
+    canEdit,
+    canManage,
     liveStatus,
     projectKey,
     environments,
@@ -102,6 +106,9 @@ export function ProjectPage({
     revokeShareWithRotation,
     completePendingRotation,
     pendingRotation,
+    pendingGrant,
+    setShareRole,
+    grantAccess,
     refetchProject,
     reloadProjectKey,
   } = useProjectPage(projectId);
@@ -126,8 +133,9 @@ export function ProjectPage({
     liveStatus ?? (project?.isArchived ? "archived" : initialStatus);
   const displayName = project?.name ?? projectName;
   const isRestricted = projectStatus === "restricted" || projectStatus === "archived";
-  const isSharedWithMe = !!project && !isOwner;
-  const isReadOnly = isRestricted || isSharedWithMe;
+  const isViewer = !!project && !canEdit;
+  const isReadOnly = isRestricted || isViewer;
+  const waitingMembers = pendingGrant?.members.filter((member) => member.publicKey !== null) ?? [];
 
   const location = useMemo<ProjectLocation>(
     () => ({ viewLevel, environmentId: selectedEnvId, folderId: selectedFolderId }),
@@ -315,18 +323,18 @@ export function ProjectPage({
 
   const whenWritable = (action: () => void) => {
     if (isRestricted) showError(READ_ONLY_MESSAGE);
-    else if (isSharedWithMe) showError(SHARED_READ_ONLY_MESSAGE);
+    else if (isViewer) showError(SHARED_READ_ONLY_MESSAGE);
     else action();
   };
 
   const openCollaborators = () => {
-    if (!isOwner) showError(OWNER_ONLY_MESSAGE);
+    if (!canManage) showError(MANAGERS_ONLY_MESSAGE);
     else if (isRestricted) showError(READ_ONLY_MESSAGE);
     else setActiveModal("manageCollaborators");
   };
 
   const completeRotation = () => {
-    if (!pendingRotation || !isOwner) return;
+    if (!pendingRotation) return;
     void (async () => {
       const done = await attemptTask("Completing pending key rotation...", () =>
         completePendingRotation(pendingRotation.id),
@@ -335,6 +343,24 @@ export function ProjectPage({
       showSuccess("Project key rotated");
       refetchProject();
       reloadProjectKey();
+    })();
+  };
+
+  const openApproval = () => {
+    if (waitingMembers.length > 0) setActiveModal("approveMembers");
+  };
+
+  const approveMembers = () => {
+    if (!pendingGrant) return;
+    const count = waitingMembers.length;
+    closeModal();
+    void (async () => {
+      const done = await attemptTask("Encrypting the project key for new members...", () =>
+        grantAccess(pendingGrant.keyVersion, waitingMembers),
+      );
+      if (!done) return;
+      trackEvent("organization_members_approved", { count });
+      showSuccess(`Gave access to ${count} member${count === 1 ? "" : "s"}`);
     })();
   };
 
@@ -486,7 +512,15 @@ export function ProjectPage({
         );
       }
     }
-    if (pendingRotation && isOwner) {
+    if (waitingMembers.length > 0) {
+      cmds.push({
+        key: "a",
+        description: "Give waiting members access",
+        category: "Manage",
+        disabled: isRestricted,
+      });
+    }
+    if (pendingRotation) {
       cmds.push({
         key: "R",
         description: "Complete pending key rotation",
@@ -497,9 +531,11 @@ export function ProjectPage({
     cmds.push(
       {
         key: "c",
-        description: isOwner ? "Manage collaborators" : "Manage collaborators (owner only)",
+        description: canManage
+          ? "Manage collaborators"
+          : "Manage collaborators (owner or admin only)",
         category: "Manage",
-        disabled: isRestricted || !isOwner,
+        disabled: isRestricted || !canManage,
       },
       { key: "q", description: "Quit", category: "Navigate" },
     );
@@ -546,6 +582,9 @@ export function ProjectPage({
       case "R":
         completeRotation();
         break;
+      case "a":
+        openApproval();
+        break;
       case "g":
         void openUrl(DASHBOARD_URL);
         break;
@@ -579,6 +618,12 @@ export function ProjectPage({
       activeModal === "manageCollaborators" ||
       activeModal === "secretHistory"
     ) {
+      return;
+    }
+
+    if (activeModal === "approveMembers") {
+      if (key.name === "y") approveMembers();
+      else if (key.name === "n" || key.name === "escape") closeModal();
       return;
     }
 
@@ -618,11 +663,13 @@ export function ProjectPage({
       openCollaborators();
     } else if (key.name === "v" && viewLevel !== "environments") {
       toggleSecrets();
+    } else if (key.name === "a") {
+      openApproval();
     } else if (key.name === "t") {
       openHistory();
     } else if (key.name === "y") {
       copySecret(key.shift);
-    } else if (key.name === "r" && key.shift && pendingRotation && isOwner) {
+    } else if (key.name === "r" && key.shift && pendingRotation) {
       completeRotation();
     } else if (key.name === "r") {
       openPolicyEditor();
@@ -693,10 +740,11 @@ export function ProjectPage({
           ];
 
     const secondary: Shortcut[] = [
-      ...(pendingRotation && isOwner
-        ? [{ key: "R", description: "rotate key", disabled: isRestricted }]
+      ...(waitingMembers.length > 0
+        ? [{ key: "a", description: "give access", disabled: isDisabled || isRestricted }]
         : []),
-      ...(isOwner ? [{ key: "c", description: "collaborators", disabled }] : []),
+      ...(pendingRotation ? [{ key: "R", description: "rotate key", disabled: isRestricted }] : []),
+      ...(canManage ? [{ key: "c", description: "collaborators", disabled }] : []),
       { key: "g", description: "dashboard", disabled: isDisabled },
       { key: "esc", description: "back", disabled: isDisabled },
       { key: "q", description: "quit", disabled: isDisabled },
@@ -843,7 +891,11 @@ export function ProjectPage({
               justifyContent="space-between"
             >
               <text fg={THEME_COLORS.textMuted}>
-                {isOwner ? `Collaborators [${sharedUsers.length}]` : "Shared with you"}
+                {project?.organizationName
+                  ? truncate(project.organizationName, 30)
+                  : canManage
+                    ? `Collaborators [${sharedUsers.length}]`
+                    : "Shared with you"}
               </text>
               <text fg={THEME_COLORS.textMuted}>{getItemCounts()}</text>
             </box>
@@ -858,15 +910,25 @@ export function ProjectPage({
                 </text>
               </box>
             ) : (
-              isSharedWithMe && (
+              isViewer && (
                 <box height={1} width={CONTENT_WIDTH}>
                   <text fg={THEME_COLORS.textMuted}>
-                    Read-only. Only the owner can change this project.
+                    {project?.organizationId
+                      ? "Read-only. Ask an organization admin for the editor role."
+                      : "Read-only. Only the owner can change this project."}
                   </text>
                 </box>
               )
             )}
-            {pendingRotation && isOwner && (
+            {waitingMembers.length > 0 && (
+              <box height={1} width={CONTENT_WIDTH}>
+                <text fg={THEME_COLORS.warning}>
+                  {waitingMembers.length} member{waitingMembers.length === 1 ? "" : "s"} waiting for
+                  access · press a to give it
+                </text>
+              </box>
+            )}
+            {pendingRotation && (
               <box height={1} width={CONTENT_WIDTH}>
                 <text fg={THEME_COLORS.warning}>Key rotation pending · press R to rotate</text>
               </box>
@@ -889,6 +951,14 @@ export function ProjectPage({
         visible={activeModal === "manageCollaborators"}
         projectName={displayName}
         collaborators={sharedUsers}
+        hasRoles={!!project?.organizationId}
+        onSetRole={(collab, role) => {
+          void attemptTask(`Changing the role of ${collab.email}...`, () =>
+            setShareRole(collab.id, role),
+          ).then((changed) => {
+            if (changed) showSuccess(`${collab.email} is now ${role}`);
+          });
+        }}
         onAdd={(email) => void collaborators.addCollaborator(email)}
         onRevoke={(collab) => void collaborators.revokeCollaborator(collab, false)}
         onRevokeWithRotation={(collab) => void collaborators.revokeCollaborator(collab, true)}
@@ -896,6 +966,12 @@ export function ProjectPage({
         pendingEmail={collaborators.pendingEmail}
         shareLimits={shareLimits}
         inputDisabled={payment.isModalOpen || proNotice.visible}
+      />
+
+      <ApproveMembersModal
+        visible={activeModal === "approveMembers"}
+        projectName={displayName}
+        members={waitingMembers}
       />
 
       <SecretHistoryModal

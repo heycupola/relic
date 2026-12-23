@@ -64,6 +64,11 @@ export interface ProjectListItem {
   isRestricted: boolean;
   isArchived: boolean;
   ownerId?: string;
+  organizationId?: string | null;
+  organizationName?: string | null;
+  /** Missing for projects the user owns. */
+  canEdit?: boolean;
+  canManage?: boolean;
   createdAt: number;
   updatedAt: number;
 }
@@ -138,6 +143,20 @@ export interface Project {
   keyVersion: number;
   isArchived: boolean;
   ownerId: string;
+  ownerPublicKey?: string | null;
+  organizationId?: string | null;
+  canEdit?: boolean;
+  canManage?: boolean;
+}
+
+export type OrganizationAccess = "none" | "viewer" | "editor";
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  role: string;
+  isAdmin: boolean;
 }
 
 export type CreateProjectResult =
@@ -369,6 +388,10 @@ export class ProtectedApi {
       isRestricted: share.isRestricted,
       isArchived: share.isArchived,
       ownerId: share.ownerId,
+      organizationId: share.organizationId,
+      organizationName: share.organizationName,
+      canEdit: share.canEdit,
+      canManage: share.canManage,
       createdAt: 0,
       updatedAt: 0,
     }));
@@ -490,6 +513,10 @@ export class ProtectedApi {
       keyVersion: result.keyVersion,
       isArchived: result.isArchived,
       ownerId: String(result.ownerId),
+      ownerPublicKey: result.ownerPublicKey,
+      organizationId: result.organizationId,
+      canEdit: result.canEdit,
+      canManage: result.canManage,
     };
   }
 
@@ -497,12 +524,16 @@ export class ProtectedApi {
     name: string;
     encryptedProjectKey: string;
     confirmPayment?: boolean;
+    organizationId?: string;
+    organizationAccess?: OrganizationAccess;
   }): Promise<CreateProjectResult> {
     const result = await this.withAuth(() =>
       this.client.action(api.project.createProject, {
         name: args.name,
         encryptedProjectKey: args.encryptedProjectKey,
         confirmPayment: args.confirmPayment,
+        organizationId: args.organizationId,
+        organizationAccess: args.organizationAccess,
       }),
     );
     if (result.status === "success") {
@@ -511,11 +542,37 @@ export class ProtectedApi {
     return result;
   }
 
-  async updateProject(args: { projectId: string; name: string }): Promise<void> {
+  async updateProject(args: {
+    projectId: string;
+    name?: string;
+    organizationAccess?: OrganizationAccess;
+  }): Promise<void> {
     await this.withAuth(() =>
       this.client.mutation(api.project.updateProject, {
         projectId: toId<"project">(args.projectId),
         name: args.name,
+        organizationAccess: args.organizationAccess,
+      }),
+    );
+  }
+
+  async listOrganizations(): Promise<Organization[]> {
+    const result = await this.withAuth(() =>
+      this.client.query(api.organization.getOrganizationSettings, {}),
+    );
+    return result.organizations;
+  }
+
+  async moveProjectToOrganization(args: {
+    projectId: string;
+    organizationId: string;
+    organizationAccess?: OrganizationAccess;
+  }): Promise<void> {
+    await this.withAuth(() =>
+      this.client.mutation(api.project.moveProjectToOrganization, {
+        projectId: toId<"project">(args.projectId),
+        organizationId: args.organizationId,
+        organizationAccess: args.organizationAccess,
       }),
     );
   }

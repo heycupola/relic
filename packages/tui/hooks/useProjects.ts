@@ -3,13 +3,14 @@ import { createLogger, trackError } from "@repo/logger";
 import { useQuery } from "convex/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getProtectedApi } from "../api";
-import type { CreateProjectResult } from "../types/api";
+import type { CreateProjectResult, OrganizationSummary } from "../types/api";
 import type { Project } from "../types/models";
 
 const logger = createLogger("tui");
 
 export function useProjects() {
   const ownedProjectsData = useQuery(api.project.listUserProjects);
+  const organizationData = useQuery(api.organization.getOrganizationSettings, {});
   const sharedProjectsData = useQuery(api.projectShare.listActiveSharedProjectsForCurrentUser);
 
   const [limits, setLimits] = useState<{ usage: number; includedUsage: number } | null>(null);
@@ -51,6 +52,8 @@ export function useProjects() {
           name: p.name,
           status: p.status as Project["status"],
           isOwner: true,
+          canManage: true,
+          organizationName: p.organizationName,
         });
       }
     }
@@ -63,6 +66,8 @@ export function useProjects() {
             name: s.projectName,
             status: s.status as Project["status"],
             isOwner: false,
+            canManage: s.canManage,
+            organizationName: s.organizationName,
           });
         }
       }
@@ -84,6 +89,11 @@ export function useProjects() {
     return { archivedCount, projects: sorted };
   }, [ownedProjectsData, sharedProjectsData]);
 
+  const organizations = useMemo<OrganizationSummary[]>(
+    () => organizationData?.organizations.filter((item) => item.canAddProjects) ?? [],
+    [organizationData],
+  );
+
   const gracePeriodDaysRemaining = ownedProjectsData?.isInGracePeriod
     ? (ownedProjectsData.gracePeriodDaysRemaining ?? null)
     : null;
@@ -96,10 +106,16 @@ export function useProjects() {
       name: string,
       encryptedProjectKey: string,
       confirmPayment?: boolean,
+      organizationId?: string,
     ): Promise<CreateProjectResult> => {
       const apiClient = getProtectedApi();
       await apiClient.ensureAuth();
-      const result = await apiClient.createProject({ name, encryptedProjectKey, confirmPayment });
+      const result = await apiClient.createProject({
+        name,
+        encryptedProjectKey,
+        confirmPayment,
+        ...(organizationId ? { organizationId } : {}),
+      });
       if (result.status === "success") {
         void fetchLimits();
       }
@@ -127,6 +143,7 @@ export function useProjects() {
   return {
     archivedCount,
     projects,
+    organizations,
     limits,
     isLoading,
     gracePeriodDaysRemaining,

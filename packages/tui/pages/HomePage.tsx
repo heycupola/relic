@@ -69,6 +69,7 @@ export function HomePage() {
   const {
     archivedCount,
     projects,
+    organizations,
     isLoading: isLoadingProjects,
     limits,
     error: limitsError,
@@ -116,6 +117,9 @@ export function HomePage() {
 
   const [activeModal, setActiveModal] = useState<ModalType>("none");
   const [creatingProject, setCreatingProject] = useState(false);
+  // Null creates a personal project.
+  const [createInId, setCreateInId] = useState<string | null>(null);
+  const createInOrganization = organizations.find((item) => item.id === createInId) ?? null;
   const [pendingProjectName, setPendingProjectName] = useState<string | null>(null);
   const [editingProject, setEditingProject] = useState<{ id: string; name: string } | null>(null);
   const [confirmingDelete, setConfirmingDelete] = useState<{ id: string; name: string } | null>(
@@ -180,7 +184,12 @@ export function HomePage() {
 
       const create = async () => {
         const { encryptedProjectKey } = await createProjectKey(publicKey);
-        return await createProject(name, encryptedProjectKey, confirmPayment);
+        return await createProject(
+          name,
+          encryptedProjectKey,
+          confirmPayment,
+          createInOrganization?.id,
+        );
       };
       let result: Awaited<ReturnType<typeof create>> | undefined;
       if (confirmPayment) {
@@ -242,24 +251,26 @@ export function HomePage() {
 
   const startCreate = () => {
     if (isLoadingKeys) return;
-    if (hasKeys && publicKey) setCreatingProject(true);
-    else showSetupRequiredError();
+    if (hasKeys && publicKey) {
+      setCreateInId(null);
+      setCreatingProject(true);
+    } else showSetupRequiredError();
   };
 
-  const requireOwnedProject = (action: string, onOwned: (id: string, name: string) => void) => {
+  const requireManagedProject = (action: string, onAllowed: (id: string, name: string) => void) => {
     if (!selectedProject) return;
-    if (selectedProject.isOwner) {
-      onOwned(selectedProject.id, selectedProject.name);
+    if (selectedProject.canManage) {
+      onAllowed(selectedProject.id, selectedProject.name);
     } else {
-      showError(`Only the project owner can ${action} it`);
+      showError(`Only the project owner or an organization admin can ${action} it`);
     }
   };
 
   const startRename = () =>
-    requireOwnedProject("rename", (id, name) => setEditingProject({ id, name }));
+    requireManagedProject("rename", (id, name) => setEditingProject({ id, name }));
 
   const startArchive = () =>
-    requireOwnedProject("archive", (id, name) => setConfirmingDelete({ id, name }));
+    requireManagedProject("archive", (id, name) => setConfirmingDelete({ id, name }));
 
   const openDashboard = () => {
     trackEvent("tui_open_dashboard");
@@ -301,6 +312,11 @@ export function HomePage() {
 
   useKeyboard((key) => {
     if (proNotice.visible) return;
+    if (creatingProject && key.name === "tab" && organizations.length > 0) {
+      const ids = [null, ...organizations.map((item) => item.id)];
+      setCreateInId(ids[(ids.indexOf(createInId) + 1) % ids.length] ?? null);
+      return;
+    }
     if (creatingProject || validatedEditingProject) return;
     if (payment.isModalOpen) return;
     if (isProcessing || loading.anyLoading()) return;
@@ -384,7 +400,7 @@ export function HomePage() {
     }
 
     const hasSelection = selectedProject !== undefined;
-    const canManage = hasSelection && selectedProject.isOwner;
+    const canManage = hasSelection && selectedProject.canManage;
     return {
       primary: [
         {
@@ -473,6 +489,11 @@ export function HomePage() {
             pageSize={PAGE_SIZE}
             navigation={navigation}
             isCreating={creatingProject}
+            createIn={
+              organizations.length > 0
+                ? (createInOrganization?.name ?? "your personal projects")
+                : null
+            }
             editingProject={validatedEditingProject}
             confirmingDelete={validatedConfirmingDelete}
             pendingProjectName={pendingProjectCreated ? null : pendingProjectName}

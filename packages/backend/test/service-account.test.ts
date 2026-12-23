@@ -151,18 +151,24 @@ describe("Service Account Management", () => {
     });
 
     test("should reject for free users", async () => {
+      const { encryptedProjectKey: freeProjectKey } = await createProjectKey(freeUser.publicKey!);
+      const created = await freeUser.asUser.action(api.project.createProject, {
+        name: "Free Project",
+        encryptedProjectKey: freeProjectKey,
+      });
+      if (created.status !== "success") throw new Error("Expected a project");
       const { rawToken: _rawToken, ...saArgs } = await buildServiceAccountArgs(
-        owner.publicKey!,
-        owner.encryptedPrivateKey!,
-        owner.password!,
-        owner.salt!,
-        encryptedProjectKey,
+        freeUser.publicKey!,
+        freeUser.encryptedPrivateKey!,
+        freeUser.password!,
+        freeUser.salt!,
+        freeProjectKey,
       );
 
       await expectConvexError(
         () =>
           freeUser.asUser.mutation(api.serviceAccount.createServiceAccount, {
-            projectId,
+            projectId: created.projectId,
             name: "Should Fail",
             ...saArgs,
           }),

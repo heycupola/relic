@@ -45,6 +45,11 @@ export interface Project {
   slug: string;
   description?: string;
   ownerId: string;
+  ownerPublicKey: string | null;
+  organizationId: string | null;
+  organizationName: string | null;
+  canEdit: boolean;
+  canManage: boolean;
   encryptedProjectKey: string;
   keyVersion: number;
   shareUsageCount: number;
@@ -53,6 +58,15 @@ export interface Project {
   updatedAt: number;
   status?: ProjectStatus;
   isRestricted?: boolean;
+}
+
+export type ProjectRole = "owner" | "admin" | "editor" | "viewer";
+export type ShareRole = "editor" | "viewer";
+
+export interface OrganizationSummary {
+  id: string;
+  name: string;
+  canAddProjects: boolean;
 }
 
 export interface ProjectListItem {
@@ -171,6 +185,7 @@ export interface SharedUser {
   name: string;
   publicKey: string | null;
   sharedAt: number;
+  role: ProjectRole;
 }
 
 export interface ServiceAccount {
@@ -234,6 +249,7 @@ export interface ApiShareResponse {
   userName: string;
   userPublicKey: string | null;
   sharedAt: number;
+  role: ProjectRole;
 }
 
 export interface ApiSharedProjectResponse {

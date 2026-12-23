@@ -473,6 +473,7 @@ export function createMcpServer(
             slug: project.slug,
             isShared: project.isShared,
             isArchived: project.isArchived,
+            organization: project.organizationName ?? null,
             environments: project.environments.map((env) => ({
               id: env.id,
               name: env.name,
