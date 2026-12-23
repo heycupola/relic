@@ -1,5 +1,11 @@
 # @repo/tui
 
+## 0.3.1
+
+### Patch Changes
+
+- 18f26ac: Read secret values that are bound to their environment, folder, and name. Relic does not write this format yet, so nothing changes for existing secrets.
+
 ## 0.3.0
 
 ### Minor Changes
