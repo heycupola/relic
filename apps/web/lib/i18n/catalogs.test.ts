@@ -9,6 +9,7 @@ const FILES = [
   "agents.json",
   "common.json",
   "dashboard.json",
+  "download.json",
   "editorial.json",
   "enterprise.json",
   "home.json",

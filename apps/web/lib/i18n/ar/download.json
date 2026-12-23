@@ -1,0 +1,21 @@
+{
+  "download.nav": "تنزيل",
+  "download.title": "تنزيل Relic",
+  "download.description": "استخدم Relic من الطرفية أو شريط القوائم أو المحرر أو المتصفح.",
+  "download.first": "ابدأ من هنا. يعمل تطبيق Mac والإضافتان من خلال CLI.",
+  "download.files": "تنزيلات مباشرة",
+  "download.release": "ملاحظات إصدار {version}",
+  "download.apps": "التطبيقات والإضافات",
+  "download.mac": "تنزيل لنظام Mac",
+  "download.macNeeds": "يتطلب macOS 14 أو أحدث وCLI",
+  "download.needsCli": "يتطلب CLI",
+  "download.chrome": "إضافة إلى Chrome",
+  "download.connect": "ثم اربطها بـ CLI",
+  "download.more": "الوكلاء وCI والخوادم",
+  "download.agentsText": "دع وكيلك يتحقق من المفاتيح الناقصة أو يشغّل الأوامر التي توافق عليها.",
+  "download.actionsText": "ثبّت Relic في سير عمل وشغّل الخطوات بأسرارك.",
+  "download.kubernetesText": "زامن الأسرار مع عنقود عبر External Secrets Operator.",
+  "download.everywhere": "Relic حيث تعمل",
+  "download.all": "كل التنزيلات",
+  "download.hide": "إخفاء هذا الاقتراح"
+}

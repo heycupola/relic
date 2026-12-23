@@ -1,0 +1,21 @@
+{
+  "download.nav": "دانلود",
+  "download.title": "دانلود Relic",
+  "download.description": "از Relic در ترمینال، نوار منو، ویرایشگر یا مرورگر استفاده کنید.",
+  "download.first": "از اینجا شروع کنید. برنامهٔ Mac و هر دو افزونه از طریق CLI کار می‌کنند.",
+  "download.files": "دانلود مستقیم",
+  "download.release": "یادداشت‌های انتشار {version}",
+  "download.apps": "برنامه‌ها و افزونه‌ها",
+  "download.mac": "دانلود برای Mac",
+  "download.macNeeds": "به macOS 14 یا جدیدتر و CLI نیاز دارد",
+  "download.needsCli": "به CLI نیاز دارد",
+  "download.chrome": "افزودن به Chrome",
+  "download.connect": "سپس آن را به CLI وصل کنید",
+  "download.more": "عامل‌ها، CI و سرورها",
+  "download.agentsText": "بگذارید عامل شما کلیدهای جاافتاده را بررسی کند یا فرمان‌های تأییدشدهٔ شما را اجرا کند.",
+  "download.actionsText": "Relic را در یک گردش کار نصب کنید و مراحل را با رازهای خود اجرا کنید.",
+  "download.kubernetesText": "رازها را با External Secrets Operator با خوشه همگام کنید.",
+  "download.everywhere": "Relic، همان‌جا که کار می‌کنید",
+  "download.all": "همهٔ دانلودها",
+  "download.hide": "پنهان کردن این پیشنهاد"
+}

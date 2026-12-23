@@ -1,6 +1,11 @@
 export const INSTALL_METHOD_IDS = ["curl", "brew", "npm", "bun", "powershell"] as const;
 export type InstallMethodId = (typeof INSTALL_METHOD_IDS)[number];
 
+/** iPhones name Mac OS in their user agent too, but cannot run the Mac app. */
+export function isMac(userAgent: string): boolean {
+  return /Macintosh/i.test(userAgent) && !/iPhone|iPad|iPod/i.test(userAgent);
+}
+
 export function detectInstallMethod(input: {
   userAgent?: string;
   platform?: string;

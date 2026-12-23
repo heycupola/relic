@@ -2,6 +2,7 @@ import account from "./en/account.json";
 import agents from "./en/agents.json";
 import common from "./en/common.json";
 import dashboard from "./en/dashboard.json";
+import download from "./en/download.json";
 import editorial from "./en/editorial.json";
 import enterprise from "./en/enterprise.json";
 import home from "./en/home.json";
@@ -15,6 +16,7 @@ export const englishMessages = {
   ...agents,
   ...common,
   ...dashboard,
+  ...download,
   ...editorial,
   ...enterprise,
   ...home,
@@ -31,6 +33,7 @@ const CATALOGS = [
   "agents",
   "common",
   "dashboard",
+  "download",
   "editorial",
   "enterprise",
   "home",

@@ -47,7 +47,7 @@ Fill rules:
 
 Chrome 123 or later is required. Fill requires macOS; Save works on macOS, Linux and Windows. Nothing installs itself. You choose which extension the host trusts.
 
-1. **Install the extension.** The Chrome Web Store ID is `mbofjldndffjneofkdkelbgbcneijleb`; the listing is waiting on review. For a development build, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select this `apps/browser-extension` folder, then copy the 32-letter extension ID shown on the card.
+1. **Install the extension.** Get it from the [Chrome Web Store](https://chromewebstore.google.com/detail/mbofjldndffjneofkdkelbgbcneijleb). For a development build, open `chrome://extensions`, turn on **Developer mode**, click **Load unpacked**, and select this `apps/browser-extension` folder, then copy the 32-letter extension ID shown on the card.
 
 2. **Install the native hosts.** Run:
 

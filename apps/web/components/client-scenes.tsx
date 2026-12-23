@@ -152,9 +152,9 @@ export function EditorScene() {
 
 export function WebScene() {
   return (
-    <Frame title="withrelic.com" className="h-full">
-      <div className="grid flex-1 sm:grid-cols-[11rem_minmax(0,1fr)]">
-        <ul className="hidden border-e border-border py-3 text-sm sm:block">
+    <Frame title="withrelic.com" className="@container h-full">
+      <div className="grid flex-1 @xl:grid-cols-[11rem_minmax(0,1fr)]">
+        <ul className="hidden border-e border-border py-3 text-sm @xl:block">
           {["development", "staging", "production"].map((name, index) => (
             <li
               key={name}
@@ -179,7 +179,7 @@ export function WebScene() {
                 {name}
                 {index === 0 ? (
                   <span className="flex items-center gap-4 text-ink">
-                    <span className="max-sm:hidden">
+                    <span className="@max-md:hidden">
                       <Swap
                         time={1.4}
                         className="text-end"
@@ -197,7 +197,7 @@ export function WebScene() {
                   </span>
                 ) : (
                   <span className="flex items-center gap-4 text-foreground/40">
-                    <span className="max-sm:hidden">••••••••••••</span>
+                    <span className="@max-md:hidden">••••••••••••</span>
                     <Eye className="size-4" />
                   </span>
                 )}
