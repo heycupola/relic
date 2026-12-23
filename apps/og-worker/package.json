@@ -14,7 +14,7 @@
     "format:check": "oxfmt --check ."
   },
   "dependencies": {
-    "@cf-wasm/og": "^0.5.0",
+    "@cf-wasm/og": "^0.8.1",
     "react": "catalog:"
   },
   "devDependencies": {

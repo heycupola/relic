@@ -1,4 +1,4 @@
-import { cache, ImageResponse } from "@cf-wasm/og/workerd";
+import { ImageResponse } from "@cf-wasm/og/workerd";
 import {
   AGENTS_TITLE,
   HERO_LINES,
@@ -150,6 +150,7 @@ function renderCard({ type, title, footer }: OgImageOptions) {
         justifyContent: "space-between",
         width: "100%",
         height: "100%",
+        boxSizing: "border-box",
         padding: "72px 80px 76px",
         backgroundColor: BG,
         fontFamily: "Geist",
@@ -226,11 +227,10 @@ export default {
       return options;
     }
 
-    cache.setExecutionContext(ctx);
-
     const response = await ImageResponse.async(renderCard(options), {
       ...OG_SIZE,
       fonts: [...FONTS],
+      executionCtx: ctx,
       headers: {
         "Cache-Control": isLocalRequest ? "no-store" : CACHE_CONTROL,
       },
