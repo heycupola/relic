@@ -10,6 +10,8 @@ interface CopyCommandProps {
   command: string;
   label?: string;
   compact?: boolean;
+  /** Leaves out the box, for a command in a row of a list. */
+  bare?: boolean;
 }
 
 interface CopyButtonProps {
@@ -45,7 +47,7 @@ export function CopyButton({ state, children, label, onClick }: CopyButtonProps)
   );
 }
 
-export function CopyCommand({ command, label, compact = false }: CopyCommandProps) {
+export function CopyCommand({ command, label, compact = false, bare = false }: CopyCommandProps) {
   const { t } = useI18n();
   const { state, copy } = useCopyToClipboard();
   const copyLabel = label ?? t("common.copyCommand", { command });
@@ -54,16 +56,18 @@ export function CopyCommand({ command, label, compact = false }: CopyCommandProp
     <div className="@container min-w-0">
       <div
         className={cn(
-          "flex items-center gap-2 border border-border bg-muted/30",
-          compact ? "py-1 ps-3 pe-1" : "py-2 ps-3 pe-1 sm:ps-4 sm:pe-2",
+          "flex items-center gap-2",
+          !bare && "border border-border bg-muted/30",
+          !bare && (compact ? "py-1 ps-3 pe-1" : "py-2 ps-3 pe-1 sm:ps-4 sm:pe-2"),
         )}
       >
         <code
           lang="en-US"
           dir="ltr"
           className={cn(
-            "min-w-0 flex-1 overflow-x-auto py-2.5 font-mono text-xs leading-5 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
-            !compact && "@lg:text-sm",
+            "min-w-0 overflow-x-auto py-2.5 font-mono text-xs leading-5 whitespace-nowrap [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+            !bare && "flex-1",
+            !bare && !compact && "@lg:text-sm",
           )}
         >
           <span aria-hidden="true" className="me-3 select-none text-ink">

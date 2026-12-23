@@ -1,5 +1,5 @@
 import { ContentPageShell } from "@/components/content-page-shell";
-import { DownloadFiles, DownloadGrid, DownloadServers } from "@/components/downloads";
+import { DownloadMethods, DownloadGrid, DownloadServers } from "@/components/downloads";
 import { JsonLd } from "@/components/json-ld";
 import { SectionGap } from "@/components/section-wrapper";
 import { getChangelogEntries } from "@/lib/content";
@@ -49,7 +49,7 @@ export default async function DownloadPage() {
       </header>
       <DownloadGrid />
       <SectionGap />
-      <DownloadFiles release={release && { version: release.version, href: release.href }} />
+      <DownloadMethods release={release && { version: release.version, href: release.href }} />
       <SectionGap />
       <DownloadServers />
     </ContentPageShell>

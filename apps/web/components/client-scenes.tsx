@@ -92,25 +92,6 @@ export function TerminalScene() {
   );
 }
 
-export function CommandScene() {
-  return (
-    <Frame title="~/shop">
-      <div className="p-5 font-mono text-[13px] leading-6">
-        <p>
-          <span className="me-3 text-ink select-none">$</span>
-          <span className={cn(styles.type, "inline-block")} style={at(0.8)}>
-            relic run -e development -- npm test
-          </span>
-        </p>
-        <div className={styles.pop} style={at(1.9)}>
-          <p className="text-green-700 dark:text-green-400">✔ Injected 4 secrets</p>
-          <p className={muted}>Tests: 24 passed, 24 total</p>
-        </div>
-      </div>
-    </Frame>
-  );
-}
-
 export function EditorScene() {
   const keyword = (text: string) => <span className="text-ink">{text}</span>;
   const lines: ReactNode[] = [
