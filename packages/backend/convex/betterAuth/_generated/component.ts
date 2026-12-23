@@ -3339,14 +3339,14 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "mutation",
         "internal",
         { userId: string; user_code: string },
-        { success: boolean },
+        { success: true } | { error: "not_found" | "expired" | "already_used" },
         Name
       >;
       denyDeviceCode: FunctionReference<
         "mutation",
         "internal",
         { user_code: string },
-        { success: boolean },
+        { success: true } | { error: "not_found" | "expired" | "already_used" },
         Name
       >;
       getDeviceCodeInfo: FunctionReference<
@@ -3365,7 +3365,16 @@ export type ComponentApi<Name extends string | undefined = string | undefined> =
         "mutation",
         "internal",
         { device_code: string },
-        { expires_in: number; session_token: string; token_type: string },
+        | { expires_in: number; session_token: string; token_type: string }
+        | {
+            error:
+              | "not_found"
+              | "expired"
+              | "polling_too_fast"
+              | "pending"
+              | "denied"
+              | "user_not_found";
+          },
         Name
       >;
       requestDeviceCode: FunctionReference<
