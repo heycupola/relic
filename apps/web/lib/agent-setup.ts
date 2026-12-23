@@ -17,9 +17,11 @@ export const AGENT_MODES = [
       "Check DATABASE_URL and REDIS_URL with Relic. If both exist, request node verify.mjs through run-with-secrets with only those two keys. Report the exit status. Stop if declined or unavailable.",
   },
 ] as const;
-/** For someone who lets their agent do the setup. It stays in English in every language, like the other prompts. */
-export const AGENT_INSTALL_PROMPT =
-  "Install the Relic CLI from docs.withrelic.com/introduction. Read withrelic.com/skill.md, then add “relic mcp --mode check” to this project as an MCP server. I’ll run relic login and relic init myself.";
+/**
+ * For someone who lets their agent do the setup. The steps are in skills/relic/SKILL.md, which the
+ * site serves at /skill.md. It stays in English in every language, like the other prompts.
+ */
+export const AGENT_INSTALL_PROMPT = "Read withrelic.com/skill.md and set up Relic in this project.";
 
 type AgentMode = (typeof AGENT_MODES)[number]["id"];
 

@@ -3,8 +3,8 @@
 import { cn } from "@repo/ui/lib/utils";
 import { type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
-import { AGENT_INSTALL_PROMPT, MCP_CLIENTS } from "@/lib/agent-setup";
-import { Trans, useI18n } from "@/lib/i18n";
+import { AGENT_INSTALL_PROMPT } from "@/lib/agent-setup";
+import { useI18n } from "@/lib/i18n";
 import { detectInstallMethod, installMethodIndex } from "@/lib/install-method";
 import { INSTALL_METHODS } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
@@ -120,18 +120,9 @@ export function Installer({ compact = false }: { compact?: boolean }) {
   );
 }
 
-function Command({ children }: { children: string }) {
-  return (
-    <code lang="en-US" dir="ltr" className="font-mono whitespace-nowrap text-foreground">
-      {children}
-    </code>
-  );
-}
-
-// One way to install: what to copy and a line about it, and the button that copies it.
+// One way to install: what to copy, and the button that copies it.
 const pane =
-  "col-start-1 row-start-1 flex min-w-0 flex-col gap-x-8 gap-y-3 px-4 py-4 sm:px-5 md:flex-row md:items-center";
-const hint = "text-xs leading-5 text-pretty text-foreground/60";
+  "col-start-1 row-start-1 flex min-w-0 flex-col justify-between gap-x-8 gap-y-3 px-4 py-4 sm:flex-row sm:items-center sm:px-5";
 
 /**
  * The call to action of the home page: a request to hand to a coding agent, or a command for the
@@ -149,7 +140,7 @@ export function InstallPanel({ className }: { className?: string }) {
   return (
     <div
       id="install"
-      className={cn("scroll-mt-24 border border-foreground/20 bg-background", className)}
+      className={cn("relative scroll-mt-24 border border-foreground/20 bg-background", className)}
     >
       <h2 className="sr-only">{t("common.install")}</h2>
       <Tabs
@@ -169,19 +160,14 @@ export function InstallPanel({ className }: { className?: string }) {
         className="grid bg-muted/30"
       >
         <div inert={by !== 0} className={cn(pane, by !== 0 && "invisible")}>
-          <div className="min-w-0 flex-1">
-            <p
-              lang="en-US"
-              dir="ltr"
-              className="font-mono text-xs leading-5 wrap-anywhere sm:text-[13px] sm:leading-6"
-            >
-              {AGENT_INSTALL_PROMPT}
-            </p>
-            <p lang="en-US" dir="ltr" className={cn(hint, "mt-2")}>
-              {MCP_CLIENTS.join(" · ")}
-            </p>
-          </div>
-          <span className="shrink-0 self-end md:self-center">
+          <p
+            lang="en-US"
+            dir="ltr"
+            className="min-w-0 flex-1 font-mono text-[13px] leading-6 text-pretty wrap-anywhere"
+          >
+            {AGENT_INSTALL_PROMPT}
+          </p>
+          <span className="shrink-0 self-end sm:self-center">
             <CopyButton state={prompt.state} onClick={() => prompt.copy(AGENT_INSTALL_PROMPT)}>
               {t("agents.copy")}
             </CopyButton>
@@ -189,7 +175,13 @@ export function InstallPanel({ className }: { className?: string }) {
         </div>
         <div inert={by !== 1} className={cn(pane, by !== 1 && "invisible")}>
           <div className="min-w-0 flex-1">
-            <MethodTabs id={id} selected={selected} onSelect={choose} className="-mt-2" />
+            {/* With room for it, the choice of command stands in the bar of tabs above. */}
+            <MethodTabs
+              id={id}
+              selected={selected}
+              onSelect={choose}
+              className="-mt-2 flex-nowrap gap-x-0 overflow-x-auto [scrollbar-width:none] *:shrink-0 md:absolute md:end-5 md:top-0.5 md:mt-0 md:gap-x-3"
+            />
             <div
               id={`${id}-command`}
               role="tabpanel"
@@ -198,7 +190,7 @@ export function InstallPanel({ className }: { className?: string }) {
               <code
                 lang="en-US"
                 dir="ltr"
-                className="block overflow-x-auto pt-2 pb-1 font-mono text-xs leading-6 whitespace-nowrap [scrollbar-width:none] sm:text-[13px] [&::-webkit-scrollbar]:hidden"
+                className="block overflow-x-auto font-mono text-[13px] leading-6 whitespace-nowrap [scrollbar-width:none] max-md:pt-2 [&::-webkit-scrollbar]:hidden"
               >
                 <span aria-hidden="true" className="me-3 text-ink select-none">
                   $
@@ -206,17 +198,8 @@ export function InstallPanel({ className }: { className?: string }) {
                 {method?.command}
               </code>
             </div>
-            <p className={hint}>
-              <Trans
-                id="home.installNext"
-                values={{
-                  login: <Command>relic login</Command>,
-                  relic: <Command>relic</Command>,
-                }}
-              />
-            </p>
           </div>
-          <span className="shrink-0 self-end md:self-center">
+          <span className="shrink-0 self-end sm:self-center">
             <CopyButton
               state={command.state}
               label={t("common.copyInstall")}
