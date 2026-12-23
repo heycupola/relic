@@ -209,6 +209,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: ${{ steps.version.outputs.tag }}
+          # Manual runs create the tag here. Without this it lands on the default branch, not the built commit.
+          target_commitish: ${{ github.sha }}
           name: Relic Desktop ${{ steps.version.outputs.version }}
           body_path: ${{ runner.temp }}/Relic-Desktop-${{ steps.version.outputs.version }}.md
           draft: false
