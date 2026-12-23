@@ -1,9 +1,21 @@
-<?xml version="1.0" standalone="yes"?><!-- sparkle-sign-warning:
+<?xml version="1.0" standalone="yes"?>
+<!-- sparkle-sign-warning:
 IMPORTANT: This file was signed by Sparkle. Any modifications to this file requires re-signing this file with generate_appcast or sign_update! The signed signature will be embedded at the end of this file.
---><rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
+-->
+<rss xmlns:sparkle="http://www.andymatuschak.org/xml-namespaces/sparkle" version="2.0">
     <channel>
         <title>Relic Desktop</title>
         <sparkle:bundleIdentifier>com.relic.desktop</sparkle:bundleIdentifier>
+        <item>
+            <title>0.1.1</title>
+            <pubDate>Wed, 23 Dec 2026 01:09:46 +0000</pubDate>
+            <link>https://withrelic.com</link>
+            <sparkle:version>4</sparkle:version>
+            <sparkle:shortVersionString>0.1.1</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:releaseNotesLink sparkle:edSignature="tKIJEQRE/z2ovTmg4Ow3QML4GNWMzxOQZQj1lACNMWFMNFOS1wJB0uQZjyjihG4BUugIg35buscfuxAVpOPvAQ==" sparkle:length="403">https://raw.githubusercontent.com/heycupola/relic/desktop-appcast/Relic-Desktop-0.1.1.md</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/heycupola/relic/releases/download/desktop-v0.1.1/Relic-Desktop-0.1.1.zip" length="2346016" type="application/octet-stream" sparkle:edSignature="wA+OFfKIGTs2yAhVet7Wyx4UBYVObjr9dN/5U8IU2DrJLX+KAGM/GHVebHjCXpeLofKeZXHLSNouYyNpoiQFDQ=="/>
+        </item>
         <item>
             <title>0.1.0</title>
             <pubDate>Wed, 23 Dec 2026 00:12:25 +0000</pubDate>
@@ -12,10 +24,11 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
             <sparkle:shortVersionString>0.1.0</sparkle:shortVersionString>
             <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
             <sparkle:releaseNotesLink sparkle:edSignature="UGPkEzwVDQa0+y7VJ8lYosHQp38dK6rb+xnM0LmWoi4+K4wVyQ92QMeZlgrkmMhQDKQ12RJTBUSR2heFuMH6CQ==" sparkle:length="507">https://raw.githubusercontent.com/heycupola/relic/desktop-appcast/Relic-Desktop-0.1.0.md</sparkle:releaseNotesLink>
-            <enclosure url="https://github.com/heycupola/relic/releases/download/desktop-v0.1.0/Relic-Desktop-0.1.0.zip" length="2312958" type="application/octet-stream" sparkle:edSignature="M3/CrA4SSQKh293XDxleizCJ4bNjs68qdzMRhIzzOLqsa5RODuE0Tci9VYeB3XlCAE5zQsA48TldCEDe6eESBQ=="></enclosure>
+            <enclosure url="https://github.com/heycupola/relic/releases/download/desktop-v0.1.0/Relic-Desktop-0.1.0.zip" length="2312958" type="application/octet-stream" sparkle:edSignature="M3/CrA4SSQKh293XDxleizCJ4bNjs68qdzMRhIzzOLqsa5RODuE0Tci9VYeB3XlCAE5zQsA48TldCEDe6eESBQ=="/>
         </item>
     </channel>
-</rss><!-- sparkle-signatures:
-edSignature: 81i2WDeeFdrLKh7OuVRyvW/d7Fg/C9m67GonNcIUe8sGrHqt1Jyq6EeZiP2rs2HlOx3/yeyvQi4NuAXkm+GAAA==
-length: 1469
+</rss>
+<!-- sparkle-signatures:
+edSignature: XLMVpGcQaXpwqOJgrn229D4kZanI978DCvEXEPrmVOsrwpu5dEqhT6ApHNTOnLe1EseCz/M0tRrbZUtvxJwICA==
+length: 2406
 -->
