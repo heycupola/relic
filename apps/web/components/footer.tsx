@@ -7,7 +7,7 @@ import {
   AGENTS_PATH,
   BLOG_PATH,
   CHANGELOG_PATH,
-  ENTERPRISE_URL,
+  ENTERPRISE_PATH,
   SITE_AUTHOR,
   SITE_AUTHOR_URL,
   SITE_DISCORD_URL,
@@ -32,7 +32,7 @@ const groups: {
       { label: "common.pricing", href: "/#pricing", translate: true },
       { label: "common.changelog", href: CHANGELOG_PATH, translate: true },
       { label: "common.blog", href: BLOG_PATH, translate: true },
-      { label: "common.enterprise", href: ENTERPRISE_URL, translate: true },
+      { label: "common.enterprise", href: ENTERPRISE_PATH, translate: true },
     ],
   },
   {
