@@ -50,6 +50,17 @@ html:has(dialog:modal) {
   }
 }
 
+/* The dots of the lock, as a seam between two sections. */
+@utility site-seam {
+  background-image: radial-gradient(
+    circle,
+    color-mix(in oklab, var(--foreground) 26%, transparent) 1px,
+    transparent 1.25px
+  );
+  background-size: 8px 8px;
+  background-position: center;
+}
+
 @utility site-heading {
   @apply text-2xl font-medium tracking-[-0.035em] sm:text-[1.75rem] sm:leading-tight;
 }

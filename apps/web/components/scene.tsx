@@ -1,4 +1,5 @@
 import { cn } from "@repo/ui/lib/utils";
+import { MousePointerClick } from "lucide-react";
 import type { ReactNode } from "react";
 
 interface FrameProps {
@@ -7,6 +8,16 @@ interface FrameProps {
   className?: string;
   /** Set when the words inside come from the catalogs, so they follow the page language. */
   localized?: boolean;
+}
+
+/** One line that says what to do with the scene below it. */
+export function Hint({ children, className }: { children: ReactNode; className?: string }) {
+  return (
+    <p className={cn("flex items-center gap-2.5 text-sm font-medium", className)}>
+      <MousePointerClick aria-hidden="true" className="size-4 shrink-0 text-ink" />
+      {children}
+    </p>
+  );
 }
 
 /** A window for product scenes. A screenshot-like scene stays in English. */

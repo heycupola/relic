@@ -48,6 +48,11 @@ export const INSTALL_METHODS = [
   { name: "npm", command: "npm install -g relic" },
   { name: "bun", command: "bun add -g relic" },
   { name: "PowerShell", command: "irm https://withrelic.com/install.ps1 | iex" },
+  {
+    name: "Scoop",
+    command:
+      "scoop install https://raw.githubusercontent.com/heycupola/relic/main/scoop/relic.json",
+  },
 ] as const;
 
 export const WORKFLOWS = [

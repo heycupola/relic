@@ -6,7 +6,7 @@ import { type MessageKey, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { WORKFLOWS } from "@/lib/site-copy";
 import { DotObject, type DotObjectName } from "./dots";
-import { SectionHead } from "./section-head";
+import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 import { WhoSees } from "./who-sees";
 
@@ -40,11 +40,11 @@ const OBJECTS: Record<
   },
 };
 
-export function Features() {
+export function HowItWorks() {
   const { t } = useI18n();
 
   return (
-    <SectionWrapper label={t("home.features")} id="features">
+    <SectionWrapper label={t("home.how")} id="how">
       <div className="mx-auto grid w-full max-w-5xl md:grid-cols-[1fr_2fr]">
         <SectionHead
           title={t("home.how")}
@@ -52,6 +52,20 @@ export function Features() {
           className="content-start px-5 sm:px-8 md:pe-6 lg:ps-12"
         />
         <WhoSees />
+      </div>
+    </SectionWrapper>
+  );
+}
+
+export function Features() {
+  const { t } = useI18n();
+
+  return (
+    <SectionWrapper label={t("home.features")} id="features">
+      <div className="site-container">
+        <SectionHead title={t("home.features")}>
+          <SectionLink href={SITE_DOCS_URL}>{t("home.clientsDocs")}</SectionLink>
+        </SectionHead>
       </div>
       <ul className="mx-auto grid w-full max-w-5xl border-t border-border sm:grid-cols-2 md:grid-cols-3">
         {WORKFLOWS.filter((workflow) => workflow.command !== "relic mcp").map(

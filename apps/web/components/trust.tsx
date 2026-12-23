@@ -24,6 +24,9 @@ const RECORDS: { name: MessageKey; state: State }[] = [
   { name: "home.storedNames", state: "visible" },
 ];
 
+// From the threat model and SECURITY.md.
+const LIMITS: MessageKey[] = ["home.limitCommand", "home.limitPassword", "home.limitAudit"];
+
 export function Trust() {
   const { t } = useI18n();
 
@@ -56,6 +59,20 @@ export function Trust() {
               );
             })}
           </dl>
+          <div className="px-5 pt-6 sm:px-8 lg:pe-12">
+            <h3 className="font-medium">{t("home.limits")}</h3>
+            <ul className="mt-3 space-y-2.5 text-[0.9375rem] leading-relaxed text-pretty text-foreground/75">
+              {LIMITS.map((limit) => (
+                <li key={limit} className="flex gap-3">
+                  <span
+                    aria-hidden="true"
+                    className="mt-[0.6em] size-1.5 shrink-0 bg-electric-ink"
+                  />
+                  {t(limit)}
+                </li>
+              ))}
+            </ul>
+          </div>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-5 py-6 sm:px-8">
             <a
               href={`${SITE_DOCS_URL}/security/whitepaper`}
@@ -65,6 +82,9 @@ export function Trust() {
             >
               {t("home.trustPaper")}
             </a>
+            <SectionLink href={`${SITE_DOCS_URL}/security/threat-model`}>
+              {t("home.trustThreats")}
+            </SectionLink>
             <SectionLink href={SITE_GITHUB_URL}>{t("home.trustGithub")}</SectionLink>
           </div>
         </div>
