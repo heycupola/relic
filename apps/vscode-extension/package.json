@@ -1,7 +1,7 @@
 {
   "name": "relic-vscode",
   "displayName": "Relic",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "description": "Run and debug with Relic secrets, spot missing environment variables, and copy a key check for your coding agent.",
   "categories": [
