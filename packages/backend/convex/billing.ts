@@ -15,6 +15,13 @@ import {
 import { betterAuthAdapter } from "./lib/betterAuthStore";
 import { createError, ErrorCode } from "./lib/errors";
 import { createLogger } from "./lib/logger";
+import {
+  countSeats,
+  findMemberPlan,
+  findOrganization,
+  getOrganizationPlanState,
+  parseOrganizationCustomerId,
+} from "./lib/organizations";
 import { protectedAction, protectedQuery } from "./lib/middleware";
 import {
   ADD_ON_PRICES_USD,
@@ -67,7 +74,7 @@ export function requirePlanFeature(
 }
 
 /**
- * Marks the user's billable usage as changed and makes sure exactly one sync job is in flight.
+ * Marks the billable usage of a user, or of an organization's billing customer, as changed and makes sure exactly one sync job is in flight.
  * Call this from any mutation that changes active projects or shares.
  */
 export async function requestUsageSync(ctx: MutationCtx, userId: string): Promise<void> {
@@ -100,14 +107,30 @@ export async function requestUsageSync(ctx: MutationCtx, userId: string): Promis
   await ctx.scheduler.runAfter(0, internal.billing._syncUsage, { userId });
 }
 
+type UsageReport = {
+  customer: BillingCustomer;
+  usage: Partial<Record<BillingFeatureId, number>>;
+};
+
 export const _beginUsageSync = internalMutation({
   args: { userId: v.string() },
-  handler: async (ctx, { userId }) => {
+  handler: async (ctx, { userId }): Promise<UsageReport | null> => {
     const state = await ctx.db
       .query("billingSync")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .unique();
     if (state) await ctx.db.patch(state._id, { dirty: false, startedAt: Date.now() });
+
+    const organizationId = parseOrganizationCustomerId(userId);
+    if (organizationId !== null) {
+      const organization = await findOrganization(ctx, organizationId);
+      if (!organization) return null;
+      const { billed } = await countSeats(ctx, organizationId);
+      return {
+        customer: { id: userId, name: organization.name },
+        usage: { [BillingFeature.Seats]: billed },
+      };
+    }
 
     const user = await findUser(ctx, userId);
     if (!user) return null;
@@ -125,7 +148,7 @@ export const _beginUsageSync = internalMutation({
       usage: {
         [BillingFeature.Projects]: projects.length,
         [BillingFeature.AdditionalShares]: paidShares,
-      } satisfies Record<BillingFeatureId, number>,
+      },
     };
   },
 });
@@ -229,10 +252,12 @@ export const _loadSubscriptionPlanId = internalQuery({
     (await findUserPlan(ctx, userId))?.subscriptionPlanId ?? LEGACY_PRO_PLAN_ID,
 });
 
+/** SSO and SCIM come with the organization's plan, or with the $9 Pro of the person setting it up. */
 export const _canConfigureSso = internalQuery({
-  args: { userId: v.string() },
+  args: { userId: v.string(), organizationId: v.optional(v.string()) },
   returns: v.boolean(),
-  handler: async (ctx, { userId }) => {
+  handler: async (ctx, { userId, organizationId }) => {
+    if (organizationId && (await getOrganizationPlanState(ctx, organizationId)).isPro) return true;
     const user = await findUser(ctx, userId);
     return user !== null && getPlanState(user).limits.sso;
   },
@@ -445,19 +470,20 @@ export const getBillingOverview = protectedQuery({
     const state = getPlanState(user);
     const projects = await listActiveOwnedProjects(ctx, ctx.userId);
     const included = state.limits.includedProjects;
+    const memberPlan = state.isPro ? null : await findMemberPlan(ctx, ctx.userId);
     const offered = isNewPricingLive() ? "pro" : "legacyPro";
     const isYearly = state.isPro && user.subscriptionPlanId === PRO_YEARLY_PLAN_ID;
 
     return {
       plan: state.isPro ? ("pro" as const) : state.plan,
-      planName: getPlanName(state),
+      planName: memberPlan?.name ?? getPlanName(state),
       priceUsd: isYearly
         ? PRO_YEARLY_PRICE_USD
         : state.plan === "legacyPro" || state.plan === "pro"
           ? PLAN_PRICES_USD[state.plan]
           : 0,
       interval: isYearly ? ("year" as const) : ("month" as const),
-      canWrite: state.canWrite,
+      canWrite: state.canWrite || memberPlan !== null,
       trialEndsAt: state.isTrial ? user.trialEndsAt : undefined,
       freeEndsAt: state.plan === "free" ? getPricingSchedule().freeEndsAt : null,
       isPro: state.isPro,

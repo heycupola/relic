@@ -42,6 +42,7 @@
   "settings.plan.projects": "Projets",
   "settings.plan.proDescription": "Pro coûte {price}. Consultez les factures, changez de moyen de paiement ou résiliez dans le portail de facturation.",
   "settings.plan.freeDescription": "Passez à Pro pour la collaboration, plus de projets et le CI/CD.",
+  "settings.plan.memberDescription": "Le forfait {plan} de votre organisation couvre ses projets et votre coffre. Prenez Pro pour créer aussi des projets personnels.",
   "settings.plan.addOns": "Options : {items}",
   "settings.plan.opening": "Ouverture…",
   "settings.plan.openPortal": "Ouvrir le portail de facturation",

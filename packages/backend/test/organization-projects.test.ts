@@ -509,7 +509,9 @@ describe("organization projects", () => {
       const owner = await createAccount("owner@acme.test", ownerKeys);
       const organizationId = await createOrganization(owner);
       expect(await owner.asUser.query(api.user.getCurrentUser, {})).toMatchObject({
-        canWrite: false,
+        hasPro: false,
+        planName: "Team",
+        canWrite: true,
       });
 
       const { projectId, projectKey } = await createProject(owner, organizationId, "editor");

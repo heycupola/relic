@@ -1,5 +1,11 @@
 import { Autumn } from "autumn-js";
-import { type BillingFeatureId, isNewProPlan, LEGACY_PRO_PLAN_ID, PRO_TRIAL_DAYS } from "./plans";
+import {
+  type BillingFeatureId,
+  isNewProPlan,
+  LEGACY_PRO_PLAN_ID,
+  PRO_TRIAL_DAYS,
+  TEAM_PLAN_ID,
+} from "./plans";
 import { getSiteUrl } from "./site";
 
 let client: Autumn | null = null;
@@ -23,6 +29,8 @@ export type BillingCustomer = {
 
 export type AutumnSnapshot = {
   hasActivePro: boolean;
+  /** Only an organization's customer can have it. */
+  hasActiveTeam: boolean;
   /** The active Pro plan, when there is one. */
   planId?: string;
   trialEndsAt?: number;
@@ -50,6 +58,7 @@ export const autumnApi = {
 
     return {
       hasActivePro: pro !== undefined,
+      hasActiveTeam: active.some((s) => s.planId === TEAM_PLAN_ID),
       planId: pro?.planId,
       trialEndsAt: pro?.trialEndsAt ?? undefined,
       usage,
@@ -87,6 +96,25 @@ export const autumnApi = {
     return result.paymentUrl;
   },
 
+  /** Same as for Pro. The people above the included ones are reported once the plan is active. */
+  async createTeamCheckoutUrl(
+    customer: BillingCustomer,
+    returnPath: string,
+  ): Promise<string | null> {
+    await getClient().customers.getOrCreate({
+      customerId: customer.id,
+      name: customer.name ?? undefined,
+      email: customer.email ?? undefined,
+    });
+    const result = await getClient().billing.attach({
+      customerId: customer.id,
+      planId: TEAM_PLAN_ID,
+      successUrl: `${getSiteUrl()}${returnPath}`,
+      redirectMode: "if_required",
+    });
+    return result.paymentUrl;
+  },
+
   async createPortalUrl(customerId: string, returnPath = "/dashboard"): Promise<string> {
     const result = await getClient().billing.openCustomerPortal({
       customerId,
@@ -95,7 +123,7 @@ export const autumnApi = {
     return result.url;
   },
 
-  async cancelProImmediately(customerId: string, planId: string): Promise<void> {
+  async cancelImmediately(customerId: string, planId: string): Promise<void> {
     await getClient().billing.update({
       customerId,
       planId,

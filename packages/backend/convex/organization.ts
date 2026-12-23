@@ -545,6 +545,9 @@ export const _releaseArchivedProjects = internalMutation({
       });
     }
     const plan = await findOrganizationPlan(ctx, organizationId);
+    if (plan?.isSubscribed) {
+      await ctx.scheduler.runAfter(0, internal.organizationBilling._cancelTeam, { organizationId });
+    }
     if (plan) await ctx.db.delete(plan._id);
     return null;
   },

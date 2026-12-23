@@ -11,7 +11,7 @@ import {
   ShieldCheck,
   Trash2,
 } from "lucide-react";
-import { type FormEvent, useCallback, useState } from "react";
+import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 import { Dialog } from "@/components/dialog";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
@@ -192,6 +192,8 @@ interface OrganizationSettingsProps {
   personalProjects: Array<{ id: string; name: string }>;
   waiting: WaitingProject[];
   currentUserId: string | undefined;
+  /** The plan card of the selected organization. */
+  plan?: ReactNode;
   isLoading: boolean;
   selectedOrganizationId: string | undefined;
   onSelectOrganization: (organizationId: string) => void;
@@ -830,6 +832,7 @@ export function OrganizationSettings({
   personalProjects,
   waiting,
   currentUserId,
+  plan,
   isLoading,
   selectedOrganizationId,
   onSelectOrganization,
@@ -971,6 +974,8 @@ export function OrganizationSettings({
               </div>
             </div>
           </DashboardCard>
+
+          {plan}
 
           <OrganizationMembersCard
             key={selected.organization.id}

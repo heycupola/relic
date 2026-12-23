@@ -59,6 +59,7 @@ import type * as lib_svix from "../lib/svix.js";
 import type * as lib_types from "../lib/types.js";
 import type * as lib_vaultSchema from "../lib/vaultSchema.js";
 import type * as organization from "../organization.js";
+import type * as organizationBilling from "../organizationBilling.js";
 import type * as organizationProject from "../organizationProject.js";
 import type * as preview from "../preview.js";
 import type * as project from "../project.js";
@@ -134,6 +135,7 @@ declare const fullApi: ApiFromModules<{
   "lib/types": typeof lib_types;
   "lib/vaultSchema": typeof lib_vaultSchema;
   organization: typeof organization;
+  organizationBilling: typeof organizationBilling;
   organizationProject: typeof organizationProject;
   preview: typeof preview;
   project: typeof project;

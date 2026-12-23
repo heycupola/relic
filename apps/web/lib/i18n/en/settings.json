@@ -42,6 +42,7 @@
   "settings.plan.projects": "Projects",
   "settings.plan.proDescription": "Pro costs {price}. View invoices, change your payment method, or cancel in the billing portal.",
   "settings.plan.freeDescription": "Upgrade to Pro for collaboration, more projects, and CI/CD.",
+  "settings.plan.memberDescription": "Your organization’s {plan} plan covers its projects and your vault. Get Pro to create personal projects too.",
   "settings.plan.addOns": "Add-ons: {items}",
   "settings.plan.opening": "Opening…",
   "settings.plan.openPortal": "Open billing portal",

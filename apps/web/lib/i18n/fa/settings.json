@@ -42,6 +42,7 @@
   "settings.plan.projects": "پروژه‌ها",
   "settings.plan.proDescription": "هزینه Pro برابر {price} است. فاکتورها را ببینید، روش پرداخت را تغییر دهید یا از درگاه صورتحساب لغو کنید.",
   "settings.plan.freeDescription": "برای همکاری، پروژه‌های بیشتر و CI/CD به Pro ارتقا دهید.",
+  "settings.plan.memberDescription": "طرح {plan} سازمان شما پروژه‌های سازمان و گاوصندوق شما را پوشش می‌دهد. برای ساخت پروژه‌های شخصی هم Pro بگیرید.",
   "settings.plan.addOns": "افزونه‌ها: {items}",
   "settings.plan.opening": "در حال باز کردن…",
   "settings.plan.openPortal": "باز کردن درگاه صورتحساب",

@@ -1,3 +1,5 @@
+import { listMemberOrganizationIds } from "./lib/organizations";
+import { handleMembersChanged } from "./organizationBilling";
 import { isNewPricingLive } from "./lib/plans";
 import { getAuthenticatorName, passkey } from "@better-auth/passkey";
 import { scim } from "@better-auth/scim";
@@ -108,7 +110,18 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
             email: newDoc.email,
           });
         }
+        // A deactivated person doesn't count as a paid member.
+        if (Boolean(newDoc.banned) !== Boolean(oldDoc.banned)) {
+          for (const organizationId of await listMemberOrganizationIds(ctx, newDoc._id)) {
+            await handleMembersChanged(ctx, organizationId);
+          }
+        }
       },
+    },
+    // Covers invitations, single sign-on, SCIM, removals and people who leave.
+    member: {
+      onCreate: async (ctx, doc) => handleMembersChanged(ctx, doc.organizationId),
+      onDelete: async (ctx, doc) => handleMembersChanged(ctx, doc.organizationId),
     },
   },
 }) as ReturnType<typeof createClient<DataModel>>;
@@ -181,7 +194,13 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
           const allowed =
             !session ||
             (canRun(ctx) &&
-              (await ctx.runQuery(internal.billing._canConfigureSso, { userId: session.user.id })));
+              (await ctx.runQuery(internal.billing._canConfigureSso, {
+                userId: session.user.id,
+                organizationId:
+                  typeof request.body?.organizationId === "string"
+                    ? request.body.organizationId
+                    : undefined,
+              })));
           if (!allowed) {
             throw new APIError("FORBIDDEN", {
               code: "PRO_PLAN_REQUIRED",

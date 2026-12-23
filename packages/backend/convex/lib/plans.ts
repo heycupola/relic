@@ -1,12 +1,14 @@
 // Single source of truth for plan entitlements. The Autumn dashboard must mirror these
-// numbers (plans `pro_plan`, `pro_12` and `pro_12_yearly`, features `projects` and `additional_shares`), since
-// Autumn only bills for the usage we report; it never decides access.
+// numbers (plans `pro_plan`, `pro_12`, `pro_12_yearly` and `team`, features `projects`,
+// `additional_shares` and `seats`), since Autumn only bills for the usage we report; it never decides access.
 
 /** The $9 plan sold until the new pricing. Its subscribers keep the price and the entitlements. */
 export const LEGACY_PRO_PLAN_ID = "pro_plan";
 export const PRO_PLAN_ID = "pro_12";
 /** The same plan as `pro_12`, paid once a year. */
 export const PRO_YEARLY_PLAN_ID = "pro_12_yearly";
+/** Bought by an organization: $30 with 3 people included, then $10 for each `seats` above that. */
+export const TEAM_PLAN_ID = "team";
 
 export type BillingInterval = "month" | "year";
 
@@ -17,6 +19,7 @@ export function isNewProPlan(planId: string | undefined): boolean {
 export const BillingFeature = {
   Projects: "projects",
   AdditionalShares: "additional_shares",
+  Seats: "seats",
 } as const;
 
 export type BillingFeatureId = (typeof BillingFeature)[keyof typeof BillingFeature];
@@ -82,6 +85,10 @@ export const PRO_YEARLY_PRICE_USD = 120;
 
 export const TEAM_PRICE_PER_PERSON_USD = 10;
 export const TEAM_MIN_PEOPLE = 3;
+
+export function getTeamMonthlyPrice(people: number): number {
+  return Math.max(people, TEAM_MIN_PEOPLE) * TEAM_PRICE_PER_PERSON_USD;
+}
 
 export const ADD_ON_PRICES_USD = {
   project: 2,

@@ -20,6 +20,8 @@ export const organizationTables = {
   organizationPlan: defineTable({
     organizationId: v.string(),
     plan: v.union(v.literal("team"), v.literal("enterprise")),
+    /** Autumn bills this organization for Team. Unset when the plan was set by hand. */
+    isSubscribed: v.optional(v.boolean()),
     endedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),

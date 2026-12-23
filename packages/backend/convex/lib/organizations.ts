@@ -96,6 +96,65 @@ export async function getOrganizationPlanState(
   );
 }
 
+/** The first memberships of a person, more than anyone has. */
+export async function listMemberOrganizationIds(
+  ctx: ComponentCtx,
+  userId: string,
+): Promise<string[]> {
+  const memberships = await ctx.runQuery(betterAuthAdapter.findMany, {
+    model: "member",
+    where: [{ field: "userId", value: userId }],
+    paginationOpts: { numItems: MEMBER_PAGE_SIZE, cursor: null },
+  });
+  return memberships.page.map((row: Record<string, unknown>) => String(row.organizationId));
+}
+
+/**
+ * The plan a person has through an organization. It covers the organization's projects and the
+ * person's own vault, including during the grace period, but not projects they own personally.
+ */
+export async function findMemberPlan(
+  ctx: Pick<QueryCtx, "db" | "runQuery">,
+  userId: string,
+): Promise<{ name: "Team" | "Enterprise" } | null> {
+  let name: "Team" | "Enterprise" | null = null;
+  for (const organizationId of await listMemberOrganizationIds(ctx, userId)) {
+    const plan = await findOrganizationPlan(ctx, organizationId);
+    if (!plan || (await getOrganizationPlanState(ctx, organizationId)).isRestricted) continue;
+    if (plan.plan === "enterprise") return { name: "Enterprise" };
+    name = "Team";
+  }
+  return name && { name };
+}
+
+/** `billed` leaves out people the identity provider deactivated. */
+export async function countSeats(
+  ctx: ComponentCtx,
+  organizationId: string,
+): Promise<{ members: number; billed: number }> {
+  const members = await listOrganizationMembers(ctx, organizationId);
+  const users = await Promise.all(
+    members.map((member) =>
+      ctx.runQuery(betterAuthAdapter.findOne, {
+        model: "user",
+        where: [{ field: "_id", value: member.userId }],
+      }),
+    ),
+  );
+  return { members: members.length, billed: users.filter((user) => user && !user.banned).length };
+}
+
+const CUSTOMER_PREFIX = "org_";
+
+/** An organization's customer in Autumn, next to the people, who use their plain user id. */
+export function toOrganizationCustomerId(organizationId: string): string {
+  return `${CUSTOMER_PREFIX}${organizationId}`;
+}
+
+export function parseOrganizationCustomerId(customerId: string): string | null {
+  return customerId.startsWith(CUSTOMER_PREFIX) ? customerId.slice(CUSTOMER_PREFIX.length) : null;
+}
+
 /** True while the person belongs to an organization whose plan covers its members. */
 export async function hasPaidOrganization(
   ctx: Pick<QueryCtx, "db" | "runQuery">,

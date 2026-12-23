@@ -42,6 +42,7 @@
   "settings.plan.projects": "Projektek",
   "settings.plan.proDescription": "A Pro ára {price}. A számlázási portálon megtekintheted a számlákat, módosíthatod a fizetési módot, vagy lemondhatod az előfizetést.",
   "settings.plan.freeDescription": "Válts Pro csomagra az együttműködéshez, több projekthez és a CI/CD-hez.",
+  "settings.plan.memberDescription": "A szervezeted {plan} csomagja a szervezet projektjeire és a széfedre érvényes. Személyes projektekhez válaszd a Prót.",
   "settings.plan.addOns": "Kiegészítők: {items}",
   "settings.plan.opening": "Megnyitás…",
   "settings.plan.openPortal": "Számlázási portál megnyitása",

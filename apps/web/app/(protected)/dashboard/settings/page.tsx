@@ -18,6 +18,7 @@ import { PasskeysCard } from "@/components/dashboard/passkeys-card";
 import { useBillingPortal } from "@/components/dashboard/plan-card";
 import {
   CopyButton,
+  isMemberPlan,
   PlanBadge,
   SettingsSection,
   StatusLabel,
@@ -212,7 +213,9 @@ export default function SettingsPage() {
                   <p>
                     {userData.hasPro
                       ? t("settings.plan.proDescription", { price: current.proPriceLabel })
-                      : t("settings.plan.freeDescription")}
+                      : isMemberPlan(userData.planName)
+                        ? t("settings.plan.memberDescription", { plan: userData.planName })
+                        : t("settings.plan.freeDescription")}
                   </p>
                   <p className="text-[13px] tabular-nums text-muted-foreground">
                     {t("settings.plan.addOns", {

@@ -47,6 +47,7 @@ vi.mock("../convex/resend", () => ({
 const { _mockBilling } = vi.hoisted(() => {
   type Customer = {
     hasActivePro: boolean;
+    hasActiveTeam?: boolean;
     planId?: string;
     trialEndsAt?: number;
     usage: Record<string, number>;
@@ -81,6 +82,12 @@ const { _mockBilling } = vi.hoisted(() => {
       });
     }
 
+    setTeam(customerId: string, hasActiveTeam: boolean) {
+      const customer = this.customer(customerId);
+      customer.hasActiveTeam = hasActiveTeam;
+      customer.usage.seats ??= 0;
+    }
+
     getUsage(customerId: string, featureId: string): number {
       return this.customer(customerId).usage[featureId] ?? 0;
     }
@@ -96,10 +103,10 @@ const { _mockBilling } = vi.hoisted(() => {
     api = {
       getSnapshot: async ({ id }: { id: string }) => {
         const customer = this.customer(id);
-        const { hasActivePro, planId, trialEndsAt } = customer;
+        const { hasActivePro, hasActiveTeam = false, planId, trialEndsAt } = customer;
         return hasActivePro
-          ? { hasActivePro, planId, trialEndsAt, usage: { ...customer.usage } }
-          : { hasActivePro, usage: { ...customer.usage } };
+          ? { hasActivePro, hasActiveTeam, planId, trialEndsAt, usage: { ...customer.usage } }
+          : { hasActivePro, hasActiveTeam, usage: { ...customer.usage } };
       },
       track: async (customerId: string, featureId: string, value: number) => {
         const customer = this.customer(customerId);
@@ -115,12 +122,17 @@ const { _mockBilling } = vi.hoisted(() => {
       },
       createPortalUrl: async (customerId: string) =>
         `https://billing.withrelic.com/mock/${customerId}`,
-      cancelProImmediately: async (customerId: string, planId: string) => {
+      createTeamCheckoutUrl: async ({ id }: { id: string }) => {
+        this.checkouts.push({ customerId: id, planId: "team", trial: false });
+        return `https://checkout.withrelic.com/mock/${id}`;
+      },
+      cancelImmediately: async (customerId: string, planId: string) => {
         this.cancelled.push({ customerId, planId });
         if (this.failCancellation) {
           throw new Error("Autumn unavailable");
         }
         this.customer(customerId).hasActivePro = false;
+        this.customer(customerId).hasActiveTeam = false;
       },
     };
   }

@@ -12,7 +12,7 @@ import { useI18n } from "@/lib/i18n";
 import { useLocalizedPlans } from "@/lib/i18n/plans";
 import { MAX_API_KEYS, type ProTerms } from "@/lib/plans";
 import { primaryButton, secondaryButton } from "@/lib/styles";
-import { DashboardCard, Meter, tone, usePlanLabel } from "./primitives";
+import { DashboardCard, isMemberPlan, Meter, tone, usePlanLabel } from "./primitives";
 
 interface PlanCardProps {
   hasPro: boolean;
@@ -118,6 +118,11 @@ export function PlanCard({
           </div>
         ) : (
           <div className="space-y-3 border-t border-border pt-4">
+            {isMemberPlan(planName) && (
+              <p className="text-sm text-pretty text-foreground/75">
+                {t("settings.plan.memberDescription", { plan: planLabel })}
+              </p>
+            )}
             <h3 className="text-sm font-medium">{t("settings.plan.included")}</h3>
             <ul className="space-y-2 text-[13px] leading-5">
               {offer.proFeatures.map((feature) => (

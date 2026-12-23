@@ -15,10 +15,17 @@ export const modules = import.meta.glob([
 export const betterAuthModules = import.meta.glob("../convex/betterAuth/**/*.ts");
 
 export type MockBilling = {
-  setPro(customerId: string, hasActivePro: boolean): void;
+  setPro(
+    customerId: string,
+    hasActivePro: boolean,
+    subscription?: { planId?: string; trialEndsAt?: number },
+  ): void;
+  setTeam(customerId: string, hasActiveTeam: boolean): void;
   getUsage(customerId: string, featureId: string): number;
   reset(): void;
   tracked: { customerId: string; featureId: string; value: number }[];
+  checkouts: { customerId: string; planId: string; trial: boolean }[];
+  cancelled: { customerId: string; planId: string }[];
   failCancellation: boolean;
 };
 
