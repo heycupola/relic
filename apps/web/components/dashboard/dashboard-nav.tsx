@@ -6,6 +6,7 @@ import {
   Activity,
   ArrowUpRight,
   Building2,
+  Download,
   FolderKanban,
   LayoutGrid,
   LogOut,
@@ -20,8 +21,9 @@ import { ViewControls } from "@/components/view-controls";
 import { authClient } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
-import { SITE_DOCS_URL } from "@/lib/site";
+import { DOWNLOAD_PATH, SITE_DOCS_URL } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
+import { SidebarPromo } from "./app-promos";
 import { CommandPalette } from "./command-palette";
 import { PlanBadge } from "./primitives";
 
@@ -47,7 +49,10 @@ export function DashboardNav() {
 
   const [paletteOpen, setPaletteOpen] = useState(false);
   const pages = useMemo(
-    () => TABS.map(({ href, label, icon }) => ({ href, label: t(label), icon })),
+    () => [
+      ...TABS.map(({ href, label, icon }) => ({ href, label: t(label), icon })),
+      { href: DOWNLOAD_PATH, label: t("download.all"), icon: Download },
+    ],
     [t],
   );
 
@@ -159,7 +164,13 @@ export function DashboardNav() {
             </Link>
           ))}
         </nav>
+        {/* The overview shows every app, so the rail stays quiet there. */}
+        {pathname !== "/dashboard" && <SidebarPromo />}
         <div className="border-t border-border py-2">
+          <Link href={DOWNLOAD_PATH} className={railLink}>
+            <Download className="size-4 shrink-0" aria-hidden="true" />
+            {t("download.all")}
+          </Link>
           <a href={SITE_DOCS_URL} target="_blank" rel="noopener noreferrer" className={railLink}>
             <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
             {t("common.docs")}

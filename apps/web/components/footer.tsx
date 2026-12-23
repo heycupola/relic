@@ -7,6 +7,7 @@ import {
   AGENTS_PATH,
   BLOG_PATH,
   CHANGELOG_PATH,
+  DOWNLOAD_PATH,
   ENTERPRISE_PATH,
   SITE_AUTHOR,
   SITE_AUTHOR_URL,
@@ -27,6 +28,7 @@ const groups: {
   {
     title: "common.product",
     links: [
+      { label: "download.nav", href: DOWNLOAD_PATH, translate: true },
       { label: "common.docs", href: SITE_DOCS_URL, translate: true },
       { label: "common.agents", href: AGENTS_PATH, translate: true },
       { label: "common.pricing", href: "/#pricing", translate: true },

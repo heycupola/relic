@@ -1,0 +1,21 @@
+{
+  "download.nav": "Stáhnout",
+  "download.title": "Stáhněte si Relic",
+  "download.description": "Používejte Relic z terminálu, řádku nabídek, editoru nebo prohlížeče.",
+  "download.first": "Začněte tady. Aplikace pro Mac i obě rozšíření fungují přes CLI.",
+  "download.files": "Přímé stažení",
+  "download.release": "Poznámky k vydání {version}",
+  "download.apps": "Aplikace a rozšíření",
+  "download.mac": "Stáhnout pro Mac",
+  "download.macNeeds": "Vyžaduje macOS 14 nebo novější a CLI",
+  "download.needsCli": "Vyžaduje CLI",
+  "download.chrome": "Přidat do Chromu",
+  "download.connect": "Potom ho propojte s CLI",
+  "download.more": "Agenti, CI a servery",
+  "download.agentsText": "Nechte agenta zjistit, které klíče chybí, nebo spouštět příkazy, které schválíte.",
+  "download.actionsText": "Nainstalujte Relic do workflow a spouštějte kroky se svými tajnými údaji.",
+  "download.kubernetesText": "Synchronizujte tajné údaje do clusteru přes External Secrets Operator.",
+  "download.everywhere": "Relic tam, kde pracujete",
+  "download.all": "Vše ke stažení",
+  "download.hide": "Skrýt tento návrh"
+}

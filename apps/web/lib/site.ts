@@ -21,9 +21,17 @@ export const SITE_DOCS_URL = "https://docs.withrelic.com";
 export const SITE_VSCODE_URL =
   "https://marketplace.visualstudio.com/items?itemName=cupola.relic-vscode";
 export const SITE_OPENVSX_URL = "https://open-vsx.org/extension/cupola/relic-vscode";
+export const SITE_CHROME_URL =
+  "https://chromewebstore.google.com/detail/mbofjldndffjneofkdkelbgbcneijleb";
 export const SITE_NPM_URL = "https://www.npmjs.com/package/relic";
 /** Public profiles that identify Relic, for the Organization structured data. */
-export const SITE_PROFILES = [SITE_GITHUB_URL, SITE_NPM_URL, SITE_VSCODE_URL, SITE_OPENVSX_URL];
+export const SITE_PROFILES = [
+  SITE_GITHUB_URL,
+  SITE_NPM_URL,
+  SITE_VSCODE_URL,
+  SITE_OPENVSX_URL,
+  SITE_CHROME_URL,
+];
 export const COMPARISON_PATH = "/blog/relic-vs-doppler-infisical-1password-dotenvx";
 export const AGENTS_PATH = "/agents";
 export const AGENT_SKILL_PATH = "/skill.md";
@@ -32,6 +40,9 @@ export const AGENT_EXAMPLE_URL = `${SITE_GITHUB_URL}/tree/canary/examples/agent-
 export const SITE_X_URL = "https://x.com/heycupola";
 export const SITE_DISCORD_URL = "https://discord.gg/2vNRzRMY6K";
 export const SITE_STATUS_URL = "https://status.withrelic.com";
+export const DOWNLOAD_PATH = "/download";
+/** Redirects to the newest Mac app. */
+export const MAC_DOWNLOAD_PATH = "/download/mac";
 export const ENTERPRISE_PATH = "/enterprise";
 export const ENTERPRISE_DOCS_URL = `${SITE_DOCS_URL}/enterprise`;
 export const ENTERPRISE_FORM_URL =
@@ -44,6 +55,7 @@ export const BLOG_FEED_PATH = "/blog/rss.xml";
 export const CHANGELOG_FEED_PATH = "/changelog/rss.xml";
 export const PUBLIC_SITE_ROUTES = [
   "/",
+  DOWNLOAD_PATH,
   AGENTS_PATH,
   ENTERPRISE_PATH,
   BLOG_PATH,

@@ -34,30 +34,32 @@ Pages are organized into `(protected)` and `(public)` route groups. Protected pa
 
 **Public** (no auth required):
 
-| Route                   | Description                                           |
-| ----------------------- | ----------------------------------------------------- |
-| `/`                     | Landing page                                          |
-| `/agents`               | Choose a coding client, MCP access and sample prompt  |
-| `/skill.md`             | Raw instructions from `skills/relic/SKILL.md`         |
-| `/llms`                 | Read and copy the Markdown version of the site        |
-| `/index.md`             | Raw site overview, CLI commands, pricing, and FAQ     |
-| `/llms.txt`             | Index of public resources for LLMs                    |
-| `/login`                | Sign in (Google, GitHub, passkey, SSO)                |
-| `/oauth/authorize`      | CLI authorization (sign-in required for approval)     |
-| `/blog`                 | Blog index                                            |
-| `/blog/[slug]`          | Blog post                                             |
-| `/changelog`            | Changelog index                                       |
-| `/changelog/[slug]`     | Changelog entry                                       |
-| `/subscription/success` | Stripe checkout success                               |
-| `/subscription/cancel`  | Stripe checkout cancel                                |
-| `/privacy-policy`       | Privacy policy                                        |
-| `/terms-of-service`     | Terms of service                                      |
-| `/dpa`                  | Data processing agreement                             |
-| `/og`                   | Proxies OG image requests to the standalone OG worker |
+| Route                   | Description                                                |
+| ----------------------- | ---------------------------------------------------------- |
+| `/`                     | Landing page                                               |
+| `/download`             | Install the CLI, Mac app, and editor and Chrome extensions |
+| `/download/mac`         | Redirects to the newest Mac app in the update feed         |
+| `/agents`               | Choose a coding client, MCP access and sample prompt       |
+| `/skill.md`             | Raw instructions from `skills/relic/SKILL.md`              |
+| `/llms`                 | Read and copy the Markdown version of the site             |
+| `/index.md`             | Raw site overview, CLI commands, pricing, and FAQ          |
+| `/llms.txt`             | Index of public resources for LLMs                         |
+| `/login`                | Sign in (Google, GitHub, passkey, SSO)                     |
+| `/oauth/authorize`      | CLI authorization (sign-in required for approval)          |
+| `/blog`                 | Blog index                                                 |
+| `/blog/[slug]`          | Blog post                                                  |
+| `/changelog`            | Changelog index                                            |
+| `/changelog/[slug]`     | Changelog entry                                            |
+| `/subscription/success` | Stripe checkout success                                    |
+| `/subscription/cancel`  | Stripe checkout cancel                                     |
+| `/privacy-policy`       | Privacy policy                                             |
+| `/terms-of-service`     | Terms of service                                           |
+| `/dpa`                  | Data processing agreement                                  |
+| `/og`                   | Proxies OG image requests to the standalone OG worker      |
 
 ## Search and sharing
 
-The root layout defaults to `noindex`. Public pages use `lib/content-seo.ts` for their canonical URL, social cards and indexing policy. `/robots.txt` points to `/sitemap.xml`, which includes the homepage, agent setup, blog, changelog, legal documents, published posts and supported releases. The Markdown reader and raw `/index.md` refer back to the homepage as canonical.
+The root layout defaults to `noindex`. Public pages use `lib/content-seo.ts` for their canonical URL, social cards and indexing policy. `/robots.txt` points to `/sitemap.xml`, which includes the homepage, downloads, agent setup, blog, changelog, legal documents, published posts and supported releases. The Markdown reader and raw `/index.md` refer back to the homepage as canonical.
 
 `/agents` generates local client configuration and prompts without collecting project or credential data. Keep `lib/agent-setup.ts` aligned with the CLI modes. `/skill.md` is generated at build time from the repository skill, not a separate copy.
 

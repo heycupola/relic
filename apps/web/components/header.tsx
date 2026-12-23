@@ -1,5 +1,6 @@
 "use client";
 
+import { cn } from "@repo/ui/lib/utils";
 import { ArrowUpRight, Menu, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
@@ -7,10 +8,11 @@ import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth";
 import { getCookieValue, SESSION_HINT_COOKIE } from "@/lib/cookies";
-import { useI18n } from "@/lib/i18n";
+import { type MessageKey, useI18n } from "@/lib/i18n";
 import {
   BLOG_PATH,
   CHANGELOG_PATH,
+  DOWNLOAD_PATH,
   ENTERPRISE_PATH,
   SITE_DOCS_URL,
   SITE_GITHUB_URL,
@@ -20,13 +22,25 @@ import { LogoContextMenu } from "./logo-context-menu";
 import { Logo } from "./logo";
 import { ViewControls } from "./view-controls";
 
-const publicNavLinks = [
+// `className` leaves out links that the bar has no room for. The footer has them all.
+const publicNavLinks: {
+  href: string;
+  label: MessageKey;
+  external: boolean;
+  className?: string;
+}[] = [
+  { href: DOWNLOAD_PATH, label: "download.nav", external: false },
   { href: SITE_DOCS_URL, label: "common.docs", external: true },
   { href: "/#pricing", label: "common.pricing", external: false },
-  { href: CHANGELOG_PATH, label: "common.changelog", external: false },
-  { href: BLOG_PATH, label: "common.blog", external: false },
+  {
+    href: CHANGELOG_PATH,
+    label: "common.changelog",
+    external: false,
+    className: "md:max-lg:hidden",
+  },
+  { href: BLOG_PATH, label: "common.blog", external: false, className: "md:hidden" },
   { href: ENTERPRISE_PATH, label: "common.enterprise", external: false },
-] as const;
+];
 
 const navLink = `inline-flex min-h-11 items-center gap-1 py-2 text-foreground/65 transition-colors hover:text-foreground aria-[current=page]:text-ink ${focusRing}`;
 
@@ -110,7 +124,7 @@ export function Header() {
     });
   };
 
-  const links = publicNavLinks.map(({ href, label, external }) => (
+  const links = publicNavLinks.map(({ href, label, external, className }) => (
     <Link
       key={href}
       href={href}
@@ -118,7 +132,7 @@ export function Header() {
       rel={external ? "noopener noreferrer" : undefined}
       aria-current={isCurrent(href) ? "page" : undefined}
       onClick={() => setMobileMenuOpen(false)}
-      className={navLink}
+      className={cn(navLink, className)}
     >
       {t(label)}
       {external && <ArrowUpRight className="size-3.5" aria-hidden="true" />}
@@ -139,7 +153,7 @@ export function Header() {
         </Link>
         <nav
           aria-label={t("common.primary")}
-          className="ms-6 hidden items-center gap-4 md:flex lg:ms-12 lg:gap-8"
+          className="ms-6 hidden items-center gap-4 md:flex lg:ms-10 lg:gap-6"
         >
           {links}
         </nav>

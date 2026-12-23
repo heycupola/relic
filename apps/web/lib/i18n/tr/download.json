@@ -1,0 +1,21 @@
+{
+  "download.nav": "İndir",
+  "download.title": "Relic’i indirin",
+  "download.description": "Relic’i terminalden, menü çubuğundan, editörden veya tarayıcıdan kullanın.",
+  "download.first": "Buradan başlayın. Mac uygulaması ve iki eklenti de CLI üzerinden çalışır.",
+  "download.files": "Doğrudan indirmeler",
+  "download.release": "{version} sürüm notları",
+  "download.apps": "Uygulamalar ve eklentiler",
+  "download.mac": "Mac için indir",
+  "download.macNeeds": "macOS 14 veya üstü ve CLI gerekir",
+  "download.needsCli": "CLI gerekir",
+  "download.chrome": "Chrome’a ekle",
+  "download.connect": "Ardından CLI’ya bağlayın",
+  "download.more": "Ajanlar, CI ve sunucular",
+  "download.agentsText": "Ajanınız eksik anahtarları kontrol etsin veya onayladığınız komutları çalıştırsın.",
+  "download.actionsText": "Relic’i iş akışınıza kurun ve adımları gizli değerlerinizle çalıştırın.",
+  "download.kubernetesText": "Gizli değerleri External Secrets Operator ile kümenize eşitleyin.",
+  "download.everywhere": "Çalıştığınız her yerde Relic",
+  "download.all": "Tüm indirmeler",
+  "download.hide": "Bu öneriyi gizle"
+}
