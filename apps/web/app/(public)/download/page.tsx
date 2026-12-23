@@ -1,6 +1,5 @@
-import { ContentHero } from "@/components/content-hero";
 import { ContentPageShell } from "@/components/content-page-shell";
-import { DownloadServers, DownloadShowcase } from "@/components/downloads";
+import { DownloadMethods, DownloadGrid, DownloadServers } from "@/components/downloads";
 import { JsonLd } from "@/components/json-ld";
 import { SectionGap } from "@/components/section-wrapper";
 import { getChangelogEntries } from "@/lib/content";
@@ -38,13 +37,19 @@ export default async function DownloadPage() {
   return (
     <ContentPageShell>
       <JsonLd data={[page, breadcrumbs({ name: DOWNLOAD_TITLE, path: DOWNLOAD_PATH })]} />
-      <ContentHero
-        title={<Trans id="download.title" />}
-        artwork="keycap"
-        ariaLabelId="download.nav"
-        description={<Trans id="download.description" />}
-      />
-      <DownloadShowcase release={release && { version: release.version, href: release.href }} />
+      <header className="border-b border-border">
+        <div className="site-container site-enter py-6">
+          <h1 className="site-title">
+            <Trans id="download.title" />
+          </h1>
+          <p className="mt-2.5 text-base text-pretty text-foreground/65 sm:text-lg">
+            <Trans id="download.description" />
+          </p>
+        </div>
+      </header>
+      <DownloadGrid />
+      <SectionGap />
+      <DownloadMethods release={release && { version: release.version, href: release.href }} />
       <SectionGap />
       <DownloadServers />
     </ContentPageShell>

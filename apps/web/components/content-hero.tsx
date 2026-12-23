@@ -1,6 +1,5 @@
 "use client";
 
-import { cn } from "@repo/ui/lib/utils";
 import Link from "next/link";
 import type React from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
@@ -59,7 +58,6 @@ export function ContentHero({
   links = [],
   children,
 }: ContentHeroProps) {
-  const hasActions = Boolean(action) || links.length > 0;
   return (
     <section aria-labelledby="content-hero-title" className="border-b border-border">
       <div className="site-container site-enter">
@@ -70,15 +68,12 @@ export function ContentHero({
           <ContentArt
             priority
             artwork={artwork}
-            className={cn(
-              "col-start-2 row-start-1 w-16 min-[390px]:w-20 sm:w-40 lg:w-52",
-              hasActions ? "sm:row-span-3" : "sm:row-span-2",
-            )}
+            className="col-start-2 row-start-1 w-16 min-[390px]:w-20 sm:row-span-3 sm:w-40 lg:w-52"
           />
           <p className="col-span-2 max-w-lg text-base leading-relaxed text-pretty text-foreground/65 sm:col-span-1 sm:self-start sm:text-lg">
             {description}
           </p>
-          {hasActions && (
+          {(action || links.length > 0) && (
             <ContentRegion
               as="nav"
               ariaLabelId={ariaLabelId}
