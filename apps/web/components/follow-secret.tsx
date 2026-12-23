@@ -35,6 +35,8 @@ const SceneContext = createContext({
   shown: false,
   /** Things may move: the scene is on screen and the reader has not asked for less motion. */
   moving: false,
+  /** A new number makes the objects of the scene sway once. */
+  nudge: 0,
 });
 
 /**
@@ -47,16 +49,28 @@ export function FollowSecret() {
   const [selected, setSelected] = useState(0);
   const panel = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);
+  // The objects stand still. They sway once when the scene first comes on screen, and once more
+  // when its tab is chosen.
+  const [nudge, setNudge] = useState(0);
   const still = useReducedMotion();
 
   useEffect(() => {
     if (!panel.current) return;
-    const observer = new IntersectionObserver(([entry]) =>
-      setVisible(Boolean(entry?.isIntersecting)),
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        setVisible(Boolean(entry?.isIntersecting));
+        if (entry && entry.intersectionRatio >= 0.4) setNudge((count) => count || 1);
+      },
+      { threshold: [0, 0.4] },
     );
     observer.observe(panel.current);
     return () => observer.disconnect();
   }, []);
+
+  const select = (index: number) => {
+    setSelected(index);
+    setNudge((count) => count + 1);
+  };
 
   return (
     <SectionWrapper label={t("home.follow")} id="follow">
@@ -89,7 +103,7 @@ export function FollowSecret() {
             </span>
           ))}
           selected={selected}
-          onSelect={setSelected}
+          onSelect={select}
           className="border-t border-border"
           tabClassName={cn(
             "relative min-h-16 flex-1 basis-0 border-b border-border bg-muted/40 px-3 py-3 text-start text-[13px] leading-snug not-first:border-s hover:bg-muted/70 sm:px-8 sm:text-[0.9375rem] lg:first:ps-12",
@@ -117,6 +131,7 @@ export function FollowSecret() {
                 value={{
                   shown: selected === index,
                   moving: selected === index && visible && !still,
+                  nudge: selected === index ? nudge : 0,
                 }}
               >
                 <Scene />
@@ -249,14 +264,15 @@ interface ThingProps {
   accent?: SwayTone;
   /** A soft light behind the object. */
   glow?: "ink" | "red";
-  /** The object sways faster while it has something to do. */
+  /** The object sways while it has something to do. */
   busy?: boolean;
   /** How the object answers what just happened. A new `beat` plays the same answer again. */
   reaction?: keyof typeof REACTIONS;
   beat?: number;
   /** Milliseconds before the object answers. */
   delay?: number;
-  offset?: number;
+  /** Its place in the row, from 0. Each object starts its sway a little after the one before it. */
+  order?: number;
   className?: string;
 }
 
@@ -270,10 +286,10 @@ function Thing({
   reaction,
   beat,
   delay = 0,
-  offset,
+  order = 0,
   className,
 }: ThingProps) {
-  const { shown } = useContext(SceneContext);
+  const { shown, nudge } = useContext(SceneContext);
   const ref = useRef<HTMLSpanElement>(null);
 
   useEffect(() => {
@@ -295,8 +311,9 @@ function Thing({
           name={name}
           tone={tone}
           accent={accent}
-          seconds={busy ? 2.6 : 8}
-          offset={offset}
+          swaying={busy}
+          nudge={nudge}
+          delay={order * 150}
           paused={!shown}
           className="size-full"
         />
@@ -417,28 +434,12 @@ function Slot() {
   );
 }
 
-/** The dots between two places. They walk while something is on its way. */
-function Lane({
-  from,
-  to,
-  flow = false,
-  reverse = false,
-}: {
-  from: number;
-  to: number;
-  flow?: boolean;
-  /** The way leads from the end to the start. */
-  reverse?: boolean;
-}) {
+/** The dots between two places. They light up while something is on its way. */
+function Lane({ from, to, flow = false }: { from: number; to: number; flow?: boolean }) {
   return (
     <span
       aria-hidden="true"
-      className={cn(
-        styles.lane,
-        "rtl:-scale-x-100",
-        flow && styles.flow,
-        reverse && styles.reverse,
-      )}
+      className={cn(styles.lane, flow && styles.flow)}
       style={{ insetInlineStart: `${from}%`, insetInlineEnd: `${100 - to}%` }}
     />
   );
@@ -623,7 +624,7 @@ function RunScene() {
               accent={running ? "light" : "ink"}
               glow={running ? "ink" : undefined}
               busy={running}
-              offset={0.4}
+              order={1}
             />
           </Place>
         </>
@@ -725,7 +726,7 @@ function CommitScene() {
               glow={blocked ? "red" : undefined}
               reaction={blocked ? "shake" : passed ? "pop" : undefined}
               delay={passed ? PASS_MS / 2 - 80 : 0}
-              offset={0.3}
+              order={1}
             />
           </Place>
           <Place mono label="main">
@@ -734,7 +735,7 @@ function CommitScene() {
               accent="light"
               glow={state === "done" ? "ink" : undefined}
               reaction={state === "done" ? "pop" : undefined}
-              offset={0.6}
+              order={2}
               className={cn(
                 "transition-transform duration-500",
                 state !== "done" && "translate-x-[11%]",
@@ -915,7 +916,7 @@ function ShareScene() {
           tone={old ? "mute" : "ink"}
           reaction={attempt?.who === who ? "turn" : undefined}
           beat={attempt?.round}
-          offset={who / 2}
+          order={who * 2}
           className="transition-transform duration-200 group-hover:-translate-y-1 group-active:translate-y-0"
         />
         <span
@@ -947,7 +948,7 @@ function ShareScene() {
               glow={open ? "ink" : refused ? "red" : undefined}
               reaction={refused ? "shake" : open || removed ? "pop" : undefined}
               beat={beat}
-              offset={0.25}
+              order={1}
             />
           </Place>
           {keyOf(1)}
@@ -956,7 +957,7 @@ function ShareScene() {
       lane={
         <>
           <Lane from={at(0, 3)} to={at(1, 3)} flow={flying && attempt.who === 0} />
-          <Lane from={at(1, 3)} to={at(2, 3)} flow={flying && attempt.who === 1} reverse />
+          <Lane from={at(1, 3)} to={at(2, 3)} flow={flying && attempt.who === 1} />
           {keyChip(0)}
           {/* The value under the project key. A new key gives it a new ciphertext. */}
           <Token
