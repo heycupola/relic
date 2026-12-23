@@ -52,10 +52,12 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          # Intel label for both Macs: macos-latest is arm64, where GitHub has
+          # repeatedly had no free machine. The arm64 target cross-compiles.
+          - os: macos-26-intel
             platform: darwin-arm64
             target: aarch64-apple-darwin
-          - os: macos-latest
+          - os: macos-26-intel
             platform: darwin-x64
             target: x86_64-apple-darwin
           - os: ubuntu-latest
@@ -116,11 +118,11 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - os: macos-latest
+          - os: macos-26-intel
             platform: darwin-arm64
             target: bun-darwin-arm64
             binary: relic
-          - os: macos-latest
+          - os: macos-26-intel
             platform: darwin-x64
             target: bun-darwin-x64
             binary: relic
