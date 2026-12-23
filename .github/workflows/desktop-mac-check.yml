@@ -1,0 +1,45 @@
+name: Desktop macOS check
+on:
+  push:
+    branches: [claude/project-thread-2b8ex3]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - name: Test
+        working-directory: apps/desktop
+        run: swift test
+      - name: Build and inspect
+        working-directory: apps/desktop
+        env: { SIGN_IDENTITY: '-', NOTARIZE: '0' }
+        run: |
+          sh scripts/release.sh
+          APP=".build/Relic Desktop.app"
+          ls -la "$APP/Contents/Resources"
+          iconutil -c iconset "$APP/Contents/Resources/AppIcon.icns" -o "$RUNNER_TEMP/out.iconset"
+          ls "$RUNNER_TEMP/out.iconset"
+          plutil -extract CFBundleIconFile raw "$APP/Contents/Info.plist"
+          cat > "$RUNNER_TEMP/main.swift" <<'S'
+          import AppKit
+          @main struct R { @MainActor static func main() {
+            for (name, image) in [("locked", MenuBarIcon.locked), ("unlocked", MenuBarIcon.unlocked)] {
+              let w = Int(image.size.width), h = Int(image.size.height)
+              let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: w, pixelsHigh: h, bitsPerSample: 8, samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)!
+              NSGraphicsContext.saveGraphicsState()
+              NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+              image.draw(in: NSRect(x: 0, y: 0, width: w, height: h))
+              NSGraphicsContext.restoreGraphicsState()
+              print(name, w, h, "template:", image.isTemplate)
+              for y in 0..<h { print("|" + (0..<w).map { x in
+                let a = rep.colorAt(x: x, y: y)!.alphaComponent
+                return a > 0.95 ? "#" : a > 0.05 ? "+" : "." }.joined()) }
+            }
+          } }
+          S
+          swiftc -parse-as-library -o "$RUNNER_TEMP/r" "$RUNNER_TEMP/main.swift" Sources/RelicDesktop/MenuBarIcon.swift
+          "$RUNNER_TEMP/r"
+          open "$APP"; sleep 10; pgrep -fl RelicDesktop

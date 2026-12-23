@@ -33,7 +33,7 @@ struct MenuBarLabel: View {
     let store: VaultStore
 
     var body: some View {
-        Image(systemName: store.isUnlocked ? "lock.open.fill" : "lock.fill")
+        Image(nsImage: store.isUnlocked ? MenuBarIcon.unlocked : MenuBarIcon.locked)
             .accessibilityLabel(store.isUnlocked ? "Relic, unlocked" : "Relic, locked")
     }
 }
