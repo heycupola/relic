@@ -1,54 +1,62 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
+import { Play, RotateCcw } from "lucide-react";
 import {
-  ArrowLeftRight,
-  Check,
-  GitCommitHorizontal,
-  type LucideIcon,
-  Play,
-  RotateCcw,
-  SquareTerminal,
-  UserMinus,
-} from "lucide-react";
-import { type ReactNode, useEffect, useId, useMemo, useState } from "react";
+  type CSSProperties,
+  createContext,
+  type ReactNode,
+  useContext,
+  useEffect,
+  useId,
+  useRef,
+  useState,
+} from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
-import { focusRing, primaryButton, rowActionButton, rowDangerButton } from "@/lib/styles";
-import { DotScene } from "./dot-scene";
-import { type CommitState, drawCommit, drawCopy, drawLock, drawRun } from "./follow-art";
+import { focusRing, primaryButton } from "@/lib/styles";
+import { useReducedMotion } from "./dots";
 import styles from "./follow-secret.module.css";
-import { Hint } from "./scene";
 import { SectionHead } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
+import { type SwayName, SwayObject, type SwayTone } from "./sway-object";
 import { Tabs } from "./tabs";
 
-interface SceneProps {
-  /** Called when someone has seen the scene to its end. */
-  onDone: () => void;
-}
-
-const SCENES: { title: MessageKey; Icon: LucideIcon; Scene: (props: SceneProps) => ReactNode }[] = [
-  { title: "home.followRun", Icon: SquareTerminal, Scene: RunScene },
-  { title: "home.followCommit", Icon: GitCommitHorizontal, Scene: CommitScene },
-  { title: "home.followShare", Icon: UserMinus, Scene: ShareScene },
-];
+const SCENES = [
+  { title: "home.followRun", Scene: RunScene },
+  { title: "home.followCommit", Scene: CommitScene },
+  { title: "home.followShare", Scene: ShareScene },
+] as const;
 
 const gutter = "px-5 sm:px-8 lg:px-12";
 
-/** Three moments when a value could get out. Each scene can be tried. */
+/** What a scene needs to know about the page around it. */
+const SceneContext = createContext({
+  /** The scene is the chosen one. The others keep their place but are not painted. */
+  shown: false,
+  /** Things may move: the scene is on screen and the reader has not asked for less motion. */
+  moving: false,
+});
+
+/**
+ * Three moments when a value could get out. In each scene the value stands under the place that
+ * holds it, and one button sends it on its way.
+ */
 export function FollowSecret() {
   const { t } = useI18n();
   const id = useId();
   const [selected, setSelected] = useState(0);
-  const [done, setDone] = useState<readonly number[]>([]);
-  const finish = useMemo(
-    () =>
-      SCENES.map(
-        (_, index) => () =>
-          setDone((current) => (current.includes(index) ? current : [...current, index])),
-      ),
-    [],
-  );
+  const panel = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(false);
+  const still = useReducedMotion();
+
+  useEffect(() => {
+    if (!panel.current) return;
+    const observer = new IntersectionObserver(([entry]) =>
+      setVisible(Boolean(entry?.isIntersecting)),
+    );
+    observer.observe(panel.current);
+    return () => observer.disconnect();
+  }, []);
 
   return (
     <SectionWrapper label={t("home.follow")} id="follow">
@@ -62,7 +70,7 @@ export function FollowSecret() {
         <Tabs
           id={id}
           label={t("home.follow")}
-          tabs={SCENES.map(({ title, Icon }, index) => (
+          tabs={SCENES.map(({ title }, index) => (
             <span
               key={title}
               className="flex items-center gap-3 max-sm:flex-col max-sm:items-start max-sm:gap-1.5"
@@ -75,16 +83,9 @@ export function FollowSecret() {
                     : "border-foreground/25",
                 )}
               >
-                {done.includes(index) ? (
-                  <Check aria-hidden="true" className="size-3.5" strokeWidth={2.5} />
-                ) : (
-                  index + 1
-                )}
+                {index + 1}
               </span>
-              <span className="flex items-center gap-2">
-                {t(title)}
-                <Icon aria-hidden="true" className="size-4 opacity-60 max-md:hidden" />
-              </span>
+              {t(title)}
             </span>
           ))}
           selected={selected}
@@ -98,21 +99,28 @@ export function FollowSecret() {
         />
         {/* The scenes share one cell, so the page keeps its height when the tab changes. */}
         <div
+          ref={panel}
           id={`${id}-panel`}
           role="tabpanel"
           aria-labelledby={`${id}-${selected}`}
-          className="grid"
+          className={cn("grid", gutter)}
         >
           {SCENES.map(({ title, Scene }, index) => (
             <div
               key={title}
               className={cn(
-                "col-start-1 row-start-1 flex min-w-0 flex-col",
-                // A phone shows one scene at its own height. A wide screen keeps the height of the tallest.
-                selected !== index && "invisible max-md:hidden",
+                "col-start-1 row-start-1 mx-auto flex w-full max-w-2xl min-w-0 flex-col pt-6 pb-8",
+                selected !== index && "invisible",
               )}
             >
-              <Scene onDone={finish[index]!} />
+              <SceneContext
+                value={{
+                  shown: selected === index,
+                  moving: selected === index && visible && !still,
+                }}
+              >
+                <Scene />
+              </SceneContext>
             </div>
           ))}
         </div>
@@ -121,634 +129,886 @@ export function FollowSecret() {
   );
 }
 
+const COLUMNS = { 2: "grid-cols-2", 3: "grid-cols-3" } as const;
+
+/** How far along the lane a place stands, in percent. */
+const at = (index: number, columns: number) => ((index + 0.5) / columns) * 100;
+
+/** A scene from top to bottom: the places, the lane a value moves along, what it shows, and the bar. */
 function Stage({
-  hint,
-  aside,
+  columns,
+  places,
+  lane,
   result,
-  command,
   children,
 }: {
-  hint: string;
-  /** A control that belongs to the whole scene. */
-  aside?: ReactNode;
+  columns: keyof typeof COLUMNS;
+  /** One place for each column. */
+  places: ReactNode;
+  /** What stands under each place, and whatever is on its way between them. */
+  lane: ReactNode;
   result: string;
-  /** The real command behind the scene. */
-  command?: string;
+  /** The bar: what the scene is about on one side, and the button on the other. */
   children: ReactNode;
 }) {
   return (
-    <>
-      <div
-        className={cn(
-          "flex min-h-[4.25rem] flex-wrap items-center justify-between gap-x-6 gap-y-2 pt-4",
-          gutter,
-        )}
-      >
-        <Hint>{hint}</Hint>
-        {aside}
-      </div>
-      <div className={cn("flex flex-1 flex-col pt-3 pb-6", gutter)}>{children}</div>
-      <div
-        className={cn(
-          "flex flex-wrap items-baseline justify-between gap-x-8 gap-y-1 border-t border-border py-4",
-          gutter,
-        )}
-      >
-        <p
-          aria-live="polite"
-          className="min-h-[3lh] max-w-2xl min-w-0 flex-1 basis-80 text-[0.9375rem] leading-relaxed text-pretty sm:min-h-[2lh]"
+    <div className={cn(styles.stage, "flex flex-1 flex-col border border-foreground/15")}>
+      <div className="flex flex-1 flex-col justify-center px-2 pt-5 sm:px-8 sm:pt-7">
+        <div className={cn("grid", COLUMNS[columns])}>{places}</div>
+        <div
+          className={cn(
+            "relative isolate mt-1.5 grid h-8 items-center justify-items-center",
+            COLUMNS[columns],
+          )}
         >
-          {result}
-        </p>
-        {command && (
-          <code
-            lang="en-US"
-            dir="ltr"
-            className="font-mono text-xs leading-5 wrap-anywhere text-ink"
-          >
-            {command}
-          </code>
-        )}
+          {lane}
+        </div>
       </div>
-    </>
-  );
-}
-
-/** A command line with the button that runs it. */
-function Prompt({ command, children }: { command: string; children: ReactNode }) {
-  return (
-    <div className="flex min-h-14 items-center gap-3 py-1.5 ps-4 pe-1.5">
-      <code
-        lang="en-US"
-        dir="ltr"
-        className="scrollbar-none min-w-0 flex-1 overflow-x-auto py-2 font-mono text-xs whitespace-nowrap sm:text-[13px]"
+      <p
+        aria-live="polite"
+        className="mx-auto my-4 flex min-h-[3lh] max-w-xl items-center px-3 text-center text-sm leading-relaxed text-pretty sm:min-h-[2lh] sm:px-4 sm:text-[0.9375rem]"
       >
-        <span aria-hidden="true" className="me-3 text-ink select-none">
-          $
-        </span>
-        {command}
-      </code>
-      {children}
+        {result}
+      </p>
+      <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-t border-foreground/15 bg-muted/30 p-1.5">
+        {children}
+      </div>
     </div>
   );
 }
 
-function RunButton({
-  again,
+// A place has the same box whether it can be pressed or not, so the objects stand in one row.
+const place = "flex min-w-0 flex-col items-center border px-0.5 pt-1 pb-1.5 sm:px-2";
+const placeLabel = "mt-1 max-w-full truncate px-1 text-[13px] leading-5";
+
+/** Somewhere a value can be: an object, and its name below it. */
+function Place({
+  label,
+  mono = false,
+  onPress,
+  children,
+}: {
+  label: string;
+  /** For a name that is written the same in every language, such as a file name. */
+  mono?: boolean;
+  /** A shortcut for the pointer. A button in the bar does the same for everyone. */
+  onPress?: () => void;
+  children: ReactNode;
+}) {
+  return (
+    <div className={cn(place, "border-transparent")}>
+      {onPress ? (
+        <div
+          onClick={onPress}
+          className="cursor-pointer transition-transform duration-200 hover:-translate-y-1 active:translate-y-0"
+        >
+          {children}
+        </div>
+      ) : (
+        children
+      )}
+      <span
+        {...(mono && { lang: "en-US", dir: "ltr" })}
+        className={cn(placeLabel, "text-foreground/70", mono && "font-mono text-xs")}
+      >
+        {label}
+      </span>
+    </div>
+  );
+}
+
+const REACTIONS = {
+  /** The object says no. */
+  shake: {
+    duration: 460,
+    frames: [0, -6, 5, -4, 2, 0].map((x) => ({ transform: `translateX(${x}px)` })),
+  },
+  /** The object takes something in. */
+  pop: {
+    duration: 520,
+    frames: [
+      { transform: "scale(1)" },
+      { transform: "scale(1.14)", offset: 0.3 },
+      { transform: "scale(1)" },
+    ],
+  },
+  /** A key is tried. */
+  turn: {
+    duration: 420,
+    frames: [
+      { transform: "rotate(0deg)" },
+      { transform: "rotate(-16deg)", offset: 0.35 },
+      { transform: "rotate(0deg)" },
+    ],
+  },
+} as const;
+
+interface ThingProps {
+  name: SwayName;
+  tone?: SwayTone;
+  accent?: SwayTone;
+  /** A soft light behind the object. */
+  glow?: "ink" | "red";
+  /** The object sways faster while it has something to do. */
+  busy?: boolean;
+  /** How the object answers what just happened. A new `beat` plays the same answer again. */
+  reaction?: keyof typeof REACTIONS;
+  beat?: number;
+  /** Milliseconds before the object answers. */
+  delay?: number;
+  offset?: number;
+  className?: string;
+}
+
+/** An object of a scene. */
+function Thing({
+  name,
+  tone,
+  accent,
+  glow,
+  busy = false,
+  reaction,
+  beat,
+  delay = 0,
+  offset,
+  className,
+}: ThingProps) {
+  const { shown } = useContext(SceneContext);
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    if (!reaction || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const { frames, duration } = REACTIONS[reaction];
+    const animation = ref.current?.animate([...frames], {
+      duration,
+      delay,
+      easing: "cubic-bezier(0.3, 0, 0.3, 1)",
+    });
+    return () => animation?.cancel();
+  }, [reaction, beat, delay]);
+
+  return (
+    <span className={cn("relative block size-20 sm:size-32", className)}>
+      <span aria-hidden="true" className={styles.glow} data-tone={glow} />
+      <span ref={ref} className="relative block size-full">
+        <SwayObject
+          name={name}
+          tone={tone}
+          accent={accent}
+          seconds={busy ? 2.6 : 8}
+          offset={offset}
+          paused={!shown}
+          className="size-full"
+        />
+      </span>
+    </span>
+  );
+}
+
+// The key of the example, as the code would hold it, and as it stands under each project key.
+const VALUE = "sk_test_example_4eC39HqLyj";
+const NAME = "STRIPE_SECRET_KEY";
+const CIPHERS = ["Ha/2o76umfXfKm/r+Q9dT1bwZe", "q7Lw/Tz0+VbN3xKc8RyGdE1uPa"] as const;
+const GLYPHS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+const scramble = () =>
+  Array.from(VALUE, () => GLYPHS[Math.floor(Math.random() * GLYPHS.length)]).join("");
+
+/** `sealed` is encrypted, `plain` can be read where that is right, and `leaked` where it is wrong. */
+type TokenLook = "sealed" | "plain" | "leaked" | "name";
+
+const TOKENS: Record<TokenLook, string> = {
+  sealed:
+    "border-electric-ink/60 bg-[color-mix(in_oklab,var(--electric-ink)_14%,var(--background))] text-ink",
+  plain: "border-foreground/70 bg-background text-foreground",
+  // A value that can be read where it should not be is the one thing that is wrong.
+  leaked: "border-(--leak) bg-(--leak) text-white",
+  name: "border-foreground/30 bg-muted text-foreground/85",
+};
+
+const tokenBox =
+  "inline-flex h-7 items-center border px-1.5 font-mono text-[11px] leading-none whitespace-nowrap sm:px-2 sm:text-xs";
+
+interface TokenProps {
+  look: TokenLook;
+  /** The ciphertext of a sealed value. With a new one, every glyph changes before it settles. */
+  cipher?: number;
+  /** The value arrives sealed and opens where it stands. */
+  decode?: boolean;
+  className?: string;
+}
+
+/** The value that the scenes follow, as it looks in one place. */
+function Token({ look, cipher = 0, decode = false, className }: TokenProps) {
+  const { moving } = useContext(SceneContext);
+  const target = look === "sealed" ? 0 : VALUE.length;
+  // How many characters can be read. The rest is ciphertext.
+  const [count, setCount] = useState(decode ? 0 : target);
+  const [glyphs, setGlyphs] = useState<string>(CIPHERS[cipher]!);
+  const [storm, setStorm] = useState(false);
+  const [settled, setSettled] = useState(cipher);
+  if (settled !== cipher) {
+    setSettled(cipher);
+    setStorm(moving);
+    setGlyphs(CIPHERS[cipher]!);
+  }
+  const restless = storm || count !== target;
+
+  // The value opens and closes from its first character to its last.
+  useEffect(() => {
+    if (count === target) return;
+    if (!moving) {
+      setCount(target);
+      return;
+    }
+    const step = Math.sign(target - count) * Math.min(2, Math.abs(target - count));
+    const timer = setTimeout(() => setCount(count + step), 30);
+    return () => clearTimeout(timer);
+  }, [count, target, moving]);
+
+  useEffect(() => {
+    if (!restless || !moving) return;
+    const timer = setInterval(() => setGlyphs(scramble()), 45);
+    return () => clearInterval(timer);
+  }, [restless, moving]);
+
+  useEffect(() => {
+    if (!storm) return;
+    const timer = setTimeout(() => {
+      setStorm(false);
+      setGlyphs(CIPHERS[cipher]!);
+    }, 640);
+    return () => clearTimeout(timer);
+  }, [storm, cipher]);
+
+  return (
+    <span
+      aria-hidden="true"
+      lang="en-US"
+      dir="ltr"
+      className={cn(
+        styles.token,
+        tokenBox,
+        "transition-colors duration-300",
+        TOKENS[look],
+        className,
+      )}
+    >
+      <span
+        className={cn(
+          styles.glyphs,
+          look === "name" && styles.whole,
+          "min-w-0 flex-1 overflow-hidden",
+        )}
+      >
+        {look === "name" ? NAME : VALUE.slice(0, count) + glyphs.slice(count)}
+      </span>
+    </span>
+  );
+}
+
+/** A place with no value in it. */
+function Slot() {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(styles.token, tokenBox, "border-dashed border-foreground/25 bg-background")}
+    />
+  );
+}
+
+/** The dots between two places. They walk while something is on its way. */
+function Lane({
+  from,
+  to,
+  flow = false,
+  reverse = false,
+}: {
+  from: number;
+  to: number;
+  flow?: boolean;
+  /** The way leads from the end to the start. */
+  reverse?: boolean;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        styles.lane,
+        "rtl:-scale-x-100",
+        flow && styles.flow,
+        reverse && styles.reverse,
+      )}
+      style={{ insetInlineStart: `${from}%`, insetInlineEnd: `${100 - to}%` }}
+    />
+  );
+}
+
+/** Something on its way along the lane: it arrives, it is taken in, or it is sent back. */
+function Flight({
+  from,
+  to,
+  how = "go",
+  duration,
+  children,
+}: {
+  from: number;
+  to: number;
+  how?: "go" | "into" | "back";
+  duration?: number;
+  children: ReactNode;
+}) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(styles.flight, styles[how])}
+      style={
+        {
+          "--from": `${from}%`,
+          "--to": `${to}%`,
+          ...(duration && { "--fly": `${duration}ms` }),
+        } as CSSProperties
+      }
+    >
+      {children}
+    </span>
+  );
+}
+
+// How long the ways take. The style sheet holds the same numbers.
+const FLY_MS = 620;
+const HIT_MS = 380;
+const PASS_MS = 900;
+const RUN_MS = 2600;
+
+/** The one button of a scene. A ring marks it while it is the thing to press. */
+function Action({
+  children,
+  icon,
   next,
-  disabled,
+  waiting = false,
   onClick,
 }: {
-  again?: boolean;
-  /** Marks the button as the thing to press now. */
+  children: ReactNode;
+  /** `run` for a command, `again` when the button starts the scene again. */
+  icon?: "run" | "again";
   next: boolean;
-  disabled?: boolean;
+  /** Something is on its way. The button keeps the focus, so it is not disabled, but it does nothing. */
+  waiting?: boolean;
   onClick: () => void;
 }) {
-  const { t } = useI18n();
-  const Icon = again ? RotateCcw : Play;
   return (
     <button
       type="button"
-      disabled={disabled}
-      onClick={onClick}
+      aria-disabled={waiting || undefined}
+      onClick={() => waiting || onClick()}
       className={cn(
-        "inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm",
+        "ms-auto inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
         primaryButton,
         next && styles.next,
       )}
     >
-      <Icon aria-hidden="true" className={cn("size-3.5", !again && "fill-current")} />
-      {/* On a phone the longer word would push the command out of its line. */}
-      <span className={cn(again && "max-sm:sr-only")}>
-        {t(again ? "common.retry" : "home.runGo")}
-      </span>
+      {icon === "run" && <Play aria-hidden="true" className="size-3.5 fill-current" />}
+      {icon === "again" && <RotateCcw aria-hidden="true" className="size-3.5" />}
+      {children}
     </button>
   );
 }
 
-type Exposure = "readable" | "encrypted";
-type Lane = readonly [from: number, to: number, exposure: Exposure] | null;
+/** Two or more things to choose from, side by side. */
+function Choice({
+  label,
+  options,
+  selected,
+  next,
+  onSelect,
+}: {
+  label: string;
+  options: readonly ReactNode[];
+  selected: number;
+  /** The option to press now, if there is one. */
+  next?: number;
+  onSelect: (index: number) => void;
+}) {
+  return (
+    <div role="group" aria-label={label} className="flex border border-foreground/20 text-sm">
+      {options.map((option, index) => (
+        <button
+          key={index}
+          type="button"
+          aria-pressed={selected === index}
+          onClick={() => onSelect(index)}
+          className={cn(
+            "min-h-11 px-4 text-foreground/65 transition-colors hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background",
+            focusRing,
+            next === index && styles.next,
+          )}
+        >
+          {option}
+        </button>
+      ))}
+    </div>
+  );
+}
 
-const STEPS = ["home.stepBefore", "home.stepStart", "home.stepRunning", "home.stepAfter"] as const;
-const PLACES = ["home.placeFolder", "home.placeRelic", "home.placeCommand"] as const;
-const LAST = STEPS.length - 1;
+type RunPhase = "idle" | "flying" | "running" | "stopped";
 
-// Where a value can be read at each step, from apps/docs/development/runner.mdx.
+// Where a value can be read before, during and after a run, from apps/docs/development/runner.mdx.
 const RUNS: {
   name: string;
-  command: string;
-  lanes: readonly [folder: Lane, relic: Lane, command: Lane];
-  results: readonly MessageKey[];
+  /** Whether the project folder holds the value encrypted. */
+  sealed: boolean;
+  results: readonly [before: MessageKey, running: MessageKey, after: MessageKey];
 }[] = [
   {
     name: ".env",
-    command: "npm test",
-    lanes: [[0, 4, "readable"], null, [2, 3, "readable"]],
-    results: ["home.envBefore", "home.envStart", "home.envRunning", "home.envAfter"],
+    sealed: false,
+    results: ["home.envBefore", "home.envRunning", "home.envAfter"],
   },
   {
     name: "relic run",
-    command: "relic run -e development -- npm test",
-    lanes: [
-      [0, 4, "encrypted"],
-      [1, 2, "readable"],
-      [2, 3, "readable"],
-    ],
-    results: ["home.runBefore", "home.runStart", "home.runRunning", "home.runAfter"],
+    sealed: true,
+    results: ["home.runBefore", "home.runStart", "home.runAfter"],
   },
 ];
 
-function RunScene({ onDone }: SceneProps) {
+const RUN_RESULTS: Record<RunPhase, 0 | 1 | 2> = { idle: 0, flying: 1, running: 1, stopped: 2 };
+
+function RunScene() {
   const { t } = useI18n();
+  const { moving } = useContext(SceneContext);
   const [run, setRun] = useState(1);
-  const [step, setStep] = useState(0);
-  const [playing, setPlaying] = useState(false);
+  const [phase, setPhase] = useState<RunPhase>("idle");
   const [ran, setRan] = useState<readonly boolean[]>([false, false]);
-  const { command, lanes, results } = RUNS[run]!;
-  const art = useMemo(() => drawRun(run, step), [run, step]);
+  const { sealed, results } = RUNS[run]!;
+  const running = phase === "running";
+  const busy = phase === "flying" || running;
   const other = 1 - run;
-
-  useEffect(() => {
-    if (!playing) return;
-    const timer = setTimeout(
-      () => {
-        setStep(step + 1);
-        if (step + 1 < LAST) return;
-        setPlaying(false);
-        const next = ran.map((value, index) => value || index === run);
-        setRan(next);
-        if (next.every(Boolean)) onDone();
-      },
-      step === 2 ? 2400 : 1300,
-    );
-    return () => clearTimeout(timer);
-  }, [playing, step, run, ran, onDone]);
-
   const choose = (index: number) => {
     setRun(index);
-    setStep(0);
-    setPlaying(false);
+    setPhase("idle");
   };
+
+  // The value takes a moment to get to the command. The command runs for a moment and stops by itself.
+  useEffect(() => {
+    if (phase !== "flying" && phase !== "running") return;
+    const timer = setTimeout(
+      () => {
+        if (phase === "flying") return setPhase("running");
+        setPhase("stopped");
+        setRan((current) => current.map((value, index) => value || index === run));
+      },
+      phase === "running" ? RUN_MS : moving ? FLY_MS : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [phase, moving, run]);
 
   return (
     <Stage
-      hint={t("home.runHint")}
-      result={t(results[step]!)}
-      aside={
-        <div lang="en-US" dir="ltr" className="flex border border-foreground/20 font-mono text-xs">
-          {RUNS.map(({ name }, index) => (
-            <button
-              key={name}
-              type="button"
-              aria-pressed={run === index}
-              onClick={() => choose(index)}
-              className={cn(
-                "min-h-11 px-4 text-foreground/65 transition-colors hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background",
-                focusRing,
-                !playing && step === LAST && index === other && !ran[other] && styles.next,
-              )}
-            >
-              {name}
-            </button>
-          ))}
-        </div>
+      columns={2}
+      result={t(results[RUN_RESULTS[phase]]!)}
+      places={
+        <>
+          <Place label={t("home.placeFolder")} onPress={() => choose(other)}>
+            {/* The sheet in the folder is the file that anyone can read. */}
+            <Thing
+              name="folder"
+              accent={sealed ? "ink" : "red"}
+              glow={sealed ? undefined : "red"}
+            />
+          </Place>
+          <Place label={t("home.placeCommand")} onPress={() => busy || setPhase("flying")}>
+            <Thing
+              name="app"
+              accent={running ? "light" : "ink"}
+              glow={running ? "ink" : undefined}
+              busy={running}
+              offset={0.4}
+            />
+          </Place>
+        </>
+      }
+      lane={
+        <>
+          <Lane from={at(0, 2)} to={at(1, 2)} flow={phase === "flying"} />
+          <Token look={sealed ? "sealed" : "leaked"} />
+          <span className="relative grid">
+            <Slot />
+            {(running || phase === "stopped") && (
+              <Token
+                look="plain"
+                decode={sealed}
+                className={cn("absolute inset-0", !running && styles.gone)}
+              />
+            )}
+          </span>
+          {phase === "flying" && (
+            <Flight from={at(0, 2)} to={at(1, 2)}>
+              <Token look={sealed ? "sealed" : "plain"} />
+            </Flight>
+          )}
+        </>
       }
     >
-      <div className="mx-auto flex w-full max-w-3xl flex-1 flex-col justify-center">
-        <div className="relative min-h-28 flex-1 sm:min-h-36">
-          <DotScene
-            draw={art}
-            state={`${run}-${step}`}
-            className="absolute inset-0 rtl:-scale-x-100"
-          />
-        </div>
-        <ul className="grid grid-cols-3 gap-x-2 pt-1 pb-5 text-center">
-          {PLACES.map((place, row) => {
-            const [from, to, exposure] = lanes[row] ?? [0, 0, "readable"];
-            const now = step >= from && step < to ? exposure : "none";
-            return (
-              <li key={place} className="flex min-w-0 flex-col items-center gap-1.5">
-                <span className="text-[13px] leading-tight text-foreground/75">{t(place)}</span>
-                <span
-                  className={cn(
-                    "border px-2 py-0.5 text-xs leading-5 transition-colors duration-300",
-                    now === "none" && "border-dashed border-foreground/20 text-foreground/50",
-                    now === "encrypted" && "border-electric-ink/50 bg-electric-ink/10 text-ink",
-                    now === "readable" &&
-                      (row === 0
-                        ? "border-red-600 bg-red-600 text-white"
-                        : "border-foreground bg-foreground text-background"),
-                  )}
-                >
-                  {t(
-                    now === "none"
-                      ? "home.stateNone"
-                      : now === "encrypted"
-                        ? "home.stateEncrypted"
-                        : "home.stateVisible",
-                  )}
-                </span>
-              </li>
-            );
-          })}
-        </ul>
-        <div className="border border-foreground/15 bg-muted/30">
-          <Prompt command={command}>
-            <RunButton
-              next={!playing && step === 0 && !ran[run]}
-              disabled={playing}
-              onClick={() => {
-                setStep(1);
-                setPlaying(true);
-              }}
-            />
-          </Prompt>
-          <div className="grid grid-cols-4 border-t border-border bg-background">
-            {STEPS.map((name, index) => (
-              <button
-                key={name}
-                type="button"
-                aria-pressed={step === index}
-                onClick={() => {
-                  setPlaying(false);
-                  setStep(index);
-                }}
-                className="group flex min-h-12 flex-col items-center justify-center gap-1.5 pt-1 text-xs text-foreground/60 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-pressed:font-medium aria-pressed:text-foreground sm:text-[13px]"
-              >
-                <span aria-hidden="true" className="flex w-full items-center">
-                  <span
-                    className={cn(
-                      "h-px flex-1 transition-colors duration-300",
-                      index === 0 ? "invisible" : index <= step ? "bg-electric-ink" : "bg-border",
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      "size-2.5 border transition-colors duration-300",
-                      index <= step
-                        ? "border-electric-ink bg-electric-ink"
-                        : "border-foreground/40 group-hover:border-foreground",
-                      index === step && "ring-4 ring-electric-ink/20",
-                    )}
-                  />
-                  <span
-                    className={cn(
-                      "h-px flex-1 transition-colors duration-300",
-                      index === LAST ? "invisible" : index < step ? "bg-electric-ink" : "bg-border",
-                    )}
-                  />
-                </span>
-                {t(name)}
-              </button>
-            ))}
-          </div>
-        </div>
+      <div lang="en-US" dir="ltr" className="font-mono text-xs">
+        <Choice
+          label={t("home.followRun")}
+          options={RUNS.map(({ name }) => name)}
+          selected={run}
+          next={phase === "stopped" && ran[run] && !ran[other] ? other : undefined}
+          onSelect={choose}
+        />
       </div>
+      <Action
+        icon="run"
+        next={phase === "idle" && !ran[run]}
+        waiting={busy}
+        onClick={() => setPhase("flying")}
+      >
+        {t("home.runGo")}
+      </Action>
     </Stage>
   );
 }
+
+type CommitState = "leak" | "checking" | "blocked" | "fixed" | "passing" | "done";
 
 const COMMIT_RESULTS: Record<CommitState, MessageKey> = {
   leak: "home.commitLeak",
+  checking: "home.commitLeak",
   blocked: "home.commitBlocked",
   fixed: "home.commitFixed",
+  passing: "home.commitFixed",
   done: "home.commitDone",
 };
 
-function CommitScene({ onDone }: SceneProps) {
-  const { t } = useI18n();
-  const [leaked, setLeaked] = useState(true);
-  const [outcome, setOutcome] = useState<"blocked" | "done" | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const state: CommitState = outcome ?? (leaked ? "leak" : "fixed");
-  const art = useMemo(() => drawCommit(state), [state]);
+// The button leads out of a state that waits. A commit on its way ends by itself.
+const COMMIT_NEXT: Record<CommitState, CommitState> = {
+  leak: "checking",
+  checking: "blocked",
+  blocked: "fixed",
+  fixed: "passing",
+  passing: "done",
+  done: "leak",
+};
 
-  const commit = () => {
-    if (outcome === "done") {
-      setLeaked(true);
-      setOutcome(null);
-      return;
-    }
-    setAttempt(attempt + 1);
-    setOutcome(leaked ? "blocked" : "done");
-    if (!leaked) onDone();
-  };
+function CommitScene() {
+  const { t } = useI18n();
+  const { moving } = useContext(SceneContext);
+  const [state, setState] = useState<CommitState>("leak");
+  const leaked = state === "leak" || state === "checking" || state === "blocked";
+  const blocked = state === "blocked";
+  const busy = state === "checking" || state === "passing";
+  const passed = state === "passing" || state === "done";
+
+  useEffect(() => {
+    if (!busy) return;
+    const duration = state === "checking" ? HIT_MS : PASS_MS;
+    const timer = setTimeout(() => setState(COMMIT_NEXT[state]), moving ? duration : 0);
+    return () => clearTimeout(timer);
+  }, [busy, state, moving]);
 
   return (
     <Stage
-      hint={t("home.commitHint")}
+      columns={3}
       result={t(COMMIT_RESULTS[state])}
-      command="relic guard install"
-    >
-      <div className="mx-auto h-24 w-full max-w-3xl sm:h-32">
-        <DotScene draw={art} state={`${state}-${attempt}`} className="rtl:-scale-x-100" />
-      </div>
-      <div
-        lang="en-US"
-        dir="ltr"
-        className="mt-4 grid flex-1 border border-foreground/15 font-mono text-[13px] md:grid-cols-2"
-      >
-        <div className="min-w-0">
-          <p className="border-b border-border px-4 py-2 text-xs text-foreground/60">
-            src/billing.ts
-          </p>
-          <div className="py-3 leading-8">
-            <Line number={3}>export const stripe = new Stripe(</Line>
-            {/* The line with the key. It switches between the key and its name. */}
-            <button
-              type="button"
-              aria-pressed={!leaked}
-              aria-label={t("home.commitFix")}
-              title={t("home.commitFix")}
-              onClick={() => {
-                setLeaked(!leaked);
-                setOutcome(null);
-              }}
+      places={
+        <>
+          <Place mono label="billing.ts" onPress={() => busy || setState(COMMIT_NEXT[state])}>
+            {/* Line 4 of the file: first the key itself, then its name. */}
+            <Thing name="file" accent={leaked ? "red" : "ink"} glow={leaked ? "red" : undefined} />
+          </Place>
+          <Place mono label="relic guard">
+            <Thing
+              name={blocked ? "guard-stop" : "guard"}
+              accent={blocked ? "red" : "light"}
+              glow={blocked ? "red" : undefined}
+              reaction={blocked ? "shake" : passed ? "pop" : undefined}
+              delay={passed ? PASS_MS / 2 - 80 : 0}
+              offset={0.3}
+            />
+          </Place>
+          <Place mono label="main">
+            <Thing
+              name={state === "done" ? "commits-4" : "commits"}
+              accent="light"
+              glow={state === "done" ? "ink" : undefined}
+              reaction={state === "done" ? "pop" : undefined}
+              offset={0.6}
               className={cn(
-                "group flex w-full items-center text-start transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground",
-                leaked
-                  ? "bg-red-600/10 hover:bg-red-600/20"
-                  : "bg-electric-ink/10 hover:bg-electric-ink/20",
-                outcome === "blocked" && styles.next,
+                "transition-transform duration-500",
+                state !== "done" && "translate-x-[11%]",
+              )}
+            />
+          </Place>
+        </>
+      }
+      lane={
+        <>
+          <Lane from={at(0, 3)} to={at(1, 3)} flow={busy} />
+          <Lane from={at(1, 3)} to={at(2, 3)} flow={state === "passing"} />
+          <Token
+            key={leaked ? "value" : "name"}
+            look={leaked ? "leaked" : "name"}
+            className={leaked ? undefined : styles.fresh}
+          />
+          {/* Where the guard looks at what goes by. It shows the masked value that it stopped. */}
+          {blocked ? (
+            <span
+              aria-hidden="true"
+              lang="en-US"
+              dir="ltr"
+              className={cn(
+                styles.arrive,
+                tokenBox,
+                "relative border-(--leak) bg-[color-mix(in_oklab,var(--leak)_20%,var(--background))] text-red-800 dark:text-red-200",
               )}
             >
-              <span aria-hidden="true" className="w-10 shrink-0 pe-4 text-end text-foreground/40">
-                4
-              </span>
-              <span className="min-w-0 flex-1 truncate whitespace-pre max-sm:text-xs">
-                {leaked ? '  "sk_test_example_4eC39HqLyj",' : "  process.env.STRIPE_SECRET_KEY!,"}
-              </span>
-              <span
-                aria-hidden="true"
-                className="me-1.5 grid size-7 shrink-0 place-items-center border border-foreground/25 bg-background text-foreground/75 transition-colors group-hover:border-foreground group-hover:text-foreground"
-              >
-                <ArrowLeftRight className="size-3.5" />
-              </span>
-            </button>
-            <Line number={5}>);</Line>
-          </div>
-        </div>
-        <div className="flex min-w-0 flex-col border-border bg-muted/30 max-md:border-t md:border-s">
-          <Prompt command={'git commit -m "Add billing"'}>
-            <RunButton again={outcome === "done"} next={outcome === null} onClick={commit} />
-          </Prompt>
-          {/* The output of `formatReport` in apps/cli/commands/guard.ts. */}
-          <div className="min-h-[5.75rem] flex-1 border-t border-border px-4 py-3 text-xs leading-6 max-sm:min-h-[9.5rem]">
-            {outcome === "blocked" && (
-              <div key={attempt} className="site-enter">
-                <p>
-                  <span className="text-red-700 dark:text-red-400">✗</span> <b>relic guard</b> 1
-                  finding in 1 file (staged)
-                </p>
-                <p className="ps-4">src/billing.ts:4:4</p>
-                <p className="ps-4 text-foreground/65">
-                  <span className="text-ink">STRIPE_SECRET_KEY</span> (development) sk********
-                </p>
-              </div>
-            )}
-            {outcome === "done" && (
-              <div className="site-enter">
-                <p>
-                  <span className="text-green-700 dark:text-green-400">✓</span> <b>relic guard</b>{" "}
-                  No leaks found in 1 file (staged)
-                </p>
-                <p className="text-foreground/65">[main 3f2a91c] Add billing</p>
-              </div>
-            )}
-            {outcome === null && <span aria-hidden="true" className={styles.cursor} />}
-          </div>
-        </div>
+              sk********
+            </span>
+          ) : (
+            <span
+              aria-hidden="true"
+              className={cn(
+                styles.gate,
+                "relative size-2.5 border",
+                passed
+                  ? "border-electric-ink bg-electric-ink"
+                  : "border-foreground/40 bg-background",
+              )}
+              style={{ transitionDelay: state === "passing" ? `${PASS_MS / 2 - 80}ms` : undefined }}
+            />
+          )}
+          {state === "done" ? <Token look="name" /> : <Slot />}
+          {(state === "checking" || blocked) && (
+            <Flight how="back" from={at(0, 3)} to={34}>
+              <Token look="leaked" />
+            </Flight>
+          )}
+          {state === "passing" && (
+            <Flight from={at(0, 3)} to={at(2, 3)} duration={PASS_MS}>
+              <Token look="name" />
+            </Flight>
+          )}
+        </>
+      }
+    >
+      {/* Line 4 of src/billing.ts as the editor shows it. On a narrow screen it has a row to itself. */}
+      <div className="flex min-w-0 max-sm:basis-full">
+        <code
+          lang="en-US"
+          dir="ltr"
+          className={cn(
+            "min-w-0 truncate px-3 py-2.5 font-mono text-xs transition-colors sm:text-[13px]",
+            leaked ? "bg-(--leak)/15" : "bg-electric-ink/10",
+          )}
+        >
+          <span aria-hidden="true" className="me-3 text-foreground/40 select-none">
+            4
+          </span>
+          {leaked ? `"${VALUE}",` : `process.env.${NAME}!,`}
+        </code>
       </div>
+      <Action
+        icon={state === "done" ? "again" : blocked ? undefined : "run"}
+        next={!busy && state !== "done"}
+        waiting={busy}
+        onClick={() => setState(COMMIT_NEXT[state])}
+      >
+        {blocked ? (
+          t("home.commitFix")
+        ) : state === "done" ? (
+          t("common.retry")
+        ) : (
+          <code lang="en-US" className="font-mono text-[13px]">
+            git commit
+          </code>
+        )}
+      </Action>
     </Stage>
   );
 }
 
-function Line({ number, children }: { number: number; children: string }) {
-  return (
-    <p className="flex whitespace-pre">
-      <span aria-hidden="true" className="w-10 shrink-0 pe-4 text-end text-foreground/40">
-        {number}
-      </span>
-      <span className="max-sm:text-xs">{children}</span>
-    </p>
-  );
+const PEOPLE = ["Noah", "Mia"] as const;
+const REMOVED = "noah@example.com";
+
+interface Attempt {
+  who: number;
+  /** A number of its own for each try, so that the same key can be tried twice. */
+  round: number;
+  fits: boolean;
+  landed: boolean;
 }
 
-const PEOPLE: { name: string; role: MessageKey; removable?: boolean }[] = [
-  { name: "Ada", role: "home.roleOwner" },
-  { name: "Noah", role: "home.roleCollaborator", removable: true },
-  { name: "Mia", role: "home.roleCollaborator", removable: true },
-  { name: "CI", role: "home.roleService" },
-];
-
-// Synthetic ciphertext of one value, before and after the project gets a new key.
-const SEALED = ["pTyGJMuHbEL31IeL2HPcHyGcFRl1SPnX", "V5zjR3j1twdTKWTddB+XhkAS1voQG6yy"] as const;
-
-function ShareScene({ onDone }: SceneProps) {
+function ShareScene() {
   const { t } = useI18n();
-  const [removed, setRemoved] = useState<string | null>(null);
-  const [tried, setTried] = useState<string | null>(null);
-  const [attempt, setAttempt] = useState(0);
-  const version = removed ? 4 : 3;
-  const versionOf = (name: string) => (name === removed ? 3 : version);
-  const triedVersion = tried === null ? null : tried === removed ? 3 : version;
-  const art = useMemo(() => drawLock(version, triedVersion), [version, triedVersion]);
-  const others = PEOPLE.filter(({ name, removable }) => removable && name !== removed);
+  const { moving } = useContext(SceneContext);
+  const [removed, setRemoved] = useState(false);
+  const [attempt, setAttempt] = useState<Attempt | null>(null);
+  // The last key that got to the project. The sentence stays while the next one is on its way.
+  const [last, setLast] = useState<Pick<Attempt, "who" | "fits"> | null>(null);
+  const [tried, setTried] = useState<readonly boolean[]>([false, false]);
+  const [beat, setBeat] = useState(0);
+  const flying = attempt !== null && !attempt.landed;
+  const open = Boolean(attempt?.landed && attempt.fits);
+  const refused = Boolean(attempt?.landed && !attempt.fits);
+  // Removing Noah gives the project a new key. Noah keeps the old one.
+  const versions = [3, removed ? 4 : 3];
+  // After the removal, the old key is the one to try first.
+  const next = removed ? tried.indexOf(false) : -1;
 
-  // What to press next: try a key, remove its owner, then try a key that still fits.
-  const next = !tried
-    ? { name: "Noah", action: "try" }
-    : !removed
-      ? {
-          name: PEOPLE.find(({ name }) => name === tried)?.removable ? tried : "Noah",
-          action: "remove",
-        }
-      : tried === removed
-        ? { name: others[0]!.name, action: "try" }
-        : null;
+  useEffect(() => {
+    if (!attempt || attempt.landed) return;
+    const timer = setTimeout(
+      () => {
+        setAttempt({ ...attempt, landed: true });
+        setLast(attempt);
+        setBeat((current) => current + 1);
+      },
+      moving ? HIT_MS : 0,
+    );
+    return () => clearTimeout(timer);
+  }, [attempt, moving]);
+
+  const tryKey = (who: number) => {
+    setAttempt({
+      who,
+      round: (attempt?.round ?? 0) + 1,
+      fits: !removed || who !== 0,
+      landed: false,
+    });
+    if (removed) setTried((current) => current.map((value, index) => value || index === who));
+  };
+
+  const keyChip = (who: number) => (
+    <span
+      key={`${who}-${versions[who]}`}
+      aria-hidden="true"
+      className={cn(
+        "relative inline-flex h-7 items-center border bg-background px-2 text-xs whitespace-nowrap",
+        removed && who === 0
+          ? "border-foreground/20 text-foreground/45"
+          : "border-foreground/40 text-foreground/85",
+        versions[who]! > 3 && styles.fresh,
+      )}
+    >
+      {t("home.shareKey", { version: versions[who]! })}
+    </span>
+  );
+
+  const keyOf = (who: number) => {
+    const old = removed && who === 0;
+    return (
+      <button
+        type="button"
+        aria-label={`${t("home.shareTry")}: ${PEOPLE[who]}, ${t("home.shareKey", { version: versions[who]! })}`}
+        onClick={() => tryKey(who)}
+        className={cn(
+          place,
+          "group justify-self-center border-foreground/15 bg-muted/25 transition-colors hover:border-foreground/45 hover:bg-muted/60",
+          focusRing,
+          next === who && styles.next,
+        )}
+      >
+        <Thing
+          name={versions[who]! > 3 ? "key-cut" : "key"}
+          tone={old ? "mute" : "ink"}
+          reaction={attempt?.who === who ? "turn" : undefined}
+          beat={attempt?.round}
+          offset={who / 2}
+          className="transition-transform duration-200 group-hover:-translate-y-1 group-active:translate-y-0"
+        />
+        <span
+          dir="ltr"
+          className={cn(placeLabel, old ? "text-foreground/45 line-through" : "text-foreground/85")}
+        >
+          {PEOPLE[who]}
+        </span>
+      </button>
+    );
+  };
 
   const result = () => {
-    if (!tried) return t("home.shareBefore");
-    if (tried === removed) return t("home.shareAfter", { name: tried });
-    return t("home.shareFits", { name: tried });
+    if (last) return t(last.fits ? "home.shareFits" : "home.shareOld", { name: PEOPLE[last.who]! });
+    return removed ? t("home.shareAfter", { name: PEOPLE[0] }) : t("home.shareBefore");
   };
 
   return (
     <Stage
-      hint={t("home.shareHint")}
+      columns={3}
       result={result()}
-      command={`relic member remove ${(removed ?? "noah").toLowerCase()}@example.com`}
-      aside={
-        // It keeps its place while hidden, so the scene does not move when it appears.
-        <button
-          type="button"
-          onClick={() => {
-            setRemoved(null);
-            setTried(null);
-          }}
-          className={cn(rowActionButton, !removed && "invisible")}
-        >
-          <RotateCcw aria-hidden="true" className="size-3.5" />
-          {t("common.retry")}
-        </button>
+      places={
+        <>
+          {keyOf(0)}
+          <Place label={t("settings.project")}>
+            <Thing
+              name={open ? "chest-open" : "chest"}
+              accent="light"
+              glow={open ? "ink" : refused ? "red" : undefined}
+              reaction={refused ? "shake" : open || removed ? "pop" : undefined}
+              beat={beat}
+              offset={0.25}
+            />
+          </Place>
+          {keyOf(1)}
+        </>
+      }
+      lane={
+        <>
+          <Lane from={at(0, 3)} to={at(1, 3)} flow={flying && attempt.who === 0} />
+          <Lane from={at(1, 3)} to={at(2, 3)} flow={flying && attempt.who === 1} reverse />
+          {keyChip(0)}
+          {/* The value under the project key. A new key gives it a new ciphertext. */}
+          <Token
+            look={open ? "plain" : "sealed"}
+            cipher={removed ? 1 : 0}
+            className={cn("relative", refused && styles.refused)}
+          />
+          {keyChip(1)}
+          {attempt && (
+            <Flight
+              key={attempt.round}
+              how={attempt.fits ? "into" : "back"}
+              from={at(attempt.who * 2, 3)}
+              to={attempt.who === 0 ? 30 : 70}
+            >
+              {keyChip(attempt.who)}
+            </Flight>
+          )}
+        </>
       }
     >
-      <div className="grid flex-1 gap-x-10 gap-y-4 md:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        <div className="flex min-w-0 flex-col">
-          <div className="relative min-h-36 flex-1">
-            <DotScene
-              draw={art}
-              state={`${version}-${tried}-${attempt}`}
-              className="absolute inset-0"
-            />
-          </div>
-          <div className="flex min-h-14 items-center justify-between gap-4 border border-foreground/15 bg-muted/30 px-4 py-2">
-            <p lang="en-US" dir="ltr" className="min-w-0 font-mono text-xs leading-5">
-              <span className="block text-foreground/60">shop / DATABASE_URL</span>
-              <span className="block truncate text-ink">{SEALED[removed ? 1 : 0]}</span>
-            </p>
-            <KeyChip version={version} />
-          </div>
-        </div>
-        <ul className="grid content-start gap-px self-center border border-foreground/15 bg-border text-sm">
-          {PEOPLE.map((person) => (
-            <Person
-              key={person.name}
-              {...person}
-              version={versionOf(person.name)}
-              tried={tried === person.name}
-              removed={removed === person.name}
-              next={next?.name === person.name ? next.action : undefined}
-              onTry={() => {
-                setTried(person.name);
-                setAttempt(attempt + 1);
-                if (removed && person.name !== removed) onDone();
-              }}
-              settled={removed !== null}
-              onRemove={
-                person.removable
-                  ? () => {
-                      setRemoved(person.name);
-                      setTried(person.name);
-                      setAttempt(attempt + 1);
-                    }
-                  : undefined
-              }
-            />
-          ))}
-        </ul>
-      </div>
-    </Stage>
-  );
-}
-
-interface PersonProps {
-  name: string;
-  role: MessageKey;
-  version: number;
-  tried: boolean;
-  removed: boolean;
-  /** Someone has been removed, so nobody else can be. */
-  settled: boolean;
-  next?: string;
-  onTry: () => void;
-  onRemove?: () => void;
-}
-
-/** Someone with a copy of the project key. Their key can be tried in the lock. */
-function Person({
-  name,
-  role,
-  version,
-  tried,
-  removed,
-  settled,
-  next,
-  onTry,
-  onRemove,
-}: PersonProps) {
-  const { t } = useI18n();
-  const art = useMemo(() => drawCopy(version, tried, removed), [version, tried, removed]);
-
-  return (
-    <li
-      className={cn(
-        "relative flex min-h-[3.75rem] flex-wrap items-center gap-x-3 gap-y-1 bg-background py-2 ps-4 pe-2 transition-colors",
-        tried && (removed ? "bg-red-600/[0.08]" : "bg-electric-ink/[0.07]"),
-      )}
-    >
-      {tried && (
-        <span
-          aria-hidden="true"
-          className={cn(
-            "absolute inset-y-0 start-0 w-0.5",
-            removed ? "bg-red-600" : "bg-electric-ink",
-          )}
-        />
-      )}
-      <span className="block h-8 w-14 shrink-0 max-sm:hidden">
-        <DotScene draw={art} state={`${version}-${tried}-${removed}`} cell={3} />
-      </span>
-      <span className="min-w-0 flex-1 basis-24">
-        <span className="flex items-baseline gap-2">
-          <span dir="ltr" className={cn("truncate font-medium", removed && "line-through")}>
-            {name}
-          </span>
+      {/* The command that removes someone, and what it prints. */}
+      <code
+        lang="en-US"
+        dir="ltr"
+        className="flex min-w-0 flex-1 basis-56 items-center px-3 py-1.5 font-mono text-[11px] leading-relaxed text-foreground/85 max-sm:min-h-[calc(2lh+0.75rem)] max-sm:basis-full sm:text-xs"
+      >
+        <span>
           <span
-            key={version}
-            className={cn(
-              "px-1 text-xs whitespace-nowrap",
-              removed ? "text-foreground/50" : "text-ink",
-              version > 3 && styles.fresh,
-            )}
+            aria-hidden="true"
+            className={cn("select-none", removed ? "text-ink" : "opacity-45")}
           >
-            {t("home.shareKey", { version })}
+            {removed ? "✔ " : "$ "}
           </span>
+          {removed
+            ? `Removed ${REMOVED} and rotated the project key`
+            : `relic member remove ${REMOVED}`}
         </span>
-        <span className="block truncate text-xs text-foreground/60">{t(role)}</span>
-      </span>
-      <span className="flex shrink-0 gap-1.5">
-        {onRemove && (
-          <button
-            type="button"
-            onClick={onRemove}
-            aria-label={`${t("settings.remove")}: ${name}`}
-            // It keeps its place after a removal, so the rows keep their height.
-            className={cn(
-              rowDangerButton,
-              next === "remove" && styles.next,
-              settled && "invisible",
-            )}
-          >
-            {t("settings.remove")}
-          </button>
-        )}
-        <button
-          type="button"
-          aria-pressed={tried}
-          aria-label={`${t("home.shareTry")}: ${name}`}
-          onClick={onTry}
-          className={cn(rowActionButton, next === "try" && styles.next)}
-        >
-          {t("home.shareTry")}
-        </button>
-      </span>
-    </li>
-  );
-}
-
-function KeyChip({ version }: { version: number }) {
-  const { t } = useI18n();
-  return (
-    <span
-      key={version}
-      className={cn(
-        "shrink-0 border border-electric-ink/40 bg-electric-ink/10 px-2 py-1 text-xs whitespace-nowrap text-ink",
-        version > 3 && styles.fresh,
-      )}
-    >
-      {t("home.shareKey", { version })}
-    </span>
+      </code>
+      <Action
+        icon={removed ? "again" : undefined}
+        next={!removed}
+        onClick={() => {
+          setRemoved(!removed);
+          setAttempt(null);
+          setLast(null);
+          setTried([false, false]);
+          setBeat((current) => current + 1);
+        }}
+      >
+        {removed ? t("common.retry") : t("home.shareRemove", { name: PEOPLE[0] })}
+      </Action>
+    </Stage>
   );
 }

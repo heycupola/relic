@@ -26,7 +26,7 @@ const SECRETS = [
 
 /** One set of secrets under a line that the reader can drag: readable on the device, sealed on the server. */
 export function WhoSees() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const ref = useRef<HTMLDivElement>(null);
   const [seam, setSeam] = useState(100);
   const [dragging, setDragging] = useState(false);
@@ -49,23 +49,6 @@ export function WhoSees() {
 
   return (
     <div ref={ref} className="flex min-w-0 flex-col border-border max-md:border-t md:border-s">
-      {/* The readable side stays on the left in every language, like the line below. */}
-      <div dir="ltr" className="grid grid-cols-2 border-b border-border text-sm">
-        {(["home.seesDevice", "home.seesServer"] as const).map((viewer, index) => (
-          <button
-            key={viewer}
-            type="button"
-            aria-pressed={index === 0 ? seam === 100 : seam === 0}
-            onClick={() => setSeam(index === 0 ? 100 : 0)}
-            className={cn(
-              "min-h-12 px-5 py-2 font-medium text-foreground/60 transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-pressed:bg-muted/40 aria-pressed:text-foreground sm:px-8",
-              index === 0 ? "text-start" : "border-s border-border text-end lg:pe-12",
-            )}
-          >
-            {t(viewer)}
-          </button>
-        ))}
-      </div>
       <div
         lang="en-US"
         dir="ltr"
@@ -73,6 +56,18 @@ export function WhoSees() {
         className={cn(styles.seam, "relative overflow-hidden")}
         style={{ "--seam": `${seam}%` } as CSSProperties}
       >
+        {/* Each side is named next to the line, and the names move with it. */}
+        <div
+          aria-hidden="true"
+          className="relative h-11 border-b border-border text-[13px] font-medium"
+        >
+          <span lang={locale} dir="auto" className={cn(styles.device, "px-3")}>
+            {t("home.seesDevice")}
+          </span>
+          <span lang={locale} dir="auto" className={cn(styles.server, "px-3 text-ink")}>
+            {t("home.seesServer")}
+          </span>
+        </div>
         <dl className="divide-y divide-border font-mono text-[13px] sm:text-sm">
           {SECRETS.map(([name, value, sealed]) => (
             <div key={name} className="py-4">

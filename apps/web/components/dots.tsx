@@ -1,9 +1,25 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 
 const FRAME_MS = 1000 / 24;
+const REDUCED_MOTION = "(prefers-reduced-motion: reduce)";
+
+function watchMotion(onChange: () => void) {
+  const query = window.matchMedia(REDUCED_MOTION);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** Whether the reader has asked for less motion. It is false until the page runs in the browser. */
+export function useReducedMotion() {
+  return useSyncExternalStore(
+    watchMotion,
+    () => window.matchMedia(REDUCED_MOTION).matches,
+    () => false,
+  );
+}
 
 export interface Surface {
   ctx: CanvasRenderingContext2D;
@@ -24,7 +40,7 @@ export function useCanvas(paint: ((surface: Surface) => void) | null, deps: read
     const ctx = canvas?.getContext("2d");
     if (!canvas || !ctx || !paint) return;
 
-    const motion = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const motion = window.matchMedia(REDUCED_MOTION);
     let visible = false;
     let request = 0;
     let previous = 0;

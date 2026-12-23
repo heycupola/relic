@@ -50,15 +50,29 @@ html:has(dialog:modal) {
   }
 }
 
-/* The dots of the lock, as a seam between two sections. */
+/*
+ * The dots of the lock, as a seam between two sections. They fill the space they stand in: the
+ * first and the last dot are 2px from the line beside them, in each row and in each column.
+ */
 @utility site-seam {
+  height: 22px;
   background-image: radial-gradient(
     circle,
     color-mix(in oklab, var(--foreground) 26%, transparent) 1px,
     transparent 1.25px
   );
   background-size: 8px 8px;
-  background-position: center;
+  /* A window narrower than the container has no lines at its sides: a whole number of columns. */
+  background-repeat: round repeat;
+  background-position: 0 -1px;
+
+  /* Between the two lines of the container there are 1022px: 128 columns and 2px at each end. */
+  @container (width >= 64rem) {
+    border-inline: 1px solid transparent;
+    background-clip: padding-box;
+    background-repeat: repeat;
+    background-position: -1px -1px;
+  }
 }
 
 @utility site-heading {
