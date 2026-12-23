@@ -83,8 +83,9 @@ export function useCanvas(
       tick(performance.now());
     };
 
-    const intersection = new IntersectionObserver(([entry]) => {
-      visible = Boolean(entry?.isIntersecting);
+    const intersection = new IntersectionObserver((entries) => {
+      // When several changes arrive at once, the last one says where the canvas is now.
+      visible = Boolean(entries.at(-1)?.isIntersecting);
       sync();
     });
     const resize = new ResizeObserver(sync);
@@ -243,8 +244,8 @@ export function DotObject({ name, seconds = 9, className }: DotObjectProps) {
     if (!canvas) return;
     let disposed = false;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return;
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
         loadSheet(name).then(
           (data) => {

@@ -4,7 +4,6 @@
   "home.headline": "Geheimen voor je code,",
   "home.subhead": "niet voor je prompts.",
   "home.description": "Relic is een open-source geheimenbeheerder. Waarden worden {device}, je app draait {env} en code-agents {names}.",
-  "home.start": "Aan de slag",
   "home.watch": "Demo bekijken",
   "home.demos": "Relic-demo’s",
   "home.chooseDemo": "Kies een demo",

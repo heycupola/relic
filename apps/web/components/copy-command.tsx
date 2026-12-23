@@ -10,8 +10,6 @@ interface CopyCommandProps {
   command: string;
   label?: string;
   compact?: boolean;
-  /** Shows a button with a word on it in place of the icon. */
-  prominent?: boolean;
 }
 
 interface CopyButtonProps {
@@ -47,12 +45,7 @@ export function CopyButton({ state, children, label, onClick }: CopyButtonProps)
   );
 }
 
-export function CopyCommand({
-  command,
-  label,
-  compact = false,
-  prominent = false,
-}: CopyCommandProps) {
+export function CopyCommand({ command, label, compact = false }: CopyCommandProps) {
   const { t } = useI18n();
   const { state, copy } = useCopyToClipboard();
   const copyLabel = label ?? t("common.copyCommand", { command });
@@ -61,10 +54,8 @@ export function CopyCommand({
     <div className="@container min-w-0">
       <div
         className={cn(
-          "flex items-center gap-2 border bg-muted/30",
-          prominent ? "border-foreground/20" : "border-border",
+          "flex items-center gap-2 border border-border bg-muted/30",
           compact ? "py-1 ps-3 pe-1" : "py-2 ps-3 pe-1 sm:ps-4 sm:pe-2",
-          prominent && "sm:pe-1.5",
         )}
       >
         <code
@@ -80,28 +71,22 @@ export function CopyCommand({
           </span>
           {command}
         </code>
-        {prominent ? (
-          <CopyButton state={state} label={copyLabel} onClick={() => copy(command)}>
-            {t("common.copy")}
-          </CopyButton>
-        ) : (
-          <button
-            type="button"
-            onClick={() => copy(command)}
-            aria-label={copyLabel}
-            title={copyLabel}
-            className={cn(
-              "grid size-11 shrink-0 place-items-center text-foreground/65 transition-colors hover:bg-muted hover:text-foreground",
-              focusRing,
-            )}
-          >
-            {state === "copied" ? (
-              <Check className="size-4 text-ink" aria-hidden="true" />
-            ) : (
-              <Copy className="size-4" aria-hidden="true" />
-            )}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => copy(command)}
+          aria-label={copyLabel}
+          title={copyLabel}
+          className={cn(
+            "grid size-11 shrink-0 place-items-center text-foreground/65 transition-colors hover:bg-muted hover:text-foreground",
+            focusRing,
+          )}
+        >
+          {state === "copied" ? (
+            <Check className="size-4 text-ink" aria-hidden="true" />
+          ) : (
+            <Copy className="size-4" aria-hidden="true" />
+          )}
+        </button>
       </div>
       <output
         aria-live="polite"

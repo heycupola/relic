@@ -68,7 +68,6 @@
   "common.errorDescription": "This page couldn’t load. Try again or return to the homepage.",
   "common.reference": "Reference: {id}",
   "common.retry": "Try again",
-  "common.installation": "Installation",
   "common.installMethods": "Installation methods",
   "common.copyInstall": "Copy installation command",
   "common.installGuide": "Installation guide",

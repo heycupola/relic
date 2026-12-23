@@ -4,7 +4,6 @@
   "home.headline": "Kodunuz için sırlar,",
   "home.subhead": "istemleriniz için değil.",
   "home.description": "Relic açık kaynaklı bir sır yöneticisidir. Değerler {device}, uygulamanız {env} çalışır ve kodlama ajanları {names}.",
-  "home.start": "Başlayın",
   "home.watch": "Demoyu izle",
   "home.demos": "Relic demoları",
   "home.chooseDemo": "Bir demo seçin",

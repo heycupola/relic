@@ -68,7 +68,6 @@
   "common.errorDescription": "Ez az oldal nem töltődött be. Próbáld újra, vagy térj vissza a kezdőlapra.",
   "common.reference": "Hivatkozás: {id}",
   "common.retry": "Próbáld újra",
-  "common.installation": "Telepítés",
   "common.installMethods": "Telepítési módok",
   "common.copyInstall": "Telepítési parancs másolása",
   "common.installGuide": "Telepítési útmutató",

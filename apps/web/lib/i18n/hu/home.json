@@ -4,7 +4,6 @@
   "home.headline": "Titkok a kódodnak,",
   "home.subhead": "nem a promptjaidnak.",
   "home.description": "A Relic nyílt forráskódú titokkezelő. Az értékek {device}, az alkalmazásod {env} fut, a kódoló ügynökök pedig {names}.",
-  "home.start": "Kezdés",
   "home.watch": "Demó megtekintése",
   "home.demos": "Relic-demók",
   "home.chooseDemo": "Demó választása",

@@ -18,6 +18,7 @@ import { useReducedMotion } from "./dots";
 import styles from "./follow-secret.module.css";
 import { SectionHead } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
+import { StageField } from "./stage-field";
 import { type SwayName, SwayObject, type SwayTone } from "./sway-object";
 import { Tabs } from "./tabs";
 
@@ -57,9 +58,12 @@ export function FollowSecret() {
   useEffect(() => {
     if (!panel.current) return;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        setVisible(Boolean(entry?.isIntersecting));
-        if (entry && entry.intersectionRatio >= 0.4) setNudge((count) => count || 1);
+      (entries) => {
+        // A fast scroll can cross both thresholds before the page hears of the first one.
+        setVisible(Boolean(entries.at(-1)?.isIntersecting));
+        if (entries.some((entry) => entry.intersectionRatio >= 0.4)) {
+          setNudge((count) => count || 1);
+        }
       },
       { threshold: [0, 0.4] },
     );
@@ -117,13 +121,15 @@ export function FollowSecret() {
           id={`${id}-panel`}
           role="tabpanel"
           aria-labelledby={`${id}-${selected}`}
-          className={cn("grid", gutter)}
+          className="grid"
         >
           {SCENES.map(({ title, Scene }, index) => (
             <div
               key={title}
+              // A scene that is not shown takes no focus, even in the moment before it is hidden.
+              inert={selected !== index}
               className={cn(
-                "col-start-1 row-start-1 mx-auto flex w-full max-w-2xl min-w-0 flex-col pt-6 pb-8",
+                "col-start-1 row-start-1 flex min-w-0 flex-col",
                 selected !== index && "invisible",
               )}
             >
@@ -144,49 +150,62 @@ export function FollowSecret() {
   );
 }
 
-const COLUMNS = { 2: "grid-cols-2", 3: "grid-cols-3" } as const;
+/** How far along the lane a place stands, in percent. Every scene has three places. */
+const at = (index: number) => ((index + 0.5) / 3) * 100;
 
-/** How far along the lane a place stands, in percent. */
-const at = (index: number, columns: number) => ((index + 0.5) / columns) * 100;
-
-/** A scene from top to bottom: the places, the lane a value moves along, what it shows, and the bar. */
+/**
+ * A scene from top to bottom: three places on a floor of dots, the lane a value moves along, and a
+ * strip with what the scene shows and what to press.
+ */
 function Stage({
-  columns,
+  state,
   places,
   lane,
   result,
+  results,
   children,
 }: {
-  columns: keyof typeof COLUMNS;
-  /** One place for each column. */
+  /** A name for what the scene shows now. The floor looks at the stage again when it changes. */
+  state: string;
+  /** One place for each third of the stage. */
   places: ReactNode;
   /** What stands under each place, and whatever is on its way between them. */
   lane: ReactNode;
   result: string;
-  /** The bar: what the scene is about on one side, and the button on the other. */
+  /** Every sentence the scene can show. The strip is as tall as the longest of them needs. */
+  results: readonly string[];
+  /** What the scene is about, and the button. */
   children: ReactNode;
 }) {
+  const { shown, nudge } = useContext(SceneContext);
+
   return (
-    <div className={cn(styles.stage, "flex flex-1 flex-col border border-foreground/15")}>
-      <div className="flex flex-1 flex-col justify-center px-2 pt-5 sm:px-8 sm:pt-7">
-        <div className={cn("grid", COLUMNS[columns])}>{places}</div>
-        <div
-          className={cn(
-            "relative isolate mt-1.5 grid h-8 items-center justify-items-center",
-            COLUMNS[columns],
-          )}
-        >
+    <div data-stage={state} className={cn(styles.stage, "flex flex-1 flex-col")}>
+      <div className="relative flex flex-1 flex-col justify-center overflow-hidden pt-7 pb-8 sm:pt-10 sm:pb-11">
+        <StageField state={state} sweep={nudge} paused={!shown} />
+        <div className="relative grid grid-cols-3">{places}</div>
+        <div className="relative isolate mt-2 grid h-8 grid-cols-3 items-center justify-items-center sm:mt-3">
           {lane}
         </div>
       </div>
-      <p
-        aria-live="polite"
-        className="mx-auto my-4 flex min-h-[3lh] max-w-xl items-center px-3 text-center text-sm leading-relaxed text-pretty sm:min-h-[2lh] sm:px-4 sm:text-[0.9375rem]"
-      >
-        {result}
-      </p>
-      <div className="flex min-h-14 flex-wrap items-center justify-between gap-2 border-t border-foreground/15 bg-muted/30 p-1.5">
-        {children}
+      <div className="flex flex-col gap-x-10 gap-y-3 border-t border-border px-5 py-4 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:px-12">
+        {/* The sentences share one cell, so the strip keeps its height when the sentence changes. */}
+        <div className="grid min-w-0 items-center text-[0.9375rem] leading-relaxed text-pretty lg:max-w-lg lg:flex-1">
+          {results.map(
+            (text) =>
+              text !== result && (
+                <p key={text} aria-hidden="true" className="invisible col-start-1 row-start-1">
+                  {text}
+                </p>
+              ),
+          )}
+          <p aria-live="polite" className="col-start-1 row-start-1">
+            {result}
+          </p>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -194,19 +213,22 @@ function Stage({
 
 // A place has the same box whether it can be pressed or not, so the objects stand in one row.
 const place = "flex min-w-0 flex-col items-center border px-0.5 pt-1 pb-1.5 sm:px-2";
-const placeLabel = "mt-1 max-w-full truncate px-1 text-[13px] leading-5";
+const placeLabel = "mt-1 max-w-full truncate px-1 text-[13px] leading-5 sm:mt-2";
 
 /** Somewhere a value can be: an object, and its name below it. */
 function Place({
   label,
   mono = false,
+  off = false,
   onPress,
   children,
 }: {
   label: string;
   /** For a name that is written the same in every language, such as a file name. */
   mono?: boolean;
-  /** A shortcut for the pointer. A button in the bar does the same for everyone. */
+  /** The place has no part in what happens now. */
+  off?: boolean;
+  /** A shortcut for the pointer. A button in the strip does the same for everyone. */
   onPress?: () => void;
   children: ReactNode;
 }) {
@@ -223,8 +245,14 @@ function Place({
         children
       )}
       <span
+        data-clear=""
         {...(mono && { lang: "en-US", dir: "ltr" })}
-        className={cn(placeLabel, "text-foreground/70", mono && "font-mono text-xs")}
+        className={cn(
+          placeLabel,
+          "transition-colors duration-300",
+          off ? "text-foreground/40 line-through" : "text-foreground/70",
+          mono && "font-mono text-xs",
+        )}
       >
         {label}
       </span>
@@ -262,17 +290,21 @@ interface ThingProps {
   name: SwayName;
   tone?: SwayTone;
   accent?: SwayTone;
-  /** A soft light behind the object. */
-  glow?: "ink" | "red";
-  /** The object sways while it has something to do. */
+  /** The floor lights up around the object. */
+  halo?: "ink" | "red";
+  /** The object sways while it has something to do, and its halo sends out ripples. */
   busy?: boolean;
+  /** A new number sends one wide ripple from the object over the whole floor. */
+  wave?: number;
   /** How the object answers what just happened. A new `beat` plays the same answer again. */
   reaction?: keyof typeof REACTIONS;
   beat?: number;
   /** Milliseconds before the object answers. */
   delay?: number;
-  /** Its place in the row, from 0. Each object starts its sway a little after the one before it. */
+  /** Its place in the row, from 0. Each object sways as the light that crosses the floor gets to it. */
   order?: number;
+  /** The object stands in a box of its own, so the floor leaves it alone while nothing happens. */
+  boxed?: boolean;
   className?: string;
 }
 
@@ -281,12 +313,14 @@ function Thing({
   name,
   tone,
   accent,
-  glow,
+  halo,
   busy = false,
+  wave,
   reaction,
   beat,
   delay = 0,
   order = 0,
+  boxed = false,
   className,
 }: ThingProps) {
   const { shown, nudge } = useContext(SceneContext);
@@ -304,8 +338,13 @@ function Thing({
   }, [reaction, beat, delay]);
 
   return (
-    <span className={cn("relative block size-20 sm:size-32", className)}>
-      <span aria-hidden="true" className={styles.glow} data-tone={glow} />
+    <span
+      data-halo={halo ?? ""}
+      data-wave={wave}
+      {...(busy && { "data-live": "" })}
+      {...(!boxed && { "data-pad": "" })}
+      className={cn("relative block size-24 sm:size-36 lg:size-44", className)}
+    >
       <span ref={ref} className="relative block size-full">
         <SwayObject
           name={name}
@@ -313,7 +352,7 @@ function Thing({
           accent={accent}
           swaying={busy}
           nudge={nudge}
-          delay={order * 150}
+          delay={90 + order * 310}
           paused={!shown}
           className="size-full"
         />
@@ -342,6 +381,9 @@ const TOKENS: Record<TokenLook, string> = {
   leaked: "border-(--leak) bg-(--leak) text-white",
   name: "border-foreground/30 bg-muted text-foreground/85",
 };
+
+// The colour of the wake that a value leaves on the floor.
+const WAKES: Record<TokenLook, string> = { sealed: "ink", plain: "", leaked: "red", name: "" };
 
 const tokenBox =
   "inline-flex h-7 items-center border px-1.5 font-mono text-[11px] leading-none whitespace-nowrap sm:px-2 sm:text-xs";
@@ -425,42 +467,52 @@ function Token({ look, cipher = 0, decode = false, className }: TokenProps) {
 }
 
 /** A place with no value in it. */
-function Slot() {
+function Slot({ className }: { className?: string }) {
   return (
     <span
       aria-hidden="true"
-      className={cn(styles.token, tokenBox, "border-dashed border-foreground/25 bg-background")}
+      className={cn(
+        styles.token,
+        tokenBox,
+        "border-dashed border-foreground/25 bg-background transition-opacity duration-300",
+        className,
+      )}
     />
   );
 }
 
-/** The dots between two places. They light up while something is on its way. */
-function Lane({ from, to, flow = false }: { from: number; to: number; flow?: boolean }) {
+/** The way between two places. The floor draws its dots. */
+function Lane({ from, to }: { from: number; to: number }) {
   return (
     <span
+      data-lane=""
       aria-hidden="true"
-      className={cn(styles.lane, flow && styles.flow)}
+      className={styles.lane}
       style={{ insetInlineStart: `${from}%`, insetInlineEnd: `${100 - to}%` }}
     />
   );
 }
 
-/** Something on its way along the lane: it arrives, it is taken in, or it is sent back. */
+/** A value on its way along the lane: it arrives, it is taken in, or it is sent back. */
 function Flight({
   from,
   to,
+  look,
   how = "go",
   duration,
   children,
 }: {
   from: number;
   to: number;
+  /** How the value looks on its way. The floor lights up behind it in the same colour. */
+  look: TokenLook;
   how?: "go" | "into" | "back";
   duration?: number;
-  children: ReactNode;
+  children?: ReactNode;
 }) {
   return (
     <span
+      data-flight={WAKES[look]}
       aria-hidden="true"
       className={cn(styles.flight, styles[how])}
       style={
@@ -471,7 +523,7 @@ function Flight({
         } as CSSProperties
       }
     >
-      {children}
+      {children ?? <Token look={look} />}
     </span>
   );
 }
@@ -480,6 +532,7 @@ function Flight({
 const FLY_MS = 620;
 const HIT_MS = 380;
 const PASS_MS = 900;
+const OPEN_MS = 620;
 const RUN_MS = 2600;
 
 /** The one button of a scene. A ring marks it while it is the thing to press. */
@@ -501,6 +554,7 @@ function Action({
   return (
     <button
       type="button"
+      data-action=""
       aria-disabled={waiting || undefined}
       onClick={() => waiting || onClick()}
       className={cn(
@@ -552,7 +606,11 @@ function Choice({
   );
 }
 
-type RunPhase = "idle" | "flying" | "running" | "stopped";
+/**
+ * `fetch`: the encrypted value goes to Relic. `open`: Relic decrypts it. `pass`: the value goes on
+ * to the command.
+ */
+type RunPhase = "idle" | "fetch" | "open" | "pass" | "running" | "stopped";
 
 // Where a value can be read before, during and after a run, from apps/docs/development/runner.mdx.
 const RUNS: {
@@ -573,7 +631,22 @@ const RUNS: {
   },
 ];
 
-const RUN_RESULTS: Record<RunPhase, 0 | 1 | 2> = { idle: 0, flying: 1, running: 1, stopped: 2 };
+const RUN_RESULTS: Record<RunPhase, 0 | 1 | 2> = {
+  idle: 0,
+  fetch: 1,
+  open: 1,
+  pass: 1,
+  running: 1,
+  stopped: 2,
+};
+
+// One step leads to the next by itself. The last one waits for the reader.
+const RUN_NEXT: Partial<Record<RunPhase, RunPhase>> = {
+  fetch: "open",
+  open: "pass",
+  pass: "running",
+  running: "stopped",
+};
 
 function RunScene() {
   const { t } = useI18n();
@@ -583,70 +656,96 @@ function RunScene() {
   const [ran, setRan] = useState<readonly boolean[]>([false, false]);
   const { sealed, results } = RUNS[run]!;
   const running = phase === "running";
-  const busy = phase === "flying" || running;
+  const busy = phase !== "idle" && phase !== "stopped";
   const other = 1 - run;
   const choose = (index: number) => {
     setRun(index);
     setPhase("idle");
   };
+  // A plain file is read where it lies. Relic has to open the value first.
+  const start = () => setPhase(sealed ? "fetch" : "pass");
 
-  // The value takes a moment to get to the command. The command runs for a moment and stops by itself.
   useEffect(() => {
-    if (phase !== "flying" && phase !== "running") return;
-    const timer = setTimeout(
-      () => {
-        if (phase === "flying") return setPhase("running");
-        setPhase("stopped");
+    const next = RUN_NEXT[phase];
+    if (!next) return;
+    const duration =
+      phase === "running"
+        ? RUN_MS
+        : !moving
+          ? 0
+          : phase === "open"
+            ? OPEN_MS
+            : phase === "pass" && !sealed
+              ? PASS_MS
+              : FLY_MS;
+    const timer = setTimeout(() => {
+      setPhase(next);
+      if (next === "stopped") {
         setRan((current) => current.map((value, index) => value || index === run));
-      },
-      phase === "running" ? RUN_MS : moving ? FLY_MS : 0,
-    );
+      }
+    }, duration);
     return () => clearTimeout(timer);
-  }, [phase, moving, run]);
+  }, [phase, moving, run, sealed]);
 
   return (
     <Stage
-      columns={2}
+      state={`${run} ${phase}`}
       result={t(results[RUN_RESULTS[phase]]!)}
+      results={RUNS.flatMap((item) => item.results.map((key) => t(key)))}
       places={
         <>
-          <Place label={t("home.placeFolder")} onPress={() => choose(other)}>
+          <Place label={t("home.placeFolder")}>
             {/* The sheet in the folder is the file that anyone can read. */}
             <Thing
               name="folder"
               accent={sealed ? "ink" : "red"}
-              glow={sealed ? undefined : "red"}
+              halo={sealed ? undefined : "red"}
             />
           </Place>
-          <Place label={t("home.placeCommand")} onPress={() => busy || setPhase("flying")}>
+          {/* Relic stands between the folder and the command. With a plain file, nothing does. */}
+          <Place mono label="relic run" off={!sealed} onPress={() => choose(other)}>
+            <Thing
+              name="relic"
+              tone={!sealed ? "mute" : phase === "open" ? "light" : "ink"}
+              halo={phase === "open" ? "ink" : undefined}
+              reaction={phase === "open" ? "pop" : undefined}
+              order={1}
+            />
+          </Place>
+          <Place label={t("home.placeCommand")} onPress={() => busy || start()}>
             <Thing
               name="app"
               accent={running ? "light" : "ink"}
-              glow={running ? "ink" : undefined}
+              halo={running ? "ink" : undefined}
               busy={running}
-              order={1}
+              order={2}
             />
           </Place>
         </>
       }
       lane={
         <>
-          <Lane from={at(0, 2)} to={at(1, 2)} flow={phase === "flying"} />
+          <Lane from={at(0)} to={at(1)} />
+          <Lane from={at(1)} to={at(2)} />
           <Token look={sealed ? "sealed" : "leaked"} />
+          <span className="relative grid">
+            <Slot className={sealed ? undefined : "opacity-0"} />
+            {phase === "open" && <Token look="plain" decode className="absolute inset-0" />}
+          </span>
           <span className="relative grid">
             <Slot />
             {(running || phase === "stopped") && (
-              <Token
-                look="plain"
-                decode={sealed}
-                className={cn("absolute inset-0", !running && styles.gone)}
-              />
+              <Token look="plain" className={cn("absolute inset-0", !running && styles.gone)} />
             )}
           </span>
-          {phase === "flying" && (
-            <Flight from={at(0, 2)} to={at(1, 2)}>
-              <Token look={sealed ? "sealed" : "plain"} />
-            </Flight>
+          {phase === "fetch" && <Flight look="sealed" from={at(0)} to={at(1)} />}
+          {phase === "pass" && (
+            <Flight
+              look="plain"
+              from={at(sealed ? 1 : 0)}
+              to={at(2)}
+              duration={sealed ? undefined : PASS_MS}
+            />
           )}
         </>
       }
@@ -660,12 +759,7 @@ function RunScene() {
           onSelect={choose}
         />
       </div>
-      <Action
-        icon="run"
-        next={phase === "idle" && !ran[run]}
-        waiting={busy}
-        onClick={() => setPhase("flying")}
-      >
+      <Action icon="run" next={phase === "idle" && !ran[run]} waiting={busy} onClick={start}>
         {t("home.runGo")}
       </Action>
     </Stage>
@@ -711,19 +805,20 @@ function CommitScene() {
 
   return (
     <Stage
-      columns={3}
+      state={state}
       result={t(COMMIT_RESULTS[state])}
+      results={[...new Set(Object.values(COMMIT_RESULTS))].map((key) => t(key))}
       places={
         <>
           <Place mono label="billing.ts" onPress={() => busy || setState(COMMIT_NEXT[state])}>
             {/* Line 4 of the file: first the key itself, then its name. */}
-            <Thing name="file" accent={leaked ? "red" : "ink"} glow={leaked ? "red" : undefined} />
+            <Thing name="file" accent={leaked ? "red" : "ink"} halo={leaked ? "red" : undefined} />
           </Place>
           <Place mono label="relic guard">
             <Thing
               name={blocked ? "guard-stop" : "guard"}
               accent={blocked ? "red" : "light"}
-              glow={blocked ? "red" : undefined}
+              halo={blocked ? "red" : undefined}
               reaction={blocked ? "shake" : passed ? "pop" : undefined}
               delay={passed ? PASS_MS / 2 - 80 : 0}
               order={1}
@@ -733,7 +828,7 @@ function CommitScene() {
             <Thing
               name={state === "done" ? "commits-4" : "commits"}
               accent="light"
-              glow={state === "done" ? "ink" : undefined}
+              halo={state === "done" ? "ink" : undefined}
               reaction={state === "done" ? "pop" : undefined}
               order={2}
               className={cn(
@@ -746,8 +841,8 @@ function CommitScene() {
       }
       lane={
         <>
-          <Lane from={at(0, 3)} to={at(1, 3)} flow={busy} />
-          <Lane from={at(1, 3)} to={at(2, 3)} flow={state === "passing"} />
+          <Lane from={at(0)} to={at(1)} />
+          <Lane from={at(1)} to={at(2)} />
           <Token
             key={leaked ? "value" : "name"}
             look={leaked ? "leaked" : "name"}
@@ -782,15 +877,9 @@ function CommitScene() {
           )}
           {state === "done" ? <Token look="name" /> : <Slot />}
           {(state === "checking" || blocked) && (
-            <Flight how="back" from={at(0, 3)} to={34}>
-              <Token look="leaked" />
-            </Flight>
+            <Flight look="leaked" how="back" from={at(0)} to={at(1) - 16} />
           )}
-          {state === "passing" && (
-            <Flight from={at(0, 3)} to={at(2, 3)} duration={PASS_MS}>
-              <Token look="name" />
-            </Flight>
-          )}
+          {state === "passing" && <Flight look="name" from={at(0)} to={at(2)} duration={PASS_MS} />}
         </>
       }
     >
@@ -850,7 +939,8 @@ function ShareScene() {
   const [last, setLast] = useState<Pick<Attempt, "who" | "fits"> | null>(null);
   const [tried, setTried] = useState<readonly boolean[]>([false, false]);
   const [beat, setBeat] = useState(0);
-  const flying = attempt !== null && !attempt.landed;
+  // How many times the project got a new key.
+  const [rotations, setRotations] = useState(0);
   const open = Boolean(attempt?.landed && attempt.fits);
   const refused = Boolean(attempt?.landed && !attempt.fits);
   // Removing Noah gives the project a new key. Noah keeps the old one.
@@ -902,11 +992,12 @@ function ShareScene() {
     return (
       <button
         type="button"
+        data-key=""
         aria-label={`${t("home.shareTry")}: ${PEOPLE[who]}, ${t("home.shareKey", { version: versions[who]! })}`}
         onClick={() => tryKey(who)}
         className={cn(
           place,
-          "group justify-self-center border-foreground/15 bg-muted/25 transition-colors hover:border-foreground/45 hover:bg-muted/60",
+          "group justify-self-center border-foreground/15 bg-background/70 transition-colors hover:border-foreground/45 hover:bg-muted/60",
           focusRing,
           next === who && styles.next,
         )}
@@ -917,9 +1008,11 @@ function ShareScene() {
           reaction={attempt?.who === who ? "turn" : undefined}
           beat={attempt?.round}
           order={who * 2}
+          boxed
           className="transition-transform duration-200 group-hover:-translate-y-1 group-active:translate-y-0"
         />
         <span
+          data-clear=""
           dir="ltr"
           className={cn(placeLabel, old ? "text-foreground/45 line-through" : "text-foreground/85")}
         >
@@ -929,15 +1022,19 @@ function ShareScene() {
     );
   };
 
+  const fits = (who: number) => t("home.shareFits", { name: PEOPLE[who]! });
+  const old = t("home.shareOld", { name: PEOPLE[0] });
+  const after = t("home.shareAfter", { name: PEOPLE[0] });
   const result = () => {
-    if (last) return t(last.fits ? "home.shareFits" : "home.shareOld", { name: PEOPLE[last.who]! });
-    return removed ? t("home.shareAfter", { name: PEOPLE[0] }) : t("home.shareBefore");
+    if (last) return last.fits ? fits(last.who) : old;
+    return removed ? after : t("home.shareBefore");
   };
 
   return (
     <Stage
-      columns={3}
+      state={`${removed} ${attempt?.round ?? 0} ${attempt?.landed ?? ""} ${rotations}`}
       result={result()}
+      results={[t("home.shareBefore"), after, fits(0), fits(1), old]}
       places={
         <>
           {keyOf(0)}
@@ -945,7 +1042,8 @@ function ShareScene() {
             <Thing
               name={open ? "chest-open" : "chest"}
               accent="light"
-              glow={open ? "ink" : refused ? "red" : undefined}
+              halo={open ? "ink" : refused ? "red" : undefined}
+              wave={rotations}
               reaction={refused ? "shake" : open || removed ? "pop" : undefined}
               beat={beat}
               order={1}
@@ -956,8 +1054,8 @@ function ShareScene() {
       }
       lane={
         <>
-          <Lane from={at(0, 3)} to={at(1, 3)} flow={flying && attempt.who === 0} />
-          <Lane from={at(1, 3)} to={at(2, 3)} flow={flying && attempt.who === 1} />
+          <Lane from={at(0)} to={at(1)} />
+          <Lane from={at(1)} to={at(2)} />
           {keyChip(0)}
           {/* The value under the project key. A new key gives it a new ciphertext. */}
           <Token
@@ -969,9 +1067,10 @@ function ShareScene() {
           {attempt && (
             <Flight
               key={attempt.round}
+              look="name"
               how={attempt.fits ? "into" : "back"}
-              from={at(attempt.who * 2, 3)}
-              to={attempt.who === 0 ? 30 : 70}
+              from={at(attempt.who * 2)}
+              to={at(1) + (attempt.who === 0 ? -17 : 17)}
             >
               {keyChip(attempt.who)}
             </Flight>
@@ -979,28 +1078,35 @@ function ShareScene() {
         </>
       }
     >
-      {/* The command that removes someone, and what it prints. */}
+      {/* The command that removes someone, and what it prints. Both share one cell, which has a row to itself on a narrow screen. */}
       <code
         lang="en-US"
         dir="ltr"
-        className="flex min-w-0 flex-1 basis-56 items-center px-3 py-1.5 font-mono text-[11px] leading-relaxed text-foreground/85 max-sm:min-h-[calc(2lh+0.75rem)] max-sm:basis-full sm:text-xs"
+        className="grid min-w-0 flex-1 basis-full items-center px-3 py-1.5 font-mono text-[11px] leading-relaxed text-foreground/85 sm:basis-56 sm:text-xs lg:max-w-[20rem] lg:flex-none lg:basis-auto"
       >
-        <span>
-          <span
-            aria-hidden="true"
-            className={cn("select-none", removed ? "text-ink" : "opacity-45")}
-          >
-            {removed ? "✔ " : "$ "}
-          </span>
-          {removed
-            ? `Removed ${REMOVED} and rotated the project key`
-            : `relic member remove ${REMOVED}`}
-        </span>
+        {[`relic member remove ${REMOVED}`, `Removed ${REMOVED} and rotated the project key`].map(
+          (line, index) => (
+            <span
+              key={line}
+              aria-hidden={removed !== Boolean(index) || undefined}
+              className={cn("col-start-1 row-start-1", removed !== Boolean(index) && "invisible")}
+            >
+              <span
+                aria-hidden="true"
+                className={cn("select-none", index ? "text-ink" : "opacity-45")}
+              >
+                {index ? "✔ " : "$ "}
+              </span>
+              {line}
+            </span>
+          ),
+        )}
       </code>
       <Action
         icon={removed ? "again" : undefined}
         next={!removed}
         onClick={() => {
+          if (!removed) setRotations((count) => count + 1);
           setRemoved(!removed);
           setAttempt(null);
           setLast(null);

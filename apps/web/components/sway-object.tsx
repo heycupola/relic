@@ -15,7 +15,8 @@ export type SwayName =
   | "guard"
   | "guard-stop"
   | "key"
-  | "key-cut";
+  | "key-cut"
+  | "relic";
 
 /** The colour of an object, or of its marked part. */
 export type SwayTone = "ink" | "light" | "mute" | "red";
@@ -351,8 +352,8 @@ export function SwayObject({
     if (!canvas) return;
     let disposed = false;
     const observer = new IntersectionObserver(
-      ([entry]) => {
-        if (!entry?.isIntersecting) return;
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
         observer.disconnect();
         const partner = PARTNERS[name];
         for (const sheet of partner ? [name, partner] : [name]) {
