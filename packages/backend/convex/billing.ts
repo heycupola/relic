@@ -6,11 +6,13 @@ import type { Id as BetterAuthId } from "./betterAuth/_generated/dataModel";
 import { autumnApi, type BillingCustomer } from "./lib/autumn";
 import {
   findUser,
+  findUserPlan,
   listActiveOwnedProjects,
   listActiveSharesByProject,
   loadUser,
   type User,
 } from "./lib/data";
+import { betterAuthAdapter } from "./lib/betterAuthStore";
 import { createError, ErrorCode } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedQuery } from "./lib/middleware";
@@ -18,9 +20,17 @@ import {
   ADD_ON_PRICES_USD,
   BillingFeature,
   type BillingFeatureId,
+  FREE_END_NOTICE_MS,
   GRACE_PERIOD_DAYS,
+  getPlanName,
   getPlanState,
+  getPricingSchedule,
+  isNewPricingLive,
+  LEGACY_PRO_PLAN_ID,
+  PLAN_PRICES_USD,
   type PlanState,
+  PRO_PLAN_ID,
+  PRO_TRIAL_DAYS,
   paidSharesFor,
 } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
@@ -96,10 +106,11 @@ export const _beginUsageSync = internalMutation({
     if (!user) return null;
 
     const projects = await listActiveOwnedProjects(ctx, userId);
+    const { limits } = getPlanState(user);
     let paidShares = 0;
     for (const project of projects) {
       const shares = await listActiveSharesByProject(ctx, project._id);
-      paidShares += paidSharesFor(shares.length);
+      paidShares += paidSharesFor(shares.length, limits);
     }
 
     return {
@@ -193,15 +204,90 @@ export const _loadCustomer = internalQuery({
   args: { userId: v.string() },
   handler: async (ctx, { userId }) => {
     const user = await findUser(ctx, userId);
-    return user ? { customer: toBillingCustomer(user), hasPro: user.hasPro } : null;
+    return user
+      ? {
+          customer: toBillingCustomer(user),
+          hasPro: user.hasPro,
+          subscriptionPlanId: user.subscriptionPlanId,
+          trialEndsAt: user.trialEndsAt,
+        }
+      : null;
   },
 });
 
-export const _applyPlan = internalMutation({
-  args: { userId: v.string(), hasPro: v.boolean() },
-  handler: async (ctx, { userId, hasPro }) => {
+export const _loadSubscriptionPlanId = internalQuery({
+  args: { userId: v.string() },
+  returns: v.string(),
+  handler: async (ctx, { userId }) =>
+    (await findUserPlan(ctx, userId))?.subscriptionPlanId ?? LEGACY_PRO_PLAN_ID,
+});
+
+export const _canConfigureSso = internalQuery({
+  args: { userId: v.string() },
+  returns: v.boolean(),
+  handler: async (ctx, { userId }) => {
     const user = await findUser(ctx, userId);
-    if (!user || user.hasPro === hasPro) return { changed: false };
+    return user !== null && getPlanState(user).limits.sso;
+  },
+});
+
+/** The trial is for people who never had Pro. */
+export const _loadCheckoutOptions = internalQuery({
+  args: { userId: v.string() },
+  returns: v.object({ planId: v.string(), trial: v.boolean() }),
+  handler: async (ctx, { userId }) => {
+    if (!isNewPricingLive()) return { planId: LEGACY_PRO_PLAN_ID, trial: false };
+    const user = await loadUser(ctx, userId);
+    const hadPro = user.hasPro || !!user.planDowngradedAt || !!user.subscriptionPlanId;
+    return { planId: PRO_PLAN_ID, trial: !hadPro };
+  },
+});
+
+export async function createProCheckoutUrl(
+  ctx: Pick<ActionCtx, "runQuery">,
+  customer: BillingCustomer,
+): Promise<string | null> {
+  const options = await ctx.runQuery(internal.billing._loadCheckoutOptions, {
+    userId: customer.id,
+  });
+  return await autumnApi.createProCheckoutUrl(customer, options);
+}
+
+/** Keeps the last known plan after a cancellation: it tells an ended trial from a lapsed subscription. */
+async function recordSubscription(
+  ctx: MutationCtx,
+  userId: string,
+  subscription: { planId?: string; trialEndsAt?: number },
+): Promise<boolean> {
+  const { planId, trialEndsAt } = subscription;
+  if (!planId) return false;
+
+  const existing = await findUserPlan(ctx, userId);
+  if (existing?.subscriptionPlanId === planId && existing.trialEndsAt === trialEndsAt) return false;
+
+  const fields = { subscriptionPlanId: planId, trialEndsAt, updatedAt: Date.now() };
+  if (existing) await ctx.db.patch(existing._id, fields);
+  else await ctx.db.insert("userPlan", { userId, ...fields });
+  return true;
+}
+
+export const _applyPlan = internalMutation({
+  args: {
+    userId: v.string(),
+    hasPro: v.boolean(),
+    planId: v.optional(v.string()),
+    trialEndsAt: v.optional(v.number()),
+  },
+  handler: async (ctx, { userId, hasPro, planId, trialEndsAt }) => {
+    const user = await findUser(ctx, userId);
+    if (!user) return { changed: false };
+
+    const planChanged = hasPro && (await recordSubscription(ctx, userId, { planId, trialEndsAt }));
+    if (user.hasPro === hasPro) {
+      // The included collaborators differ between plans, so the billable usage can too.
+      if (planChanged) await requestUsageSync(ctx, userId);
+      return { changed: planChanged };
+    }
 
     const userId_ = user._id as BetterAuthId<"user">;
 
@@ -210,23 +296,34 @@ export const _applyPlan = internalMutation({
       await ctx.scheduler.runAfter(0, internal.emails._send, {
         userId,
         to: user.email,
-        data: { kind: EmailKind.PlanUpgraded, userName: user.name },
+        data: {
+          kind: EmailKind.PlanUpgraded,
+          userName: user.name,
+          sharesPerProject: getPlanState({ hasPro: true, subscriptionPlanId: planId }).limits
+            .includedSharesPerProject,
+          trialEndsAt,
+        },
       });
     } else {
       await ctx.runMutation(components.betterAuth.user.downgradeToFree, { userId: userId_ });
-      await ctx.scheduler.runAfter(0, internal.emails._send, {
-        userId,
-        to: user.email,
-        data: {
-          kind: EmailKind.GracePeriodStarted,
-          userName: user.name,
-          daysRemaining: GRACE_PERIOD_DAYS,
-        },
-      });
+      const state = getPlanState({ ...user, hasPro: false, planDowngradedAt: Date.now() });
+      // An ended trial has no grace period to announce.
+      if (state.inGracePeriod) {
+        await ctx.scheduler.runAfter(0, internal.emails._send, {
+          userId,
+          to: user.email,
+          data: {
+            kind: EmailKind.GracePeriodStarted,
+            userName: user.name,
+            daysRemaining: GRACE_PERIOD_DAYS,
+            readOnlyAfter: state.plan === "none",
+          },
+        });
+      }
     }
 
     await requestUsageSync(ctx, userId);
-    log.info(hasPro ? "Upgraded to Pro" : "Downgraded to Free", { userId });
+    log.info(hasPro ? "Upgraded to Pro" : "Pro ended", { userId });
     return { changed: true };
   },
 });
@@ -239,9 +336,18 @@ export async function refreshPlan(
   const loaded = await ctx.runQuery(internal.billing._loadCustomer, { userId });
   if (!loaded) return null;
 
-  const { hasActivePro } = await autumnApi.getSnapshot(loaded.customer);
-  if (hasActivePro !== loaded.hasPro) {
-    await ctx.runMutation(internal.billing._applyPlan, { userId, hasPro: hasActivePro });
+  const { hasActivePro, planId, trialEndsAt } = await autumnApi.getSnapshot(loaded.customer);
+  const planChanged =
+    hasActivePro &&
+    planId !== undefined &&
+    (planId !== loaded.subscriptionPlanId || trialEndsAt !== loaded.trialEndsAt);
+  if (hasActivePro !== loaded.hasPro || planChanged) {
+    await ctx.runMutation(internal.billing._applyPlan, {
+      userId,
+      hasPro: hasActivePro,
+      planId,
+      trialEndsAt,
+    });
   }
   return { hasPro: hasActivePro };
 }
@@ -320,7 +426,13 @@ export const getBillingOverview = protectedQuery({
     const included = state.limits.includedProjects;
 
     return {
-      plan: state.plan,
+      plan: state.isPro ? ("pro" as const) : state.plan,
+      planName: getPlanName(state),
+      priceUsd:
+        state.plan === "legacyPro" || state.plan === "pro" ? PLAN_PRICES_USD[state.plan] : 0,
+      canWrite: state.canWrite,
+      trialEndsAt: state.isTrial ? user.trialEndsAt : undefined,
+      freeEndsAt: state.plan === "free" ? getPricingSchedule().freeEndsAt : null,
       isPro: state.isPro,
       inGracePeriod: state.inGracePeriod,
       gracePeriodDaysRemaining: state.gracePeriodDaysRemaining,
@@ -333,5 +445,90 @@ export const getBillingOverview = protectedQuery({
         paid: state.isPro ? Math.max(0, projects.length - included) : 0,
       },
     };
+  },
+});
+
+const FREE_END_PAGE_SIZE = 50;
+
+/**
+ * Emails the accounts on Free that the plan ends. Nothing schedules it: run it by hand once
+ * FREE_PLAN_ENDS_AT is set, first with `dryRun` to see the count. A second run skips the accounts
+ * that already have the email.
+ *
+ *     bunx convex run billing:_announceFreeEnd '{"dryRun": true}' --prod
+ */
+export const _announceFreeEnd = internalAction({
+  args: {
+    dryRun: v.boolean(),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    total: v.optional(v.number()),
+  },
+  returns: v.object({ total: v.number(), isDone: v.boolean() }),
+  handler: async (ctx, { dryRun, cursor = null, total = 0 }) => {
+    const { freeEndsAt } = getPricingSchedule();
+    if (freeEndsAt === null)
+      throw new Error("NEW_PRICING_LAUNCHED_AT or FREE_PLAN_ENDS_AT is not set");
+    if (freeEndsAt - Date.now() < FREE_END_NOTICE_MS) {
+      throw new Error("FREE_PLAN_ENDS_AT must be at least 30 days away when the notice goes out");
+    }
+
+    let next: string | null = cursor;
+    let count = total;
+    for (;;) {
+      const page: { queued: number; isDone: boolean; continueCursor: string } =
+        await ctx.runMutation(internal.billing._announceFreeEndPage, {
+          cursor: next,
+          dryRun,
+          freeEndsAt,
+        });
+      count += page.queued;
+      if (page.isDone) break;
+      next = page.continueCursor;
+    }
+
+    log.info("Free end notice", { dryRun, count });
+    return { total: count, isDone: true };
+  },
+});
+
+export const _announceFreeEndPage = internalMutation({
+  args: { cursor: v.union(v.string(), v.null()), dryRun: v.boolean(), freeEndsAt: v.number() },
+  returns: v.object({ queued: v.number(), isDone: v.boolean(), continueCursor: v.string() }),
+  handler: async (ctx, { cursor, dryRun, freeEndsAt }) => {
+    const page = await ctx.runQuery(betterAuthAdapter.findMany, {
+      model: "user",
+      where: [{ field: "hasPro", value: false }],
+      paginationOpts: { numItems: FREE_END_PAGE_SIZE, cursor },
+    });
+
+    let queued = 0;
+    for (const { _id } of page.page as { _id: string }[]) {
+      const user = await findUser(ctx, _id);
+      if (!user || getPlanState(user).plan !== "free") continue;
+      const plan = await findUserPlan(ctx, _id);
+      if (plan?.freeEndNoticeSentAt) continue;
+
+      queued++;
+      if (dryRun) continue;
+
+      const now = Date.now();
+      if (plan) await ctx.db.patch(plan._id, { freeEndNoticeSentAt: now, updatedAt: now });
+      else
+        await ctx.db.insert("userPlan", { userId: _id, freeEndNoticeSentAt: now, updatedAt: now });
+      // Spread the sends so a large list stays under the email provider's rate limit.
+      await ctx.scheduler.runAfter(queued * 600, internal.emails._send, {
+        userId: _id,
+        to: user.email,
+        data: {
+          kind: EmailKind.FreePlanEnding,
+          userName: user.name,
+          endsAt: freeEndsAt,
+          priceUsd: PLAN_PRICES_USD.pro,
+          trialDays: PRO_TRIAL_DAYS,
+        },
+      });
+    }
+
+    return { queued, isDone: page.isDone, continueCursor: page.continueCursor };
   },
 });

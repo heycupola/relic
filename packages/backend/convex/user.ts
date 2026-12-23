@@ -4,10 +4,11 @@ import type { Id, TableNames } from "./_generated/dataModel";
 import { internalAction, internalMutation } from "./_generated/server";
 import { deleteAccessRequestsForProject, deleteAccessRequestsForRequester } from "./accessRequest";
 import type { Id as BetterAuthId } from "./betterAuth/_generated/dataModel";
-import { refreshPlan, requestUsageSync, toBillingCustomer } from "./billing";
+import { createProCheckoutUrl, refreshPlan, requestUsageSync, toBillingCustomer } from "./billing";
 import { autumnApi } from "./lib/autumn";
 import {
   findUser,
+  findUserPlan,
   insertActionLog,
   listActiveOwnedProjects,
   listActiveSharesByProject,
@@ -16,7 +17,7 @@ import {
 import { createError, ErrorCode } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedMutation, protectedQuery } from "./lib/middleware";
-import { getAccessibleProjectIds, getPlanState } from "./lib/plans";
+import { getAccessibleProjectIds, getPlanName, getPlanState } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { EmailKind, ErrorSeverity } from "./lib/types";
 import { deletePreviewsForOwner, deletePreviewsForProject } from "./preview";
@@ -37,7 +38,7 @@ export const getProPlan = protectedAction({
     const user = await ctx.runQuery(components.betterAuth.user.loadUserById, {
       userId: ctx.userId,
     });
-    const checkoutLink = await autumnApi.createProCheckoutUrl(toBillingCustomer(user));
+    const checkoutLink = await createProCheckoutUrl(ctx, toBillingCustomer(user));
 
     return { success: true, hasPro: false, checkoutLink, sessionId: null };
   },
@@ -58,6 +59,7 @@ export const getCurrentUser = protectedQuery({
   args: {},
   handler: async (ctx) => {
     const user = await loadUser(ctx, ctx.userId);
+    const plan = getPlanState(user);
 
     return {
       id: user._id,
@@ -66,6 +68,8 @@ export const getCurrentUser = protectedQuery({
       emailVerified: user.emailVerified,
       image: user.image,
       hasPro: user.hasPro,
+      planName: getPlanName(plan),
+      canWrite: plan.canWrite,
       publicKey: user.publicKey,
       encryptedPrivateKey: user.encryptedPrivateKey,
       salt: user.salt,
@@ -206,13 +210,15 @@ export const _queueAccessRestrictedEmails = internalMutation({
     );
 
     let queued = 0;
-    for (const user of usersToRestrict) {
+    for (const { _id } of usersToRestrict) {
+      const user = await loadUser(ctx, _id);
       await ctx.runMutation(components.betterAuth.user.markAccessRestrictedEmailSent, {
         userId: user._id,
       });
 
       const projects = await listActiveOwnedProjects(ctx, user._id);
-      const accessible = getAccessibleProjectIds(projects, getPlanState(user));
+      const state = getPlanState(user);
+      const accessible = getAccessibleProjectIds(projects, state);
       const restricted = projects.filter((p) => !accessible.has(p._id));
       if (restricted.length === 0) continue;
 
@@ -228,6 +234,7 @@ export const _queueAccessRestrictedEmails = internalMutation({
           userName: user.name,
           ownedProjectCount: restricted.length,
           sharedProjectCount: shareCounts.filter((count) => count > 0).length,
+          readOnly: !state.canWrite,
         },
       });
       queued++;
@@ -471,6 +478,9 @@ export const _cascadeDeleteUserData = internalMutation({
       envelopeBudget -= received.length;
       if (budget <= 0 || envelopeBudget <= 0) return await continueLater();
 
+      const plan = await findUserPlan(ctx, userId);
+      if (plan) await deleteDocs([plan]);
+
       const vaultItems = await ctx.db
         .query("vaultItem")
         .withIndex("by_owner_ref", (q) => q.eq("ownerId", userId))
@@ -604,7 +614,10 @@ export const deleteAccount = protectedAction({
 
     if (user.hasPro) {
       try {
-        await autumnApi.cancelProImmediately(ctx.userId);
+        const planId = await ctx.runQuery(internal.billing._loadSubscriptionPlanId, {
+          userId: ctx.userId,
+        });
+        await autumnApi.cancelProImmediately(ctx.userId, planId);
       } catch (error) {
         log.error("Failed to cancel subscription during account deletion", {
           error: String(error),

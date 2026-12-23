@@ -6,17 +6,38 @@ import type { Id as BetterAuthId } from "../betterAuth/_generated/dataModel";
 import { enqueueAuditWebhook } from "./audit";
 import { notFoundError } from "./errors";
 
-export type User = FunctionReturnType<typeof components.betterAuth.user.loadUserById>;
+type StoredUser = FunctionReturnType<typeof components.betterAuth.user.loadUserById>;
 
-type ComponentReaderCtx = Pick<QueryCtx, "runQuery">;
+/** The account with the plan it subscribes to, ready for `getPlanState`. */
+export type User = StoredUser & { subscriptionPlanId?: string; trialEndsAt?: number };
 
-export async function loadUser(ctx: ComponentReaderCtx, userId: string): Promise<User> {
-  return await ctx.runQuery(components.betterAuth.user.loadUserById, {
-    userId: userId as BetterAuthId<"user">,
-  });
+type UserReaderCtx = Pick<QueryCtx, "db" | "runQuery">;
+
+export async function findUserPlan(
+  ctx: Pick<QueryCtx, "db">,
+  userId: string,
+): Promise<Doc<"userPlan"> | null> {
+  return await ctx.db
+    .query("userPlan")
+    .withIndex("by_user", (q) => q.eq("userId", userId))
+    .unique();
 }
 
-export async function findUser(ctx: ComponentReaderCtx, userId: string): Promise<User | null> {
+export async function loadUser(ctx: UserReaderCtx, userId: string): Promise<User> {
+  const [user, plan] = await Promise.all([
+    ctx.runQuery(components.betterAuth.user.loadUserById, {
+      userId: userId as BetterAuthId<"user">,
+    }),
+    findUserPlan(ctx, userId),
+  ]);
+  return {
+    ...user,
+    subscriptionPlanId: plan?.subscriptionPlanId,
+    trialEndsAt: plan?.trialEndsAt,
+  };
+}
+
+export async function findUser(ctx: UserReaderCtx, userId: string): Promise<User | null> {
   try {
     return await loadUser(ctx, userId);
   } catch {

@@ -45,10 +45,17 @@ vi.mock("../convex/resend", () => ({
 }));
 
 const { _mockBilling } = vi.hoisted(() => {
-  type Customer = { hasActivePro: boolean; usage: Record<string, number> };
+  type Customer = {
+    hasActivePro: boolean;
+    planId?: string;
+    trialEndsAt?: number;
+    usage: Record<string, number>;
+  };
 
   class MockBilling {
     customers = new Map<string, Customer>();
+    checkouts: { customerId: string; planId: string; trial: boolean }[] = [];
+    cancelled: { customerId: string; planId: string }[] = [];
     tracked: { customerId: string; featureId: string; value: number }[] = [];
     failCancellation = false;
 
@@ -61,8 +68,17 @@ const { _mockBilling } = vi.hoisted(() => {
       return customer;
     }
 
-    setPro(customerId: string, hasActivePro: boolean) {
-      this.customer(customerId).hasActivePro = hasActivePro;
+    setPro(
+      customerId: string,
+      hasActivePro: boolean,
+      subscription: { planId?: string; trialEndsAt?: number } = {},
+    ) {
+      Object.assign(this.customer(customerId), {
+        planId: undefined,
+        trialEndsAt: undefined,
+        ...subscription,
+        hasActivePro,
+      });
     }
 
     getUsage(customerId: string, featureId: string): number {
@@ -72,24 +88,35 @@ const { _mockBilling } = vi.hoisted(() => {
     reset() {
       this.customers.clear();
       this.tracked = [];
+      this.checkouts = [];
+      this.cancelled = [];
       this.failCancellation = false;
     }
 
     api = {
       getSnapshot: async ({ id }: { id: string }) => {
         const customer = this.customer(id);
-        return { hasActivePro: customer.hasActivePro, usage: { ...customer.usage } };
+        const { hasActivePro, planId, trialEndsAt } = customer;
+        return hasActivePro
+          ? { hasActivePro, planId, trialEndsAt, usage: { ...customer.usage } }
+          : { hasActivePro, usage: { ...customer.usage } };
       },
       track: async (customerId: string, featureId: string, value: number) => {
         const customer = this.customer(customerId);
         customer.usage[featureId] = (customer.usage[featureId] ?? 0) + value;
         this.tracked.push({ customerId, featureId, value });
       },
-      createProCheckoutUrl: async ({ id }: { id: string }) =>
-        `https://checkout.withrelic.com/mock/${id}`,
+      createProCheckoutUrl: async (
+        { id }: { id: string },
+        options: { planId: string; trial: boolean },
+      ) => {
+        this.checkouts.push({ customerId: id, ...options });
+        return `https://checkout.withrelic.com/mock/${id}`;
+      },
       createPortalUrl: async (customerId: string) =>
         `https://billing.withrelic.com/mock/${customerId}`,
-      cancelProImmediately: async (customerId: string) => {
+      cancelProImmediately: async (customerId: string, planId: string) => {
+        this.cancelled.push({ customerId, planId });
         if (this.failCancellation) {
           throw new Error("Autumn unavailable");
         }

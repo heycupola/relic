@@ -144,7 +144,7 @@ export const deleteFolder = protectedMutation({
 
     const project = await getProjectOrThrow(ctx, folder.projectId);
 
-    await assertProjectWriteAccess(ctx, project);
+    await assertProjectWriteAccess(ctx, project, { allowWithoutPlan: true });
 
     await checkRateLimit(ctx, "delete");
 

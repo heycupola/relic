@@ -1,5 +1,5 @@
 import { Autumn } from "autumn-js";
-import { type BillingFeatureId, PRO_PLAN_ID } from "./plans";
+import { type BillingFeatureId, LEGACY_PRO_PLAN_ID, PRO_PLAN_ID, PRO_TRIAL_DAYS } from "./plans";
 import { getSiteUrl } from "./site";
 
 let client: Autumn | null = null;
@@ -23,6 +23,9 @@ export type BillingCustomer = {
 
 export type AutumnSnapshot = {
   hasActivePro: boolean;
+  /** The active Pro plan, when there is one. */
+  planId?: string;
+  trialEndsAt?: number;
   usage: Partial<Record<BillingFeatureId, number>>;
 };
 
@@ -34,16 +37,23 @@ export const autumnApi = {
       email: customer.email ?? undefined,
     });
 
-    const hasActivePro = result.subscriptions.some(
-      (s) => s.planId === PRO_PLAN_ID && s.status === "active" && !s.pastDue,
-    );
+    const active = result.subscriptions.filter((s) => s.status === "active" && !s.pastDue);
+    // The old plan wins, so nobody loses its entitlements while both are attached.
+    const pro =
+      active.find((s) => s.planId === LEGACY_PRO_PLAN_ID) ??
+      active.find((s) => s.planId === PRO_PLAN_ID);
 
     const usage: AutumnSnapshot["usage"] = {};
     for (const [featureId, balance] of Object.entries(result.balances)) {
       usage[featureId as BillingFeatureId] = balance.usage;
     }
 
-    return { hasActivePro, usage };
+    return {
+      hasActivePro: pro !== undefined,
+      planId: pro?.planId,
+      trialEndsAt: pro?.trialEndsAt ?? undefined,
+      usage,
+    };
   },
 
   async track(customerId: string, featureId: BillingFeatureId, value: number): Promise<void> {
@@ -51,7 +61,10 @@ export const autumnApi = {
   },
 
   /** Returns a hosted checkout URL, or null when Autumn upgraded the customer without one. */
-  async createProCheckoutUrl(customer: BillingCustomer): Promise<string | null> {
+  async createProCheckoutUrl(
+    customer: BillingCustomer,
+    { planId, trial }: { planId: string; trial: boolean },
+  ): Promise<string | null> {
     await getClient().customers.getOrCreate({
       customerId: customer.id,
       name: customer.name ?? undefined,
@@ -60,7 +73,13 @@ export const autumnApi = {
 
     const result = await getClient().billing.attach({
       customerId: customer.id,
-      planId: PRO_PLAN_ID,
+      planId,
+      // The $9 plan never had a trial, so leave its settings alone.
+      ...(planId === PRO_PLAN_ID && {
+        freeTrial: trial
+          ? { durationLength: PRO_TRIAL_DAYS, durationType: "day" as const, cardRequired: true }
+          : null,
+      }),
       successUrl: `${getSiteUrl()}/subscription/success`,
       redirectMode: "if_required",
     });
@@ -76,10 +95,10 @@ export const autumnApi = {
     return result.url;
   },
 
-  async cancelProImmediately(customerId: string): Promise<void> {
+  async cancelProImmediately(customerId: string, planId: string): Promise<void> {
     await getClient().billing.update({
       customerId,
-      planId: PRO_PLAN_ID,
+      planId,
       cancelAction: "cancel_immediately",
     });
   },

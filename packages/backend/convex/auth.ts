@@ -1,3 +1,4 @@
+import { isNewPricingLive } from "./lib/plans";
 import { getAuthenticatorName, passkey } from "@better-auth/passkey";
 import { scim } from "@better-auth/scim";
 import { type AuthFunctions, createClient, type GenericCtx } from "@convex-dev/better-auth";
@@ -149,15 +150,21 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
     database: authComponent.adapter(ctx),
     hooks: {
       before: createAuthMiddleware(async (request) => {
-        // Configuring SSO or SCIM is a Pro feature. Signing in with an existing provider is not
+        // Configuring SSO or SCIM is a paid feature. Signing in with an existing provider is not
         // gated, so a downgraded organization never locks its members out.
         if (request.path === "/sso/register" || request.path === "/scim/generate-token") {
           const session = await getSessionFromCtx(request);
-          // Like other paid setup steps, this needs active Pro, not the downgrade grace period.
-          if (session && (session.user as { hasPro?: boolean }).hasPro !== true) {
+          // Like other paid setup steps, this needs an active plan, not the downgrade grace period.
+          const allowed =
+            !session ||
+            (canRun(ctx) &&
+              (await ctx.runQuery(internal.billing._canConfigureSso, { userId: session.user.id })));
+          if (!allowed) {
             throw new APIError("FORBIDDEN", {
               code: "PRO_PLAN_REQUIRED",
-              message: "Single sign-on and SCIM require a Pro plan.",
+              message: isNewPricingLive()
+                ? "Single sign-on and SCIM require a Team plan."
+                : "Single sign-on and SCIM require a Pro plan.",
             });
           }
         }

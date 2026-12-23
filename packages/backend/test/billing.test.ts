@@ -26,16 +26,25 @@ import {
 describe("plans", () => {
   const now = 1_700_000_000_000;
 
-  test("free and pro limits", () => {
-    expect(PLANS.free.includedProjects).toBe(1);
-    expect(PLANS.free.canShare).toBe(false);
-    expect(PLANS.pro.includedProjects).toBe(5);
-    expect(PLANS.pro.includedSharesPerProject).toBe(5);
+  test("plan limits", () => {
+    expect(PLANS.free).toMatchObject({ includedProjects: 1, canShare: false });
+    expect(PLANS.legacyPro).toMatchObject({
+      includedProjects: 5,
+      includedSharesPerProject: 5,
+      canPurchaseShares: true,
+      sso: true,
+    });
+    expect(PLANS.pro).toMatchObject({
+      includedProjects: 5,
+      includedSharesPerProject: 2,
+      canPurchaseShares: false,
+      sso: false,
+    });
   });
 
   test("pro users are never restricted", () => {
     const state = getPlanState({ hasPro: true }, now);
-    expect(state).toMatchObject({ plan: "pro", isPro: true, isRestricted: false });
+    expect(state).toMatchObject({ plan: "legacyPro", isPro: true, isRestricted: false });
   });
 
   test("downgraded users keep access during the grace period", () => {
@@ -62,9 +71,10 @@ describe("plans", () => {
   });
 
   test("only shares above the included five are paid", () => {
-    expect(paidSharesFor(0)).toBe(0);
-    expect(paidSharesFor(5)).toBe(0);
-    expect(paidSharesFor(7)).toBe(2);
+    expect(paidSharesFor(0, PLANS.legacyPro)).toBe(0);
+    expect(paidSharesFor(5, PLANS.legacyPro)).toBe(0);
+    expect(paidSharesFor(7, PLANS.legacyPro)).toBe(2);
+    expect(paidSharesFor(7, PLANS.pro)).toBe(0);
   });
 });
 
@@ -240,7 +250,7 @@ describe("billing integration", () => {
     });
     if (created.status !== "success") throw new Error("expected success");
 
-    const users = (await getTestUsers(t)).slice(0, PLANS.pro.includedSharesPerProject);
+    const users = (await getTestUsers(t)).slice(0, PLANS.legacyPro.includedSharesPerProject);
     for (const user of users) {
       const shared = await owner.asUser.action(api.projectShare.shareProject, {
         projectId: created.projectId,
