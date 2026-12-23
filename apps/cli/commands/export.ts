@@ -6,7 +6,7 @@ import type { Command } from "commander";
 import ora from "ora";
 import pc from "picocolors";
 import type { Folder, ProtectedApi, Secret } from "../lib/api";
-import { decryptSecrets } from "../lib/crypto";
+import { decryptSecretValue } from "../lib/crypto";
 import { printJson, printJsonError } from "../lib/json";
 import type { SecretScope } from "../lib/types";
 import {
@@ -139,14 +139,22 @@ async function fetchSecrets(
     if (result.secrets.length === 0) continue;
 
     projectKey ??= await deps.unlockProjectKey(result.encryptedProjectKey, user);
-    const decrypted = await decryptSecrets(projectKey, result.secrets);
-    const entries = result.secrets.map((secret, index) => ({
-      key: secret.key,
-      value: decrypted[index]!.value,
-      type: secret.valueType,
-      scope: secret.scope,
-      folder: folder?.name ?? null,
-    }));
+    const entries: ExportedSecret[] = [];
+    for (const secret of result.secrets) {
+      let value: string;
+      try {
+        value = await decryptSecretValue(projectKey, secret.encryptedValue, secret);
+      } catch {
+        throw new SecretsCommandError(`Failed to decrypt "${secret.key}". Nothing was exported.`);
+      }
+      entries.push({
+        key: secret.key,
+        value,
+        type: secret.valueType,
+        scope: secret.scope,
+        folder: folder?.name ?? null,
+      });
+    }
     exported.push(...entries.sort((a, b) => a.key.localeCompare(b.key)));
   }
   return exported;
