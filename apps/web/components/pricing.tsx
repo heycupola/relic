@@ -9,7 +9,7 @@ import { useProCheckout } from "@/hooks/useProCheckout";
 import { useI18n } from "@/lib/i18n";
 import { useLocalizedPlans } from "@/lib/i18n/plans";
 import { FREE_PRICE_USD, FREE_PROJECTS, PRO_PRICE_USD } from "@/lib/plans";
-import { ENTERPRISE_URL } from "@/lib/site";
+import { ENTERPRISE_PATH } from "@/lib/site";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
@@ -80,7 +80,7 @@ export function Pricing() {
     <SectionWrapper label={t("common.pricing")} id="pricing">
       <div className="site-container">
         <SectionHead title={t("common.pricing")}>
-          <SectionLink href={ENTERPRISE_URL}>{t("common.enterprise")}</SectionLink>
+          <SectionLink href={ENTERPRISE_PATH}>{t("common.enterprise")}</SectionLink>
         </SectionHead>
       </div>
       <div className="mx-auto w-full max-w-5xl">

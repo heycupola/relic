@@ -11,6 +11,10 @@ export const AGENTS_TITLE = "Coding agents";
 export const AGENTS_DESCRIPTION =
   "Connect your coding agent to Relic over MCP. Check for missing keys or approve a command and return just its exit status.";
 export const AGENTS_UPDATED = "2026-12-20";
+export const ENTERPRISE_TITLE = "Relic for organizations";
+export const ENTERPRISE_DESCRIPTION =
+  "Run Relic on a dedicated instance, in your own cloud, or on your own servers, with end-to-end encryption, SSO, SCIM, and audit logs.";
+export const ENTERPRISE_UPDATED = "2026-12-23";
 export const BLOG_DESCRIPTION =
   "Engineering notes on encryption, developer tools, and running AI agents with secrets.";
 export const CHANGELOG_DESCRIPTION =

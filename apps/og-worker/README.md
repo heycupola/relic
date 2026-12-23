@@ -7,6 +7,7 @@ Standalone Cloudflare Worker that renders Relic's 1200 × 630 Open Graph images.
 - Renders branded OG images for:
   - `home`
   - `agents`
+  - `enterprise`
   - `blog-index`
   - `changelog-index`
   - `blog-entry`
