@@ -86,10 +86,11 @@ export function Pricing() {
         </SectionHead>
       </div>
       <div className="mx-auto w-full max-w-5xl">
-        <div className="grid divide-y divide-border border-t border-border md:grid-cols-2 md:divide-x md:divide-y-0">
+        {/* The cards share their rows, so the buttons line up however long the text above them is. */}
+        <div className="grid divide-y divide-border border-t border-border md:grid-cols-2 md:grid-rows-[auto_1fr_auto_auto] md:divide-x md:divide-y-0">
           <article
             aria-labelledby="plan-pro"
-            className="flex flex-col gap-6 bg-muted/20 px-5 py-7 sm:p-8 lg:ps-12"
+            className="grid gap-6 bg-muted/20 px-5 py-7 sm:p-8 md:row-span-4 md:grid-rows-subgrid lg:ps-12"
           >
             <div className="flex items-center justify-between gap-3">
               <h3 id="plan-pro" className="text-xl font-medium tracking-tight">
@@ -97,7 +98,7 @@ export function Pricing() {
               </h3>
               <Price amount={PRO_PRICE_USD} period={t("plans.period")} />
             </div>
-            <ul className="flex-1 space-y-3 text-sm text-foreground/75">
+            <ul className="space-y-3 text-sm text-foreground/75">
               {plans.proFeatures.map((feature) => (
                 <Feature key={feature.id}>
                   {feature.highlight}
@@ -110,32 +111,30 @@ export function Pricing() {
               <Feature>{t("plans.sync")}</Feature>
               <Feature>{t("plans.guard")}</Feature>
             </ul>
-            <ul className="text-sm text-foreground/60 tabular-nums">
+            <div className="space-y-1 text-sm text-foreground/60 tabular-nums">
               {plans.addOns.map((addOn) => (
-                <li key={addOn}>{addOn}</li>
+                <p key={addOn}>{addOn}</p>
               ))}
-            </ul>
-            <div className="space-y-2">
-              <button
-                type="button"
-                onClick={() => void handleProClick()}
-                disabled={isLoading || hasPro || checkout.isPending}
-                aria-busy={checkout.isPending}
-                className={`h-11 w-full text-sm ${primaryButton}`}
-              >
-                {proButtonText}
-              </button>
-              {!hasPro && proNote && <p className="text-xs text-foreground/60">{proNote}</p>}
+              {!hasPro && proNote && <p>{proNote}</p>}
               {checkout.error && (
-                <p role="alert" className="text-xs text-red-700 dark:text-red-400">
+                <p role="alert" className="text-red-700 dark:text-red-400">
                   {checkout.error}
                 </p>
               )}
             </div>
+            <button
+              type="button"
+              onClick={() => void handleProClick()}
+              disabled={isLoading || hasPro || checkout.isPending}
+              aria-busy={checkout.isPending}
+              className={`h-11 text-sm ${primaryButton}`}
+            >
+              {proButtonText}
+            </button>
           </article>
           <article
             aria-labelledby="plan-team"
-            className="flex flex-col gap-6 px-5 py-7 sm:p-8 lg:pe-12"
+            className="grid gap-6 px-5 py-7 sm:p-8 md:row-span-4 md:grid-rows-subgrid lg:pe-12"
           >
             <div className="flex items-center justify-between gap-3">
               <h3 id="plan-team" className="text-xl font-medium tracking-tight">
@@ -143,7 +142,7 @@ export function Pricing() {
               </h3>
               <Price amount={TEAM_PRICE_PER_PERSON_USD} period={t("plans.perPerson")} />
             </div>
-            <ul className="flex-1 space-y-3 text-sm text-foreground/75">
+            <ul className="space-y-3 text-sm text-foreground/75">
               <Feature>{t("plans.everythingPro")}</Feature>
               <Feature>{t("plans.sharedProjects")}</Feature>
               <Feature>{t("plans.roles")}</Feature>
