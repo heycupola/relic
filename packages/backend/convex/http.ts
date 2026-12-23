@@ -40,6 +40,14 @@ for (const method of ["GET", "POST"] as const) {
 }
 http.route({ path: "/api/auth/sign-in/sso", method: "POST", handler: ssoRoute });
 
+// registerRoutes only adds GET and POST. Identity providers deactivate, update, and delete users
+// with these methods, so send them to the same Better Auth handler.
+const authRoute = http.lookup("/api/auth/scim/v2/Users", "POST")?.[0];
+if (!authRoute) throw new Error("Better Auth routes are not registered");
+for (const method of ["PUT", "PATCH", "DELETE"] as const) {
+  http.route({ pathPrefix: "/api/auth/scim/", method, handler: authRoute });
+}
+
 type Scope = "client" | "server" | "shared";
 const SCOPES = new Set<string>(["client", "server", "shared"]);
 

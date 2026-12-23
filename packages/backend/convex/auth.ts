@@ -36,6 +36,32 @@ function requireUserVerification(verified: boolean | undefined) {
   }
 }
 
+/**
+ * Entra ID sends `active` as the string "True" or "False" in PATCH requests. The SCIM plugin only
+ * recognizes lowercase, and would answer 204 while leaving a deactivated user enabled.
+ */
+function normalizeScimActive(body: unknown) {
+  const operations = (body as { Operations?: unknown } | undefined)?.Operations;
+  if (!Array.isArray(operations)) return body;
+  const toBoolean = (value: unknown) => {
+    const text = typeof value === "string" ? value.trim().toLowerCase() : undefined;
+    return text === "true" ? true : text === "false" ? false : value;
+  };
+  return {
+    ...(body as object),
+    Operations: operations.map((operation: { path?: unknown; value?: unknown } | null) => {
+      if (operation?.path === "active") {
+        return { ...operation, value: toBoolean(operation.value) };
+      }
+      const value = operation?.value;
+      if (value && typeof value === "object" && "active" in value) {
+        return { ...operation, value: { ...value, active: toBoolean(value.active) } };
+      }
+      return operation;
+    }),
+  };
+}
+
 const authFunctions: AuthFunctions = internal.auth;
 
 export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
@@ -155,6 +181,9 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
               message: "Invalid passkey name.",
             });
           }
+        }
+        if (request.path === "/scim/v2/Users/:userId" && request.method === "PATCH") {
+          return { context: { body: normalizeScimActive(request.body) } };
         }
       }),
       after: createAuthMiddleware(async (request) => {
