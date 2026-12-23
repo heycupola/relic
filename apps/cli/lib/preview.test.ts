@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { createProjectKey, createUserKeys, encryptSecret } from "@repo/crypto";
+import { createProjectKey, createUserKeys, encryptBoundSecret } from "@repo/crypto";
 import type { ConvexHttpClient } from "convex/browser";
 import { getFunctionName } from "convex/server";
 import {
@@ -139,9 +139,11 @@ describe("decryptPreview", () => {
   async function resolvedFixture(values: Record<string, string>): Promise<ResolvedPreview> {
     const userKeys = await createUserKeys(password);
     const { projectKey, encryptedProjectKey } = await createProjectKey(userKeys.publicKey);
+    const location = { environmentId: "env_dev", folderId: "folder_api" };
     const secrets = [];
     for (const [key, value] of Object.entries(values)) {
-      secrets.push({ key, encryptedValue: await encryptSecret(projectKey, value) });
+      const encryptedValue = await encryptBoundSecret(projectKey, value, { key, ...location });
+      secrets.push({ key, encryptedValue });
     }
     return {
       name: "feature-a",
@@ -149,6 +151,7 @@ describe("decryptPreview", () => {
       encryptedProjectKey,
       encryptedPrivateKey: userKeys.encryptedPrivateKey,
       salt: userKeys.salt,
+      ...location,
       secrets,
     };
   }
@@ -159,6 +162,12 @@ describe("decryptPreview", () => {
       API_KEY: "synthetic-a",
       DB_URL: "synthetic-b",
     });
+  });
+
+  test("refuses a value the server moved from another key", async () => {
+    const resolved = await resolvedFixture({ API_KEY: "synthetic-a", DB_URL: "synthetic-b" });
+    resolved.secrets[0]!.encryptedValue = resolved.secrets[1]!.encryptedValue;
+    await expect(decryptPreview(resolved, password)).rejects.toThrow("Failed to decrypt API_KEY");
   });
 
   test("fails with the wrong password", async () => {

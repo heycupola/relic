@@ -79,7 +79,7 @@ export function useSecrets(
         toDecrypt.map(async (secret) => {
           if (!secret.encryptedValue) return;
           try {
-            values.set(secret.id, await decryptSecretValue(key, secret.encryptedValue));
+            values.set(secret.id, await decryptSecretValue(key, secret.encryptedValue, secret));
           } catch (err) {
             logger.error(`Failed to decrypt secret ${secret.key}:`, err);
             trackError("tui", err, { action: "decrypt_secret" });

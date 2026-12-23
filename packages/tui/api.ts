@@ -1,3 +1,4 @@
+import type { RotationHistoryEntry, RotationSecret } from "@repo/crypto";
 import { CONVEX_URL, ensureValidJwt, getPasswordFromStorage } from "@repo/auth";
 import {
   api,
@@ -18,7 +19,6 @@ import type {
   ProjectListItem,
   Secret,
   SecretHistory,
-  SecretHistoryForRotation,
   SecretScope,
   SecretValueType,
   ServiceAccount,
@@ -421,9 +421,7 @@ export class ProtectedApi {
     } as Secret;
   }
 
-  async getAllSecretsForProject(
-    projectId: string,
-  ): Promise<Array<{ id: string; environmentId: string; encryptedValue: string }>> {
+  async getAllSecretsForProject(projectId: string): Promise<RotationSecret[]> {
     const result = await this.withAuth(() =>
       this.client.query(api.secret.getAllSecretsForProject, {
         projectId: toId<"project">(projectId),
@@ -431,7 +429,9 @@ export class ProtectedApi {
     );
     return result.map((s) => ({
       id: String(s.id),
+      key: s.key,
       environmentId: String(s.environmentId),
+      folderId: s.folderId,
       encryptedValue: s.encryptedValue,
     }));
   }
@@ -638,6 +638,8 @@ export class ProtectedApi {
     );
     return {
       secretId: String(result.secret.id),
+      environmentId: String(result.secret.environmentId),
+      folderId: result.secret.folderId,
       key: result.secret.key,
       isDeleted: result.secret.isDeleted,
       currentVersion: result.secret.currentVersion,
@@ -670,8 +672,8 @@ export class ProtectedApi {
     );
   }
 
-  async getAllSecretHistoryForProject(projectId: string): Promise<SecretHistoryForRotation[]> {
-    const entries: SecretHistoryForRotation[] = [];
+  async getAllSecretHistoryForProject(projectId: string): Promise<RotationHistoryEntry[]> {
+    const entries: RotationHistoryEntry[] = [];
     let cursor: string | null = null;
     let isDone = false;
     while (!isDone) {
@@ -682,7 +684,13 @@ export class ProtectedApi {
         }),
       );
       for (const entry of result.page) {
-        entries.push({ id: String(entry.id), encryptedValue: entry.encryptedValue });
+        entries.push({
+          id: String(entry.id),
+          key: entry.key,
+          environmentId: entry.environmentId,
+          folderId: entry.folderId,
+          encryptedValue: entry.encryptedValue,
+        });
       }
       cursor = result.continueCursor;
       isDone = result.isDone;

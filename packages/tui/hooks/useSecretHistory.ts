@@ -35,7 +35,12 @@ export function useSecretHistory(secretId: string | null) {
         );
         for (const item of listItems) {
           try {
-            decrypted.set(item.version, await decryptSecretValue(projectKey, item.encryptedValue));
+            const value = await decryptSecretValue(projectKey, item.encryptedValue, {
+              key: item.key,
+              environmentId: result.environmentId,
+              folderId: result.folderId,
+            });
+            decrypted.set(item.version, value);
           } catch (err) {
             logger.debug(`Failed to decrypt history v${item.version}:`, err);
           }

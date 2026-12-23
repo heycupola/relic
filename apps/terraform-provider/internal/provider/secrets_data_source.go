@@ -132,7 +132,7 @@ func (d *secretsDataSource) Read(ctx context.Context, req datasource.ReadRequest
 
 	values := make(map[string]string, len(result.Secrets))
 	for _, secret := range result.Secrets {
-		value, err := decryptSecretValue(projectKey, secret.EncryptedValue)
+		value, err := decryptSecretValue(projectKey, secret.EncryptedValue, result.location(secret.Key))
 		if err != nil {
 			resp.Diagnostics.AddError(
 				"Failed to decrypt secret",

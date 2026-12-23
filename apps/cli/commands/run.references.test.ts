@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, test } fr
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProjectKey, createServiceAccountKeys, encryptSecret } from "@repo/crypto";
+import { createProjectKey, createServiceAccountKeys, encryptBoundSecret } from "@repo/crypto";
 
 interface ExportBody {
   environmentName?: string;
@@ -60,13 +60,17 @@ describe("secret references in the shared decryption path", () => {
         const secrets = await Promise.all(
           selected.map(async ([key, value]) => ({
             key,
-            encryptedValue: await encryptSecret(projectKey, value),
+            encryptedValue: await encryptBoundSecret(projectKey, value, {
+              key,
+              environmentId: `env_${environmentName}`,
+              folderId: folderName,
+            }),
           })),
         );
 
         return Response.json({
           ...serviceAccountKeys,
-          environmentId: "env_1",
+          environmentId: `env_${environmentName}`,
           folderId: folderName ?? null,
           encryptedProjectKey,
           secrets,

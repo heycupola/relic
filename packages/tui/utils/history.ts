@@ -8,6 +8,7 @@ export interface HistoryListItem {
   label: string;
   changedAt: number;
   changedBy: string;
+  key: string;
   encryptedValue: string;
 }
 
@@ -21,6 +22,7 @@ export function buildHistoryListItems(history: SecretHistory): HistoryListItem[]
       label: "current",
       changedAt: history.updatedAt,
       changedBy: history.updatedByEmail ?? "unknown",
+      key: history.key,
       encryptedValue: history.encryptedValue,
     });
   }
@@ -32,6 +34,7 @@ export function buildHistoryListItems(history: SecretHistory): HistoryListItem[]
       label: entry.changeType,
       changedAt: entry.changedAt,
       changedBy: entry.changedByEmail ?? entry.changedBy,
+      key: entry.key,
       encryptedValue: entry.encryptedValue,
     });
   }

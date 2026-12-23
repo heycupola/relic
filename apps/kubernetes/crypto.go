@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"strings"
@@ -54,7 +55,7 @@ func deriveServiceAccountKey(token, salt string) ([]byte, error) {
 
 // openAESGCM decrypts a base64 value whose first 12 bytes are the IV,
 // matching encryptWithAES/decryptWithAES in packages/crypto.
-func openAESGCM(key []byte, encrypted string) ([]byte, error) {
+func openAESGCM(key []byte, encrypted string, additionalData []byte) ([]byte, error) {
 	combined, err := decodeBase64("ciphertext", encrypted)
 	if err != nil {
 		return nil, err
@@ -78,7 +79,7 @@ func openAESGCM(key []byte, encrypted string) ([]byte, error) {
 
 	iv := combined[:ivSize]
 	ciphertext := combined[ivSize:]
-	plaintext, err := gcm.Open(nil, iv, ciphertext, nil)
+	plaintext, err := gcm.Open(nil, iv, ciphertext, additionalData)
 	if err != nil {
 		return nil, errors.New("AES-GCM authentication failed")
 	}
@@ -93,7 +94,7 @@ func decryptServiceAccountPrivateKey(encryptedPrivateKey, token, salt string) (*
 		return nil, err
 	}
 
-	plaintext, err := openAESGCM(derivedKey, encryptedPrivateKey)
+	plaintext, err := openAESGCM(derivedKey, encryptedPrivateKey, nil)
 	if err != nil {
 		return nil, fmt.Errorf("decrypt service account private key: %w", err)
 	}
@@ -131,9 +132,48 @@ func unwrapProjectKey(encryptedProjectKey string, privateKey *rsa.PrivateKey) ([
 	return projectKey, nil
 }
 
-// decryptSecretValue decrypts one secret value with the project key.
-func decryptSecretValue(projectKey []byte, encryptedValue string) (string, error) {
-	plaintext, err := openAESGCM(projectKey, encryptedValue)
+// boundSecretPrefix marks a value that is bound to its location. A colon never
+// occurs in base64.
+const (
+	boundSecretPrefix  = "v2:"
+	boundSecretContext = "relic-secret-v2"
+)
+
+// secretLocation is where a secret lives. FolderID is empty at the environment
+// root.
+type secretLocation struct {
+	EnvironmentID string
+	FolderID      string
+	Key           string
+}
+
+// additionalData matches secretAdditionalData in packages/crypto: context,
+// environment ID, folder ID and key, each after its byte length as a
+// big-endian uint32.
+func (l secretLocation) additionalData() ([]byte, error) {
+	if l.EnvironmentID == "" || l.Key == "" {
+		return nil, errors.New("secret is bound to its location, but its environment is unknown")
+	}
+	var data []byte
+	for _, field := range []string{boundSecretContext, l.EnvironmentID, l.FolderID, l.Key} {
+		data = binary.BigEndian.AppendUint32(data, uint32(len(field)))
+		data = append(data, field...)
+	}
+	return data, nil
+}
+
+// decryptSecretValue decrypts one secret value with the project key. A bound
+// value only decrypts at the location it was encrypted for.
+func decryptSecretValue(projectKey []byte, encryptedValue string, location secretLocation) (string, error) {
+	encoded, bound := strings.CutPrefix(encryptedValue, boundSecretPrefix)
+	var additionalData []byte
+	if bound {
+		var err error
+		if additionalData, err = location.additionalData(); err != nil {
+			return "", err
+		}
+	}
+	plaintext, err := openAESGCM(projectKey, encoded, additionalData)
 	if err != nil {
 		return "", err
 	}
@@ -163,7 +203,7 @@ func decryptExport(token string, export *serviceAccountExport) (map[string]strin
 		if secret.Key == "" {
 			return nil, errors.New("export contains a secret with an empty key")
 		}
-		value, err := decryptSecretValue(projectKey, secret.EncryptedValue)
+		value, err := decryptSecretValue(projectKey, secret.EncryptedValue, export.location(secret.Key))
 		if err != nil {
 			return nil, fmt.Errorf("decrypt secret %q: %w", secret.Key, err)
 		}

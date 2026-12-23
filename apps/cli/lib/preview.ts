@@ -36,6 +36,9 @@ export interface ResolvedPreview {
   encryptedProjectKey: string;
   encryptedPrivateKey: string;
   salt: string;
+  /** Absent from backends that predate location-bound values. */
+  environmentId?: string;
+  folderId?: string | null;
   secrets: Array<{ key: string; encryptedValue: string }>;
 }
 
@@ -163,7 +166,11 @@ export async function decryptPreview(
   const env: Record<string, string> = {};
   for (const secret of resolved.secrets) {
     try {
-      env[secret.key] = await decryptSecret(projectKey, secret.encryptedValue);
+      env[secret.key] = await decryptSecret(projectKey, secret.encryptedValue, {
+        key: secret.key,
+        environmentId: resolved.environmentId,
+        folderId: resolved.folderId,
+      });
     } catch {
       throw new Error(`Failed to decrypt ${secret.key} for this preview.`);
     }

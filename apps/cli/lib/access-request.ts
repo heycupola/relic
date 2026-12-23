@@ -14,6 +14,7 @@ import {
   validateRequestSelection,
 } from "@repo/backend/convex/lib/accessRequestSchema";
 import {
+  decryptSecret,
   decryptWithAES,
   encryptWithAES,
   generateAESKey,
@@ -606,7 +607,11 @@ export async function approveAccessRequest(
   }
   const values: Record<string, string> = {};
   for (const secret of source.secrets) {
-    values[secret.key] = await decryptWithAES(projectKey, secret.encryptedValue);
+    values[secret.key] = await decryptSecret(projectKey, secret.encryptedValue, {
+      key: secret.key,
+      environmentId: source.environmentId,
+      folderId: source.folderId,
+    });
   }
 
   const issuedAt = deps.now();

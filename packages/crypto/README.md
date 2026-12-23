@@ -54,10 +54,10 @@ Cryptographic primitives for Relic. Handles key generation, encryption, decrypti
 
 ### AES Encryption
 
-| Function                          | Description                       |
-| --------------------------------- | --------------------------------- |
-| `encryptWithAES(key, plaintext)`  | AES-256-GCM encrypt, IV prepended |
-| `decryptWithAES(key, ciphertext)` | AES-256-GCM decrypt               |
+| Function                                           | Description                       |
+| -------------------------------------------------- | --------------------------------- |
+| `encryptWithAES(key, plaintext, additionalData?)`  | AES-256-GCM encrypt, IV prepended |
+| `decryptWithAES(key, ciphertext, additionalData?)` | AES-256-GCM decrypt               |
 
 ### Key Wrapping
 
@@ -70,16 +70,19 @@ Cryptographic primitives for Relic. Handles key generation, encryption, decrypti
 
 ### High-Level Helpers
 
-| Function                                                                         | Description                                                        |
-| -------------------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `createUserKeys(password)`                                                       | Generate RSA pair, encrypt private key, return `SerializedKeyPair` |
-| `createProjectKey(userPublicKey)`                                                | Generate AES project key, wrap with user RSA public key            |
-| `unwrapProjectKey(wrappedKey, encryptedPrivateKey, password, salt)`              | Unwrap project key using user credentials                          |
-| `createServiceAccountKeys(token)`                                                | Generate and protect a service account key pair                    |
-| `decryptServiceAccountPrivateKey(encryptedPrivateKey, token, salt)`              | Decrypt and import the service account private key                 |
-| `unwrapProjectKeyWithServiceToken(wrappedKey, encryptedPrivateKey, token, salt)` | Unwrap the project key using the service account                   |
-| `encryptSecret(projectKey, plaintext)`                                           | Encrypt a secret value with project AES key                        |
-| `decryptSecret(projectKey, ciphertext)`                                          | Decrypt a secret value with project AES key                        |
+| Function                                                                         | Description                                                                                         |
+| -------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- |
+| `createUserKeys(password)`                                                       | Generate RSA pair, encrypt private key, return `SerializedKeyPair`                                  |
+| `createProjectKey(userPublicKey)`                                                | Generate AES project key, wrap with user RSA public key                                             |
+| `unwrapProjectKey(wrappedKey, encryptedPrivateKey, password, salt)`              | Unwrap project key using user credentials                                                           |
+| `createServiceAccountKeys(token)`                                                | Generate and protect a service account key pair                                                     |
+| `decryptServiceAccountPrivateKey(encryptedPrivateKey, token, salt)`              | Decrypt and import the service account private key                                                  |
+| `unwrapProjectKeyWithServiceToken(wrappedKey, encryptedPrivateKey, token, salt)` | Unwrap the project key using the service account                                                    |
+| `encryptSecret(projectKey, plaintext)`                                           | Encrypt a secret value with project AES key                                                         |
+| `encryptBoundSecret(projectKey, plaintext, location)`                            | Encrypt a secret value bound to its environment, folder, and name. No client writes this format yet |
+| `decryptSecret(projectKey, ciphertext, location)`                                | Decrypt a secret value in either format                                                             |
+
+See [Binding secret values to their location](../../docs/bound-secrets.md) for the bound format.
 
 ### Types
 

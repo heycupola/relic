@@ -1,4 +1,4 @@
-import { decryptSecret, encryptSecret, unwrapProjectKey } from "@repo/crypto";
+import { decryptSecret, encryptSecret, type SecretLocation, unwrapProjectKey } from "@repo/crypto";
 
 export class ProjectKeyError extends Error {
   constructor(
@@ -53,6 +53,7 @@ export async function encryptSecretValue(projectKey: CryptoKey, value: string): 
 export async function decryptSecretValue(
   projectKey: CryptoKey,
   encryptedValue: string,
+  location: SecretLocation,
 ): Promise<string> {
-  return await decryptSecret(projectKey, encryptedValue);
+  return await decryptSecret(projectKey, encryptedValue, location);
 }

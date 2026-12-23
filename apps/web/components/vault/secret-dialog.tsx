@@ -86,12 +86,19 @@ export function SecretDialog({
 
   const secretId = secret?.id;
   const encryptedValue = secret?.encryptedValue;
+  const secretKey = secret?.key;
+  const secretEnvironmentId = secret?.environmentId;
+  const secretFolderId = secret?.folderId;
 
   useEffect(() => {
-    if (!editing || !secretId || !encryptedValue) return;
+    if (!editing || !secretId || !encryptedValue || !secretKey) return;
 
     let cancelled = false;
-    decryptSecret(projectKey, encryptedValue)
+    decryptSecret(projectKey, encryptedValue, {
+      key: secretKey,
+      environmentId: secretEnvironmentId,
+      folderId: secretFolderId,
+    })
       .then((plaintext) => {
         if (cancelled) return;
         setValue(plaintext);
@@ -107,7 +114,15 @@ export function SecretDialog({
     return () => {
       cancelled = true;
     };
-  }, [editing, secretId, encryptedValue, projectKey]);
+  }, [
+    editing,
+    secretId,
+    encryptedValue,
+    secretKey,
+    secretEnvironmentId,
+    secretFolderId,
+    projectKey,
+  ]);
 
   const canSave =
     !loading && !loadError && !saving && keyName.trim().length > 0 && value.length > 0;

@@ -1,8 +1,11 @@
 import {
   createProjectKey,
   decryptSecret,
+  type EncryptedSecret,
+  encryptBoundSecret,
   encryptSecret,
   importPublicKey,
+  isBoundSecret,
   wrapAESKeyWithRSA,
 } from "./index";
 
@@ -19,14 +22,12 @@ export interface RotationServiceAccount {
   revokedAt?: number;
 }
 
-export interface RotationSecret {
+export interface RotationSecret extends EncryptedSecret {
   id: string;
-  encryptedValue: string;
 }
 
-export interface RotationHistoryEntry {
+export interface RotationHistoryEntry extends EncryptedSecret {
   id: string;
-  encryptedValue: string;
 }
 
 export interface RotationInput {
@@ -51,6 +52,18 @@ export async function wrapProjectKeyFor(projectKey: CryptoKey, publicKey: string
   return await wrapAESKeyWithRSA(projectKey, await importPublicKey(publicKey));
 }
 
+/** Keeps each value in the format it already uses, bound to the same location. */
+async function reEncrypt(
+  secret: EncryptedSecret,
+  currentProjectKey: CryptoKey,
+  newProjectKey: CryptoKey,
+): Promise<string> {
+  const plaintext = await decryptSecret(currentProjectKey, secret.encryptedValue, secret);
+  return isBoundSecret(secret.encryptedValue)
+    ? await encryptBoundSecret(newProjectKey, plaintext, secret)
+    : await encryptSecret(newProjectKey, plaintext);
+}
+
 /**
  * Entries that don't decrypt with the current key are skipped; the server purges
  * anything left on a retired key version after rotation.
@@ -63,10 +76,9 @@ export async function reEncryptHistoryEntries(
   const results = await Promise.all(
     entries.map(async (entry) => {
       try {
-        const plaintext = await decryptSecret(currentProjectKey, entry.encryptedValue);
         return {
           historyId: entry.id,
-          newEncryptedValue: await encryptSecret(newProjectKey, plaintext),
+          newEncryptedValue: await reEncrypt(entry, currentProjectKey, newProjectKey),
         };
       } catch {
         return null;
@@ -110,10 +122,7 @@ export async function buildRotationPayload({
       Promise.all(
         secrets.map(async (secret) => ({
           secretId: secret.id,
-          newEncryptedValue: await encryptSecret(
-            newProjectKey,
-            await decryptSecret(currentProjectKey, secret.encryptedValue),
-          ),
+          newEncryptedValue: await reEncrypt(secret, currentProjectKey, newProjectKey),
         })),
       ),
       Promise.all(

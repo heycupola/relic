@@ -505,7 +505,7 @@ describe("secrets set, get, and delete", () => {
         expectedKeyVersion: 3,
       });
       expect(created.encryptedValue).not.toContain(VALUE);
-      expect(await decryptSecretValue(projectKey, created.encryptedValue)).toBe(VALUE);
+      expect(await decryptSecretValue(projectKey, created.encryptedValue, created)).toBe(VALUE);
       expect(output()).not.toContain(VALUE);
     });
 
@@ -541,7 +541,9 @@ describe("secrets set, get, and delete", () => {
         scope: "server",
         expectedKeyVersion: 3,
       });
-      expect(await decryptSecretValue(projectKey, updated.encryptedValue!)).toBe("42");
+      expect(
+        await decryptSecretValue(projectKey, updated.encryptedValue!, { key: "STRIPE_KEY" }),
+      ).toBe("42");
       expect(output()).not.toContain("42");
     });
 

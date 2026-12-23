@@ -85,7 +85,12 @@ async function decryptRows(
   const values = new Map<number, string>();
   for (const row of rows) {
     if (row.version === null || !row.encryptedValue) continue;
-    values.set(row.version, await decryptSecretValue(projectKey, row.encryptedValue));
+    const value = await decryptSecretValue(projectKey, row.encryptedValue, {
+      key: row.key,
+      environmentId: history.secret.environmentId,
+      folderId: history.secret.folderId,
+    });
+    values.set(row.version, value);
   }
   return values;
 }

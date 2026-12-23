@@ -85,7 +85,12 @@ async function readSource(
 ) {
   const folderNames = new Map<Id<"folder">, string>();
   const paths = new Set<string>();
-  const entries: Array<{ key: string; folder: string | null; encryptedValue: string }> = [];
+  const entries: Array<{
+    key: string;
+    folder: string | null;
+    folderId: Id<"folder"> | null;
+    encryptedValue: string;
+  }> = [];
   const identities: [string, string | null, string, string, number][] = [];
   let bytes = 0;
   const secrets = ctx.db
@@ -127,7 +132,12 @@ async function readSource(
     const path = `${folder ?? ""}/${secret.key}`.toUpperCase();
     if (paths.has(path)) reject("Environment contains ambiguous variable names.");
     paths.add(path);
-    entries.push({ key: secret.key, folder, encryptedValue: secret.encryptedValue });
+    entries.push({
+      key: secret.key,
+      folder,
+      folderId: secret.folderId ?? null,
+      encryptedValue: secret.encryptedValue,
+    });
     identities.push([
       secret._id,
       secret.folderId ?? null,
@@ -216,7 +226,13 @@ export const review = protectedMutation({
     projectName: v.string(),
     recipientPublicKey: v.string(),
     encryptedProjectKey: v.string(),
-    entries: v.array(v.object({ ...location, encryptedValue: v.string() })),
+    entries: v.array(
+      v.object({
+        ...location,
+        folderId: v.union(v.id("folder"), v.null()),
+        encryptedValue: v.string(),
+      }),
+    ),
   }),
   handler: async (ctx, { target }) => {
     await checkRateLimit(ctx, "read");

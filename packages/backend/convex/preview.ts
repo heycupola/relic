@@ -358,6 +358,8 @@ export const resolve = protectedMutation({
     encryptedProjectKey: v.string(),
     encryptedPrivateKey: v.string(),
     salt: v.string(),
+    environmentId: v.id("environment"),
+    folderId: v.union(v.id("folder"), v.null()),
     secrets: v.array(v.object({ key: v.string(), encryptedValue: v.string() })),
   }),
   handler: async (ctx: ProtectedMutationCtx, args: { projectId: Id<"project">; name: string }) => {
@@ -443,6 +445,8 @@ export const resolve = protectedMutation({
       encryptedProjectKey: project.encryptedProjectKey,
       encryptedPrivateKey: owner.encryptedPrivateKey,
       salt: owner.salt,
+      environmentId: environment._id,
+      folderId: preview.sourceFolderId ?? null,
       secrets,
     };
   },
