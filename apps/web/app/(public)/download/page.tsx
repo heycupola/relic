@@ -1,14 +1,13 @@
-import { headers } from "next/headers";
 import { ContentHero } from "@/components/content-hero";
 import { ContentPageShell } from "@/components/content-page-shell";
-import { DownloadApps, DownloadButton, DownloadCli, DownloadServers } from "@/components/downloads";
+import { DownloadApps, DownloadCli, DownloadServers } from "@/components/downloads";
+import { Installer } from "@/components/installer";
 import { JsonLd } from "@/components/json-ld";
 import { SectionGap } from "@/components/section-wrapper";
 import { getChangelogEntries } from "@/lib/content";
 import { breadcrumbs, pageMetadata, publisher } from "@/lib/content-seo";
 import { Trans } from "@/lib/i18n";
-import { isMac } from "@/lib/install-method";
-import { DOWNLOAD_PATH, getAbsoluteUrl, MAC_DOWNLOAD_PATH, ogImagePath } from "@/lib/site";
+import { DOWNLOAD_PATH, getAbsoluteUrl, ogImagePath } from "@/lib/site";
 import { DOWNLOAD_DESCRIPTION, DOWNLOAD_TITLE, DOWNLOAD_UPDATED } from "@/lib/site-copy";
 
 const imagePath = ogImagePath("download");
@@ -34,8 +33,7 @@ const page = {
 };
 
 export default async function DownloadPage() {
-  const [requestHeaders, releases] = await Promise.all([headers(), getChangelogEntries()]);
-  const onMac = isMac(requestHeaders.get("user-agent") ?? "");
+  const releases = await getChangelogEntries();
   const release = releases.find((entry) => !entry.deprecated);
 
   return (
@@ -47,17 +45,10 @@ export default async function DownloadPage() {
         ariaLabelId="download.nav"
         description={<Trans id="download.description" />}
         action={
-          onMac ? (
-            <DownloadButton href={MAC_DOWNLOAD_PATH} label="download.mac" />
-          ) : (
-            <DownloadButton href="#cli" label="home.clientCliAction" />
-          )
+          <div className="w-full max-w-xl min-w-0">
+            <Installer />
+          </div>
         }
-        links={[
-          onMac
-            ? { href: "#cli", label: <Trans id="home.clientCliAction" /> }
-            : { href: "#apps", label: <Trans id="download.apps" /> },
-        ]}
       />
       <SectionGap />
       <DownloadCli release={release && { version: release.version, href: release.href }} />
