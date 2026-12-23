@@ -21,6 +21,10 @@ export const SITE_DOCS_URL = "https://docs.withrelic.com";
 export const SITE_VSCODE_URL =
   "https://marketplace.visualstudio.com/items?itemName=cupola.relic-vscode";
 export const SITE_OPENVSX_URL = "https://open-vsx.org/extension/cupola/relic-vscode";
+export const SITE_NPM_URL = "https://www.npmjs.com/package/relic";
+/** Public profiles that identify Relic, for the Organization structured data. */
+export const SITE_PROFILES = [SITE_GITHUB_URL, SITE_NPM_URL, SITE_VSCODE_URL, SITE_OPENVSX_URL];
+export const COMPARISON_PATH = "/blog/relic-vs-doppler-infisical-1password-dotenvx";
 export const AGENTS_PATH = "/agents";
 export const AGENT_SKILL_PATH = "/skill.md";
 export const AGENT_GUIDE_URL = `${SITE_DOCS_URL}/guides/coding-agents`;

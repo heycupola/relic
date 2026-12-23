@@ -68,7 +68,6 @@
   "common.errorDescription": "Diese Seite konnte nicht geladen werden. Versuchen Sie es erneut oder kehren Sie zur Startseite zurück.",
   "common.reference": "Referenz: {id}",
   "common.retry": "Erneut versuchen",
-  "common.installation": "Installation",
   "common.installMethods": "Installationsmethoden",
   "common.copyInstall": "Installationsbefehl kopieren",
   "common.installGuide": "Installationsanleitung",

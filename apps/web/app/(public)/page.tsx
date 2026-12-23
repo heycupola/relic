@@ -7,7 +7,6 @@ import { Features, HowItWorks } from "@/components/features";
 import { FollowSecret } from "@/components/follow-secret";
 import { Hero } from "@/components/hero";
 import { HeroTransitionProvider } from "@/components/hero-art/transition";
-import { InstallSection } from "@/components/install-section";
 import { JsonLd } from "@/components/json-ld";
 import { Pricing } from "@/components/pricing";
 import { SectionGap } from "@/components/section-wrapper";
@@ -22,6 +21,7 @@ import {
   SITE_FAQS,
   SITE_GITHUB_URL,
   SITE_NAME,
+  SITE_PROFILES,
   SITE_RELEASES_URL,
   SITE_SLOGAN,
   SITE_TITLE,
@@ -44,7 +44,7 @@ const structuredData = {
     {
       ...publisher,
       slogan: SITE_SLOGAN,
-      sameAs: [SITE_GITHUB_URL, SITE_X_URL],
+      sameAs: [...SITE_PROFILES, SITE_X_URL],
     },
     {
       "@type": "WebSite",
@@ -129,7 +129,6 @@ export default function Home() {
       <ContentPageShell>
         <JsonLd data={structuredData} />
         <Hero artwork="hybrid-refined" />
-        <InstallSection />
         <SectionGap />
         <AgentsHome />
         <SectionGap />

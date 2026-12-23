@@ -1,6 +1,6 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
-import { InstallSection } from "@/components/install-section";
+import { Installer } from "@/components/installer";
 import { type MessageKey, Trans } from "@/lib/i18n";
 import { AGENTS_PATH } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
@@ -54,7 +54,7 @@ export function QuickActionsCard() {
         <h3 className="text-sm font-medium">
           <Trans id="dashboard.commands.install" />
         </h3>
-        <InstallSection showWrapper={false} compact />
+        <Installer compact />
         <ul>
           <Command command="relic login" hint="dashboard.commands.login" />
         </ul>

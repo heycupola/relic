@@ -4,7 +4,6 @@
   "home.headline": "Secrets für Ihren Code,",
   "home.subhead": "nicht für Ihre Prompts.",
   "home.description": "Relic ist ein Open-Source-Secret-Manager. Werte werden {device}, Ihre App läuft {env}, und Coding-Agenten {names}.",
-  "home.start": "Loslegen",
   "home.watch": "Demo ansehen",
   "home.demos": "Relic-Demos",
   "home.chooseDemo": "Demo wählen",

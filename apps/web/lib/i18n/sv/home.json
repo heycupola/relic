@@ -4,7 +4,6 @@
   "home.headline": "Hemligheter för din kod,",
   "home.subhead": "inte för dina promptar.",
   "home.description": "Relic är en hemlighetshanterare med öppen källkod. Värden {device}, din app körs {env} och kodagenter {names}.",
-  "home.start": "Kom igång",
   "home.watch": "Se demo",
   "home.demos": "Relic-demor",
   "home.chooseDemo": "Välj en demo",

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { primaryButton } from "@/lib/styles";
-import { InstallSection } from "./install-section";
+import { Installer } from "./installer";
 import { SectionWrapper } from "./section-wrapper";
 
 interface ContentCtaProps {
@@ -34,7 +34,7 @@ export function ContentCta({ titleId, descriptionId }: ContentCtaProps) {
             <ArrowRight className="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
           </Link>
         </div>
-        <InstallSection showWrapper={false} />
+        <Installer />
       </div>
     </SectionWrapper>
   );

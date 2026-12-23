@@ -68,7 +68,6 @@
   "common.errorDescription": "Deze pagina kon niet worden geladen. Probeer het opnieuw of ga terug naar de startpagina.",
   "common.reference": "Referentie: {id}",
   "common.retry": "Opnieuw proberen",
-  "common.installation": "Installatie",
   "common.installMethods": "Installatiemethoden",
   "common.copyInstall": "Installatieopdracht kopiëren",
   "common.installGuide": "Installatiegids",

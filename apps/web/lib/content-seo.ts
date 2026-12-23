@@ -9,6 +9,8 @@ import {
   CHANGELOG_TITLE,
   getAbsoluteUrl,
   ogImagePath,
+  SITE_AUTHOR,
+  SITE_AUTHOR_URL,
   SITE_NAME,
   SITE_TWITTER_HANDLE,
   SITE_URL,
@@ -129,6 +131,13 @@ export const publisher = {
   logo: { "@type": "ImageObject", url: getAbsoluteUrl("/apple-icon.png"), width: 180, height: 180 },
 };
 
+/** Posts without a personal byline are credited to the company. */
+export function authorSchema(name: string) {
+  return name === SITE_AUTHOR
+    ? { "@type": "Organization", name, url: SITE_AUTHOR_URL }
+    : { "@type": "Person", name };
+}
+
 export function breadcrumbs(...pages: { name: string; path: string }[]) {
   return {
     "@context": "https://schema.org",
@@ -159,7 +168,7 @@ export function entrySchema(entry: ContentEntry) {
       inLanguage: "en-US",
       datePublished: entry.isoDate,
       dateModified: entry.modifiedDate,
-      author: blog ? { "@type": "Person", name: entry.author } : publisher,
+      author: blog ? authorSchema(entry.author) : publisher,
       publisher,
       image: getAbsoluteUrl(entry.ogImagePath),
       articleSection: blog ? entry.category : name,

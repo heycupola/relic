@@ -4,7 +4,6 @@
   "home.headline": "Секреты для вашего кода,",
   "home.subhead": "а не для промптов.",
   "home.description": "Relic — менеджер секретов с открытым кодом. Значения {device}, приложение работает {env}, а агенты для кода {names}.",
-  "home.start": "Начать",
   "home.watch": "Смотреть демо",
   "home.demos": "Демо Relic",
   "home.chooseDemo": "Выбрать демо",
