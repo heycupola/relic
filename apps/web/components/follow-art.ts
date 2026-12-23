@@ -52,29 +52,19 @@ function box(ctx: Context, x: number, y: number, w: number, h: number, radius: n
   ctx.roundRect(x, y, w, h, radius);
 }
 
-/** The value on its way: `.env` hands it straight to the app, `relic run` takes it through the lock. */
+/** The value on its way from the project folder to the command. Only `relic run` keeps it sealed on disk. */
 export function drawRun(run: number, step: number): Draw {
   const relic = run === 1;
   return (drawing) => {
     const { ctx, width, height, time, glide } = drawing;
-    const size = Math.min(height * 0.78, width * 0.24);
+    const size = Math.min(height * 0.8, width * 0.24);
     const middle = height / 2;
-    const [folder, lock, app] = [width / 6, width / 2, (width * 5) / 6];
+    const [folder, app] = [width / 4, (width * 3) / 4];
+    const [from, to] = [folder + size / 2 + 2, app - size / 2 - 2];
 
-    // The way between the places.
-    const flow = (from: number, to: number, readable: boolean, lift = 0) => {
-      const span = to - from - size;
-      for (let part = 0; part < 26; part++) {
-        const at = (part / 26 + time * 0.35) % 1;
-        const x = from + size / 2 + span * at;
-        const y = middle - Math.sin(at * Math.PI) * lift;
-        const wobble = readable ? 0 : (noise(part) - 0.5) * size * 0.3;
-        ctx.fillStyle = grey(readable ? 1 : 0.25 + noise(part + Math.floor(time * 6)) * 0.45);
-        ctx.fillRect(x, y + wobble, readable ? 2 : 1, readable ? 2 : 1);
-      }
-    };
+    // The way between the two places.
     ctx.fillStyle = grey(0.22);
-    for (let x = folder; x < app; x += 3) ctx.fillRect(Math.round(x), Math.round(middle), 1, 1);
+    for (let x = from; x < to; x += 3) ctx.fillRect(Math.round(x), Math.round(middle), 1, 1);
 
     // Project folder
     const readable = glide("readable", relic ? 0 : 1);
@@ -100,48 +90,8 @@ export function drawRun(run: number, step: number): Draw {
       },
     );
 
-    // Relic
-    const present = glide("lock", relic ? (step === 2 ? 0.16 : 1) : 0.14);
-    const open = glide("open", relic && step === 1 ? 1 : 0);
-    const [bodyWidth, bodyHeight] = [size * 0.78, size * 0.54];
-    const [bodyLeft, bodyTop] = [lock - bodyWidth / 2, middle - size * 0.08];
-    ctx.lineWidth = size * 0.11;
-    ctx.strokeStyle = grey(present * 0.8);
-    ctx.save();
-    ctx.translate(lock + bodyWidth * 0.28, bodyTop);
-    ctx.rotate(open * 0.5);
-    ctx.translate(-bodyWidth * 0.28, -open * size * 0.07);
-    ctx.beginPath();
-    ctx.moveTo(-bodyWidth * 0.28, 0);
-    ctx.lineTo(-bodyWidth * 0.28, -size * 0.14);
-    ctx.arc(0, -size * 0.14, bodyWidth * 0.28, Math.PI, 0);
-    ctx.lineTo(bodyWidth * 0.28, size * 0.06);
-    ctx.stroke();
-    ctx.restore();
-    ctx.fillStyle = shade(ctx, bodyLeft, bodyTop, bodyWidth, bodyHeight, present);
-    box(ctx, bodyLeft, bodyTop, bodyWidth, bodyHeight, 2);
-    ctx.fill();
-    ctx.fillStyle = "#000";
-    if (open > 0.5) {
-      box(ctx, bodyLeft + 2, bodyTop + 2, bodyWidth - 4, bodyHeight - 4, 1);
-      ctx.fill();
-      text(
-        drawing,
-        bodyLeft + 4,
-        bodyTop + 4,
-        bodyWidth - 8,
-        Math.max(1, Math.floor((bodyHeight - 6) / 3)),
-        { readable: 1, light: 1 },
-      );
-    } else {
-      ctx.beginPath();
-      ctx.arc(lock, bodyTop + bodyHeight * 0.4, size * 0.075, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.fillRect(lock - size * 0.03, bodyTop + bodyHeight * 0.4, size * 0.06, size * 0.17);
-    }
-
     // The command
-    const running = glide("running", step === 2 ? 1 : 0);
+    const running = glide("running", step === 1 ? 1 : 0);
     const [appLeft, appTop] = [app - size / 2, middle - size * 0.36];
     ctx.fillStyle = shade(ctx, appLeft, appTop, size, size * 0.74, mix(0.3, 0.95, running));
     box(ctx, appLeft, appTop, size, size * 0.74, 2);
@@ -161,10 +111,15 @@ export function drawRun(run: number, step: number): Draw {
       );
     }
 
-    if (relic && step === 1) flow(folder, lock, false);
-    if (relic && step === 2 && time < 2.4) flow(lock, app, true);
-    if (!relic && (step === 1 || (step === 2 && time < 1.6)))
-      flow(folder - size * 0.1, app, true, size * 0.62);
+    // While the command runs, the value travels. With Relic it leaves the folder sealed and opens on the way.
+    if (step !== 1) return;
+    for (let part = 0; part < 30; part++) {
+      const at = (part / 30 + time * 0.3) % 1;
+      const open = !relic || at > 0.5;
+      const wobble = open ? 0 : (noise(part) - 0.5) * size * 0.3 * (1 - at * 2);
+      ctx.fillStyle = grey(open ? 1 : 0.25 + noise(part + Math.floor(time * 6)) * 0.45);
+      ctx.fillRect(from + (to - from) * at, middle + wobble, open ? 2 : 1, open ? 2 : 1);
+    }
   };
 }
 
@@ -230,11 +185,6 @@ export function drawCommit(state: CommitState): Draw {
     );
     shield(1);
     ctx.fill();
-    ctx.fillStyle = "#000";
-    ctx.beginPath();
-    ctx.arc(guard, middle - size * 0.06, size * 0.09, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.fillRect(guard - size * 0.035, middle - size * 0.06, size * 0.07, size * 0.24);
 
     // The file
     const hit = state === "blocked" && time < 0.5 ? Math.sin(time * 40) * (0.5 - time) * 5 : 0;
@@ -296,90 +246,42 @@ function drawKey(
   ctx.fill();
 }
 
-/** A person's copy of the project key. */
-export function drawCopy(version: number, chosen: boolean, removed: boolean): Draw {
-  return (drawing) => {
-    const { width, height, glide } = drawing;
-    const size = Math.min(width * 0.94, height * 2.5);
-    const light = glide("light", removed ? 0.3 : chosen ? 1 : 0.62);
-    drawKey(
-      drawing,
-      { x: (width - size) / 2, y: height * 0.42, size },
-      version,
-      light,
-      removed ? red : grey,
-    );
-  };
-}
-
-/** The project lock, cut open. Its pins match the cuts of the current key only. */
-export function drawLock(version: number, tried: number | null): Draw {
+/** A sealed value and someone's copy of the project key. The rows open only for the key that fits. */
+export function drawSeal(version: number, tried: number): Draw {
   const fits = version === tried;
   return (drawing) => {
     const { ctx, width, height, time, glide } = drawing;
-    const size = Math.min(width * 0.52, height * 2.6);
-    const left = width / 2 - size * 0.53;
-    const middle = height * 0.66;
-    const [bodyWidth, bodyHeight] = [size * 0.7, height * 0.52];
-    const top = middle - bodyHeight * 0.55;
+    const cardHeight = Math.min(height * 0.72, width * 0.2);
+    const cardWidth = cardHeight * 1.5;
+    const size = cardHeight * 1.3;
+    const left = width / 2 - (cardWidth + size * 0.5) / 2;
+    const top = (height - cardHeight) / 2;
+    const right = left + cardWidth;
 
-    const wrong = tried !== null && !fits;
-    const seat = glide("seat", !wrong || time < 0.35 ? 0 : 1, 0.2);
-    const shake = wrong && time < 0.9 ? Math.sin(time * 34) * (0.9 - time) * 1.6 : 0;
+    // The key goes in all the way when it fits. A wrong key stays outside and shakes.
+    const out = glide("out", fits ? 0 : 1, 0.2);
     const enter = Math.max(0, 1 - time / 0.45) ** 2;
-    const lit = glide("lit", fits && time > 0.4 ? 1 : 0, 0.14);
+    const shake = !fits && time < 0.9 ? Math.sin(time * 34) * (0.9 - time) * 1.6 : 0;
+    const open = glide("open", fits && time > 0.35 ? 1 : 0, 0.14);
+    drawKeyAt(
+      drawing,
+      { x: right - size * mix(0.56, 0.1, out) + enter * size * 0.5 + shake, y: height / 2 },
+      size,
+      tried,
+      fits,
+    );
 
-    // The shackle springs open when the key fits. It is sized to stay inside the drawing when it does.
-    const reach = Math.min(bodyWidth * 0.27, top * 0.43);
-    const leg = top * 0.18;
-    ctx.lineWidth = Math.max(2, reach * 0.42);
-    ctx.strokeStyle = grey(mix(0.5, 0.95, lit));
-    ctx.save();
-    ctx.translate(left + bodyWidth / 2 + reach, top);
-    ctx.rotate(lit * 0.55);
-    ctx.translate(-reach, 0);
-    ctx.beginPath();
-    ctx.moveTo(-reach, 0);
-    ctx.lineTo(-reach, -leg);
-    ctx.arc(0, -leg, reach, Math.PI, 0);
-    ctx.lineTo(reach, leg);
-    ctx.stroke();
-    ctx.restore();
-
-    ctx.fillStyle = shade(ctx, left, top, bodyWidth, bodyHeight, mix(0.42, 0.9, lit));
-    box(ctx, left, top, bodyWidth, bodyHeight, 2.5);
+    // The value. It is drawn over the key, so the part that went in is hidden.
+    ctx.fillStyle = shade(ctx, left, top, cardWidth, cardHeight, mix(0.42, 0.95, open));
+    box(ctx, left, top, cardWidth, cardHeight, 2);
     ctx.fill();
     ctx.fillStyle = "#000";
-    const channel = bodyHeight * 0.26;
-    ctx.fillRect(left + 3, middle - channel / 2, bodyWidth, channel);
-
-    // The pins stand on the key. They only line up with the edge when the key fits.
-    const key = { x: left + size * 0.06 + (enter * 0.5 + seat * 0.24) * size + shake, y: middle };
-    CUTS[version]!.forEach((cut, index) => {
-      const depth = glide(`pin-${index}`, cut, 0.12);
-      const x = left + size * (0.09 + index * 0.105);
-      const length = bodyHeight * (0.16 + depth * 0.2);
-      ctx.fillStyle = "#000";
-      ctx.fillRect(x - 1, middle, size * 0.066 + 2, bodyHeight * 0.4);
-      ctx.fillStyle = grey(mix(0.45, 0.6, lit));
-      ctx.fillRect(x, middle + bodyHeight * 0.4 - length * 0.55, size * 0.066, length * 0.55);
+    box(ctx, left + 2, top + 2, cardWidth - 4, cardHeight - 4, 1);
+    ctx.fill();
+    text(drawing, left + 4, top + 5, cardWidth - 8, Math.max(2, Math.floor((cardHeight - 8) / 3)), {
+      readable: open,
+      light: mix(0.8, 1, open),
     });
-    if (tried !== null) drawKeyAt(drawing, key, size, tried, fits);
-
-    if (lit > 0.2) {
-      for (let ray = 0; ray < 14; ray++) {
-        const age = (time * 0.5 + noise(ray)) % 1;
-        const angle = noise(ray + 40) * Math.PI * 2;
-        const reach = bodyWidth * (0.62 + age * 0.5);
-        ctx.fillStyle = grey(lit * (1 - age) * 0.7);
-        ctx.fillRect(
-          left + bodyWidth / 2 + Math.cos(angle) * reach,
-          middle + Math.sin(angle) * reach * 0.7,
-          1,
-          1,
-        );
-      }
-    }
   };
 }
 

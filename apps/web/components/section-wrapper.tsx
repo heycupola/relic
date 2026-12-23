@@ -1,13 +1,10 @@
 import { cn } from "@repo/ui/lib/utils";
 import type React from "react";
 
-/** A narrow band of dots between two sections. It parts them without adding much to the length of the page. */
+/** A narrow band of dots between two sections, from one edge of the window to the other. */
 export function SectionGap() {
-  return (
-    <div aria-hidden="true" className="border-b border-border">
-      <div className="site-seam mx-auto h-6 w-full max-w-5xl sm:h-8" />
-    </div>
-  );
+  // The line below is not part of the height, so three rows of dots fit with the same space above and below.
+  return <div aria-hidden="true" className="site-seam box-content h-6 border-b border-border" />;
 }
 
 interface SectionWrapperProps {

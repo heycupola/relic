@@ -7,7 +7,7 @@ import { type MessageKey, useI18n } from "@/lib/i18n";
 import { AGENTS_PATH } from "@/lib/site";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 import { DotField } from "./dots";
-import { Frame, Hint } from "./scene";
+import { Frame } from "./scene";
 import { SectionHead } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 
@@ -113,9 +113,6 @@ export function AgentsHome() {
             <div
               className={cn("col-start-1 row-start-1 min-w-0", mode !== "review" && "invisible")}
             >
-              <Hint className="relative mb-4 w-fit bg-background px-2 py-0.5">
-                {t("home.agentsHint")}
-              </Hint>
               <Conversation question={t("home.agentAskRun")}>
                 <div aria-live="polite" className="space-y-4">
                   <Call name="run-with-secrets" detail="npm test -- checkout">
