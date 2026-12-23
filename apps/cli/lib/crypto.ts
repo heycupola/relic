@@ -1,5 +1,11 @@
 import { getPasswordFromStorage } from "@repo/auth";
-import { decryptSecret, encryptSecret, unwrapProjectKey } from "@repo/crypto";
+import {
+  decryptSecret,
+  type EncryptedSecret,
+  encryptSecret,
+  type SecretLocation,
+  unwrapProjectKey,
+} from "@repo/crypto";
 import { NO_PASSWORD_MESSAGE } from "./cli";
 import { resolveSecretReferences, type SecretReferenceOptions } from "./references";
 import { trackCliError } from "./telemetry";
@@ -55,8 +61,9 @@ export async function encryptSecretValue(projectKey: CryptoKey, value: string): 
 export async function decryptSecretValue(
   projectKey: CryptoKey,
   encryptedValue: string,
+  location: SecretLocation,
 ): Promise<string> {
-  return await decryptSecret(projectKey, encryptedValue);
+  return await decryptSecret(projectKey, encryptedValue, location);
 }
 
 export interface DecryptedSecret {
@@ -66,14 +73,14 @@ export interface DecryptedSecret {
 
 export async function decryptSecrets(
   projectKey: CryptoKey,
-  secrets: Array<{ key: string; encryptedValue: string }>,
+  secrets: EncryptedSecret[],
   references?: SecretReferenceOptions,
 ): Promise<DecryptedSecret[]> {
   const decrypted: DecryptedSecret[] = [];
 
   for (const secret of secrets) {
     try {
-      const value = await decryptSecretValue(projectKey, secret.encryptedValue);
+      const value = await decryptSecretValue(projectKey, secret.encryptedValue, secret);
       decrypted.push({ key: secret.key, value });
     } catch (error) {
       trackCliError(error, { action: "decrypt_secret" });
@@ -89,7 +96,7 @@ export async function decryptSecrets(
       const encrypted = await references.load(target);
       if (!encrypted) return undefined;
       try {
-        return await decryptSecretValue(projectKey, encrypted.encryptedValue);
+        return await decryptSecretValue(projectKey, encrypted.encryptedValue, encrypted);
       } catch (error) {
         throw new Error(
           `Failed to decrypt referenced secret "${target.key}": ${

@@ -50,7 +50,7 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
     setError(null);
     setBusy(true);
     try {
-      const plaintext = value ?? (await decryptSecret(projectKey, secret.encryptedValue));
+      const plaintext = value ?? (await decryptSecret(projectKey, secret.encryptedValue, secret));
       setValue(plaintext);
       setRevealed(true);
     } catch {
@@ -64,7 +64,9 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
     setError(null);
     try {
       const plaintext =
-        revealed && value !== null ? value : await decryptSecret(projectKey, secret.encryptedValue);
+        revealed && value !== null
+          ? value
+          : await decryptSecret(projectKey, secret.encryptedValue, secret);
       await copy(plaintext);
     } catch {
       setError("vault.errorDecrypt");

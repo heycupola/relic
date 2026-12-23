@@ -154,3 +154,53 @@ func TestDecryptExportRejectsShortCiphertext(t *testing.T) {
 		t.Fatal("expected an error for a short ciphertext")
 	}
 }
+
+func TestDecryptSecretValueBoundToLocation(t *testing.T) {
+	raw, err := os.ReadFile("testdata/bound-secret-vector.json")
+	if err != nil {
+		t.Fatalf("read bound secret vector: %v", err)
+	}
+	var vector struct {
+		ProjectKey string `json:"projectKey"`
+		Secrets    []struct {
+			EnvironmentID  string  `json:"environmentId"`
+			FolderID       *string `json:"folderId"`
+			Key            string  `json:"key"`
+			Plaintext      string  `json:"plaintext"`
+			EncryptedValue string  `json:"encryptedValue"`
+		} `json:"secrets"`
+	}
+	if err := json.Unmarshal(raw, &vector); err != nil {
+		t.Fatalf("parse bound secret vector: %v", err)
+	}
+	projectKey, err := base64.StdEncoding.DecodeString(vector.ProjectKey)
+	if err != nil {
+		t.Fatalf("decode project key: %v", err)
+	}
+	if len(vector.Secrets) == 0 {
+		t.Fatal("bound secret vector has no secrets")
+	}
+
+	for _, secret := range vector.Secrets {
+		export := serviceAccountExport{EnvironmentID: secret.EnvironmentID, FolderID: secret.FolderID}
+		location := export.location(secret.Key)
+		got, err := decryptSecretValue(projectKey, secret.EncryptedValue, location)
+		if err != nil {
+			t.Fatalf("decrypt bound secret %q: %v", secret.Key, err)
+		}
+		if got != secret.Plaintext {
+			t.Fatalf("bound secret %q does not match its plaintext", secret.Key)
+		}
+
+		for name, moved := range map[string]secretLocation{
+			"key":         {EnvironmentID: location.EnvironmentID, FolderID: location.FolderID, Key: "OTHER"},
+			"environment": {EnvironmentID: "env_other", FolderID: location.FolderID, Key: location.Key},
+			"folder":      {EnvironmentID: location.EnvironmentID, FolderID: "folder_other", Key: location.Key},
+			"unknown":     {Key: location.Key},
+		} {
+			if _, err := decryptSecretValue(projectKey, secret.EncryptedValue, moved); err == nil {
+				t.Errorf("secret %q decrypted with a different %s", secret.Key, name)
+			}
+		}
+	}
+}

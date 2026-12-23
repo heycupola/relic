@@ -1,16 +1,14 @@
+import type { EncryptedSecret } from "@repo/crypto";
+
 export interface SecretLocation {
   environment: string;
   folder?: string;
   key: string;
 }
 
-export interface EncryptedSecretValue {
-  encryptedValue: string;
-}
-
 export type EncryptedSecretLoader = (
   location: SecretLocation,
-) => Promise<EncryptedSecretValue | undefined>;
+) => Promise<EncryptedSecret | undefined>;
 
 export interface SecretReferenceOptions {
   location: { environment: string; folder?: string };

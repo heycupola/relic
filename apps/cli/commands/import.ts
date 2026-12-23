@@ -157,7 +157,7 @@ async function loadTarget(
     secrets.map(async (s): Promise<ExistingSecret> => {
       let value: string | undefined;
       try {
-        value = await decryptSecretValue(projectKey, s.encryptedValue);
+        value = await decryptSecretValue(projectKey, s.encryptedValue, s);
       } catch {
         value = undefined;
       }

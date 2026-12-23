@@ -1,3 +1,4 @@
+import type { EncryptedSecret } from "@repo/crypto";
 import type { ProtectedApi } from "../api";
 import type { DecryptedSecret } from "../crypto";
 import { buildSecretPatterns, type SecretPatterns } from "./patterns";
@@ -31,10 +32,7 @@ export interface ValuesDeps {
     encryptedPrivateKey: string,
     salt: string,
   ) => Promise<CryptoKey>;
-  decryptSecrets: (
-    projectKey: CryptoKey,
-    secrets: Array<{ key: string; encryptedValue: string }>,
-  ) => Promise<DecryptedSecret[]>;
+  decryptSecrets: (projectKey: CryptoKey, secrets: EncryptedSecret[]) => Promise<DecryptedSecret[]>;
   exportWithServiceToken: (environment: string) => Promise<Record<string, string>>;
   exportWithApiKey: (projectId: string, environment: string) => Promise<Record<string, string>>;
 }
@@ -175,7 +173,7 @@ async function loadWithSession(
   const entries: DecryptedEntry[] = [];
   const warnings: string[] = [];
   for (const environment of selected) {
-    let secrets: { key: string; encryptedValue: string }[];
+    let secrets: EncryptedSecret[];
     try {
       secrets = (await api.getEnvironmentData(environment.id)).secrets;
     } catch {

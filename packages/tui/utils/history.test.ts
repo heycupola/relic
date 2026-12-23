@@ -9,6 +9,7 @@ const HOUR = 60 * 60 * 1000;
 function makeHistory(overrides: Partial<SecretHistory> = {}): SecretHistory {
   return {
     secretId: "secret_1",
+    environmentId: "env_dev",
     key: "API_KEY",
     isDeleted: false,
     currentVersion: 3,
@@ -81,16 +82,22 @@ describe("reEncryptHistoryEntries", () => {
     const oldKey = await generateAESKey();
     const newKey = await generateAESKey();
     const entries = [
-      { id: "h1", encryptedValue: await encryptSecret(oldKey, "first") },
-      { id: "h2", encryptedValue: await encryptSecret(oldKey, "second") },
+      { id: "h1", key: "API_KEY", encryptedValue: await encryptSecret(oldKey, "first") },
+      { id: "h2", key: "API_KEY", encryptedValue: await encryptSecret(oldKey, "second") },
     ];
 
     const result = await reEncryptHistoryEntries(entries, oldKey, newKey);
 
     expect(result.map((entry) => entry.historyId)).toEqual(["h1", "h2"]);
-    expect(await decryptSecret(newKey, result[0]!.newEncryptedValue)).toBe("first");
-    expect(await decryptSecret(newKey, result[1]!.newEncryptedValue)).toBe("second");
-    await expect(decryptSecret(oldKey, result[0]!.newEncryptedValue)).rejects.toThrow();
+    expect(await decryptSecret(newKey, result[0]!.newEncryptedValue, { key: "API_KEY" })).toBe(
+      "first",
+    );
+    expect(await decryptSecret(newKey, result[1]!.newEncryptedValue, { key: "API_KEY" })).toBe(
+      "second",
+    );
+    await expect(
+      decryptSecret(oldKey, result[0]!.newEncryptedValue, { key: "API_KEY" }),
+    ).rejects.toThrow();
   });
 
   test("skips entries that don't decrypt with the current key", async () => {
@@ -98,8 +105,8 @@ describe("reEncryptHistoryEntries", () => {
     const retiredKey = await generateAESKey();
     const newKey = await generateAESKey();
     const entries = [
-      { id: "h1", encryptedValue: await encryptSecret(retiredKey, "stale") },
-      { id: "h2", encryptedValue: await encryptSecret(oldKey, "fresh") },
+      { id: "h1", key: "API_KEY", encryptedValue: await encryptSecret(retiredKey, "stale") },
+      { id: "h2", key: "API_KEY", encryptedValue: await encryptSecret(oldKey, "fresh") },
     ];
 
     const result = await reEncryptHistoryEntries(entries, oldKey, newKey);

@@ -9,8 +9,10 @@ import (
 	"crypto/sha256"
 	"crypto/x509"
 	"encoding/base64"
+	"encoding/binary"
 	"errors"
 	"fmt"
+	"strings"
 )
 
 const (
@@ -45,7 +47,7 @@ func deriveServiceAccountKey(token, salt string) ([]byte, error) {
 
 // decryptAESGCM matches packages/crypto decryptWithAES: base64-encoded
 // 12-byte IV followed by AES-256-GCM ciphertext and its 16-byte tag.
-func decryptAESGCM(key []byte, encoded, what string) ([]byte, error) {
+func decryptAESGCM(key []byte, encoded, what string, additionalData []byte) ([]byte, error) {
 	if len(key) != aesKeyLength {
 		return nil, fmt.Errorf("%s: AES key must be %d bytes, got %d", what, aesKeyLength, len(key))
 	}
@@ -72,7 +74,7 @@ func decryptAESGCM(key []byte, encoded, what string) ([]byte, error) {
 
 	nonce := combined[:gcmNonceLength]
 	ciphertext := combined[gcmNonceLength:]
-	plaintext, err := gcm.Open(nil, nonce, ciphertext, nil)
+	plaintext, err := gcm.Open(nil, nonce, ciphertext, additionalData)
 	if err != nil {
 		return nil, fmt.Errorf("%s: decrypt: %w", what, err)
 	}
@@ -88,7 +90,7 @@ func decryptServiceAccountPrivateKey(encryptedPrivateKey, token, salt string) (*
 		return nil, err
 	}
 
-	encodedKey, err := decryptAESGCM(key, encryptedPrivateKey, "service account private key")
+	encodedKey, err := decryptAESGCM(key, encryptedPrivateKey, "service account private key", nil)
 	if err != nil {
 		return nil, err
 	}
@@ -134,9 +136,48 @@ func unwrapProjectKey(encryptedProjectKey, encryptedPrivateKey, token, salt stri
 	return projectKey, nil
 }
 
-// decryptSecretValue matches packages/crypto decryptSecret.
-func decryptSecretValue(projectKey []byte, encryptedValue string) (string, error) {
-	plaintext, err := decryptAESGCM(projectKey, encryptedValue, "secret value")
+// boundSecretPrefix marks a value that is bound to its location. A colon never
+// occurs in base64.
+const (
+	boundSecretPrefix  = "v2:"
+	boundSecretContext = "relic-secret-v2"
+)
+
+// secretLocation is where a secret lives. FolderID is empty at the environment
+// root.
+type secretLocation struct {
+	EnvironmentID string
+	FolderID      string
+	Key           string
+}
+
+// additionalData matches secretAdditionalData in packages/crypto: context,
+// environment ID, folder ID and key, each after its byte length as a
+// big-endian uint32.
+func (l secretLocation) additionalData() ([]byte, error) {
+	if l.EnvironmentID == "" || l.Key == "" {
+		return nil, errors.New("secret is bound to its location, but its environment is unknown")
+	}
+	var data []byte
+	for _, field := range []string{boundSecretContext, l.EnvironmentID, l.FolderID, l.Key} {
+		data = binary.BigEndian.AppendUint32(data, uint32(len(field)))
+		data = append(data, field...)
+	}
+	return data, nil
+}
+
+// decryptSecretValue matches packages/crypto decryptSecret. A bound value only
+// decrypts at the location it was encrypted for.
+func decryptSecretValue(projectKey []byte, encryptedValue string, location secretLocation) (string, error) {
+	encoded, bound := strings.CutPrefix(encryptedValue, boundSecretPrefix)
+	var additionalData []byte
+	if bound {
+		var err error
+		if additionalData, err = location.additionalData(); err != nil {
+			return "", err
+		}
+	}
+	plaintext, err := decryptAESGCM(projectKey, encoded, "secret value", additionalData)
 	if err != nil {
 		return "", err
 	}

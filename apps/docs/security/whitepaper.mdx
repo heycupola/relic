@@ -131,6 +131,8 @@ When a keychain write succeeds, Relic removes the fallback password file. If the
 
 `encryptSecret(projectKey, value)` calls `encryptWithAES` with the project key. Each call generates a fresh 12-byte random IV, encrypts the UTF-8 value with AES-256-GCM, prepends the IV, and base64 encodes the result. All secrets in a project share the same project key across environments and folders. Each secret and history row records the key version that encrypted it in `encryptionKeyVersion`.
 
+Clients can also read a bound format, marked with a `v2:` prefix. It uses the same key and algorithm, and passes the environment ID, folder ID, and secret name to AES-GCM as additional data, so decryption fails if the value is returned for a different secret. No client writes this format yet. Stored values use the format described above and are not bound to their location.
+
 ### What the server stores
 
 | Data                                    | Server sees                                                                                                                          |

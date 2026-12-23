@@ -560,7 +560,7 @@ describe("Secret History", () => {
           secretId: secret.id,
           newEncryptedValue: await encryptSecret(
             newProjectKey,
-            await decryptSecret(projectKey, secret.encryptedValue),
+            await decryptSecret(projectKey, secret.encryptedValue, secret),
           ),
         })),
       );
@@ -569,12 +569,21 @@ describe("Secret History", () => {
         projectId,
         paginationOpts: { numItems: 100, cursor: null },
       });
+      // Bound values can only be re-encrypted when the owner knows where they belong.
+      for (const entry of [...secrets, ...historyPage.page]) {
+        const row = await t.run((ctx) => ctx.db.get(entry.id));
+        expect(entry).toMatchObject({
+          key: row!.key,
+          environmentId: row!.environmentId,
+          folderId: row!.folderId ?? null,
+        });
+      }
       const reEncryptedHistory = await Promise.all(
         historyPage.page.slice(options.skip ?? 0).map(async (entry) => ({
           historyId: entry.id,
           newEncryptedValue: await encryptSecret(
             newProjectKey,
-            await decryptSecret(projectKey, entry.encryptedValue),
+            await decryptSecret(projectKey, entry.encryptedValue, entry),
           ),
         })),
       );

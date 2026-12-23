@@ -31,7 +31,8 @@ export type VaultCryptoErrorCode =
   | "ENCRYPTION_FAILED"
   | "DECRYPTION_FAILED"
   | "KEY_WRAP_FAILED"
-  | "KEY_UNWRAP_FAILED";
+  | "KEY_UNWRAP_FAILED"
+  | "SECRET_LOCATION_REQUIRED";
 
 export class VaultCryptoError extends Error {
   override cause?: unknown;
@@ -438,7 +439,11 @@ export async function unwrapAESKeyWithRSA(
 }
 
 // NOTE: IV prepended to ciphertext
-export async function encryptWithAES(aesKey: CryptoKey, data: string): Promise<string> {
+export async function encryptWithAES(
+  aesKey: CryptoKey,
+  data: string,
+  additionalData?: Uint8Array,
+): Promise<string> {
   assertNonEmptyString(data, "data");
 
   try {
@@ -448,6 +453,7 @@ export async function encryptWithAES(aesKey: CryptoKey, data: string): Promise<s
       {
         name: "AES-GCM",
         iv: toArrayBuffer(iv),
+        ...(additionalData && { additionalData: toArrayBuffer(additionalData) }),
       },
       aesKey,
       encoder.encode(data),
@@ -467,7 +473,11 @@ export async function encryptWithAES(aesKey: CryptoKey, data: string): Promise<s
 }
 
 // NOTE: Expects IV prepended
-export async function decryptWithAES(aesKey: CryptoKey, encryptedData: string): Promise<string> {
+export async function decryptWithAES(
+  aesKey: CryptoKey,
+  encryptedData: string,
+  additionalData?: Uint8Array,
+): Promise<string> {
   assertNonEmptyString(encryptedData, "encryptedData");
 
   try {
@@ -482,6 +492,7 @@ export async function decryptWithAES(aesKey: CryptoKey, encryptedData: string): 
       {
         name: "AES-GCM",
         iv: toArrayBuffer(iv),
+        ...(additionalData && { additionalData: toArrayBuffer(additionalData) }),
       },
       aesKey,
       toArrayBuffer(ciphertext),
@@ -551,6 +562,52 @@ export async function unwrapProjectKey(
   return await unwrapAESKeyWithRSA(encryptedProjectKey, privateKey);
 }
 
+/** Marks a value that is bound to its location. A colon never occurs in base64. */
+const BOUND_SECRET_PREFIX = "v2:";
+const BOUND_SECRET_CONTEXT = "relic-secret-v2";
+
+/**
+ * Where a secret lives. Values in the bound format decrypt only at the location they
+ * were encrypted for. Missing IDs are allowed for responses from older backends.
+ */
+export interface SecretLocation {
+  key: string;
+  environmentId?: string;
+  folderId?: string | null;
+}
+
+export function isBoundSecret(encryptedValue: string): boolean {
+  return encryptedValue.startsWith(BOUND_SECRET_PREFIX);
+}
+
+/**
+ * AES-GCM additional data: context, environment ID, folder ID (empty at the environment
+ * root) and key, each UTF-8 encoded after its byte length as a big-endian uint32.
+ */
+function secretAdditionalData(location: SecretLocation): Uint8Array {
+  if (!location.key || !location.environmentId) {
+    throw new VaultCryptoError(
+      "SECRET_LOCATION_REQUIRED",
+      "This secret is bound to its location, but its environment is unknown",
+    );
+  }
+  const fields = [
+    BOUND_SECRET_CONTEXT,
+    location.environmentId,
+    location.folderId ?? "",
+    location.key,
+  ].map((field) => encoder.encode(field));
+  const data = new Uint8Array(fields.reduce((size, field) => size + 4 + field.length, 0));
+  const view = new DataView(data.buffer);
+  let offset = 0;
+  for (const field of fields) {
+    view.setUint32(offset, field.length);
+    data.set(field, offset + 4);
+    offset += 4 + field.length;
+  }
+  return data;
+}
+
 export async function encryptSecret(projectKey: CryptoKey, secretValue: string): Promise<string> {
   return await encryptWithAES(projectKey, secretValue);
 }
@@ -558,6 +615,12 @@ export async function encryptSecret(projectKey: CryptoKey, secretValue: string):
 export async function decryptSecret(
   projectKey: CryptoKey,
   encryptedValue: string,
+  location: SecretLocation,
 ): Promise<string> {
-  return await decryptWithAES(projectKey, encryptedValue);
+  if (!isBoundSecret(encryptedValue)) return await decryptWithAES(projectKey, encryptedValue);
+  return await decryptWithAES(
+    projectKey,
+    encryptedValue.slice(BOUND_SECRET_PREFIX.length),
+    secretAdditionalData(location),
+  );
 }

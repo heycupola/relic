@@ -477,7 +477,7 @@ describe("High-level API", () => {
       const encrypted = await encryptSecret(projectKey, secret);
       expect(encrypted).not.toBe(secret);
 
-      const decrypted = await decryptSecret(projectKey, encrypted);
+      const decrypted = await decryptSecret(projectKey, encrypted, { key: "API_KEY" });
       expect(decrypted).toBe(secret);
     });
 
@@ -516,7 +516,7 @@ describe("Full E2E Flow", () => {
 
     const decryptedSecrets: Record<string, string> = {};
     for (const [key, value] of Object.entries(encryptedSecrets)) {
-      decryptedSecrets[key] = await decryptSecret(recoveredProjectKey, value);
+      decryptedSecrets[key] = await decryptSecret(recoveredProjectKey, value, { key });
     }
 
     expect(decryptedSecrets).toEqual(secrets);
@@ -658,7 +658,9 @@ describe("Concurrency", () => {
     const encryptedPromises = secrets.map((s) => encryptSecret(projectKey, s.value));
     const encryptedValues = await Promise.all(encryptedPromises);
 
-    const decryptedPromises = encryptedValues.map((enc) => decryptSecret(projectKey, enc));
+    const decryptedPromises = encryptedValues.map((enc, index) =>
+      decryptSecret(projectKey, enc, { key: secrets[index]!.key }),
+    );
     const decryptedValues = await Promise.all(decryptedPromises);
 
     expect(decryptedValues).toEqual(secrets.map((s) => s.value));
@@ -781,7 +783,7 @@ describe("Service Account Keys", () => {
 
     const secretValue = "super-secret-value";
     const encrypted = await encryptSecret(projectKey, secretValue);
-    const decrypted = await decryptSecret(unwrappedKey, encrypted);
+    const decrypted = await decryptSecret(unwrappedKey, encrypted, { key: "API_KEY" });
     expect(decrypted).toBe(secretValue);
   });
 });

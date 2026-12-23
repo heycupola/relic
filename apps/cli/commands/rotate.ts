@@ -215,7 +215,7 @@ export default async function rotate(key: string, options: RotateCommandOptions)
         },
       },
       configuredPushTargets: pushTargets,
-      decrypt: (encryptedValue) => decryptSecretValue(projectKey, encryptedValue),
+      decrypt: (encryptedValue) => decryptSecretValue(projectKey, encryptedValue, secret),
       encrypt: (value) => encryptSecretValue(projectKey, value),
       storeSecret: async (input) => {
         await api.updateSecretBulk({

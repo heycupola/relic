@@ -16,6 +16,7 @@ function makeHistory(overrides: Partial<SecretHistory["secret"]> = {}): SecretHi
   return {
     secret: {
       id: "secret_1",
+      environmentId: "env_dev",
       key: "API_KEY",
       isDeleted: false,
       currentVersion: 3,

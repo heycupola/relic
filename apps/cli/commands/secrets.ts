@@ -664,7 +664,7 @@ export async function secretsGet(
     spinner.start("Decrypting...");
     const context = await resolveProjectContext(api, projectId);
     const projectKey = await deps.unlockProjectKey(context.encryptedProjectKey, context.user);
-    const value = await decryptSecretValue(projectKey, secret.encryptedValue);
+    const value = await decryptSecretValue(projectKey, secret.encryptedValue, secret);
     spinner.stop();
 
     trackEvent("cli_command_executed", { command: "secrets", action: "get", json });

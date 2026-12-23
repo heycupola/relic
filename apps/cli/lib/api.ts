@@ -194,6 +194,8 @@ export interface SecretHistoryVersion {
 export interface SecretHistory {
   secret: {
     id: string;
+    environmentId: string;
+    folderId?: string;
     key: string;
     isDeleted: boolean;
     currentVersion: number | null;

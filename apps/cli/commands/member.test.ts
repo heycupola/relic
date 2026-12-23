@@ -526,18 +526,28 @@ describe("member remove", () => {
     const secrets = [
       {
         id: "secret_1",
+        key: "secret_1",
         environmentId: "env_1",
         encryptedValue: await encryptSecret(projectKey, "postgres://db"),
       },
       {
         id: "secret_2",
+        key: "secret_2",
         environmentId: "env_2",
         encryptedValue: await encryptSecret(projectKey, "sk_live_123"),
       },
     ];
     const history = [
-      { id: "history_1", encryptedValue: await encryptSecret(projectKey, "old value") },
-      { id: "history_stale", encryptedValue: await encryptSecret(retiredKey, "retired") },
+      {
+        id: "history_1",
+        key: "history_1",
+        encryptedValue: await encryptSecret(projectKey, "old value"),
+      },
+      {
+        id: "history_stale",
+        key: "history_stale",
+        encryptedValue: await encryptSecret(retiredKey, "retired"),
+      },
     ];
     const members = [
       member({
@@ -645,11 +655,13 @@ describe("member remove", () => {
     expect(reEncryptedSecrets.map((secret) => secret.secretId)).toEqual(["secret_1", "secret_2"]);
     expect(
       await Promise.all(
-        reEncryptedSecrets.map((secret) => decryptSecret(newProjectKey, secret.newEncryptedValue)),
+        reEncryptedSecrets.map((secret) =>
+          decryptSecret(newProjectKey, secret.newEncryptedValue, { key: "ANY" }),
+        ),
       ),
     ).toEqual(["postgres://db", "sk_live_123"]);
     await expect(
-      decryptSecret(projectKey, reEncryptedSecrets[0]!.newEncryptedValue),
+      decryptSecret(projectKey, reEncryptedSecrets[0]!.newEncryptedValue, { key: "ANY" }),
     ).rejects.toThrow();
 
     const reEncryptedHistory = args.reEncryptedHistory as Array<{
@@ -657,9 +669,9 @@ describe("member remove", () => {
       newEncryptedValue: string;
     }>;
     expect(reEncryptedHistory.map((entry) => entry.historyId)).toEqual(["history_1"]);
-    expect(await decryptSecret(newProjectKey, reEncryptedHistory[0]!.newEncryptedValue)).toBe(
-      "old value",
-    );
+    expect(
+      await decryptSecret(newProjectKey, reEncryptedHistory[0]!.newEncryptedValue, { key: "ANY" }),
+    ).toBe("old value");
   });
 
   test("refuses to rotate when a remaining collaborator has no public key", async () => {

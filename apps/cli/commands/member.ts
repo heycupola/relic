@@ -68,12 +68,8 @@ export interface MemberApi {
   revokeShare(shareId: string): Promise<void>;
   revokeShareWithRotation(args: { shareId: string } & RotationPayload): Promise<void>;
   listServiceAccounts(projectId: string): Promise<ServiceAccount[]>;
-  getAllSecretsForProject(
-    projectId: string,
-  ): Promise<Array<{ id: string; environmentId: string; encryptedValue: string }>>;
-  getAllSecretHistoryForProject(
-    projectId: string,
-  ): Promise<Array<{ id: string; encryptedValue: string }>>;
+  getAllSecretsForProject(projectId: string): Promise<RotationInput["secrets"]>;
+  getAllSecretHistoryForProject(projectId: string): Promise<NonNullable<RotationInput["history"]>>;
 }
 
 export interface MemberDeps {
@@ -189,12 +185,14 @@ export function createMemberApi(): MemberApi {
       );
       return result.map((secret) => ({
         id: String(secret.id),
+        key: secret.key,
         environmentId: String(secret.environmentId),
+        folderId: secret.folderId,
         encryptedValue: secret.encryptedValue,
       }));
     },
     async getAllSecretHistoryForProject(projectId) {
-      const entries: Array<{ id: string; encryptedValue: string }> = [];
+      const entries: NonNullable<RotationInput["history"]> = [];
       let cursor: string | null = null;
       let isDone = false;
       while (!isDone) {
@@ -205,7 +203,13 @@ export function createMemberApi(): MemberApi {
           }),
         );
         for (const entry of result.page) {
-          entries.push({ id: String(entry.id), encryptedValue: entry.encryptedValue });
+          entries.push({
+            id: String(entry.id),
+            key: entry.key,
+            environmentId: entry.environmentId,
+            folderId: entry.folderId,
+            encryptedValue: entry.encryptedValue,
+          });
         }
         cursor = result.continueCursor;
         isDone = result.isDone;
