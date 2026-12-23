@@ -13,6 +13,7 @@ import {
 interface GracePeriodStartedEmailProps {
   userName?: string;
   daysRemaining?: number;
+  readOnlyAfter?: boolean;
   upgradeUrl?: string;
 }
 
@@ -21,6 +22,7 @@ const SITE_URL = process.env.SITE_URL || "https://withrelic.com";
 export const GracePeriodStartedEmail = ({
   userName = "there",
   daysRemaining = 7,
+  readOnlyAfter = false,
   upgradeUrl = `${SITE_URL}/dashboard?action=upgrade`,
 }: GracePeriodStartedEmailProps) => (
   <Html>
@@ -39,18 +41,24 @@ export const GracePeriodStartedEmail = ({
           <Text style={heading}>Your plan has changed</Text>
           <Text style={paragraph}>Hi {userName},</Text>
           <Text style={paragraph}>
-            You&apos;ve been moved to the Free plan. You have {daysRemaining} days to keep full
-            access to all your projects.
+            Your Pro plan has ended. You have {daysRemaining} days to keep full access to all your
+            projects.
           </Text>
           <Section style={cautionBlock}>
             <Text style={cautionText}>
-              After the grace period, access will be limited to your 2 most recent projects.
+              {readOnlyAfter
+                ? "After that, your account is read-only. You can still see and export your secrets, but collaborators lose access."
+                : "After that, collaborators keep access only to your newest project."}
             </Text>
           </Section>
           <Text style={subheading}>Your options</Text>
           <Section style={block}>
             <Text style={listItem}>Upgrade to Pro to keep everything</Text>
-            <Text style={listItemLast}>Archive old projects to fit within the Free limit</Text>
+            <Text style={listItemLast}>
+              {readOnlyAfter
+                ? "Export your secrets with relic export"
+                : "Archive old projects to fit within the Free limit"}
+            </Text>
           </Section>
           <Button style={button} href={upgradeUrl}>
             Upgrade to Pro

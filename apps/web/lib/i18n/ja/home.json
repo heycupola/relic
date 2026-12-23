@@ -109,6 +109,8 @@
   "plans.current": "現在のプラン",
   "plans.proStart": "Pro で始める",
   "plans.upgrade": "Pro にアップグレード",
+  "plans.trialStart": "{days} 日間のトライアルを開始",
+  "plans.trialNote": "カードが必要です。解約しない場合、{days} 日後から Pro の料金は {price} です。",
   "home.seesLead": "Relic は値をデバイス上で暗号化します。線をドラッグすると、サーバーに届く内容を確認できます。",
   "home.storedValues": "シークレットの値",
   "home.storedKeys": "あなたの秘密鍵",

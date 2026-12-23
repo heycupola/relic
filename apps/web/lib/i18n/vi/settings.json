@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Cần gói Pro",
   "settings.upgrade.description": "Nâng cấp lên Pro để mở tích hợp CI/CD và nhiều hơn nữa.",
   "settings.upgrade.addOns": "Cần thêm? {items}",
-  "settings.upgrade.action": "Nâng cấp lên Pro · {price}",
   "settings.encryption.title": "Mã hóa",
   "settings.encryption.ready": "Khóa mã hóa đã được thiết lập",
   "settings.encryption.notReady": "Khóa mã hóa chưa được tạo",

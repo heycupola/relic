@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Pro planı gerekli",
   "settings.upgrade.description": "CI/CD entegrasyonunu ve daha fazlasını açmak için Pro’ya yükseltin.",
   "settings.upgrade.addOns": "Daha fazlası mı gerekli? {items}",
-  "settings.upgrade.action": "Pro’ya yükselt · {price}",
   "settings.encryption.title": "Şifreleme",
   "settings.encryption.ready": "Şifreleme anahtarları hazır",
   "settings.encryption.notReady": "Şifreleme anahtarları henüz oluşturulmadı",

@@ -1,7 +1,7 @@
 import { trackEvent } from "@repo/logger";
 import ora from "ora";
 import pc from "picocolors";
-import { getApi } from "../lib/api";
+import { getApi, getPlanLabel } from "../lib/api";
 import { getErrorMessage, hasActiveSession, isAuthError, printNotLoggedIn } from "../lib/cli";
 import { exitWithTelemetry } from "../lib/telemetry";
 
@@ -23,7 +23,9 @@ export default async function whoami() {
     console.log();
     console.log(`${pc.dim("Name:")}  ${user.name}`);
     console.log(`${pc.dim("Email:")} ${user.email}`);
-    console.log(`${pc.dim("Plan:")}  ${user.hasPro ? pc.green("Pro") : "Free"}`);
+    console.log(
+      `${pc.dim("Plan:")}  ${user.hasPro ? pc.green(getPlanLabel(user)) : getPlanLabel(user)}`,
+    );
   } catch (err) {
     if (isAuthError(err)) {
       spinner.stop();

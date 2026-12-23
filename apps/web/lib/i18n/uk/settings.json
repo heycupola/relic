@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Потрібен план Pro",
   "settings.upgrade.description": "Перейдіть на Pro, щоб відкрити інтеграцію CI/CD та інші можливості.",
   "settings.upgrade.addOns": "Потрібно більше? {items}",
-  "settings.upgrade.action": "Перейти на Pro · {price}",
   "settings.encryption.title": "Шифрування",
   "settings.encryption.ready": "Ключі шифрування налаштовано",
   "settings.encryption.notReady": "Ключі шифрування ще не створено",

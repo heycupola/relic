@@ -28,6 +28,8 @@ interface AppContextValue {
   user: User | null;
   isUserLoading: boolean;
   hasPro: boolean;
+  planName: string;
+  canWrite: boolean;
   refreshUser: () => Promise<void>;
 }
 
@@ -97,6 +99,8 @@ export function AppProvider({ children, onProStatusChange }: AppProviderProps) {
         user: user ?? null,
         isUserLoading,
         hasPro: user?.hasPro ?? false,
+        planName: user?.planName ?? (user?.hasPro ? "Pro" : "Free"),
+        canWrite: user?.canWrite ?? true,
         refreshUser,
       }}
     >
@@ -130,11 +134,13 @@ export function useAuth() {
 }
 
 export function useUser() {
-  const { user, isUserLoading, hasPro, refreshUser } = useApp();
+  const { user, isUserLoading, hasPro, planName, canWrite, refreshUser } = useApp();
   return {
     user,
     isLoading: isUserLoading,
     hasPro,
+    planName,
+    canWrite,
     refetch: refreshUser,
   };
 }

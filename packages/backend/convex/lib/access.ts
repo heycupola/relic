@@ -2,7 +2,7 @@ import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { findActiveShare, findUser, listActiveOwnedProjects } from "./data";
 import { createError, ErrorCode, permissionError } from "./errors";
-import { getAccessibleProjectIds, getPlanState } from "./plans";
+import { getAccessibleProjectIds, getPlanState, type PlanFields } from "./plans";
 import { ErrorSeverity } from "./types";
 
 export enum ProjectAccessReason {
@@ -19,6 +19,18 @@ export type ProjectAccessResult = {
 };
 
 type AccessCtx = Pick<QueryCtx, "db" | "runQuery"> & { userId: string };
+
+/** Stops an account without a plan from adding or changing anything. Reading stays allowed. */
+export function assertPlanAllowsWrites(account: PlanFields | null, isOwnAccount = true): void {
+  if (account && getPlanState(account).canWrite) return;
+  createError({
+    code: ErrorCode.PRO_PLAN_REQUIRED,
+    message: isOwnAccount
+      ? "Your account has no active plan, so it is read-only. You can still read and export your secrets. Choose a plan at https://withrelic.com/dashboard?action=upgrade to make changes."
+      : "The project owner has no active plan, so this project is read-only.",
+    severity: ErrorSeverity.Medium,
+  });
+}
 
 /** False when the owner was downgraded, the grace period ended and this project is over the free allowance. */
 export async function isUnlockedByOwnerPlan(
@@ -87,6 +99,7 @@ export async function assertProjectAccess(
 export async function assertProjectWriteAccess(
   ctx: AccessCtx,
   project: Doc<"project">,
+  options?: { allowWithoutPlan?: boolean },
 ): Promise<void> {
   await assertProjectAccess(ctx, project);
   if (project.ownerId !== ctx.userId) {
@@ -95,6 +108,10 @@ export async function assertProjectWriteAccess(
       message: "This project is shared with you as read-only. Ask the owner to make changes.",
       severity: ErrorSeverity.Medium,
     });
+  }
+  // Without a plan the owner can still remove data.
+  if (!options?.allowWithoutPlan) {
+    assertPlanAllowsWrites(await findUser(ctx, project.ownerId), project.ownerId === ctx.userId);
   }
 }
 

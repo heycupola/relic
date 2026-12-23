@@ -4,8 +4,8 @@ import { Check } from "lucide-react";
 import { useId } from "react";
 import { Dialog } from "@/components/dialog";
 import { useProCheckout } from "@/hooks/useProCheckout";
+import { useProOffer } from "@/hooks/useProOffer";
 import { useI18n } from "@/lib/i18n";
-import { useLocalizedPlans } from "@/lib/i18n/plans";
 import { planFeatureText } from "@/lib/plans";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 
@@ -16,7 +16,7 @@ interface UpgradeToProDialogProps {
 
 export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
   const { t } = useI18n();
-  const { addOns, proFeatures, proPriceLabel } = useLocalizedPlans();
+  const { action, addOns, note, proFeatures } = useProOffer();
   const { startCheckout, isPending, error, clearError } = useProCheckout();
   const titleId = useId();
 
@@ -54,6 +54,7 @@ export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
           <p className="text-[13px] leading-5 tabular-nums text-foreground/65">
             {t("settings.upgrade.addOns", { items: addOns.join(" · ") })}
           </p>
+          {note && <p className="text-[13px] leading-5 text-foreground/65">{note}</p>}
         </div>
 
         {error && (
@@ -78,9 +79,7 @@ export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
             aria-busy={isPending}
             className={`flex-1 p-2.5 text-sm tabular-nums ${primaryButton}`}
           >
-            {isPending
-              ? t("settings.checkout.redirecting")
-              : t("settings.upgrade.action", { price: proPriceLabel })}
+            {isPending ? t("settings.checkout.redirecting") : action}
           </button>
         </div>
       </div>

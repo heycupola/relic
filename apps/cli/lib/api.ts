@@ -54,6 +54,12 @@ export interface User {
   email: string;
   image?: string;
   hasPro: boolean;
+  /** The plan as the server names it, such as "Pro trial". Older servers don't send it. */
+  planName?: string;
+}
+
+export function getPlanLabel(user: Pick<User, "hasPro" | "planName">): string {
+  return user.planName ?? (user.hasPro ? "Pro" : "Free");
 }
 
 export interface ProjectListItem {
@@ -329,6 +335,7 @@ export class ProtectedApi {
       email: result.email,
       image: result.image ?? undefined,
       hasPro: result.hasPro ?? false,
+      planName: result.planName,
     };
     return { result, user };
   }

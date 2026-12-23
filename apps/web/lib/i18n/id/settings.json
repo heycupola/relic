@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Paket Pro diperlukan",
   "settings.upgrade.description": "Tingkatkan ke Pro untuk membuka integrasi CI/CD dan lainnya.",
   "settings.upgrade.addOns": "Perlu lebih banyak? {items}",
-  "settings.upgrade.action": "Tingkatkan ke Pro · {price}",
   "settings.encryption.title": "Enkripsi",
   "settings.encryption.ready": "Kunci enkripsi sudah disiapkan",
   "settings.encryption.notReady": "Kunci enkripsi belum dibuat",

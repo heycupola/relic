@@ -182,7 +182,7 @@ export function DashboardNav() {
               </>
             )}
           </div>
-          {user && <PlanBadge hasPro={user.hasPro} />}
+          {user && <PlanBadge hasPro={user.hasPro} planName={user.planName} />}
           <ViewControls themeOnly />
         </div>
       </div>

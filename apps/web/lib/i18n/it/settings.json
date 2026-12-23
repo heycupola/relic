@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Piano Pro richiesto",
   "settings.upgrade.description": "Passa a Pro per sbloccare l’integrazione CI/CD e altro.",
   "settings.upgrade.addOns": "Ti serve di più? {items}",
-  "settings.upgrade.action": "Passa a Pro · {price}",
   "settings.encryption.title": "Cifratura",
   "settings.encryption.ready": "Le chiavi di cifratura sono configurate",
   "settings.encryption.notReady": "Le chiavi di cifratura non sono ancora state create",

@@ -59,7 +59,6 @@
   "settings.upgrade.title": "خطة Pro مطلوبة",
   "settings.upgrade.description": "انتقل إلى Pro لفتح تكامل CI/CD والمزيد.",
   "settings.upgrade.addOns": "تحتاج المزيد؟ {items}",
-  "settings.upgrade.action": "الترقية إلى Pro · {price}",
   "settings.encryption.title": "التشفير",
   "settings.encryption.ready": "مفاتيح التشفير جاهزة",
   "settings.encryption.notReady": "لم تُنشأ مفاتيح التشفير بعد",

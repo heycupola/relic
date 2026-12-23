@@ -14,6 +14,7 @@ interface AccessRestrictedEmailProps {
   userName?: string;
   ownedProjectCount?: number;
   sharedProjectCount?: number;
+  readOnly?: boolean;
   upgradeUrl?: string;
 }
 
@@ -23,6 +24,7 @@ export const AccessRestrictedEmail = ({
   userName = "there",
   ownedProjectCount = 0,
   sharedProjectCount = 0,
+  readOnly = false,
   upgradeUrl = `${SITE_URL}/dashboard?action=upgrade`,
 }: AccessRestrictedEmailProps) => {
   const totalCount = ownedProjectCount + sharedProjectCount;
@@ -53,7 +55,7 @@ export const AccessRestrictedEmail = ({
                 {ownedProjectCount > 0 && (
                   <Text style={sharedProjectCount > 0 ? listItem : listItemLast}>
                     {ownedProjectCount} {ownedProjectCount === 1 ? "project is" : "projects are"}{" "}
-                    over the Free plan limit
+                    {readOnly ? "read-only now" : "over the Free plan limit"}
                   </Text>
                 )}
                 {sharedProjectCount > 0 && (
@@ -65,8 +67,9 @@ export const AccessRestrictedEmail = ({
               </Section>
             )}
             <Text style={paragraph}>
-              Upgrade to Pro to regain full access, or archive projects to fit within the Free plan
-              limit.
+              {readOnly
+                ? "You can still see and export your secrets. Upgrade to Pro to make changes again."
+                : "Upgrade to Pro to regain full access, or archive projects to fit within the Free plan limit."}
             </Text>
             <Button style={button} href={upgradeUrl}>
               Upgrade to Pro

@@ -64,7 +64,7 @@ export function HomePage() {
     showError,
     isProcessing,
   } = useTaskQueue();
-  const { hasPro, isLoading: isLoadingPlan } = useUser();
+  const { hasPro, planName, isLoading: isLoadingPlan } = useUser();
 
   const {
     archivedCount,
@@ -440,10 +440,8 @@ export function HomePage() {
               <span fg={THEME_COLORS.textDim}> · </span>
               {isLoadingPlan ? (
                 <span fg={THEME_COLORS.textDim}>...</span>
-              ) : hasPro ? (
-                <span fg={THEME_COLORS.success}>Pro</span>
               ) : (
-                <span fg={THEME_COLORS.textMuted}>Free</span>
+                <span fg={hasPro ? THEME_COLORS.success : THEME_COLORS.textMuted}>{planName}</span>
               )}
             </text>
           </box>

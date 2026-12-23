@@ -1,3 +1,4 @@
+import { formatDate } from "./format.js";
 import {
   Body,
   Button,
@@ -12,6 +13,8 @@ import {
 
 interface PlanUpgradedEmailProps {
   userName?: string;
+  sharesPerProject?: number;
+  trialEndsAt?: number;
   dashboardUrl?: string;
 }
 
@@ -19,6 +22,8 @@ const SITE_URL = process.env.SITE_URL || "https://withrelic.com";
 
 export const PlanUpgradedEmail = ({
   userName = "there",
+  sharesPerProject = 5,
+  trialEndsAt,
   dashboardUrl = `${SITE_URL}/dashboard`,
 }: PlanUpgradedEmailProps) => (
   <Html>
@@ -36,11 +41,17 @@ export const PlanUpgradedEmail = ({
           <Hr style={divider} />
           <Text style={heading}>Welcome to Pro</Text>
           <Text style={paragraph}>Hi {userName},</Text>
-          <Text style={paragraph}>You&apos;re now on Relic Pro. All features are unlocked.</Text>
+          <Text style={paragraph}>
+            {trialEndsAt
+              ? `Your Pro trial has started. It ends on ${formatDate(trialEndsAt)}, and your card is charged then unless you cancel in the billing portal.`
+              : "You're now on Relic Pro."}
+          </Text>
           <Text style={subheading}>What&apos;s included</Text>
           <Section style={block}>
             <Text style={listItem}>Collaborate on projects with your team</Text>
-            <Text style={listItem}>5 projects and 5 shares per project included</Text>
+            <Text style={listItem}>
+              5 projects and {sharesPerProject} collaborators per project included
+            </Text>
             <Text style={listItem}>Service accounts & OIDC for CI/CD integration</Text>
             <Text style={listItemLast}>Activity logs and audit trail</Text>
           </Section>

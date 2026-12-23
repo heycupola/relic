@@ -59,7 +59,6 @@
   "settings.upgrade.title": "Pro plan required",
   "settings.upgrade.description": "Upgrade to Pro to unlock CI/CD integration and more.",
   "settings.upgrade.addOns": "Need more? {items}",
-  "settings.upgrade.action": "Upgrade to Pro · {price}",
   "settings.encryption.title": "Encryption",
   "settings.encryption.ready": "Encryption keys are set up",
   "settings.encryption.notReady": "Encryption keys not created yet",
