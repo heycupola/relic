@@ -68,7 +68,6 @@
   "common.errorDescription": "Cette page n’a pas pu se charger. Réessayez ou revenez à l’accueil.",
   "common.reference": "Référence : {id}",
   "common.retry": "Réessayer",
-  "common.installation": "Installation",
   "common.installMethods": "Méthodes d’installation",
   "common.copyInstall": "Copier la commande d’installation",
   "common.installGuide": "Guide d’installation",

@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AccountHeading, AccountLoading, AccountShell } from "@/components/account-shell";
-import { InstallSection } from "@/components/install-section";
+import { Installer } from "@/components/installer";
 import { StatusBox } from "@/components/status-box";
 import { authClient } from "@/lib/auth";
 import { useI18n, type MessageKey } from "@/lib/i18n";
@@ -254,7 +254,7 @@ export default function OnboardingPage() {
             title={t("common.install")}
             description={t("account.onboarding.installDescription")}
           />
-          <InstallSection showWrapper={false} />
+          <Installer />
           <div className="flex gap-3">
             <button type="button" onClick={handleBack} className={secondaryAction}>
               {t("common.back")}

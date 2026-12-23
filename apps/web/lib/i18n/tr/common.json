@@ -68,7 +68,6 @@
   "common.errorDescription": "Bu sayfa yüklenemedi. Yeniden deneyin veya ana sayfaya dönün.",
   "common.reference": "Başvuru: {id}",
   "common.retry": "Yeniden dene",
-  "common.installation": "Kurulum",
   "common.installMethods": "Kurulum yöntemleri",
   "common.copyInstall": "Kurulum komutunu kopyala",
   "common.installGuide": "Kurulum kılavuzu",

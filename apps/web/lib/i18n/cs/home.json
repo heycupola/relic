@@ -4,7 +4,6 @@
   "home.headline": "Tajemství pro váš kód,",
   "home.subhead": "ne pro vaše výzvy.",
   "home.description": "Relic je open-source správce tajemství. Hodnoty jsou {device}, vaše aplikace běží {env} a kódovací agenti {names}.",
-  "home.start": "Začít",
   "home.watch": "Přehrát ukázku",
   "home.demos": "Ukázky Relic",
   "home.chooseDemo": "Vybrat ukázku",

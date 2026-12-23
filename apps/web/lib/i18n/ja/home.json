@@ -4,7 +4,6 @@
   "home.headline": "コードのためのシークレット。",
   "home.subhead": "プロンプトのためではない。",
   "home.description": "Relic はオープンソースのシークレットマネージャーです。値は{device}、アプリは{env}動き、コーディングエージェントに{names}。",
-  "home.start": "始める",
   "home.watch": "デモを見る",
   "home.demos": "Relic のデモ",
   "home.chooseDemo": "デモを選ぶ",

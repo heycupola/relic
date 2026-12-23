@@ -7,7 +7,6 @@ import { Features, HowItWorks } from "@/components/features";
 import { FollowSecret } from "@/components/follow-secret";
 import { Hero } from "@/components/hero";
 import { HeroTransitionProvider } from "@/components/hero-art/transition";
-import { InstallSection } from "@/components/install-section";
 import { JsonLd } from "@/components/json-ld";
 import { Pricing } from "@/components/pricing";
 import { SectionGap } from "@/components/section-wrapper";
@@ -129,7 +128,6 @@ export default function Home() {
       <ContentPageShell>
         <JsonLd data={structuredData} />
         <Hero artwork="hybrid-refined" />
-        <InstallSection />
         <SectionGap />
         <AgentsHome />
         <SectionGap />

@@ -3,7 +3,7 @@
 import { cn } from "@repo/ui/lib/utils";
 import { ArrowUpRight, Check, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
-import { InstallSection } from "@/components/install-section";
+import { Installer } from "@/components/installer";
 import { Trans, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
@@ -37,7 +37,7 @@ export function GetStartedCard({ hasProject, hasSecrets, onDismiss }: GetStarted
       keyword: "install",
       title: t("dashboard.setup.install"),
       description: t("dashboard.setup.installDescription"),
-      content: <InstallSection showWrapper={false} compact />,
+      content: <Installer compact />,
       done: hasProject,
     },
     {

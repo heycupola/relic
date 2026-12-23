@@ -4,7 +4,6 @@
   "home.headline": "密钥留给代码，",
   "home.subhead": "不要写进提示词。",
   "home.description": "Relic 是开源的密钥管理器。值{device}，你的应用{env}运行，编程代理{names}。",
-  "home.start": "开始使用",
   "home.watch": "观看演示",
   "home.demos": "Relic 演示",
   "home.chooseDemo": "选择演示",
