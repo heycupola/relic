@@ -291,7 +291,6 @@ function parseEntry(collection: ContentCollection, fileName: string, source: str
       author,
       ogImagePath: ogImagePath("blog-entry", {
         title: base.title,
-        description: base.description,
         footer: `${author} · ${base.formattedDate}`,
       }),
       category: toOptionalString(data.category) ?? "Journal",
@@ -315,7 +314,6 @@ function parseEntry(collection: ContentCollection, fileName: string, source: str
     description,
     ogImagePath: ogImagePath("changelog-entry", {
       title: `Relic ${version}${deprecated ? " (deprecated)" : ""}`,
-      description,
       footer: base.formattedDate,
     }),
     version,

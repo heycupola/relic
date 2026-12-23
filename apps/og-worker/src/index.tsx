@@ -1,21 +1,14 @@
 import { cache, ImageResponse } from "@cf-wasm/og/workerd";
 import {
-  AGENTS_DESCRIPTION,
   AGENTS_TITLE,
-  BLOG_DESCRIPTION,
-  CHANGELOG_DESCRIPTION,
+  HERO_LINES,
   LEGAL_PAGES,
   type LegalSlug,
   OG_VERSION,
-  SITE_DESCRIPTION,
   SITE_SLOGAN,
 } from "../../web/lib/site-copy";
-import book from "../../web/public/relic-book.png";
-import keycap from "../../web/public/relic-keycap.png";
-import layers from "../../web/public/relic-layers.png";
 import geistSans400 from "../assets/geist-sans-400.bin";
 import geistSans600 from "../assets/geist-sans-600.bin";
-import lock from "../assets/lock.bin";
 
 const OG_SIZE = {
   width: 1200,
@@ -26,7 +19,6 @@ const BG = "#0a0a0a";
 const FG = "#fafaf9";
 const MUTED = "#b4b4b7";
 const INK = "#baa7ff";
-const RULE = "1px solid #29292c";
 const CACHE_CONTROL = "public, max-age=86400, s-maxage=86400, stale-while-revalidate=604800";
 const CACHE_NAME = `relic-og-v${OG_VERSION}`;
 
@@ -41,7 +33,6 @@ type EntryPageType = "blog-entry" | "changelog-entry";
 interface OgImageOptions {
   type: StaticPageType | EntryPageType;
   title: string;
-  description: string;
   footer?: string;
 }
 
@@ -49,22 +40,18 @@ const STATIC_IMAGES: Record<Exclude<StaticPageType, LegalSlug>, OgImageOptions> 
   home: {
     type: "home",
     title: SITE_SLOGAN,
-    description: SITE_DESCRIPTION,
   },
   agents: {
     type: "agents",
     title: AGENTS_TITLE,
-    description: AGENTS_DESCRIPTION,
   },
   "blog-index": {
     type: "blog-index",
     title: "Blog",
-    description: BLOG_DESCRIPTION,
   },
   "changelog-index": {
     type: "changelog-index",
     title: "Changelog",
-    description: CHANGELOG_DESCRIPTION,
   },
 };
 
@@ -107,7 +94,7 @@ function resolveImageOptions(url: URL): OgImageOptions | Response {
   }
 
   if (type === "privacy-policy" || type === "terms-of-service" || type === "dpa") {
-    return { type, ...LEGAL_PAGES[type] };
+    return { type, title: LEGAL_PAGES[type].title };
   }
 
   if (type === "blog-entry" || type === "changelog-entry") {
@@ -117,7 +104,6 @@ function resolveImageOptions(url: URL): OgImageOptions | Response {
     return {
       type,
       title,
-      description: normalizeText(url.searchParams.get("description"), 180),
       footer: normalizeText(url.searchParams.get("footer"), 58),
     };
   }
@@ -126,10 +112,10 @@ function resolveImageOptions(url: URL): OgImageOptions | Response {
 }
 
 function getTitleFontSize(title: string): number {
-  if (title.length <= 16) return 82;
-  if (title.length <= 44) return 60;
-  if (title.length <= 75) return 52;
-  return 44;
+  if (title.length <= 26) return 92;
+  if (title.length <= 60) return 72;
+  if (title.length <= 95) return 60;
+  return 46;
 }
 
 function Wordmark({ height }: { height: number }) {
@@ -145,127 +131,61 @@ function Wordmark({ height }: { height: number }) {
   );
 }
 
-function renderCard({ type, title, description, footer }: OgImageOptions) {
-  const section = type.startsWith("blog")
-    ? "Blog"
-    : type.startsWith("changelog")
-      ? "Changelog"
-      : null;
-  const illustration =
-    type === "agents"
-      ? keycap
-      : section === "Blog"
-        ? book
-        : section === "Changelog"
-          ? layers
-          : lock;
-  const label = type.endsWith("-entry")
-    ? section
-    : Object.hasOwn(LEGAL_PAGES, type)
-      ? "Legal"
-      : null;
-  const imageUrl = `data:image/png;base64,${new Uint8Array(illustration).toBase64()}`;
+function renderCard({ type, title, footer }: OgImageOptions) {
+  const label =
+    type === "blog-entry"
+      ? "Blog"
+      : type === "changelog-entry"
+        ? "Changelog"
+        : Object.hasOwn(LEGAL_PAGES, type)
+          ? "Legal"
+          : null;
+  const lines = type === "home" ? HERO_LINES : [title];
 
   return (
     <div
       style={{
         display: "flex",
         flexDirection: "column",
+        justifyContent: "space-between",
         width: "100%",
         height: "100%",
-        padding: "0 48px",
+        padding: "72px 80px 76px",
         backgroundColor: BG,
         fontFamily: "Geist",
         color: FG,
       }}
     >
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          height: 124,
-          padding: "0 48px",
-          borderLeft: RULE,
-          borderRight: RULE,
-        }}
-      >
-        <Wordmark height={37} />
+      <Wordmark height={40} />
+      <div style={{ display: "flex", flexDirection: "column" }}>
         {label && (
-          <div
-            style={{
-              display: "flex",
-              marginLeft: 28,
-              paddingLeft: 28,
-              borderLeft: RULE,
-              fontSize: 24,
-              color: INK,
-            }}
-          >
-            {label}
-          </div>
+          <div style={{ display: "flex", marginBottom: 24, fontSize: 28, color: INK }}>{label}</div>
         )}
-        <div style={{ display: "flex", marginLeft: "auto", fontSize: 23, color: MUTED }}>
-          withrelic.com
-        </div>
-      </div>
-      <div style={{ display: "flex", margin: "0 -48px", borderTop: RULE }} />
-      <div
-        style={{
-          display: "flex",
-          flexGrow: 1,
-          alignItems: "center",
-          padding: "0 36px 20px 48px",
-          borderLeft: RULE,
-          borderRight: RULE,
-        }}
-      >
-        <div style={{ display: "flex", flexDirection: "column", width: 640 }}>
+        {lines.map((line, index) => (
           <div
+            key={line}
             style={{
               display: "block",
-              fontSize: getTitleFontSize(title),
+              fontSize: getTitleFontSize(line),
               fontWeight: 600,
               letterSpacing: "-0.045em",
-              lineHeight: 1.09,
+              lineHeight: 1.08,
               lineClamp: 4,
               wordBreak: "break-word",
               paddingBottom: "0.08em",
+              color: index === 0 ? FG : INK,
             }}
           >
-            {title}
+            {line}
           </div>
-          {description && (
-            <div
-              style={{
-                display: "block",
-                width: 604,
-                marginTop: 20,
-                fontSize: 26,
-                lineHeight: 1.42,
-                letterSpacing: "-0.01em",
-                color: MUTED,
-                lineClamp: title.length > 75 ? 2 : 3,
-              }}
-            >
-              {description}
-            </div>
-          )}
-          {footer && (
-            <div
-              style={{ display: "block", marginTop: 32, fontSize: 21, color: INK, lineClamp: 1 }}
-            >
-              {footer}
-            </div>
-          )}
-        </div>
-        <div style={{ display: "flex", flexGrow: 1, justifyContent: "center" }}>
-          <img
-            src={imageUrl}
-            width={illustration === lock ? 304 : 348}
-            height={illustration === lock ? 365 : 348}
-            alt=""
-          />
-        </div>
+        ))}
+        {footer && (
+          <div
+            style={{ display: "block", marginTop: 28, fontSize: 26, color: MUTED, lineClamp: 1 }}
+          >
+            {footer}
+          </div>
+        )}
       </div>
     </div>
   );
