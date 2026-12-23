@@ -1,9 +1,17 @@
 import { v } from "convex/values";
-import { deviceAuthError, notFoundError } from "../lib/errors";
 import type { Id } from "./_generated/dataModel";
 import { internalMutation, mutation, query } from "./_generated/server";
 
 const EXPIRED_CLEANUP_BATCH = 20;
+
+// Production drops the data of a ConvexError thrown inside a component, so clients would only see
+// "Server Error". These functions return the failure, and the wrappers in ../deviceAuth.ts throw it.
+const decisionResult = v.union(
+  v.object({ success: v.literal(true) }),
+  v.object({
+    error: v.union(v.literal("not_found"), v.literal("expired"), v.literal("already_used")),
+  }),
+);
 
 const SITE_URL =
   process.env.SITE_URL ||
@@ -90,11 +98,23 @@ export const pollDeviceToken = mutation({
   args: {
     device_code: v.string(),
   },
-  returns: v.object({
-    session_token: v.string(),
-    token_type: v.string(),
-    expires_in: v.number(),
-  }),
+  returns: v.union(
+    v.object({
+      session_token: v.string(),
+      token_type: v.string(),
+      expires_in: v.number(),
+    }),
+    v.object({
+      error: v.union(
+        v.literal("not_found"),
+        v.literal("expired"),
+        v.literal("polling_too_fast"),
+        v.literal("pending"),
+        v.literal("denied"),
+        v.literal("user_not_found"),
+      ),
+    }),
+  ),
   handler: async (ctx, args) => {
     const deviceCodeEntry = await ctx.db
       .query("deviceCode")
@@ -102,7 +122,7 @@ export const pollDeviceToken = mutation({
       .first();
 
     if (!deviceCodeEntry) {
-      throw deviceAuthError("not_found");
+      return { error: "not_found" as const };
     }
 
     const now = Date.now();
@@ -110,7 +130,7 @@ export const pollDeviceToken = mutation({
     if (now > deviceCodeEntry.expiresAt) {
       await ctx.db.delete(deviceCodeEntry._id);
 
-      throw deviceAuthError("expired");
+      return { error: "expired" as const };
     }
 
     if (deviceCodeEntry.lastPolledAt) {
@@ -118,7 +138,7 @@ export const pollDeviceToken = mutation({
       const pollingInterval = deviceCodeEntry.pollingInterval || 5_000;
 
       if (timeSinceLastPoll < pollingInterval) {
-        throw deviceAuthError("polling_too_fast");
+        return { error: "polling_too_fast" as const };
       }
     }
 
@@ -127,22 +147,22 @@ export const pollDeviceToken = mutation({
     });
 
     if (deviceCodeEntry.status === "pending") {
-      throw deviceAuthError("pending");
+      return { error: "pending" as const };
     }
 
     if (deviceCodeEntry.status === "denied") {
       await ctx.db.delete(deviceCodeEntry._id);
-      throw deviceAuthError("denied");
+      return { error: "denied" as const };
     }
 
     if (!deviceCodeEntry.userId) {
-      throw deviceAuthError("not_found");
+      return { error: "not_found" as const };
     }
 
     const user = await ctx.db.get(deviceCodeEntry.userId as Id<"user">);
 
     if (!user) {
-      throw notFoundError("user");
+      return { error: "user_not_found" as const };
     }
 
     await ctx.db.delete(deviceCodeEntry._id);
@@ -209,9 +229,7 @@ export const approveDeviceCode = mutation({
     user_code: v.string(),
     userId: v.id("user"),
   },
-  returns: v.object({
-    success: v.boolean(),
-  }),
+  returns: decisionResult,
   handler: async (ctx, args) => {
     const deviceCodeEntry = await ctx.db
       .query("deviceCode")
@@ -219,17 +237,17 @@ export const approveDeviceCode = mutation({
       .first();
 
     if (!deviceCodeEntry) {
-      throw deviceAuthError("not_found");
+      return { error: "not_found" as const };
     }
 
     const now = Date.now();
     if (now > deviceCodeEntry.expiresAt) {
       await ctx.db.delete(deviceCodeEntry._id);
-      throw deviceAuthError("expired");
+      return { error: "expired" as const };
     }
 
     if (deviceCodeEntry.status !== "pending") {
-      throw deviceAuthError("already_used");
+      return { error: "already_used" as const };
     }
 
     await ctx.db.patch(deviceCodeEntry._id, {
@@ -237,7 +255,7 @@ export const approveDeviceCode = mutation({
       status: "approved",
     });
 
-    return { success: true };
+    return { success: true as const };
   },
 });
 
@@ -246,9 +264,7 @@ export const denyDeviceCode = mutation({
   args: {
     user_code: v.string(),
   },
-  returns: v.object({
-    success: v.boolean(),
-  }),
+  returns: decisionResult,
   handler: async (ctx, args: { user_code: string }) => {
     const deviceCodeEntry = await ctx.db
       .query("deviceCode")
@@ -256,25 +272,25 @@ export const denyDeviceCode = mutation({
       .first();
 
     if (!deviceCodeEntry) {
-      throw deviceAuthError("not_found");
+      return { error: "not_found" as const };
     }
 
     const now = Date.now();
     if (now > deviceCodeEntry.expiresAt) {
       await ctx.db.delete(deviceCodeEntry._id);
-      throw deviceAuthError("expired");
+      return { error: "expired" as const };
     }
 
     // An approved code must not be flipped to denied before the CLI collects its session.
     if (deviceCodeEntry.status !== "pending") {
-      throw deviceAuthError("already_used");
+      return { error: "already_used" as const };
     }
 
     await ctx.db.patch(deviceCodeEntry._id, {
       status: "denied",
     });
 
-    return { success: true };
+    return { success: true as const };
   },
 });
 

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { components } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
-import { deviceAuthError } from "./lib/errors";
+import { deviceAuthError, notFoundError } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedMutation } from "./lib/middleware";
 import { checkRateLimit } from "./lib/rateLimit";
@@ -46,17 +46,18 @@ export const pollDeviceToken = mutation({
   handler: async (ctx, args) => {
     await checkRateLimit(ctx, "write", args.device_code);
 
-    const { expires_in, session_token, token_type } = await ctx.runMutation(
-      components.betterAuth.deviceAuth.pollDeviceToken,
-      {
-        device_code: args.device_code,
-      },
-    );
+    const result = await ctx.runMutation(components.betterAuth.deviceAuth.pollDeviceToken, {
+      device_code: args.device_code,
+    });
+    if ("error" in result) {
+      if (result.error === "user_not_found") throw notFoundError("user");
+      throw deviceAuthError(result.error);
+    }
 
     return {
-      session_token,
-      token_type,
-      expires_in,
+      session_token: result.session_token,
+      token_type: result.token_type,
+      expires_in: result.expires_in,
     };
   },
 });
@@ -96,10 +97,11 @@ export const approveDeviceCode = protectedMutation({
   handler: async (ctx: ProtectedMutationCtx, args: { user_code: string }) => {
     await checkRateLimit(ctx, "deviceAuthDecision");
 
-    await ctx.runMutation(components.betterAuth.deviceAuth.approveDeviceCode, {
+    const result = await ctx.runMutation(components.betterAuth.deviceAuth.approveDeviceCode, {
       userId: ctx.userId,
       user_code: args.user_code,
     });
+    if ("error" in result) throw deviceAuthError(result.error);
 
     log.info("Device code approved", { userId: ctx.userId, userCode: args.user_code });
 
@@ -116,9 +118,10 @@ export const denyDeviceCode = protectedMutation({
     // anyone from guessing and denying other people's pending logins.
     await checkRateLimit(ctx, "deviceAuthDecision");
 
-    await ctx.runMutation(components.betterAuth.deviceAuth.denyDeviceCode, {
+    const result = await ctx.runMutation(components.betterAuth.deviceAuth.denyDeviceCode, {
       user_code: args.user_code,
     });
+    if ("error" in result) throw deviceAuthError(result.error);
 
     log.info("Device code denied", { userId: ctx.userId, userCode: args.user_code });
 
