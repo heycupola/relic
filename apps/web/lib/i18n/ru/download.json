@@ -2,7 +2,6 @@
   "download.nav": "Скачать",
   "download.title": "Скачать Relic",
   "download.description": "Пользуйтесь Relic в терминале, строке меню, редакторе или браузере.",
-  "download.first": "Начните отсюда. Приложение для Mac и оба расширения работают через CLI.",
   "download.files": "Прямые загрузки",
   "download.release": "Что нового в {version}",
   "download.mac": "Скачать для Mac",

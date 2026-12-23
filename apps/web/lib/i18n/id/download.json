@@ -2,7 +2,6 @@
   "download.nav": "Unduh",
   "download.title": "Unduh Relic",
   "download.description": "Gunakan Relic dari terminal, bilah menu, editor, atau peramban.",
-  "download.first": "Mulai dari sini. Aplikasi Mac dan kedua ekstensi bekerja melalui CLI.",
   "download.files": "Unduhan langsung",
   "download.release": "Catatan rilis {version}",
   "download.mac": "Unduh untuk Mac",

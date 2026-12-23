@@ -2,7 +2,6 @@
   "download.nav": "Télécharger",
   "download.title": "Télécharger Relic",
   "download.description": "Utilisez Relic depuis le terminal, la barre des menus, l’éditeur ou le navigateur.",
-  "download.first": "Commencez ici. L’app Mac et les deux extensions passent par la CLI.",
   "download.files": "Téléchargements directs",
   "download.release": "Notes de version {version}",
   "download.mac": "Télécharger pour Mac",

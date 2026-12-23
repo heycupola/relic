@@ -2,7 +2,6 @@
   "download.nav": "ダウンロード",
   "download.title": "Relic をダウンロード",
   "download.description": "ターミナル、メニューバー、エディター、ブラウザから Relic を使えます。",
-  "download.first": "まずはここから。Mac アプリと 2 つの拡張機能は CLI を通じて動作します。",
   "download.files": "直接ダウンロード",
   "download.release": "{version} のリリースノート",
   "download.mac": "Mac 版をダウンロード",

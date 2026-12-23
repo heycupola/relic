@@ -2,7 +2,6 @@
   "download.nav": "下载",
   "download.title": "下载 Relic",
   "download.description": "在终端、菜单栏、编辑器或浏览器中使用 Relic。",
-  "download.first": "从这里开始。Mac 应用和两个扩展都通过 CLI 工作。",
   "download.files": "直接下载",
   "download.release": "{version} 版本说明",
   "download.mac": "下载 Mac 版",

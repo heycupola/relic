@@ -2,7 +2,6 @@
   "download.nav": "Ladda ner",
   "download.title": "Ladda ner Relic",
   "download.description": "Använd Relic från terminalen, menyraden, redigeraren eller webbläsaren.",
-  "download.first": "Börja här. Mac-appen och båda tilläggen fungerar via CLI.",
   "download.files": "Direkta nedladdningar",
   "download.release": "Versionsinformation för {version}",
   "download.mac": "Ladda ner för Mac",

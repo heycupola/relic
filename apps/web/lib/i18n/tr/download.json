@@ -2,7 +2,6 @@
   "download.nav": "İndir",
   "download.title": "Relic’i indirin",
   "download.description": "Relic’i terminalden, menü çubuğundan, editörden veya tarayıcıdan kullanın.",
-  "download.first": "Buradan başlayın. Mac uygulaması ve iki eklenti de CLI üzerinden çalışır.",
   "download.files": "Doğrudan indirmeler",
   "download.release": "{version} sürüm notları",
   "download.mac": "Mac için indir",
