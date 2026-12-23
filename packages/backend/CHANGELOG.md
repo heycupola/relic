@@ -1,5 +1,14 @@
 # @repo/backend
 
+## 0.3.1
+
+### Patch Changes
+
+- 7e56667: Update Better Auth to 1.7 to pick up its security fixes. Accounts, sessions, and SCIM tokens carry over. SAML providers added without metadata XML now need the identity provider's entity ID before members can sign in.
+- 7e56667: Update dependencies to pick up upstream security fixes, including the MCP SDK used by `relic mcp`.
+- 18f26ac: Read secret values that are bound to their environment, folder, and name. Relic does not write this format yet, so nothing changes for existing secrets.
+- 7e56667: Accept SCIM updates, deactivations, and deletions from identity providers, including the text values Entra ID sends for `active`. These requests were refused before they reached Relic, so removing someone in Okta or Entra ID did not end their access.
+
 ## 0.3.0
 
 ### Minor Changes
