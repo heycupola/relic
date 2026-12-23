@@ -15,6 +15,7 @@ import {
   BLOG_PATH,
   CHANGELOG_FEED_PATH,
   CHANGELOG_PATH,
+  COMPARISON_PATH,
   getAbsoluteUrl,
   SITE_DESCRIPTION,
   SITE_DOCS_URL,
@@ -35,6 +36,7 @@ const resources = `- [Documentation](${SITE_DOCS_URL}/introduction)
 - [Security model](${SITE_DOCS_URL}/configuration/security)
 - [Team sharing](${SITE_DOCS_URL}/guides/project-collaboration)
 - [CI/CD](${SITE_DOCS_URL}/guides/ci-cd-integration)
+- [Relic compared with Doppler, Infisical, 1Password, and dotenvx](${getAbsoluteUrl(COMPARISON_PATH)})
 - [Source code](${SITE_GITHUB_URL})
 - [Releases and binaries](${SITE_RELEASES_URL})
 - [Changelog](${getAbsoluteUrl(CHANGELOG_PATH)})
@@ -94,7 +96,8 @@ relic run -e development -- echo ok
 
 - CLI and terminal UI: install with curl, Homebrew, npm, Bun, or PowerShell. Prebuilt binaries are on [GitHub Releases](${SITE_RELEASES_URL}).
 - VS Code and Cursor: [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=cupola.relic-vscode) and [Open VSX](https://open-vsx.org/extension/cupola/relic-vscode).
-- Web vault, Chrome extension, and macOS menu bar app: see the [documentation](${SITE_DOCS_URL}). The Chrome Web Store listing is not live yet, and the first public desktop release has not shipped.
+- macOS menu bar app: \`brew install --cask heycupola/tap/relic-desktop\`. See the [desktop guide](${SITE_DOCS_URL}/guides/desktop-app).
+- Web vault and Chrome extension: see the [documentation](${SITE_DOCS_URL}). The Chrome Web Store listing is not live yet.
 
 ## How it works
 

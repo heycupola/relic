@@ -6,7 +6,7 @@ import { ContentPageShell } from "@/components/content-page-shell";
 import { JsonLd } from "@/components/json-ld";
 import { PostList } from "@/components/post-list";
 import { getBlogPosts } from "@/lib/content";
-import { breadcrumbs, getBlogMetadata, publisher } from "@/lib/content-seo";
+import { authorSchema, breadcrumbs, getBlogMetadata, publisher } from "@/lib/content-seo";
 import { Trans } from "@/lib/i18n";
 import {
   BLOG_DESCRIPTION,
@@ -36,7 +36,7 @@ export default async function BlogPage() {
               "@type": "BlogPosting",
               headline: post.title,
               description: post.description,
-              author: { "@type": "Person", name: post.author },
+              author: authorSchema(post.author),
               url: getAbsoluteUrl(post.href),
               image: getAbsoluteUrl(post.ogImagePath),
               datePublished: post.isoDate,
