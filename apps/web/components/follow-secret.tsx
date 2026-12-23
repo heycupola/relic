@@ -157,7 +157,7 @@ function Stage({
         <div className={cn("grid", COLUMNS[columns])}>{places}</div>
         <div
           className={cn(
-            "relative mt-1.5 grid h-8 items-center justify-items-center",
+            "relative isolate mt-1.5 grid h-8 items-center justify-items-center",
             COLUMNS[columns],
           )}
         >
