@@ -19,7 +19,7 @@ const projectKey = await generateAESKey();
 const cases = [
   { environmentId: "env_dev", folderId: null, key: "DATABASE_URL", plaintext: "postgres://dev" },
   { environmentId: "env_prod", folderId: "folder_api", key: "TOKEN", plaintext: "héllo 🔐\n" },
-  { environmentId: "env_prod", folderId: null, key: "ANAHTAR_ı", plaintext: "x".repeat(4096) },
+  { environmentId: "env_prod", folderId: null, key: "KEY_é", plaintext: "x".repeat(4096) },
 ];
 
 const secrets = [];

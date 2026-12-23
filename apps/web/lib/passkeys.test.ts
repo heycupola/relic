@@ -3,7 +3,7 @@ import { passkeyMessage, validPasskeyName } from "./passkeys";
 
 describe("account passkeys", () => {
   test("allows descriptive labels but refuses empty, oversized and invisible control text", () => {
-    expect(validPasskeyName("  İş bilgisayarım  ")).toBe(true);
+    expect(validPasskeyName("  Zoë’s work laptop  ")).toBe(true);
     expect(validPasskeyName("a".repeat(64))).toBe(true);
     for (const invalid of ["", "   ", "a".repeat(65), "a\nb", "a\u202eb"]) {
       expect(validPasskeyName(invalid)).toBe(false);
