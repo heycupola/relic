@@ -77,7 +77,7 @@ export function TerminalScene() {
                     time={2.4}
                     className="text-end"
                     before="••••••••••••"
-                    after={<span className="text-ink">example-session-7f3a</span>}
+                    after={<span className="text-ink">example-7f3a</span>}
                   />
                 ) : (
                   "••••••••••••"
@@ -87,38 +87,6 @@ export function TerminalScene() {
             </li>
           ))}
         </ul>
-      </div>
-    </Frame>
-  );
-}
-
-export function CommandScene() {
-  const prompt = <span className="me-3 text-ink select-none">$</span>;
-  return (
-    <Frame title="~/shop" className="h-full">
-      <div className="flex flex-1 flex-col justify-center gap-5 px-5 py-6 font-mono text-[13px] leading-6">
-        <div>
-          <p>
-            {prompt}
-            relic check -e development
-          </p>
-          <p className={muted}>Required keys from .env.example</p>
-          <p>
-            <span className="text-green-700 dark:text-green-400">✓</span> 4/4 required keys present
-          </p>
-        </div>
-        <div>
-          <p>
-            {prompt}
-            <span className={cn(styles.type, "inline-block")} style={at(0.8)}>
-              relic run -e development -- npm test
-            </span>
-          </p>
-          <div className={styles.pop} style={at(1.9)}>
-            <p className="text-green-700 dark:text-green-400">✔ Injected 4 secrets</p>
-            <p className={muted}>Tests: 24 passed, 24 total</p>
-          </div>
-        </div>
       </div>
     </Frame>
   );
