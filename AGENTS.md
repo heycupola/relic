@@ -28,3 +28,20 @@ Relic is an end-to-end encrypted secrets manager. `CONTRIBUTING.md` lists the wo
 - Desktop: `swift build` and `swift test` in `apps/desktop` need macOS.
 - Chrome extension: `bun test fill.test.js` and `sh scripts/build-zip.sh` in `apps/browser-extension`.
 - Docs: `cd apps/docs && bunx mint validate`.
+
+## Verify locally before you push
+
+This repository is public, so GitHub's standard runners are free here. The time
+is still shared, and a red run that a local check would have caught helps nobody.
+
+- Before every push, run `bun run verify`, and the tests
+  of what you touched (see "Testing"). For `packages/runner`, also run
+  `cargo clippy --all-targets -- -D warnings` and `cargo test` there. CI is the last check, not the first one.
+- Never skip the hooks (`--no-verify`, `LEFTHOOK=0`). If a check cannot run on
+  your machine, say in the pull request which one and why.
+- Collect changes and push once. Do not push to see whether CI passes.
+- When a run fails, read its log and reproduce the failure locally before you
+  push again. Do not just start it again.
+- Do not add temporary workflows, or workflows that run on every push to a work
+  branch. Ask the owner before you add a job on macOS or Windows, or start a run
+  that takes more than about 10 minutes, and say what it costs.
