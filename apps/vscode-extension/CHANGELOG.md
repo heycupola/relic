@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.1
+
+### Patch Changes
+
+- cc3f300: Show the new Relic logo as the extension icon.
+
 ## 0.3.0
 
 ### Minor Changes
