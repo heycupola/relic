@@ -18,6 +18,7 @@ export interface VaultProject {
   encryptedProjectKey: string;
   isOwner: boolean;
   ownerName?: string;
+  organizationName?: string;
 }
 
 export interface VaultEnvironment {

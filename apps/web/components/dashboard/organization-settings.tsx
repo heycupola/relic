@@ -10,24 +10,42 @@ import {
   RefreshCw,
   ShieldCheck,
   Trash2,
-  UserMinus,
 } from "lucide-react";
-import { type FormEvent, type ReactNode, useCallback, useState } from "react";
+import { type FormEvent, useCallback, useState } from "react";
 import { Dialog } from "@/components/dialog";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
   CardSkeleton,
   CopyButton,
   DashboardCard,
-  dashboardInput,
   EmptyState,
   StatusLabel,
   tone,
 } from "@/components/dashboard/primitives";
+import {
+  OrganizationAccessCard,
+  type WaitingProject,
+} from "@/components/dashboard/organization-access";
+import {
+  type AssignableRole,
+  type OrganizationInvitation,
+  type OrganizationMember,
+  OrganizationMembersCard,
+} from "@/components/dashboard/organization-members";
+import {
+  type OrganizationAccess,
+  type OrganizationProjects,
+  OrganizationProjectsCard,
+} from "@/components/dashboard/organization-projects";
+import {
+  errorMessage,
+  Field,
+  inputClass,
+  RoleBadge,
+} from "@/components/dashboard/organization-shared";
 import { useFormat } from "@/lib/format";
 import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
 import {
-  dangerButton,
   focusRing,
   primaryButton,
   rowActionButton,
@@ -41,15 +59,6 @@ export interface OrganizationSummary {
   slug: string;
   role: string;
   isAdmin: boolean;
-}
-
-export interface OrganizationMember {
-  id: string;
-  userId: string;
-  email: string;
-  name: string;
-  role: string;
-  banned: boolean;
 }
 
 export interface SsoProviderSettings {
@@ -103,6 +112,7 @@ export interface OrganizationSettingsData {
     role: string;
     isAdmin: boolean;
     members: OrganizationMember[];
+    invitations: OrganizationInvitation[];
     ssoProviders: SsoProviderSettings[];
     scimConnections: ScimConnection[];
   };
@@ -165,37 +175,27 @@ export interface OrganizationActions {
   generateScimToken(providerId: string): Promise<{ scimToken: string }>;
   deleteScimConnection(providerId: string): Promise<void>;
   removeMember(member: OrganizationMember): Promise<void>;
+  setMemberRole(member: OrganizationMember, role: AssignableRole): Promise<void>;
+  leaveOrganization(): Promise<void>;
+  inviteMember(input: { email: string; role: AssignableRole; resend?: boolean }): Promise<void>;
+  cancelInvitation(invitationId: string): Promise<void>;
+  moveProject(projectId: string): Promise<void>;
+  setProjectAccess(projectId: string, access: OrganizationAccess): Promise<void>;
+  /** Encrypts the project keys for the waiting members in this browser. */
+  grantAccess(password: string): Promise<void>;
 }
 
 interface OrganizationSettingsProps {
   data: OrganizationSettingsData | undefined;
   pendingRotations: PendingRotation[];
+  projects: OrganizationProjects | undefined;
+  personalProjects: Array<{ id: string; name: string }>;
+  waiting: WaitingProject[];
+  currentUserId: string | undefined;
   isLoading: boolean;
   selectedOrganizationId: string | undefined;
   onSelectOrganization: (organizationId: string) => void;
   actions: OrganizationActions;
-}
-
-const inputClass = cn(dashboardInput, "min-h-11");
-const labelClass = "block text-xs text-muted-foreground";
-
-function errorMessage(error: unknown, fallback: string): string {
-  if (error && typeof error === "object") {
-    const data = (error as { data?: unknown }).data;
-    if (typeof data === "string") {
-      try {
-        const parsed = JSON.parse(data) as { message?: unknown };
-        if (typeof parsed.message === "string" && parsed.message) return parsed.message;
-      } catch {
-        // Fall through to the Error message.
-      }
-    } else if (data && typeof data === "object" && "message" in data) {
-      const message = (data as { message?: unknown }).message;
-      if (typeof message === "string" && message) return message;
-    }
-    if (error instanceof Error && error.message) return error.message;
-  }
-  return fallback;
 }
 
 function slugify(value: string): string {
@@ -219,45 +219,6 @@ function CopyField({ label, value }: { label: string; value: string }) {
         </code>
         <CopyButton value={value} label={t("org.copyField", { label })} />
       </div>
-    </div>
-  );
-}
-
-const ROLES: Record<string, MessageKey> = {
-  owner: "team.owner",
-  admin: "org.roleAdmin",
-  member: "org.roleMember",
-};
-
-function RoleBadge({ role }: { role: string }) {
-  const { t } = useI18n();
-  const label = ROLES[role];
-
-  return (
-    <span className="inline-flex shrink-0 items-center bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground/70">
-      {label ? t(label) : role}
-    </span>
-  );
-}
-
-function Field({
-  label,
-  htmlFor,
-  hint,
-  children,
-}: {
-  label: string;
-  htmlFor?: string;
-  hint?: ReactNode;
-  children: ReactNode;
-}) {
-  return (
-    <div className="space-y-1">
-      <label htmlFor={htmlFor} className={labelClass}>
-        {label}
-      </label>
-      {children}
-      {hint && <p className="text-[13px] leading-5 text-muted-foreground text-pretty">{hint}</p>}
     </div>
   );
 }
@@ -862,75 +823,13 @@ function CreateOrganizationDialog({
   );
 }
 
-function RemoveMemberDialog({
-  member,
-  onClose,
-  onRemove,
-}: {
-  member: OrganizationMember;
-  onClose: () => void;
-  onRemove: () => Promise<void>;
-}) {
-  const { t } = useI18n();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-
-  const handleRemove = async () => {
-    if (busy) return;
-    setBusy(true);
-    setError("");
-    try {
-      await onRemove();
-      onClose();
-    } catch (err) {
-      setError(errorMessage(err, t("org.actionError")));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog open onClose={busy ? () => {} : onClose} closeOnBackdrop={!busy}>
-      <div className="max-h-[85dvh] space-y-4 overflow-y-auto p-5">
-        <div className="space-y-2">
-          <h2 className="text-lg font-medium tracking-tight wrap-anywhere">
-            {t("org.removeTitle", { email: member.email })}
-          </h2>
-          <p className="text-sm leading-relaxed text-foreground/70 text-pretty">
-            {t("org.removeText")}
-          </p>
-        </div>
-        {error && (
-          <p role="alert" className={`text-sm ${tone.danger}`}>
-            {error}
-          </p>
-        )}
-        <div className="flex gap-3 pt-1">
-          <button
-            type="button"
-            onClick={onClose}
-            disabled={busy}
-            className={`flex-1 min-h-11 px-5 text-sm ${secondaryButton}`}
-          >
-            {t("common.cancel")}
-          </button>
-          <button
-            type="button"
-            onClick={() => void handleRemove()}
-            disabled={busy}
-            aria-busy={busy}
-            className={`flex-1 min-h-11 px-5 text-sm ${dangerButton}`}
-          >
-            {t(busy ? "settings.passkeys.removing" : "org.removeMember")}
-          </button>
-        </div>
-      </div>
-    </Dialog>
-  );
-}
-
 export function OrganizationSettings({
   data,
   pendingRotations,
+  projects,
+  personalProjects,
+  waiting,
+  currentUserId,
   isLoading,
   selectedOrganizationId,
   onSelectOrganization,
@@ -943,7 +842,6 @@ export function OrganizationSettings({
     { mode: "create" } | { mode: "edit"; provider: SsoProviderSettings } | null
   >(null);
   const [scimDialogOpen, setScimDialogOpen] = useState(false);
-  const [removeMemberTarget, setRemoveMemberTarget] = useState<OrganizationMember | null>(null);
   const [busyKey, setBusyKey] = useState<string | null>(null);
   const [actionError, setActionError] = useState("");
   const [actionNotice, setActionNotice] = useState("");
@@ -1073,6 +971,31 @@ export function OrganizationSettings({
               </div>
             </div>
           </DashboardCard>
+
+          <OrganizationMembersCard
+            key={selected.organization.id}
+            organizationName={selected.organization.name}
+            members={selected.members}
+            invitations={selected.invitations}
+            isAdmin={isAdmin}
+            currentUserId={currentUserId}
+            actions={actions}
+            busyKey={busyKey}
+            runAction={runAction}
+          />
+
+          <OrganizationAccessCard waiting={waiting} onGrant={actions.grantAccess} />
+
+          {projects && (projects.canAddProjects || projects.projects.length > 0) && (
+            <OrganizationProjectsCard
+              slug={selected.organization.slug}
+              data={projects}
+              personalProjects={personalProjects}
+              actions={actions}
+              busyKey={busyKey}
+              runAction={runAction}
+            />
+          )}
 
           <DashboardCard
             title={t("org.sso")}
@@ -1356,7 +1279,12 @@ export function OrganizationSettings({
           {pendingRotations.length > 0 && (
             <DashboardCard
               title={t("org.rotations")}
-              description={t("org.rotationsText")}
+              description={
+                <Trans
+                  id="org.rotationsText"
+                  values={{ command: <code className="font-mono">relic org rotate</code> }}
+                />
+              }
               bodyClassName="p-0 sm:p-0"
             >
               <div className="divide-y divide-border">
@@ -1383,49 +1311,6 @@ export function OrganizationSettings({
               </div>
             </DashboardCard>
           )}
-
-          <DashboardCard
-            title={t("team.members")}
-            description={t("org.membersText")}
-            bodyClassName="p-0 sm:p-0"
-          >
-            <div className="divide-y divide-border">
-              {selected.members.map((member) => {
-                const removeBusy = busyKey === `member:${member.id}`;
-                return (
-                  <div
-                    key={member.id}
-                    className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6"
-                  >
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                        <p className="truncate text-sm text-foreground">{member.name}</p>
-                        <RoleBadge role={member.role} />
-                        {member.banned && (
-                          <StatusLabel status={t("org.deactivated")} toneName="danger" />
-                        )}
-                      </div>
-                      <p className="truncate font-mono text-xs text-muted-foreground">
-                        {member.email}
-                      </p>
-                    </div>
-                    {isAdmin && (
-                      <button
-                        type="button"
-                        onClick={() => setRemoveMemberTarget(member)}
-                        disabled={busyKey !== null}
-                        aria-busy={removeBusy}
-                        className={rowDangerButton}
-                      >
-                        <UserMinus className="size-3.5" aria-hidden="true" />
-                        {t("settings.remove")}
-                      </button>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </DashboardCard>
         </div>
       )}
 
@@ -1453,14 +1338,6 @@ export function OrganizationSettings({
           ssoProviderIds={selected?.ssoProviders.map((provider) => provider.providerId) ?? []}
           onClose={() => setScimDialogOpen(false)}
           onGenerate={actions.generateScimToken}
-        />
-      )}
-
-      {removeMemberTarget && (
-        <RemoveMemberDialog
-          member={removeMemberTarget}
-          onClose={() => setRemoveMemberTarget(null)}
-          onRemove={() => actions.removeMember(removeMemberTarget)}
         />
       )}
     </div>

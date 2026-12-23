@@ -179,5 +179,8 @@
   "dashboard.activity.onboardingCompleted": "اكتمل الإعداد الأولي",
   "dashboard.time.justNow": "الآن",
   "dashboard.time.today": "اليوم",
-  "dashboard.time.yesterday": "أمس"
+  "dashboard.time.yesterday": "أمس",
+  "dashboard.activity.projectMoved": "نُقل مشروع إلى مؤسسة",
+  "dashboard.activity.projectTransferred": "سُلّم مشروع إلى عضو آخر",
+  "dashboard.activity.roleUpdated": "تغيّر دور متعاون"
 }

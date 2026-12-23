@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "Мы ещё не смогли подтвердить план. Проверьте панель через несколько минут.",
   "account.subscription.delayed.status": "Если план всё ещё не обновился, напишите на {email}.",
   "account.subscription.signedOut.title": "Проверьте подписку",
-  "account.subscription.signedOut.description": "Войдите, чтобы увидеть план и управлять подпиской."
+  "account.subscription.signedOut.description": "Войдите, чтобы увидеть план и управлять подпиской.",
+  "account.invite.loading": "Загружаем приглашение…",
+  "account.invite.title": "Присоединиться к {organization}",
+  "account.invite.text": "{inviter} приглашает вас в эту организацию в Relic. Вы присоединитесь как {email}.",
+  "account.invite.accept": "Присоединиться к организации",
+  "account.invite.joining": "Присоединяем…",
+  "account.invite.decline": "Отклонить",
+  "account.invite.invalidTitle": "Это приглашение нельзя использовать",
+  "account.invite.invalidText": "Возможно, срок истёк, приглашение отменили или отправили на другой адрес. Вы вошли как {email}.",
+  "account.invite.switch": "Войти в другой аккаунт"
 }

@@ -2,7 +2,13 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { assertProjectAccess, isUnlockedByOwnerPlan } from "./lib/access";
+import {
+  assertProjectAccess,
+  canEditProject,
+  canManageProject,
+  getProjectRole,
+  isUnlockedByOwnerPlan,
+} from "./lib/access";
 import {
   AUDIT_EXPORT_VERSION,
   auditWebhookRetryDelayMs,
@@ -18,10 +24,11 @@ import {
   getProjectOrThrow,
   listActiveSharesByProject,
   listActiveSharesByUser,
-  listActiveOwnedProjects,
+  listActiveHeldProjects,
 } from "./lib/data";
 import { createError, ErrorCode } from "./lib/errors";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { findOrganization } from "./lib/organizations";
 import { signSvixPayload } from "./lib/svix";
 import { ErrorSeverity } from "./lib/types";
 
@@ -140,6 +147,7 @@ export const listProjectMembers = protectedQuery({
           id: share._id,
           userId: share.userId,
           role: "collaborator" as const,
+          accessRole: await getProjectRole(ctx, project, share.userId),
           ...userSummary(user),
           sharedAt: share.sharedAt,
           sharedBy: share.sharedBy,
@@ -149,12 +157,13 @@ export const listProjectMembers = protectedQuery({
     );
 
     return {
-      canManage: project.ownerId === ctx.userId,
+      canManage: canManageProject(await getProjectRole(ctx, project, ctx.userId)),
       members: [
         {
           id: project.ownerId,
           userId: project.ownerId,
           role: "owner" as const,
+          accessRole: "owner" as const,
           ...userSummary(owner),
           sharedAt: project.createdAt,
           sharedBy: null,
@@ -199,6 +208,7 @@ export const getProjectActivity = protectedQuery({
           id: share._id,
           userId: share.userId,
           role: "collaborator" as const,
+          accessRole: await getProjectRole(ctx, project, share.userId),
           ...userSummary(user),
           sharedAt: share.sharedAt,
           sharedBy: share.sharedBy,
@@ -206,6 +216,12 @@ export const getProjectActivity = protectedQuery({
         };
       }),
     );
+
+    const role = await getProjectRole(ctx, project, ctx.userId);
+    const organization =
+      project.organizationId === undefined
+        ? null
+        : await findOrganization(ctx, project.organizationId);
 
     return {
       project: {
@@ -217,13 +233,16 @@ export const getProjectActivity = protectedQuery({
         isArchived: project.isArchived,
         createdAt: project.createdAt,
         updatedAt: project.updatedAt,
-        canManage: project.ownerId === ctx.userId,
+        organizationName: organization?.name ?? null,
+        canEdit: canEditProject(role),
+        canManage: canManageProject(role),
       },
       members: [
         {
           id: project.ownerId,
           userId: project.ownerId,
           role: "owner" as const,
+          accessRole: "owner" as const,
           ...userSummary(owner),
           sharedAt: project.createdAt,
           sharedBy: null,
@@ -253,7 +272,7 @@ export const getProjectActivity = protectedQuery({
 export const listActivityProjects = protectedQuery({
   args: {},
   handler: async (ctx) => {
-    const owned = await listActiveOwnedProjects(ctx, ctx.userId);
+    const owned = await listActiveHeldProjects(ctx, ctx.userId);
     const shares = await listActiveSharesByUser(ctx, ctx.userId);
 
     const summarize = async (project: Doc<"project">, isOwner: boolean) => {

@@ -5,6 +5,8 @@ import {
   getApi,
   type Environment,
   type Folder,
+  type Organization,
+  type OrganizationAccess,
   type ProjectListItem,
   type ProtectedApi,
 } from "./api";
@@ -27,6 +29,8 @@ export type ResourceApi = Pick<
   | "createProject"
   | "updateProject"
   | "archiveProject"
+  | "listOrganizations"
+  | "moveProjectToOrganization"
   | "getProjectEnvironments"
   | "getEnvironmentData"
   | "createEnvironment"
@@ -109,19 +113,67 @@ function projectMatches(project: ProjectListItem, reference: string): boolean {
   );
 }
 
-/** Resolves a project the user owns by ID, name, or slug. */
-export async function resolveOwnedProject(
+const ORGANIZATION_ACCESS: readonly OrganizationAccess[] = ["none", "viewer", "editor"];
+
+export function parseOrganizationAccess(value: string): OrganizationAccess {
+  const access = ORGANIZATION_ACCESS.find((item) => item === value.trim().toLowerCase());
+  if (!access) {
+    throw new ResourceCommandError(
+      `Invalid access "${value}". Use one of: ${ORGANIZATION_ACCESS.join(", ")}.`,
+      "invalid_option",
+    );
+  }
+  return access;
+}
+
+/** Finds an organization by ID, slug, or name. Without a reference, the user's only one is used. */
+export async function resolveOrganization(
+  api: Pick<ResourceApi, "listOrganizations">,
+  reference?: string,
+): Promise<Organization> {
+  const organizations = await api.listOrganizations();
+  if (organizations.length === 0) {
+    throw new ResourceCommandError("You're not a member of any organization.", "invalid_option");
+  }
+  const available = organizations.map((item) => `${item.name} (${item.slug})`).join(", ");
+  const ref = reference?.trim();
+  if (!ref) {
+    if (organizations.length === 1) return organizations[0]!;
+    throw new ResourceCommandError(
+      `You're in more than one organization. Pass --org with one of: ${available}.`,
+      "invalid_option",
+    );
+  }
+  const exact = organizations.find((item) => item.id === ref || item.slug === ref.toLowerCase());
+  const matches = exact
+    ? [exact]
+    : organizations.filter((item) => item.name.toLowerCase() === ref.toLowerCase());
+  if (matches.length === 1) return matches[0]!;
+  throw new ResourceCommandError(
+    matches.length > 1
+      ? `Multiple organizations are named "${ref}". Use a slug: ${available}.`
+      : `Organization "${ref}" not found. Available: ${available}.`,
+    "invalid_option",
+  );
+}
+
+/** Resolves a project the user may manage by ID, name, or slug. */
+export async function resolveManagedProject(
   api: ResourceApi,
   reference: string,
 ): Promise<ProjectListItem> {
   const ref = reference.trim();
   if (!ref) throw new ResourceCommandError("Project name or ID is required.", "invalid_option");
 
-  const owned = await api.listProjects();
-  const byId = owned.find((project) => project.id === ref);
+  const [owned, shared] = await Promise.all([
+    api.listProjects(),
+    api.listSharedProjects().catch(() => []),
+  ]);
+  const managed = [...owned, ...shared.filter((project) => project.canManage)];
+  const byId = managed.find((project) => project.id === ref);
   if (byId) return byId;
 
-  const matches = owned.filter((project) => projectMatches(project, ref));
+  const matches = managed.filter((project) => projectMatches(project, ref));
   if (matches.length > 1) {
     const choices = matches.map((project) => `${project.name} (${project.id})`).join(", ");
     throw new ResourceCommandError(
@@ -131,10 +183,9 @@ export async function resolveOwnedProject(
   }
   if (matches.length === 1) return matches[0]!;
 
-  const shared = await api.listSharedProjects().catch(() => []);
   if (shared.some((project) => projectMatches(project, ref))) {
     throw new ResourceCommandError(
-      `Project "${ref}" is shared with you. Only the project owner can change it.`,
+      `Project "${ref}" is shared with you. Only the project owner or an organization admin can change it.`,
       "invalid_option",
     );
   }

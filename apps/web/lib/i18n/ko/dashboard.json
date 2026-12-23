@@ -179,5 +179,8 @@
   "dashboard.activity.onboardingCompleted": "시작 안내 완료",
   "dashboard.time.justNow": "방금",
   "dashboard.time.today": "오늘",
-  "dashboard.time.yesterday": "어제"
+  "dashboard.time.yesterday": "어제",
+  "dashboard.activity.projectMoved": "프로젝트를 조직으로 이동함",
+  "dashboard.activity.projectTransferred": "프로젝트를 다른 구성원에게 넘김",
+  "dashboard.activity.roleUpdated": "공동 작업자 역할 변경됨"
 }

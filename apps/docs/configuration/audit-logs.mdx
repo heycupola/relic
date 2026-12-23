@@ -42,6 +42,8 @@ Logs can be queried by:
 | `project.archived`    | Project archived                    |
 | `project.unarchived`  | Project unarchived                  |
 | `project.key_rotated` | Project encryption key rotated      |
+| `project.moved_to_organization` | Project moved into an organization |
+| `project.transferred` | Organization project passed to another member because its owner left |
 
 ### Environments
 
@@ -91,6 +93,7 @@ Logs can be queried by:
 | ------------------- | ----------------------------------------------- |
 | `share.added`       | Collaborator added to a project                 |
 | `share.revoked`     | Collaborator access revoked                     |
+| `share.role_updated` | Collaborator switched between viewer and editor |
 | `share.key_updated` | Collaborator's encrypted project key updated    |
 | `keys.rotated`      | Full key rotation after collaborator revocation |
 

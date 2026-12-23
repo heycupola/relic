@@ -179,5 +179,8 @@
   "dashboard.activity.onboardingCompleted": "已完成入门",
   "dashboard.time.justNow": "刚刚",
   "dashboard.time.today": "今天",
-  "dashboard.time.yesterday": "昨天"
+  "dashboard.time.yesterday": "昨天",
+  "dashboard.activity.projectMoved": "已将项目移至组织",
+  "dashboard.activity.projectTransferred": "已将项目转交给其他成员",
+  "dashboard.activity.roleUpdated": "已更改协作者角色"
 }

@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { listActiveOwnedProjects, listActiveSharesByUser } from "./lib/data";
+import { listActiveHeldProjects, listActiveSharesByUser } from "./lib/data";
 import { createError, ErrorCode, notFoundError, permissionError } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
@@ -169,7 +169,7 @@ export const rotateUserKeys = protectedMutation({
     // Archived owned projects are optional because older clients never sent them.
     const [activeShares, activeOwnedProjects] = await Promise.all([
       listActiveSharesByUser(ctx, ctx.userId),
-      listActiveOwnedProjects(ctx, ctx.userId),
+      listActiveHeldProjects(ctx, ctx.userId),
     ]);
     const providedShareIds = new Set<string>(args.rewrappedShares.map((s) => s.shareId));
     const providedProjectIds = new Set<string>(args.rewrappedOwnedProjects.map((p) => p.projectId));

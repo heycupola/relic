@@ -34,6 +34,47 @@ describe("web vault crypto compatibility with @repo/crypto", () => {
     expect(await cli.decryptSecret(cliProjectKey, encryptedValue)).toBe(SECRET);
   });
 
+  test("a member opens with the CLI a project key granted in the web dashboard", async () => {
+    const [admin, member] = await Promise.all([
+      web.createUserKeys(PASSWORD),
+      cli.createUserKeys(PASSWORD),
+    ]);
+    const { projectKey, encryptedProjectKey } = await web.createProjectKey(admin.publicKey);
+    const encryptedValue = await web.encryptSecret(projectKey, SECRET);
+    const request = {
+      encryptedProjectKey,
+      encryptedPrivateKey: admin.encryptedPrivateKey,
+      salt: admin.salt,
+      password: PASSWORD,
+      members: [
+        { userId: "member", publicKey: member.publicKey },
+        { userId: "without_keys", publicKey: null },
+      ],
+    };
+
+    const grants = await web.buildProjectKeyGrants(request);
+    expect(grants.map((grant) => grant.userId)).toEqual(["member"]);
+    const memberKey = await cli.unwrapProjectKey(
+      grants[0]!.encryptedProjectKey,
+      member.encryptedPrivateKey,
+      PASSWORD,
+      member.salt,
+    );
+    expect(await cli.decryptSecret(memberKey, encryptedValue)).toBe(SECRET);
+
+    await expect(
+      web.buildProjectKeyGrants({ ...request, password: "Wrong-Password-1!" }),
+    ).rejects.toMatchObject({ code: "DECRYPTION_FAILED" });
+    // The key the vault keeps in memory must stay impossible to export.
+    const vaultKey = await web.unwrapProjectKey(
+      encryptedProjectKey,
+      admin.encryptedPrivateKey,
+      PASSWORD,
+      admin.salt,
+    );
+    expect(vaultKey.extractable).toBe(false);
+  });
+
   test("Argon2id derivation produces the same AES key in both implementations", async () => {
     const salt = cli.generateSalt();
 

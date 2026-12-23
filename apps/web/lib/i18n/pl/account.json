@@ -98,5 +98,14 @@
   "account.subscription.delayed.description": "Nie udało się jeszcze potwierdzić planu. Sprawdź panel za kilka minut.",
   "account.subscription.delayed.status": "Jeśli plan nadal się nie zaktualizował, napisz na {email}.",
   "account.subscription.signedOut.title": "Sprawdź subskrypcję",
-  "account.subscription.signedOut.description": "Zaloguj się, aby zobaczyć plan i zarządzać subskrypcją."
+  "account.subscription.signedOut.description": "Zaloguj się, aby zobaczyć plan i zarządzać subskrypcją.",
+  "account.invite.loading": "Wczytywanie zaproszenia…",
+  "account.invite.title": "Dołącz do {organization}",
+  "account.invite.text": "{inviter} zaprasza Cię do tej organizacji w Relic. Dołączysz jako {email}.",
+  "account.invite.accept": "Dołącz do organizacji",
+  "account.invite.joining": "Dołączanie…",
+  "account.invite.decline": "Odrzuć",
+  "account.invite.invalidTitle": "Tego zaproszenia nie można użyć",
+  "account.invite.invalidText": "Mogło wygasnąć, zostać anulowane lub trafić na inny adres. Zalogowano jako {email}.",
+  "account.invite.switch": "Użyj innego konta"
 }

@@ -3,12 +3,16 @@ import { doc } from "convex-helpers/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { internalMutation, internalQuery, type MutationCtx } from "./_generated/server";
-import { assertProjectAccess, assertProjectWriteAccess } from "./lib/access";
-import { getProjectOrThrow, loadUser } from "./lib/data";
+import {
+  assertProjectAccess,
+  assertProjectManager,
+  assertProjectWriteAccess,
+  getProjectPlanState,
+} from "./lib/access";
+import { getProjectOrThrow } from "./lib/data";
 import { alreadyExistsError, createError, ErrorCode, notFoundError } from "./lib/errors";
 import { generateSlug } from "./lib/helpers";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
-import { getPlanState } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { inferValueChangedAt } from "./lib/rotation";
 import { loadKeyRotationTimestamps } from "./lib/rotationData";
@@ -229,6 +233,9 @@ export const deleteEnvironment = protectedMutation({
     const project = await getProjectOrThrow(ctx, environment.projectId);
 
     await assertProjectWriteAccess(ctx, project, { allowWithoutPlan: true });
+    if (environment.isProtected === true) {
+      await assertProjectManager(ctx, project, "delete a protected environment");
+    }
 
     await checkRateLimit(ctx, "delete");
 
@@ -466,7 +473,7 @@ export const getSecretsCacheValidation = protectedQuery({
   },
 });
 
-/** Marks or unmarks an environment as protected. Only the project owner can change it. */
+/** Marks or unmarks an environment as protected. Editors can't: it limits what they can read. */
 export const setEnvironmentProtection = protectedMutation({
   args: {
     environmentId: v.id("environment"),
@@ -483,12 +490,13 @@ export const setEnvironmentProtection = protectedMutation({
     );
     const project = await getProjectOrThrow(ctx, environment.projectId);
     await assertProjectWriteAccess(ctx, project, { allowWithoutPlan: !args.isProtected });
+    await assertProjectManager(ctx, project, "change environment protection");
     await checkRateLimit(ctx, "write");
 
     const isProtected = args.isProtected;
     if (isProtected && environment.isProtected !== true) {
-      const owner = await loadUser(ctx, project.ownerId);
-      if (!getPlanState(owner).limits.protectedEnvironments) {
+      const plan = await getProjectPlanState(ctx, project);
+      if (!plan?.limits.protectedEnvironments) {
         createError({
           code: ErrorCode.PROTECTED_ENVIRONMENT_PRO_REQUIRED,
           severity: ErrorSeverity.Medium,

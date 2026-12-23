@@ -179,5 +179,8 @@
   "dashboard.activity.onboardingCompleted": "Onboarding slutförd",
   "dashboard.time.justNow": "nyss",
   "dashboard.time.today": "I dag",
-  "dashboard.time.yesterday": "I går"
+  "dashboard.time.yesterday": "I går",
+  "dashboard.activity.projectMoved": "Projekt flyttat till en organisation",
+  "dashboard.activity.projectTransferred": "Projekt överlämnat till en annan medlem",
+  "dashboard.activity.roleUpdated": "Medarbetarens roll ändrad"
 }

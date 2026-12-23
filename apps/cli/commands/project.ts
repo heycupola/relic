@@ -3,24 +3,39 @@ import { createProjectKey } from "@repo/crypto";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
 import pc from "picocolors";
-import type { CreateProjectResult } from "../lib/api";
+import type { CreateProjectResult, OrganizationAccess } from "../lib/api";
 import { NO_KEYS_MESSAGE } from "../lib/cli";
 import { printJson } from "../lib/json";
 import {
   confirmAction,
   createSpinner,
   defaultResourceDeps,
+  parseOrganizationAccess,
   requireName,
   requireUserSession,
   type ResourceCommandDeps,
   ResourceCommandError,
   reportResourceError,
-  resolveOwnedProject,
+  resolveManagedProject,
+  resolveOrganization,
 } from "../lib/resources";
 
 export interface ProjectCreateOptions {
   json?: boolean;
   yes?: boolean;
+  org?: string;
+  access?: string;
+}
+
+export interface ProjectMoveOptions {
+  json?: boolean;
+  yes?: boolean;
+  org?: string;
+  access?: string;
+}
+
+export interface ProjectAccessOptions {
+  json?: boolean;
 }
 
 export interface ProjectRenameOptions {
@@ -42,9 +57,22 @@ export async function projectCreate(
 
   try {
     const projectName = requireName(name, "Project");
+    if (options.access !== undefined && options.org === undefined) {
+      throw new ResourceCommandError("--access needs --org.", "invalid_option");
+    }
+    const access =
+      options.access === undefined ? undefined : parseOrganizationAccess(options.access);
     await requireUserSession(deps);
 
     const api = deps.api();
+    const organization =
+      options.org === undefined ? null : await resolveOrganization(api, options.org);
+    const organizationArgs = organization
+      ? {
+          organizationId: organization.id,
+          ...(access === undefined ? {} : { organizationAccess: access }),
+        }
+      : {};
     spinner.text = "Preparing project key...";
     const user = await api.getFullUser();
     if (!user.publicKey || !user.encryptedPrivateKey) {
@@ -58,6 +86,7 @@ export async function projectCreate(
     let result: CreateProjectResult = await api.createProject({
       name: projectName,
       encryptedProjectKey,
+      ...organizationArgs,
       ...(options.yes ? { confirmPayment: true } : {}),
     });
 
@@ -80,6 +109,7 @@ export async function projectCreate(
       result = await api.createProject({
         name: projectName,
         encryptedProjectKey,
+        ...organizationArgs,
         confirmPayment: true,
       });
     }
@@ -105,10 +135,120 @@ export async function projectCreate(
     trackEvent("cli_command_executed", { command: "project_create", json });
     if (json) {
       spinner.stop();
-      printJson({ id: result.projectId, name: projectName });
+      printJson({
+        id: result.projectId,
+        name: projectName,
+        ...(organization
+          ? { organizationId: organization.id, organizationAccess: access ?? "none" }
+          : {}),
+      });
       return;
     }
-    spinner.succeed(pc.green(`Created project "${projectName}" (${result.projectId})`));
+    const location = organization ? ` in ${organization.name}` : "";
+    spinner.succeed(pc.green(`Created project "${projectName}"${location} (${result.projectId})`));
+    if (organization) console.log(pc.dim(`  ${describeAccess(access ?? "none")}`));
+  } catch (err) {
+    return reportResourceError(err, json, spinner, deps);
+  }
+}
+
+function describeAccess(access: OrganizationAccess): string {
+  if (access === "none") {
+    return "Organization admins and the members you add can open it. Give waiting admins access with `relic org approve`.";
+  }
+  const role = access === "editor" ? "view and edit" : "view";
+  return `Every member can ${role} it once you give them access with \`relic org approve\`.`;
+}
+
+export async function projectMove(
+  projectReference: string,
+  options: ProjectMoveOptions = {},
+  deps: ResourceCommandDeps = defaultResourceDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = createSpinner(json, "Checking authentication...");
+
+  try {
+    const access = parseOrganizationAccess(options.access ?? "none");
+    await requireUserSession(deps);
+
+    const api = deps.api();
+    spinner.text = "Resolving project...";
+    const [project, organization] = await Promise.all([
+      resolveManagedProject(api, projectReference),
+      resolveOrganization(api, options.org),
+    ]);
+
+    spinner.stop();
+    const confirmed = await confirmAction(
+      `Move "${project.name}" to ${organization.name}? Its admins will be able to manage the project, and you can't move it back.`,
+      options,
+      deps,
+    );
+    if (!confirmed) {
+      p.cancel("Cancelled. Nothing was moved.");
+      return;
+    }
+
+    spinner.start("Moving project...");
+    await api.moveProjectToOrganization({
+      projectId: project.id,
+      organizationId: organization.id,
+      organizationAccess: access,
+    });
+
+    trackEvent("cli_command_executed", { command: "project_move", json });
+    if (json) {
+      spinner.stop();
+      printJson({
+        id: project.id,
+        name: project.name,
+        organizationId: organization.id,
+        organizationAccess: access,
+      });
+      return;
+    }
+    spinner.succeed(pc.green(`Moved "${project.name}" to ${organization.name}`));
+    console.log(pc.dim(`  ${describeAccess(access)}`));
+  } catch (err) {
+    return reportResourceError(err, json, spinner, deps);
+  }
+}
+
+export async function projectAccess(
+  projectReference: string,
+  accessValue: string,
+  options: ProjectAccessOptions = {},
+  deps: ResourceCommandDeps = defaultResourceDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = createSpinner(json, "Checking authentication...");
+
+  try {
+    const access = parseOrganizationAccess(accessValue);
+    await requireUserSession(deps);
+
+    const api = deps.api();
+    spinner.text = "Resolving project...";
+    const project = await resolveManagedProject(api, projectReference);
+    if (!project.organizationId) {
+      throw new ResourceCommandError(
+        `Project "${project.name}" doesn't belong to an organization. Move it with \`relic project move\`.`,
+        "invalid_option",
+      );
+    }
+
+    spinner.text = "Updating access...";
+    await api.updateProject({ projectId: project.id, organizationAccess: access });
+
+    trackEvent("cli_command_executed", { command: "project_access", json });
+    if (json) {
+      spinner.stop();
+      printJson({ id: project.id, name: project.name, organizationAccess: access });
+      return;
+    }
+    spinner.succeed(pc.green(`Updated access to "${project.name}"`));
+    console.log(pc.dim(`  ${describeAccess(access)}`));
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -129,7 +269,7 @@ export async function projectRename(
 
     const api = deps.api();
     spinner.text = "Resolving project...";
-    const project = await resolveOwnedProject(api, projectReference);
+    const project = await resolveManagedProject(api, projectReference);
 
     spinner.text = "Renaming project...";
     await api.updateProject({ projectId: project.id, name: projectName });
@@ -159,7 +299,7 @@ export async function projectArchive(
 
     const api = deps.api();
     spinner.text = "Resolving project...";
-    const project = await resolveOwnedProject(api, projectReference);
+    const project = await resolveManagedProject(api, projectReference);
 
     spinner.stop();
     const confirmed = await confirmAction(`Archive project "${project.name}"?`, options, deps);
@@ -184,7 +324,9 @@ export async function projectArchive(
 }
 
 export function registerProjectCommands(program: Command): void {
-  const project = program.command("project").description("Create, rename, and archive projects");
+  const project = program
+    .command("project")
+    .description("Create, rename, move, and archive projects");
 
   project
     .command("create")
@@ -192,6 +334,8 @@ export function registerProjectCommands(program: Command): void {
     .argument("<name>", "Project name")
     .option("--json", "Output machine-readable JSON")
     .option("-y, --yes", "Confirm paid project creation without prompting")
+    .option("--org <organization>", "Create it in an organization (ID, slug, or name)")
+    .option("--access <level>", "What every member gets: none, viewer, or editor (default: none)")
     .action((name: string, options: ProjectCreateOptions) => projectCreate(name, options));
 
   project
@@ -202,6 +346,28 @@ export function registerProjectCommands(program: Command): void {
     .option("--json", "Output machine-readable JSON")
     .action((projectReference: string, name: string, options: ProjectRenameOptions) =>
       projectRename(projectReference, name, options),
+    );
+
+  project
+    .command("move")
+    .description("Move a personal project into an organization")
+    .argument("<project>", "Project ID, name, or slug")
+    .option("--org <organization>", "Organization ID, slug, or name")
+    .option("--access <level>", "What every member gets: none, viewer, or editor (default: none)")
+    .option("-y, --yes", "Skip the confirmation prompt")
+    .option("--json", "Output machine-readable JSON")
+    .action((projectReference: string, options: ProjectMoveOptions) =>
+      projectMove(projectReference, options),
+    );
+
+  project
+    .command("access")
+    .description("Set what every organization member can do in a project")
+    .argument("<project>", "Project ID, name, or slug")
+    .argument("<level>", "none, viewer, or editor")
+    .option("--json", "Output machine-readable JSON")
+    .action((projectReference: string, level: string, options: ProjectAccessOptions) =>
+      projectAccess(projectReference, level, options),
     );
 
   project

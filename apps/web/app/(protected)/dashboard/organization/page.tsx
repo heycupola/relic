@@ -1,8 +1,8 @@
 "use client";
 
-import { api } from "@repo/backend";
-import { useAction, useQuery } from "convex/react";
-import { useEffect, useMemo, useState } from "react";
+import { api, type Id } from "@repo/backend";
+import { useAction, useMutation, useQuery } from "convex/react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   OrganizationSettings,
   type OrganizationActions,
@@ -12,6 +12,9 @@ import {
 import { authClient } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
+import { buildProjectKeyGrants, VaultCryptoError } from "@/lib/vault-crypto";
+
+const MAX_GRANTS_PER_CALL = 100;
 
 function unwrap<T>(result: unknown, fallback: string): T {
   const response = result as { data?: T | null; error?: { message?: string } | null };
@@ -111,6 +114,55 @@ export default function OrganizationSettingsPage() {
   const verifySsoDomain = useAction(api.organization.verifySsoDomain);
   const organizationId = selectedOrganizationId ?? settings?.selected?.organization.id;
 
+  const user = useQuery(api.user.getCurrentUser, {});
+  const owned = useQuery(api.project.listUserProjects, {});
+  const projects = useQuery(
+    api.organizationProject.listOrganizationProjects,
+    organizationId ? { organizationId } : "skip",
+  );
+  const waiting = useQuery(
+    api.organizationProject.listPendingKeyGrants,
+    organizationId ? { organizationId } : "skip",
+  );
+  const moveProject = useMutation(api.project.moveProjectToOrganization);
+  const updateProject = useMutation(api.project.updateProject);
+  const grantProjectKeys = useMutation(api.organizationProject.grantProjectKeys);
+
+  const personalProjects = useMemo(
+    () =>
+      (owned?.projects ?? []).filter(
+        (project) => project.status === "owned" && project.organizationId === null,
+      ),
+    [owned?.projects],
+  );
+
+  const grantAccess = useCallback(
+    async (password: string) => {
+      if (!user?.encryptedPrivateKey || !user.salt) throw new Error(t("vault.errorNotReady"));
+      for (const project of waiting?.projects ?? []) {
+        const grants = await buildProjectKeyGrants({
+          encryptedProjectKey: project.encryptedProjectKey,
+          encryptedPrivateKey: user.encryptedPrivateKey,
+          salt: user.salt,
+          password,
+          members: project.members,
+        }).catch((error: unknown) => {
+          const isPassword =
+            error instanceof VaultCryptoError && error.code === "DECRYPTION_FAILED";
+          throw new Error(t(isPassword ? "vault.errorPassword" : "vault.errorKey"));
+        });
+        for (let start = 0; start < grants.length; start += MAX_GRANTS_PER_CALL) {
+          await grantProjectKeys({
+            projectId: project.projectId,
+            keyVersion: project.keyVersion,
+            grants: grants.slice(start, start + MAX_GRANTS_PER_CALL),
+          });
+        }
+      }
+    },
+    [user, waiting?.projects, grantProjectKeys, t],
+  );
+
   const fallback = t("org.actionError");
   const actions: OrganizationActions = useMemo(
     () => ({
@@ -159,14 +211,53 @@ export default function OrganizationSettingsPage() {
         });
         unwrap(result, fallback);
       },
+      async setMemberRole(member, role) {
+        const result = await authClient.organization.updateMemberRole({
+          memberId: member.id,
+          role,
+          organizationId,
+        });
+        unwrap(result, fallback);
+      },
+      async leaveOrganization() {
+        if (!organizationId) throw new Error(t("org.selectFirst"));
+        const result = await authClient.organization.leave({ organizationId });
+        unwrap(result, fallback);
+        setSelectedOrganizationId(undefined);
+      },
+      async inviteMember({ email, role, resend }) {
+        const result = await authClient.organization.inviteMember({
+          email,
+          role,
+          organizationId,
+          resend,
+        });
+        unwrap(result, fallback);
+      },
+      async cancelInvitation(invitationId) {
+        const result = await authClient.organization.cancelInvitation({ invitationId });
+        unwrap(result, fallback);
+      },
+      async moveProject(projectId) {
+        if (!organizationId) throw new Error(t("org.selectFirst"));
+        await moveProject({ projectId: projectId as Id<"project">, organizationId });
+      },
+      async setProjectAccess(projectId, organizationAccess) {
+        await updateProject({ projectId: projectId as Id<"project">, organizationAccess });
+      },
+      grantAccess,
     }),
-    [organizationId, verifySsoDomain, fallback, t],
+    [organizationId, verifySsoDomain, moveProject, updateProject, grantAccess, fallback, t],
   );
 
   return (
     <OrganizationSettings
       data={settings}
       pendingRotations={pending?.rotations ?? []}
+      projects={projects}
+      personalProjects={personalProjects}
+      waiting={waiting?.projects ?? []}
+      currentUserId={user?.id}
       isLoading={settings === undefined}
       selectedOrganizationId={selectedOrganizationId}
       onSelectOrganization={setSelectedOrganizationId}

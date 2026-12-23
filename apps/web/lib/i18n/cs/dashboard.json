@@ -179,5 +179,8 @@
   "dashboard.activity.onboardingCompleted": "Úvodní nastavení dokončeno",
   "dashboard.time.justNow": "právě teď",
   "dashboard.time.today": "Dnes",
-  "dashboard.time.yesterday": "Včera"
+  "dashboard.time.yesterday": "Včera",
+  "dashboard.activity.projectMoved": "Projekt přesunut do organizace",
+  "dashboard.activity.projectTransferred": "Projekt předán jinému členovi",
+  "dashboard.activity.roleUpdated": "Role spolupracovníka změněna"
 }

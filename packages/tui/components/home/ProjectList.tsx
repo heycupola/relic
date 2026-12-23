@@ -30,6 +30,8 @@ interface ProjectListProps {
   pageSize: number;
   navigation: ReturnType<typeof useListNavigation<Project>>;
   isCreating: boolean;
+  /** Where the new project goes, shown only when there is a choice. */
+  createIn?: string | null;
   editingProject: ProjectRef | null;
   confirmingDelete: ProjectRef | null;
   pendingProjectName: string | null;
@@ -67,6 +69,8 @@ function PendingProjectRow({ name }: { name: string }) {
 }
 
 function ProjectRow({ project, isSelected }: { project: Project; isSelected: boolean }) {
+  const name = truncate(project.name, MAX_NAME_LENGTH);
+  const organizationRoom = MAX_NAME_LENGTH - name.length - 3;
   return (
     <box
       height={1}
@@ -79,7 +83,13 @@ function ProjectRow({ project, isSelected }: { project: Project; isSelected: boo
         <span fg={isSelected ? THEME_COLORS.primary : THEME_COLORS.textDim}>
           {isSelected ? "› " : "  "}
         </span>
-        {truncate(project.name, MAX_NAME_LENGTH)}
+        {name}
+        {project.organizationName && organizationRoom > 3 && (
+          <span fg={THEME_COLORS.textDim}>
+            {" · "}
+            {truncate(project.organizationName, organizationRoom)}
+          </span>
+        )}
       </text>
       <text>
         {isSelected && <span fg={THEME_COLORS.textMuted}>[{project.status}] </span>}
@@ -98,6 +108,7 @@ export function ProjectList({
   pageSize,
   navigation,
   isCreating,
+  createIn,
   editingProject,
   confirmingDelete,
   pendingProjectName,
@@ -111,7 +122,7 @@ export function ProjectList({
     isLoading || isEmpty
       ? 1
       : Math.min(projects.length, pageSize) +
-        (isCreating ? 1 : 0) +
+        (isCreating ? (createIn ? 2 : 1) : 0) +
         (pendingProjectName ? 1 : 0) +
         (confirmingDelete ? 1 : 0) +
         (navigation.hasMore.above ? 1 : 0) +
@@ -178,6 +189,13 @@ export function ProjectList({
             icon="[+]"
             iconColor={THEME_COLORS.success}
           />
+        )}
+        {isCreating && createIn && (
+          <text fg={THEME_COLORS.textMuted}>
+            {"  in "}
+            <span fg={THEME_COLORS.text}>{truncate(createIn, MAX_NAME_LENGTH)}</span>
+            <span fg={THEME_COLORS.textDim}> · tab to change</span>
+          </text>
         )}
         {pendingProjectName && <PendingProjectRow name={pendingProjectName} />}
         {navigation.hasMore.below && (

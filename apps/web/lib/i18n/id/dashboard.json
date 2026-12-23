@@ -179,5 +179,8 @@
   "dashboard.activity.onboardingCompleted": "Pengenalan selesai",
   "dashboard.time.justNow": "baru saja",
   "dashboard.time.today": "Hari ini",
-  "dashboard.time.yesterday": "Kemarin"
+  "dashboard.time.yesterday": "Kemarin",
+  "dashboard.activity.projectMoved": "Proyek dipindahkan ke organisasi",
+  "dashboard.activity.projectTransferred": "Proyek diserahkan ke anggota lain",
+  "dashboard.activity.roleUpdated": "Peran kolaborator diubah"
 }
