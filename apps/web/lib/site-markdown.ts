@@ -16,6 +16,7 @@ import {
   CHANGELOG_FEED_PATH,
   CHANGELOG_PATH,
   COMPARISON_PATH,
+  ENTERPRISE_PATH,
   getAbsoluteUrl,
   SITE_DESCRIPTION,
   SITE_DOCS_URL,
@@ -40,6 +41,7 @@ const resources = `- [Documentation](${SITE_DOCS_URL}/introduction)
 - [Source code](${SITE_GITHUB_URL})
 - [Releases and binaries](${SITE_RELEASES_URL})
 - [Changelog](${getAbsoluteUrl(CHANGELOG_PATH)})
+- [Enterprise](${getAbsoluteUrl(ENTERPRISE_PATH)}): Dedicated and self-hosted deployments.
 - [Blog](${getAbsoluteUrl(BLOG_PATH)})`;
 
 export const LLMS_TXT = `# Relic

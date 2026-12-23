@@ -4,7 +4,7 @@ import Link from "next/link";
 import type React from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import { focusRing } from "@/lib/styles";
-import { ContentArt } from "./hero-art/content-art";
+import { ContentArt, type ContentArtwork } from "./hero-art/content-art";
 
 interface ContentRegionProps {
   as: "section" | "nav" | "ul";
@@ -41,8 +41,10 @@ export interface ContentHeroLink {
 interface ContentHeroProps {
   title: React.ReactNode;
   description: React.ReactNode;
-  artwork: "book" | "layers" | "keycap";
+  artwork: ContentArtwork;
   ariaLabelId?: MessageKey;
+  /** The main button, shown before the links. */
+  action?: React.ReactNode;
   links?: ContentHeroLink[];
   children?: React.ReactNode;
 }
@@ -52,6 +54,7 @@ export function ContentHero({
   description,
   artwork,
   ariaLabelId = "editorial.resources",
+  action,
   links = [],
   children,
 }: ContentHeroProps) {
@@ -70,12 +73,13 @@ export function ContentHero({
           <p className="col-span-2 max-w-lg text-base leading-relaxed text-pretty text-foreground/65 sm:col-span-1 sm:self-start sm:text-lg">
             {description}
           </p>
-          {links.length > 0 && (
+          {(action || links.length > 0) && (
             <ContentRegion
               as="nav"
               ariaLabelId={ariaLabelId}
-              className="col-span-2 flex flex-wrap gap-x-5 self-start sm:col-span-1"
+              className="col-span-2 flex flex-wrap items-center gap-x-5 gap-y-2 self-start sm:col-span-1"
             >
+              {action}
               {links.map(({ href, label, external, icon }) => {
                 const Tag = external || href.endsWith(".xml") || href.endsWith(".md") ? "a" : Link;
                 return (

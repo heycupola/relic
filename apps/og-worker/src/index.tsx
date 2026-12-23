@@ -1,6 +1,7 @@
 import { ImageResponse } from "@cf-wasm/og/workerd";
 import {
   AGENTS_TITLE,
+  ENTERPRISE_TITLE,
   HERO_LINES,
   LEGAL_PAGES,
   type LegalSlug,
@@ -27,7 +28,13 @@ const FONTS = [
   { name: "Geist", data: geistSans600, weight: 600, style: "normal" },
 ] as const;
 
-type StaticPageType = "home" | "agents" | "blog-index" | "changelog-index" | LegalSlug;
+type StaticPageType =
+  | "home"
+  | "agents"
+  | "enterprise"
+  | "blog-index"
+  | "changelog-index"
+  | LegalSlug;
 type EntryPageType = "blog-entry" | "changelog-entry";
 
 interface OgImageOptions {
@@ -44,6 +51,10 @@ const STATIC_IMAGES: Record<Exclude<StaticPageType, LegalSlug>, OgImageOptions> 
   agents: {
     type: "agents",
     title: AGENTS_TITLE,
+  },
+  enterprise: {
+    type: "enterprise",
+    title: ENTERPRISE_TITLE,
   },
   "blog-index": {
     type: "blog-index",
@@ -89,7 +100,13 @@ function resolveImageOptions(url: URL): OgImageOptions | Response {
   const type = url.searchParams.get("type");
   if (!type) return createBadRequest("Missing type");
 
-  if (type === "home" || type === "agents" || type === "blog-index" || type === "changelog-index") {
+  if (
+    type === "home" ||
+    type === "agents" ||
+    type === "enterprise" ||
+    type === "blog-index" ||
+    type === "changelog-index"
+  ) {
     return STATIC_IMAGES[type];
   }
 

@@ -11,7 +11,7 @@ import { useI18n } from "@/lib/i18n";
 import {
   BLOG_PATH,
   CHANGELOG_PATH,
-  ENTERPRISE_URL,
+  ENTERPRISE_PATH,
   SITE_DOCS_URL,
   SITE_GITHUB_URL,
 } from "@/lib/site";
@@ -25,7 +25,7 @@ const publicNavLinks = [
   { href: "/#pricing", label: "common.pricing", external: false },
   { href: CHANGELOG_PATH, label: "common.changelog", external: false },
   { href: BLOG_PATH, label: "common.blog", external: false },
-  { href: ENTERPRISE_URL, label: "common.enterprise", external: true },
+  { href: ENTERPRISE_PATH, label: "common.enterprise", external: false },
 ] as const;
 
 const navLink = `inline-flex min-h-11 items-center gap-1 py-2 text-foreground/65 transition-colors hover:text-foreground aria-[current=page]:text-ink ${focusRing}`;
