@@ -86,8 +86,12 @@ export const PRO_YEARLY_PRICE_USD = 120;
 export const TEAM_PRICE_PER_PERSON_USD = 10;
 export const TEAM_MIN_PEOPLE = 3;
 
+export function getTeamSeats(people: number): number {
+  return Math.max(people, TEAM_MIN_PEOPLE);
+}
+
 export function getTeamMonthlyPrice(people: number): number {
-  return Math.max(people, TEAM_MIN_PEOPLE) * TEAM_PRICE_PER_PERSON_USD;
+  return getTeamSeats(people) * TEAM_PRICE_PER_PERSON_USD;
 }
 
 export const ADD_ON_PRICES_USD = {

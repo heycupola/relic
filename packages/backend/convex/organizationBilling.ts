@@ -21,6 +21,7 @@ import {
 import {
   GRACE_PERIOD_MS,
   getTeamMonthlyPrice,
+  getTeamSeats,
   isNewPricingLive,
   PRO_TRIAL_DAYS,
   TEAM_MIN_PEOPLE,
@@ -151,6 +152,7 @@ export const _loadBillingAdmin = internalQuery({
       email: v.string(),
       hasPlan: v.boolean(),
       canStartTrial: v.boolean(),
+      seats: v.number(),
     }),
   ),
   handler: async (ctx, { organizationId, userId }) => {
@@ -165,6 +167,7 @@ export const _loadBillingAdmin = internalQuery({
       email: user.email,
       hasPlan: plan !== null && plan.endedAt === undefined,
       canStartTrial: await canStartTeamTrial(ctx, organizationId, userId),
+      seats: getTeamSeats((await countSeats(ctx, organizationId)).billed),
     };
   },
 });
@@ -232,6 +235,7 @@ export const startTeam = protectedAction({
       { id: toOrganizationCustomerId(organizationId), name: admin.name, email: admin.email },
       {
         trial: admin.canStartTrial,
+        seats: admin.seats,
         returnPath: `/dashboard/organization?organization=${encodeURIComponent(organizationId)}&checkout=done`,
       },
     );

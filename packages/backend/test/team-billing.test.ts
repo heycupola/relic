@@ -82,8 +82,7 @@ const join = (organizationId: string, account: Account, role: "member" | "admin"
 
 const settle = () => t.finishAllScheduledFunctions(vi.runAllTimers);
 const customerOf = (organizationId: string) => `org_${organizationId}`;
-const seatsOf = (organizationId: string) =>
-  mockBilling.getUsage(customerOf(organizationId), "seats");
+const seatsOf = (organizationId: string) => mockBilling.getTeamSeats(customerOf(organizationId));
 const billingOf = (account: Account, organizationId: string) =>
   account.asUser.query(api.organizationBilling.getTeamBilling, { organizationId });
 
@@ -145,7 +144,7 @@ describe("Team billing", () => {
     });
     expect(url).toContain("checkout");
     expect(mockBilling.checkouts).toEqual([
-      { customerId: customerOf(organizationId), planId: TEAM_PLAN_ID, trial: true },
+      { customerId: customerOf(organizationId), planId: TEAM_PLAN_ID, trial: true, seats: 3 },
     ]);
 
     await pay(owner, organizationId);
@@ -167,40 +166,48 @@ describe("Team billing", () => {
     expect(mockBilling.checkouts).toHaveLength(1);
   });
 
-  test("the paid seats follow the members", async () => {
+  test("checkout covers everyone who is already in the organization", async () => {
     const owner = await createAccount("owner");
     const organizationId = await createOrganization(owner);
-    const others = await Promise.all(["a", "b", "c"].map(createAccount));
+    for (const name of ["a", "b", "c", "d"]) {
+      await join(organizationId, await createAccount(name));
+    }
+    await owner.asUser.action(api.organizationBilling.startTeam, { organizationId });
+    expect(mockBilling.checkouts.at(-1)).toMatchObject({ planId: TEAM_PLAN_ID, seats: 5 });
+  });
+
+  test("the paid seats follow the members, and never go below three", async () => {
+    const owner = await createAccount("owner");
+    const organizationId = await createOrganization(owner);
+    const others = await Promise.all(["a", "b", "c", "d"].map(createAccount));
     await join(organizationId, others[0]!);
     await settle();
-    expect(seatsOf(organizationId)).toBe(0);
+    expect(seatsOf(organizationId)).toBeUndefined();
 
     await pay(owner, organizationId);
-    expect(seatsOf(organizationId)).toBe(2);
+    expect(seatsOf(organizationId)).toBe(3);
 
-    await join(organizationId, others[1]!);
-    await join(organizationId, others[2]!);
+    for (const other of others.slice(1)) await join(organizationId, other);
     await settle();
-    expect(seatsOf(organizationId)).toBe(4);
+    expect(seatsOf(organizationId)).toBe(5);
     expect(await billingOf(owner, organizationId)).toMatchObject({
-      people: 4,
-      monthlyPriceUsd: 40,
+      people: 5,
+      monthlyPriceUsd: 50,
     });
 
     await asSignedIn(others[0]!, (auth, headers) =>
       auth.api.leaveOrganization({ headers, body: { organizationId } }),
     );
     await settle();
-    expect(seatsOf(organizationId)).toBe(3);
+    expect(seatsOf(organizationId)).toBe(4);
 
-    await asSignedIn(owner, (auth, headers) =>
-      auth.api.removeMember({
-        headers,
-        body: { organizationId, memberIdOrEmail: others[1]!.email },
-      }),
-    );
+    for (const other of others.slice(1, 3)) {
+      await asSignedIn(owner, (auth, headers) =>
+        auth.api.removeMember({ headers, body: { organizationId, memberIdOrEmail: other.email } }),
+      );
+    }
     await settle();
-    expect(seatsOf(organizationId)).toBe(2);
+    expect(seatsOf(organizationId)).toBe(3);
   });
 
   test("a deactivated member is not billed", async () => {
@@ -208,8 +215,9 @@ describe("Team billing", () => {
     const member = await createAccount("member");
     const organizationId = await createOrganization(owner);
     await join(organizationId, member);
+    for (const name of ["a", "b"]) await join(organizationId, await createAccount(name));
     await pay(owner, organizationId);
-    expect(seatsOf(organizationId)).toBe(2);
+    expect(seatsOf(organizationId)).toBe(4);
 
     const setBanned = (banned: boolean) =>
       t.run(async (ctx) => {
@@ -218,10 +226,10 @@ describe("Team billing", () => {
       });
     await setBanned(true);
     await settle();
-    expect(seatsOf(organizationId)).toBe(1);
+    expect(seatsOf(organizationId)).toBe(3);
     await setBanned(false);
     await settle();
-    expect(seatsOf(organizationId)).toBe(2);
+    expect(seatsOf(organizationId)).toBe(4);
   });
 
   test("a payment that stops ends the plan, and one that returns restores it", async () => {

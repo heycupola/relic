@@ -49,6 +49,7 @@ const { _mockBilling } = vi.hoisted(() => {
     hasActivePro: boolean;
     hasActiveTeam?: boolean;
     teamTrialEndsAt?: number;
+    teamSeats?: number;
     planId?: string;
     trialEndsAt?: number;
     usage: Record<string, number>;
@@ -56,7 +57,7 @@ const { _mockBilling } = vi.hoisted(() => {
 
   class MockBilling {
     customers = new Map<string, Customer>();
-    checkouts: { customerId: string; planId: string; trial: boolean }[] = [];
+    checkouts: { customerId: string; planId: string; trial: boolean; seats?: number }[] = [];
     cancelled: { customerId: string; planId: string }[] = [];
     tracked: { customerId: string; featureId: string; value: number }[] = [];
     failCancellation = false;
@@ -87,7 +88,11 @@ const { _mockBilling } = vi.hoisted(() => {
       const customer = this.customer(customerId);
       customer.hasActiveTeam = hasActiveTeam;
       customer.teamTrialEndsAt = trialEndsAt;
-      customer.usage.seats ??= 0;
+      customer.teamSeats ??= 3;
+    }
+
+    getTeamSeats(customerId: string): number | undefined {
+      return this.customer(customerId).teamSeats;
     }
 
     getUsage(customerId: string, featureId: string): number {
@@ -109,6 +114,7 @@ const { _mockBilling } = vi.hoisted(() => {
           hasActivePro,
           hasActiveTeam = false,
           teamTrialEndsAt,
+          teamSeats,
           planId,
           trialEndsAt,
         } = customer;
@@ -117,11 +123,18 @@ const { _mockBilling } = vi.hoisted(() => {
               hasActivePro,
               hasActiveTeam,
               teamTrialEndsAt,
+              teamSeats,
               planId,
               trialEndsAt,
               usage: { ...customer.usage },
             }
-          : { hasActivePro, hasActiveTeam, teamTrialEndsAt, usage: { ...customer.usage } };
+          : {
+              hasActivePro,
+              hasActiveTeam,
+              teamTrialEndsAt,
+              teamSeats,
+              usage: { ...customer.usage },
+            };
       },
       track: async (customerId: string, featureId: string, value: number) => {
         const customer = this.customer(customerId);
@@ -137,9 +150,15 @@ const { _mockBilling } = vi.hoisted(() => {
       },
       createPortalUrl: async (customerId: string) =>
         `https://billing.withrelic.com/mock/${customerId}`,
-      createTeamCheckoutUrl: async ({ id }: { id: string }, { trial }: { trial: boolean }) => {
-        this.checkouts.push({ customerId: id, planId: "team", trial });
+      createTeamCheckoutUrl: async (
+        { id }: { id: string },
+        { trial, seats }: { trial: boolean; seats: number },
+      ) => {
+        this.checkouts.push({ customerId: id, planId: "team", trial, seats });
         return `https://checkout.withrelic.com/mock/${id}`;
+      },
+      setTeamSeats: async (customerId: string, seats: number) => {
+        this.customer(customerId).teamSeats = seats;
       },
       cancelImmediately: async (customerId: string, planId: string) => {
         this.cancelled.push({ customerId, planId });

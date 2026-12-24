@@ -43,21 +43,34 @@ if (apply && legacy.env !== "sandbox" && !allowLive) {
   throw new Error("This is not the sandbox. Add --live to create the plans here.");
 }
 
-/** One unit above the included ones costs this much a month, prorated when it comes or goes. */
-function perUnit(featureId: string, included: number, amount: number) {
-  return {
-    featureId,
-    included,
-    price: { amount, interval: "month", billingUnits: 1, billingMethod: "usage_based" },
-    proration: { onIncrease: "prorate_immediately", onDecrease: "prorate_immediately" },
-  } satisfies NonNullable<NewPlan["items"]>[number];
-}
+type PlanItem = NonNullable<NewPlan["items"]>[number];
 
-const projects = perUnit(
-  BillingFeature.Projects,
-  PLANS.pro.includedProjects,
-  ADD_ON_PRICES_USD.project,
-);
+/** Extra projects are counted at the end of each month, like on the $9 plan. */
+const projects: PlanItem = {
+  featureId: BillingFeature.Projects,
+  included: PLANS.pro.includedProjects,
+  price: {
+    amount: ADD_ON_PRICES_USD.project,
+    interval: "month",
+    billingUnits: 1,
+    billingMethod: "usage_based",
+  },
+};
+/**
+ * Seats are paid up front, and a change is charged or credited right away. Usage-based seats cost
+ * nothing until the period ends, so a team could add people, cancel and never pay for them.
+ */
+const seats: PlanItem = {
+  featureId: BillingFeature.Seats,
+  included: TEAM_MIN_PEOPLE,
+  price: {
+    amount: TEAM_PRICE_PER_PERSON_USD,
+    interval: "month",
+    billingUnits: 1,
+    billingMethod: "prepaid",
+  },
+  proration: { onIncrease: "prorate_immediately", onDecrease: "prorate_immediately" },
+};
 // The same group as the $9 plan, so an account has only one of them.
 const group = legacy.group ?? undefined;
 
@@ -81,7 +94,7 @@ const wanted: NewPlan[] = [
     name: "Team",
     group: "team",
     price: { amount: TEAM_MIN_PEOPLE * TEAM_PRICE_PER_PERSON_USD, interval: "month" },
-    items: [perUnit(BillingFeature.Seats, TEAM_MIN_PEOPLE, TEAM_PRICE_PER_PERSON_USD)],
+    items: [seats],
   },
 ];
 

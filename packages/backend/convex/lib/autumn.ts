@@ -1,5 +1,6 @@
 import { Autumn } from "autumn-js";
 import {
+  BillingFeature,
   type BillingFeatureId,
   isNewProPlan,
   LEGACY_PRO_PLAN_ID,
@@ -32,6 +33,8 @@ export type AutumnSnapshot = {
   /** Only an organization's customer can have it. */
   hasActiveTeam: boolean;
   teamTrialEndsAt?: number;
+  /** The seats the organization pays for, the included ones among them. */
+  teamSeats?: number;
   /** The active Pro plan, when there is one. */
   planId?: string;
   trialEndsAt?: number;
@@ -69,6 +72,7 @@ export const autumnApi = {
       hasActivePro: pro !== undefined,
       hasActiveTeam: team !== undefined,
       teamTrialEndsAt: team?.trialEndsAt ?? undefined,
+      teamSeats: team && result.balances[BillingFeature.Seats]?.granted,
       planId: pro?.planId,
       trialEndsAt: pro?.trialEndsAt ?? undefined,
       usage,
@@ -104,10 +108,10 @@ export const autumnApi = {
     return result.paymentUrl;
   },
 
-  /** Same as for Pro. The people above the included ones are reported once the plan is active. */
+  /** Same as for Pro, with every seat the organization needs in the first payment. */
   async createTeamCheckoutUrl(
     customer: BillingCustomer,
-    { trial, returnPath }: { trial: boolean; returnPath: string },
+    { trial, seats, returnPath }: { trial: boolean; seats: number; returnPath: string },
   ): Promise<string | null> {
     await getClient().customers.getOrCreate({
       customerId: customer.id,
@@ -117,11 +121,21 @@ export const autumnApi = {
     const result = await getClient().billing.attach({
       customerId: customer.id,
       planId: TEAM_PLAN_ID,
+      featureQuantities: [{ featureId: BillingFeature.Seats, quantity: seats }],
       freeTrial: getFreeTrial(trial),
       successUrl: `${getSiteUrl()}${returnPath}`,
       redirectMode: "if_required",
     });
     return result.paymentUrl;
+  },
+
+  /** Charges or credits the difference for the rest of the period right away, except in the trial. */
+  async setTeamSeats(customerId: string, seats: number): Promise<void> {
+    await getClient().billing.update({
+      customerId,
+      planId: TEAM_PLAN_ID,
+      featureQuantities: [{ featureId: BillingFeature.Seats, quantity: seats }],
+    });
   },
 
   async createPortalUrl(customerId: string, returnPath = "/dashboard"): Promise<string> {

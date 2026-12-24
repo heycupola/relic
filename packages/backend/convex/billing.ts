@@ -33,6 +33,7 @@ import {
   getPlanName,
   getPlanState,
   getPricingSchedule,
+  getTeamSeats,
   isNewPricingLive,
   LEGACY_PRO_PLAN_ID,
   PLAN_PRICES_USD,
@@ -110,6 +111,8 @@ export async function requestUsageSync(ctx: MutationCtx, userId: string): Promis
 type UsageReport = {
   customer: BillingCustomer;
   usage: Partial<Record<BillingFeatureId, number>>;
+  /** Only for an organization: the seats its Team plan has to cover. */
+  teamSeats?: number;
 };
 
 export const _beginUsageSync = internalMutation({
@@ -128,7 +131,8 @@ export const _beginUsageSync = internalMutation({
       const { billed } = await countSeats(ctx, organizationId);
       return {
         customer: { id: userId, name: organization.name },
-        usage: { [BillingFeature.Seats]: billed },
+        usage: {},
+        teamSeats: getTeamSeats(billed),
       };
     }
 
@@ -210,7 +214,16 @@ export const _syncUsage = internalAction({
     }
 
     try {
-      const { usage: recorded } = await autumnApi.getSnapshot(desired.customer);
+      const snapshot = await autumnApi.getSnapshot(desired.customer);
+      const { usage: recorded } = snapshot;
+
+      if (
+        desired.teamSeats !== undefined &&
+        snapshot.hasActiveTeam &&
+        snapshot.teamSeats !== desired.teamSeats
+      ) {
+        await autumnApi.setTeamSeats(userId, desired.teamSeats);
+      }
 
       for (const [featureId, target] of Object.entries(desired.usage) as [
         BillingFeatureId,

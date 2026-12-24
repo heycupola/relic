@@ -21,10 +21,11 @@ export type MockBilling = {
     subscription?: { planId?: string; trialEndsAt?: number },
   ): void;
   setTeam(customerId: string, hasActiveTeam: boolean, trialEndsAt?: number): void;
+  getTeamSeats(customerId: string): number | undefined;
   getUsage(customerId: string, featureId: string): number;
   reset(): void;
   tracked: { customerId: string; featureId: string; value: number }[];
-  checkouts: { customerId: string; planId: string; trial: boolean }[];
+  checkouts: { customerId: string; planId: string; trial: boolean; seats?: number }[];
   cancelled: { customerId: string; planId: string }[];
   failCancellation: boolean;
 };
