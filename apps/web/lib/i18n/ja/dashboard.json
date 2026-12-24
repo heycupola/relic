@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "コマンドをコピー: {command}",
   "dashboard.filter.all": "すべて",
   "dashboard.projects.title": "プロジェクト",
+  "dashboard.projects.status.shared": "共有",
   "dashboard.projects.status.locked": "ロック",
   "dashboard.projects.status.archived": "アーカイブ済み",
   "dashboard.projects.searchLabel": "名前または ID でプロジェクトを検索",

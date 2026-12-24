@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "Kopiera kommando: {command}",
   "dashboard.filter.all": "Alla",
   "dashboard.projects.title": "Projekt",
+  "dashboard.projects.status.shared": "delad",
   "dashboard.projects.status.locked": "låst",
   "dashboard.projects.status.archived": "arkiverad",
   "dashboard.projects.searchLabel": "Sök projekt efter namn eller ID",

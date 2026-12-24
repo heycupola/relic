@@ -25,6 +25,7 @@ import { DOWNLOAD_PATH, SITE_DOCS_URL } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
 import { SidebarPromo } from "./app-promos";
 import { CommandPalette } from "./command-palette";
+import { PlanBadge } from "./primitives";
 
 const TABS = [
   { href: "/dashboard", label: "dashboard.nav.overview", icon: LayoutGrid },
@@ -192,6 +193,7 @@ export function DashboardNav() {
               </>
             )}
           </div>
+          {user && <PlanBadge hasPro={user.hasPro} planName={user.planName} />}
           <ViewControls themeOnly />
         </div>
       </div>

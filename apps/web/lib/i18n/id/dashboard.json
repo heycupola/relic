@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "Salin perintah: {command}",
   "dashboard.filter.all": "Semua",
   "dashboard.projects.title": "Proyek",
+  "dashboard.projects.status.shared": "dibagikan",
   "dashboard.projects.status.locked": "terkunci",
   "dashboard.projects.status.archived": "diarsipkan",
   "dashboard.projects.searchLabel": "Cari proyek menurut nama atau ID",

@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "Kopiuj polecenie: {command}",
   "dashboard.filter.all": "Wszystkie",
   "dashboard.projects.title": "Projekty",
+  "dashboard.projects.status.shared": "udostępniony",
   "dashboard.projects.status.locked": "zablokowany",
   "dashboard.projects.status.archived": "zarchiwizowany",
   "dashboard.projects.searchLabel": "Szukaj projektów według nazwy lub ID",

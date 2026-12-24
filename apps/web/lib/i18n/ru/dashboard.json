@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "Скопировать команду: {command}",
   "dashboard.filter.all": "Все",
   "dashboard.projects.title": "Проекты",
+  "dashboard.projects.status.shared": "общий",
   "dashboard.projects.status.locked": "заблокирован",
   "dashboard.projects.status.archived": "в архиве",
   "dashboard.projects.searchLabel": "Искать проекты по имени или ID",

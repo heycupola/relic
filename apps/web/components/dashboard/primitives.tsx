@@ -58,6 +58,30 @@ export function usePlanLabel(hasPro: boolean, planName?: string): string {
   return t(PLAN_LABELS[planName ?? ""] ?? (hasPro ? "dashboard.plan.pro" : "common.free"));
 }
 
+interface PlanBadgeProps {
+  hasPro: boolean;
+  planName?: string;
+  className?: string;
+}
+
+export function PlanBadge({ hasPro, planName, className }: PlanBadgeProps) {
+  const label = usePlanLabel(hasPro, planName);
+
+  return (
+    <span
+      className={cn(
+        "inline-flex shrink-0 items-center px-1.5 py-0.5 font-mono text-xs font-normal tracking-normal",
+        hasPro || isMemberPlan(planName)
+          ? "bg-electric-ink/10 text-ink"
+          : "bg-muted text-foreground/70",
+        className,
+      )}
+    >
+      {label}
+    </span>
+  );
+}
+
 interface DashboardCardProps {
   title: ReactNode;
   heading?: "h2" | "h3";

@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "Opdracht kopiëren: {command}",
   "dashboard.filter.all": "Alles",
   "dashboard.projects.title": "Projecten",
+  "dashboard.projects.status.shared": "gedeeld",
   "dashboard.projects.status.locked": "vergrendeld",
   "dashboard.projects.status.archived": "gearchiveerd",
   "dashboard.projects.searchLabel": "Projecten zoeken op naam of ID",

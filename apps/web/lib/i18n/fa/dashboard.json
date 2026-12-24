@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "کپی دستور: {command}",
   "dashboard.filter.all": "همه",
   "dashboard.projects.title": "پروژه‌ها",
+  "dashboard.projects.status.shared": "اشتراکی",
   "dashboard.projects.status.locked": "قفل‌شده",
   "dashboard.projects.status.archived": "بایگانی‌شده",
   "dashboard.projects.searchLabel": "جستجوی پروژه‌ها بر اساس نام یا شناسه",

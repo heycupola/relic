@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "Komutu kopyala: {command}",
   "dashboard.filter.all": "Tümü",
   "dashboard.projects.title": "Projeler",
+  "dashboard.projects.status.shared": "paylaşılan",
   "dashboard.projects.status.locked": "kilitli",
   "dashboard.projects.status.archived": "arşivlenmiş",
   "dashboard.projects.searchLabel": "Projeleri ada veya kimliğe göre ara",

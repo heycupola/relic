@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "명령 복사: {command}",
   "dashboard.filter.all": "전체",
   "dashboard.projects.title": "프로젝트",
+  "dashboard.projects.status.shared": "공유됨",
   "dashboard.projects.status.locked": "잠김",
   "dashboard.projects.status.archived": "보관됨",
   "dashboard.projects.searchLabel": "이름 또는 ID로 프로젝트 검색",

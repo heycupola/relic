@@ -30,7 +30,7 @@ These rules hold for every surface: web, emails, TUI, Chrome extension and Mac a
 3. Never open a dialog from a dialog.
 4. Write plain copy: "Overview", not "Good morning, Sam". No greetings, thanks, or slogans.
 5. When a screen is done, look at it again and delete more. Do not add tiles for numbers the page already shows.
-6. Badges are for exceptions, such as "locked", "expired", or "invited". The normal state gets none.
+6. Badges are for exceptions, such as "shared", "locked", or "expired". The normal state gets none. The plan beside the account name is the one standing badge.
 7. Nothing moves after it shows. Reserve the space of late content, and put action results over the page.
 8. When a row opens something, the whole row is the link. Other controls in it stay above the link.
 9. Before you design a screen, look at how good apps solve the same one.

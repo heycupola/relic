@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "Kopírovat příkaz: {command}",
   "dashboard.filter.all": "Vše",
   "dashboard.projects.title": "Projekty",
+  "dashboard.projects.status.shared": "sdílený",
   "dashboard.projects.status.locked": "uzamčený",
   "dashboard.projects.status.archived": "archivovaný",
   "dashboard.projects.searchLabel": "Hledat projekty podle názvu nebo ID",

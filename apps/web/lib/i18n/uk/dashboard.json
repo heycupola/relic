@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "Скопіювати команду: {command}",
   "dashboard.filter.all": "Усі",
   "dashboard.projects.title": "Проєкти",
+  "dashboard.projects.status.shared": "спільний",
   "dashboard.projects.status.locked": "заблокований",
   "dashboard.projects.status.archived": "в архіві",
   "dashboard.projects.searchLabel": "Шукати проєкти за назвою або ID",

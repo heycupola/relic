@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "Parancs másolása: {command}",
   "dashboard.filter.all": "Összes",
   "dashboard.projects.title": "Projektek",
+  "dashboard.projects.status.shared": "megosztott",
   "dashboard.projects.status.locked": "zárolt",
   "dashboard.projects.status.archived": "archivált",
   "dashboard.projects.searchLabel": "Projektek keresése név vagy azonosító alapján",

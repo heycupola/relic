@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "نسخ الأمر: {command}",
   "dashboard.filter.all": "الكل",
   "dashboard.projects.title": "المشاريع",
+  "dashboard.projects.status.shared": "مشترك",
   "dashboard.projects.status.locked": "مقفل",
   "dashboard.projects.status.archived": "مؤرشف",
   "dashboard.projects.searchLabel": "البحث في المشاريع بالاسم أو المعرّف",

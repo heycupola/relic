@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "复制命令：{command}",
   "dashboard.filter.all": "全部",
   "dashboard.projects.title": "项目",
+  "dashboard.projects.status.shared": "已共享",
   "dashboard.projects.status.locked": "已锁定",
   "dashboard.projects.status.archived": "已归档",
   "dashboard.projects.searchLabel": "按名称或 ID 搜索项目",

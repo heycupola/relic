@@ -34,8 +34,9 @@ export interface VaultProjectSummary {
 
 type Filter = "all" | "mine" | "shared" | "archived";
 
-/** Only a project that can't be used normally gets a label. */
+/** Your own active projects are the normal case, so only the others get a label. */
 const STATUS_META: Partial<Record<VaultProjectStatus, { label: MessageKey; tone: Tone }>> = {
+  shared: { label: "dashboard.projects.status.shared", tone: "info" },
   restricted: { label: "dashboard.projects.status.locked", tone: "warning" },
   archived: { label: "dashboard.projects.status.archived", tone: "muted" },
 };

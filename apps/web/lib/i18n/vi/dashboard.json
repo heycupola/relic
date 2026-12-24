@@ -62,6 +62,7 @@
   "dashboard.commands.copy": "Sao chép lệnh: {command}",
   "dashboard.filter.all": "Tất cả",
   "dashboard.projects.title": "Dự án",
+  "dashboard.projects.status.shared": "đã chia sẻ",
   "dashboard.projects.status.locked": "đã khóa",
   "dashboard.projects.status.archived": "đã lưu trữ",
   "dashboard.projects.searchLabel": "Tìm dự án theo tên hoặc ID",
