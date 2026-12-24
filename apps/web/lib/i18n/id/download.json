@@ -3,6 +3,7 @@
   "download.title": "Unduh Relic",
   "download.description": "Gunakan Relic dari terminal, bilah menu, editor, atau peramban.",
   "download.first": "Mulai dari sini. Aplikasi Mac dan kedua ekstensi bekerja melalui CLI.",
+  "download.cliText": "Sunting rahasia di terminal.",
   "download.release": "Catatan rilis {version}",
   "download.mac": "Unduh untuk Mac",
   "download.macNeeds": "Memerlukan macOS 14 atau lebih baru dan CLI",

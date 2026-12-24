@@ -3,6 +3,7 @@
   "download.title": "Relic をダウンロード",
   "download.description": "ターミナル、メニューバー、エディター、ブラウザから Relic を使えます。",
   "download.first": "まずはここから。Mac アプリと 2 つの拡張機能は CLI を通じて動作します。",
+  "download.cliText": "ターミナルでシークレットを編集します。",
   "download.release": "{version} のリリースノート",
   "download.mac": "Mac 版をダウンロード",
   "download.macNeeds": "macOS 14 以降と CLI が必要です",

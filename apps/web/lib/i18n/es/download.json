@@ -3,6 +3,7 @@
   "download.title": "Descarga Relic",
   "download.description": "Usa Relic desde la terminal, la barra de menús, el editor o el navegador.",
   "download.first": "Empieza aquí. La app para Mac y las dos extensiones funcionan a través de la CLI.",
+  "download.cliText": "Edita secretos en el terminal.",
   "download.release": "Notas de la versión {version}",
   "download.mac": "Descargar para Mac",
   "download.macNeeds": "Requiere macOS 14 o posterior y la CLI",
