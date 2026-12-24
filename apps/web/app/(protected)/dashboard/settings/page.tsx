@@ -19,11 +19,10 @@ import { useBillingPortal } from "@/components/dashboard/plan-card";
 import {
   CopyButton,
   isMemberPlan,
-  PlanBadge,
   SettingsSection,
-  StatusLabel,
   dashboardInput,
   tone,
+  usePlanLabel,
 } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
 import { useProCheckout } from "@/hooks/useProCheckout";
@@ -57,6 +56,8 @@ function SettingsSkeleton() {
     "settings.passkeys.title",
     "settings.plan.title",
     "settings.encryption.title",
+    "settings.digest.title",
+    "settings.delete.title",
   ] as const;
   return (
     <div role="status" aria-busy="true">
@@ -127,6 +128,13 @@ export default function SettingsPage() {
   const [deleteError, setDeleteError] = useState(false);
 
   const email = userData?.email || "";
+  const planLabel = usePlanLabel(userData?.hasPro ?? false, userData?.planName);
+  const passkeys = authClient.useListPasskeys();
+  const isLoading =
+    userData === undefined ||
+    billing === undefined ||
+    digestPreference === undefined ||
+    passkeys.isPending;
 
   const handleDeleteAccount = useCallback(async () => {
     if (deleteConfirmEmail !== email) return;
@@ -164,10 +172,10 @@ export default function SettingsPage() {
 
   return (
     <div className="site-enter site-sheet">
-      <PageHeader title={t("settings.title")} description={t("settings.description")} />
+      <PageHeader title={t("settings.title")} />
 
       <div className="flex flex-col gap-px">
-        {userData === undefined ? (
+        {isLoading ? (
           <SettingsSkeleton />
         ) : (
           <>
@@ -177,12 +185,7 @@ export default function SettingsPage() {
                   <bdi>{userData.name || "—"}</bdi>
                 </Field>
                 <Field label={t("settings.account.email")}>
-                  <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                    <span dir="ltr">{email}</span>
-                    {userData.emailVerified && (
-                      <StatusLabel status={t("settings.account.verified")} toneName="success" />
-                    )}
-                  </span>
+                  <span dir="ltr">{email}</span>
                 </Field>
                 <Field label={t("settings.account.memberSince")}>
                   {formatDate(userData.createdAt)}
@@ -200,16 +203,10 @@ export default function SettingsPage() {
 
             <PasskeysCard key={userData.id} userId={userData.id} />
 
-            <SettingsSection
-              title={
-                <span className="flex items-center gap-2.5">
-                  {t("settings.plan.title")}
-                  <PlanBadge hasPro={userData.hasPro} planName={userData.planName} />
-                </span>
-              }
-            >
+            <SettingsSection title={t("settings.plan.title")}>
               <div className={settingWithAction}>
                 <div className="space-y-2 text-pretty">
+                  <p className="font-medium text-foreground">{planLabel}</p>
                   <p>
                     {userData.hasPro
                       ? t("settings.plan.proDescription", { price: current.proPriceLabel })
@@ -272,7 +269,6 @@ export default function SettingsPage() {
                   {hasKeys ? t("settings.encryption.ready") : t("settings.encryption.notReady")}
                 </p>
                 <p className="text-pretty">
-                  {t("settings.encryption.description")}{" "}
                   {hasKeys
                     ? keysDate
                       ? t("settings.encryption.updated", { date: formatDate(keysDate) })
@@ -325,23 +321,21 @@ export default function SettingsPage() {
                 <button
                   type="button"
                   onClick={() => void handleToggleDigest()}
-                  disabled={digestPreference === undefined || isSavingDigest}
-                  aria-pressed={digestPreference?.enabled ?? false}
+                  disabled={isSavingDigest}
+                  aria-pressed={digestPreference.enabled}
                   aria-busy={isSavingDigest}
                   className={`${settingButton} ${secondaryButton}`}
                 >
-                  {digestPreference?.enabled ? (
+                  {digestPreference.enabled ? (
                     <BellOff className="size-3.5" aria-hidden="true" />
                   ) : (
                     <Bell className="size-3.5" aria-hidden="true" />
                   )}
-                  {digestPreference === undefined
-                    ? t("common.loading")
-                    : isSavingDigest
-                      ? t("settings.saving")
-                      : digestPreference?.enabled
-                        ? t("settings.digest.disable")
-                        : t("settings.digest.enable")}
+                  {isSavingDigest
+                    ? t("settings.saving")
+                    : digestPreference.enabled
+                      ? t("settings.digest.disable")
+                      : t("settings.digest.enable")}
                 </button>
               </div>
               {digestError && (

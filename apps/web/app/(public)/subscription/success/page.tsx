@@ -67,27 +67,27 @@ function useShowPendingStatus(activation: Activation) {
   return show;
 }
 
-const COPY: Record<Activation, { title: MessageKey; subtitle: MessageKey; status?: MessageKey }> = {
-  pending: {
-    title: "account.subscription.pending.title",
-    subtitle: "account.subscription.pending.description",
-    status: "account.subscription.pending.status",
-  },
-  active: {
-    title: "account.subscription.active.title",
-    subtitle: "account.subscription.active.description",
-    status: "account.subscription.active.status",
-  },
-  delayed: {
-    title: "account.subscription.delayed.title",
-    subtitle: "account.subscription.delayed.description",
-    status: "account.subscription.delayed.status",
-  },
-  signed_out: {
-    title: "account.subscription.signedOut.title",
-    subtitle: "account.subscription.signedOut.description",
-  },
-};
+const COPY: Record<Activation, { title: MessageKey; subtitle?: MessageKey; status?: MessageKey }> =
+  {
+    pending: {
+      title: "account.subscription.pending.title",
+      subtitle: "account.subscription.pending.description",
+      status: "account.subscription.pending.status",
+    },
+    active: {
+      title: "account.subscription.active.title",
+      status: "account.subscription.active.status",
+    },
+    delayed: {
+      title: "account.subscription.delayed.title",
+      subtitle: "account.subscription.delayed.description",
+      status: "account.subscription.delayed.status",
+    },
+    signed_out: {
+      title: "account.subscription.signedOut.title",
+      subtitle: "account.subscription.signedOut.description",
+    },
+  };
 
 export default function SubscriptionSuccessPage() {
   const { t } = useI18n();
@@ -110,7 +110,7 @@ export default function SubscriptionSuccessPage() {
   return (
     <AccountShell className="max-w-lg">
       <div className="space-y-3">
-        <AccountHeading title={t(copy.title)} description={t(copy.subtitle)} />
+        <AccountHeading title={t(copy.title)} description={copy.subtitle && t(copy.subtitle)} />
         {copy.status && (
           <p role="status" className="flex min-h-5 items-start gap-2 text-sm text-foreground/75">
             {isPending && !showPendingStatus ? null : (

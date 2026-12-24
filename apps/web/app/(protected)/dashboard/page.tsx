@@ -8,6 +8,7 @@ import { ActivityLogsCard } from "@/components/dashboard/activity-logs-card";
 import { ApiKeysCard } from "@/components/dashboard/api-keys-card";
 import { AppsCard } from "@/components/dashboard/app-promos";
 import { GetStartedCard } from "@/components/dashboard/get-started-card";
+import { PageHeader } from "@/components/dashboard/page-header";
 import { PlanCard } from "@/components/dashboard/plan-card";
 import { CardSkeleton } from "@/components/dashboard/primitives";
 import {
@@ -17,17 +18,15 @@ import {
 import { QuickActionsCard } from "@/components/dashboard/quick-actions-card";
 import { RotationCard } from "@/components/dashboard/rotation-card";
 import { ServiceAccountsCard } from "@/components/dashboard/service-accounts-card";
-import { type Stat, StatStrip } from "@/components/dashboard/stat-strip";
 import { Dialog } from "@/components/dialog";
 import { UpgradeToProDialog } from "@/components/dashboard/upgrade-pro-dialog";
-import { ContentArt } from "@/components/hero-art/content-art";
 import { StatusBox } from "@/components/status-box";
 import { useDismissed } from "@/hooks/useDismissed";
 import { usePaginatedActionLogs } from "@/hooks/usePaginatedActionLogs";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { authClient } from "@/lib/auth";
 import { useFormat } from "@/lib/format";
-import { type Translate, useI18n } from "@/lib/i18n";
+import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 
@@ -80,22 +79,27 @@ const GET_STARTED_DISMISSED_KEY = "relic:get-started-dismissed";
 /** Owners whose first project is older than this are past onboarding even if no secret shows up in the first page of activity. */
 const ESTABLISHED_AFTER_MS = 7 * 86_400_000;
 
-function greeting(t: Translate, name?: string) {
-  const hour = new Date().getHours();
-  if (hour < 5)
-    return name ? t("dashboard.greeting.lateNamed", { name }) : t("dashboard.greeting.late");
-  if (hour < 12)
-    return name ? t("dashboard.greeting.morningNamed", { name }) : t("dashboard.greeting.morning");
-  if (hour < 18)
-    return name
-      ? t("dashboard.greeting.afternoonNamed", { name })
-      : t("dashboard.greeting.afternoon");
-  return name ? t("dashboard.greeting.eveningNamed", { name }) : t("dashboard.greeting.evening");
+const OVERVIEW_GRID = "grid gap-px xl:grid-cols-[minmax(0,1fr)_19rem]";
+
+function OverviewSkeleton() {
+  const { t } = useI18n();
+  return (
+    <div className={`min-h-dvh ${OVERVIEW_GRID}`}>
+      <div className="flex min-w-0 flex-col gap-px">
+        <CardSkeleton label={t("dashboard.section.projects")} rows={4} />
+        <CardSkeleton label={t("dashboard.section.activity")} rows={6} className="flex-1" />
+      </div>
+      <div className="grid min-w-0 gap-px md:grid-cols-2 xl:flex xl:flex-col">
+        <CardSkeleton label={t("dashboard.section.plan")} rows={3} />
+        <CardSkeleton label={t("dashboard.section.rotation")} rows={3} className="xl:flex-1" />
+      </div>
+    </div>
+  );
 }
 
 export default function DashboardPage() {
   const { t } = useI18n();
-  const { formatDate, formatTimeAgo } = useFormat();
+  const { formatDate } = useFormat();
   useEffect(() => {
     trackWebEvent("web_page_viewed", { page: "dashboard" });
   }, []);
@@ -130,7 +134,10 @@ export default function DashboardPage() {
     userData === undefined ||
     projectsData === undefined ||
     sharedProjectsData === undefined ||
-    billing === undefined;
+    apiKeysData === undefined ||
+    billing === undefined ||
+    rotationAlerts === undefined ||
+    logsLoading;
 
   const projects = useMemo<DashboardProject[]>(() => {
     const byId = new Map<string, DashboardProject>();
@@ -166,13 +173,9 @@ export default function DashboardPage() {
   const hasPro = userData?.hasPro ?? false;
   const ownedActive = projects.filter((p) => p.isOwner && p.status !== "archived");
   const ownedUnlocked = ownedActive.filter((p) => p.status === "owned");
-  const sharedWithMe = projects.filter((p) => !p.isOwner && p.status !== "archived");
-  const collaborators = ownedActive.reduce((sum, p) => sum + p.shareCount, 0);
-  const sharers = new Set(sharedWithMe.map((p) => p.ownerName)).size;
   const activeApiKeys = (apiKeysData ?? []).filter(
     (k) => !k.revokedAt && !(k.expiresAt && k.expiresAt < Date.now()),
   ).length;
-  const lastLog = actionLogs[0];
 
   const excessProjects = billing
     ? Math.max(0, billing.projects.active - billing.projects.included)
@@ -187,55 +190,7 @@ export default function DashboardPage() {
   const hasSecrets =
     actionLogs.some((log) => log.action.startsWith("secret")) ||
     ownedActive.some((p) => p.since !== undefined && Date.now() - p.since > ESTABLISHED_AFTER_MS);
-  const showGetStarted =
-    !isLoading && !logsLoading && !getStartedDismissed && !(projects.length > 0 && hasSecrets);
-
-  const firstName = userData?.name?.trim().split(/\s+/)[0];
-
-  const stats: Stat[] = [
-    {
-      label: t("dashboard.projects.title"),
-      value: ownedActive.length,
-      hint: billing
-        ? t("dashboard.stats.included", {
-            active: billing.projects.active,
-            included: billing.projects.included,
-          })
-        : "",
-      hintTone: excessProjects > 0 ? "warning" : undefined,
-    },
-    {
-      label: t("dashboard.stats.shared"),
-      value: sharedWithMe.length,
-      hint:
-        sharedWithMe.length > 0
-          ? t("dashboard.stats.sharers", { count: sharers })
-          : t("dashboard.stats.noneYet"),
-    },
-    {
-      label: t("dashboard.stats.collaborators"),
-      value: collaborators,
-      hint: hasPro ? t("dashboard.stats.acrossProjects") : t("dashboard.stats.proFeature"),
-    },
-    {
-      label: t("dashboard.stats.lastActivity"),
-      value: lastLog ? formatTimeAgo(lastLog.timestamp) : "—",
-      hint: lastLog
-        ? (lastLog.projectName ?? t("dashboard.stats.latestChange"))
-        : t("dashboard.stats.noChanges"),
-    },
-  ];
-
-  const summary = isLoading
-    ? t("dashboard.summary.loading")
-    : isNewUser
-      ? t("dashboard.summary.welcome")
-      : sharedWithMe.length > 0
-        ? t("dashboard.summary.withShared", {
-            active: ownedUnlocked.length,
-            shared: sharedWithMe.length,
-          })
-        : t("dashboard.summary.active", { active: ownedUnlocked.length });
+  const showGetStarted = !isLoading && !getStartedDismissed && !(projects.length > 0 && hasSecrets);
 
   return (
     <>
@@ -259,20 +214,15 @@ export default function DashboardPage() {
 
       <Dialog open={upgradeState === "already_pro"} onClose={() => setUpgradeState("idle")}>
         <div className="space-y-5 p-5">
-          <div className="space-y-2">
-            <h2 className="text-lg font-medium tracking-tight">
-              {t("dashboard.upgrade.alreadyPro")}
-            </h2>
-            <p className="text-sm leading-relaxed text-foreground/70">
-              {t("dashboard.upgrade.unlocked")}
-            </p>
-          </div>
+          <h2 className="text-lg font-medium tracking-tight">
+            {t("dashboard.upgrade.alreadyPro")}
+          </h2>
           <button
             type="button"
             onClick={() => setUpgradeState("idle")}
             className={`w-full min-h-11 px-5 text-sm ${primaryButton}`}
           >
-            {t("dashboard.upgrade.acknowledge")}
+            {t("common.close")}
           </button>
         </div>
       </Dialog>
@@ -296,22 +246,7 @@ export default function DashboardPage() {
       </Dialog>
 
       <div className="site-enter site-sheet">
-        <header className="relative flex min-h-52 items-center gap-8 overflow-hidden bg-background px-5 py-8 sm:px-6 md:pe-64">
-          <div className="min-w-0">
-            <h1 className="text-3xl leading-[1.1] font-[550] tracking-[-0.04em] text-balance wrap-anywhere sm:text-[2.75rem]">
-              {greeting(t, firstName)}
-            </h1>
-            <p className="mt-3 max-w-md leading-relaxed text-pretty text-foreground/65">
-              {summary}
-            </p>
-          </div>
-          <ContentArt
-            priority
-            artwork="safe"
-            className="pointer-events-none absolute end-4 top-1/2 w-52 -translate-y-1/2 max-md:hidden"
-          />
-        </header>
-        <StatStrip stats={stats} isLoading={isLoading || logsLoading} />
+        <PageHeader title={t("dashboard.nav.overview")} />
 
         {(showGraceNotice || showRestrictedNotice || showReadOnlyNotice || freeEndsAt !== null) && (
           <div className="space-y-3 bg-background px-5 py-5 sm:px-6">
@@ -364,88 +299,76 @@ export default function DashboardPage() {
           </div>
         )}
 
-        <div className="grid gap-px xl:grid-cols-[minmax(0,1fr)_19rem]">
-          <div className="flex min-w-0 flex-col gap-px">
-            {showGetStarted && (
-              <GetStartedCard
-                hasProject={projects.length > 0}
-                hasSecrets={hasSecrets}
-                onDismiss={dismissGetStarted}
-              />
-            )}
-            {isLoading ? (
-              <CardSkeleton label={t("dashboard.section.projects")} rows={3} />
-            ) : (
-              !isNewUser && <ProjectsOverviewCard projects={projects} />
-            )}
-            {logsLoading ? (
-              <CardSkeleton label={t("dashboard.section.activity")} rows={5} />
-            ) : (
-              <ActivityLogsCard
-                logs={actionLogs}
-                canLoadMore={canLoadMore}
-                isLoadingMore={isLoadingMore}
-                onLoadMore={loadMore}
-                className="flex-1"
-              />
-            )}
-          </div>
-          <aside
-            className="grid min-w-0 gap-px md:grid-cols-2 xl:flex xl:flex-col"
-            aria-label={t("dashboard.section.planAndRotation")}
-          >
-            {isLoading ? (
-              <CardSkeleton label={t("dashboard.section.plan")} rows={2} />
-            ) : (
-              <PlanCard
-                hasPro={hasPro}
-                planName={billing.planName}
-                terms={billing.isPro ? billing : undefined}
-                trialEndsAt={billing.trialEndsAt}
-                projectsUsed={billing.projects.active}
-                projectsIncluded={billing.projects.included}
-                activeApiKeys={activeApiKeys}
-              />
-            )}
-            {rotationAlerts === undefined ? (
-              <CardSkeleton label={t("dashboard.section.rotation")} rows={2} />
-            ) : (
-              <RotationCard alerts={rotationAlerts} className="xl:flex-1" />
-            )}
-          </aside>
-        </div>
+        {isLoading ? (
+          <OverviewSkeleton />
+        ) : (
+          <>
+            <div className={OVERVIEW_GRID}>
+              <div className="flex min-w-0 flex-col gap-px">
+                {showGetStarted && (
+                  <GetStartedCard
+                    hasProject={projects.length > 0}
+                    hasSecrets={hasSecrets}
+                    onDismiss={dismissGetStarted}
+                  />
+                )}
+                {!isNewUser && <ProjectsOverviewCard projects={projects} />}
+                <ActivityLogsCard
+                  logs={actionLogs}
+                  canLoadMore={canLoadMore}
+                  isLoadingMore={isLoadingMore}
+                  onLoadMore={loadMore}
+                  className="flex-1"
+                />
+              </div>
+              <aside
+                className="grid min-w-0 gap-px md:grid-cols-2 xl:flex xl:flex-col"
+                aria-label={t("dashboard.section.planAndRotation")}
+              >
+                <PlanCard
+                  hasPro={hasPro}
+                  planName={billing.planName}
+                  terms={billing.isPro ? billing : undefined}
+                  trialEndsAt={billing.trialEndsAt}
+                  projectsUsed={billing.projects.active}
+                  projectsIncluded={billing.projects.included}
+                  activeApiKeys={activeApiKeys}
+                />
+                <RotationCard alerts={rotationAlerts} className="xl:flex-1" />
+              </aside>
+            </div>
 
-        {!isLoading && !logsLoading && !showGetStarted && <AppsCard />}
-        {!showGetStarted && <QuickActionsCard />}
-
-        <section aria-labelledby="machine-access-heading" className="flex flex-col gap-px">
-          <div className="space-y-1.5 bg-background px-5 pt-14 pb-6 sm:px-6">
-            <h2 id="machine-access-heading" className="site-heading">
-              {t("dashboard.machine.title")}
-            </h2>
-            <p className="text-sm text-foreground/65">{t("dashboard.machine.description")}</p>
-          </div>
-          <div
-            className={`grid gap-px ${!hasPro && apiKeysData?.length === 0 ? "md:grid-cols-2" : ""}`}
-          >
-            {isLoading ? (
-              <CardSkeleton label={t("dashboard.section.serviceAccounts")} rows={2} />
-            ) : (
-              <ServiceAccountsCard
-                hasPro={hasPro}
-                projects={ownedUnlocked.map((p) => ({ id: p.id, name: p.name }))}
-              />
+            {!showGetStarted && (
+              <>
+                <AppsCard />
+                <QuickActionsCard />
+              </>
             )}
-            <ApiKeysCard
-              apiKeys={apiKeysData ?? []}
-              projectNames={Object.fromEntries(
-                (projectsData?.projects ?? []).map((p) => [String(p.id), p.name]),
-              )}
-              isLoading={apiKeysData === undefined || userData === undefined}
-              hasPro={hasPro}
-            />
-          </div>
-        </section>
+
+            <section aria-labelledby="machine-access-heading" className="flex flex-col gap-px">
+              <div className="bg-background px-5 pt-14 pb-6 sm:px-6">
+                <h2 id="machine-access-heading" className="site-heading">
+                  {t("dashboard.machine.title")}
+                </h2>
+              </div>
+              <div
+                className={`grid gap-px ${!hasPro && apiKeysData.length === 0 ? "md:grid-cols-2" : ""}`}
+              >
+                <ServiceAccountsCard
+                  hasPro={hasPro}
+                  projects={ownedUnlocked.map((p) => ({ id: p.id, name: p.name }))}
+                />
+                <ApiKeysCard
+                  apiKeys={apiKeysData}
+                  projectNames={Object.fromEntries(
+                    projectsData.projects.map((p) => [String(p.id), p.name]),
+                  )}
+                  hasPro={hasPro}
+                />
+              </div>
+            </section>
+          </>
+        )}
       </div>
     </>
   );

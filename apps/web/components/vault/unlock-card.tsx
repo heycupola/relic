@@ -19,6 +19,27 @@ interface UnlockCardProps {
   onUnlock: (password: string) => Promise<VaultUnlockResult>;
 }
 
+/** Holds the place of the unlock form, which a project always opens with. */
+export function UnlockSkeleton() {
+  return (
+    <div
+      data-fill
+      aria-hidden="true"
+      className="grid flex-1 bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
+    >
+      <div className="max-w-[33rem] space-y-6 self-center px-5 py-10 motion-safe:animate-pulse sm:px-6 lg:py-14 lg:pe-12">
+        <div className="h-9 w-64 max-w-full bg-muted" />
+        <div className="space-y-4">
+          <div className="h-[4.625rem] w-full bg-muted/70" />
+          <div className="h-12 w-full bg-muted/70 sm:w-40" />
+        </div>
+        <div className="h-[5.5rem] border-t border-border" />
+      </div>
+      <div className="min-h-[32rem] border-s border-border max-lg:hidden" />
+    </div>
+  );
+}
+
 export function UnlockCard({ unlocking, lockReason, idleTimeoutMs, onUnlock }: UnlockCardProps) {
   const { t } = useI18n();
   const duration = useFormat().formatDuration(idleTimeoutMs);
@@ -46,15 +67,12 @@ export function UnlockCard({ unlocking, lockReason, idleTimeoutMs, onUnlock }: U
       className="ph-no-capture grid flex-1 bg-background lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]"
     >
       <div className="max-w-[33rem] space-y-6 self-center px-5 py-10 sm:px-6 lg:py-14 lg:pe-12">
-        <div className="space-y-3">
-          <h2
-            id={`${inputId}-title`}
-            className="text-2xl leading-tight font-medium tracking-tight text-balance sm:text-3xl"
-          >
-            {t("vault.unlockTitle")}
-          </h2>
-          <p className="leading-relaxed text-pretty text-foreground/75">{t("vault.unlockText")}</p>
-        </div>
+        <h2
+          id={`${inputId}-title`}
+          className="text-2xl leading-tight font-medium tracking-tight text-balance sm:text-3xl"
+        >
+          {t("vault.unlockTitle")}
+        </h2>
         {lockReason === "idle" && (
           <StatusBox variant="info">{t("vault.lockedIdle", { duration })}</StatusBox>
         )}
@@ -126,7 +144,6 @@ export function UnlockCard({ unlocking, lockReason, idleTimeoutMs, onUnlock }: U
         <ul className="space-y-2 border-t border-border pt-6 text-[13px] leading-5 text-foreground/65">
           <li>{t("vault.notePassword")}</li>
           <li>{t("vault.noteLock", { duration })}</li>
-          <li>{t("vault.noteServer")}</li>
         </ul>
       </div>
       <div className="relative grid min-h-[32rem] place-items-center overflow-hidden border-s border-border max-lg:hidden">

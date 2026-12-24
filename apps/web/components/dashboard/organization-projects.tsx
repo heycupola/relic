@@ -9,7 +9,7 @@ import { DashboardCard, EmptyState, StatusLabel, tone } from "@/components/dashb
 import { Dialog } from "@/components/dialog";
 import { Select } from "@/components/select";
 import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
-import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
+import { primaryButton, secondaryButton } from "@/lib/styles";
 
 export type OrganizationAccess = "none" | "viewer" | "editor";
 
@@ -164,13 +164,13 @@ export function OrganizationProjectsCard({
           {data.projects.map((project) => (
             <li
               key={project.id}
-              className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6"
+              className={`relative flex flex-wrap items-center justify-between gap-3 px-5 py-3 sm:px-6 ${project.role ? "transition-colors hover:bg-muted/30" : ""}`}
             >
               <div className="min-w-0">
                 {project.role ? (
                   <Link
                     href={`/dashboard/projects/${project.id}`}
-                    className={`text-sm font-medium text-foreground underline-offset-4 hover:underline ${focusRing}`}
+                    className="text-sm font-medium text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground"
                   >
                     {project.name}
                   </Link>
@@ -184,7 +184,7 @@ export function OrganizationProjectsCard({
                   {t("team.memberCount", { count: project.memberCount })}
                 </p>
               </div>
-              <div className="flex items-center gap-2 text-[13px] text-muted-foreground">
+              <div className="relative flex items-center gap-2 text-[13px] text-muted-foreground">
                 <span aria-hidden="true">{t("org.everyMember")}</span>
                 {project.canManage && !data.isReadOnly ? (
                   <Select

@@ -154,7 +154,7 @@ function AppAction({ href, label, describedBy }: AppActionProps) {
 export function DownloadGrid() {
   const { t } = useI18n();
   return (
-    <SectionWrapper label={t("download.everywhere")}>
+    <SectionWrapper label={t("home.clients")}>
       <div className="mx-auto w-full max-w-5xl">
         <article id="cli" className="grid scroll-mt-20 lg:grid-cols-[11fr_9fr]">
           <div className="min-w-0 px-5 py-6 sm:px-8 sm:py-8 lg:py-10 lg:ps-12">

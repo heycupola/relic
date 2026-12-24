@@ -204,9 +204,9 @@ export function SecretDialog({
             <h2 id={titleId} className="text-lg font-medium tracking-tight break-words">
               {editing ? t("vault.editNamed", { name: secret?.key }) : t("vault.addSecret")}
             </h2>
-            <p className="text-sm leading-relaxed text-foreground/70">
-              {t(editing ? "vault.editText" : "vault.addText")}
-            </p>
+            {!editing && (
+              <p className="text-sm leading-relaxed text-foreground/70">{t("vault.addText")}</p>
+            )}
           </div>
 
           {loading ? (

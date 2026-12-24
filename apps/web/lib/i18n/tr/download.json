@@ -16,7 +16,6 @@
   "download.agentsText": "Ajanınız eksik anahtarları kontrol etsin veya onayladığınız komutları çalıştırsın.",
   "download.actionsText": "Relic’i iş akışınıza kurun ve adımları gizli değerlerinizle çalıştırın.",
   "download.kubernetesText": "Gizli değerleri External Secrets Operator ile kümenize eşitleyin.",
-  "download.everywhere": "Çalıştığınız her yerde Relic",
   "download.all": "Tüm indirmeler",
   "download.hide": "Bu öneriyi gizle"
 }

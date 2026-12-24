@@ -15,6 +15,7 @@ import {
   dashboardInput,
   DashboardCard,
   EmptyState,
+  ListSkeleton,
   type Tone,
   thinScrollbar,
   tone,
@@ -178,17 +179,7 @@ export function ProjectChangeTimelineCard({
           </div>
 
           {plan === undefined ? (
-            <div
-              className="space-y-2.5 p-5 animate-pulse motion-reduce:animate-none sm:p-6"
-              aria-busy="true"
-            >
-              <span className="sr-only">
-                {t("dashboard.section.loading", { label: t("team.changes") })}
-              </span>
-              <div className="h-4 w-40 bg-muted" />
-              <div className="h-10 w-full bg-muted/70" />
-              <div className="h-10 w-full bg-muted/70" />
-            </div>
+            <ListSkeleton label={t("team.changes")} rows={4} />
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-2 text-xs text-muted-foreground sm:px-6">

@@ -16,7 +16,6 @@
   "download.agentsText": "足りないキーの確認や、承認したコマンドの実行をエージェントに任せられます。",
   "download.actionsText": "ワークフローに Relic をインストールし、シークレットを使ってステップを実行します。",
   "download.kubernetesText": "External Secrets Operator でシークレットをクラスターに同期します。",
-  "download.everywhere": "いつもの作業場所で Relic を",
   "download.all": "すべてのダウンロード",
   "download.hide": "この提案を非表示"
 }

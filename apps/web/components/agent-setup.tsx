@@ -52,7 +52,7 @@ function ExamplePrompt({ mode }: { mode: Mode }) {
           <blockquote
             lang="en-US"
             dir="ltr"
-            className="border-s-2 border-electric-ink ps-5 leading-relaxed text-pretty"
+            className="bg-muted/50 px-5 py-4 leading-relaxed text-pretty"
           >
             {mode.prompt}
           </blockquote>

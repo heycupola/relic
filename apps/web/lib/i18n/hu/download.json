@@ -16,7 +16,6 @@
   "download.agentsText": "Az ügynököd ellenőrizheti, mely kulcsok hiányoznak, vagy futtathatja az általad jóváhagyott parancsokat.",
   "download.actionsText": "Telepítsd a Relicet egy munkafolyamatba, és futtasd a lépéseket a titkaiddal.",
   "download.kubernetesText": "Szinkronizáld a titkokat egy fürtbe az External Secrets Operatorral.",
-  "download.everywhere": "Relic ott, ahol dolgozol",
   "download.all": "Minden letöltés",
   "download.hide": "Javaslat elrejtése"
 }

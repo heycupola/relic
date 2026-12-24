@@ -154,14 +154,9 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
           }}
         >
           <div className="p-5 space-y-4">
-            <div className="space-y-2">
-              <h2 id={titleId} className="text-lg font-medium tracking-tight">
-                {t("settings.apiKeys.createTitle")}
-              </h2>
-              <p className="text-sm text-foreground/70 leading-relaxed">
-                {t("settings.apiKeys.createDescription")}
-              </p>
-            </div>
+            <h2 id={titleId} className="text-lg font-medium tracking-tight">
+              {t("settings.apiKeys.createTitle")}
+            </h2>
 
             <div className="space-y-1.5">
               <label htmlFor="api-key-name" className="block text-sm text-foreground/70">
@@ -237,13 +232,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                 value={selectedProjectId}
                 onChange={setSelectedProjectId}
                 options={projectOptions}
-                aria-describedby="api-key-project-hint"
               />
-              <p id="api-key-project-hint" className="text-xs text-muted-foreground">
-                {selectedProjectId
-                  ? t("settings.apiKeys.selectedProjectHint")
-                  : t("settings.apiKeys.allProjectsHint")}
-              </p>
             </div>
 
             <div className="space-y-1.5">

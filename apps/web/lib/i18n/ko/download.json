@@ -16,7 +16,6 @@
   "download.agentsText": "에이전트가 누락된 키를 확인하거나 승인한 명령을 실행하게 하세요.",
   "download.actionsText": "워크플로에 Relic을 설치하고 시크릿으로 단계를 실행하세요.",
   "download.kubernetesText": "External Secrets Operator로 시크릿을 클러스터에 동기화하세요.",
-  "download.everywhere": "일하는 곳 어디서나 Relic",
   "download.all": "모든 다운로드",
   "download.hide": "이 제안 숨기기"
 }

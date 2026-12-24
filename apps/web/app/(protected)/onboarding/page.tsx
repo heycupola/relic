@@ -156,7 +156,6 @@ export default function OnboardingPage() {
           <AccountHeading
             id="onboarding-source-heading"
             title={t("account.onboarding.source.title")}
-            description={t("account.onboarding.source.description")}
           />
           <div className="space-y-3">
             <div
@@ -206,11 +205,7 @@ export default function OnboardingPage() {
 
       {currentStep === 2 && (
         <>
-          <AccountHeading
-            id="onboarding-team-heading"
-            title={t("account.onboarding.team.title")}
-            description={t("account.onboarding.team.description")}
-          />
+          <AccountHeading id="onboarding-team-heading" title={t("account.onboarding.team.title")} />
           <div
             role="group"
             aria-labelledby="onboarding-team-heading"
@@ -250,10 +245,7 @@ export default function OnboardingPage() {
 
       {currentStep === 3 && (
         <>
-          <AccountHeading
-            title={t("common.install")}
-            description={t("account.onboarding.installDescription")}
-          />
+          <AccountHeading title={t("common.install")} />
           <Installer />
           <div className="flex gap-3">
             <button type="button" onClick={handleBack} className={secondaryAction}>

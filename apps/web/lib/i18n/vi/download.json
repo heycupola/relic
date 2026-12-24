@@ -16,7 +16,6 @@
   "download.agentsText": "Để tác nhân kiểm tra khóa nào còn thiếu hoặc chạy các lệnh bạn phê duyệt.",
   "download.actionsText": "Cài Relic trong quy trình và chạy các bước với bí mật của bạn.",
   "download.kubernetesText": "Đồng bộ bí mật vào cụm bằng External Secrets Operator.",
-  "download.everywhere": "Relic ở nơi bạn làm việc",
   "download.all": "Tất cả bản tải xuống",
   "download.hide": "Ẩn gợi ý này"
 }

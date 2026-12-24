@@ -134,8 +134,6 @@ const paragraph = {
 const warningBlock = {
   backgroundColor: "#141414",
   border: "1px solid #2e2e2e",
-  borderLeftColor: "#f87171",
-  borderLeftWidth: "3px",
   padding: "20px",
   marginBottom: "24px",
 };

@@ -7,7 +7,7 @@ import { useFormat } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { focusRing } from "@/lib/styles";
 import { describe } from "./activity-logs-card";
-import { DashboardCard, EmptyState, StatusLabel } from "./primitives";
+import { DashboardCard, EmptyState, ListSkeleton } from "./primitives";
 
 export interface ActivityProject {
   id: string;
@@ -65,10 +65,6 @@ function ActivityProjectRow({ project }: { project: ActivityProject }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="truncate text-sm font-medium text-foreground">{project.name}</span>
-            <StatusLabel
-              status={t(project.isOwner ? "team.owner" : "team.collaborator")}
-              toneName={project.isOwner ? "success" : "info"}
-            />
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-5 text-muted-foreground">
             <span className="inline-flex items-center gap-1">
@@ -118,23 +114,9 @@ export function ActivityProjectsCard({
   const { t } = useI18n();
 
   return (
-    <DashboardCard
-      title={t("dashboard.projects.title")}
-      description={t("team.projectsDescription")}
-      bodyClassName="p-0 sm:p-0"
-    >
+    <DashboardCard title={t("dashboard.projects.title")} bodyClassName="p-0 sm:p-0">
       {isLoading ? (
-        <div
-          className="space-y-2.5 p-5 animate-pulse motion-reduce:animate-none sm:p-6"
-          aria-busy="true"
-        >
-          <span className="sr-only">
-            {t("dashboard.section.loading", { label: t("dashboard.section.projects") })}
-          </span>
-          {Array.from({ length: 3 }, (_, i) => (
-            <div key={i} className="h-12 w-full bg-muted/70" />
-          ))}
-        </div>
+        <ListSkeleton label={t("dashboard.section.projects")} rows={4} />
       ) : projects.length === 0 ? (
         <div className="p-5 sm:p-6">
           <EmptyState icon={FolderKanban} title={t("team.emptyProjects")}>

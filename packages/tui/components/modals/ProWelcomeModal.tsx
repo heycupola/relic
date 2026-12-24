@@ -16,14 +16,11 @@ export function ProWelcomeModal({ visible, onClose }: ProWelcomeModalProps) {
   return (
     <Modal
       visible={visible}
-      title="Welcome to Pro!"
+      title="Your Pro plan is active"
       width={50}
       shortcuts={[{ key: "esc", description: "close" }]}
     >
-      <box flexDirection="column" gap={1}>
-        <text fg={THEME_COLORS.success}>You're now a PRO member!</text>
-        <text fg={THEME_COLORS.text}>More projects and sharing unlocked.</text>
-      </box>
+      <text fg={THEME_COLORS.text}>You can add more projects and share them.</text>
     </Modal>
   );
 }

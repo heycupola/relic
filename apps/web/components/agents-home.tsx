@@ -98,17 +98,17 @@ export function AgentsHome() {
                   "max-lg:min-h-14 max-lg:px-5 max-lg:py-3 max-lg:text-sm max-lg:leading-snug max-lg:font-medium max-lg:not-first:border-s max-lg:focus-visible:-outline-offset-2 sm:max-lg:px-8",
                   "lg:py-4 lg:ps-5",
                   active
-                    ? "bg-electric-ink/[0.06]"
+                    ? "bg-electric-ink/10"
                     : "hover:bg-muted/40 max-lg:text-foreground/60 max-lg:hover:text-foreground",
                   focusRing,
                 )}
               >
-                {/* The mark of the chosen mode: a line on top of a tab, or at the side of a row. */}
+                {/* The chosen tab has a line on top. A chosen row only has its background. */}
                 <span
                   aria-hidden="true"
                   className={cn(
-                    "absolute bg-electric-ink transition-transform duration-300 max-lg:inset-x-0 max-lg:-top-px max-lg:h-0.5 lg:inset-y-0 lg:start-0 lg:w-0.5",
-                    !active && "max-lg:scale-x-0 lg:scale-y-0",
+                    "absolute inset-x-0 -top-px h-0.5 bg-electric-ink transition-transform duration-300 lg:hidden",
+                    !active && "scale-x-0",
                   )}
                 />
                 <span className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 lg:pe-4">
