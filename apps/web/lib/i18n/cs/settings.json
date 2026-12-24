@@ -42,6 +42,7 @@
   "settings.plan.projects": "Projekty",
   "settings.plan.proDescription": "Pro stojí {price}. Faktury, změnu platební metody nebo zrušení najdete v portálu fakturace.",
   "settings.plan.freeDescription": "Přejděte na Pro kvůli spolupráci, více projektům a CI/CD.",
+  "settings.plan.memberDescription": "Tarif {plan} vaší organizace zahrnuje její projekty a váš trezor. Pro osobní projekty si pořiďte Pro.",
   "settings.plan.addOns": "Doplňky: {items}",
   "settings.plan.opening": "Otevíráme…",
   "settings.plan.openPortal": "Otevřít portál fakturace",

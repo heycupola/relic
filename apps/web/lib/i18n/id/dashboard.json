@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "Sisa hari dengan akses penuh: {days}. Setelah itu, akun Anda menjadi hanya-baca. Tingkatkan paket untuk terus membuat perubahan.",
   "dashboard.billing.readOnly": "Akun Anda hanya-baca",
   "dashboard.billing.readOnlyDetail": "Anda tidak memiliki paket aktif. Anda masih dapat membaca dan mengekspor secret. Gunakan Pro untuk membuat perubahan.",
-  "dashboard.billing.trial": "Uji coba Anda berakhir pada {date}. Setelah itu, biaya Pro {price} kecuali Anda membatalkan.",
+  "dashboard.billing.trial": "Uji coba Anda berakhir pada {date}. Setelah itu, biaya {plan} {price} kecuali Anda membatalkan.",
   "dashboard.billing.freeEnds": "Paket gratis berakhir pada {date}",
   "dashboard.billing.freeEndsDetail": "Gunakan Pro sebelum tanggal itu untuk terus membuat perubahan. Setelahnya, Anda masih dapat membaca dan mengekspor secret.",
   "dashboard.section.loading": "Memuat {label}…",

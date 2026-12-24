@@ -42,6 +42,7 @@
   "settings.plan.projects": "Projeler",
   "settings.plan.proDescription": "Pro ücreti {price}. Faturaları görüntüleyin, ödeme yönteminizi değiştirin veya faturalandırma portalından iptal edin.",
   "settings.plan.freeDescription": "İşbirliği, daha fazla proje ve CI/CD için Pro’ya yükseltin.",
+  "settings.plan.memberDescription": "Kuruluşunuzun {plan} planı, kuruluş projelerini ve kasanızı kapsar. Kişisel proje de oluşturmak için Pro alın.",
   "settings.plan.addOns": "Eklentiler: {items}",
   "settings.plan.opening": "Açılıyor…",
   "settings.plan.openPortal": "Faturalandırma portalını aç",

@@ -541,7 +541,7 @@ export const _announceFreeEnd = internalAction({
   handler: async (ctx, { dryRun, cursor = null, total = 0 }) => {
     const { freeEndsAt } = getPricingSchedule();
     if (freeEndsAt === null)
-      throw new Error("NEW_PRICING_LAUNCHED_AT or FREE_PLAN_ENDS_AT is not set");
+      throw new Error("The new pricing is off or FREE_PLAN_ENDS_AT is not set");
     if (freeEndsAt - Date.now() < FREE_END_NOTICE_MS) {
       throw new Error("FREE_PLAN_ENDS_AT must be at least 30 days away when the notice goes out");
     }

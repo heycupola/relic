@@ -13,7 +13,7 @@ function money(amount: number): string {
 }
 
 /** Plan copy in the reader's language. Pass the terms of an account to describe its own plan. */
-export function useLocalizedPlans({ priceUsd, limits }: ProTerms = PRO_ON_SALE) {
+export function useLocalizedPlans({ priceUsd, limits, interval }: ProTerms = PRO_ON_SALE) {
   const { t } = useI18n();
   return useMemo(() => {
     const proFeatures: PlanFeature[] = [
@@ -59,7 +59,9 @@ export function useLocalizedPlans({ priceUsd, limits }: ProTerms = PRO_ON_SALE) 
           ? [t("plans.personExtra", { price: money(EXTRA_COLLABORATOR_PRICE_USD) })]
           : []),
       ],
-      proPriceLabel: t("plans.monthly", { price: money(priceUsd) }),
+      proPriceLabel: t(interval === "year" ? "plans.yearly" : "plans.monthly", {
+        price: money(priceUsd),
+      }),
     };
-  }, [t, priceUsd, limits]);
+  }, [t, priceUsd, limits, interval]);
 }

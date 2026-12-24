@@ -120,13 +120,17 @@ Shared projects are read-only for collaborators. Only the project owner can chan
 
 ## Limits
 
-| Plan        | Projects                                   | Shares per project                       |
-| ----------- | ------------------------------------------ | ---------------------------------------- |
-| Free        | 1                                          | Not available                            |
-| Pro ($9/mo) | 5 included, additional projects at $2 each | 5 included, additional shares at $1 each |
+| Plan                 | Projects                                   | People you can share a project with |
+| -------------------- | ------------------------------------------ | ----------------------------------- |
+| Pro ($12/mo or $120/yr) | 5 included, additional projects at $2 each | 2 per project                       |
+| Team ($10/person/mo) | Belong to the organization                 | Every member, minimum 3 people      |
 
-Sharing requires the Pro plan. Pro also includes protected environments, service accounts, API keys, SSO, and SCIM provisioning. If you go beyond the included projects or shares, the TUI asks you to confirm the additional cost before proceeding.
+People you invite to a Pro project don't need a paid plan. If you go beyond the included projects, the TUI asks you to confirm the additional cost before proceeding.
 
-If a Pro subscription ends, you get a 7-day grace period. After that, collaborators keep access only to your newest project until you upgrade again or archive the others.
+Pro and Team start with a 7-day trial for new customers. It needs a card. Unless you cancel, Pro continues at the price you picked, $12 a month or $120 a year, and Team at $10 per person a month.
+
+If you subscribed to Pro at $9 a month, you keep that price and its limits: 5 collaborators per project, more at $1 each, and SSO and SCIM.
+
+If a Pro subscription ends, you get a 7-day grace period. A trial that ends without a payment has none. After that, your account is read-only: you can read, [export](/guides/cli#relic-export), and delete your secrets, but not add or change them, and your collaborators lose access until you subscribe again.
 
 See [Security & Encryption](/configuration/security) for the full cryptographic details of how project sharing works.
