@@ -5,6 +5,7 @@ import { useConvexAuth, useQuery } from "convex/react";
 import { Check } from "lucide-react";
 import { useRouter } from "next/navigation";
 import type { ReactNode } from "react";
+import { DotSpinner } from "@/components/dot-spinner";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { useProOffer } from "@/hooks/useProOffer";
 import { useI18n } from "@/lib/i18n";
@@ -125,6 +126,7 @@ export function Pricing() {
               aria-busy={checkout.isPending}
               className={`h-11 text-sm ${primaryButton}`}
             >
+              {checkout.isPending && <DotSpinner shape="atom" inline />}
               {proButtonText}
             </button>
           </article>

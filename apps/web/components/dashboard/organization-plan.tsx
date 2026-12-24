@@ -6,6 +6,7 @@ import { ExternalLink } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { errorMessage } from "@/components/dashboard/organization-shared";
 import { DashboardCard, tone } from "@/components/dashboard/primitives";
+import { DotSpinner } from "@/components/dot-spinner";
 import { useFormat } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { ENTERPRISE_FORM_URL } from "@/lib/site";
@@ -72,6 +73,7 @@ export function OrganizationPlanCard({
             aria-busy={isPending}
             className={`min-h-11 px-3.5 text-sm ${primaryButton}`}
           >
+            {isPending && <DotSpinner shape="atom" inline />}
             {isPending
               ? t("settings.checkout.redirectingToCheckout")
               : trialDays > 0
@@ -87,7 +89,11 @@ export function OrganizationPlanCard({
             className={`flex min-h-11 items-center gap-1.5 px-3.5 text-sm ${secondaryButton}`}
           >
             {t(isPending ? "settings.plan.openingPortal" : "settings.plan.manageBilling")}
-            <ExternalLink className="size-3.5" aria-hidden="true" />
+            {isPending ? (
+              <DotSpinner shape="atom" className="size-4" />
+            ) : (
+              <ExternalLink className="size-3.5" aria-hidden="true" />
+            )}
           </button>
         ) : canManage && plan && !isSubscribed ? (
           <a

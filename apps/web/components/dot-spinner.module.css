@@ -1,0 +1,22 @@
+/* One frame is as wide as the spinner. The strip has 60 of them, as in dot-spinner.tsx. */
+.strip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 6000%;
+  max-width: none;
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .strip {
+    animation: strip 2.4s steps(60) infinite;
+    will-change: transform;
+  }
+}
+
+@keyframes strip {
+  to {
+    transform: translateX(-100%);
+  }
+}

@@ -5,6 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AccountHeading, AccountLoading, AccountShell } from "@/components/account-shell";
+import { DotSpinner } from "@/components/dot-spinner";
 import { Installer } from "@/components/installer";
 import { StatusBox } from "@/components/status-box";
 import { authClient } from "@/lib/auth";
@@ -258,6 +259,7 @@ export default function OnboardingPage() {
               aria-busy={isSubmitting}
               className={mainAction}
             >
+              {isSubmitting && <DotSpinner inline />}
               {isSubmitting ? t("account.onboarding.completing") : t("account.goToDashboard")}
             </button>
           </div>

@@ -2,9 +2,9 @@
 
 import { cn } from "@repo/ui/lib/utils";
 import { dashboardInput } from "@/components/dashboard/primitives";
-import { LoaderCircle } from "lucide-react";
 import { useEffect, useId, useState } from "react";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { Select } from "@/components/select";
 import { useI18n } from "@/lib/i18n";
 import { vaultErrorMessage } from "@/lib/vault-errors";
@@ -214,7 +214,7 @@ export function SecretDialog({
               className="flex items-center gap-2 py-4 text-sm text-muted-foreground"
               role="status"
             >
-              <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+              <DotSpinner shape="lock" />
               {t("vault.decrypting")}
             </div>
           ) : loadError ? (
@@ -346,9 +346,7 @@ export function SecretDialog({
                   aria-busy={saving}
                   className={`inline-flex flex-1 items-center justify-center gap-2 min-h-11 px-4 text-sm ${primaryButton}`}
                 >
-                  {saving && (
-                    <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
-                  )}
+                  {saving && <DotSpinner shape="lock" />}
                   {t(
                     saving ? "settings.saving" : editing ? "vault.saveChanges" : "vault.addSecret",
                   )}

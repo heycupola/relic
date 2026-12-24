@@ -1,9 +1,10 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { Eye, EyeOff, LoaderCircle, LockKeyhole } from "lucide-react";
+import { Eye, EyeOff, LockKeyhole } from "lucide-react";
 import { useId, useState } from "react";
 import { dashboardInput } from "@/components/dashboard/primitives";
+import { DotSpinner } from "@/components/dot-spinner";
 import { DotField } from "@/components/dots";
 import { ContentArt } from "@/components/hero-art/content-art";
 import { StatusBox } from "@/components/status-box";
@@ -133,7 +134,7 @@ export function UnlockCard({ unlocking, lockReason, idleTimeoutMs, onUnlock }: U
             className={`inline-flex w-full items-center justify-center gap-2 min-h-12 px-6 text-[0.9375rem] sm:w-auto ${primaryButton}`}
           >
             {unlocking ? (
-              <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+              <DotSpinner shape="lock" />
             ) : (
               <LockKeyhole className="size-4" aria-hidden="true" />
             )}
