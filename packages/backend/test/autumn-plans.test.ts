@@ -1,5 +1,5 @@
 import type { Autumn } from "autumn-js";
-import { describe, expect, test } from "vitest";
+import { afterEach, describe, expect, test, vi } from "vitest";
 import { setUpPlans } from "../convex/lib/autumnPlans";
 
 // biome-ignore lint/suspicious/noExplicitAny: Only the fields the setup reads are filled in
@@ -60,5 +60,35 @@ describe("setting up the Autumn plans", () => {
     expect(result.plans.every((plan) => plan.state === "missing")).toBe(true);
     await expect(setUpPlans(autumn, { apply: true, allowLive: false })).rejects.toThrow("sandbox");
     expect([created, createdFeatures]).toEqual([[], []]);
+  });
+});
+
+describe("a deployment's own setup", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.doUnmock("autumn-js");
+    vi.resetModules();
+  });
+
+  test("refuses a live Autumn account on staging and allows it on production", async () => {
+    vi.stubEnv("AUTUMN_SECRET_KEY", "test");
+    const { autumn, created } = fakeAutumn("live");
+    vi.doMock("autumn-js", () => ({
+      Autumn: class {
+        plans = autumn.plans;
+        features = autumn.features;
+      },
+    }));
+    vi.resetModules();
+    const { autumnApi } =
+      await vi.importActual<typeof import("../convex/lib/autumn")>("../convex/lib/autumn");
+
+    vi.stubEnv("ENVIRONMENT", "staging");
+    await expect(autumnApi.setUpPlans()).rejects.toThrow("sandbox");
+    expect(created).toEqual([]);
+
+    vi.stubEnv("ENVIRONMENT", "production");
+    await autumnApi.setUpPlans();
+    expect(created).toHaveLength(3);
   });
 });

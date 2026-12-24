@@ -18,7 +18,7 @@ Relic is an end-to-end encrypted secrets manager. `CONTRIBUTING.md` lists the wo
 - Secret values, project keys, and private keys never leave the device unencrypted. Encrypt and decrypt in the client with `packages/crypto` (or a byte-compatible port with a test vector generated from it, as in `apps/terraform-provider` and `apps/kubernetes`). Never put plaintext in arguments, logs, errors, telemetry, browser storage, or the backend.
 - Every TUI action needs a scriptable CLI command with `--json` output. Put shared logic in a package, such as the rotation payload builders in `packages/crypto/rotation.ts`, so the CLI and TUI use the same code.
 - Backend changes must be additive: old CLI versions keep working against the new backend.
-- Pushing to `main` deploys the Convex backend and the website (`deploy-backend.yml`, `deploy-web.yml`). Land work on `canary` first.
+- Pushing to `main` deploys the Convex backend and the website (`deploy-backend.yml`, `deploy-web.yml`). Land work on `canary` first, and try it on staging (`docs/staging.md`).
 - User-facing behavior changes need docs in `apps/docs` (and a `docs.json` nav entry for a new page) plus a changeset in `.changeset`.
 
 ## Interface

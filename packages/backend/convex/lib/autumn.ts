@@ -148,7 +148,11 @@ export const autumnApi = {
   },
 
   async setUpPlans(): Promise<PlanSetup> {
-    return await setUpPlans(getClient(), { apply: true, allowLive: true });
+    return await setUpPlans(getClient(), {
+      apply: true,
+      // A staging deployment with a live key would charge real cards, so its deploy fails here.
+      allowLive: process.env.ENVIRONMENT !== "staging",
+    });
   },
 
   async cancelImmediately(customerId: string, planId: string): Promise<void> {

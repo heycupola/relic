@@ -21,4 +21,29 @@
   "images": {
     "binding": "IMAGES",
   },
+  "env": {
+    // The test copy, see docs/staging.md. Bindings are not inherited, so they repeat here.
+    "staging": {
+      "name": "relic-web-staging",
+      "workers_dev": false,
+      "routes": [{ "pattern": "staging.withrelic.com", "custom_domain": true }],
+      "assets": {
+        "directory": ".open-next/assets",
+        "binding": "ASSETS",
+      },
+      "services": [
+        {
+          "binding": "WORKER_SELF_REFERENCE",
+          "service": "relic-web-staging",
+        },
+        {
+          "binding": "RELIC_OG",
+          "service": "relic-og",
+        },
+      ],
+      "images": {
+        "binding": "IMAGES",
+      },
+    },
+  },
 }

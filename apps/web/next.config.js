@@ -2,6 +2,10 @@ import { initOpenNextCloudflareForDev } from "@opennextjs/cloudflare";
 
 initOpenNextCloudflareForDev();
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL;
+// Keeps search engines away from the test copy.
+const isTestCopy = Boolean(siteUrl) && siteUrl !== "https://withrelic.com";
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   transpilePackages: ["convex", "@repo/backend"],
@@ -11,6 +15,7 @@ const nextConfig = {
       {
         source: "/(.*)",
         headers: [
+          ...(isTestCopy ? [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] : []),
           { key: "X-Frame-Options", value: "DENY" },
           { key: "X-Content-Type-Options", value: "nosniff" },
           { key: "Strict-Transport-Security", value: "max-age=31536000; includeSubDomains" },
