@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "Dias restantes com acesso completo: {days}. Depois disso, sua conta ficará somente para leitura. Faça upgrade para continuar fazendo alterações.",
   "dashboard.billing.readOnly": "Sua conta está somente para leitura",
   "dashboard.billing.readOnlyDetail": "Você não tem um plano ativo. Ainda é possível ler e exportar seus segredos. Assine o Pro para fazer alterações.",
-  "dashboard.billing.trial": "Seu teste termina em {date}. Depois disso, o Pro custa {price}, a menos que você cancele.",
+  "dashboard.billing.trial": "Seu teste termina em {date}. Depois disso, o {plan} custa {price}, a menos que você cancele.",
   "dashboard.billing.freeEnds": "O plano gratuito termina em {date}",
   "dashboard.billing.freeEndsDetail": "Assine o Pro antes dessa data para continuar fazendo alterações. Depois disso, você ainda poderá ler e exportar seus segredos.",
   "dashboard.section.loading": "Carregando {label}…",

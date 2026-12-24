@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "روزهای باقی‌مانده با دسترسی کامل: {days}. پس از آن حساب شما فقط‌خواندنی می‌شود. برای ادامه تغییرات ارتقا دهید.",
   "dashboard.billing.readOnly": "حساب شما فقط‌خواندنی است",
   "dashboard.billing.readOnlyDetail": "طرح فعالی ندارید. همچنان می‌توانید رازهای خود را بخوانید و خروجی بگیرید. برای ایجاد تغییر، Pro را تهیه کنید.",
-  "dashboard.billing.trial": "دوره آزمایشی شما در {date} پایان می‌یابد. پس از آن، اگر لغو نکنید، هزینه Pro برابر {price} است.",
+  "dashboard.billing.trial": "دوره آزمایشی شما در {date} پایان می‌یابد. پس از آن، اگر لغو نکنید، هزینه {plan} برابر {price} است.",
   "dashboard.billing.freeEnds": "طرح رایگان در {date} پایان می‌یابد",
   "dashboard.billing.freeEndsDetail": "برای ادامه تغییرات، پیش از آن Pro را تهیه کنید. پس از آن همچنان می‌توانید رازهای خود را بخوانید و خروجی بگیرید.",
   "dashboard.section.loading": "در حال بارگذاری {label}…",

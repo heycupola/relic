@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "Số ngày còn lại với toàn quyền truy cập: {days}. Sau đó, tài khoản của bạn sẽ chỉ đọc. Hãy nâng cấp để tiếp tục thay đổi.",
   "dashboard.billing.readOnly": "Tài khoản của bạn chỉ đọc",
   "dashboard.billing.readOnlyDetail": "Bạn không có gói nào đang hoạt động. Bạn vẫn có thể đọc và xuất secret. Hãy dùng Pro để thay đổi.",
-  "dashboard.billing.trial": "Thời gian dùng thử kết thúc vào {date}. Sau đó, Pro có giá {price} trừ khi bạn hủy.",
+  "dashboard.billing.trial": "Thời gian dùng thử kết thúc vào {date}. Sau đó, {plan} có giá {price} trừ khi bạn hủy.",
   "dashboard.billing.freeEnds": "Gói miễn phí kết thúc vào {date}",
   "dashboard.billing.freeEndsDetail": "Hãy dùng Pro trước ngày đó để tiếp tục thay đổi. Sau đó, bạn vẫn có thể đọc và xuất secret.",
   "dashboard.section.loading": "Đang tải {label}…",

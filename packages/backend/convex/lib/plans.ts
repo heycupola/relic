@@ -124,12 +124,15 @@ function readTime(value: string | undefined): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
+const NEW_PRICING_LAUNCH = "2026-12-24T13:00:00Z";
+
 /**
- * Both dates are ISO 8601 environment variables of the deployment. Until NEW_PRICING_LAUNCHED_AT is
- * set, the old Free and $9 Pro plans stay in force. FREE_PLAN_ENDS_AT has no effect without it.
+ * NEW_PRICING_LAUNCHED_AT, an ISO 8601 environment variable of the deployment, replaces the launch
+ * date. Any other text, such as "off", brings the old Free and $9 Pro plans back. FREE_PLAN_ENDS_AT
+ * has no effect before the launch.
  */
 export function getPricingSchedule(): PricingSchedule {
-  const launchedAt = readTime(process.env.NEW_PRICING_LAUNCHED_AT);
+  const launchedAt = readTime(process.env.NEW_PRICING_LAUNCHED_AT ?? NEW_PRICING_LAUNCH);
   return {
     launchedAt,
     freeEndsAt: launchedAt === null ? null : readTime(process.env.FREE_PLAN_ENDS_AT),

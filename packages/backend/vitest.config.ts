@@ -4,6 +4,8 @@ export default defineConfig({
   test: {
     environment: "edge-runtime",
     setupFiles: ["./test/vitest.setup.ts"],
+    // Tests start before the launch, and the ones about the new pricing set their own date.
+    env: { NEW_PRICING_LAUNCHED_AT: "off" },
     testTimeout: 60_000,
     hookTimeout: 60_000,
     server: {

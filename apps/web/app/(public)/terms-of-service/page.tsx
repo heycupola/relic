@@ -124,8 +124,20 @@ const sections = [
         <div>
           <h3>Subscription Plans</h3>
           <ul>
-            <li>The Service offers Free and paid subscription plans</li>
-            <li>Paid subscriptions are billed in advance on a recurring basis</li>
+            <li>The Service is offered through paid subscription plans</li>
+            <li>
+              A new Pro or Team subscription may start with a 7-day trial. The trial requires a
+              payment method and becomes a paid subscription when it ends, unless you cancel before
+              then
+            </li>
+            <li>
+              Without an active plan, you can still read, export, and delete your data, but you
+              cannot add or change it
+            </li>
+            <li>
+              Paid subscriptions are billed in advance, every month or every year depending on the
+              billing period you choose, and renew until you cancel
+            </li>
             <li>
               We may change our pricing with 30 days&apos; advance notice; continued use after the
               effective date constitutes acceptance of the new pricing

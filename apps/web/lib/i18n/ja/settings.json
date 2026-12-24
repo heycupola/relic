@@ -42,6 +42,7 @@
   "settings.plan.projects": "プロジェクト",
   "settings.plan.proDescription": "Pro は {price} です。請求ポータルで請求書の確認、支払い方法の変更、解約ができます。",
   "settings.plan.freeDescription": "共同作業、より多くのプロジェクト、CI/CD のために Pro へアップグレードしてください。",
+  "settings.plan.memberDescription": "組織の {plan} プランは、組織のプロジェクトとあなたの保管庫に適用されます。個人プロジェクトも作成するには Pro が必要です。",
   "settings.plan.addOns": "アドオン: {items}",
   "settings.plan.opening": "開いています…",
   "settings.plan.openPortal": "請求ポータルを開く",

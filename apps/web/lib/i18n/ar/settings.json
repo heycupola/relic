@@ -42,6 +42,7 @@
   "settings.plan.projects": "المشاريع",
   "settings.plan.proDescription": "تكلفة Pro هي {price}. اعرض الفواتير أو غيّر طريقة الدفع أو ألغِ من بوابة الفوترة.",
   "settings.plan.freeDescription": "انتقل إلى Pro للتعاون والمزيد من المشاريع وCI/CD.",
+  "settings.plan.memberDescription": "تشمل خطة {plan} لمؤسستك مشاريعها وخزنتك. احصل على Pro لإنشاء مشاريع شخصية أيضًا.",
   "settings.plan.addOns": "الإضافات: {items}",
   "settings.plan.opening": "جارٍ الفتح…",
   "settings.plan.openPortal": "فتح بوابة الفوترة",

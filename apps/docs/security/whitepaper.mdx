@@ -154,7 +154,7 @@ The server also stores account records managed by Better Auth (email, passkeys, 
 
 ### Secret history
 
-Each change can write a `secretHistory` row containing the secret ID, key name, version, encrypted value, value type, scope, key version, change type, user ID, and timestamp. History entries are encrypted with the same project key as the current value. Retention is 10 versions on the free plan and 50 on the Pro plan; older rows are deleted.
+Each change can write a `secretHistory` row containing the secret ID, key name, version, encrypted value, value type, scope, key version, change type, user ID, and timestamp. History entries are encrypted with the same project key as the current value. Retention is 50 versions on the Pro and Team plans and 10 without a plan; older rows are deleted.
 
 ### Environment shares
 

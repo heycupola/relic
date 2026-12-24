@@ -42,6 +42,7 @@
   "settings.plan.projects": "Projecten",
   "settings.plan.proDescription": "Pro kost {price}. Bekijk facturen, wijzig je betaalmethode of annuleer in het factureringsportaal.",
   "settings.plan.freeDescription": "Upgrade naar Pro voor samenwerking, meer projecten en CI/CD.",
+  "settings.plan.memberDescription": "Het {plan}-abonnement van je organisatie dekt de projecten ervan en je kluis. Neem Pro om ook persoonlijke projecten te maken.",
   "settings.plan.addOns": "Uitbreidingen: {items}",
   "settings.plan.opening": "Openen…",
   "settings.plan.openPortal": "Factureringsportaal openen",
