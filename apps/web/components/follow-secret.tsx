@@ -110,18 +110,19 @@ export function FollowSecret() {
           onSelect={select}
           className="border-t border-border"
           tabClassName={cn(
-            "relative min-h-16 flex-1 basis-0 border-b border-border bg-muted/40 px-3 py-3 text-start text-[13px] leading-snug not-first:border-s hover:bg-muted/70 sm:px-8 sm:text-[0.9375rem] lg:first:ps-12",
+            "relative min-h-16 flex-1 basis-0 max-sm:flex max-sm:flex-col border-b border-border bg-muted/40 px-3 py-3 text-start text-[13px] leading-snug not-first:border-s hover:bg-muted/70 sm:px-8 sm:text-[0.9375rem] lg:first:ps-12",
             "before:absolute before:inset-x-0 before:top-0 before:h-0.5 before:bg-electric-ink before:opacity-0 before:transition-opacity",
             "aria-selected:border-b-transparent aria-selected:bg-transparent aria-selected:before:opacity-100 aria-selected:hover:bg-transparent",
           )}
         />
-        {/* The scenes share one cell, so the page keeps its height when the tab changes. */}
+        {/* The scenes share one cell and its two rows, the stage and the strip. Both keep their height
+            when the tab changes, so the objects, the line and the button stay where they are. */}
         <div
           ref={panel}
           id={`${id}-panel`}
           role="tabpanel"
           aria-labelledby={`${id}-${selected}`}
-          className="grid"
+          className="grid grid-cols-1 grid-rows-[auto_auto]"
         >
           {SCENES.map(({ title, Scene }, index) => (
             <div
@@ -129,7 +130,7 @@ export function FollowSecret() {
               // A scene that is not shown takes no focus, even in the moment before it is hidden.
               inert={selected !== index}
               className={cn(
-                "col-start-1 row-start-1 flex min-w-0 flex-col",
+                "col-start-1 row-span-2 row-start-1 grid min-w-0 grid-rows-subgrid",
                 selected !== index && "invisible",
               )}
             >
@@ -152,6 +153,9 @@ export function FollowSecret() {
 
 /** How far along the lane a place stands, in percent. Every scene has three places. */
 const at = (index: number) => ((index + 0.5) / 3) * 100;
+
+/** What a scene is about, beside the button. On a narrow screen it has a row to itself in every scene. */
+const detail = "flex min-h-11.5 min-w-0 items-center max-sm:basis-full";
 
 /**
  * A scene from top to bottom: three places on a floor of dots, the lane a value moves along, and a
@@ -180,8 +184,11 @@ function Stage({
   const { shown, nudge } = useContext(SceneContext);
 
   return (
-    <div data-stage={state} className={cn(styles.stage, "flex flex-1 flex-col")}>
-      <div className="relative flex flex-1 flex-col justify-center overflow-hidden pt-7 pb-8 sm:pt-10 sm:pb-11">
+    <div
+      data-stage={state}
+      className={cn(styles.stage, "row-span-2 grid min-w-0 grid-rows-subgrid")}
+    >
+      <div className="relative flex flex-col justify-center overflow-hidden pt-7 pb-8 sm:pt-10 sm:pb-11">
         <StageField state={state} sweep={nudge} paused={!shown} />
         <div className="relative grid grid-cols-3">{places}</div>
         <div className="relative isolate mt-2 grid h-8 grid-cols-3 items-center justify-items-center sm:mt-3">
@@ -190,7 +197,7 @@ function Stage({
       </div>
       <div className="flex flex-col gap-x-10 gap-y-3 border-t border-border px-5 py-4 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:px-12">
         {/* The sentences share one cell, so the strip keeps its height when the sentence changes. */}
-        <div className="grid min-w-0 items-center text-[0.9375rem] leading-relaxed text-pretty lg:max-w-lg lg:flex-1">
+        <div className="grid min-w-0 text-[0.9375rem] leading-relaxed text-pretty lg:max-w-lg lg:flex-1 lg:items-center">
           {results.map(
             (text) =>
               text !== result && (
@@ -203,7 +210,7 @@ function Stage({
             {result}
           </p>
         </div>
-        <div className="flex min-w-0 flex-wrap items-center gap-2 lg:shrink-0 lg:justify-end">
+        <div className="mt-auto flex min-w-0 flex-wrap items-center gap-2 lg:mt-0 lg:shrink-0 lg:justify-end">
           {children}
         </div>
       </div>
@@ -251,7 +258,7 @@ function Place({
           placeLabel,
           "transition-colors duration-300",
           off ? "text-foreground/40 line-through" : "text-foreground/70",
-          mono && "font-mono text-xs",
+          mono && "font-mono text-xs leading-5",
         )}
       >
         {label}
@@ -750,7 +757,7 @@ function RunScene() {
         </>
       }
     >
-      <div lang="en-US" dir="ltr" className="font-mono text-xs">
+      <div lang="en-US" dir="ltr" className={cn(detail, "font-mono text-xs")}>
         <Choice
           label={t("home.followRun")}
           options={RUNS.map(({ name }) => name)}
@@ -883,8 +890,8 @@ function CommitScene() {
         </>
       }
     >
-      {/* Line 4 of src/billing.ts as the editor shows it. On a narrow screen it has a row to itself. */}
-      <div className="flex min-w-0 max-sm:basis-full">
+      {/* Line 4 of src/billing.ts as the editor shows it. */}
+      <div className={detail}>
         <code
           lang="en-US"
           dir="ltr"
@@ -1082,7 +1089,7 @@ function ShareScene() {
       <code
         lang="en-US"
         dir="ltr"
-        className="grid min-w-0 flex-1 basis-full items-center px-3 py-1.5 font-mono text-[11px] leading-relaxed text-foreground/85 sm:basis-56 sm:text-xs lg:max-w-[20rem] lg:flex-none lg:basis-auto"
+        className="grid min-h-11.5 min-w-0 flex-1 basis-full items-center px-3 py-1.5 font-mono text-[11px] leading-relaxed text-foreground/85 sm:basis-56 sm:text-xs lg:max-w-[20rem] lg:flex-none lg:basis-auto"
       >
         {[`relic member remove ${REMOVED}`, `Removed ${REMOVED} and rotated the project key`].map(
           (line, index) => (
