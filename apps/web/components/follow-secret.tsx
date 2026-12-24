@@ -115,14 +115,14 @@ export function FollowSecret() {
             "aria-selected:border-b-transparent aria-selected:bg-transparent aria-selected:before:opacity-100 aria-selected:hover:bg-transparent",
           )}
         />
-        {/* The scenes share one cell and its two rows, the stage and the strip. Both keep their height
-            when the tab changes, so the objects, the line and the button stay where they are. */}
+        {/* The scenes share one cell and its three rows: the stage, the sentence, and what to press.
+            The rows keep their height when the tab changes, so the objects, the line and the button stay where they are. */}
         <div
           ref={panel}
           id={`${id}-panel`}
           role="tabpanel"
           aria-labelledby={`${id}-${selected}`}
-          className="grid grid-cols-1 grid-rows-[auto_auto]"
+          className="grid grid-cols-1 grid-rows-[auto_auto_auto]"
         >
           {SCENES.map(({ title, Scene }, index) => (
             <div
@@ -130,7 +130,7 @@ export function FollowSecret() {
               // A scene that is not shown takes no focus, even in the moment before it is hidden.
               inert={selected !== index}
               className={cn(
-                "col-start-1 row-span-2 row-start-1 grid min-w-0 grid-rows-subgrid",
+                "col-start-1 row-span-3 row-start-1 grid min-w-0 grid-rows-subgrid",
                 selected !== index && "invisible",
               )}
             >
@@ -154,7 +154,7 @@ export function FollowSecret() {
 /** How far along the lane a place stands, in percent. Every scene has three places. */
 const at = (index: number) => ((index + 0.5) / 3) * 100;
 
-/** What a scene is about, beside the button. On a narrow screen it has a row to itself in every scene. */
+/** What a scene is about, beside the button. On a narrow screen it has a row to itself below it. */
 const detail = "flex min-h-11.5 min-w-0 items-center max-sm:basis-full";
 
 /**
@@ -186,7 +186,7 @@ function Stage({
   return (
     <div
       data-stage={state}
-      className={cn(styles.stage, "row-span-2 grid min-w-0 grid-rows-subgrid")}
+      className={cn(styles.stage, "row-span-3 grid min-w-0 grid-rows-subgrid")}
     >
       <div className="relative flex flex-col justify-center overflow-hidden pt-7 pb-8 sm:pt-10 sm:pb-11">
         <StageField state={state} sweep={nudge} paused={!shown} />
@@ -195,9 +195,9 @@ function Stage({
           {lane}
         </div>
       </div>
-      <div className="flex flex-col gap-x-10 gap-y-3 border-t border-border px-5 py-4 sm:px-8 lg:flex-row lg:items-center lg:justify-between lg:px-12">
+      <div className="row-span-2 grid min-w-0 grid-rows-subgrid gap-x-10 border-t border-border px-5 py-4 sm:px-8 lg:flex lg:items-center lg:justify-between lg:px-12">
         {/* The sentences share one cell, so the strip keeps its height when the sentence changes. */}
-        <div className="grid min-w-0 text-[0.9375rem] leading-relaxed text-pretty lg:max-w-lg lg:flex-1 lg:items-center">
+        <div className="grid min-w-0 pb-3 text-[0.9375rem] leading-relaxed text-pretty lg:max-w-lg lg:flex-1 lg:items-center lg:pb-0">
           {results.map(
             (text) =>
               text !== result && (
@@ -210,7 +210,7 @@ function Stage({
             {result}
           </p>
         </div>
-        <div className="mt-auto flex min-w-0 flex-wrap items-center gap-2 lg:mt-0 lg:shrink-0 lg:justify-end">
+        <div className="flex min-w-0 flex-wrap items-center gap-2 max-sm:content-start lg:shrink-0 lg:justify-end">
           {children}
         </div>
       </div>
@@ -565,7 +565,7 @@ function Action({
       aria-disabled={waiting || undefined}
       onClick={() => waiting || onClick()}
       className={cn(
-        "ms-auto inline-flex min-h-11 shrink-0 items-center gap-2 px-4 text-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
+        "ms-auto inline-flex min-h-11 shrink-0 items-center max-sm:order-first max-sm:w-full max-sm:justify-center gap-2 px-4 text-sm aria-disabled:cursor-not-allowed aria-disabled:opacity-50",
         primaryButton,
         next && styles.next,
       )}
@@ -593,7 +593,11 @@ function Choice({
   onSelect: (index: number) => void;
 }) {
   return (
-    <div role="group" aria-label={label} className="flex border border-foreground/20 text-sm">
+    <div
+      role="group"
+      aria-label={label}
+      className="flex border border-foreground/20 text-sm max-sm:w-full"
+    >
       {options.map((option, index) => (
         <button
           key={index}
@@ -601,7 +605,7 @@ function Choice({
           aria-pressed={selected === index}
           onClick={() => onSelect(index)}
           className={cn(
-            "min-h-11 px-4 text-foreground/65 transition-colors hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background",
+            "min-h-11 px-4 max-sm:flex-1 text-foreground/65 transition-colors hover:text-foreground aria-pressed:bg-foreground aria-pressed:text-background max-sm:aria-pressed:bg-muted max-sm:aria-pressed:text-foreground",
             focusRing,
             next === index && styles.next,
           )}
@@ -896,7 +900,7 @@ function CommitScene() {
           lang="en-US"
           dir="ltr"
           className={cn(
-            "min-w-0 truncate px-3 py-2.5 font-mono text-xs transition-colors sm:text-[13px]",
+            "min-w-0 truncate px-3 py-2.5 font-mono text-xs transition-colors max-sm:flex-1 max-sm:py-3.5 sm:text-[13px]",
             leaked ? "bg-(--leak)/15" : "bg-electric-ink/10",
           )}
         >
@@ -1089,7 +1093,7 @@ function ShareScene() {
       <code
         lang="en-US"
         dir="ltr"
-        className="grid min-h-11.5 min-w-0 flex-1 basis-full items-center px-3 py-1.5 font-mono text-[11px] leading-relaxed text-foreground/85 sm:basis-56 sm:text-xs lg:max-w-[20rem] lg:flex-none lg:basis-auto"
+        className="grid min-h-11.5 min-w-0 flex-1 basis-full items-center px-3 py-1.5 max-sm:bg-muted font-mono text-[11px] leading-relaxed text-foreground/85 sm:basis-56 sm:text-xs lg:max-w-[20rem] lg:flex-none lg:basis-auto"
       >
         {[`relic member remove ${REMOVED}`, `Removed ${REMOVED} and rotated the project key`].map(
           (line, index) => (
