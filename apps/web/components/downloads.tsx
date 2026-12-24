@@ -1,9 +1,9 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { ArrowUpRight, Download } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Download } from "lucide-react";
 import Link from "next/link";
-import { type ComponentType, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ComponentType, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import {
   AGENTS_PATH,
@@ -15,8 +15,9 @@ import {
   SITE_VSCODE_URL,
 } from "@/lib/site";
 import { DESKTOP_INSTALL_COMMAND } from "@/lib/site-copy";
-import { focusRing, primaryButton } from "@/lib/styles";
-import { ChromeScene, EditorScene, MenuBarScene, WebScene } from "./client-scenes";
+import { focusRing } from "@/lib/styles";
+import { ChromePicture, EditorPicture, MenuBarPicture, WebPicture } from "./client-pictures";
+import { TerminalScene } from "./client-scenes";
 import { CopyCommand } from "./copy-command";
 import { DotField } from "./dots";
 import { Installer } from "./installer";
@@ -46,76 +47,8 @@ const SERVERS: { title: string | { id: MessageKey }; text: MessageKey; href: str
   },
 ];
 
-/** A file, a store or a place on this page. The app routes are left to `Link`. */
-export function DownloadButton({ href, label }: { href: string; label: MessageKey }) {
-  const { t } = useI18n();
-  const className = `inline-flex min-h-11 items-center gap-2 px-5 text-sm ${primaryButton}`;
-  if (href.startsWith("/") && href !== MAC_DOWNLOAD_PATH) {
-    return (
-      <Link href={href} className={className}>
-        {t(label)}
-      </Link>
-    );
-  }
-  const external = href.startsWith("https:");
-  return (
-    <a
-      href={href}
-      className={className}
-      {...(external && { target: "_blank", rel: "noopener noreferrer" })}
-    >
-      {!external && <Download className="size-4" aria-hidden="true" />}
-      {t(label)}
-      {external && <ArrowUpRight className="size-4 rtl:-scale-x-100" aria-hidden="true" />}
-    </a>
-  );
-}
-
-export function DownloadCli({ release }: { release?: { version: string; href: string } }) {
-  const { t } = useI18n();
-  return (
-    <SectionWrapper label={t("home.clientCli")} id="cli">
-      <div className="site-container">
-        <SectionHead title={t("home.clientCli")} lead={t("download.first")}>
-          {release && (
-            <SectionLink href={release.href}>
-              {t("download.release", { version: release.version })}
-            </SectionLink>
-          )}
-        </SectionHead>
-      </div>
-      <div className="mx-auto grid w-full max-w-5xl divide-y divide-border border-t border-border md:grid-cols-[3fr_2fr] md:divide-x md:divide-y-0">
-        <div className="min-w-0 px-5 py-6 sm:px-8 lg:ps-12">
-          <h3 className="mb-2 font-medium">{t("common.install")}</h3>
-          <Installer />
-        </div>
-        <div className="flex min-w-0 flex-col">
-          <h3 className="px-5 pt-6 pb-3 font-medium sm:px-8">{t("download.files")}</h3>
-          <ul className="flex flex-1 flex-col divide-y divide-border border-t border-border">
-            {FILES.map(({ system, chip, file }) => (
-              <li key={file} className="flex flex-1">
-                <a
-                  href={`${LATEST}/${file}`}
-                  className="group flex min-h-12 flex-1 items-center gap-3 px-5 text-sm transition-colors hover:bg-muted/30 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground sm:px-8 lg:pe-12"
-                >
-                  <span className="font-medium">{system}</span>
-                  <span className="text-foreground/60">{chip}</span>
-                  <Download
-                    className="ms-auto size-4 text-foreground/50 transition-colors group-hover:text-foreground"
-                    aria-hidden="true"
-                  />
-                </a>
-              </li>
-            ))}
-          </ul>
-        </div>
-      </div>
-    </SectionWrapper>
-  );
-}
-
 /** Plays a scene from its start when it comes into view. */
-function Stage({ Scene, className }: { Scene: ComponentType; className?: string }) {
+function Preview({ children, className }: { children: ReactNode; className: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState(false);
 
@@ -137,128 +70,195 @@ function Stage({ Scene, className }: { Scene: ComponentType; className?: string 
     <div
       ref={ref}
       aria-hidden="true"
-      className={cn("relative overflow-hidden px-4 py-6 sm:px-8 sm:py-10", className)}
+      className={cn("relative shrink-0 overflow-hidden", className)}
     >
       <DotField />
-      <div key={String(seen)} className="relative h-[23rem]">
-        <Scene />
-      </div>
+      <Fragment key={String(seen)}>{children}</Fragment>
     </div>
   );
 }
 
-interface AppProps {
+const APPS: {
+  /** The place of the app on the page, such as `/download#mac`. */
   id: string;
   title: MessageKey;
   text: MessageKey;
-  needs?: MessageKey;
-  children: ReactNode;
+  action: { href: string; label: MessageKey };
+  Picture: ComponentType;
+}[] = [
+  {
+    id: "mac",
+    title: "home.clientDesktop",
+    text: "home.clientDesktopText",
+    action: { href: MAC_DOWNLOAD_PATH, label: "download.nav" },
+    Picture: MenuBarPicture,
+  },
+  {
+    id: "editor",
+    title: "home.clientEditor",
+    text: "download.editorText",
+    action: { href: SITE_VSCODE_URL, label: "dashboard.commands.install" },
+    Picture: EditorPicture,
+  },
+  {
+    id: "chrome",
+    title: "home.clientChrome",
+    text: "home.clientChromeText",
+    action: { href: SITE_CHROME_URL, label: "dashboard.commands.install" },
+    Picture: ChromePicture,
+  },
+  {
+    id: "web",
+    title: "home.clientWeb",
+    text: "download.webText",
+    action: { href: "/dashboard/projects", label: "download.open" },
+    Picture: WebPicture,
+  },
+];
+
+interface AppActionProps {
+  href: string;
+  label: MessageKey;
+  /** The element that names the app. "Install" alone does not say what it installs. */
+  describedBy: string;
 }
 
-function AppText({
-  id,
-  title,
-  text,
-  needs,
-  children,
-  className,
-}: AppProps & { className?: string }) {
+/** The one action of an app. Its link covers the whole card. */
+function AppAction({ href, label, describedBy }: AppActionProps) {
+  const { t } = useI18n();
+  const id = `${describedBy}-action`;
+  const external = href.startsWith("https:");
+  const page = !external && href !== MAC_DOWNLOAD_PATH;
+  const Icon = external ? ArrowUpRight : page ? ArrowRight : Download;
+  const link = {
+    href,
+    id,
+    "aria-labelledby": `${id} ${describedBy}`,
+    className:
+      "mt-auto inline-flex items-center gap-1.5 self-start text-sm font-medium text-foreground/80 transition-colors group-hover:text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-foreground",
+    children: (
+      <>
+        {t(label)}
+        <Icon
+          className={cn("size-4", Icon !== Download && "rtl:-scale-x-100")}
+          aria-hidden="true"
+        />
+      </>
+    ),
+  };
+  if (page) return <Link {...link} />;
+  return <a {...link} {...(external && { target: "_blank", rel: "noopener noreferrer" })} />;
+}
+
+/** Every way to use Relic on one screen: the CLI and terminal UI first, then a card for each app. */
+export function DownloadGrid() {
   const { t } = useI18n();
   return (
-    <div className={cn("flex min-w-0 flex-col px-5 py-6 sm:px-8 sm:py-8", className)}>
-      <h3 id={id} className="scroll-mt-28 text-lg font-medium tracking-tight">
-        {t(title)}
-      </h3>
-      <p className="mt-2 text-[0.9375rem] leading-relaxed text-pretty text-foreground/70">
-        {t(text)}
-      </p>
-      {needs && <p className="mt-2 text-sm text-foreground/55">{t(needs)}</p>}
-      <div className="mt-6 space-y-4">{children}</div>
-    </div>
+    <SectionWrapper label={t("download.everywhere")}>
+      <div className="mx-auto w-full max-w-5xl">
+        <article id="cli" className="grid scroll-mt-20 lg:grid-cols-[11fr_9fr]">
+          <div className="min-w-0 px-5 py-6 sm:px-8 sm:py-8 lg:py-10 lg:ps-12">
+            <h2 className="site-heading">{t("home.clientCli")}</h2>
+            <p className="mt-2 text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
+              {t("download.first")}
+            </p>
+            <div className="mt-4">
+              <Installer />
+            </div>
+          </div>
+          <Preview className="h-[17rem] border-t border-border sm:h-[19rem] lg:h-auto lg:min-h-[17.5rem] lg:border-s lg:border-t-0">
+            {/* The window is drawn larger and scaled down, so its lines fit. Its lower border is out of view. */}
+            <div className="absolute top-0 left-0 h-[calc(125%+2px)] w-[125%] origin-top-left scale-80 px-6 pt-8 sm:px-10 sm:pt-10 lg:pe-[3.75rem]">
+              <TerminalScene />
+            </div>
+          </Preview>
+        </article>
+        <ul className="grid gap-x-4 gap-y-8 min-[22rem]:grid-cols-2 border-t border-border px-5 py-6 sm:gap-x-6 sm:px-8 sm:py-8 lg:grid-cols-4 lg:px-12 lg:pt-7">
+          {APPS.map(({ id, title, text, action, Picture }) => (
+            <li key={id} id={id} className="group relative flex min-w-0 scroll-mt-20 flex-col">
+              <Picture />
+              <h2 id={`${id}-name`} className="mt-4 font-medium">
+                {t(title)}
+              </h2>
+              <p className="mt-0.5 mb-3 text-sm leading-relaxed text-pretty text-foreground/60">
+                {t(text)}
+              </p>
+              <AppAction {...action} describedBy={`${id}-name`} />
+            </li>
+          ))}
+        </ul>
+      </div>
+    </SectionWrapper>
   );
 }
 
-export function DownloadApps() {
+interface MethodProps {
+  title: MessageKey;
+  note?: ReactNode;
+  docs: string;
+  children: ReactNode;
+}
+
+function Method({ title, note, docs, children }: MethodProps) {
   const { t } = useI18n();
   return (
-    <SectionWrapper label={t("download.apps")} id="apps">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 px-5 py-3.5 sm:px-8 md:min-h-20 md:grid-cols-[14rem_minmax(0,1fr)_auto] lg:grid-cols-[17rem_minmax(0,1fr)_auto] lg:px-12">
+      <div className="min-w-0">
+        <h3 className="font-medium">{t(title)}</h3>
+        {note && <div className="text-sm text-pretty text-foreground/60">{note}</div>}
+      </div>
+      <div className="min-w-0 max-md:order-last max-md:col-span-2">{children}</div>
+      <SectionLink href={`${SITE_DOCS_URL}/guides/${docs}`}>{t("home.clientsDocs")}</SectionLink>
+    </li>
+  );
+}
+
+/** The other ways to install each app, one row for each. */
+export function DownloadMethods({ release }: { release?: { version: string; href: string } }) {
+  const { t } = useI18n();
+  const file =
+    "inline-flex min-h-11 items-center gap-1.5 text-sm text-foreground/65 transition-colors hover:text-foreground";
+  return (
+    <SectionWrapper label={t("common.installMethods")} id="methods">
       <div className="site-container">
-        <SectionHead title={t("download.apps")} />
+        <SectionHead title={t("common.installMethods")} />
       </div>
-      <div className="mx-auto w-full max-w-5xl divide-y divide-border border-t border-border">
-        <div className="grid md:grid-cols-2">
-          <Stage Scene={MenuBarScene} className="border-border md:order-2 md:border-s" />
-          <AppText
-            id="mac"
-            title="home.clientDesktop"
-            text="home.clientDesktopText"
-            needs="download.macNeeds"
-            className="border-border max-md:border-t md:justify-center lg:ps-12"
-          >
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <DownloadButton href={MAC_DOWNLOAD_PATH} label="download.mac" />
-              <SectionLink href={`${SITE_DOCS_URL}/guides/desktop-app`}>
-                {t("home.clientsDocs")}
-              </SectionLink>
-            </div>
-            <CopyCommand command={DESKTOP_INSTALL_COMMAND} compact />
-          </AppText>
-        </div>
-        <div className="grid divide-y divide-border md:grid-cols-2 md:divide-x md:divide-y-0">
-          <div className="min-w-0">
-            <Stage Scene={EditorScene} className="border-b border-border" />
-            <AppText
-              id="editor"
-              title="home.clientEditor"
-              text="home.clientEditorText"
-              needs="download.needsCli"
-              className="lg:ps-12"
-            >
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                <DownloadButton href={SITE_VSCODE_URL} label="home.clientEditorAction" />
-                <SectionLink href={SITE_OPENVSX_URL}>{t("home.clientEditorAlt")}</SectionLink>
-              </div>
-            </AppText>
-          </div>
-          <div className="min-w-0">
-            <Stage Scene={ChromeScene} className="border-b border-border" />
-            <AppText
-              id="chrome"
-              title="home.clientChrome"
-              text="home.clientChromeText"
-              needs="download.needsCli"
-              className="lg:pe-12"
-            >
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                <DownloadButton href={SITE_CHROME_URL} label="download.chrome" />
-                <SectionLink href={`${SITE_DOCS_URL}/guides/browser-extension`}>
-                  {t("home.clientsDocs")}
-                </SectionLink>
-              </div>
-              <div>
-                <p className="mb-2 text-sm text-foreground/70">{t("download.connect")}</p>
-                <CopyCommand command="relic browser install" compact />
-              </div>
-            </AppText>
-          </div>
-        </div>
-        <div className="grid md:grid-cols-[3fr_2fr]">
-          <Stage Scene={WebScene} className="border-border md:border-e" />
-          <AppText
-            id="web"
-            title="home.clientWeb"
-            text="home.clientWebText"
-            className="border-border max-md:border-t md:justify-center lg:pe-12"
-          >
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-              <DownloadButton href="/dashboard/projects" label="home.clientWebAction" />
-              <SectionLink href={`${SITE_DOCS_URL}/guides/web-vault`}>
-                {t("home.clientsDocs")}
-              </SectionLink>
-            </div>
-          </AppText>
-        </div>
-      </div>
+      <ul className="mx-auto w-full max-w-5xl divide-y divide-border border-t border-border">
+        <Method
+          title="home.clientCli"
+          docs="cli"
+          note={
+            release && (
+              <Link
+                href={release.href}
+                className={`transition-colors hover:text-foreground ${focusRing}`}
+              >
+                {t("download.release", { version: release.version })}
+              </Link>
+            )
+          }
+        >
+          <ul className="flex flex-wrap gap-x-5">
+            {FILES.map(({ system, chip, file: name }) => (
+              <li key={name}>
+                <a href={`${LATEST}/${name}`} className={cn(file, focusRing)}>
+                  {system} {chip}
+                  <Download className="size-3.5" aria-hidden="true" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        </Method>
+        <Method title="home.clientDesktop" docs="desktop-app" note={t("download.macNeeds")}>
+          <CopyCommand command={DESKTOP_INSTALL_COMMAND} bare />
+        </Method>
+        <Method title="home.clientEditor" docs="editor">
+          <SectionLink href={SITE_OPENVSX_URL}>{t("home.clientEditorAlt")}</SectionLink>
+        </Method>
+        <Method title="home.clientChrome" docs="browser-extension" note={t("download.connect")}>
+          <CopyCommand command="relic browser install" bare />
+        </Method>
+      </ul>
     </SectionWrapper>
   );
 }
@@ -276,7 +276,7 @@ export function DownloadServers() {
             <Link
               href={href}
               {...(href.startsWith("https:") && { target: "_blank", rel: "noopener noreferrer" })}
-              className={`group flex-1 px-5 py-6 transition-colors hover:bg-muted/30 sm:px-8 sm:py-7 ${focusRing} focus-visible:-outline-offset-2`}
+              className={`group flex-1 px-5 py-6 transition-colors hover:bg-muted/30 sm:px-8 sm:py-7 lg:in-[li:first-child]:ps-12 lg:in-[li:last-child]:pe-12 ${focusRing} focus-visible:-outline-offset-2`}
             >
               <h3 className="flex items-center justify-between gap-4 font-medium">
                 {typeof title === "string" ? title : t(title.id)}
