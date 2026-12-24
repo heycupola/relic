@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.2
+
+### Patch Changes
+
+- 70c5281: Update dependencies with known security issues.
+
 ## 0.3.1
 
 ### Patch Changes
