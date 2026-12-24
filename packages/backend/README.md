@@ -154,7 +154,13 @@ Both dates are optional ISO 8601 environment variables. While `NEW_PRICING_LAUNC
 
 1. Create the `pro_12` ($12 a month) and `pro_12_yearly` ($120 a year) plans in Autumn, each with the `projects` feature and its $2 a month add-on. Put them in the same group as `pro_plan`, so an account has only one of them. Checkout adds the 7-day trial.
 2. Create the `team` plan in Autumn: $30 a month, with a non-consumable `seats` feature that includes 3 and costs $10 a month, usage based, for each one above that. Turn on proration for seats that are added or removed. Checkout adds the 7-day trial, once per organization. Before an organization on Team moves to Enterprise, cancel its subscription.
-3. Set `NEW_PRICING_LAUNCHED_AT`. New accounts then start without a plan and can take the trial of the new Pro, and organizations can start Team.
+   The script below creates the plans of both steps and leaves existing ones alone. Without `--apply` it only lists what is missing, and it needs `--live` outside the sandbox:
+
+   ```bash
+   AUTUMN_SECRET_KEY=... bun scripts/create-autumn-plans.ts
+   ```
+
+3. Release the website and set `NEW_PRICING_LAUNCHED_AT` at the same time, since the public price list doesn't read the variable. New accounts then start without a plan and can take the trial of the new Pro, and organizations can start Team.
 4. Set `FREE_PLAN_ENDS_AT` at least 30 days ahead. Existing Free accounts keep the plan until then.
 5. Send the notice. It goes out once per account and refuses to run with less than 30 days left. Start with the dry run, which only counts:
 

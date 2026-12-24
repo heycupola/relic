@@ -9,5 +9,5 @@
     "esModuleInterop": true,
     "moduleResolution": "bundler"
   },
-  "include": ["convex/**/*", "emails/**/*"]
+  "include": ["convex/**/*", "emails/**/*", "scripts/**/*"]
 }
