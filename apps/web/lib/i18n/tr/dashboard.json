@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "Tam erişim için kalan gün: {days}. Sonrasında hesabınız salt okunur olur. Değişiklik yapmaya devam etmek için yükseltin.",
   "dashboard.billing.readOnly": "Hesabınız salt okunur",
   "dashboard.billing.readOnlyDetail": "Etkin bir planınız yok. Secret’larınızı okumaya ve dışa aktarmaya devam edebilirsiniz. Değişiklik yapmak için Pro’ya geçin.",
-  "dashboard.billing.trial": "Denemeniz {date} tarihinde bitiyor. İptal etmezseniz sonrasında Pro {price}.",
+  "dashboard.billing.trial": "Denemeniz {date} tarihinde bitiyor. İptal etmezseniz sonrasında {plan} {price}.",
   "dashboard.billing.freeEnds": "Ücretsiz plan {date} tarihinde sona eriyor",
   "dashboard.billing.freeEndsDetail": "Değişiklik yapmaya devam etmek için bu tarihten önce Pro’ya geçin. Sonrasında da secret’larınızı okuyabilir ve dışa aktarabilirsiniz.",
   "dashboard.section.loading": "{label} yükleniyor…",

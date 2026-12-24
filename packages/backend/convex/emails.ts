@@ -31,6 +31,7 @@ const emailData = v.union(
     userName: v.string(),
     endsAt: v.number(),
     priceUsd: v.number(),
+    yearlyPriceUsd: v.number(),
     trialDays: v.number(),
   }),
   v.object({

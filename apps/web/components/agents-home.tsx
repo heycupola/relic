@@ -1,12 +1,15 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { type ComponentProps, Fragment, type ReactNode, useState } from "react";
+import { MCP_CLIENTS } from "@/lib/agent-setup";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import { AGENTS_PATH } from "@/lib/site";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 import { DotField } from "./dots";
+import { AgentIcon } from "./icons/agent-icons";
 import { Frame } from "./scene";
 import { SectionHead } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
@@ -268,15 +271,44 @@ export function AgentsHome() {
             "border-border py-6 max-lg:border-t lg:col-start-1 lg:row-start-3 lg:flex lg:items-end lg:pb-9",
           )}
         >
-          <Link
-            href={AGENTS_PATH}
-            className={`inline-flex min-h-11 items-center px-5 text-sm font-medium ${secondaryButton}`}
-          >
-            {t("home.agentsSetup")}
-          </Link>
+          <SetupLink />
         </div>
       </div>
     </SectionWrapper>
+  );
+}
+
+/** The link to the setup page. It shows the agents that Relic can be set up in. */
+function SetupLink() {
+  const { t } = useI18n();
+  return (
+    <Link
+      href={AGENTS_PATH}
+      className={`group inline-flex min-h-12 items-stretch text-sm font-medium ${secondaryButton}`}
+    >
+      <span
+        aria-hidden="true"
+        className="flex items-center gap-2.5 border-e border-foreground/20 px-3.5 transition-colors group-hover:border-foreground/40"
+      >
+        {MCP_CLIENTS.map((client, index) => (
+          // On hover the marks light up one after the other.
+          <span
+            key={client}
+            style={{ transitionDelay: `${index * 45}ms` }}
+            className="text-foreground/65 transition-colors duration-300 group-hover:text-ink group-focus-visible:text-ink"
+          >
+            <AgentIcon client={client} className="size-4" />
+          </span>
+        ))}
+      </span>
+      <span className="flex items-center gap-2 px-4">
+        {t("home.agentsSetup")}
+        <ArrowRight
+          aria-hidden="true"
+          className="size-4 shrink-0 text-ink transition-transform duration-300 motion-safe:group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:motion-safe:group-hover:-translate-x-0.5"
+        />
+      </span>
+    </Link>
   );
 }
 

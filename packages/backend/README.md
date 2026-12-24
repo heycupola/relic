@@ -66,6 +66,7 @@ Better Auth registers the remaining `/api/auth/*` routes in the default Convex r
 | ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
 | `user.ts`                | Current user, checkout/portal links, account deletion, cron emails                                                |
 | `billing.ts`             | Plan refresh from Autumn, usage sync, billing overview                                                            |
+| `organizationBilling.ts` | Team checkout, billing portal, member count sync and cancellation                                                 |
 | `userKey.ts`             | Encryption key storage and rotation                                                                               |
 | `project.ts`             | Project CRUD, archive/unarchive, plan-gated creation                                                              |
 | `projectShare.ts`        | Collaborator sharing, revocation, atomic key rotation                                                             |
@@ -128,14 +129,16 @@ Entitlements live on the user record (`hasPro`, `planDowngradedAt`) and are chec
 
 - Checkout and billing portal links are created through `lib/autumn.ts`.
 - The Autumn webhook, and `billing.refreshMyPlan` after checkout, schedule `billing._refreshPlan`, which reads the customer from Autumn and applies it.
-- Paid add-on usage (extra projects, extra shares) is reported to Autumn by a single-flight `billingSync` job that only sends the delta.
+- Paid add-on usage (extra projects, extra shares, organization members) is reported to Autumn by a single-flight `billingSync` job that only sends the delta.
+- An organization is its own Autumn customer, `org_<organizationId>`. `organizationBilling.ts` starts and refreshes its Team subscription and stores the result in `organizationPlan`. `isSubscribed` tells it apart from a plan set by hand with `organizationProject._setOrganizationPlan`, which Autumn never ends.
 
-| Plan               | Price     | Projects | Collaborators per project | Add-ons                                  | SSO and SCIM |
-| ------------------ | --------- | -------- | ------------------------- | ---------------------------------------- | ------------ |
-| Free               | $0        | 1        | Sharing not available     | --                                       | No           |
-| Pro (`pro_plan`)   | $9/month  | 5        | 5                         | $2 per extra project, $1 per extra share | Yes          |
-| New Pro (`pro_12`) | $12/month | 5        | 2, no more can be added   | $2 per extra project                     | No           |
-| No plan            | --        | 0        | Sharing not available     | --                                       | No           |
+| Plan                                | Price                       | Projects                             | Collaborators per project | Add-ons                                  | SSO and SCIM |
+| ----------------------------------- | --------------------------- | ------------------------------------ | ------------------------- | ---------------------------------------- | ------------ |
+| Free                                | $0                          | 1                                    | Sharing not available     | --                                       | No           |
+| Pro (`pro_plan`)                    | $9/month                    | 5                                    | 5                         | $2 per extra project, $1 per extra share | Yes          |
+| New Pro (`pro_12`, `pro_12_yearly`) | $12/month or $120/year      | 5                                    | 2, no more can be added   | $2 per extra project                     | No           |
+| Team (`team`)                       | $10/person/month, minimum 3 | Unlimited, owned by the organization | Every member              | --                                       | Yes          |
+| No plan                             | --                          | 0                                    | Sharing not available     | --                                       | No           |
 
 The new Pro and "No plan" apply only after the launch date below. `pro_plan` subscribers keep their price and limits. The Autumn plan and the trial end of each subscriber are stored in `userPlan`; a Pro user without a row is on `pro_plan`.
 
@@ -147,12 +150,20 @@ Required environment variables: `AUTUMN_SECRET_KEY`, `AUTUMN_WEBHOOK_SECRET`.
 
 ### Launching the new pricing
 
-Both dates are optional ISO 8601 environment variables. While `NEW_PRICING_LAUNCHED_AT` is unset, Free and the $9 Pro stay in force.
+The launch date is `NEW_PRICING_LAUNCH` in `convex/lib/plans.ts`. The environment variable `NEW_PRICING_LAUNCHED_AT` (ISO 8601) replaces it, and `off` brings Free and the $9 Pro back.
 
-1. Create the `pro_12` plan in Autumn with the `projects` feature and its $2 add-on. Checkout adds the 7-day trial.
-2. Set `NEW_PRICING_LAUNCHED_AT`. New accounts then start without a plan and can take the trial of the new Pro.
-3. Set `FREE_PLAN_ENDS_AT` at least 30 days ahead. Existing Free accounts keep the plan until then.
-4. Send the notice. It goes out once per account and refuses to run with less than 30 days left. Start with the dry run, which only counts:
+1. The plans live in `convex/lib/autumnPlans.ts`: `pro_12`, `pro_12_yearly` and `team`, with the prices from `convex/lib/plans.ts`. Each production deploy runs `billing:_setUpPlans`, which creates the missing ones in the deployment's Autumn account, never changes an existing one, and fails when a price differs. Team seats are prepaid, because usage-based seats would only be billed at the end of the period, and not at all after an immediate cancellation. Checkout adds the 7-day trial.
+2. Try changes in the Autumn sandbox first. Without `--apply` the script only lists what is missing:
+
+   ```bash
+   AUTUMN_SECRET_KEY=... bun scripts/create-autumn-plans.ts
+   ```
+
+   Before an organization on Team moves to Enterprise, cancel its subscription.
+
+3. Release the website together with the date, since the public price list doesn't read it. New accounts then start without a plan and can take the trial of the new Pro, and organizations can start Team.
+4. Set `FREE_PLAN_ENDS_AT` at least 30 days ahead. Existing Free accounts keep the plan until then.
+5. Send the notice. It goes out once per account and refuses to run with less than 30 days left. Start with the dry run, which only counts:
 
    ```bash
    bunx convex run billing:_announceFreeEnd '{"dryRun": true}' --prod

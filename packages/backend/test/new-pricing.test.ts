@@ -8,6 +8,7 @@ import {
   getPlanState,
   LEGACY_PRO_PLAN_ID,
   PRO_PLAN_ID,
+  PRO_YEARLY_PLAN_ID,
 } from "../convex/lib/plans";
 import schema from "../convex/schema";
 import {
@@ -144,20 +145,54 @@ describe("new pricing", () => {
   test("checkout sells the $9 plan before the launch and the trial after it", async () => {
     await owner.asUser.action(api.user.getProPlan, {});
     launch();
-    await owner.asUser.action(api.user.getProPlan, {});
+    await owner.asUser.action(api.user.getProPlan, { interval: "month" });
+    await owner.asUser.action(api.user.getProPlan, { interval: "year" });
 
     expect(mockBilling.checkouts).toEqual([
       { customerId: owner.userId, planId: LEGACY_PRO_PLAN_ID, trial: false },
       { customerId: owner.userId, planId: PRO_PLAN_ID, trial: true },
+      { customerId: owner.userId, planId: PRO_YEARLY_PLAN_ID, trial: true },
     ]);
+  });
+
+  test("the yearly plan is not sold before the launch", async () => {
+    await owner.asUser.action(api.user.getProPlan, { interval: "year" });
+    expect(mockBilling.checkouts).toEqual([
+      { customerId: owner.userId, planId: LEGACY_PRO_PLAN_ID, trial: false },
+    ]);
+  });
+
+  test("clients that send no interval get the page where the person picks one", async () => {
+    launch();
+    const link = await owner.asUser.action(api.user.getProPlan, {});
+    expect(JSON.stringify(link)).toContain("/dashboard?action=upgrade");
+    expect(mockBilling.checkouts).toEqual([]);
+  });
+
+  test("the yearly plan has the rights of Pro and shows its own price", async () => {
+    launchBeforeSignup();
+    await subscribe(owner, PRO_YEARLY_PLAN_ID);
+    expect(await owner.asUser.query(api.billing.getBillingOverview, {})).toMatchObject({
+      plan: "pro",
+      priceUsd: 120,
+      interval: "year",
+      canWrite: true,
+      limits: { includedProjects: 5, includedSharesPerProject: 2, canPurchaseShares: false },
+    });
   });
 
   test("the overview offers what checkout sells", async () => {
     const offer = async () => (await owner.asUser.query(api.billing.getBillingOverview, {})).offer;
-    expect(await offer()).toMatchObject({ priceUsd: 9, trialDays: 0, limits: { sso: true } });
+    expect(await offer()).toMatchObject({
+      priceUsd: 9,
+      yearlyPriceUsd: null,
+      trialDays: 0,
+      limits: { sso: true },
+    });
     launch();
     expect(await offer()).toMatchObject({
       priceUsd: 12,
+      yearlyPriceUsd: 120,
       trialDays: 7,
       limits: { includedSharesPerProject: 2, canPurchaseShares: false, sso: false },
     });
@@ -167,7 +202,7 @@ describe("new pricing", () => {
     await setPlan(t, owner.userId, "pro");
     await setPlan(t, owner.userId, "free");
     launch();
-    await owner.asUser.action(api.user.getProPlan, {});
+    await owner.asUser.action(api.user.getProPlan, { interval: "month" });
     expect(mockBilling.checkouts.at(-1)).toMatchObject({ planId: PRO_PLAN_ID, trial: false });
   });
 

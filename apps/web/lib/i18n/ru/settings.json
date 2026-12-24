@@ -42,6 +42,7 @@
   "settings.plan.projects": "Проекты",
   "settings.plan.proDescription": "Pro стоит {price}. Смотрите счета, меняйте способ оплаты или отменяйте в портале оплаты.",
   "settings.plan.freeDescription": "Перейдите на Pro для совместной работы, большего числа проектов и CI/CD.",
+  "settings.plan.memberDescription": "План {plan} вашей организации охватывает её проекты и ваше хранилище. Чтобы создавать и личные проекты, подключите Pro.",
   "settings.plan.addOns": "Дополнения: {items}",
   "settings.plan.opening": "Открываем…",
   "settings.plan.openPortal": "Открыть портал оплаты",

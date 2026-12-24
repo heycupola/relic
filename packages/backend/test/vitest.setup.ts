@@ -47,6 +47,9 @@ vi.mock("../convex/resend", () => ({
 const { _mockBilling } = vi.hoisted(() => {
   type Customer = {
     hasActivePro: boolean;
+    hasActiveTeam?: boolean;
+    teamTrialEndsAt?: number;
+    teamSeats?: number;
     planId?: string;
     trialEndsAt?: number;
     usage: Record<string, number>;
@@ -54,7 +57,7 @@ const { _mockBilling } = vi.hoisted(() => {
 
   class MockBilling {
     customers = new Map<string, Customer>();
-    checkouts: { customerId: string; planId: string; trial: boolean }[] = [];
+    checkouts: { customerId: string; planId: string; trial: boolean; seats?: number }[] = [];
     cancelled: { customerId: string; planId: string }[] = [];
     tracked: { customerId: string; featureId: string; value: number }[] = [];
     failCancellation = false;
@@ -81,6 +84,17 @@ const { _mockBilling } = vi.hoisted(() => {
       });
     }
 
+    setTeam(customerId: string, hasActiveTeam: boolean, trialEndsAt?: number) {
+      const customer = this.customer(customerId);
+      customer.hasActiveTeam = hasActiveTeam;
+      customer.teamTrialEndsAt = trialEndsAt;
+      customer.teamSeats ??= 3;
+    }
+
+    getTeamSeats(customerId: string): number | undefined {
+      return this.customer(customerId).teamSeats;
+    }
+
     getUsage(customerId: string, featureId: string): number {
       return this.customer(customerId).usage[featureId] ?? 0;
     }
@@ -96,10 +110,31 @@ const { _mockBilling } = vi.hoisted(() => {
     api = {
       getSnapshot: async ({ id }: { id: string }) => {
         const customer = this.customer(id);
-        const { hasActivePro, planId, trialEndsAt } = customer;
+        const {
+          hasActivePro,
+          hasActiveTeam = false,
+          teamTrialEndsAt,
+          teamSeats,
+          planId,
+          trialEndsAt,
+        } = customer;
         return hasActivePro
-          ? { hasActivePro, planId, trialEndsAt, usage: { ...customer.usage } }
-          : { hasActivePro, usage: { ...customer.usage } };
+          ? {
+              hasActivePro,
+              hasActiveTeam,
+              teamTrialEndsAt,
+              teamSeats,
+              planId,
+              trialEndsAt,
+              usage: { ...customer.usage },
+            }
+          : {
+              hasActivePro,
+              hasActiveTeam,
+              teamTrialEndsAt,
+              teamSeats,
+              usage: { ...customer.usage },
+            };
       },
       track: async (customerId: string, featureId: string, value: number) => {
         const customer = this.customer(customerId);
@@ -115,12 +150,23 @@ const { _mockBilling } = vi.hoisted(() => {
       },
       createPortalUrl: async (customerId: string) =>
         `https://billing.withrelic.com/mock/${customerId}`,
-      cancelProImmediately: async (customerId: string, planId: string) => {
+      createTeamCheckoutUrl: async (
+        { id }: { id: string },
+        { trial, seats }: { trial: boolean; seats: number },
+      ) => {
+        this.checkouts.push({ customerId: id, planId: "team", trial, seats });
+        return `https://checkout.withrelic.com/mock/${id}`;
+      },
+      setTeamSeats: async (customerId: string, seats: number) => {
+        this.customer(customerId).teamSeats = seats;
+      },
+      cancelImmediately: async (customerId: string, planId: string) => {
         this.cancelled.push({ customerId, planId });
         if (this.failCancellation) {
           throw new Error("Autumn unavailable");
         }
         this.customer(customerId).hasActivePro = false;
+        this.customer(customerId).hasActiveTeam = false;
       },
     };
   }

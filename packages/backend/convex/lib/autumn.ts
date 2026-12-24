@@ -1,5 +1,13 @@
 import { Autumn } from "autumn-js";
-import { type BillingFeatureId, LEGACY_PRO_PLAN_ID, PRO_PLAN_ID, PRO_TRIAL_DAYS } from "./plans";
+import {
+  BillingFeature,
+  type BillingFeatureId,
+  isNewProPlan,
+  LEGACY_PRO_PLAN_ID,
+  PRO_TRIAL_DAYS,
+  TEAM_PLAN_ID,
+} from "./plans";
+import { type PlanSetup, setUpPlans } from "./autumnPlans";
 import { getSiteUrl } from "./site";
 
 let client: Autumn | null = null;
@@ -23,11 +31,22 @@ export type BillingCustomer = {
 
 export type AutumnSnapshot = {
   hasActivePro: boolean;
+  /** Only an organization's customer can have it. */
+  hasActiveTeam: boolean;
+  teamTrialEndsAt?: number;
+  /** The seats the organization pays for, the included ones among them. */
+  teamSeats?: number;
   /** The active Pro plan, when there is one. */
   planId?: string;
   trialEndsAt?: number;
   usage: Partial<Record<BillingFeatureId, number>>;
 };
+
+function getFreeTrial(trial: boolean) {
+  return trial
+    ? { durationLength: PRO_TRIAL_DAYS, durationType: "day" as const, cardRequired: true }
+    : null;
+}
 
 export const autumnApi = {
   async getSnapshot(customer: BillingCustomer): Promise<AutumnSnapshot> {
@@ -41,7 +60,9 @@ export const autumnApi = {
     // The old plan wins, so nobody loses its entitlements while both are attached.
     const pro =
       active.find((s) => s.planId === LEGACY_PRO_PLAN_ID) ??
-      active.find((s) => s.planId === PRO_PLAN_ID);
+      active.find((s) => isNewProPlan(s.planId));
+
+    const team = active.find((s) => s.planId === TEAM_PLAN_ID);
 
     const usage: AutumnSnapshot["usage"] = {};
     for (const [featureId, balance] of Object.entries(result.balances)) {
@@ -50,6 +71,9 @@ export const autumnApi = {
 
     return {
       hasActivePro: pro !== undefined,
+      hasActiveTeam: team !== undefined,
+      teamTrialEndsAt: team?.trialEndsAt ?? undefined,
+      teamSeats: team && result.balances[BillingFeature.Seats]?.granted,
       planId: pro?.planId,
       trialEndsAt: pro?.trialEndsAt ?? undefined,
       usage,
@@ -75,16 +99,44 @@ export const autumnApi = {
       customerId: customer.id,
       planId,
       // The $9 plan never had a trial, so leave its settings alone.
-      ...(planId === PRO_PLAN_ID && {
-        freeTrial: trial
-          ? { durationLength: PRO_TRIAL_DAYS, durationType: "day" as const, cardRequired: true }
-          : null,
+      ...(isNewProPlan(planId) && {
+        freeTrial: getFreeTrial(trial),
       }),
       successUrl: `${getSiteUrl()}/subscription/success`,
       redirectMode: "if_required",
     });
 
     return result.paymentUrl;
+  },
+
+  /** Same as for Pro, with every seat the organization needs in the first payment. */
+  async createTeamCheckoutUrl(
+    customer: BillingCustomer,
+    { trial, seats, returnPath }: { trial: boolean; seats: number; returnPath: string },
+  ): Promise<string | null> {
+    await getClient().customers.getOrCreate({
+      customerId: customer.id,
+      name: customer.name ?? undefined,
+      email: customer.email ?? undefined,
+    });
+    const result = await getClient().billing.attach({
+      customerId: customer.id,
+      planId: TEAM_PLAN_ID,
+      featureQuantities: [{ featureId: BillingFeature.Seats, quantity: seats }],
+      freeTrial: getFreeTrial(trial),
+      successUrl: `${getSiteUrl()}${returnPath}`,
+      redirectMode: "if_required",
+    });
+    return result.paymentUrl;
+  },
+
+  /** Charges or credits the difference for the rest of the period right away, except in the trial. */
+  async setTeamSeats(customerId: string, seats: number): Promise<void> {
+    await getClient().billing.update({
+      customerId,
+      planId: TEAM_PLAN_ID,
+      featureQuantities: [{ featureId: BillingFeature.Seats, quantity: seats }],
+    });
   },
 
   async createPortalUrl(customerId: string, returnPath = "/dashboard"): Promise<string> {
@@ -95,7 +147,11 @@ export const autumnApi = {
     return result.url;
   },
 
-  async cancelProImmediately(customerId: string, planId: string): Promise<void> {
+  async setUpPlans(): Promise<PlanSetup> {
+    return await setUpPlans(getClient(), { apply: true, allowLive: true });
+  },
+
+  async cancelImmediately(customerId: string, planId: string): Promise<void> {
     await getClient().billing.update({
       customerId,
       planId,

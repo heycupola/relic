@@ -42,6 +42,7 @@
   "settings.plan.projects": "프로젝트",
   "settings.plan.proDescription": "Pro 요금은 {price}입니다. 결제 포털에서 청구서를 보고, 결제 수단을 바꾸거나 해지할 수 있습니다.",
   "settings.plan.freeDescription": "협업, 더 많은 프로젝트, CI/CD를 위해 Pro로 업그레이드하세요.",
+  "settings.plan.memberDescription": "조직의 {plan} 요금제는 조직 프로젝트와 내 보관함에 적용됩니다. 개인 프로젝트도 만들려면 Pro를 이용하세요.",
   "settings.plan.addOns": "추가 항목: {items}",
   "settings.plan.opening": "여는 중…",
   "settings.plan.openPortal": "결제 포털 열기",

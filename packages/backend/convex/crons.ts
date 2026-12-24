@@ -20,6 +20,13 @@ crons.daily(
 );
 
 crons.daily(
+  "reconcile-teams-with-autumn",
+  { hourUTC: 2, minuteUTC: 30 },
+  internal.organizationBilling._reconcileTeams,
+  {},
+);
+
+crons.daily(
   "batch-send-access-restricted-emails",
   { hourUTC: 3, minuteUTC: 0 },
   internal.user._queueAccessRestrictedEmails,

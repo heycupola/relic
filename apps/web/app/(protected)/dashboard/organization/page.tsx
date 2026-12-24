@@ -9,6 +9,7 @@ import {
   type ProviderInput,
   type ProviderUpdateInput,
 } from "@/components/dashboard/organization-settings";
+import { OrganizationPlan } from "@/components/dashboard/organization-plan";
 import { authClient } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
@@ -98,14 +99,18 @@ function buildUpdateBody(input: ProviderUpdateInput) {
 }
 
 export default function OrganizationSettingsPage() {
-  useEffect(() => {
-    trackWebEvent("web_page_viewed", { page: "organization" });
-  }, []);
-
   const { t } = useI18n();
   const [selectedOrganizationId, setSelectedOrganizationId] = useState<string | undefined>(
     undefined,
   );
+
+  useEffect(() => {
+    trackWebEvent("web_page_viewed", { page: "organization" });
+    // Checkout returns to the organization that paid, which may not be the first one.
+    const requested = new URLSearchParams(window.location.search).get("organization");
+    if (requested) setSelectedOrganizationId(requested);
+  }, []);
+
   const settings = useQuery(
     api.organization.getOrganizationSettings,
     selectedOrganizationId ? { organizationId: selectedOrganizationId } : {},
@@ -258,6 +263,9 @@ export default function OrganizationSettingsPage() {
       personalProjects={personalProjects}
       waiting={waiting?.projects ?? []}
       currentUserId={user?.id}
+      plan={
+        organizationId && <OrganizationPlan key={organizationId} organizationId={organizationId} />
+      }
       isLoading={settings === undefined}
       selectedOrganizationId={selectedOrganizationId}
       onSelectOrganization={setSelectedOrganizationId}

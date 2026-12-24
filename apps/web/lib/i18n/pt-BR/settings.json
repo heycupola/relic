@@ -42,6 +42,7 @@
   "settings.plan.projects": "Projetos",
   "settings.plan.proDescription": "O Pro custa {price}. Veja faturas, altere o método de pagamento ou cancele no portal de cobrança.",
   "settings.plan.freeDescription": "Mude para o Pro para colaboração, mais projetos e CI/CD.",
+  "settings.plan.memberDescription": "O plano {plan} da sua organização cobre os projetos dela e o seu cofre. Assine o Pro para criar também projetos pessoais.",
   "settings.plan.addOns": "Complementos: {items}",
   "settings.plan.opening": "Abrindo…",
   "settings.plan.openPortal": "Abrir portal de cobrança",

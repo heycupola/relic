@@ -1,5 +1,6 @@
 import { httpRouter } from "convex/server";
 import { internal } from "./_generated/api";
+import { parseOrganizationCustomerId } from "./lib/organizations";
 import { type ActionCtx, httpAction } from "./_generated/server";
 import { authComponent, createAuth } from "./auth";
 import type { Id as BetterAuthId } from "./betterAuth/_generated/dataModel";
@@ -202,7 +203,13 @@ http.route({
     const customerId = getWebhookCustomerId(payload);
     log.info("Event received", { type: (payload as { type?: string }).type, customerId });
 
-    if (customerId) {
+    if (!customerId) return;
+    const organizationId = parseOrganizationCustomerId(customerId);
+    if (organizationId !== null) {
+      await ctx.scheduler.runAfter(0, internal.organizationBilling._refreshTeam, {
+        organizationId,
+      });
+    } else {
       await ctx.scheduler.runAfter(0, internal.billing._refreshPlan, { userId: customerId });
     }
   }),

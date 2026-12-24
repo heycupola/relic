@@ -12,19 +12,29 @@ import {
   loadUser,
   type User,
 } from "./lib/data";
+import type { PlanSetup } from "./lib/autumnPlans";
 import { betterAuthAdapter } from "./lib/betterAuthStore";
 import { createError, ErrorCode } from "./lib/errors";
 import { createLogger } from "./lib/logger";
+import {
+  countSeats,
+  findMemberPlan,
+  findOrganization,
+  getOrganizationPlanState,
+  parseOrganizationCustomerId,
+} from "./lib/organizations";
 import { protectedAction, protectedQuery } from "./lib/middleware";
 import {
   ADD_ON_PRICES_USD,
   BillingFeature,
+  type BillingInterval,
   type BillingFeatureId,
   FREE_END_NOTICE_MS,
   GRACE_PERIOD_DAYS,
   getPlanName,
   getPlanState,
   getPricingSchedule,
+  getTeamSeats,
   isNewPricingLive,
   LEGACY_PRO_PLAN_ID,
   PLAN_PRICES_USD,
@@ -32,12 +42,17 @@ import {
   PLANS,
   PRO_PLAN_ID,
   PRO_TRIAL_DAYS,
+  PRO_YEARLY_PLAN_ID,
+  PRO_YEARLY_PRICE_USD,
   paidSharesFor,
 } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
+import { getSiteUrl } from "./lib/site";
 import { EmailKind, ErrorSeverity } from "./lib/types";
 
 const log = createLogger("billing");
+
+export const billingIntervalValidator = v.union(v.literal("month"), v.literal("year"));
 
 const MAX_SYNC_ATTEMPTS = 6;
 const STALE_SYNC_MS = 10 * 60 * 1000;
@@ -61,7 +76,7 @@ export function requirePlanFeature(
 }
 
 /**
- * Marks the user's billable usage as changed and makes sure exactly one sync job is in flight.
+ * Marks the billable usage of a user, or of an organization's billing customer, as changed and makes sure exactly one sync job is in flight.
  * Call this from any mutation that changes active projects or shares.
  */
 export async function requestUsageSync(ctx: MutationCtx, userId: string): Promise<void> {
@@ -94,14 +109,33 @@ export async function requestUsageSync(ctx: MutationCtx, userId: string): Promis
   await ctx.scheduler.runAfter(0, internal.billing._syncUsage, { userId });
 }
 
+type UsageReport = {
+  customer: BillingCustomer;
+  usage: Partial<Record<BillingFeatureId, number>>;
+  /** Only for an organization: the seats its Team plan has to cover. */
+  teamSeats?: number;
+};
+
 export const _beginUsageSync = internalMutation({
   args: { userId: v.string() },
-  handler: async (ctx, { userId }) => {
+  handler: async (ctx, { userId }): Promise<UsageReport | null> => {
     const state = await ctx.db
       .query("billingSync")
       .withIndex("by_user", (q) => q.eq("userId", userId))
       .unique();
     if (state) await ctx.db.patch(state._id, { dirty: false, startedAt: Date.now() });
+
+    const organizationId = parseOrganizationCustomerId(userId);
+    if (organizationId !== null) {
+      const organization = await findOrganization(ctx, organizationId);
+      if (!organization) return null;
+      const { billed } = await countSeats(ctx, organizationId);
+      return {
+        customer: { id: userId, name: organization.name },
+        usage: {},
+        teamSeats: getTeamSeats(billed),
+      };
+    }
 
     const user = await findUser(ctx, userId);
     if (!user) return null;
@@ -119,7 +153,7 @@ export const _beginUsageSync = internalMutation({
       usage: {
         [BillingFeature.Projects]: projects.length,
         [BillingFeature.AdditionalShares]: paidShares,
-      } satisfies Record<BillingFeatureId, number>,
+      },
     };
   },
 });
@@ -181,7 +215,16 @@ export const _syncUsage = internalAction({
     }
 
     try {
-      const { usage: recorded } = await autumnApi.getSnapshot(desired.customer);
+      const snapshot = await autumnApi.getSnapshot(desired.customer);
+      const { usage: recorded } = snapshot;
+
+      if (
+        desired.teamSeats !== undefined &&
+        snapshot.hasActiveTeam &&
+        snapshot.teamSeats !== desired.teamSeats
+      ) {
+        await autumnApi.setTeamSeats(userId, desired.teamSeats);
+      }
 
       for (const [featureId, target] of Object.entries(desired.usage) as [
         BillingFeatureId,
@@ -223,10 +266,12 @@ export const _loadSubscriptionPlanId = internalQuery({
     (await findUserPlan(ctx, userId))?.subscriptionPlanId ?? LEGACY_PRO_PLAN_ID,
 });
 
+/** SSO and SCIM come with the organization's plan, or with the $9 Pro of the person setting it up. */
 export const _canConfigureSso = internalQuery({
-  args: { userId: v.string() },
+  args: { userId: v.string(), organizationId: v.optional(v.string()) },
   returns: v.boolean(),
-  handler: async (ctx, { userId }) => {
+  handler: async (ctx, { userId, organizationId }) => {
+    if (organizationId && (await getOrganizationPlanState(ctx, organizationId)).isPro) return true;
     const user = await findUser(ctx, userId);
     return user !== null && getPlanState(user).limits.sso;
   },
@@ -238,20 +283,32 @@ function canStartTrial(user: User): boolean {
 }
 
 export const _loadCheckoutOptions = internalQuery({
-  args: { userId: v.string() },
+  args: { userId: v.string(), interval: billingIntervalValidator },
   returns: v.object({ planId: v.string(), trial: v.boolean() }),
-  handler: async (ctx, { userId }) => {
+  handler: async (ctx, { userId, interval }) => {
     if (!isNewPricingLive()) return { planId: LEGACY_PRO_PLAN_ID, trial: false };
-    return { planId: PRO_PLAN_ID, trial: canStartTrial(await loadUser(ctx, userId)) };
+    return {
+      planId: interval === "year" ? PRO_YEARLY_PLAN_ID : PRO_PLAN_ID,
+      trial: canStartTrial(await loadUser(ctx, userId)),
+    };
   },
 });
 
+/**
+ * Clients that can't ask for a billing interval, such as the terminal, leave it out. They get the
+ * dashboard page where the person picks one.
+ */
 export async function createProCheckoutUrl(
   ctx: Pick<ActionCtx, "runQuery">,
   customer: BillingCustomer,
+  interval?: BillingInterval,
 ): Promise<string | null> {
+  if (interval === undefined && isNewPricingLive()) {
+    return `${getSiteUrl()}/dashboard?action=upgrade`;
+  }
   const options = await ctx.runQuery(internal.billing._loadCheckoutOptions, {
     userId: customer.id,
+    interval: interval ?? "month",
   });
   return await autumnApi.createProCheckoutUrl(customer, options);
 }
@@ -427,14 +484,20 @@ export const getBillingOverview = protectedQuery({
     const state = getPlanState(user);
     const projects = await listActiveOwnedProjects(ctx, ctx.userId);
     const included = state.limits.includedProjects;
+    const memberPlan = state.isPro ? null : await findMemberPlan(ctx, ctx.userId);
     const offered = isNewPricingLive() ? "pro" : "legacyPro";
+    const isYearly = state.isPro && user.subscriptionPlanId === PRO_YEARLY_PLAN_ID;
 
     return {
       plan: state.isPro ? ("pro" as const) : state.plan,
-      planName: getPlanName(state),
-      priceUsd:
-        state.plan === "legacyPro" || state.plan === "pro" ? PLAN_PRICES_USD[state.plan] : 0,
-      canWrite: state.canWrite,
+      planName: memberPlan?.name ?? getPlanName(state),
+      priceUsd: isYearly
+        ? PRO_YEARLY_PRICE_USD
+        : state.plan === "legacyPro" || state.plan === "pro"
+          ? PLAN_PRICES_USD[state.plan]
+          : 0,
+      interval: isYearly ? ("year" as const) : ("month" as const),
+      canWrite: state.canWrite || memberPlan !== null,
       trialEndsAt: state.isTrial ? user.trialEndsAt : undefined,
       freeEndsAt: state.plan === "free" ? getPricingSchedule().freeEndsAt : null,
       isPro: state.isPro,
@@ -446,6 +509,7 @@ export const getBillingOverview = protectedQuery({
       /** What this account gets when it starts Pro now. */
       offer: {
         priceUsd: PLAN_PRICES_USD[offered],
+        yearlyPriceUsd: offered === "pro" ? PRO_YEARLY_PRICE_USD : null,
         limits: PLANS[offered],
         trialDays: canStartTrial(user) ? PRO_TRIAL_DAYS : 0,
       },
@@ -477,7 +541,7 @@ export const _announceFreeEnd = internalAction({
   handler: async (ctx, { dryRun, cursor = null, total = 0 }) => {
     const { freeEndsAt } = getPricingSchedule();
     if (freeEndsAt === null)
-      throw new Error("NEW_PRICING_LAUNCHED_AT or FREE_PLAN_ENDS_AT is not set");
+      throw new Error("The new pricing is off or FREE_PLAN_ENDS_AT is not set");
     if (freeEndsAt - Date.now() < FREE_END_NOTICE_MS) {
       throw new Error("FREE_PLAN_ENDS_AT must be at least 30 days away when the notice goes out");
     }
@@ -534,11 +598,28 @@ export const _announceFreeEndPage = internalMutation({
           userName: user.name,
           endsAt: freeEndsAt,
           priceUsd: PLAN_PRICES_USD.pro,
+          yearlyPriceUsd: PRO_YEARLY_PRICE_USD,
           trialDays: PRO_TRIAL_DAYS,
         },
       });
     }
 
     return { queued, isDone: page.isDone, continueCursor: page.continueCursor };
+  },
+});
+
+/**
+ * Run after each deploy, so the plans the code sells exist in the deployment's Autumn account.
+ * Fails when one of them has another price, which has to be settled in Autumn by hand.
+ */
+export const _setUpPlans = internalAction({
+  args: {},
+  handler: async (): Promise<PlanSetup> => {
+    const result = await autumnApi.setUpPlans();
+    const wrong = result.plans.filter((plan) => plan.mismatches.length > 0);
+    if (wrong.length > 0) {
+      throw new Error(`Autumn plans differ from the code: ${JSON.stringify(wrong)}`);
+    }
+    return result;
   },
 });

@@ -19,6 +19,7 @@ import { RotationCard } from "@/components/dashboard/rotation-card";
 import { ServiceAccountsCard } from "@/components/dashboard/service-accounts-card";
 import { type Stat, StatStrip } from "@/components/dashboard/stat-strip";
 import { Dialog } from "@/components/dialog";
+import { UpgradeToProDialog } from "@/components/dashboard/upgrade-pro-dialog";
 import { ContentArt } from "@/components/hero-art/content-art";
 import { StatusBox } from "@/components/status-box";
 import { useDismissed } from "@/hooks/useDismissed";
@@ -30,21 +31,30 @@ import { type Translate, useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 
-type UpgradeState = "idle" | "already_pro" | "redirecting" | "error";
+type UpgradeState = "idle" | "choosing" | "already_pro" | "redirecting" | "error";
 
-/** Handles `/dashboard?action=upgrade` links coming from the pricing page and the CLI. */
-function useUpgradeFromUrl(hasPro: boolean | undefined, onState: (state: UpgradeState) => void) {
+/**
+ * Handles `/dashboard?action=upgrade` links. The pricing page adds the billing interval, so checkout
+ * starts right away. Links from the CLI have none, so the person picks one first.
+ */
+function useUpgradeFromUrl(
+  hasPro: boolean | undefined,
+  hasYearly: boolean | undefined,
+  onState: (state: UpgradeState) => void,
+) {
   const { startCheckout } = useProCheckout();
   const handled = useRef(false);
 
   useEffect(() => {
-    if (handled.current || hasPro === undefined) return;
+    if (handled.current || hasPro === undefined || hasYearly === undefined) return;
 
     const url = new URL(window.location.href);
     if (url.searchParams.get("action") !== "upgrade") return;
 
     handled.current = true;
+    const interval = url.searchParams.get("billing");
     url.searchParams.delete("action");
+    url.searchParams.delete("billing");
     window.history.replaceState({}, "", url.toString());
 
     if (hasPro) {
@@ -52,11 +62,16 @@ function useUpgradeFromUrl(hasPro: boolean | undefined, onState: (state: Upgrade
       return;
     }
 
+    if (hasYearly && interval !== "month" && interval !== "year") {
+      onState("choosing");
+      return;
+    }
+
     onState("redirecting");
-    void startCheckout().then((result) => {
+    void startCheckout(interval === "year" ? "year" : "month").then((result) => {
       if (result !== "redirecting") onState(result);
     });
-  }, [hasPro, startCheckout, onState]);
+  }, [hasPro, hasYearly, startCheckout, onState]);
 }
 
 const STATUS_ORDER = { owned: 0, shared: 0, restricted: 1, archived: 2 } as const;
@@ -105,7 +120,11 @@ export default function DashboardPage() {
   } = usePaginatedActionLogs(!!session?.user);
 
   const [upgradeState, setUpgradeState] = useState<UpgradeState>("idle");
-  useUpgradeFromUrl(userData?.hasPro, setUpgradeState);
+  useUpgradeFromUrl(
+    userData?.hasPro,
+    billing && billing.offer?.yearlyPriceUsd != null,
+    setUpgradeState,
+  );
 
   const isLoading =
     userData === undefined ||
@@ -220,6 +239,11 @@ export default function DashboardPage() {
 
   return (
     <>
+      <UpgradeToProDialog
+        open={upgradeState === "choosing"}
+        onClose={() => setUpgradeState("idle")}
+      />
+
       <Dialog open={upgradeState === "redirecting"} onClose={() => void 0} closeOnBackdrop={false}>
         <div className="space-y-4 p-6 text-center">
           <LoaderCircle

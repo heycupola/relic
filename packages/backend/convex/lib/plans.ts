@@ -1,14 +1,25 @@
 // Single source of truth for plan entitlements. The Autumn dashboard must mirror these
-// numbers (plans `pro_plan` and `pro_12`, features `projects` and `additional_shares`), since
-// Autumn only bills for the usage we report; it never decides access.
+// numbers (plans `pro_plan`, `pro_12`, `pro_12_yearly` and `team`, features `projects`,
+// `additional_shares` and `seats`), since Autumn only bills for the usage we report; it never decides access.
 
 /** The $9 plan sold until the new pricing. Its subscribers keep the price and the entitlements. */
 export const LEGACY_PRO_PLAN_ID = "pro_plan";
 export const PRO_PLAN_ID = "pro_12";
+/** The same plan as `pro_12`, paid once a year. */
+export const PRO_YEARLY_PLAN_ID = "pro_12_yearly";
+/** Bought by an organization: $30 with 3 people included, then $10 for each `seats` above that. */
+export const TEAM_PLAN_ID = "team";
+
+export type BillingInterval = "month" | "year";
+
+export function isNewProPlan(planId: string | undefined): boolean {
+  return planId === PRO_PLAN_ID || planId === PRO_YEARLY_PLAN_ID;
+}
 
 export const BillingFeature = {
   Projects: "projects",
   AdditionalShares: "additional_shares",
+  Seats: "seats",
 } as const;
 
 export type BillingFeatureId = (typeof BillingFeature)[keyof typeof BillingFeature];
@@ -70,12 +81,25 @@ export const PLANS: Record<PlanId, PlanLimits> = {
 };
 
 export const PLAN_PRICES_USD = { legacyPro: 9, pro: 12 } as const;
+export const PRO_YEARLY_PRICE_USD = 120;
+
+export const TEAM_PRICE_PER_PERSON_USD = 10;
+export const TEAM_MIN_PEOPLE = 3;
+
+export function getTeamSeats(people: number): number {
+  return Math.max(people, TEAM_MIN_PEOPLE);
+}
+
+export function getTeamMonthlyPrice(people: number): number {
+  return getTeamSeats(people) * TEAM_PRICE_PER_PERSON_USD;
+}
 
 export const ADD_ON_PRICES_USD = {
   project: 2,
   share: 1,
 } as const;
 
+/** The trial of both Pro and Team. */
 export const PRO_TRIAL_DAYS = 7;
 
 export const MAX_SERVICE_ACCOUNTS_PER_PROJECT = 5;
@@ -100,12 +124,15 @@ function readTime(value: string | undefined): number | null {
   return Number.isNaN(time) ? null : time;
 }
 
+const NEW_PRICING_LAUNCH = "2026-12-24T13:00:00Z";
+
 /**
- * Both dates are ISO 8601 environment variables of the deployment. Until NEW_PRICING_LAUNCHED_AT is
- * set, the old Free and $9 Pro plans stay in force. FREE_PLAN_ENDS_AT has no effect without it.
+ * NEW_PRICING_LAUNCHED_AT, an ISO 8601 environment variable of the deployment, replaces the launch
+ * date. Any other text, such as "off", brings the old Free and $9 Pro plans back. FREE_PLAN_ENDS_AT
+ * has no effect before the launch.
  */
 export function getPricingSchedule(): PricingSchedule {
-  const launchedAt = readTime(process.env.NEW_PRICING_LAUNCHED_AT);
+  const launchedAt = readTime(process.env.NEW_PRICING_LAUNCHED_AT ?? NEW_PRICING_LAUNCH);
   return {
     launchedAt,
     freeEndsAt: launchedAt === null ? null : readTime(process.env.FREE_PLAN_ENDS_AT),
@@ -161,7 +188,7 @@ export function getPlanState(
   schedule = getPricingSchedule(),
 ): PlanState {
   const plan: PlanId = user.hasPro
-    ? user.subscriptionPlanId === PRO_PLAN_ID
+    ? isNewProPlan(user.subscriptionPlanId)
       ? "pro"
       : "legacyPro"
     : hasFreePlan(user, now, schedule)
