@@ -1,5 +1,26 @@
 # @repo/cli
 
+## 0.16.0
+
+### Minor Changes
+
+- 8e5ca7e: Add `relic export` to decrypt an environment and its folders on your device and write them as a `.env` file or JSON.
+- 15986a6: Add organization projects with viewer and editor roles, for organizations whose plan includes them.
+
+  - Invite members from the dashboard with an email link.
+  - Create a project in an organization with `relic project create --org`, or move one in with `relic project move`.
+  - Give new members access with `relic org approve`, from the TUI, or from the dashboard. Project keys are encrypted for them on your device.
+  - Change what someone can do with `relic member role` and `relic project access`.
+  - Finish waiting key rotations with `relic org rotate`.
+
+  Removing someone from an organization no longer revokes projects shared with them by people outside it.
+
+### Patch Changes
+
+- 70c5281: Update dependencies with known security issues.
+- 8e5ca7e: Show the plan name that the server reports in `relic whoami`, the MCP `whoami` tool, and the terminal UI, and explain when an account without a plan is read-only.
+- 15986a6: Add `--json` to `relic secrets set` and `relic secrets delete`, and look up an organization's pending invitations with an index.
+
 ## 0.15.0
 
 ### Minor Changes
