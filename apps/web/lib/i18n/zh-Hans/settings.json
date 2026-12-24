@@ -42,7 +42,6 @@
   "settings.plan.projects": "项目",
   "settings.plan.proDescription": "Pro 价格为 {price}。可在账单门户查看发票、更改付款方式或取消。",
   "settings.plan.freeDescription": "升级到 Pro 以获得协作、更多项目和 CI/CD。",
-  "settings.plan.memberDescription": "您组织的 {plan} 方案涵盖组织项目和您的保管库。如需创建个人项目，请开通 Pro。",
   "settings.plan.addOns": "附加项：{items}",
   "settings.plan.opening": "正在打开…",
   "settings.plan.openPortal": "打开账单门户",

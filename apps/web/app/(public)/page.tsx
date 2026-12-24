@@ -12,12 +12,7 @@ import { Pricing } from "@/components/pricing";
 import { SectionGap } from "@/components/section-wrapper";
 import { Trust } from "@/components/trust";
 import { pageMetadata, publisher } from "@/lib/content-seo";
-import {
-  PRO_PRICE_USD,
-  PRO_YEARLY_PRICE_USD,
-  TEAM_MIN_PEOPLE,
-  TEAM_PRICE_PER_PERSON_USD,
-} from "@/lib/plans";
+import { FREE_PRICE_USD, PRO_PRICE_USD } from "@/lib/plans";
 import {
   getAbsoluteUrl,
   ogImagePath,
@@ -91,6 +86,12 @@ const structuredData = {
       offers: [
         {
           "@type": "Offer",
+          name: "Free",
+          price: String(FREE_PRICE_USD),
+          priceCurrency: "USD",
+        },
+        {
+          "@type": "Offer",
           name: "Pro",
           price: String(PRO_PRICE_USD),
           priceCurrency: "USD",
@@ -99,33 +100,6 @@ const structuredData = {
             price: String(PRO_PRICE_USD),
             priceCurrency: "USD",
             unitCode: "MON",
-            billingDuration: "P1M",
-          },
-        },
-        {
-          "@type": "Offer",
-          name: "Pro, yearly",
-          price: String(PRO_YEARLY_PRICE_USD),
-          priceCurrency: "USD",
-          priceSpecification: {
-            "@type": "UnitPriceSpecification",
-            price: String(PRO_YEARLY_PRICE_USD),
-            priceCurrency: "USD",
-            unitCode: "ANN",
-            billingDuration: "P1Y",
-          },
-        },
-        {
-          "@type": "Offer",
-          name: "Team",
-          price: String(TEAM_PRICE_PER_PERSON_USD),
-          priceCurrency: "USD",
-          eligibleQuantity: { "@type": "QuantitativeValue", minValue: TEAM_MIN_PEOPLE },
-          priceSpecification: {
-            "@type": "UnitPriceSpecification",
-            price: String(TEAM_PRICE_PER_PERSON_USD),
-            priceCurrency: "USD",
-            unitText: "person per month",
             billingDuration: "P1M",
           },
         },

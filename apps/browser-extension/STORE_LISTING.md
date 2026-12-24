@@ -113,14 +113,14 @@ Upload these from [`store/`](store). The screenshots render the real popup and F
 
 ## Distribution
 
-- **Payments:** Contains in-app purchases (the extension needs a Relic account with a paid plan)
+- **Payments:** Free of charge
 - **Visibility:** Public
 - **Regions:** All regions
 
 ## Test instructions
 
 ```text
-Use the test account in the credentials field. It has an active plan, so no payment is needed.
+No test credentials needed. Sign in with any Google or GitHub account (free plan).
 1. Install the CLI: https://withrelic.com
 2. Run: relic login
 3. Run: relic (set a master password)

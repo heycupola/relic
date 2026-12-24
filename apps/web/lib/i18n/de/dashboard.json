@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "Verbleibende Tage mit vollem Zugriff: {days}. Danach ist Ihr Konto schreibgeschützt. Führen Sie ein Upgrade durch, um weiter Änderungen vorzunehmen.",
   "dashboard.billing.readOnly": "Ihr Konto ist schreibgeschützt",
   "dashboard.billing.readOnlyDetail": "Sie haben keinen aktiven Plan. Sie können Ihre Secrets weiterhin lesen und exportieren. Holen Sie sich Pro, um Änderungen vorzunehmen.",
-  "dashboard.billing.trial": "Ihre Testphase endet am {date}. Danach kostet {plan} {price}, sofern Sie nicht kündigen.",
+  "dashboard.billing.trial": "Ihre Testphase endet am {date}. Danach kostet Pro {price}, sofern Sie nicht kündigen.",
   "dashboard.billing.freeEnds": "Der kostenlose Plan endet am {date}",
   "dashboard.billing.freeEndsDetail": "Holen Sie sich vorher Pro, um weiter Änderungen vorzunehmen. Danach können Sie Ihre Secrets weiterhin lesen und exportieren.",
   "dashboard.section.loading": "{label} wird geladen…",

@@ -2,7 +2,6 @@
 
 import { Check } from "lucide-react";
 import { useId } from "react";
-import { BillingIntervalPicker } from "@/components/billing-interval";
 import { Dialog } from "@/components/dialog";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { useProOffer } from "@/hooks/useProOffer";
@@ -17,7 +16,7 @@ interface UpgradeToProDialogProps {
 
 export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
   const { t } = useI18n();
-  const offer = useProOffer();
+  const { action, addOns, note, proFeatures } = useProOffer();
   const { startCheckout, isPending, error, clearError } = useProCheckout();
   const titleId = useId();
 
@@ -28,7 +27,7 @@ export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
   };
 
   const handleUpgrade = async () => {
-    if ((await startCheckout(offer.interval)) === "already_pro") onClose();
+    if ((await startCheckout()) === "already_pro") onClose();
   };
 
   return (
@@ -45,7 +44,7 @@ export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
 
         <div className="space-y-3 border-y border-border py-4 text-sm">
           <ul className="space-y-2">
-            {offer.proFeatures.map((feature) => (
+            {proFeatures.map((feature) => (
               <li key={feature.id} className="flex items-start gap-2.5">
                 <Check className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden="true" />
                 <span className="text-foreground/75">{planFeatureText(feature)}</span>
@@ -53,17 +52,10 @@ export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
             ))}
           </ul>
           <p className="text-[13px] leading-5 tabular-nums text-foreground/65">
-            {t("settings.upgrade.addOns", { items: offer.addOns.join(" · ") })}
+            {t("settings.upgrade.addOns", { items: addOns.join(" · ") })}
           </p>
+          {note && <p className="text-[13px] leading-5 text-foreground/65">{note}</p>}
         </div>
-
-        {(offer.hasYearly || offer.note) && (
-          <div className="space-y-2 text-[13px] leading-5 text-foreground/65">
-            <BillingIntervalPicker offer={offer} />
-            {offer.yearlyNote && <p>{offer.yearlyNote}</p>}
-            {offer.note && <p>{offer.note}</p>}
-          </div>
-        )}
 
         {error && (
           <p role="alert" className="text-sm text-red-700 dark:text-red-400">
@@ -87,7 +79,7 @@ export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
             aria-busy={isPending}
             className={`flex-1 p-2.5 text-sm tabular-nums ${primaryButton}`}
           >
-            {isPending ? t("settings.checkout.redirecting") : offer.action}
+            {isPending ? t("settings.checkout.redirecting") : action}
           </button>
         </div>
       </div>

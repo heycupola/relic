@@ -9,18 +9,11 @@ An organization groups the people you work with. It can own projects, so they st
 
 Create one from **Dashboard → Organization → New organization**. The same page manages members, projects, [single sign-on and SCIM](/guides/sso-scim).
 
-## Start the Team plan
-
-An organization needs the Team plan to own projects and to set up single sign-on or SCIM. You can create the organization and invite members before you pay.
-
-1. Open **Dashboard → Organization** and choose **Start your 7-day trial**. Only owners and admins can.
-2. Enter a card in the checkout page. You pay when the trial ends, unless you cancel before then. The organization gets its own subscription, separate from your Pro plan.
-
-Team costs $10 per person a month, for at least 3 people. An organization with 1 to 3 members pays $30, and one with 5 members pays $50. The bill follows the member count: when someone joins, you pay for the rest of the month right away, and when someone leaves, the unused part is credited. During the trial neither costs anything. Pending invitations and people your identity provider deactivated don't count.
-
-The trial is for organizations that never had a plan. If you already run an organization that had one, the button is **Get started with Team** and you pay at checkout.
-
-Every member can also use their personal vault. Projects that a member owns outside the organization still need that member's own [Pro plan](/guides/project-collaboration#limits). To change the card or cancel, choose **Manage billing** on the same page.
+<Note>
+  Organization projects depend on the organization's plan and aren't available to every organization
+  yet. Without them, you can still invite members and set up single sign-on. The dashboard shows
+  **Move a project** when your organization can own projects.
+</Note>
 
 ## Invite a member
 
@@ -112,6 +105,4 @@ relic org rotate "Billing"
 
 ## If the organization's plan ends
 
-You have 7 days to renew, or none when a trial ends without a payment. After that, the organization's projects become read-only. Everyone keeps the access they had, `relic run` keeps working, and editors can still delete data.
-
-Deleting an organization cancels its subscription right away.
+You have 7 days to renew. After that, the organization's projects become read-only. Everyone keeps the access they had, `relic run` keeps working, and editors can still delete data.

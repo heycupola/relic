@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "Days left with full access: {days}. After that, your account becomes read-only. Upgrade to keep making changes.",
   "dashboard.billing.readOnly": "Your account is read-only",
   "dashboard.billing.readOnlyDetail": "You have no active plan. You can still read and export your secrets. Get Pro to make changes.",
-  "dashboard.billing.trial": "Your trial ends on {date}. After that, {plan} costs {price} unless you cancel.",
+  "dashboard.billing.trial": "Your trial ends on {date}. After that, Pro costs {price} unless you cancel.",
   "dashboard.billing.freeEnds": "The Free plan ends on {date}",
   "dashboard.billing.freeEndsDetail": "Get Pro before then to keep making changes. After that, you can still read and export your secrets.",
   "dashboard.section.loading": "Loading {label}…",

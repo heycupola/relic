@@ -46,15 +46,9 @@ const PLAN_LABELS: Record<string, MessageKey> = {
   "No plan": "dashboard.plan.none",
 };
 
-/** The person has this plan through an organization. */
-export function isMemberPlan(planName: string | undefined): boolean {
-  return planName === "Team" || planName === "Enterprise";
-}
-
 /** `planName` is the backend's English name of the plan. */
 export function usePlanLabel(hasPro: boolean, planName?: string): string {
   const { t } = useI18n();
-  if (planName && isMemberPlan(planName)) return planName;
   return t(PLAN_LABELS[planName ?? ""] ?? (hasPro ? "dashboard.plan.pro" : "common.free"));
 }
 
@@ -71,9 +65,7 @@ export function PlanBadge({ hasPro, planName, className }: PlanBadgeProps) {
     <span
       className={cn(
         "inline-flex shrink-0 items-center px-1.5 py-0.5 font-mono text-xs font-normal tracking-normal",
-        hasPro || isMemberPlan(planName)
-          ? "bg-electric-ink/10 text-ink"
-          : "bg-muted text-foreground/70",
+        hasPro ? "bg-electric-ink/10 text-ink" : "bg-muted text-foreground/70",
         className,
       )}
     >

@@ -42,7 +42,6 @@
   "settings.plan.projects": "Projekty",
   "settings.plan.proDescription": "Pro kosztuje {price}. Przeglądaj faktury, zmieniaj metodę płatności lub anuluj w portalu rozliczeń.",
   "settings.plan.freeDescription": "Przejdź na Pro, aby współpracować, mieć więcej projektów i korzystać z CI/CD.",
-  "settings.plan.memberDescription": "Plan {plan} Twojej organizacji obejmuje jej projekty i Twój sejf. Wybierz Pro, aby tworzyć też projekty osobiste.",
   "settings.plan.addOns": "Dodatki: {items}",
   "settings.plan.opening": "Otwieranie…",
   "settings.plan.openPortal": "Otwórz portal rozliczeń",

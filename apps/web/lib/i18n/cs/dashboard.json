@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "Zbývající dny s plným přístupem: {days}. Poté bude váš účet jen pro čtení. Přejděte na Pro, abyste mohli dál provádět změny.",
   "dashboard.billing.readOnly": "Váš účet je jen pro čtení",
   "dashboard.billing.readOnlyDetail": "Nemáte aktivní plán. Svá tajemství můžete dál číst a exportovat. Pro provádění změn přejděte na Pro.",
-  "dashboard.billing.trial": "Zkušební období končí {date}. Poté {plan} stojí {price}, pokud ho nezrušíte.",
+  "dashboard.billing.trial": "Zkušební období končí {date}. Poté Pro stojí {price}, pokud ho nezrušíte.",
   "dashboard.billing.freeEnds": "Bezplatný plán končí {date}",
   "dashboard.billing.freeEndsDetail": "Přejděte do té doby na Pro, abyste mohli dál provádět změny. I poté budete moci svá tajemství číst a exportovat.",
   "dashboard.section.loading": "Načítáme {label}…",

@@ -42,7 +42,6 @@
   "settings.plan.projects": "Projekte",
   "settings.plan.proDescription": "Pro kostet {price}. Rechnungen ansehen, Zahlungsmethode ändern oder im Abrechnungsportal kündigen.",
   "settings.plan.freeDescription": "Wechseln Sie zu Pro für Zusammenarbeit, mehr Projekte und CI/CD.",
-  "settings.plan.memberDescription": "Der {plan}-Tarif Ihrer Organisation umfasst deren Projekte und Ihren Tresor. Für persönliche Projekte brauchen Sie Pro.",
   "settings.plan.addOns": "Add-ons: {items}",
   "settings.plan.opening": "Wird geöffnet…",
   "settings.plan.openPortal": "Abrechnungsportal öffnen",

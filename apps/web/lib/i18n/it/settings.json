@@ -42,7 +42,6 @@
   "settings.plan.projects": "Progetti",
   "settings.plan.proDescription": "Pro costa {price}. Vedi le fatture, cambia il metodo di pagamento o annulla nel portale di fatturazione.",
   "settings.plan.freeDescription": "Passa a Pro per collaborazione, più progetti e CI/CD.",
-  "settings.plan.memberDescription": "Il piano {plan} della tua organizzazione copre i suoi progetti e la tua cassaforte. Passa a Pro per creare anche progetti personali.",
   "settings.plan.addOns": "Componenti aggiuntivi: {items}",
   "settings.plan.opening": "Apertura…",
   "settings.plan.openPortal": "Apri il portale di fatturazione",

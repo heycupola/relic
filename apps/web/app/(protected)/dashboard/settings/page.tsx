@@ -12,13 +12,11 @@ import {
   ShieldCheck,
 } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
-import { BillingIntervalPicker } from "@/components/billing-interval";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { PasskeysCard } from "@/components/dashboard/passkeys-card";
 import { useBillingPortal } from "@/components/dashboard/plan-card";
 import {
   CopyButton,
-  isMemberPlan,
   PlanBadge,
   SettingsSection,
   StatusLabel,
@@ -213,22 +211,14 @@ export default function SettingsPage() {
                   <p>
                     {userData.hasPro
                       ? t("settings.plan.proDescription", { price: current.proPriceLabel })
-                      : isMemberPlan(userData.planName)
-                        ? t("settings.plan.memberDescription", { plan: userData.planName })
-                        : t("settings.plan.freeDescription")}
+                      : t("settings.plan.freeDescription")}
                   </p>
                   <p className="text-[13px] tabular-nums text-muted-foreground">
                     {t("settings.plan.addOns", {
                       items: (userData.hasPro ? current : offer).addOns.join(" · "),
                     })}
                   </p>
-                  {!userData.hasPro && (
-                    <>
-                      <BillingIntervalPicker offer={offer} />
-                      {offer.yearlyNote && <p>{offer.yearlyNote}</p>}
-                      {offer.note && <p>{offer.note}</p>}
-                    </>
-                  )}
+                  {!userData.hasPro && offer.note && <p>{offer.note}</p>}
                 </div>
                 {userData.hasPro ? (
                   <button
@@ -244,7 +234,7 @@ export default function SettingsPage() {
                 ) : (
                   <button
                     type="button"
-                    onClick={() => void checkout.startCheckout(offer.interval)}
+                    onClick={() => void checkout.startCheckout()}
                     disabled={checkout.isPending}
                     aria-busy={checkout.isPending}
                     className={`${settingButton} tabular-nums ${primaryButton}`}

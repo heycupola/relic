@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "الأيام المتبقية بوصول كامل: {days}. بعد ذلك يصبح حسابك للقراءة فقط. قم بالترقية لمواصلة إجراء التغييرات.",
   "dashboard.billing.readOnly": "حسابك للقراءة فقط",
   "dashboard.billing.readOnlyDetail": "ليست لديك خطة نشطة. لا يزال بإمكانك قراءة أسرارك وتصديرها. اشترك في Pro لإجراء التغييرات.",
-  "dashboard.billing.trial": "تنتهي تجربتك في {date}. بعد ذلك يكلف {plan} {price} ما لم تقم بالإلغاء.",
+  "dashboard.billing.trial": "تنتهي تجربتك في {date}. بعد ذلك يكلف Pro {price} ما لم تقم بالإلغاء.",
   "dashboard.billing.freeEnds": "تنتهي الخطة المجانية في {date}",
   "dashboard.billing.freeEndsDetail": "اشترك في Pro قبل ذلك لمواصلة إجراء التغييرات. بعد ذلك سيظل بإمكانك قراءة أسرارك وتصديرها.",
   "dashboard.section.loading": "جارٍ تحميل {label}…",

@@ -1,4 +1,4 @@
-import { TEAM_PRICE_PER_PERSON_USD, PRO_COLLABORATORS_PER_PROJECT } from "./plans";
+import { EXTRA_COLLABORATOR_PRICE_USD, PRO_COLLABORATORS_PER_PROJECT } from "./plans";
 import { LEGAL_PAGES, OG_VERSION } from "./site-copy";
 
 export {
@@ -100,7 +100,7 @@ export const SITE_FAQS = [
   },
   {
     question: "Can I share secrets with my team?",
-    answer: `Yes. On Pro, you can share each project with ${PRO_COLLABORATORS_PER_PROJECT} people by email, with end-to-end encryption. They don't need a paid plan. Team adds projects that belong to your organization, roles, SSO, and SCIM for $${TEAM_PRICE_PER_PERSON_USD} per person per month.`,
+    answer: `Yes. On Pro, invite teammates by email to share a project with end-to-end encryption. Each project includes ${PRO_COLLABORATORS_PER_PROJECT} collaborators. Additional collaborators cost $${EXTRA_COLLABORATOR_PRICE_USD} per month each. Pro also includes protected environments, SAML 2.0 and OIDC SSO, and SCIM provisioning with no separate SSO tier.`,
   },
   {
     question: "Does Relic work in CI/CD?",

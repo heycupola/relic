@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "Resterende dagen met volledige toegang: {days}. Daarna wordt je account alleen-lezen. Upgrade om wijzigingen te blijven maken.",
   "dashboard.billing.readOnly": "Je account is alleen-lezen",
   "dashboard.billing.readOnlyDetail": "Je hebt geen actief abonnement. Je kunt je secrets nog steeds lezen en exporteren. Neem Pro om wijzigingen te maken.",
-  "dashboard.billing.trial": "Je proefperiode eindigt op {date}. Daarna kost {plan} {price}, tenzij je opzegt.",
+  "dashboard.billing.trial": "Je proefperiode eindigt op {date}. Daarna kost Pro {price}, tenzij je opzegt.",
   "dashboard.billing.freeEnds": "Het gratis abonnement eindigt op {date}",
   "dashboard.billing.freeEndsDetail": "Neem vóór die datum Pro om wijzigingen te blijven maken. Daarna kun je je secrets nog steeds lezen en exporteren.",
   "dashboard.section.loading": "{label} laden…",

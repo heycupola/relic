@@ -42,7 +42,6 @@
   "settings.plan.projects": "Projekt",
   "settings.plan.proDescription": "Pro kostar {price}. Visa fakturor, byt betalmetod eller avsluta i faktureringsportalen.",
   "settings.plan.freeDescription": "Uppgradera till Pro för samarbete, fler projekt och CI/CD.",
-  "settings.plan.memberDescription": "Organisationens {plan}-plan täcker dess projekt och ditt valv. Skaffa Pro för att även skapa personliga projekt.",
   "settings.plan.addOns": "Tillägg: {items}",
   "settings.plan.opening": "Öppnar…",
   "settings.plan.openPortal": "Öppna faktureringsportalen",

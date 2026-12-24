@@ -42,7 +42,6 @@
   "settings.plan.projects": "Proyek",
   "settings.plan.proDescription": "Pro berbiaya {price}. Lihat faktur, ubah metode pembayaran, atau batalkan di portal penagihan.",
   "settings.plan.freeDescription": "Tingkatkan ke Pro untuk kolaborasi, lebih banyak proyek, dan CI/CD.",
-  "settings.plan.memberDescription": "Paket {plan} organisasi Anda mencakup proyeknya dan brankas Anda. Gunakan Pro untuk membuat proyek pribadi juga.",
   "settings.plan.addOns": "Tambahan: {items}",
   "settings.plan.opening": "Membuka…",
   "settings.plan.openPortal": "Buka portal penagihan",

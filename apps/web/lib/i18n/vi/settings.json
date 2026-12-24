@@ -42,7 +42,6 @@
   "settings.plan.projects": "Dự án",
   "settings.plan.proDescription": "Pro có giá {price}. Xem hóa đơn, đổi phương thức thanh toán hoặc hủy trong cổng thanh toán.",
   "settings.plan.freeDescription": "Nâng cấp lên Pro để cộng tác, có thêm dự án và dùng CI/CD.",
-  "settings.plan.memberDescription": "Gói {plan} của tổ chức bao gồm các dự án của tổ chức và kho của bạn. Dùng Pro để tạo thêm dự án cá nhân.",
   "settings.plan.addOns": "Tiện ích thêm: {items}",
   "settings.plan.opening": "Đang mở…",
   "settings.plan.openPortal": "Mở cổng thanh toán",

@@ -51,7 +51,7 @@
   "dashboard.billing.graceReadOnly": "전체 액세스 남은 일수: {days}. 이후 계정이 읽기 전용으로 바뀝니다. 계속 변경하려면 업그레이드하세요.",
   "dashboard.billing.readOnly": "계정이 읽기 전용입니다",
   "dashboard.billing.readOnlyDetail": "활성 플랜이 없습니다. 시크릿은 계속 읽고 내보낼 수 있습니다. 변경하려면 Pro를 시작하세요.",
-  "dashboard.billing.trial": "체험은 {date}에 종료됩니다. 취소하지 않으면 이후 {plan} 요금은 {price}입니다.",
+  "dashboard.billing.trial": "체험은 {date}에 종료됩니다. 취소하지 않으면 이후 Pro 요금은 {price}입니다.",
   "dashboard.billing.freeEnds": "무료 플랜은 {date}에 종료됩니다",
   "dashboard.billing.freeEndsDetail": "계속 변경하려면 그 전에 Pro를 시작하세요. 이후에도 시크릿은 읽고 내보낼 수 있습니다.",
   "dashboard.section.loading": "{label} 불러오는 중…",
