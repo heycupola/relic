@@ -3,6 +3,7 @@
   "download.title": "Stáhněte si Relic",
   "download.description": "Používejte Relic z terminálu, řádku nabídek, editoru nebo prohlížeče.",
   "download.first": "Začněte tady. Aplikace pro Mac i obě rozšíření fungují přes CLI.",
+  "download.cliText": "Upravujte tajemství v terminálu.",
   "download.release": "Poznámky k vydání {version}",
   "download.mac": "Stáhnout pro Mac",
   "download.macNeeds": "Vyžaduje macOS 14 nebo novější a CLI",

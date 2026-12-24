@@ -25,14 +25,21 @@ function Mark() {
   );
 }
 
+interface PictureProps {
+  className?: string;
+}
+
 /** A plain, small box for a still. */
-function Picture({ children }: { children: ReactNode }) {
+function Picture({ children, className }: PictureProps & { children: ReactNode }) {
   return (
     <div
       aria-hidden="true"
       lang="en-US"
       dir="ltr"
-      className="@container relative h-36 overflow-hidden border border-border bg-muted/50 text-[0.6875rem] leading-none whitespace-nowrap transition-colors group-hover:border-foreground/25"
+      className={cn(
+        "@container relative h-36 overflow-hidden border border-border bg-muted/50 text-[0.6875rem] leading-none whitespace-nowrap transition-colors group-hover:border-foreground/25",
+        className,
+      )}
     >
       {children}
     </div>
@@ -53,10 +60,41 @@ function Window({ children, className }: { children: ReactNode; className?: stri
   );
 }
 
-export function MenuBarPicture() {
+export function TerminalPicture({ className }: PictureProps) {
+  return (
+    <Picture className={className}>
+      <Window className="inset-x-3 top-3 font-mono">
+        <p className="flex h-6 items-center border-b border-border px-2.5">
+          <span className={cn("whitespace-pre", muted)}>shop / </span>development
+          <span className="ms-auto text-green-700 @max-[14rem]:hidden dark:text-green-400">
+            ● owned
+          </span>
+        </p>
+        {[
+          ["DATABASE_URL", "12d"],
+          ["REDIS_URL", "80d"],
+          ["SESSION_SECRET", "3d"],
+          ["STRIPE_SECRET_KEY", "41d"],
+        ].map(([name, age], index) => (
+          <p
+            key={name}
+            className={cn(
+              "flex h-[1.625rem] items-center justify-between border-s-2 ps-2 pe-2.5",
+              index === 1 ? "border-electric-ink bg-electric-ink/10" : "border-transparent",
+            )}
+          >
+            {name} <span className={muted}>{age}</span>
+          </p>
+        ))}
+      </Window>
+    </Picture>
+  );
+}
+
+export function MenuBarPicture({ className }: PictureProps) {
   const row = "flex h-7 items-center gap-2 border-s-2 px-2";
   return (
-    <Picture>
+    <Picture className={className}>
       <div className="flex h-6 items-center gap-2 border-b border-border bg-background ps-3 pe-2.5">
         <b className="me-auto font-semibold">Finder</b>
         <span className="grid h-full w-6 place-items-center bg-foreground/10">
@@ -84,7 +122,7 @@ export function MenuBarPicture() {
   );
 }
 
-export function EditorPicture() {
+export function EditorPicture({ className }: PictureProps) {
   const lines: ReactNode[] = [
     <>
       <span className="text-ink">await</span> connect(
@@ -99,7 +137,7 @@ export function EditorPicture() {
     ");",
   ];
   return (
-    <Picture>
+    <Picture className={className}>
       {/* In a narrow picture the window runs out at the side, so the underlined name stays whole. */}
       <Window className="start-3 top-3 end-0 @max-[12rem]:border-e-0 @min-[12rem]:end-3">
         <p className="flex h-6 border-b border-border">
@@ -123,10 +161,10 @@ export function EditorPicture() {
   );
 }
 
-export function ChromePicture() {
+export function ChromePicture({ className }: PictureProps) {
   const field = "flex h-6 items-center justify-between border border-border bg-muted/40 px-2";
   return (
-    <Picture>
+    <Picture className={className}>
       <Window>
         <div className="flex h-7 items-center gap-2 border-b border-border ps-2 pe-1">
           <span
@@ -156,9 +194,9 @@ export function ChromePicture() {
   );
 }
 
-export function WebPicture() {
+export function WebPicture({ className }: PictureProps) {
   return (
-    <Picture>
+    <Picture className={className}>
       <Window>
         <p className="flex h-[1.625rem] items-center gap-2 border-b border-border px-2.5 font-medium">
           <Mark /> shop
