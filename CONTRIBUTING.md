@@ -36,6 +36,8 @@ packages/
   typescript-config/  Shared TS configs
 ```
 
+`studio/` is a private submodule with marketing files. Clones skip it, and nothing in this repository depends on it.
+
 ## Local setup
 
 1. Install [Bun](https://bun.sh) (see `packageManager` in `package.json`). Install [Rust and Cargo](https://rustup.rs/) for the native runner or the full workspace checks.

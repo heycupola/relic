@@ -1,0 +1,7 @@
+# Private marketing files. Contributors don't need them, so `update = none` makes clones skip this folder.
+# With access: git submodule update --init --checkout studio
+[submodule "studio"]
+	path = studio
+	url = https://github.com/icanvardar/relic-studio.git
+	branch = main
+	update = none
