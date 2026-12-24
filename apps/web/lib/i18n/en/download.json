@@ -16,7 +16,6 @@
   "download.agentsText": "Let your agent check which keys are missing, or run commands you approve.",
   "download.actionsText": "Install Relic in a workflow and run steps with your secrets.",
   "download.kubernetesText": "Sync secrets to a cluster with External Secrets Operator.",
-  "download.everywhere": "Relic, where you work",
   "download.all": "All downloads",
   "download.hide": "Hide this suggestion"
 }

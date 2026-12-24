@@ -52,21 +52,17 @@ export function TerminalScene() {
   return (
     <Frame title="relic" className="h-full">
       <div className="flex flex-1 flex-col justify-center font-mono text-[13px] sm:text-base">
-        <p className="mx-5 flex justify-between gap-4 border-b border-border pb-4 sm:mx-10">
+        <p className="mx-5 border-b border-border pb-4 sm:mx-10">
           <span className="truncate">
             <span className="text-ink">relic</span>
             <span className={muted}> / shop / </span>
             <b className="font-medium">development</b>
           </span>
-          <span className="shrink-0 text-green-700 dark:text-green-400">● owned</span>
         </p>
         <ul className="relative my-3">
           <li
             aria-hidden="true"
-            className={cn(
-              styles.step,
-              "absolute inset-x-0 top-2/4 h-1/4 border-s-2 border-electric-ink bg-electric-ink/10",
-            )}
+            className={cn(styles.step, "absolute inset-x-0 top-2/4 h-1/4 bg-electric-ink/10")}
           />
           {SECRETS.map(([name, age, tone], index) => (
             <li key={name} className="relative flex h-11 items-center gap-4 px-5 sm:h-12 sm:px-10">
@@ -159,10 +155,8 @@ export function WebScene() {
             <li
               key={name}
               className={cn(
-                "border-s-2 px-5 py-2.5",
-                index === 0
-                  ? "border-electric-ink bg-electric-ink/10 text-ink"
-                  : "border-transparent text-foreground/60",
+                "px-5 py-2.5",
+                index === 0 ? "bg-electric-ink/10 text-ink" : "text-foreground/60",
               )}
             >
               {name}
@@ -270,10 +264,7 @@ export function MenuBarScene() {
         <ul className="relative">
           <li
             aria-hidden="true"
-            className={cn(
-              styles.step,
-              "absolute inset-x-0 top-2/4 h-1/4 border-s-2 border-electric-ink bg-electric-ink/10",
-            )}
+            className={cn(styles.step, "absolute inset-x-0 top-2/4 h-1/4 bg-electric-ink/10")}
           />
           {items.map(([Icon, name, note]) => (
             <li key={name} className="relative flex h-14 items-center gap-4 px-5">

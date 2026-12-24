@@ -33,15 +33,11 @@ export const ROLES: Record<string, MessageKey> = {
   member: "org.roleMember",
 };
 
-export function RoleBadge({ role }: { role: string }) {
+export function RoleName({ role }: { role: string }) {
   const { t } = useI18n();
   const label = ROLES[role];
 
-  return (
-    <span className="inline-flex shrink-0 items-center bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground/70">
-      {label ? t(label) : role}
-    </span>
-  );
+  return <span className="text-xs text-muted-foreground">{label ? t(label) : role}</span>;
 }
 
 export function Field({

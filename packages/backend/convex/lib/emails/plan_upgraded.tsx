@@ -39,7 +39,7 @@ export const PlanUpgradedEmail = ({
             style={logoImg}
           />
           <Hr style={divider} />
-          <Text style={heading}>Welcome to Pro</Text>
+          <Text style={heading}>Your Pro plan is active</Text>
           <Text style={paragraph}>Hi {userName},</Text>
           <Text style={paragraph}>
             {trialEndsAt

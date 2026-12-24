@@ -6,7 +6,7 @@ import {
   errorMessage,
   Field,
   inputClass,
-  RoleBadge,
+  RoleName,
 } from "@/components/dashboard/organization-shared";
 import { DashboardCard, StatusLabel, tone } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
@@ -246,7 +246,6 @@ export function OrganizationMembersCard({
   return (
     <DashboardCard
       title={t("team.members")}
-      description={t("org.membersText")}
       action={
         isAdmin ? (
           <button
@@ -274,7 +273,7 @@ export function OrganizationMembersCard({
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <p className="truncate text-sm text-foreground">{member.name}</p>
-                  {!canChangeRole && <RoleBadge role={member.role} />}
+                  {!canChangeRole && <RoleName role={member.role} />}
                   {member.banned && <StatusLabel status={t("org.deactivated")} toneName="danger" />}
                 </div>
                 <p className="truncate font-mono text-xs text-muted-foreground">{member.email}</p>
@@ -332,7 +331,7 @@ export function OrganizationMembersCard({
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                 <Mail className="size-3.5 text-muted-foreground" aria-hidden="true" />
                 <p className="truncate font-mono text-xs text-foreground">{invitation.email}</p>
-                <RoleBadge role={invitation.role} />
+                <RoleName role={invitation.role} />
                 <StatusLabel status={t("org.invitePending")} toneName="warning" />
               </div>
               <p className="mt-1 text-[13px] leading-5 text-muted-foreground">

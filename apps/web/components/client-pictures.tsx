@@ -66,9 +66,6 @@ export function TerminalPicture({ className }: PictureProps) {
       <Window className="inset-x-3 top-3 font-mono">
         <p className="flex h-6 items-center border-b border-border px-2.5">
           <span className={cn("whitespace-pre", muted)}>shop / </span>development
-          <span className="ms-auto text-green-700 @max-[14rem]:hidden dark:text-green-400">
-            ● owned
-          </span>
         </p>
         {[
           ["DATABASE_URL", "12d"],
@@ -79,8 +76,8 @@ export function TerminalPicture({ className }: PictureProps) {
           <p
             key={name}
             className={cn(
-              "flex h-[1.625rem] items-center justify-between border-s-2 ps-2 pe-2.5",
-              index === 1 ? "border-electric-ink bg-electric-ink/10" : "border-transparent",
+              "flex h-[1.625rem] items-center justify-between px-2.5",
+              index === 1 && "bg-electric-ink/10",
             )}
           >
             {name} <span className={muted}>{age}</span>
@@ -92,7 +89,7 @@ export function TerminalPicture({ className }: PictureProps) {
 }
 
 export function MenuBarPicture({ className }: PictureProps) {
-  const row = "flex h-7 items-center gap-2 border-s-2 px-2";
+  const row = "flex h-7 items-center gap-2 px-2.5";
   return (
     <Picture className={className}>
       <div className="flex h-6 items-center gap-2 border-b border-border bg-background ps-3 pe-2.5">
@@ -108,13 +105,13 @@ export function MenuBarPicture({ className }: PictureProps) {
         <p className={cn("flex h-7 items-center gap-2 border-b border-border px-2.5", muted)}>
           <Search className={icon} /> Search credentials
         </p>
-        <p className={cn(row, "border-electric-ink bg-electric-ink/10")}>
+        <p className={cn(row, "bg-electric-ink/10")}>
           <KeyRound className={cn(icon, "text-ink")} /> Stripe live
         </p>
-        <p className={cn(row, "border-transparent")}>
+        <p className={row}>
           <KeyRound className={cn(icon, muted)} /> OpenAI API
         </p>
-        <p className={cn(row, "border-transparent")}>
+        <p className={row}>
           <UserRound className={cn(icon, muted)} /> GitHub
         </p>
       </Window>

@@ -2,9 +2,8 @@
 
 import type { Id } from "@repo/backend";
 import { api } from "@repo/backend";
-import { cn } from "@repo/ui/lib/utils";
 import { useQuery } from "convex/react";
-import { Bot, ExternalLink, FolderKanban, Lock, Plus, Shield, X } from "lucide-react";
+import { Bot, ExternalLink, FolderKanban, Lock, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Select } from "@/components/select";
 import { useFormat } from "@/lib/format";
@@ -241,33 +240,24 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
                           <code dir="ltr" className="font-mono text-xs text-muted-foreground">
                             {sa.tokenPrefix}…
                           </code>
-                          <StatusLabel
-                            status={
-                              expired
-                                ? t("settings.credentials.expired")
-                                : t("settings.credentials.active")
-                            }
-                            toneName={expired ? "warning" : "success"}
-                          />
+                          {expired && (
+                            <StatusLabel
+                              status={t("settings.credentials.expired")}
+                              toneName="warning"
+                            />
+                          )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted-foreground">
-                          <span
-                            dir={sa.oidcIssuer ? "ltr" : undefined}
-                            className={cn(
-                              "inline-flex items-center gap-1.5 px-1.5 font-mono wrap-anywhere",
-                              sa.oidcIssuer
-                                ? "bg-electric-ink/10 text-ink"
-                                : "bg-muted text-foreground/65",
-                            )}
-                            title={sa.oidcSubjectPattern}
-                          >
-                            <Shield className="size-3 shrink-0" aria-hidden="true" />
-                            {sa.oidcIssuer
-                              ? `OIDC · ${issuerLabel(sa.oidcIssuer)}`
-                              : t("settings.serviceAccounts.tokenOnly")}
-                          </span>
-                          <span>{meta.join(" · ")}</span>
-                        </div>
+                        <p className="text-xs leading-5 wrap-anywhere text-muted-foreground">
+                          {sa.oidcIssuer && (
+                            <>
+                              <bdi title={sa.oidcSubjectPattern}>
+                                OIDC {issuerLabel(sa.oidcIssuer)}
+                              </bdi>
+                              {" · "}
+                            </>
+                          )}
+                          {meta.join(" · ")}
+                        </p>
                       </div>
                       {!expired && (
                         <div className="flex shrink-0 flex-wrap gap-2 self-start sm:self-auto">

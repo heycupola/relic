@@ -80,7 +80,7 @@ struct SettingsView: View {
                 } header: {
                     Text("Relic CLI")
                 } footer: {
-                    Text("Only this absolute path is run, directly with no shell, a minimal environment and time and output limits. It's pinned by content hash, so after an update you'll be asked to trust it again.")
+                    Text("Relic Desktop runs only this file. After a CLI update you'll be asked to trust it again.")
                         .font(RelicTheme.metaFont)
                         .foregroundStyle(.secondary)
                 }
@@ -109,21 +109,14 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Label(
-                        environment.approvals.isRunning
-                            ? "Approving agent requests is available"
-                            : "Agent approvals are unavailable",
-                        systemImage: environment.approvals.isRunning ? "checkmark.circle.fill" : "exclamationmark.triangle"
-                    )
-                    .foregroundStyle(
-                        environment.approvals.isRunning
-                            ? RelicTheme.success(for: colorScheme)
-                            : RelicTheme.warning(for: colorScheme)
-                    )
+                    if !environment.approvals.isRunning {
+                        Label("Agent approvals are unavailable", systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(RelicTheme.warning(for: colorScheme))
+                    }
                     if let error = environment.approvals.startError {
                         StatusBanner(kind: .warning, symbol: "exclamationmark.triangle.fill", message: error)
                     }
-                    Text("While Relic Desktop is running, `relic mcp` asks this app to approve commands that need secrets. Each approval needs Touch ID or your login password. If the app isn't running, the CLI falls back to its own dialog or terminal prompt.")
+                    Text("While Relic Desktop is running, `relic mcp` asks here before it runs a command that needs secrets. Each approval needs Touch ID or your login password.")
                         .font(RelicTheme.metaFont)
                         .foregroundStyle(.secondary)
                 } header: {
@@ -153,10 +146,6 @@ struct SettingsView: View {
                     }
                 } header: {
                     Text("Updates")
-                } footer: {
-                    Text("Updates are downloaded from GitHub Releases and verified with Sparkle's signed feed and update signatures before installing.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
                 }
 
                 Section {

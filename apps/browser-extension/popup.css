@@ -374,14 +374,9 @@ input[type="url"]:focus-visible,
 }
 
 .origin.is-checking {
-  margin: 0 0 12px;
-  padding: 0;
-  border: 0;
+  border-color: var(--line);
   background: transparent;
-  color: var(--ink);
-  font-family: var(--font);
-  font-size: 13px;
-  line-height: 18px;
+  color: var(--secondary);
 }
 
 .fill-notice {

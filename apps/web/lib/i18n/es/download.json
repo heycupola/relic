@@ -16,7 +16,6 @@
   "download.agentsText": "Deja que tu agente compruebe qué claves faltan o ejecute comandos que apruebes.",
   "download.actionsText": "Instala Relic en un flujo de trabajo y ejecuta pasos con tus secretos.",
   "download.kubernetesText": "Sincroniza secretos con un clúster mediante External Secrets Operator.",
-  "download.everywhere": "Relic, donde trabajas",
   "download.all": "Todas las descargas",
   "download.hide": "Ocultar esta sugerencia"
 }

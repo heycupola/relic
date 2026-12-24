@@ -16,7 +16,6 @@
   "download.agentsText": "Ihr Agent prüft, welche Schlüssel fehlen, oder führt von Ihnen freigegebene Befehle aus.",
   "download.actionsText": "Installieren Sie Relic in einem Workflow und führen Sie Schritte mit Ihren Secrets aus.",
   "download.kubernetesText": "Synchronisieren Sie Secrets über den External Secrets Operator in einen Cluster.",
-  "download.everywhere": "Relic, wo Sie arbeiten",
   "download.all": "Alle Downloads",
   "download.hide": "Diesen Vorschlag ausblenden"
 }

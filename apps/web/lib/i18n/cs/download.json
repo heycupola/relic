@@ -16,7 +16,6 @@
   "download.agentsText": "Nechte agenta zjistit, které klíče chybí, nebo spouštět příkazy, které schválíte.",
   "download.actionsText": "Nainstalujte Relic do workflow a spouštějte kroky se svými tajnými údaji.",
   "download.kubernetesText": "Synchronizujte tajné údaje do clusteru přes External Secrets Operator.",
-  "download.everywhere": "Relic tam, kde pracujete",
   "download.all": "Vše ke stažení",
   "download.hide": "Skrýt tento návrh"
 }

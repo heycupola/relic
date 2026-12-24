@@ -16,7 +16,6 @@
   "download.agentsText": "Агент може перевірити, яких ключів бракує, або виконати схвалені вами команди.",
   "download.actionsText": "Установіть Relic у робочий процес і запускайте кроки зі своїми секретами.",
   "download.kubernetesText": "Синхронізуйте секрети з кластером через External Secrets Operator.",
-  "download.everywhere": "Relic там, де ви працюєте",
   "download.all": "Усі завантаження",
   "download.hide": "Сховати цю пропозицію"
 }

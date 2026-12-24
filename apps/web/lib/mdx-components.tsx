@@ -106,9 +106,7 @@ const sharedComponents = {
   ),
   hr: () => <hr className="border-0 border-t border-border" />,
   blockquote: ({ children }: { children?: React.ReactNode }) => (
-    <blockquote className="border-s-2 border-electric-ink ps-5 text-foreground/75">
-      {children}
-    </blockquote>
+    <blockquote className="bg-muted/50 px-5 py-4 text-foreground/75">{children}</blockquote>
   ),
   table: ({ children }: { children?: React.ReactNode }) => (
     <div className="overflow-x-auto border border-border">

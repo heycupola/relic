@@ -36,18 +36,6 @@ export function QuickActionsCard() {
           <ArrowRight aria-hidden="true" className="size-4 rtl:-scale-x-100" />
         </Link>
       }
-      description={
-        <Trans
-          id="dashboard.commands.description"
-          values={{
-            command: (
-              <code dir="ltr" className="font-mono text-foreground">
-                relic
-              </code>
-            ),
-          }}
-        />
-      }
       bodyClassName="grid grid-cols-1 divide-y divide-border p-0 sm:p-0 md:grid-cols-2 md:divide-x md:divide-y-0"
     >
       <div className="min-w-0 space-y-3 p-5 sm:p-6">

@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { FolderKanban, KeyRound, Lock, Plus, Search, ShieldCheck } from "lucide-react";
+import { FolderKanban, KeyRound, Lock, Plus, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
@@ -9,7 +9,6 @@ import {
   DashboardCard,
   EmptyState,
   ListSkeleton,
-  StatusLabel,
 } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
 import { Select } from "@/components/select";
@@ -101,12 +100,9 @@ function NewEnvironmentDialog({
     >
       <form onSubmit={(event) => void handleSubmit(event)}>
         <div className="space-y-4 p-5">
-          <div className="space-y-1.5">
-            <h2 id={titleId} className="text-lg font-medium tracking-tight">
-              {t("vault.newEnvironment")}
-            </h2>
-            <p className="text-sm text-foreground/70">{t("vault.environmentText")}</p>
-          </div>
+          <h2 id={titleId} className="text-lg font-medium tracking-tight">
+            {t("vault.newEnvironment")}
+          </h2>
           <div className="space-y-1.5">
             <label htmlFor={inputId} className="block text-sm text-foreground/70">
               {t("settings.name")}
@@ -306,11 +302,11 @@ export function VaultWorkspace({
   const ownership = project.organizationName
     ? [project.organizationName, ...(canEdit ? [] : [t("vault.readOnly")])].join(" · ")
     : project.isOwner
-      ? t("vault.ownedByYou")
+      ? undefined
       : project.ownerName
         ? t("vault.sharedBy", { name: project.ownerName })
         : t("vault.sharedReadOnly");
-  const description = project.description ? `${project.description} · ${ownership}` : ownership;
+  const description = [project.description, ownership].filter(Boolean).join(" · ");
 
   const openNewEnvironment = () => {
     setNewEnvironmentError("");
@@ -436,16 +432,8 @@ export function VaultWorkspace({
                   onSelect={onSelectEnvironment}
                   onCreate={canEdit && onCreateEnvironment ? openNewEnvironment : undefined}
                 />
-                <div className="mt-auto hidden space-y-1.5 p-6 text-xs leading-5 text-muted-foreground lg:block">
-                  <p className="flex items-center gap-2 text-foreground/80">
-                    <ShieldCheck
-                      className="size-3.5 shrink-0 text-green-700 dark:text-green-400"
-                      aria-hidden="true"
-                    />
-                    {t("vault.unlocked")}
-                  </p>
-                  <p>{t("vault.keyVersion", { version: project.keyVersion })}</p>
-                  <p>{t("vault.autoLock", { duration: idleLabel })}</p>
+                <div className="mt-auto hidden p-6 text-xs leading-5 text-muted-foreground lg:block">
+                  {t("vault.autoLock", { duration: idleLabel })}
                 </div>
               </div>
 
@@ -483,7 +471,7 @@ export function VaultWorkspace({
                       ]}
                     />
                   )}
-                  {canEdit ? (
+                  {canEdit && (
                     <button
                       type="button"
                       onClick={() => setDialog({ mode: "create" })}
@@ -493,8 +481,6 @@ export function VaultWorkspace({
                       <Plus className="size-4" aria-hidden="true" />
                       {t("vault.addSecret")}
                     </button>
-                  ) : (
-                    <StatusLabel status={t("vault.readOnly")} toneName="muted" />
                   )}
                 </div>
 
@@ -518,7 +504,7 @@ export function VaultWorkspace({
                         ) : undefined
                       }
                     >
-                      {t(canEdit ? "vault.emptyOwner" : "vault.emptyShared")}
+                      {!canEdit && t("vault.emptyShared")}
                     </EmptyState>
                   </div>
                 ) : filteredSecrets.length === 0 ? (
@@ -545,11 +531,7 @@ export function VaultWorkspace({
                 {envData && (
                   <p className="mt-auto border-t border-border px-5 py-3 text-[13px] leading-5 text-muted-foreground sm:px-6">
                     {t("dashboard.activity.secretCount", { count: allSecrets.length })}
-                    {" · "}
-                    {t(canEdit ? "vault.footerOwner" : "vault.sharedReadOnly")}
                     <span className="lg:hidden">
-                      {" · "}
-                      {t("vault.keyVersion", { version: project.keyVersion })}
                       {" · "}
                       {t("vault.autoLock", { duration: idleLabel })}
                     </span>

@@ -99,12 +99,7 @@ export function PasskeysCard({ userId }: { userId: string }) {
             {busy && !edit ? t("settings.passkeys.waiting") : t("settings.passkeys.add")}
           </button>
         </div>
-        {isPending ? (
-          <p role="status" className="flex items-center gap-2 text-muted-foreground">
-            <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
-            {t("settings.passkeys.loading")}
-          </p>
-        ) : error ? (
+        {error ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <p role="alert" className={tone.danger}>
               {t(passkeyMessageKey(error, "list"))}

@@ -128,7 +128,7 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
           {blog && headings && <TableOfContents headings={headings} />}
           <div className="min-w-0 py-8 sm:py-10 lg:col-start-1 lg:row-start-1 lg:py-0">
             {!blog && entry.deprecated && (
-              <p className="mb-8 border-s-2 border-electric-ink bg-electric-ink/5 px-4 py-3 text-sm leading-relaxed">
+              <p className="mb-8 bg-muted/50 px-4 py-3 text-sm leading-relaxed">
                 <Trans
                   id="editorial.unsupportedRelease"
                   values={{

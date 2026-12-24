@@ -3,10 +3,10 @@
 import type { Id } from "@repo/backend";
 import { api } from "@repo/backend";
 import { cn } from "@repo/ui/lib/utils";
-import { useConvex, useMutation, useQuery } from "convex/react";
+import { useConvex, useMutation } from "convex/react";
+import type { FunctionReturnType } from "convex/server";
 import { Eye, EyeOff, FileJson, RefreshCw, Trash2, Webhook } from "lucide-react";
 import { useEffect, useState } from "react";
-import { authClient } from "@/lib/auth";
 import { useFormat } from "@/lib/format";
 import { Trans, useI18n } from "@/lib/i18n";
 import { primaryButton, rowActionButton, rowDangerButton } from "@/lib/styles";
@@ -90,12 +90,12 @@ export function AuditExportButton({
   );
 }
 
-export function AuditExportCard() {
+type AuditWebhook = FunctionReturnType<typeof api.audit.getAuditWebhook>;
+
+/** `webhook` is undefined while the page loads. */
+export function AuditExportCard({ webhook }: { webhook: AuditWebhook | undefined }) {
   const { t } = useI18n();
   const { formatTimeAgo } = useFormat();
-  const { data: session } = authClient.useSession();
-  const enabled = !!session?.user;
-  const webhook = useQuery(api.audit.getAuditWebhook, enabled ? {} : "skip");
   const setAuditWebhook = useMutation(api.audit.setAuditWebhook);
   const removeAuditWebhook = useMutation(api.audit.removeAuditWebhook);
 
@@ -186,23 +186,17 @@ export function AuditExportCard() {
       title={t("team.export")}
       description={t("team.exportText")}
       action={
-        webhook === undefined ? undefined : (
-          <StatusLabel
-            status={t(
-              webhook ? (webhook.enabled ? "team.enabled" : "team.paused") : "team.notConfigured",
-            )}
-            toneName={webhook ? (webhook.enabled ? "success" : "warning") : "muted"}
-          />
-        )
+        webhook && !webhook.enabled && <StatusLabel status={t("team.paused")} toneName="warning" />
       }
       bodyClassName="space-y-5"
     >
       {webhook === undefined ? (
         <div className="space-y-3 animate-pulse motion-reduce:animate-none" aria-busy="true">
           <span className="sr-only">{t("common.loading")}</span>
-          <div className="h-3 w-24 bg-muted" />
+          <div className="h-4 w-24 bg-muted" />
+          <div className="h-11 w-full bg-muted/70" />
+          <div className="h-11 w-36 bg-muted/70" />
           <div className="h-10 w-full bg-muted/70" />
-          <div className="h-3 w-48 bg-muted/70" />
         </div>
       ) : (
         <>
@@ -350,11 +344,8 @@ export function AuditExportCard() {
                 <div className="flex flex-wrap items-center gap-2 border-t border-border pt-4 text-xs text-muted-foreground">
                   <Webhook className="size-3.5" aria-hidden="true" />
                   <span>{t("team.lastDelivery")}</span>
-                  {webhook.lastDeliveryStatus && (
-                    <StatusLabel
-                      status={webhook.lastDeliveryStatus}
-                      toneName={webhook.lastDeliveryStatus === "success" ? "success" : "danger"}
-                    />
+                  {webhook.lastDeliveryStatus && webhook.lastDeliveryStatus !== "success" && (
+                    <StatusLabel status={webhook.lastDeliveryStatus} toneName="danger" />
                   )}
                   <span>{formatTimeAgo(webhook.lastDeliveryAt)}</span>
                   {webhook.lastDeliveryError && (
@@ -378,12 +369,7 @@ export function AuditExportCard() {
 
           <div className="space-y-2 border-t border-border pt-4">
             <div className="flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0 space-y-1">
-                <p className="text-sm font-medium text-foreground">{t("team.jsonl")}</p>
-                <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
-                  {t("team.jsonlText")}
-                </p>
-              </div>
+              <p className="text-sm font-medium text-foreground">{t("team.jsonl")}</p>
               <AuditExportButton />
             </div>
           </div>

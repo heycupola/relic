@@ -129,6 +129,18 @@ export default function OrganizationSettingsPage() {
     api.organizationProject.listPendingKeyGrants,
     organizationId ? { organizationId } : "skip",
   );
+  // The plan card runs the same query, so its result is ready when the page shows.
+  const billing = useQuery(
+    api.organizationBilling.getTeamBilling,
+    organizationId ? { organizationId } : "skip",
+  );
+  const isLoading =
+    settings === undefined ||
+    pending === undefined ||
+    owned === undefined ||
+    user === undefined ||
+    (organizationId !== undefined &&
+      (projects === undefined || waiting === undefined || billing === undefined));
   const moveProject = useMutation(api.project.moveProjectToOrganization);
   const updateProject = useMutation(api.project.updateProject);
   const grantProjectKeys = useMutation(api.organizationProject.grantProjectKeys);
@@ -266,7 +278,7 @@ export default function OrganizationSettingsPage() {
       plan={
         organizationId && <OrganizationPlan key={organizationId} organizationId={organizationId} />
       }
-      isLoading={settings === undefined}
+      isLoading={isLoading}
       selectedOrganizationId={selectedOrganizationId}
       onSelectOrganization={setSelectedOrganizationId}
       actions={actions}

@@ -9,7 +9,7 @@ import { useI18n } from "@/lib/i18n";
 import { MAX_API_KEYS } from "@/lib/plans";
 import { primaryButton, rowActionButton, rowDangerButton, secondaryButton } from "@/lib/styles";
 import { CreateApiKeyDialog } from "./create-api-key-dialog";
-import { CardSkeleton, DashboardCard, EmptyState, StatusLabel, credentialRow } from "./primitives";
+import { DashboardCard, EmptyState, StatusLabel, credentialRow } from "./primitives";
 import { RevokeApiKeyDialog } from "./revoke-api-key-dialog";
 import { UpgradeToProDialog } from "./upgrade-pro-dialog";
 
@@ -28,7 +28,6 @@ export interface ApiKeyItem {
 interface ApiKeysCardProps {
   apiKeys: ApiKeyItem[];
   projectNames?: Record<string, string>;
-  isLoading?: boolean;
   hasPro: boolean;
 }
 
@@ -38,15 +37,13 @@ function isExpired(key: ApiKeyItem) {
   return !!key.expiresAt && key.expiresAt < Date.now();
 }
 
-export function ApiKeysCard({ apiKeys, projectNames, isLoading, hasPro }: ApiKeysCardProps) {
+export function ApiKeysCard({ apiKeys, projectNames, hasPro }: ApiKeysCardProps) {
   const { t, locale } = useI18n();
   const { formatDate, formatTimeAgo } = useFormat();
   const limitHintId = useId();
   const [showCreateDialog, setShowCreateDialog] = useState(false);
   const [showUpgradeDialog, setShowUpgradeDialog] = useState(false);
   const [keyToRevoke, setKeyToRevoke] = useState<ApiKeyItem | null>(null);
-
-  if (isLoading) return <CardSkeleton label={t("settings.apiKeys.title")} rows={2} />;
 
   const visibleKeys = apiKeys.filter((k) => !k.revokedAt).sort((a, b) => b.createdAt - a.createdAt);
   const activeKeyCount = visibleKeys.filter((k) => !isExpired(k)).length;
@@ -153,31 +150,20 @@ export function ApiKeysCard({ apiKeys, projectNames, isLoading, hasPro }: ApiKey
                           status={t("settings.credentials.expired")}
                           toneName="warning"
                         />
-                      ) : expiringSoon ? (
-                        <StatusLabel
-                          status={t("settings.credentials.expires", {
-                            date: formatDate(key.expiresAt!),
-                          })}
-                          toneName="warning"
-                        />
                       ) : (
-                        <StatusLabel status={t("settings.credentials.active")} toneName="success" />
+                        expiringSoon && (
+                          <StatusLabel
+                            status={t("settings.credentials.expires", {
+                              date: formatDate(key.expiresAt!),
+                            })}
+                            toneName="warning"
+                          />
+                        )
                       )}
                     </div>
-                    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs leading-5 text-muted-foreground">
-                      {key.scopes.map((scope) => (
-                        <span
-                          key={scope}
-                          dir="ltr"
-                          className="bg-muted px-1.5 font-mono wrap-anywhere text-foreground/70"
-                        >
-                          {scope}
-                        </span>
-                      ))}
-                      <span className="wrap-anywhere">
-                        <bdi>{project}</bdi> · {meta.join(" · ")}
-                      </span>
-                    </div>
+                    <p className="text-xs leading-5 wrap-anywhere text-muted-foreground">
+                      <bdi>{key.scopes.join(", ")}</bdi> · <bdi>{project}</bdi> · {meta.join(" · ")}
+                    </p>
                   </div>
                   {!expired && (
                     <button

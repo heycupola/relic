@@ -3,12 +3,12 @@
 import { cn } from "@repo/ui/lib/utils";
 import {
   Building2,
-  CheckCircle2,
   KeyRound,
   LoaderCircle,
   Plus,
   RefreshCw,
   ShieldCheck,
+  X,
   Trash2,
 } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useState } from "react";
@@ -41,7 +41,7 @@ import {
   errorMessage,
   Field,
   inputClass,
-  RoleBadge,
+  RoleName,
 } from "@/components/dashboard/organization-shared";
 import { useFormat } from "@/lib/format";
 import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
@@ -762,12 +762,7 @@ function CreateOrganizationDialog({
   return (
     <Dialog open onClose={busy ? () => {} : onClose} closeOnBackdrop={!busy}>
       <form onSubmit={handleSubmit} className="max-h-[85dvh] space-y-4 overflow-y-auto p-5">
-        <div className="space-y-1">
-          <h2 className="text-lg font-medium tracking-tight">{t("org.create")}</h2>
-          <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
-            {t("org.createText")}
-          </p>
-        </div>
+        <h2 className="text-lg font-medium tracking-tight">{t("org.create")}</h2>
         <Field label={t("org.name")} htmlFor="org-name">
           <input
             id="org-name"
@@ -881,7 +876,6 @@ export function OrganizationSettings({
     <div className="site-enter site-sheet">
       <PageHeader
         title={t("dashboard.nav.organization")}
-        description={t("org.description")}
         actions={
           data && (
             <button
@@ -897,12 +891,13 @@ export function OrganizationSettings({
       />
 
       {isLoading ? (
-        <div className="flex flex-col gap-px">
+        <div className="flex min-h-dvh flex-col gap-px *:last:flex-1">
           <CardSkeleton label={t("dashboard.nav.organization")} rows={2} />
+          <CardSkeleton label={t("team.members")} rows={4} />
           <CardSkeleton label={t("org.sso")} rows={3} />
         </div>
       ) : !data || data.organizations.length === 0 || !selected ? (
-        <DashboardCard title={t("org.setUp")} description={t("org.setUpText")}>
+        <div className="bg-background p-5 sm:p-8">
           <EmptyState
             icon={Building2}
             title={t("org.none")}
@@ -917,31 +912,16 @@ export function OrganizationSettings({
               </button>
             }
           >
-            {t("org.noneText")}
+            {t("org.setUpText")}
           </EmptyState>
-        </DashboardCard>
+        </div>
       ) : (
         <div className="flex flex-col gap-px">
-          {actionError && (
-            <p role="alert" className={`bg-background px-5 py-4 text-sm sm:px-6 ${tone.danger}`}>
-              {actionError}
-            </p>
-          )}
-          {actionNotice && (
-            <p
-              role="status"
-              className={`flex items-center gap-2 bg-background px-5 py-4 text-sm sm:px-6 ${tone.success}`}
-            >
-              <CheckCircle2 className="size-4 shrink-0" aria-hidden="true" />
-              {actionNotice}
-            </p>
-          )}
-
           <DashboardCard
             title={
               <span className="flex flex-wrap items-center gap-2 wrap-anywhere">
                 {selected.organization.name}
-                <RoleBadge role={selected.role} />
+                <RoleName role={selected.role} />
               </span>
             }
             description={t("org.slugLabel", { slug: selected.organization.slug })}
@@ -978,7 +958,7 @@ export function OrganizationSettings({
           {plan}
 
           <OrganizationMembersCard
-            key={selected.organization.id}
+            key={`members:${selected.organization.id}`}
             organizationName={selected.organization.name}
             members={selected.members}
             invitations={selected.invitations}
@@ -1059,20 +1039,12 @@ export function OrganizationSettings({
                             <h3 className="font-mono text-sm font-medium text-foreground">
                               {provider.providerId}
                             </h3>
-                            <span className="bg-muted px-1.5 py-0.5 font-mono text-xs text-foreground/70">
-                              {provider.type}
-                            </span>
-                            <StatusLabel
-                              status={t(
-                                provider.domainVerified
-                                  ? "settings.account.verified"
-                                  : "org.pendingDns",
-                              )}
-                              toneName={provider.domainVerified ? "success" : "warning"}
-                            />
+                            {!provider.domainVerified && (
+                              <StatusLabel status={t("org.pendingDns")} toneName="warning" />
+                            )}
                           </div>
                           <p className="wrap-anywhere text-[13px] leading-5 text-muted-foreground">
-                            {provider.domain} · {provider.issuer}
+                            {provider.type.toUpperCase()} · {provider.domain} · {provider.issuer}
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
@@ -1122,7 +1094,7 @@ export function OrganizationSettings({
                       )}
 
                       {!provider.domainVerified && (
-                        <div className="space-y-3 border-s-2 border-amber-500 ps-4">
+                        <div className="space-y-3 bg-muted/40 p-4">
                           <div className="space-y-1">
                             <p className="text-sm font-medium text-foreground">
                               {t("org.verifyTitle")}
@@ -1245,14 +1217,9 @@ export function OrganizationSettings({
                           key={connection.id}
                           className="flex flex-wrap items-center justify-between gap-3 border border-border p-3"
                         >
-                          <div className="min-w-0">
-                            <p className="font-mono text-sm text-foreground">
-                              {connection.providerId}
-                            </p>
-                            <p className="text-[13px] leading-5 text-muted-foreground">
-                              {t("org.scimStored")}
-                            </p>
-                          </div>
+                          <p className="min-w-0 font-mono text-sm wrap-anywhere text-foreground">
+                            {connection.providerId}
+                          </p>
                           <button
                             type="button"
                             onClick={() =>
@@ -1310,12 +1277,34 @@ export function OrganizationSettings({
                         · {formatDate(rotation.requestedAt)}
                       </p>
                     </div>
-                    <StatusLabel status={t("org.rotationQueued")} toneName="warning" />
                   </div>
                 ))}
               </div>
             </DashboardCard>
           )}
+        </div>
+      )}
+
+      {/* Over the page, so that the result of an action never moves the row someone just used. */}
+      {(actionError || actionNotice) && (
+        <div className="fixed inset-x-4 bottom-4 z-50 flex items-start gap-3 border border-border bg-background p-4 text-sm shadow-lg sm:start-auto sm:w-96">
+          <p
+            role={actionError ? "alert" : "status"}
+            className={`min-w-0 flex-1 wrap-anywhere ${actionError ? tone.danger : tone.success}`}
+          >
+            {actionError || actionNotice}
+          </p>
+          <button
+            type="button"
+            onClick={() => {
+              setActionError("");
+              setActionNotice("");
+            }}
+            aria-label={t("common.close")}
+            className={`-m-2 p-2 text-muted-foreground transition-colors hover:text-foreground ${focusRing}`}
+          >
+            <X className="size-4" aria-hidden="true" />
+          </button>
         </div>
       )}
 

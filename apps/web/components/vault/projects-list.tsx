@@ -7,7 +7,6 @@ import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
   dashboardInput,
-  CardSkeleton,
   EmptyState,
   SegmentedTabs,
   StatusLabel,
@@ -35,8 +34,8 @@ export interface VaultProjectSummary {
 
 type Filter = "all" | "mine" | "shared" | "archived";
 
-const STATUS_META: Record<VaultProjectStatus, { label: MessageKey; tone: Tone }> = {
-  owned: { label: "dashboard.projects.status.active", tone: "success" },
+/** Your own active projects are the normal case, so only the others get a label. */
+const STATUS_META: Partial<Record<VaultProjectStatus, { label: MessageKey; tone: Tone }>> = {
   shared: { label: "dashboard.projects.status.shared", tone: "info" },
   restricted: { label: "dashboard.projects.status.locked", tone: "warning" },
   archived: { label: "dashboard.projects.status.archived", tone: "muted" },
@@ -86,7 +85,7 @@ function ProjectRow({ project }: { project: VaultProjectSummary }) {
         <span className="grid size-10 place-items-center border border-border text-foreground/65 transition-colors group-hover:border-electric-ink/40 group-hover:bg-electric-ink/10 group-hover:text-ink">
           <FolderKanban className="size-4" aria-hidden="true" />
         </span>
-        <StatusLabel status={t(meta.label)} toneName={meta.tone} />
+        {meta && <StatusLabel status={t(meta.label)} toneName={meta.tone} />}
       </div>
       <div className="mt-auto min-w-0 pt-10">
         <p className="flex items-center gap-2 text-lg font-medium tracking-tight">
@@ -123,6 +122,37 @@ function ProjectRow({ project }: { project: VaultProjectSummary }) {
         </div>
       )}
     </li>
+  );
+}
+
+function ProjectGridSkeleton() {
+  const { t } = useI18n();
+  return (
+    <div role="status" className="flex flex-col gap-px">
+      <span className="sr-only">
+        {t("dashboard.section.loading", { label: t("dashboard.section.projects") })}
+      </span>
+      <div aria-hidden="true" className="flex h-[4.25rem] items-center bg-background px-3">
+        <div className="h-9 w-72 max-w-full bg-muted motion-safe:animate-pulse" />
+      </div>
+      <div
+        aria-hidden="true"
+        className="grid gap-px overflow-hidden bg-background sm:grid-cols-2 xl:grid-cols-3"
+      >
+        {Array.from({ length: 6 }, (_, index) => (
+          <div
+            key={index}
+            className="flex min-h-36 flex-col p-5 shadow-[1px_1px_0_var(--border)] sm:min-h-44 sm:p-6"
+          >
+            <div className="size-10 bg-muted motion-safe:animate-pulse" />
+            <div className="mt-10 h-[3.25rem] space-y-3 pt-1.5 motion-safe:animate-pulse">
+              <div className="h-4 w-1/3 bg-muted" />
+              <div className="h-3 w-1/2 bg-muted" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
   );
 }
 
@@ -168,10 +198,7 @@ export function ProjectsList({
 
   return (
     <div className="site-enter site-sheet">
-      <PageHeader
-        title={t("dashboard.projects.title")}
-        description={t("vault.projectsDescription")}
-      />
+      <PageHeader title={t("dashboard.projects.title")} />
 
       {!isLoading && !hasKeys && (
         <MasterPasswordSetup onCreate={onCreateKeys} onCreated={onKeysCreated} />
@@ -184,7 +211,7 @@ export function ProjectsList({
       )}
 
       {isLoading ? (
-        <CardSkeleton label={t("dashboard.section.projects")} rows={4} />
+        <ProjectGridSkeleton />
       ) : (
         <>
           {projects.length === 0 ? (

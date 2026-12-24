@@ -130,8 +130,6 @@ const paragraph = {
 const cautionBlock = {
   backgroundColor: "#141414",
   border: "1px solid #2e2e2e",
-  borderLeftColor: "#fbbf24",
-  borderLeftWidth: "3px",
   padding: "20px",
   marginBottom: "24px",
 };
