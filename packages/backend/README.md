@@ -152,13 +152,14 @@ Required environment variables: `AUTUMN_SECRET_KEY`, `AUTUMN_WEBHOOK_SECRET`.
 
 Both dates are optional ISO 8601 environment variables. While `NEW_PRICING_LAUNCHED_AT` is unset, Free and the $9 Pro stay in force.
 
-1. Create the `pro_12` ($12 a month) and `pro_12_yearly` ($120 a year) plans in Autumn, each with the `projects` feature and its $2 a month add-on. Put them in the same group as `pro_plan`, so an account has only one of them. Checkout adds the 7-day trial.
-2. Create the `team` plan in Autumn: $30 a month, with a non-consumable `seats` feature that includes 3 and costs $10 a month, prepaid, for each one above that. Set proration to charge and credit immediately. Usage-based seats would only be billed at the end of the period, and not at all after an immediate cancellation. Checkout adds the 7-day trial, once per organization. Before an organization on Team moves to Enterprise, cancel its subscription.
-   The script below creates the plans of both steps and leaves existing ones alone. Without `--apply` it only lists what is missing, and it needs `--live` outside the sandbox:
+1. The plans live in `convex/lib/autumnPlans.ts`: `pro_12`, `pro_12_yearly` and `team`, with the prices from `convex/lib/plans.ts`. Each production deploy runs `billing:_setUpPlans`, which creates the missing ones in the deployment's Autumn account, never changes an existing one, and fails when a price differs. Team seats are prepaid, because usage-based seats would only be billed at the end of the period, and not at all after an immediate cancellation. Checkout adds the 7-day trial.
+2. Try changes in the Autumn sandbox first. Without `--apply` the script only lists what is missing:
 
    ```bash
    AUTUMN_SECRET_KEY=... bun scripts/create-autumn-plans.ts
    ```
+
+   Before an organization on Team moves to Enterprise, cancel its subscription.
 
 3. Release the website and set `NEW_PRICING_LAUNCHED_AT` at the same time, since the public price list doesn't read the variable. New accounts then start without a plan and can take the trial of the new Pro, and organizations can start Team.
 4. Set `FREE_PLAN_ENDS_AT` at least 30 days ahead. Existing Free accounts keep the plan until then.

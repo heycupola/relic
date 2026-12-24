@@ -7,6 +7,7 @@ import {
   PRO_TRIAL_DAYS,
   TEAM_PLAN_ID,
 } from "./plans";
+import { type PlanSetup, setUpPlans } from "./autumnPlans";
 import { getSiteUrl } from "./site";
 
 let client: Autumn | null = null;
@@ -144,6 +145,10 @@ export const autumnApi = {
       returnUrl: `${getSiteUrl()}${returnPath}`,
     });
     return result.url;
+  },
+
+  async setUpPlans(): Promise<PlanSetup> {
+    return await setUpPlans(getClient(), { apply: true, allowLive: true });
   },
 
   async cancelImmediately(customerId: string, planId: string): Promise<void> {

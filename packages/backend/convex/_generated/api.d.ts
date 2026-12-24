@@ -25,6 +25,7 @@ import type * as lib_access from "../lib/access.js";
 import type * as lib_accessRequestSchema from "../lib/accessRequestSchema.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_autumn from "../lib/autumn.js";
+import type * as lib_autumnPlans from "../lib/autumnPlans.js";
 import type * as lib_betterAuthStore from "../lib/betterAuthStore.js";
 import type * as lib_crypto from "../lib/crypto.js";
 import type * as lib_data from "../lib/data.js";
@@ -101,6 +102,7 @@ declare const fullApi: ApiFromModules<{
   "lib/accessRequestSchema": typeof lib_accessRequestSchema;
   "lib/audit": typeof lib_audit;
   "lib/autumn": typeof lib_autumn;
+  "lib/autumnPlans": typeof lib_autumnPlans;
   "lib/betterAuthStore": typeof lib_betterAuthStore;
   "lib/crypto": typeof lib_crypto;
   "lib/data": typeof lib_data;

@@ -12,6 +12,7 @@ import {
   loadUser,
   type User,
 } from "./lib/data";
+import type { PlanSetup } from "./lib/autumnPlans";
 import { betterAuthAdapter } from "./lib/betterAuthStore";
 import { createError, ErrorCode } from "./lib/errors";
 import { createLogger } from "./lib/logger";
@@ -604,5 +605,21 @@ export const _announceFreeEndPage = internalMutation({
     }
 
     return { queued, isDone: page.isDone, continueCursor: page.continueCursor };
+  },
+});
+
+/**
+ * Run after each deploy, so the plans the code sells exist in the deployment's Autumn account.
+ * Fails when one of them has another price, which has to be settled in Autumn by hand.
+ */
+export const _setUpPlans = internalAction({
+  args: {},
+  handler: async (): Promise<PlanSetup> => {
+    const result = await autumnApi.setUpPlans();
+    const wrong = result.plans.filter((plan) => plan.mismatches.length > 0);
+    if (wrong.length > 0) {
+      throw new Error(`Autumn plans differ from the code: ${JSON.stringify(wrong)}`);
+    }
+    return result;
   },
 });
