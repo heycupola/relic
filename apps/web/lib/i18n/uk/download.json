@@ -3,6 +3,7 @@
   "download.title": "Завантажити Relic",
   "download.description": "Користуйтеся Relic у терміналі, рядку меню, редакторі або браузері.",
   "download.first": "Почніть звідси. Застосунок для Mac і обидва розширення працюють через CLI.",
+  "download.cliText": "Редагуйте секрети в терміналі.",
   "download.release": "Що нового у {version}",
   "download.mac": "Завантажити для Mac",
   "download.macNeeds": "Потрібні macOS 14 або новіша та CLI",

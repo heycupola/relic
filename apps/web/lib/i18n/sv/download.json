@@ -3,6 +3,7 @@
   "download.title": "Ladda ner Relic",
   "download.description": "Använd Relic från terminalen, menyraden, redigeraren eller webbläsaren.",
   "download.first": "Börja här. Mac-appen och båda tilläggen fungerar via CLI.",
+  "download.cliText": "Redigera hemligheter i terminalen.",
   "download.release": "Versionsinformation för {version}",
   "download.mac": "Ladda ner för Mac",
   "download.macNeeds": "Kräver macOS 14 eller senare och CLI",

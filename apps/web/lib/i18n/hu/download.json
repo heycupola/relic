@@ -3,6 +3,7 @@
   "download.title": "A Relic letöltése",
   "download.description": "Használd a Relicet a terminálból, a menüsorból, a szerkesztőből vagy a böngészőből.",
   "download.first": "Kezdd itt. A Mac-alkalmazás és mindkét bővítmény a CLI-n keresztül működik.",
+  "download.cliText": "Szerkeszd a titkokat a terminálban.",
   "download.release": "{version} kiadási megjegyzések",
   "download.mac": "Letöltés Macre",
   "download.macNeeds": "macOS 14 vagy újabb és a CLI szükséges",
