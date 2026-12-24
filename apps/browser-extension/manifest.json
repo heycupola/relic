@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Relic",
   "short_name": "Relic",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Save API keys and logins to your encrypted Relic vault. Fill supported logins on macOS after you approve each use.",
   "minimum_chrome_version": "123",
   "icons": {
