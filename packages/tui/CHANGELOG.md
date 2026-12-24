@@ -1,5 +1,11 @@
 # @repo/tui
 
+## 0.4.1
+
+### Patch Changes
+
+- b2406f3: Show a project's status in the terminal UI only when it is shared, archived, or restricted, and use plainer text when Pro starts.
+
 ## 0.4.0
 
 ### Minor Changes

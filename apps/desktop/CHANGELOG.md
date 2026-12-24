@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.2
+
+- The palette shows only the next likely keys. The menu beside them still lists every shortcut.
+- Settings has shorter text, and shows the agent approval status only when approvals are unavailable.
+
 ## 0.1.1
 
 - The app has its own icon in Finder, Spotlight and system dialogs.
