@@ -4,9 +4,15 @@ import type { Id, TableNames } from "./_generated/dataModel";
 import { internalAction, internalMutation } from "./_generated/server";
 import { deleteAccessRequestsForProject, deleteAccessRequestsForRequester } from "./accessRequest";
 import type { Id as BetterAuthId } from "./betterAuth/_generated/dataModel";
+import {
+  billingIntervalValidator,
+  createProCheckoutUrl,
+  refreshPlan,
+  requestUsageSync,
+  toBillingCustomer,
+} from "./billing";
 import { betterAuthAdapter } from "./lib/betterAuthStore";
 import { findSuccessorShare, transferProject } from "./lib/deprovisioning";
-import { createProCheckoutUrl, refreshPlan, requestUsageSync, toBillingCustomer } from "./billing";
 import { autumnApi } from "./lib/autumn";
 import {
   findUser,
@@ -19,6 +25,8 @@ import {
 import { createError, ErrorCode } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedMutation, protectedQuery } from "./lib/middleware";
+import { findMemberPlan, listMemberOrganizationIds } from "./lib/organizations";
+import { handleMembersChanged } from "./organizationBilling";
 import { getAccessibleProjectIds, getPlanName, getPlanState } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { EmailKind, ErrorSeverity } from "./lib/types";
@@ -28,8 +36,8 @@ import { sendEmail, sendEmailDirect } from "./resend";
 const log = createLogger("user");
 
 export const getProPlan = protectedAction({
-  args: {},
-  handler: async (ctx) => {
+  args: { interval: v.optional(billingIntervalValidator) },
+  handler: async (ctx, { interval }) => {
     await checkRateLimit(ctx, "write");
 
     const refreshed = await refreshPlan(ctx, ctx.userId);
@@ -40,7 +48,7 @@ export const getProPlan = protectedAction({
     const user = await ctx.runQuery(components.betterAuth.user.loadUserById, {
       userId: ctx.userId,
     });
-    const checkoutLink = await createProCheckoutUrl(ctx, toBillingCustomer(user));
+    const checkoutLink = await createProCheckoutUrl(ctx, toBillingCustomer(user), interval);
 
     return { success: true, hasPro: false, checkoutLink, sessionId: null };
   },
@@ -62,6 +70,7 @@ export const getCurrentUser = protectedQuery({
   handler: async (ctx) => {
     const user = await loadUser(ctx, ctx.userId);
     const plan = getPlanState(user);
+    const memberPlan = plan.isPro ? null : await findMemberPlan(ctx, ctx.userId);
 
     return {
       id: user._id,
@@ -70,8 +79,8 @@ export const getCurrentUser = protectedQuery({
       emailVerified: user.emailVerified,
       image: user.image,
       hasPro: user.hasPro,
-      planName: getPlanName(plan),
-      canWrite: plan.canWrite,
+      planName: memberPlan?.name ?? getPlanName(plan),
+      canWrite: plan.canWrite || memberPlan !== null,
       publicKey: user.publicKey,
       encryptedPrivateKey: user.encryptedPrivateKey,
       salt: user.salt,
@@ -88,7 +97,7 @@ export const getUserPublicKeyByEmail = protectedQuery({
   returns: v.union(v.object({ publicKey: v.string() }), v.null()),
   handler: async (ctx, args) => {
     const currentUser = await loadUser(ctx, ctx.userId);
-    if (!currentUser.hasPro) return null;
+    if (!currentUser.hasPro && !(await findMemberPlan(ctx, ctx.userId))) return null;
 
     const user = await ctx.runQuery(components.betterAuth.user.loadUserByEmail, {
       email: args.email.trim(),
@@ -546,10 +555,14 @@ export const _cascadeDeleteUserData = internalMutation({
         await ctx.db.delete(auditWebhook._id);
       }
 
+      const organizationIds = await listMemberOrganizationIds(ctx, userId);
       const memberships = await ctx.runMutation(betterAuthAdapter.deleteMany, {
         input: { model: "member", where: [{ field: "userId", value: userId }] },
         paginationOpts: { numItems: 100, cursor: null },
       });
+      for (const organizationId of organizationIds) {
+        await handleMembersChanged(ctx, organizationId);
+      }
       if (!memberships.isDone) return await continueLater();
 
       phase = "ownLogs";
@@ -637,7 +650,7 @@ export const deleteAccount = protectedAction({
         const planId = await ctx.runQuery(internal.billing._loadSubscriptionPlanId, {
           userId: ctx.userId,
         });
-        await autumnApi.cancelProImmediately(ctx.userId, planId);
+        await autumnApi.cancelImmediately(ctx.userId, planId);
       } catch (error) {
         log.error("Failed to cancel subscription during account deletion", {
           error: String(error),

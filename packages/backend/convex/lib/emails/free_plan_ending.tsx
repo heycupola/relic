@@ -15,6 +15,7 @@ interface FreePlanEndingEmailProps {
   userName?: string;
   endsAt?: number;
   priceUsd?: number;
+  yearlyPriceUsd?: number;
   trialDays?: number;
   upgradeUrl?: string;
 }
@@ -25,6 +26,7 @@ export const FreePlanEndingEmail = ({
   userName = "there",
   endsAt = 0,
   priceUsd = 12,
+  yearlyPriceUsd = 120,
   trialDays = 7,
   upgradeUrl = `${SITE_URL}/dashboard?action=upgrade`,
 }: FreePlanEndingEmailProps) => (
@@ -56,8 +58,9 @@ export const FreePlanEndingEmail = ({
           <Text style={subheading}>Your options</Text>
           <Section style={block}>
             <Text style={listItem}>
-              Move to Pro for ${priceUsd} a month. If you never had Pro, the first {trialDays} days
-              are free. The trial asks for a card and continues as a paid plan unless you cancel.
+              Move to Pro for ${priceUsd} a month or ${yearlyPriceUsd} a year. If you never had Pro,
+              the first {trialDays} days are free. The trial asks for a card and continues as a paid
+              plan unless you cancel.
             </Text>
             <Text style={listItem}>Export your secrets with relic export and use another tool</Text>
             <Text style={listItemLast}>
