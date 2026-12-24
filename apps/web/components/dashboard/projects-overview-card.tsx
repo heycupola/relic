@@ -6,7 +6,6 @@ import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useFormat } from "@/lib/format";
 import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
-import { focusRing } from "@/lib/styles";
 import {
   CopyButton,
   DashboardCard,
@@ -33,9 +32,8 @@ export interface DashboardProject {
 
 type Filter = "all" | "mine" | "shared" | "archived";
 
-const STATUS_META: Record<ProjectStatus, { label: MessageKey; tone: Tone }> = {
-  owned: { label: "dashboard.projects.status.active", tone: "success" },
-  shared: { label: "dashboard.projects.status.shared", tone: "info" },
+/** Only a project that can't be used normally gets a label. */
+const STATUS_META: Partial<Record<ProjectStatus, { label: MessageKey; tone: Tone }>> = {
   restricted: { label: "dashboard.projects.status.locked", tone: "warning" },
   archived: { label: "dashboard.projects.status.archived", tone: "muted" },
 };
@@ -109,12 +107,7 @@ export function ProjectsOverviewCard({ projects }: { projects: DashboardProject[
           </label>
         )
       }
-      footer={
-        <span>
-          <Trans id="dashboard.projects.manage" values={{ command }} />
-          {hasLocked && <> {t("dashboard.projects.lockedHint")}</>}
-        </span>
-      }
+      footer={hasLocked && t("dashboard.projects.lockedHint")}
       bodyClassName="p-0 sm:p-0"
     >
       {projects.length === 0 ? (
@@ -203,7 +196,7 @@ function ProjectRow({ project, date }: { project: DashboardProject; date?: strin
     );
 
   return (
-    <li className="flex items-center gap-3 px-5 py-3 transition-colors focus-within:bg-muted/30 hover:bg-muted/30 sm:px-6">
+    <li className="relative flex items-center gap-3 px-5 py-3 transition-colors focus-within:bg-muted/30 hover:bg-muted/30 sm:px-6">
       <div className="min-w-0 flex-1">
         <div className="flex items-center gap-3">
           {canOpen ? (
@@ -211,7 +204,7 @@ function ProjectRow({ project, date }: { project: DashboardProject; date?: strin
               href={`/dashboard/projects/${project.id}`}
               dir="auto"
               title={project.name}
-              className={`truncate text-sm font-medium text-foreground underline-offset-4 hover:underline ${focusRing}`}
+              className="truncate text-sm font-medium text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground"
             >
               {project.name}
             </Link>
@@ -220,7 +213,7 @@ function ProjectRow({ project, date }: { project: DashboardProject; date?: strin
               {project.name}
             </span>
           )}
-          <StatusLabel status={t(meta.label)} toneName={meta.tone} />
+          {meta && <StatusLabel status={t(meta.label)} toneName={meta.tone} />}
         </div>
         {details.length > 0 && (
           <p className="mt-0.5 text-xs leading-5 wrap-anywhere text-muted-foreground">
@@ -231,7 +224,7 @@ function ProjectRow({ project, date }: { project: DashboardProject; date?: strin
       <CopyButton
         value={project.id}
         label={t("dashboard.projects.copyId", { name: project.name })}
-        className="-me-2 px-2 font-mono text-xs"
+        className="relative -me-2 px-2 font-mono text-xs"
       >
         <span dir="ltr" className="hidden sm:inline">
           {shortId}

@@ -16,7 +16,6 @@
   "download.agentsText": "دع وكيلك يتحقق من المفاتيح الناقصة أو يشغّل الأوامر التي توافق عليها.",
   "download.actionsText": "ثبّت Relic في سير عمل وشغّل الخطوات بأسرارك.",
   "download.kubernetesText": "زامن الأسرار مع عنقود عبر External Secrets Operator.",
-  "download.everywhere": "Relic حيث تعمل",
   "download.all": "كل التنزيلات",
   "download.hide": "إخفاء هذا الاقتراح"
 }

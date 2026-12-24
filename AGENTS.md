@@ -21,6 +21,23 @@ Relic is an end-to-end encrypted secrets manager. `CONTRIBUTING.md` lists the wo
 - Pushing to `main` deploys the Convex backend and the website (`deploy-backend.yml`, `deploy-web.yml`). Land work on `canary` first.
 - User-facing behavior changes need docs in `apps/docs` (and a `docs.json` nav entry for a new page) plus a changeset in `.changeset`.
 
+## Interface
+
+These rules hold for every surface: web, emails, TUI, Chrome extension and Mac app.
+
+1. No colored bar on the left edge of a box, row, or quote. Use a background or a full border.
+2. Delete text that repeats its title, label, or button. Say once per flow what is encrypted and where.
+3. Never open a dialog from a dialog.
+4. Write plain copy: "Overview", not "Good morning, Sam". No greetings, thanks, or slogans.
+5. When a screen is done, look at it again and delete more. Do not add tiles for numbers the page already shows.
+6. Badges are for exceptions, such as "locked", "expired", or "invited". The normal state gets none.
+7. Nothing moves after it shows. Reserve the space of late content, and put action results over the page.
+8. When a row opens something, the whole row is the link. Other controls in it stay above the link.
+9. Before you design a screen, look at how good apps solve the same one.
+10. A page loads with one skeleton, shaped like its content, until all of its data is there.
+
+Web text lives in `apps/web/lib/i18n` in every locale. When you delete text, delete its key from all of them.
+
 ## Testing
 
 - CLI: `cd apps/cli && bun test`. If guard tests fail because a global `core.hooksPath` is set, run with `GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1`.

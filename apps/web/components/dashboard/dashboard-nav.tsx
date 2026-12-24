@@ -25,7 +25,6 @@ import { DOWNLOAD_PATH, SITE_DOCS_URL } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
 import { SidebarPromo } from "./app-promos";
 import { CommandPalette } from "./command-palette";
-import { PlanBadge } from "./primitives";
 
 const TABS = [
   { href: "/dashboard", label: "dashboard.nav.overview", icon: LayoutGrid },
@@ -36,7 +35,7 @@ const TABS = [
 ] as const;
 
 const railLink =
-  "relative flex min-h-11 w-full items-center gap-3 px-6 text-start text-sm font-medium text-foreground/65 transition-colors before:absolute before:inset-y-0 before:start-0 before:w-0.5 hover:bg-muted/50 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-[current=page]:bg-electric-ink/10 aria-[current=page]:text-ink aria-[current=page]:before:bg-electric-ink";
+  "flex min-h-11 w-full items-center gap-3 px-6 text-start text-sm font-medium text-foreground/65 transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-[current=page]:bg-electric-ink/10 aria-[current=page]:text-ink";
 const barLink = `inline-flex min-h-11 items-center gap-1.5 px-1 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`;
 
 /** The rail on wide screens; a top bar with scrolling tabs everywhere else. */
@@ -193,7 +192,6 @@ export function DashboardNav() {
               </>
             )}
           </div>
-          {user && <PlanBadge hasPro={user.hasPro} planName={user.planName} />}
           <ViewControls themeOnly />
         </div>
       </div>

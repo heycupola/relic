@@ -1,10 +1,12 @@
 import { ArrowLeft } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { Trans } from "@/lib/i18n";
 import { focusRing } from "@/lib/styles";
 
 interface PageHeaderProps {
-  title: string;
+  /** Leave it out while it loads: a bar holds its place. */
+  title?: string;
   description?: string;
   actions?: ReactNode;
   back?: { href: string; label: string };
@@ -22,10 +24,16 @@ export function PageHeader({ title, description, actions, back }: PageHeaderProp
           {back.label}
         </Link>
       )}
-      <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+      <div className="flex flex-col gap-5 sm:min-h-11 sm:flex-row sm:items-end sm:justify-between">
         <div className="min-w-0 space-y-2.5">
           <h1 className="text-[2rem] leading-[1.1] tracking-[-0.04em] text-balance wrap-anywhere font-[550] sm:text-4xl">
-            {title}
+            {title ?? (
+              <span className="block h-[1.1em] w-56 max-w-full bg-muted motion-safe:animate-pulse">
+                <span className="sr-only">
+                  <Trans id="common.loading" />
+                </span>
+              </span>
+            )}
           </h1>
           {description && (
             <p className="max-w-xl text-sm leading-relaxed text-pretty text-foreground/65 sm:text-base">

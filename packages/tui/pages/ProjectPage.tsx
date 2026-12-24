@@ -832,11 +832,11 @@ export function ProjectPage({
                 </>
               )}
             </text>
-            <text>
-              <span fg={STATUS_COLORS[projectStatus]}>
-                {STATUS_ICONS[projectStatus]} {projectStatus}
-              </span>
-            </text>
+            {projectStatus !== "owned" && (
+              <text fg={STATUS_COLORS[projectStatus]}>
+                {projectStatus} {STATUS_ICONS[projectStatus]}
+              </text>
+            )}
           </box>
 
           <ProjectItemList

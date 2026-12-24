@@ -134,8 +134,6 @@ const listItemLast = {
 const infoBlock = {
   backgroundColor: "#141414",
   border: "1px solid #2e2e2e",
-  borderLeftColor: "#525252",
-  borderLeftWidth: "3px",
   padding: "16px",
   marginBottom: "24px",
 };

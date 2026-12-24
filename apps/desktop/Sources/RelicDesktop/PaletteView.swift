@@ -315,6 +315,7 @@ struct PaletteView: View {
         }
     }
 
+    /// Only the next likely keys. The menu beside them lists every shortcut.
     private func hints(selected: VaultItem?) -> [(keys: String, label: String)] {
         switch mode {
         case .add: return [("⌘G", "Generate"), ("⌘↩", "Save"), ("esc", "Cancel")]
@@ -323,10 +324,10 @@ struct PaletteView: View {
         }
         switch store.phase {
         case .ready where selected != nil:
-            return [("↑↓", "Select"), ("↩", "Copy Ref"), ("⌘N", "New"), ("⌘R", "Reload"), ("⌘L", "Lock")]
-        case .ready, .failed:
-            return [("⌘N", "New"), ("⌘R", "Reload"), ("⌘L", "Lock")]
-        case .locked: return [("↩", "Unlock"), ("⌘,", "Settings")]
+            return [("↩", "Copy Ref"), ("⌘N", "New")]
+        case .ready: return [("⌘N", "New")]
+        case .failed: return [("⌘R", "Reload")]
+        case .locked: return [("↩", "Unlock")]
         case .needsSetup: return [("↩", "Settings")]
         case .authenticating, .loading: return [("⌘L", "Lock")]
         }

@@ -16,7 +16,6 @@
   "download.agentsText": "Biarkan agen memeriksa kunci yang belum ada atau menjalankan perintah yang Anda setujui.",
   "download.actionsText": "Pasang Relic di alur kerja dan jalankan langkah dengan rahasia Anda.",
   "download.kubernetesText": "Sinkronkan rahasia ke klaster dengan External Secrets Operator.",
-  "download.everywhere": "Relic di tempat Anda bekerja",
   "download.all": "Semua unduhan",
   "download.hide": "Sembunyikan saran ini"
 }

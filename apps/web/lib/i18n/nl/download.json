@@ -16,7 +16,6 @@
   "download.agentsText": "Laat je agent controleren welke sleutels ontbreken of opdrachten uitvoeren die jij goedkeurt.",
   "download.actionsText": "Installeer Relic in een workflow en voer stappen uit met je secrets.",
   "download.kubernetesText": "Synchroniseer secrets naar een cluster met External Secrets Operator.",
-  "download.everywhere": "Relic, waar je werkt",
   "download.all": "Alle downloads",
   "download.hide": "Deze suggestie verbergen"
 }

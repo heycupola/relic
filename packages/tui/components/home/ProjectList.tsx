@@ -15,7 +15,7 @@ import { DeleteConfirmation } from "../shared/DeleteConfirmation";
 import { MoreItems } from "../shared/MoreItems";
 
 const LIST_WIDTH = 52;
-// NOTE: Leaves room for the cursor and the "[restricted] Ø" label on the right.
+// NOTE: Leaves room for the cursor and the "restricted Ø" label on the right.
 const MAX_NAME_LENGTH = LIST_WIDTH - 18;
 
 interface ProjectRef {
@@ -91,12 +91,12 @@ function ProjectRow({ project, isSelected }: { project: Project; isSelected: boo
           </span>
         )}
       </text>
-      <text>
-        {isSelected && <span fg={THEME_COLORS.textMuted}>[{project.status}] </span>}
-        <span fg={STATUS_COLORS[project.status] || THEME_COLORS.text}>
-          {STATUS_ICONS[project.status]}
-        </span>
-      </text>
+      {/* Your own active projects are the normal case, so only the others get a label. */}
+      {project.status !== "owned" && (
+        <text fg={STATUS_COLORS[project.status] || THEME_COLORS.text}>
+          {project.status} {STATUS_ICONS[project.status]}
+        </text>
+      )}
     </box>
   );
 }

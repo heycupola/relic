@@ -102,7 +102,7 @@ export function AppsCard() {
 
   return (
     <DashboardCard
-      title={t("download.everywhere")}
+      title={t("download.title")}
       action={
         <>
           <Link
@@ -151,7 +151,7 @@ export function SidebarPromo() {
 
   return (
     <aside
-      aria-label={t("download.everywhere")}
+      aria-label={t("download.title")}
       className="group relative mx-4 mb-4 border border-border transition-colors hover:border-foreground/40 [@media(max-height:47rem)]:hidden"
     >
       {/* This height ends the picture under its highlighted row. */}

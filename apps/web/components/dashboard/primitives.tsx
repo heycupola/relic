@@ -58,30 +58,6 @@ export function usePlanLabel(hasPro: boolean, planName?: string): string {
   return t(PLAN_LABELS[planName ?? ""] ?? (hasPro ? "dashboard.plan.pro" : "common.free"));
 }
 
-interface PlanBadgeProps {
-  hasPro: boolean;
-  planName?: string;
-  className?: string;
-}
-
-export function PlanBadge({ hasPro, planName, className }: PlanBadgeProps) {
-  const label = usePlanLabel(hasPro, planName);
-
-  return (
-    <span
-      className={cn(
-        "inline-flex shrink-0 items-center px-1.5 py-0.5 font-mono text-xs font-normal tracking-normal",
-        hasPro || isMemberPlan(planName)
-          ? "bg-electric-ink/10 text-ink"
-          : "bg-muted text-foreground/70",
-        className,
-      )}
-    >
-      {label}
-    </span>
-  );
-}
-
 interface DashboardCardProps {
   title: ReactNode;
   heading?: "h2" | "h3";
@@ -167,7 +143,10 @@ export function ListSkeleton({ label, rows }: { label: string; rows: number }) {
       <span className="sr-only">{t("dashboard.section.loading", { label })}</span>
       <div aria-hidden="true" className="divide-y divide-border motion-safe:animate-pulse">
         {Array.from({ length: rows }, (_, i) => (
-          <div key={i} className="flex items-center justify-between gap-4 px-5 py-3.5 sm:px-6">
+          <div
+            key={i}
+            className="flex min-h-[4.25rem] items-center justify-between gap-4 px-5 sm:px-6"
+          >
             <div className="flex-1 space-y-2">
               <div className="h-3 w-1/3 bg-muted" />
               <div className="h-2.5 w-2/3 bg-muted" />
@@ -180,11 +159,19 @@ export function ListSkeleton({ label, rows }: { label: string; rows: number }) {
   );
 }
 
-export function CardSkeleton({ label, rows = 3 }: { label: string; rows?: number }) {
+export function CardSkeleton({
+  label,
+  rows = 3,
+  className,
+}: {
+  label: string;
+  rows?: number;
+  className?: string;
+}) {
   return (
-    <div className="bg-background min-w-0 overflow-hidden">
+    <div className={cn("min-w-0 overflow-hidden bg-background", className)}>
       <div aria-hidden="true" className="border-b border-border px-5 py-5 sm:px-6">
-        <div className="h-4 w-32 bg-muted motion-safe:animate-pulse" />
+        <div className="my-1.5 h-4 w-32 bg-muted motion-safe:animate-pulse" />
       </div>
       <ListSkeleton label={label} rows={rows} />
     </div>

@@ -5,7 +5,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useParams } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
-import { CardSkeleton } from "@/components/dashboard/primitives";
+import { UnlockSkeleton } from "@/components/vault/unlock-card";
 import { VaultWorkspace } from "@/components/vault/vault-workspace";
 import { authClient } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -115,16 +115,21 @@ export default function ProjectVaultPage() {
     [storeUserKeys],
   );
 
-  if (project === undefined || userData === undefined || environmentsData === undefined) {
+  if (
+    project === undefined ||
+    userData === undefined ||
+    environmentsData === undefined ||
+    sharedData === undefined
+  ) {
     return (
       <div className="site-enter site-sheet">
-        <PageHeader title={t("vault.loadingProject")} />
-        <CardSkeleton label={t("dashboard.section.projects")} rows={4} />
+        <PageHeader back={{ href: "/dashboard/projects", label: t("vault.allProjects") }} />
+        <UnlockSkeleton />
       </div>
     );
   }
 
-  const share = sharedData?.shares.find((entry) => entry.projectId === project.id);
+  const share = sharedData.shares.find((entry) => entry.projectId === project.id);
   const ownerName = share
     ? share.ownerName !== "Unknown"
       ? share.ownerName

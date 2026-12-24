@@ -3,7 +3,7 @@
 import { Users } from "lucide-react";
 import { useFormat } from "@/lib/format";
 import { type MessageKey, useI18n } from "@/lib/i18n";
-import { CopyButton, DashboardCard, EmptyState, StatusLabel } from "./primitives";
+import { CopyButton, DashboardCard, EmptyState } from "./primitives";
 
 type ProjectRole = "owner" | "admin" | "editor" | "viewer";
 
@@ -45,7 +45,6 @@ export function ProjectMembersCard({
   return (
     <DashboardCard
       title={t("team.members")}
-      description={t("team.membersText")}
       action={
         <span className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums text-muted-foreground">
           <Users className="size-3.5" aria-hidden="true" />
@@ -89,16 +88,15 @@ export function ProjectMembersCard({
                         {displayName}
                       </span>
                     )}
-                    <StatusLabel
-                      status={t(
+                    <span className="text-xs text-muted-foreground">
+                      {t(
                         hasRoles
                           ? ROLE_LABELS[member.accessRole ?? "viewer"]
                           : member.role === "owner"
                             ? "team.owner"
                             : "team.collaborator",
                       )}
-                      toneName={member.role === "owner" ? "success" : "info"}
-                    />
+                    </span>
                   </div>
                   <p className="mt-1 flex items-center gap-1.5 text-xs leading-5 text-muted-foreground">
                     <span className="truncate font-mono">{email}</span>

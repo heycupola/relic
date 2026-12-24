@@ -7,12 +7,12 @@ import { Installer } from "@/components/installer";
 import { Trans, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
-import { CommandLine, DashboardCard, StatusLabel } from "./primitives";
+import { CommandLine, DashboardCard } from "./primitives";
 
 interface Step {
   keyword: string;
   title: string;
-  description: ReactNode;
+  description?: ReactNode;
   content?: ReactNode;
   done: boolean;
 }
@@ -36,7 +36,6 @@ export function GetStartedCard({ hasProject, hasSecrets, onDismiss }: GetStarted
     {
       keyword: "install",
       title: t("dashboard.setup.install"),
-      description: t("dashboard.setup.installDescription"),
       content: <Installer compact />,
       done: hasProject,
     },
@@ -161,13 +160,12 @@ export function GetStartedCard({ hasProject, hasSecrets, onDismiss }: GetStarted
 
       <div className="min-w-0 space-y-4 p-5 sm:p-6" aria-live="polite">
         <div className="space-y-1.5">
-          <div className="flex items-center justify-between gap-3">
-            <h3 className="text-base font-medium tracking-tight">{step.title}</h3>
-            {step.done && <StatusLabel status={t("dashboard.setup.done")} toneName="success" />}
-          </div>
-          <p className="text-sm leading-relaxed text-pretty text-foreground/65">
-            {step.description}
-          </p>
+          <h3 className="text-base font-medium tracking-tight">{step.title}</h3>
+          {step.description && (
+            <p className="text-sm leading-relaxed text-pretty text-foreground/65">
+              {step.description}
+            </p>
+          )}
         </div>
         {step.content}
       </div>
