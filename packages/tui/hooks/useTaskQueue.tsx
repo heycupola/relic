@@ -27,6 +27,8 @@ interface TaskContextValue {
   setTaskPending: (message: string) => void;
   continueTask: <T>(taskFn: () => Promise<T>) => Promise<T | undefined>;
   cancelTask: () => void;
+  /** Shows work that is going on and that the caller ends itself, with `showSuccess`, `showError` or `cancelTask`. */
+  showProgress: (message: string) => void;
   showSuccess: (message: string, duration?: number) => void;
   showError: (message: string) => void;
 }
@@ -125,6 +127,14 @@ export function TaskProvider({ children }: { children: ReactNode }) {
     setTask({ status: "idle", message: "" });
   }, [clearHideTimeout]);
 
+  const showProgress = useCallback(
+    (message: string) => {
+      clearHideTimeout();
+      setTask({ status: "running", message });
+    },
+    [clearHideTimeout],
+  );
+
   const showSuccess = useCallback(
     (message: string, duration?: number) => {
       clearHideTimeout();
@@ -159,6 +169,7 @@ export function TaskProvider({ children }: { children: ReactNode }) {
         setTaskPending,
         continueTask,
         cancelTask,
+        showProgress,
         showSuccess,
         showError,
       }}
