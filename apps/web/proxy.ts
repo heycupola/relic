@@ -1,5 +1,6 @@
 import { type NextRequest, NextResponse } from "next/server";
 import { SESSION_HINT_COOKIE } from "@/lib/cookies";
+import { LOCALE_HEADER, localeRoute } from "@/lib/i18n/locales";
 
 const SESSION_COOKIE_NAMES = ["better-auth.session_token", "__Secure-better-auth.session_token"];
 
@@ -38,8 +39,36 @@ const EU_EEA_COUNTRIES = new Set([
   "GB",
 ]);
 
+/**
+ * A localized address such as /de/download shows the page at /download in German. The page and
+ * the root layout learn the language from a request header, so one route serves every language.
+ */
+function route(request: NextRequest) {
+  const found = localeRoute(request.nextUrl.pathname);
+
+  if (!found) {
+    if (!request.headers.has(LOCALE_HEADER)) return NextResponse.next();
+    // The header is ours. A request cannot choose a language with it.
+    const headers = new Headers(request.headers);
+    headers.delete(LOCALE_HEADER);
+    return NextResponse.next({ request: { headers } });
+  }
+
+  const url = request.nextUrl.clone();
+  if ("redirect" in found) {
+    url.pathname = found.redirect;
+    return NextResponse.redirect(url);
+  }
+
+  url.pathname = found.path;
+  const headers = new Headers(request.headers);
+  headers.set(LOCALE_HEADER, found.locale);
+  return NextResponse.rewrite(url, { request: { headers } });
+}
+
 export function proxy(request: NextRequest) {
-  const response = NextResponse.next();
+  const response = route(request);
+  if (response.headers.has("Location")) return response;
   response.headers.set("Vary", "Accept-Language, Cookie");
 
   const country = request.headers.get("CF-IPCountry") ?? "";

@@ -9,7 +9,6 @@ import {
   Puzzle,
   SquareTerminal,
 } from "lucide-react";
-import Link from "next/link";
 import { type ComponentType, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
@@ -25,6 +24,7 @@ import { primaryButton } from "@/lib/styles";
 import { ChromeScene, EditorScene, MenuBarScene, TerminalScene, WebScene } from "./client-scenes";
 import styles from "./clients.module.css";
 import { DotField } from "./dots";
+import { LocaleLink } from "./locale-link";
 import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 import { tabFromKey } from "./tabs";
@@ -216,9 +216,9 @@ function ActionLink({ href, label, client }: ClientLink & { client: string }) {
   const className = `inline-flex min-h-11 items-center px-5 text-sm ${primaryButton}`;
   if (href.startsWith("/")) {
     return (
-      <Link href={href} className={className}>
+      <LocaleLink href={href} className={className}>
         {t(label)}
-      </Link>
+      </LocaleLink>
     );
   }
   if (href.startsWith("#")) {

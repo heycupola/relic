@@ -1,6 +1,15 @@
 import type { Metadata } from "next";
 import type { ContentEntry } from "./content";
 import {
+  DEFAULT_LOCALE,
+  hreflang,
+  htmlLang,
+  isLocalizedPath,
+  LOCALES,
+  localizePath,
+  type Locale,
+} from "./i18n/locales";
+import {
   BLOG_DESCRIPTION,
   BLOG_PATH,
   BLOG_TITLE,
@@ -23,10 +32,69 @@ interface PageInfo {
   description: string;
   imagePath: string;
   entry?: ContentEntry;
+  /** The language of the address, on a page that has an address in each language. */
+  locale?: Locale;
 }
 
-export function pageMetadata({ path, title, description, imagePath, entry }: PageInfo): Metadata {
-  const url = getAbsoluteUrl(path);
+/** A page that has an address in each language, in the language of the address it is read at. */
+export interface LocalizedPage {
+  /** The page's address without a language. */
+  path: string;
+  locale: Locale;
+  title: string;
+  description: string;
+  /** The names of the page and of the home page in a trail of pages. */
+  name: string;
+  home: string;
+}
+
+/** The names that Open Graph gives the languages. */
+const OPEN_GRAPH_LOCALES: Record<Locale, string> = {
+  "en-US": "en_US",
+  es: "es_ES",
+  de: "de_DE",
+  ja: "ja_JP",
+  fr: "fr_FR",
+  "pt-BR": "pt_BR",
+  ru: "ru_RU",
+  it: "it_IT",
+  nl: "nl_NL",
+  pl: "pl_PL",
+  tr: "tr_TR",
+  id: "id_ID",
+  "zh-Hans": "zh_CN",
+  fa: "fa_IR",
+  cs: "cs_CZ",
+  vi: "vi_VN",
+  ko: "ko_KR",
+  ar: "ar_AR",
+  uk: "uk_UA",
+  hu: "hu_HU",
+  sv: "sv_SE",
+};
+
+/**
+ * The address of a page in every language. A search engine shows each reader the one in their
+ * language, and the plain address to a reader whose language has no translation.
+ */
+function languageAddresses(path: string) {
+  return {
+    ...Object.fromEntries(
+      LOCALES.map((locale) => [hreflang(locale), getAbsoluteUrl(localizePath(path, locale))]),
+    ),
+    "x-default": getAbsoluteUrl(path),
+  };
+}
+
+export function pageMetadata({
+  path,
+  title,
+  description,
+  imagePath,
+  entry,
+  locale = DEFAULT_LOCALE,
+}: PageInfo): Metadata {
+  const url = getAbsoluteUrl(localizePath(path, locale));
   const image = {
     url: getAbsoluteUrl(imagePath),
     width: 1200,
@@ -42,7 +110,10 @@ export function pageMetadata({ path, title, description, imagePath, entry }: Pag
     ...(post && { authors: [{ name: post.author }] }),
     alternates: {
       canonical: url,
-      ...(path === "/" && { types: { "text/markdown": getAbsoluteUrl("/index.md") } }),
+      ...(isLocalizedPath(path) && { languages: languageAddresses(path) }),
+      // The Markdown copy of the home page is in English.
+      ...(path === "/" &&
+        locale === DEFAULT_LOCALE && { types: { "text/markdown": getAbsoluteUrl("/index.md") } }),
     },
     robots: archived
       ? { index: false, follow: true }
@@ -59,7 +130,7 @@ export function pageMetadata({ path, title, description, imagePath, entry }: Pag
           }
         : { type: "website" }),
       url,
-      locale: "en_US",
+      locale: OPEN_GRAPH_LOCALES[locale],
       siteName: SITE_NAME,
       title,
       description,
@@ -138,17 +209,52 @@ export function authorSchema(name: string) {
     : { "@type": "Person", name };
 }
 
-export function breadcrumbs(...pages: { name: string; path: string }[]) {
+function trail(pages: { name: string; path: string }[]) {
   return {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
-    itemListElement: [{ name: "Home", path: "/" }, ...pages].map(({ name, path }, index) => ({
+    itemListElement: pages.map(({ name, path }, index) => ({
       "@type": "ListItem",
       position: index + 1,
       name,
       item: getAbsoluteUrl(path),
     })),
   };
+}
+
+export function breadcrumbs(...pages: { name: string; path: string }[]) {
+  return trail([{ name: "Home", path: "/" }, ...pages]);
+}
+
+/** The structured data of a page that has an address in each language. */
+export function pageSchema({
+  path,
+  locale,
+  title,
+  description,
+  name,
+  home,
+  imagePath,
+  updated,
+}: LocalizedPage & { imagePath: string; updated: string }) {
+  const address = localizePath(path, locale);
+  return [
+    {
+      "@context": "https://schema.org",
+      "@type": "WebPage",
+      name: title,
+      description,
+      url: getAbsoluteUrl(address),
+      inLanguage: htmlLang(locale),
+      dateModified: updated,
+      image: getAbsoluteUrl(imagePath),
+      publisher,
+    },
+    trail([
+      { name: home, path: localizePath("/", locale) },
+      { name, path: address },
+    ]),
+  ];
 }
 
 export function entrySchema(entry: ContentEntry) {

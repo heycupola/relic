@@ -22,6 +22,7 @@ import { TerminalScene } from "./client-scenes";
 import { CopyCommand } from "./copy-command";
 import { DotField } from "./dots";
 import { Installer } from "./installer";
+import { LocaleLink } from "./locale-link";
 import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
 
@@ -150,7 +151,7 @@ function AppAction({ app, href, label, describedBy }: AppActionProps) {
       </>
     ),
   };
-  if (page) return <Link {...link} />;
+  if (page) return <LocaleLink {...link} />;
   return <a {...link} {...(external && { target: "_blank", rel: "noopener noreferrer" })} />;
 }
 
@@ -297,7 +298,7 @@ export function DownloadServers() {
       <ul className="mx-auto grid w-full max-w-5xl divide-y divide-border border-t border-border md:grid-cols-3 md:divide-x md:divide-y-0">
         {SERVERS.map(({ title, text, href }) => (
           <li key={href} className="flex min-w-0">
-            <Link
+            <LocaleLink
               href={href}
               {...(href.startsWith("https:") && { target: "_blank", rel: "noopener noreferrer" })}
               className={`group flex-1 px-5 py-6 transition-colors hover:bg-muted/30 sm:px-8 sm:py-7 lg:in-[li:first-child]:ps-12 lg:in-[li:last-child]:pe-12 ${focusRing} focus-visible:-outline-offset-2`}
@@ -312,7 +313,7 @@ export function DownloadServers() {
               <p className="mt-1 text-sm leading-relaxed text-pretty text-foreground/65">
                 {t(text)}
               </p>
-            </Link>
+            </LocaleLink>
           </li>
         ))}
       </ul>

@@ -1,43 +1,11 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { useI18n, type MessageKey } from "@/lib/i18n";
-import {
-  GRACE_PERIOD_DAYS,
-  PRO_COLLABORATORS_PER_PROJECT,
-  TEAM_PRICE_PER_PERSON_USD,
-} from "@/lib/plans";
-import { COMPARISON_PATH, ENTERPRISE_PATH, SITE_X_URL } from "@/lib/site";
+import { FAQ_VALUES, FAQS } from "@/lib/faq";
+import { useI18n } from "@/lib/i18n";
+import { SITE_X_URL } from "@/lib/site";
 import { SectionHead, SectionLink } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
-
-const FAQS: {
-  question: MessageKey;
-  answer: MessageKey;
-  /** The page that says more than the answer has room for. */
-  more?: { href: string; label: MessageKey };
-}[] = [
-  { question: "home.readQuestion", answer: "home.readAnswer" },
-  { question: "home.agentQuestion", answer: "home.agentAnswer" },
-  { question: "home.installQuestion", answer: "home.installAnswer" },
-  { question: "home.openQuestion", answer: "home.openAnswer" },
-  {
-    question: "home.hostQuestion",
-    answer: "home.hostAnswer",
-    more: { href: ENTERPRISE_PATH, label: "common.enterprise" },
-  },
-  { question: "home.envQuestion", answer: "home.envAnswer" },
-  { question: "home.importQuestion", answer: "home.importAnswer" },
-  {
-    question: "home.compareQuestion",
-    answer: "home.compareAnswer",
-    more: { href: COMPARISON_PATH, label: "home.compareMore" },
-  },
-  { question: "home.teamQuestion", answer: "home.teamAnswer" },
-  { question: "home.cancelQuestion", answer: "home.cancelAnswer" },
-  { question: "home.ciQuestion", answer: "home.ciAnswer" },
-  { question: "home.osQuestion", answer: "home.osAnswer" },
-];
 
 export function FAQ() {
   const { t } = useI18n();
@@ -65,11 +33,7 @@ export function FAQ() {
               </summary>
               <div className="site-enter px-5 pb-5 sm:ps-8 sm:pe-16">
                 <p className="text-[0.9375rem] leading-relaxed text-pretty text-foreground/70">
-                  {t(answer, {
-                    count: PRO_COLLABORATORS_PER_PROJECT,
-                    price: `$${TEAM_PRICE_PER_PERSON_USD}`,
-                    days: GRACE_PERIOD_DAYS,
-                  })}
+                  {t(answer, FAQ_VALUES)}
                 </p>
                 {more && (
                   // The link is as tall as a finger needs, so it takes some of the space below it.

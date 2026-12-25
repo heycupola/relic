@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ContainerLines } from "@/components/container-lines";
 import { Header } from "@/components/header";
+import { LocaleLink } from "@/components/locale-link";
 import { MinifiedFooter } from "@/components/minified-footer";
 import { Trans } from "@/lib/i18n";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
@@ -26,13 +27,13 @@ export default function NotFound() {
             <Trans id="common.notFoundDescription" />
           </p>
           <div className="mt-7 flex flex-wrap gap-3 text-sm">
-            <Link
+            <LocaleLink
               href="/"
               className={`inline-flex min-h-11 items-center gap-2 px-4 ${primaryButton}`}
             >
               <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />{" "}
               <Trans id="common.goHome" />
-            </Link>
+            </LocaleLink>
             <Link
               href="/dashboard"
               className={`inline-flex min-h-11 items-center gap-2 px-4 ${secondaryButton}`}
