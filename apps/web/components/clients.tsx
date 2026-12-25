@@ -12,6 +12,7 @@ import {
 import Link from "next/link";
 import { type ComponentType, type KeyboardEvent, useEffect, useId, useRef, useState } from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
+import { trackWebEvent } from "@/lib/posthog";
 import {
   DOWNLOAD_PATH,
   SITE_CHROME_URL,
@@ -34,6 +35,8 @@ interface ClientLink {
 }
 
 const CLIENTS: {
+  /** The client, as analytics names it. */
+  id: string;
   title: MessageKey;
   text: MessageKey;
   action: ClientLink;
@@ -42,6 +45,7 @@ const CLIENTS: {
   Scene: ComponentType;
 }[] = [
   {
+    id: "cli",
     title: "home.clientCli",
     text: "home.clientCliText",
     Icon: SquareTerminal,
@@ -50,6 +54,7 @@ const CLIENTS: {
     link: { href: SITE_RELEASES_URL, label: "home.clientCliLink" },
   },
   {
+    id: "editor",
     title: "home.clientEditor",
     text: "home.clientEditorText",
     Icon: CodeXml,
@@ -58,6 +63,7 @@ const CLIENTS: {
     link: { href: SITE_OPENVSX_URL, label: "home.clientEditorAlt" },
   },
   {
+    id: "web",
     title: "home.clientWeb",
     text: "home.clientWebText",
     Icon: Globe,
@@ -66,6 +72,7 @@ const CLIENTS: {
     link: { href: `${SITE_DOCS_URL}/guides/web-vault`, label: "home.clientsDocs" },
   },
   {
+    id: "chrome",
     title: "home.clientChrome",
     text: "home.clientChromeText",
     Icon: Puzzle,
@@ -74,6 +81,7 @@ const CLIENTS: {
     link: { href: `${SITE_DOCS_URL}/guides/browser-extension`, label: "home.clientsDocs" },
   },
   {
+    id: "mac",
     title: "home.clientDesktop",
     text: "home.clientDesktopText",
     Icon: AppWindowMac,
@@ -179,7 +187,7 @@ export function Clients() {
           </div>
           {/* The rows share one cell, so the page keeps its height while the scenes change. */}
           <div className="grid border-t border-border">
-            {CLIENTS.map(({ title, text, action, link }, index) => (
+            {CLIENTS.map(({ id: client, title, text, action, link }, index) => (
               <div
                 key={title}
                 className={cn(
@@ -191,7 +199,7 @@ export function Clients() {
                   {t(text)}
                 </p>
                 <div className="flex shrink-0 flex-wrap items-center gap-x-5 gap-y-2 md:flex-row-reverse">
-                  <ActionLink {...action} />
+                  <ActionLink {...action} client={client} />
                   <SectionLink href={link.href}>{t(link.label)}</SectionLink>
                 </div>
               </div>
@@ -203,7 +211,7 @@ export function Clients() {
   );
 }
 
-function ActionLink({ href, label }: ClientLink) {
+function ActionLink({ href, label, client }: ClientLink & { client: string }) {
   const { t } = useI18n();
   const className = `inline-flex min-h-11 items-center px-5 text-sm ${primaryButton}`;
   if (href.startsWith("/")) {
@@ -213,11 +221,21 @@ function ActionLink({ href, label }: ClientLink) {
       </Link>
     );
   }
+  if (href.startsWith("#")) {
+    return (
+      <a href={href} className={className}>
+        {t(label)}
+      </a>
+    );
+  }
+  // A link that leaves the site goes to the store of an extension.
   return (
     <a
       href={href}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={() => trackWebEvent("web_download_clicked", { app: client, place: "home" })}
       className={className}
-      {...(href.startsWith("#") ? {} : { target: "_blank", rel: "noopener noreferrer" })}
     >
       {t(label)}
     </a>

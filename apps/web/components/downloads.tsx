@@ -5,6 +5,7 @@ import { ArrowRight, ArrowUpRight, Download } from "lucide-react";
 import Link from "next/link";
 import { type ComponentType, Fragment, type ReactNode, useEffect, useRef, useState } from "react";
 import { type MessageKey, useI18n } from "@/lib/i18n";
+import { trackWebEvent } from "@/lib/posthog";
 import {
   AGENTS_PATH,
   MAC_DOWNLOAD_PATH,
@@ -117,6 +118,8 @@ const APPS: {
 ];
 
 interface AppActionProps {
+  /** The app, as analytics names it. */
+  app: string;
   href: string;
   label: MessageKey;
   /** The element that names the app. "Install" alone does not say what it installs. */
@@ -124,7 +127,7 @@ interface AppActionProps {
 }
 
 /** The one action of an app. Its link covers the whole card. */
-function AppAction({ href, label, describedBy }: AppActionProps) {
+function AppAction({ app, href, label, describedBy }: AppActionProps) {
   const { t } = useI18n();
   const id = `${describedBy}-action`;
   const external = href.startsWith("https:");
@@ -133,6 +136,7 @@ function AppAction({ href, label, describedBy }: AppActionProps) {
   const link = {
     href,
     id,
+    onClick: () => trackWebEvent("web_download_clicked", { app, place: "download" }),
     "aria-labelledby": `${id} ${describedBy}`,
     className:
       "mt-auto inline-flex items-center gap-1.5 self-start text-sm font-medium text-foreground/80 transition-colors group-hover:text-foreground after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:outline-offset-4 focus-visible:after:outline-foreground",
@@ -163,7 +167,7 @@ export function DownloadGrid() {
               {t("download.first")}
             </p>
             <div className="mt-4">
-              <Installer />
+              <Installer place="download" />
             </div>
           </div>
           <Preview className="h-[17rem] border-t border-border sm:h-[19rem] lg:h-auto lg:min-h-[17.5rem] lg:border-s lg:border-t-0">
@@ -183,7 +187,7 @@ export function DownloadGrid() {
               <p className="mt-0.5 mb-3 text-sm leading-relaxed text-pretty text-foreground/60">
                 {t(text)}
               </p>
-              <AppAction {...action} describedBy={`${id}-name`} />
+              <AppAction {...action} app={id} describedBy={`${id}-name`} />
             </li>
           ))}
         </ul>
@@ -241,7 +245,17 @@ export function DownloadMethods({ release }: { release?: { version: string; href
           <ul className="flex flex-wrap gap-x-5">
             {FILES.map(({ system, chip, file: name }) => (
               <li key={name}>
-                <a href={`${LATEST}/${name}`} className={cn(file, focusRing)}>
+                <a
+                  href={`${LATEST}/${name}`}
+                  onClick={() =>
+                    trackWebEvent("web_download_clicked", {
+                      app: "cli",
+                      file: name,
+                      place: "download",
+                    })
+                  }
+                  className={cn(file, focusRing)}
+                >
                   {system} {chip}
                   <Download className="size-3.5" aria-hidden="true" />
                 </a>
@@ -250,7 +264,17 @@ export function DownloadMethods({ release }: { release?: { version: string; href
           </ul>
         </Method>
         <Method title="home.clientDesktop" docs="desktop-app" note={t("download.macNeeds")}>
-          <CopyCommand command={DESKTOP_INSTALL_COMMAND} bare />
+          <CopyCommand
+            command={DESKTOP_INSTALL_COMMAND}
+            bare
+            onCopy={() =>
+              trackWebEvent("web_download_clicked", {
+                app: "mac",
+                method: "brew",
+                place: "download",
+              })
+            }
+          />
         </Method>
         <Method title="home.clientEditor" docs="editor">
           <SectionLink href={SITE_OPENVSX_URL}>{t("home.clientEditorAlt")}</SectionLink>

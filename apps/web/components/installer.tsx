@@ -6,6 +6,7 @@ import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { AGENT_INSTALL_PROMPT } from "@/lib/agent-setup";
 import { useI18n } from "@/lib/i18n";
 import { detectInstallMethod, installMethodIndex } from "@/lib/install-method";
+import { trackWebEvent } from "@/lib/posthog";
 import { INSTALL_METHODS } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
 import { CopyButton, CopyCommand } from "./copy-command";
@@ -87,8 +88,23 @@ function MethodTabs({ id, selected, onSelect, className }: MethodTabsProps) {
   );
 }
 
+/** Where on the site an installer stands. Analytics tells the copies apart by it. */
+export type InstallPlace =
+  | "hero"
+  | "home"
+  | "download"
+  | "blog"
+  | "changelog"
+  | "onboarding"
+  | "dashboard";
+
+interface InstallerProps {
+  place: InstallPlace;
+  compact?: boolean;
+}
+
 /** The command that installs Relic, with a tab for each way to run it. */
-export function Installer({ compact = false }: { compact?: boolean }) {
+export function Installer({ place, compact = false }: InstallerProps) {
   const { t } = useI18n();
   const id = useId();
   const { selected, method, choose } = useInstallMethod();
@@ -113,6 +129,7 @@ export function Installer({ compact = false }: { compact?: boolean }) {
             command={method.command}
             compact={compact}
             label={t("common.copyInstall")}
+            onCopy={() => trackWebEvent("web_install_copied", { method: method.name, place })}
           />
         )}
       </div>
@@ -166,7 +183,13 @@ export function InstallPanel({ className }: { className?: string }) {
               {AGENT_INSTALL_PROMPT}
             </p>
             <span className="shrink-0 self-end sm:self-center">
-              <CopyButton state={prompt.state} onClick={() => prompt.copy(AGENT_INSTALL_PROMPT)}>
+              <CopyButton
+                state={prompt.state}
+                onClick={() => {
+                  trackWebEvent("web_agent_prompt_copied", { place: "hero" });
+                  void prompt.copy(AGENT_INSTALL_PROMPT);
+                }}
+              >
                 {t("agents.copy")}
               </CopyButton>
             </span>
@@ -201,7 +224,11 @@ export function InstallPanel({ className }: { className?: string }) {
               <CopyButton
                 state={command.state}
                 label={t("common.copyInstall")}
-                onClick={() => method && command.copy(method.command)}
+                onClick={() => {
+                  if (!method) return;
+                  trackWebEvent("web_install_copied", { method: method.name, place: "hero" });
+                  void command.copy(method.command);
+                }}
               >
                 {t("common.copy")}
               </CopyButton>

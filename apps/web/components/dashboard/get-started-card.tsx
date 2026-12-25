@@ -36,7 +36,7 @@ export function GetStartedCard({ hasProject, hasSecrets, onDismiss }: GetStarted
     {
       keyword: "install",
       title: t("dashboard.setup.install"),
-      content: <Installer compact />,
+      content: <Installer place="dashboard" compact />,
       done: hasProject,
     },
     {

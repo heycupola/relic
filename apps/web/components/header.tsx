@@ -17,7 +17,7 @@ import {
   SITE_DOCS_URL,
   SITE_GITHUB_URL,
 } from "@/lib/site";
-import { focusRing } from "@/lib/styles";
+import { focusRing, primaryButton } from "@/lib/styles";
 import { LogoContextMenu } from "./logo-context-menu";
 import { Logo } from "./logo";
 import { ViewControls } from "./view-controls";
@@ -29,7 +29,8 @@ const publicNavLinks: {
   external: boolean;
   className?: string;
 }[] = [
-  { href: DOWNLOAD_PATH, label: "download.nav", external: false },
+  // On a wide screen the download is the button at the end of the bar.
+  { href: DOWNLOAD_PATH, label: "download.nav", external: false, className: "lg:hidden" },
   { href: SITE_DOCS_URL, label: "common.docs", external: true },
   { href: "/#pricing", label: "common.pricing", external: false },
   {
@@ -153,17 +154,25 @@ export function Header() {
         </Link>
         <nav
           aria-label={t("common.primary")}
-          className="ms-6 hidden items-center gap-4 md:flex lg:ms-10 lg:gap-6"
+          className="ms-6 hidden items-center gap-4 md:flex lg:ms-8 lg:gap-5"
         >
           {links}
         </nav>
-        <div className="ms-auto flex min-w-0 items-center gap-1.5 sm:gap-3 lg:gap-6">
+        <div className="ms-auto flex min-w-0 items-center gap-1.5 sm:gap-3 lg:gap-4">
           <GitHubLink />
           <Link
             href={showDashboardLink ? "/dashboard" : "/login"}
             className={`inline-flex min-h-11 shrink-0 items-center whitespace-nowrap px-1 font-medium transition-colors hover:text-foreground/65 ${focusRing}`}
           >
             {showDashboardLink ? t("common.dashboard") : t("common.login")}
+          </Link>
+          {/* The way in stays in sight on every public page, however far the reader has scrolled. */}
+          <Link
+            href={DOWNLOAD_PATH}
+            aria-current={isCurrent(DOWNLOAD_PATH) ? "page" : undefined}
+            className={`hidden h-11 shrink-0 items-center px-4 whitespace-nowrap lg:inline-flex ${primaryButton}`}
+          >
+            {t("download.nav")}
           </Link>
           <ViewControls />
           <button
