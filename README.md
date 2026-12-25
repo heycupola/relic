@@ -92,6 +92,8 @@ Check `relic mcp --help` for `--mode` first. Omitting it enables the original, b
 
 Using [Wrapper](https://wrapper.sh) to follow your agent from a phone? Share the agent’s terminal in check mode. Keep sign-in and secret editing in a private terminal.
 
+Still have a `.env` file on disk? [Block it in Claude Code, Codex, Cursor, and Copilot](https://withrelic.com/blog/stop-coding-agents-reading-env-files).
+
 [Client setup](https://withrelic.com/agents) · [Example project](./examples/agent-handoff) · [Agent skill](./skills/relic/SKILL.md) · [MCP reference](https://docs.withrelic.com/development/mcp)
 
 ### How It Works
@@ -105,6 +107,10 @@ On macOS and Linux, the runner uses `exec` to replace the native CLI with your c
 Your command and its child processes can read the injected values. Only run code you trust.
 
 Learn more in the [documentation](https://docs.withrelic.com). For the encryption design, its limits, and how to report a vulnerability, see the [security whitepaper](https://docs.withrelic.com/security/whitepaper), [threat model](https://docs.withrelic.com/security/threat-model), and [SECURITY.md](./SECURITY.md).
+
+### Compare
+
+[Relic, Doppler, Infisical, 1Password, and dotenvx](https://withrelic.com/blog/relic-vs-doppler-infisical-1password-dotenvx) differ on who can decrypt your values, self-hosting, and price. The comparison includes when not to use Relic. Coming from Doppler? Follow the [migration guide](https://docs.withrelic.com/guides/migrate-from-doppler).
 
 ### Contributing
 
