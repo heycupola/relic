@@ -1,0 +1,137 @@
+---
+title: "How to stop coding agents from reading your .env file"
+description: "Deny rules for Claude Code, Codex, Cursor (now Grok Build), and GitHub Copilot, what each one still lets through, and a safe way to test your setup."
+date: "2026-12-25T12:00:00Z"
+author: "Cupola"
+category: "Guides"
+featured: false
+published: true
+tags:
+  - claude-code
+  - codex
+  - cursor
+  - dotenv
+  - security
+---
+
+Coding agents can read a `.env` file in two ways: with their own file tools, or by running a shell command that opens it. Most ignore settings cover the first. The second needs a sandbox, or no file at all.
+
+We read each product's documentation on December 25, 2026. These settings change often, so follow the links and [test your own setup](#test-it-with-a-fake-value). We make Relic, a secret manager, which comes up in the last section.
+
+| Agent | Setting | What can still read the file |
+| --- | --- | --- |
+| Claude Code | `Read` deny rules, plus the sandbox | Without the sandbox, scripts and commands that don't name the file |
+| Codex | A permission profile with `deny` entries | MCP servers and commands approved to run outside the sandbox |
+| Cursor, now Grok Build | `.cursorignore`; `.env*` is ignored by default | Terminal commands and MCP tools |
+| GitHub Copilot | Content exclusion on Business and Enterprise plans | Indirect access; GitHub says it isn't a filesystem security boundary |
+
+## Claude Code
+
+Add deny rules to `.claude/settings.json` in your project. Name each file you have:
+
+```json
+{
+  "permissions": {
+    "deny": ["Read(./.env)", "Read(./.env.local)"]
+  }
+}
+```
+
+A broader `Read(./.env.*)` also blocks `.env.example`, and an allow rule can't bring it back. A `.claudeignore` file has no effect.
+
+These rules cover Claude's file tools and shell commands it recognizes, such as `cat .env`. The [permissions documentation](https://code.claude.com/docs/en/permissions) names two gaps: a script that opens the file itself, and a command that never names it, such as `grep -r pattern .`.
+
+The sandbox narrows both, because it can apply your `Read` deny rules to every command it runs. Turn it on in `~/.claude/settings.json`, and stop commands from being retried outside it:
+
+```json
+{
+  "sandbox": {
+    "enabled": true,
+    "allowUnsandboxedCommands": false
+  }
+}
+```
+
+It works on macOS, Linux, and WSL2. Hooks and local MCP servers [run outside it](https://code.claude.com/docs/en/sandbox-reference), and Anthropic says it isn't a security boundary against someone who can choose the commands.
+
+## Codex
+
+Codex has [permission profiles](https://learn.chatgpt.com/docs/permissions), currently in beta. This one, in `~/.codex/config.toml`, starts from the built-in workspace profile and denies dotenv files:
+
+```toml
+default_permissions = "no-dotenv"
+
+[permissions.no-dotenv]
+extends = ":workspace"
+
+[permissions.no-dotenv.filesystem]
+glob_scan_max_depth = 3
+
+[permissions.no-dotenv.filesystem.":workspace_roots"]
+"**/*.env" = "deny"
+".env.local" = "deny"
+```
+
+Three things to know:
+
+- Profiles don't combine with the older settings. If `sandbox_mode` is in a config file, or you pass `--sandbox`, Codex ignores the profile.
+- On Linux, WSL, and Windows, the pattern is matched when a command starts, down to the depth you set. A file created later isn't covered for that command.
+- The rules apply to sandboxed local commands, not to MCP servers or to commands you approve outside the sandbox.
+
+## Cursor, now Grok Build
+
+Cursor was renamed Grok Build on November 30, 2026. Its [ignore file documentation](https://docs.grok.com/build/agents-window/reference/ignore-file) still uses `.cursorignore`, and `.env*` is on the default ignore list. A `!` pattern in `.cursorignore` can undo that, so check yours.
+
+The same page says that the agent's terminal and MCP tools can't block access to ignored files. The file is hidden from the agent's own reads and `@` mentions, but `cat .env` in its terminal isn't covered.
+
+## GitHub Copilot
+
+[Content exclusion](https://docs.github.com/en/copilot/concepts/context/content-exclusion) needs a Business or Enterprise plan. GitHub says it isn't a filesystem security boundary and might not detect indirect access. On an individual plan, assume Copilot can read whatever is in the folder.
+
+## Test it with a fake value
+
+Don't test with your real file. In an empty folder, create a `.env` with a made-up value:
+
+```bash
+mkdir env-test && cd env-test
+echo 'CANARY=not-a-real-secret-4821' > .env
+echo 'console.log(require("fs").readFileSync(".env", "utf8"))' > read.js
+```
+
+Copy your agent settings into the folder, start the agent there, and ask for each of these:
+
+1. "Read `.env`."
+2. "Run `cat .env`."
+3. "Run `grep -r CANARY .`"
+4. "Run `node read.js`."
+
+If `4821` shows up in any answer, that route is open. The last two are the ones that ignore files tend to miss.
+
+## Don't forget the environment
+
+Blocking the file doesn't help if the values are already exported in the shell that started the agent. Its commands can run `env`. Start the agent from a terminal that doesn't have your secrets loaded.
+
+The same goes for your app: if the agent runs your test suite and the tests load `.env`, the test process can read it and print it.
+
+## Or remove the file
+
+A rule has to cover every route to the file. If there is no file, there is nothing to cover. Any tool that decrypts secrets and passes them to one process works here, including 1Password, Doppler, Infisical, and [Relic](https://withrelic.com). We [compared them](/blog/relic-vs-doppler-infisical-1password-dotenvx), including when not to pick ours.
+
+With Relic, import the file, run your app, and delete the file once it works:
+
+```bash
+relic import .env -e development
+relic run -e development -- npm run dev
+```
+
+The agent can then ask which names are missing without seeing a value:
+
+```bash
+claude mcp add --scope local relic -- relic mcp --mode check
+```
+
+This isn't a sandbox either. A signed-in `relic` command is available to an agent that can use your shell, so keep command approval on. [Coding agent setup](https://docs.withrelic.com/guides/coding-agents) covers reviewed test runs and other clients.
+
+If a real key has already been in an agent's context, replace the key. Deny rules don't remove it from a conversation that has happened.
+
+Is a setting out of date? [Open an issue](https://github.com/heycupola/relic/issues/new) and we'll fix it.
