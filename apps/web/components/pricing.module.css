@@ -1,0 +1,11 @@
+/*
+ * The cells of a scale stand on the colour of the lines between them, so a cell that is not white
+ * needs a colour of its own and not a see-through one.
+ */
+.covered {
+  background-color: color-mix(in oklab, var(--electric-ink) 12%, var(--background));
+}
+
+.near {
+  background-color: color-mix(in oklab, var(--electric-ink) 30%, var(--background));
+}
