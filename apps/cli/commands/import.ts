@@ -8,7 +8,6 @@ import {
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
 import type { SecretScope } from "../lib/types";
-import ora from "ora";
 import pc from "picocolors";
 import { getApi, type ProtectedApi } from "../lib/api";
 import { parseConvexError } from "../lib/cli";
@@ -34,6 +33,7 @@ import {
   type SourceOptions,
   type SourceResult,
 } from "../lib/import-sources";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import { resolveProjectKey, resolveUserKeys } from "./run";
 

@@ -12,7 +12,6 @@ import {
   validateSession,
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
-import ora, { type Ora } from "ora";
 import pc from "picocolors";
 import { RunnerBridge } from "../ffi/bridge";
 import {
@@ -64,6 +63,7 @@ import { buildChildEnv, minimalEnv } from "../lib/env";
 import { resolveOidcToken } from "../lib/oidc";
 import type { ResolvedProfile } from "../lib/profiles";
 import type { EncryptedSecretLoader, SecretReferenceOptions } from "../lib/references";
+import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry, flushQueuedTelemetry, trackFirstSuccessfulRun } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
 
@@ -784,7 +784,7 @@ async function runWithDatabaseLease(
   mode: AuthMode,
   startTime: number,
 ): Promise<never> {
-  const spinner = ora();
+  const spinner = ora(undefined, { landing: false });
   let lease: DatabaseLease | undefined;
   try {
     if (mode !== "session") {
@@ -879,7 +879,7 @@ export default async function run(command: string[], options: RunOptions) {
     return runWithDatabaseLease(command, options, mode, startTime);
   }
 
-  const spinner = ora();
+  const spinner = ora(undefined, { landing: false });
 
   try {
     const { secrets, count } = await loadSecrets(spinner, options, mode);

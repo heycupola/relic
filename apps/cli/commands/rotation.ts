@@ -7,7 +7,6 @@ import {
   type RotationStatus,
 } from "@repo/backend";
 import { trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
 import {
   type Environment,
@@ -24,6 +23,7 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { resolveOidcToken } from "../lib/oidc";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 export interface RotationStatusOptions {

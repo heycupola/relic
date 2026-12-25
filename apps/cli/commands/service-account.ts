@@ -1,6 +1,5 @@
 import { getPasswordFromStorage } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
-import ora, { type Ora } from "ora";
 import pc from "picocolors";
 import { getApi, type ServiceAccount, UPGRADE_URL } from "../lib/api";
 import {
@@ -13,6 +12,7 @@ import {
   parseConvexError,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
+import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 const DAY_MS = 24 * 60 * 60 * 1000;

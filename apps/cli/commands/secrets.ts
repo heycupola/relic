@@ -8,7 +8,6 @@ import {
 } from "@repo/bulk-import";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import ora from "ora";
 import pc from "picocolors";
 import {
   type Environment,
@@ -38,6 +37,7 @@ import {
 } from "../lib/crypto";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { type Profile, projectProfile, readProfile } from "../lib/profiles";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
 

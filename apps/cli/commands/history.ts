@@ -1,6 +1,5 @@
 import * as p from "@clack/prompts";
 import { createLogger, trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
 import { getApi, type ProtectedApi, type SecretHistory } from "../lib/api";
 import {
@@ -18,6 +17,7 @@ import {
   renderHistoryTable,
   toHistoryJson,
 } from "../lib/history";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 const log = createLogger("cli");
