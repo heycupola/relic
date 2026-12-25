@@ -1,0 +1,45 @@
+---
+title: Raycast
+description: Search, copy, and save project secrets and personal vault items from Raycast on macOS.
+keywords: ["raycast", "macos", "launcher", "clipboard", "vault"]
+---
+
+The Raycast extension runs the Relic CLI on your Mac, so it uses your existing login and keeps no keys of its own.
+
+## Install
+
+The extension is not in the Raycast Store yet. To run it from source, you need [Raycast](https://raycast.com) and [Bun](https://bun.sh):
+
+```bash
+git clone https://github.com/heycupola/relic.git
+cd relic
+bun install
+cd apps/raycast-extension
+bun run dev
+```
+
+The commands stay in Raycast after you stop `bun run dev`.
+
+[Install the Relic CLI](/introduction#installation) and run `relic login` first. Then run `relic` once to enter your password. If the extension can't find the CLI, set **Relic CLI Path** in its settings.
+
+## Project secrets
+
+**Search Secrets** lists the secret names in one environment. Choose the environment next to the search bar. Raycast remembers it.
+
+- **↩** decrypts the value and copies it. To paste it into the app in front instead, set **Primary Action** to **Paste Value** in the extension settings.
+- **⌘E** replaces the value, and **⌘N** creates a secret.
+- **Copy Reference** copies a [secret reference](/guides/secret-references), such as `${{ production.DATABASE_URL }}`.
+
+**Save Secret** opens the form directly. **⌘G** generates a value and copies it. **⌘⇧M** shows a larger field for values with several lines. If the name is taken, Relic asks before it replaces the value.
+
+## Personal vault
+
+**Search Vault** lists your [personal vault](/guides/personal-vault) items and marks the ones that expired or expire in the next 30 days. **↩** shows an item's fields. Choose a field to reveal it in your terminal, where the CLI asks you to confirm.
+
+**Add Vault Item** saves an API key, login, secret, or note.
+
+## What stays on your Mac
+
+- New values go to the CLI over stdin, never in command arguments.
+- Copied values are marked as concealed, so Raycast leaves them out of Clipboard History.
+- The extension caches project, environment, and folder names. It does not store secret names, vault item names, or values.
