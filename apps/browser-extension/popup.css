@@ -425,6 +425,33 @@ input[type="url"]:focus-visible,
   cursor: progress;
 }
 
+/* A strip of 60 drawn frames, each as wide as the box. scripts/build-dots.ts makes it. */
+.submit[aria-busy="true"]::before {
+  width: 18px;
+  height: 18px;
+  margin: -1px;
+  flex: none;
+  background: currentColor;
+  mask: url("icons/dots-atom.svg") 0 0 / 1080px 18px no-repeat;
+  content: "";
+}
+
+#submit[aria-busy="true"]::before {
+  mask-image: url("icons/dots-lock.svg");
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .submit[aria-busy="true"]::before {
+    animation: dots 2.4s steps(60) infinite;
+  }
+}
+
+@keyframes dots {
+  to {
+    mask-position: -1080px 0;
+  }
+}
+
 .submit[aria-busy="true"] .external {
   display: none;
 }

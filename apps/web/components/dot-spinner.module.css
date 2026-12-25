@@ -1,4 +1,4 @@
-/* One frame is as wide as the spinner. The strip has 60 of them, as in dot-spinner.tsx. */
+/* One frame is as wide as the spinner. The strip has 60 of them, as in dot-frames.ts. */
 .strip {
   position: absolute;
   top: 0;
