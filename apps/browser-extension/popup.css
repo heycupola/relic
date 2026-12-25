@@ -1,54 +1,49 @@
+/*
+ * The popup and the Fill window are one sheet: rows as wide as the page, with a hairline between
+ * them and no rounded corner. Ink is for text and the main button. Electric marks the field in
+ * use, the short actions and a success.
+ */
 :root {
   color-scheme: light dark;
   --canvas: #ffffff;
-  --ink: #19191b;
-  --secondary: #65656d;
-  --line: #dddde1;
+  --band: #f7f7f6;
+  --tint: #f6f5fc;
+  --ink: #0e0e0e;
+  --ink-2: #5c5c5c;
+  --ink-3: #6e6e6e;
+  --line: #e6e6e4;
+  --rule: #cfcfcc;
   --electric: #6e56cf;
-  --electric-hover: #5f49bb;
-  --selection-bg: #f0edfc;
-  --selection-text: #5039a6;
-  --selection-border: #ddd6fa;
-  --success-bg: #e5f6ee;
-  --success-text: #176746;
-  --warning-bg: #fff4df;
-  --warning-text: #82500e;
-  --error-bg: #feeeee;
-  --error-text: #a73130;
-  --field: #ffffff;
-  --field-border: #d9d9df;
-  --field-border-hover: #b9b9c2;
-  --seg-bg: #ebebef;
-  --off-bg: #ededf1;
-  --off-text: #65656d;
-  --shadow: 0 1px 3px #15131e17;
-  --radius-button: 6px;
-  --radius-field: 8px;
-  --font: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  --mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+  --electric-ink: #6e56cf;
+  --danger: #b42318;
+  --fill: #0e0e0e;
+  --fill-hover: #2e2e2e;
+  --fill-active: #454545;
+  --on-fill: #ffffff;
+  --off: #efefed;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
 }
 
+/* A raised or active surface is lighter than the canvas here, and darker in the light theme. */
 @media (prefers-color-scheme: dark) {
   :root {
     --canvas: #0e0e0e;
+    --band: #161616;
+    --tint: #1a1924;
     --ink: #fafaf9;
-    --secondary: #bcbcc4;
-    --line: #45454d;
-    --selection-bg: #352956;
-    --selection-text: #e1daff;
-    --selection-border: #4a3d70;
-    --success-bg: #1b3326;
-    --success-text: #7ed99a;
-    --warning-bg: #3a2c14;
-    --warning-text: #f0c27a;
-    --error-bg: #3b1f1e;
-    --error-text: #ff8a80;
-    --field: #202024;
-    --field-border: #45454d;
-    --field-border-hover: #5a5a63;
-    --seg-bg: #202024;
-    --off-bg: #26262b;
-    --off-text: #bcbcc4;
+    --ink-2: #a3a3a3;
+    --ink-3: #8a8a8a;
+    --line: #262626;
+    --rule: #3d3d3d;
+    --electric: #8b78e6;
+    --electric-ink: #b4a7f0;
+    --danger: #f87171;
+    --fill: #fafaf9;
+    --fill-hover: #dcdcda;
+    --fill-active: #c4c4c2;
+    --on-fill: #0e0e0e;
+    --off: #222222;
   }
 }
 
@@ -65,107 +60,32 @@ body {
   margin: 0;
   background: var(--canvas);
   color: var(--ink);
-  font: 13px/1.4 var(--font);
+  font: 13px/20px var(--sans);
+  -webkit-font-smoothing: antialiased;
 }
 
-.popup {
-  width: 360px;
-  max-width: 100vw;
-  padding: 16px;
+::selection {
+  background: var(--ink);
+  color: var(--canvas);
 }
 
-.fill-window .popup {
-  width: 100%;
-  max-width: 380px;
-  margin: 0 auto;
-}
-
-.header {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.mark {
-  display: block;
-  width: 30px;
-  height: 30px;
-  flex: none;
-  border-radius: 7px;
-}
-
-.title {
+button,
+input {
   margin: 0;
-  font-size: 17px;
-  line-height: 22px;
-  letter-spacing: -0.025em;
-  font-weight: 600;
-}
-
-.icon {
-  width: 16px;
-  height: 16px;
-  flex: none;
-  fill: none;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.7;
-}
-
-.tabs {
-  display: flex;
-  gap: 2px;
-  margin: 16px 0;
-  padding: 3px;
-  border-radius: var(--radius-field);
-  background: var(--seg-bg);
-}
-
-.tab {
-  flex: 1;
-  padding: 5px 8px;
-  border: 0;
-  border-radius: var(--radius-button);
-  background: transparent;
-  color: var(--secondary);
+  border-radius: 0;
+  color: inherit;
   font: inherit;
-  font-weight: 500;
+}
+
+button {
   cursor: pointer;
 }
 
-.tab[aria-selected="true"] {
-  background: var(--canvas);
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: var(--shadow);
-}
-
-.tab:hover:not(:disabled):not([aria-selected="true"]) {
-  color: var(--ink);
-}
-
-.tab:disabled {
-  cursor: default;
-  opacity: 0.6;
-}
-
-.panel {
-  display: block;
-}
-
-.form,
-.group {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
 fieldset {
+  min-width: 0;
   margin: 0;
   padding: 0;
   border: 0;
-  min-width: 0;
 }
 
 .visually-hidden {
@@ -177,251 +97,272 @@ fieldset {
   white-space: nowrap;
 }
 
-.kind {
-  margin: 0;
+/*
+ * Chrome sizes the popup to its content. A width that follows the viewport, such as
+ * max-width: 100vw, makes it collapse.
+ */
+.popup {
+  width: 360px;
 }
 
-.segmented {
+.fill-window .popup {
+  width: 100%;
+}
+
+.fill-window #main,
+.fill-window .setup {
   display: flex;
-  gap: 2px;
-  padding: 3px;
-  border-radius: var(--radius-field);
-  background: var(--seg-bg);
+  min-height: 100vh;
+  flex-direction: column;
 }
 
-.segmented input {
-  position: absolute;
-  opacity: 0;
-  pointer-events: none;
+.icon {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.5;
 }
 
-.segmented label {
-  flex: 1;
+/* Tabs. They start at the left, so the row is the same with two of them. */
+
+.tabs {
   display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  padding: 5px 8px;
-  border-radius: var(--radius-button);
-  color: var(--secondary);
+  flex-wrap: wrap;
+  padding: 0 4px;
+  border-bottom: 1px solid var(--line);
+}
+
+.tab {
+  position: relative;
+  min-height: 41px;
+  margin-bottom: -1px;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--ink-2);
   font-weight: 500;
-  text-align: center;
-  cursor: pointer;
-  user-select: none;
 }
 
-.segmented input:checked + label {
-  background: var(--canvas);
-  color: var(--ink);
-  font-weight: 600;
-  box-shadow: var(--shadow);
-}
-
-.segmented input:not(:disabled) + label:hover {
+.tab:hover:not(:disabled),
+.tab[aria-selected="true"] {
   color: var(--ink);
 }
 
-.segmented input:disabled + label {
+.tab[aria-selected="true"]::after {
+  position: absolute;
+  inset: auto 12px 0;
+  border-bottom: 2px solid var(--ink);
+  content: "";
+}
+
+.tab:disabled {
   cursor: default;
-  opacity: 0.6;
+  opacity: 0.5;
 }
+
+/* Fields. Each is a row of the sheet: a label over its value. */
 
 .field {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-bottom: 1px solid var(--line);
 }
 
 .field > label {
-  font-weight: 500;
-}
-
-.optional {
-  color: var(--secondary);
-  font-weight: 400;
-}
-
-input[type="text"],
-input[type="password"],
-input[type="url"] {
-  width: 100%;
-  height: 36px;
-  padding: 0 10px;
-  border: 1px solid var(--field-border);
-  border-radius: var(--radius-field);
-  background: var(--field);
-  color: var(--ink);
-  font: inherit;
-}
-
-input::placeholder {
-  color: var(--secondary);
-  opacity: 0.8;
-}
-
-input[type="text"]:hover:not(:disabled),
-input[type="password"]:hover:not(:disabled),
-input[type="url"]:hover:not(:disabled) {
-  border-color: var(--field-border-hover);
-}
-
-input[type="text"]:disabled,
-input[type="password"]:disabled,
-input[type="url"]:disabled {
-  opacity: 0.6;
-  cursor: not-allowed;
-}
-
-input[type="text"][aria-invalid="true"],
-input[type="password"][aria-invalid="true"],
-input[type="url"][aria-invalid="true"] {
-  border-color: var(--error-text);
-}
-
-.tab:focus-visible,
-.submit:focus-visible,
-.reveal:focus-visible,
-input[type="text"]:focus-visible,
-input[type="password"]:focus-visible,
-input[type="url"]:focus-visible,
-.segmented input:focus-visible + label {
-  outline: 2px solid var(--electric);
-  outline-offset: 2px;
-}
-
-.hint,
-.note {
-  margin: 0;
-  color: var(--secondary);
+  padding: 10px 16px 0;
+  color: var(--ink-2);
+  cursor: text;
   font-size: 12px;
+  font-weight: 500;
   line-height: 16px;
 }
 
-.hint:empty {
+.optional {
+  font-weight: 400;
+}
+
+.field > input {
+  width: 100%;
+  height: 30px;
+  grid-column: 1 / -1;
+  padding: 2px 16px 8px;
+  border: 0;
+  outline: 0;
+  background: none;
+  caret-color: var(--electric);
+  text-overflow: ellipsis;
+}
+
+.field > input::placeholder {
+  color: var(--ink-3);
+}
+
+.field > input:disabled {
+  color: var(--ink-3);
+}
+
+.field:has(> .reveal) > input {
+  padding-inline-end: 52px;
+  font-family: var(--mono);
+  font-size: 12px;
+}
+
+/* Edge adds its own eye to a password. */
+.field > input::-ms-reveal {
   display: none;
 }
 
-.hint.is-error {
-  color: var(--error-text);
+/* The field in use, and a field with a mistake, get a line over their hairline. */
+.field:has(> input:focus-visible)::after,
+.field:has(> input[aria-invalid="true"])::after {
+  position: absolute;
+  inset: auto 0 -1px;
+  border-bottom: 2px solid var(--danger);
+  content: "";
+  pointer-events: none;
 }
 
-.secret {
+.field:has(> input:focus-visible) {
+  background: var(--tint);
+}
+
+.field:has(> input:focus-visible)::after {
+  border-color: var(--electric);
+}
+
+.field:has(> input[aria-invalid="true"]) > label {
+  color: var(--danger);
+}
+
+/* A short action of a field, at the end of its label. */
+.link {
   position: relative;
+  z-index: 1;
+  margin: 4px 0 -6px;
+  margin-inline-end: 8px;
+  padding: 6px 8px;
+  border: 0;
+  background: none;
+  color: var(--electric-ink);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 16px;
 }
 
-.secret input {
-  padding-right: 44px;
-  font-family: var(--mono);
+.link:hover:not(:disabled),
+.copy:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .reveal {
   position: absolute;
-  top: 3px;
-  right: 3px;
+  z-index: 2;
+  bottom: 4px;
   display: grid;
-  place-items: center;
-  width: 30px;
-  height: 30px;
+  width: 28px;
+  height: 28px;
   padding: 0;
+  place-items: center;
   border: 0;
-  border-radius: var(--radius-button);
-  background: transparent;
-  color: var(--secondary);
-  cursor: pointer;
+  background: none;
+  color: var(--ink-2);
+  inset-inline-end: 10px;
 }
 
 .reveal:hover:not(:disabled) {
-  background: var(--seg-bg);
   color: var(--ink);
 }
 
-.reveal:disabled {
-  cursor: not-allowed;
-  opacity: 0.6;
-}
-
-.reveal[aria-pressed="true"] .eye-open {
-  display: none;
-}
-
+.reveal[aria-pressed="true"] .eye-open,
 .reveal:not([aria-pressed="true"]) .eye-off {
   display: none;
 }
 
-.field-label {
-  margin: 0 0 4px;
-  color: var(--secondary);
-  font-size: 12px;
-  line-height: 16px;
+.link:disabled,
+.reveal:disabled {
+  cursor: default;
+  opacity: 0.5;
 }
 
-.fill-window .field-label {
-  margin-top: 16px;
-}
-
+/* The website that a login is filled on. Two lines fit in the row. */
 .origin {
-  margin: 0 0 12px;
-  padding: 8px 10px;
-  border: 1px solid var(--selection-border);
-  border-radius: var(--radius-field);
-  background: var(--selection-bg);
-  color: var(--selection-text);
+  display: flex;
+  min-height: 57px;
+  align-items: center;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
   font-family: var(--mono);
   font-size: 12px;
   line-height: 18px;
-  overflow-wrap: anywhere;
-  word-break: break-word;
+  word-break: break-all;
 }
 
-.origin.is-checking {
-  border-color: var(--line);
-  background: transparent;
-  color: var(--secondary);
-}
-
-.fill-notice {
-  margin: 0 0 16px;
-  color: var(--ink);
+.origin.is-empty {
+  color: var(--ink-2);
+  font-family: var(--sans);
   font-size: 13px;
-  line-height: 18px;
 }
 
-.submit {
+/* The window is taller than its rows. The website takes the rest, so the rows below stay. */
+.fill-window .origin {
+  flex: 1;
+  font-size: 14px;
+  line-height: 20px;
+}
+
+/* Buttons */
+
+.action {
   display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 16px;
+}
+
+.submit,
+.button {
+  display: flex;
+  min-height: 36px;
   align-items: center;
   justify-content: center;
   gap: 8px;
-  width: 100%;
-  min-height: 38px;
-  margin: 0 0 8px;
-  padding: 9px 12px;
-  border: 1px solid transparent;
-  border-radius: var(--radius-button);
-  background: var(--electric);
-  color: #ffffff;
-  font: inherit;
+  padding: 7px 14px;
+  border: 1px solid var(--fill);
   font-weight: 500;
-  cursor: pointer;
-  box-shadow: var(--shadow);
+}
+
+.submit {
+  flex: 1;
+  background: var(--fill);
+  color: var(--on-fill);
 }
 
 .submit:hover:not(:disabled):not([aria-disabled="true"]) {
-  background: var(--electric-hover);
+  border-color: var(--fill-hover);
+  background: var(--fill-hover);
 }
 
-.form > .submit {
-  margin: 4px 0 0;
+.submit:active:not(:disabled):not([aria-disabled="true"]) {
+  border-color: var(--fill-active);
+  background: var(--fill-active);
 }
 
 .submit:disabled,
 .submit[aria-disabled="true"] {
-  background: var(--off-bg);
-  color: var(--off-text);
+  border-color: var(--off);
+  background: var(--off);
+  color: var(--ink-2);
   cursor: not-allowed;
-  box-shadow: none;
 }
 
 .submit[aria-busy="true"] {
+  color: var(--ink);
   cursor: progress;
 }
 
@@ -452,57 +393,189 @@ input[type="url"]:focus-visible,
   }
 }
 
-.submit[aria-busy="true"] .external {
-  display: none;
+.button {
+  border-color: var(--rule);
+  background: none;
 }
 
-.external {
+.button:hover {
+  border-color: var(--ink);
+}
+
+.button:active {
+  background: var(--band);
+}
+
+/* The note of a form, then the result of its action. The row keeps the height of two lines. */
+.foot {
+  display: grid;
+  min-height: 53px;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-content: center;
+  padding: 10px 16px;
+  border-top: 1px solid var(--line);
+  background: var(--band);
+}
+
+/* The longest message of the window is close to a third line, and the window has the room. */
+.fill-window .foot {
+  min-height: 69px;
+}
+
+.foot > .icon {
+  display: none;
   width: 14px;
   height: 14px;
+  margin-top: 1px;
+  margin-inline-end: 8px;
 }
 
-.status {
-  margin: 6px 0;
-  padding: 8px 10px;
-  border-radius: var(--radius-button);
+.foot:has(.is-success) > .icon-success {
+  display: block;
+  color: var(--electric-ink);
+}
+
+.foot:has(.is-error) > .icon-error {
+  display: block;
+  color: var(--danger);
+}
+
+.result {
+  grid-column: 2;
+  margin: 0;
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 16px;
+  overflow-wrap: anywhere;
+}
+
+.result.is-success,
+.result.is-error {
+  color: var(--ink);
+}
+
+/* Only the name in "Saved" can need a third line. */
+.result.is-success {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+/* Setup: how to connect the CLI. It takes the place of the form. */
+
+.setup-title {
+  display: flex;
+  min-height: 41px;
+  align-items: center;
+  margin: 0;
+  padding: 10px 16px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 20px;
+}
+
+.note {
+  margin: 0;
+  padding: 12px 16px;
+  color: var(--ink-2);
   font-size: 12px;
   line-height: 16px;
 }
 
-.form > .status {
-  margin: 0;
+/* The two cells sit one pixel apart, so the colour behind them draws the hairline. */
+.command {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  border-block: 1px solid var(--line);
+  background: var(--line);
 }
 
-.status:empty {
-  display: none;
+/* The command of an unpacked build breaks once, before its ID. */
+.command > code {
+  flex: 999 1 220px;
+  padding: 10px 12px 10px 16px;
+  background: var(--band);
+  font-family: var(--mono);
+  font-size: 11.5px;
+  line-height: 18px;
+  overflow-wrap: anywhere;
 }
 
-.status-success {
-  background: var(--success-bg);
-  color: var(--success-text);
+/* As wide as "Copied", so the command does not wrap again after a press. */
+.copy {
+  min-height: 36px;
+  flex: 1 0 62px;
+  padding: 0 10px;
+  border: 0;
+  background: var(--band);
+  color: var(--electric-ink);
+  font-size: 12px;
+  font-weight: 500;
 }
 
-.status-warning {
-  background: var(--warning-bg);
-  color: var(--warning-text);
+.fill-window .setup > .action {
+  margin-top: auto;
 }
 
-.status-error {
-  background: var(--error-bg);
-  color: var(--error-text);
+/* Focus from the keyboard. A field shows it with its line. */
+
+.tab:focus-visible,
+.link:focus-visible,
+.reveal:focus-visible,
+.copy:focus-visible,
+.submit:focus-visible,
+.button:focus-visible {
+  outline: 2px solid var(--electric);
+  outline-offset: 2px;
 }
 
-@media (forced-colors: active) {
-  .tab[aria-selected="true"],
-  .segmented input:checked + label,
+.tab:focus-visible {
+  outline-offset: -6px;
+}
+
+.link:focus-visible,
+.copy:focus-visible {
+  outline-offset: -2px;
+}
+
+.reveal:focus-visible {
+  outline-offset: -4px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .tab,
+  .link,
+  .reveal,
   .submit,
-  .status,
-  .origin {
-    border: 1px solid CanvasText;
+  .button {
+    transition:
+      color 0.1s,
+      background-color 0.1s,
+      border-color 0.1s;
+  }
+}
+
+/* Forced colours drop the fills, so lines and underlines carry the states. */
+@media (forced-colors: active) {
+  .tab[aria-selected="true"]::after,
+  .field:has(> input:focus-visible)::after {
+    border-color: Highlight;
   }
 
-  input:focus-visible,
-  button:focus-visible {
-    outline: 2px solid Highlight;
+  .foot:has(.result) > .icon {
+    color: CanvasText;
+  }
+
+  .link,
+  .copy {
+    text-decoration: underline;
+  }
+
+  .submit[aria-busy="true"]::before {
+    background: ButtonText;
+    forced-color-adjust: none;
   }
 }
