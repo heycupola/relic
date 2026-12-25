@@ -138,6 +138,21 @@ describe("renderHistoryTable", () => {
     expect(lines[1]!.endsWith("three")).toBe(true);
     expect(lines[3]!.endsWith("one")).toBe(true);
   });
+
+  test("cuts the widest column to the width of the terminal", () => {
+    const values = new Map([
+      [3, "x".repeat(48)],
+      [2, "two"],
+      [1, "one"],
+    ]);
+    const rows = buildHistoryRows(makeHistory());
+    const lines = renderHistoryTable(rows, values, NOW, 60).map(stripAnsi);
+
+    // The value gives way until it is as wide as the next widest column, then both do.
+    expect(lines[1]).toBe("v3       current   1h ago  alice@example.…  xxxxxxxxxxxxxxx…");
+    expect(lines[3]!.endsWith("one")).toBe(true);
+    for (const line of lines) expect(line.length).toBeLessThanOrEqual(60);
+  });
 });
 
 describe("toHistoryJson", () => {

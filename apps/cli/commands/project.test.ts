@@ -4,6 +4,7 @@ import { Command } from "commander";
 import { ConvexError } from "convex/values";
 import type { ProjectListItem } from "../lib/api";
 import type { ResourceApi, ResourceCommandDeps } from "../lib/resources";
+import { plain } from "../lib/ui.capture";
 import {
   projectAccess,
   projectArchive,
@@ -103,6 +104,11 @@ beforeEach(() => {
 afterEach(() => {
   for (const spy of spies.splice(0)) spy.mockRestore();
 });
+
+/** What a person read, on either stream, without styles or line breaks. */
+function said(): string {
+  return plain(output.join("\n")).replace(/\s+/g, " ");
+}
 
 function jsonOutput(): unknown {
   const text = output.filter((line) => line.trim().startsWith("{")).at(-1)!;
@@ -393,6 +399,8 @@ describe("organization projects", () => {
     expect(moved).toEqual([
       { projectId: "proj_1", organizationId: "org_1", organizationAccess: "none" },
     ]);
+    expect(said()).toContain(' Moved "Api" to Acme ');
+    expect(said()).toContain(" Organization admins and the members you add can open it. ");
   });
 
   test("lets an admin manage a project someone else owns", async () => {
@@ -526,10 +534,12 @@ describe("projectArchive", () => {
     await projectArchive("proj_1", {}, declined.deps);
     expect(archived).toEqual([]);
     expect(declined.confirms).toEqual(['Archive project "Api"?']);
+    expect(said()).toContain(" Nothing was archived.");
 
     const accepted = makeDeps(api);
     await projectArchive("proj_1", {}, accepted.deps);
     expect(archived).toEqual(["proj_1"]);
+    expect(said()).toContain(' Archived project "Api"');
   });
 });
 

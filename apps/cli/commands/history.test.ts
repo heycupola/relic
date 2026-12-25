@@ -51,6 +51,7 @@ mock.module("../lib/crypto", () => ({
 }));
 
 const { history } = await import("./history");
+const { plain } = await import("../lib/ui.capture");
 
 const STRIPPED = {
   secret: {
@@ -160,5 +161,73 @@ describe("history --reveal", () => {
     expect(decryptSecretValue).not.toHaveBeenCalled();
     const output = JSON.parse(String(logSpy.mock.calls.at(-1)?.[0]));
     expect(output.versions.every((row: { value?: string }) => row.value === undefined)).toBe(true);
+  });
+});
+
+describe("history for a person", () => {
+  let logSpy: ReturnType<typeof spyOn>;
+
+  beforeEach(() => {
+    getSecretHistory.mockReset();
+    revealSecretHistory.mockReset();
+    getSecretHistory.mockImplementation(async () => STRIPPED);
+    logSpy = spyOn(console, "log").mockImplementation(() => {});
+  });
+
+  afterEach(() => {
+    logSpy.mockRestore();
+  });
+
+  function printed(): string[] {
+    return logSpy.mock.calls.map(([line]: unknown[]) => plain(String(line ?? "")));
+  }
+
+  const options = { environment: "production", folder: "api", project: "proj_1" };
+  const rollback = "relic rollback API_KEY -e production -f api --to <version>";
+
+  test("prints the versions without a title, then how to roll back", async () => {
+    await history("API_KEY", options);
+
+    const lines = printed();
+    expect(lines[0]).toMatch(/^VERSION\s+CHANGE\s+WHEN\s+BY\s+VALUE$/);
+    expect(lines[1]).toMatch(/^v2\s+current\s+.+alice@example\.com\s+-$/);
+    expect(lines[2]).toMatch(/^v1\s+updated\s+.+alice@example\.com\s+-$/);
+    expect(lines[3]).toBe("");
+    expect(lines.slice(4).join(" ")).toBe(`Roll back with ${rollback}`);
+    expect(revealSecretHistory).not.toHaveBeenCalled();
+  });
+
+  test("mentions the limit only once it has dropped a version", async () => {
+    getSecretHistory.mockImplementation(async () => ({ ...STRIPPED, retentionLimit: 1 }));
+    await history("API_KEY", options);
+
+    expect(printed().slice(4).join(" ")).toBe(
+      `Only the last 1 versions are kept. Roll back with ${rollback}`,
+    );
+  });
+
+  test("says how to restore a deleted secret", async () => {
+    getSecretHistory.mockImplementation(async () => ({
+      ...STRIPPED,
+      secret: { ...STRIPPED.secret, isDeleted: true, currentVersion: null },
+    }));
+    await history("API_KEY", options);
+
+    const lines = printed();
+    expect(lines[1]).toMatch(/^v1\s+updated/);
+    // A warning, with the next step beside it or on the line under it.
+    const warning = lines.slice(3).join(" ").replace(/\s+/g, " ");
+    expect(warning).toContain(" API_KEY is deleted");
+    expect(warning).toEndWith(` Restore it with ${rollback}.`);
+  });
+
+  test("says that history starts with the next change when there is none", async () => {
+    getSecretHistory.mockImplementation(async () => ({ ...STRIPPED, versions: [] }));
+    await history("API_KEY", options);
+
+    expect(printed().slice(-2)).toEqual([
+      "",
+      "No previous versions yet. History starts with the next change.",
+    ]);
   });
 });

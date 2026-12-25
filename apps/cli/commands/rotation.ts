@@ -25,6 +25,7 @@ import {
 import { resolveOidcToken } from "../lib/oidc";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 
 export interface RotationStatusOptions {
   environment?: string;
@@ -99,18 +100,13 @@ export function buildRotationJson(args: {
   };
 }
 
-function colorStatus(status: RotationStatus, text: string): string {
-  switch (status) {
-    case "overdue":
-      return pc.red(text);
-    case "due_soon":
-      return pc.yellow(text);
-    case "ok":
-      return pc.green(text);
-    case "no_policy":
-      return pc.dim(text);
-  }
-}
+// Only a secret that needs attention gets a color.
+const STATUS_STYLE: Record<RotationStatus, (text: string) => string> = {
+  overdue: pc.red,
+  due_soon: pc.yellow,
+  ok: pc.dim,
+  no_policy: pc.dim,
+};
 
 function formatPolicy(entry: SecretRotationEntry): string {
   if (entry.rotateEveryDays === null) return "-";
@@ -118,48 +114,50 @@ function formatPolicy(entry: SecretRotationEntry): string {
   return `${entry.rotateEveryDays}d${suffix}`;
 }
 
-export function formatRotationTable(entries: SecretRotationEntry[]): string[] {
-  const rows = entries.map((entry) => ({
-    entry,
-    key: entry.folderName ? `${entry.folderName}/${entry.key}` : entry.key,
-    environment: entry.environmentName,
-    age: formatRotationAge(entry.ageDays),
-    policy: formatPolicy(entry),
-    status: formatRotationStatus(entry.status),
-  }));
-
-  const width = (values: string[], header: string) =>
-    Math.max(header.length, ...values.map((value) => value.length));
-  const keyWidth = width(
-    rows.map((r) => r.key),
-    "KEY",
-  );
-  const envWidth = width(
-    rows.map((r) => r.environment),
-    "ENV",
-  );
-  const ageWidth = width(
-    rows.map((r) => r.age),
-    "AGE",
-  );
-  const policyWidth = width(
-    rows.map((r) => r.policy),
-    "POLICY",
-  );
-
-  const lines = [
-    pc.dim(
-      `  ${"KEY".padEnd(keyWidth)}  ${"ENV".padEnd(envWidth)}  ${"AGE".padStart(ageWidth)}  ${"POLICY".padEnd(policyWidth)}  STATUS`,
-    ),
-  ];
-
-  for (const row of rows) {
-    lines.push(
-      `  ${pc.bold(row.key.padEnd(keyWidth))}  ${pc.dim(row.environment.padEnd(envWidth))}  ${row.age.padStart(ageWidth)}  ${pc.dim(row.policy.padEnd(policyWidth))}  ${colorStatus(row.entry.status, row.status)}`,
-    );
+/** The table, then one line that counts each status. Its drawing is the worst status there is. */
+export function renderRotationStatus(
+  entries: SecretRotationEntry[],
+  to: ui.Printer = ui.out,
+): void {
+  if (entries.length === 0) {
+    to.note("No secrets found");
+    return;
   }
 
-  return lines;
+  to.table(
+    [
+      { header: "KEY" },
+      { header: "ENV", style: pc.dim },
+      { header: "AGE", align: "right" },
+      { header: "POLICY", style: pc.dim },
+      { header: "STATUS", style: (cell, row) => STATUS_STYLE[entries[row]!.status](cell) },
+    ],
+    entries.map((entry) => [
+      entry.folderName ? `${entry.folderName}/${entry.key}` : entry.key,
+      entry.environmentName,
+      formatRotationAge(entry.ageDays),
+      formatPolicy(entry),
+      formatRotationStatus(entry.status),
+    ]),
+  );
+  to.blank();
+
+  const summary = summarizeRotation(entries);
+  const worst =
+    summary.overdue > 0 ? "fail" : summary.dueSoon > 0 ? "warn" : summary.ok > 0 ? "ok" : "note";
+  to[worst](
+    [
+      summary.overdue > 0 ? `${summary.overdue} overdue` : null,
+      summary.dueSoon > 0 ? `${summary.dueSoon} due soon` : null,
+      summary.ok > 0 ? `${summary.ok} ok` : null,
+      summary.noPolicy > 0 ? `${summary.noPolicy} without a policy` : null,
+    ]
+      .filter(Boolean)
+      .join(" · "),
+  );
+  if (summary.noPolicy === summary.total) {
+    to.detail("Set a policy with `relic rotation set -e <environment> --every 90`");
+  }
 }
 
 export function findEnvironment(
@@ -276,35 +274,9 @@ export async function rotationStatus(options: RotationStatusOptions) {
       return;
     }
 
-    console.log();
-    if (status.secrets.length === 0) {
-      console.log(pc.dim("  No secrets found."));
-      console.log();
-      return;
-    }
-
-    for (const line of formatRotationTable(status.secrets)) {
-      console.log(line);
-    }
-    console.log();
-
-    const parts = [
-      summary.overdue > 0 ? pc.red(`${summary.overdue} overdue`) : null,
-      summary.dueSoon > 0 ? pc.yellow(`${summary.dueSoon} due soon`) : null,
-      summary.ok > 0 ? pc.green(`${summary.ok} ok`) : null,
-      summary.noPolicy > 0 ? pc.dim(`${summary.noPolicy} without a policy`) : null,
-    ].filter(Boolean);
-    console.log(`  ${parts.join(pc.dim(" · "))}`);
-
-    if (summary.noPolicy > 0 && summary.noPolicy === summary.total) {
-      console.log();
-      console.log(
-        pc.dim("  Set a policy with ") + pc.white("relic rotation set -e <environment> --every 90"),
-      );
-    }
-    console.log();
+    renderRotationStatus(status.secrets);
   } catch (err) {
-    spinner.fail(pc.red(errorMessage(err)));
+    spinner.fail(errorMessage(err));
     await exitWithTelemetry(2);
   }
 }
@@ -340,21 +312,17 @@ async function applyRotationPolicy(
       spinner.text = "Updating rotation policy...";
       await api.setSecretRotationPolicy(secretId, rotateEveryDays);
       spinner.succeed(
-        pc.green(
-          policy
-            ? `${key} in ${environment.name} now rotates ${policy}`
-            : `Cleared rotation policy for ${key} in ${environment.name}`,
-        ),
+        policy
+          ? `${key} in ${environment.name} now rotates ${policy}`
+          : `Cleared rotation policy for ${key} in ${environment.name}`,
       );
     } else {
       spinner.text = "Updating rotation policy...";
       await api.setEnvironmentRotationPolicy(environment.id, rotateEveryDays);
       spinner.succeed(
-        pc.green(
-          policy
-            ? `Secrets in ${environment.name} now rotate ${policy}`
-            : `Cleared rotation policy for ${environment.name}`,
-        ),
+        policy
+          ? `Secrets in ${environment.name} now rotate ${policy}`
+          : `Cleared rotation policy for ${environment.name}`,
       );
     }
 
@@ -363,7 +331,7 @@ async function applyRotationPolicy(
       rotateEveryDays,
     });
   } catch (err) {
-    spinner.fail(pc.red(errorMessage(err)));
+    spinner.fail(errorMessage(err));
     await exitWithTelemetry(1);
   }
 }
@@ -376,7 +344,7 @@ export async function rotationSet(
   try {
     rotateEveryDays = parseRotationDays(options.every);
   } catch (err) {
-    console.error(`\n  ${pc.red(errorMessage(err))}\n`);
+    ui.err.fail(errorMessage(err));
     return exitWithTelemetry(1);
   }
   await applyRotationPolicy(key, options, rotateEveryDays);

@@ -1,14 +1,8 @@
 import { stripVTControlCharacters } from "node:util";
-import {
-  DOT_DONE,
-  DOT_FRAMES,
-  DOT_INTERVAL,
-  DOT_TICK,
-  type DotShape,
-  dotShape,
-} from "@repo/tui/utils/dots";
+import { DOT_DONE, DOT_FRAMES, DOT_INTERVAL, type DotShape, dotShape } from "@repo/tui/utils/dots";
 import ora, { type Options, type Ora } from "ora";
 import pc from "picocolors";
+import { drawsDots, type Status, statusLines } from "./ui";
 
 export type { Ora } from "ora";
 
@@ -20,12 +14,13 @@ interface DotOptions {
 }
 
 /**
- * An ora spinner with the dot animations of Relic. The drawing follows the text. Without an
- * interactive terminal, or without Unicode, it is a plain ora spinner.
+ * An ora spinner with the dot animations of Relic. The drawing follows the text, and a result
+ * takes its line as a status line of `ui`. Without an interactive terminal, or without Unicode,
+ * it is a plain ora spinner.
  */
 export default function dots(options?: string | Options, { landing = true }: DotOptions = {}): Ora {
   const spinner = ora(options);
-  if (!spinner.isEnabled || spinner.spinner.frames[0] === "-") return spinner;
+  if (!drawsDots(spinner)) return spinner;
 
   let text = spinner.text;
   let shape: DotShape | undefined;
@@ -46,8 +41,14 @@ export default function dots(options?: string | Options, { landing = true }: Dot
     },
   });
 
+  const stream = process.stderr;
+  const persist = (kind: Status, message = text) => {
+    spinner.stop();
+    for (const line of statusLines(kind, message, stream)) stream.write(`${line}\n`);
+    return spinner;
+  };
+
   spinner.succeed = (message) => {
-    const stream = process.stderr;
     const fits = stripVTControlCharacters(text).length + 4 < (stream.columns ?? 80);
     if (landing && shape && spinner.isSpinning && fits && !text.includes("\n")) {
       spinner.stop();
@@ -58,8 +59,11 @@ export default function dots(options?: string | Options, { landing = true }: Dot
       }
       stream.write("\r\u001B[K");
     }
-    return spinner.stopAndPersist({ symbol: pc.green(DOT_TICK), text: message });
+    return persist("ok", message);
   };
+  spinner.fail = (message) => persist("fail", message);
+  spinner.warn = (message) => persist("warn", message);
+  spinner.info = (message) => persist("note", message);
 
   return spinner;
 }

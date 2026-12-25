@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
 import type { ProjectListItem } from "../lib/api";
 import { loadProjectTree } from "../lib/projects";
-import { toProjectsJson } from "./projects";
+import { capturePrinter } from "../lib/ui.capture";
+import { renderProjectTree, toProjectsJson } from "./projects";
 
 function project(id: string, name: string): ProjectListItem {
   return {
@@ -77,5 +78,52 @@ describe("toProjectsJson", () => {
     ]);
     expect(JSON.stringify(json)).not.toContain("ciphertext");
     expect(JSON.stringify(json)).not.toContain("DATABASE_URL");
+  });
+});
+
+describe("renderProjectTree", () => {
+  test("draws one tree for each project and says which are shared", async () => {
+    const { lines, to } = capturePrinter();
+    renderProjectTree(await loadProjectTree(fakeApi), to);
+
+    expect(lines).toEqual([
+      "Api",
+      "└─ development",
+      "   └─ database/",
+      "",
+      "Shared  shared",
+      "└─ development",
+      "   └─ database/",
+    ]);
+    expect(lines.join("\n")).not.toContain("DATABASE_URL");
+  });
+
+  test("names the organization in place of shared, and marks an archived project", () => {
+    const { lines, to } = capturePrinter();
+    renderProjectTree(
+      [
+        {
+          ...project("proj_3", "Billing"),
+          isShared: true,
+          isArchived: true,
+          organizationName: "Acme",
+          environments: [],
+        },
+      ],
+      to,
+    );
+
+    expect(lines).toEqual(["Billing  Acme, archived"]);
+  });
+
+  test("says how to create the first project", () => {
+    const { lines, to } = capturePrinter();
+    renderProjectTree([], to);
+
+    expect(lines).toEqual([
+      expect.stringMatching(
+        /^\S No projects yet\. Run relic to open the terminal UI and create one\.$/,
+      ),
+    ]);
   });
 });

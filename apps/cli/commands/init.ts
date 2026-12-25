@@ -2,7 +2,7 @@ import * as p from "@clack/prompts";
 import { createLogger, trackEvent } from "@repo/logger";
 import pc from "picocolors";
 import { getApi } from "../lib/api";
-import { getErrorMessage, hasActiveSession, isAuthError } from "../lib/cli";
+import { getErrorMessage, hasActiveSession, isAuthError, printNotLoggedIn } from "../lib/cli";
 import {
   configExists,
   createConfig,
@@ -11,43 +11,42 @@ import {
   saveConfig,
 } from "../lib/config";
 import { listAllProjects, type ProjectSummary } from "../lib/projects";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 
 const log = createLogger("cli");
 
 function projectLabel(project: ProjectSummary): string {
   const origin = project.organizationName ?? (project.isShared ? "shared" : null);
-  return origin ? `${project.name} ${pc.dim(`(${origin})`)}` : project.name;
+  return origin ? `${project.name}${ui.GUTTER}${pc.dim(origin)}` : project.name;
 }
 
 export default async function init() {
-  p.intro(pc.bgCyan(pc.black(" relic init ")));
-
   if (await configExists()) {
-    p.log.warn(pc.yellow("Already initialized"));
-    p.outro(pc.dim("Delete relic.toml to re-initialize"));
+    ui.out.warn(
+      `Already initialized. Delete ${getConfigFilePath()} to link this directory to another project.`,
+    );
     return;
   }
 
-  const spinner = p.spinner();
-  spinner.start("Checking authentication...");
+  const spinner = ora("Checking authentication...").start();
 
   if (!(await hasActiveSession())) {
-    spinner.error("Not logged in");
-    p.log.error(pc.yellow("Not logged in"));
-    p.outro(pc.dim("Run `relic login` to authenticate"));
+    spinner.stop();
+    printNotLoggedIn(ui.out);
     process.exit(1);
   }
 
-  spinner.message("Loading projects...");
+  spinner.text = "Loading projects...";
 
   try {
     const allProjects = (await listAllProjects(getApi())).filter((project) => !project.isArchived);
 
-    spinner.stop("Projects loaded");
+    spinner.stop();
 
     if (allProjects.length === 0) {
-      p.log.warn(pc.yellow("No projects found. Run `relic` to open the TUI and create a project"));
+      ui.out.warn("No projects found. Run `relic` to open the terminal UI and create one.");
       process.exit(1);
     }
 
@@ -60,13 +59,13 @@ export default async function init() {
     });
 
     if (p.isCancel(selectedProjectId)) {
-      p.cancel("Operation cancelled");
+      ui.out.note(`Cancelled. No ${getConfigFilePath()} was written.`);
       process.exit(0);
     }
 
     const selectedProject = allProjects.find((p) => p.id === selectedProjectId);
     if (!selectedProject) {
-      p.log.error(pc.red("Failed to find selected project"));
+      ui.out.fail("Failed to find selected project");
       process.exit(1);
     }
 
@@ -74,24 +73,22 @@ export default async function init() {
     const config = createConfig(selectedProject.id);
     await saveConfig(config);
     await createRelicDir();
-    spinner.stop("Configuration saved");
+    spinner.stop();
 
     trackEvent("cli_project_initialized", { success: true });
-    p.log.success(pc.green(`Initialized Relic for ${selectedProject.name}`));
-    p.outro(pc.dim(`Config saved to ${getConfigFilePath()}`));
+    ui.out.ok(`Linked this directory to ${selectedProject.name}`);
+    ui.out.detail(`Config saved to ${getConfigFilePath()}`);
   } catch (err) {
-    spinner.error("Failed");
+    spinner.stop();
 
     if (isAuthError(err)) {
-      p.log.error(pc.yellow("Not logged in"));
-      p.outro(pc.dim("Run `relic login` to authenticate"));
+      printNotLoggedIn(ui.out);
       process.exit(1);
     }
 
     log.error("Init failed", err);
     trackEvent("cli_project_initialized", { success: false });
-    const message = getErrorMessage(err, "Failed to initialize");
-    p.log.error(pc.red(`Error: ${message}`));
+    ui.out.fail(getErrorMessage(err, "Failed to initialize"));
     await exitWithTelemetry(1);
   }
 }

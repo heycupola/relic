@@ -12,10 +12,12 @@ import type {
 } from "../lib/api";
 import { decryptSecretValue, encryptSecretValue } from "../lib/crypto";
 import type { Profile } from "../lib/profiles";
+import { capturePrinter } from "../lib/ui.capture";
 import secrets, {
   listProfileSecretNames,
   listSecretNames,
   registerSecretsCommands,
+  renderSecretNames,
   SecretNamesError,
   type SecretsDeps,
   type SecretsTerminal,
@@ -247,6 +249,76 @@ describe("listProfileSecretNames", () => {
     expect(result.secrets).toEqual([]);
     expect(result.folders).toEqual([]);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("renderSecretNames", () => {
+  function render(result: Parameters<typeof renderSecretNames>[0]): string[] {
+    const { lines, to } = capturePrinter();
+    renderSecretNames(result, to);
+    return lines;
+  }
+
+  test("lists names with their scope and folder, then counts them", async () => {
+    const result = await listSecretNames(fakeApi, "proj_1", { environment: "development" });
+    const lines = render(result);
+
+    expect(lines).toEqual([
+      "NAME            SCOPE   FOLDER",
+      "DATABASE_URL    server  database",
+      "PUBLIC_API_URL  client",
+      "STRIPE_KEY      server",
+      "",
+      "3 secrets in development",
+    ]);
+    expect(lines.join("\n")).not.toContain(CIPHERTEXT);
+  });
+
+  test("does not repeat the folder that was asked for", async () => {
+    const result = await listSecretNames(fakeApi, "proj_1", {
+      environment: "development",
+      folder: "database",
+    });
+
+    expect(render(result)).toEqual([
+      "NAME          SCOPE",
+      "DATABASE_URL  server",
+      "",
+      "1 secret in development/database",
+    ]);
+  });
+
+  test("shows where each name of a profile comes from", () => {
+    const lines = render({
+      projectId: "proj_1",
+      environment: "development",
+      profile: "worker",
+      folder: null,
+      folders: ["database"],
+      secrets: [
+        { name: "POSTGRES_URL", scope: "server", folder: "database", source: "DATABASE_URL" },
+        { name: "STRIPE_SECRET_KEY", scope: "server", folder: null, source: "STRIPE_KEY" },
+      ],
+    });
+
+    expect(lines).toEqual([
+      "NAME               SCOPE   SOURCE",
+      "POSTGRES_URL       server  database/DATABASE_URL",
+      "STRIPE_SECRET_KEY  server  STRIPE_KEY",
+      "",
+      "2 secrets in development, profile worker",
+    ]);
+  });
+
+  test("is one line when there is nothing to list", () => {
+    const lines = render({
+      projectId: "proj_1",
+      environment: "production",
+      folder: "database",
+      folders: [],
+      secrets: [],
+    });
+    expect(lines).toEqual([expect.stringMatching(/^\S No secrets in production\/database$/)]);
   });
 });
 
@@ -642,7 +714,7 @@ describe("secrets set, get, and delete", () => {
       setup = createDeps(api, cancelled);
       await secretsSet("NEW_KEY", { environment: "development" }, setup.deps);
       expect(setup.exits).toEqual([]);
-      expect(errorText()).toContain("Cancelled");
+      expect(stderrText()).toContain("Cancelled");
       expect(calls.createSecret).toEqual([]);
       expect(calls.updateSecret).toEqual([]);
     });
@@ -664,6 +736,9 @@ describe("secrets set, get, and delete", () => {
       expect(terminal.written).toEqual([VALUE]);
       expect(stdoutText()).toBe("");
       expect(errorText()).toBe("");
+      // stderr holds the progress of the spinner, and never the value.
+      expect(stderrText()).not.toContain(VALUE);
+      expect(stderrText()).not.toContain("Cancelled");
     });
 
     test("asks before printing to a terminal and prints nothing when declined", async () => {
@@ -685,7 +760,7 @@ describe("secrets set, get, and delete", () => {
         "Print the value of STRIPE_KEY in development to this terminal?",
       ]);
       expect(terminal.written).toEqual([]);
-      expect(errorText()).toContain("Cancelled");
+      expect(stderrText()).toContain("Cancelled");
 
       const accepted = createTerminal({
         stdinIsTTY: true,
@@ -844,7 +919,7 @@ describe("secrets set, get, and delete", () => {
 
       expect(exits).toEqual([]);
       expect(calls.deleteSecret).toEqual([]);
-      expect(errorText()).toContain("Cancelled");
+      expect(stderrText()).toContain("Cancelled");
     });
 
     test("requires --yes in non-interactive shells", async () => {

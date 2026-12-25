@@ -2,12 +2,14 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as auth from "@repo/auth";
 import * as apiModule from "../lib/api";
 import type { ProjectRotationStatus, SecretRotationEntry } from "../lib/api";
+import * as ui from "../lib/ui";
+import { capturePrinter, plain } from "../lib/ui.capture";
 import {
   buildRotationJson,
   findEnvironment,
-  formatRotationTable,
   getRotationExitCode,
   parseRotationDays,
+  renderRotationStatus,
   rotationSet,
   rotationStatus,
   summarizeRotation,
@@ -110,15 +112,47 @@ describe("rotation report helpers", () => {
     expect(JSON.stringify(json)).not.toContain("encryptedValue");
   });
 
-  test("formats a table with folder paths, policy source, and status labels", () => {
-    const ansi = new RegExp(`${String.fromCharCode(27)}\\[\\d+m`, "g");
-    const lines = formatRotationTable(ENTRIES).map((line) => line.replace(ansi, ""));
+  test("prints a table with folder paths, policy source and status labels, then counts them", () => {
+    const { lines, to } = capturePrinter();
+    renderRotationStatus(ENTRIES, to);
 
-    expect(lines[0]).toContain("KEY");
-    expect(lines[0]).toContain("STATUS");
-    expect(lines.find((l) => l.includes("STRIPE_KEY"))).toMatch(/412d\s+90d\s+overdue/);
-    expect(lines.find((l) => l.includes("db/DB_URL"))).toMatch(/80d\s+90d \(env\)\s+due soon/);
-    expect(lines.find((l) => l.includes("FEATURE_FLAG"))).toMatch(/-\s+no policy/);
+    expect(lines).toEqual([
+      "KEY           ENV          AGE  POLICY     STATUS",
+      "STRIPE_KEY    production  412d  90d        overdue",
+      "db/DB_URL     production   80d  90d (env)  due soon",
+      "API_KEY       production   10d  90d (env)  ok",
+      "FEATURE_FLAG  production   10d  -          no policy",
+      "",
+      expect.stringMatching(/^\S 1 overdue · 1 due soon · 1 ok · 1 without a policy$/),
+    ]);
+  });
+
+  test("draws the worst status in front of the counts", () => {
+    const drawing = (entries: SecretRotationEntry[]) => {
+      const { lines, to } = capturePrinter();
+      renderRotationStatus(entries, to);
+      return lines.at(-1)!.split(" ")[0];
+    };
+
+    expect(drawing(ENTRIES)).toBe(plain(ui.glyph("fail", {})));
+    expect(drawing(ENTRIES.slice(1))).toBe(plain(ui.glyph("warn", {})));
+    expect(drawing(ENTRIES.slice(2))).toBe(plain(ui.glyph("ok", {})));
+  });
+
+  test("says how to set a policy when no secret has one", () => {
+    const { lines, to } = capturePrinter();
+    renderRotationStatus(ENTRIES.slice(3), to);
+
+    expect(lines.slice(-2)).toEqual([
+      expect.stringMatching(/^\S 1 without a policy$/),
+      "  Set a policy with relic rotation set -e <environment> --every 90",
+    ]);
+  });
+
+  test("says so when there are no secrets", () => {
+    const { lines, to } = capturePrinter();
+    renderRotationStatus([], to);
+    expect(lines).toEqual([expect.stringMatching(/^\S No secrets found$/)]);
   });
 
   test("matches environments by name or slug, case-insensitively", () => {
@@ -145,6 +179,7 @@ describe("rotation commands", () => {
   let fakeApi: Record<string, ReturnType<typeof spyOn> | ((...args: unknown[]) => unknown)>;
   let logSpy: ReturnType<typeof spyOn>;
   let errorSpy: ReturnType<typeof spyOn>;
+  let stderrSpy: ReturnType<typeof spyOn>;
   let exitSpy: ReturnType<typeof spyOn>;
   let sessionSpy: ReturnType<typeof spyOn>;
   let getApiSpy: ReturnType<typeof spyOn>;
@@ -179,6 +214,7 @@ describe("rotation commands", () => {
     );
     logSpy = spyOn(console, "log").mockImplementation(() => {});
     errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
     exitSpy = spyOn(process, "exit").mockImplementation(() => {
       throw new Error("process.exit");
     });
@@ -190,6 +226,7 @@ describe("rotation commands", () => {
     getApiSpy.mockRestore();
     logSpy.mockRestore();
     errorSpy.mockRestore();
+    stderrSpy.mockRestore();
     exitSpy.mockRestore();
     process.exitCode = originalExitCode ?? 0;
     delete process.env.RELIC_PROJECT_ID;
@@ -255,5 +292,9 @@ describe("rotation commands", () => {
     );
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(fakeApi.setSecretRotationPolicy).not.toHaveBeenCalled();
+    // One status line on stderr. console.error would be painted red by Bun.
+    const stderr = stderrSpy.mock.calls.map(([chunk]: unknown[]) => plain(String(chunk))).join("");
+    expect(stderr).toContain(" --every must be a whole number of days between 1 and 3650");
+    expect(errorSpy).not.toHaveBeenCalled();
   });
 });

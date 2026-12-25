@@ -1,5 +1,4 @@
 import * as p from "@clack/prompts";
-import pc from "picocolors";
 import {
   getApi,
   type Environment,
@@ -20,6 +19,7 @@ import {
 import { type JsonErrorCode, printJsonError } from "./json";
 import ora, { type Ora } from "./spinner";
 import { exitWithTelemetry } from "./telemetry";
+import * as ui from "./ui";
 
 export type ResourceApi = Pick<
   ProtectedApi,
@@ -303,9 +303,9 @@ export async function reportResourceError(
     spinner?.stop();
     printJsonError(code, message);
   } else if (spinner) {
-    spinner.fail(pc.red(message));
+    spinner.fail(message);
   } else {
-    console.error(pc.red(message));
+    ui.err.fail(message);
   }
   return deps.exit(1);
 }
