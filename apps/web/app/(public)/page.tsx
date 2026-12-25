@@ -1,12 +1,14 @@
 import type { Metadata } from "next";
 import { AgentsHome } from "@/components/agents-home";
 import { Clients } from "@/components/clients";
+import { ContentCta } from "@/components/content-cta";
 import { ContentPageShell } from "@/components/content-page-shell";
 import { FAQ } from "@/components/faq";
 import { Features, HowItWorks } from "@/components/features";
 import { FollowSecret } from "@/components/follow-secret";
 import { Hero } from "@/components/hero";
 import { HeroTransitionProvider } from "@/components/hero-art/transition";
+import { ImportHome } from "@/components/import-home";
 import { JsonLd } from "@/components/json-ld";
 import { Pricing } from "@/components/pricing";
 import { SectionGap } from "@/components/section-wrapper";
@@ -164,6 +166,8 @@ export default function Home() {
         <SectionGap />
         <Features />
         <SectionGap />
+        <ImportHome />
+        <SectionGap />
         <Clients />
         <SectionGap />
         <Trust />
@@ -172,6 +176,11 @@ export default function Home() {
         <SectionGap />
         <FAQ />
         <SectionGap />
+        <ContentCta
+          titleId="common.install"
+          descriptionId="editorial.installDescription"
+          place="home"
+        />
       </ContentPageShell>
     </HeroTransitionProvider>
   );
