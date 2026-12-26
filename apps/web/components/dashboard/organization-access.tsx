@@ -5,6 +5,7 @@ import { type FormEvent, useId, useState } from "react";
 import { errorMessage, Field, inputClass } from "@/components/dashboard/organization-shared";
 import { DashboardCard, StatusLabel, tone } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { useI18n } from "@/lib/i18n";
 import { primaryButton, secondaryButton } from "@/lib/styles";
 
@@ -108,6 +109,7 @@ function GrantDialog({
             aria-busy={busy}
             className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
+            {busy && <DotSpinner shape="lock" inline />}
             {t(busy ? "org.givingAccess" : "org.giveAccess")}
           </button>
         </div>

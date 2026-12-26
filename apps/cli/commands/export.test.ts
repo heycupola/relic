@@ -4,8 +4,10 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseDotenv, validateBulkImportJson } from "@repo/bulk-import";
 import { generateAESKey } from "@repo/crypto";
+import { ConvexError } from "convex/values";
 import type { Environment, FullUser, ProtectedApi } from "../lib/api";
-import { encryptSecretValue } from "../lib/crypto";
+import { NO_PASSWORD_MESSAGE } from "../lib/cli";
+import { encryptSecretValue, ProjectKeyError } from "../lib/crypto";
 import {
   createExportDeps,
   type ExportDeps,
@@ -213,6 +215,7 @@ describe("relic export", () => {
     const { deps } = setup();
     await exportCommand({ environment: "development", output: path, yes: true }, deps);
     expect(parseDotenv(await readFile(path, "utf8")).secrets).toHaveLength(2);
+    expect(text(stderrSpy)).toContain(`Exported 2 secrets from "development" to "${path}"`);
     expect((await stat(path)).mode & 0o777).toBe(0o600);
     expect(await readdir(directory)).toEqual(["backup.env"]);
     expect(text(stdoutSpy, logSpy, errorSpy, stderrSpy)).not.toContain("synthetic-");
@@ -223,7 +226,7 @@ describe("relic export", () => {
     await exportCommand({ environment: "development", grant: "grant_1" }, deps);
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ authorizationId: "grant_1" });
-    expect(text(errorSpy)).toContain("Folders were not exported");
+    expect(text(stderrSpy)).toContain("Folders were not exported");
   });
 
   test("warns about keys that repeat across folders", async () => {
@@ -231,8 +234,31 @@ describe("relic export", () => {
       secrets: stored.map((secret) => ({ ...secret, key: "SAME_KEY" })),
     });
     await exportCommand({ environment: "development" }, deps);
-    expect(text(errorSpy)).toContain("more than once");
-    expect(text(errorSpy)).toContain("SAME_KEY");
+    expect(text(stderrSpy)).toContain("more than once");
+    expect(text(stderrSpy)).toContain("SAME_KEY");
+  });
+
+  test("takes the ID of the environment and the folder and prints their names", async () => {
+    const { deps, requests } = setup();
+    await exportCommand({ environment: "env_dev", folder: "fld_db", json: true }, deps);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ environmentId: "env_dev", folderId: "fld_db" });
+    expect(JSON.parse(text(logSpy))).toMatchObject([{ key: "DATABASE_URL", folder: "database" }]);
+
+    const path = join(directory, "folder.env");
+    await exportCommand({ environment: "env_dev", folder: "fld_db", output: path }, deps);
+    expect(text(stderrSpy)).toContain('Exported 1 secret from "development/database"');
+  });
+
+  test("reports a folder ID that matches nothing as JSON", async () => {
+    const { deps } = setup();
+    await expect(
+      exportCommand({ environment: "env_dev", folder: "fld_x", json: true }, deps),
+    ).rejects.toThrow("exit 1");
+    expect(JSON.parse(text(logSpy)).error).toEqual({
+      code: "folder_not_found",
+      message: 'Folder "fld_x" not found. Available: database',
+    });
   });
 
   test("reports an unknown environment as JSON", async () => {
@@ -242,5 +268,50 @@ describe("relic export", () => {
     );
     expect(exits).toEqual([1]);
     expect(JSON.parse(text(logSpy)).error.code).toBe("environment_not_found");
+  });
+
+  test("reports a missing password as JSON", async () => {
+    const { deps } = setup();
+    deps.unlockProjectKey = async () => {
+      throw new ProjectKeyError(NO_PASSWORD_MESSAGE, "NO_PASSWORD");
+    };
+    await expect(exportCommand({ environment: "development", json: true }, deps)).rejects.toThrow(
+      "exit 1",
+    );
+    expect(JSON.parse(text(logSpy)).error).toEqual({
+      code: "password_required",
+      message: NO_PASSWORD_MESSAGE,
+    });
+  });
+
+  test("reports what the server refused as JSON, with its message", async () => {
+    const refusals = [
+      [
+        "RATE_LIMIT_EXCEEDED",
+        {
+          code: "rate_limited",
+          message: "Too many requests. Please wait 7 seconds.",
+          retryAfterSeconds: 7,
+        },
+      ],
+      [
+        "PROTECTED_ENVIRONMENT_ACCESS_REQUIRED",
+        { code: "grant_required", message: "Development is protected. Request access first." },
+      ],
+      ["INSUFFICIENT_PERMISSION", { code: "permission_denied", message: "Not allowed." }],
+      ["PROJECT_INACCESSIBLE", { code: "project_inaccessible", message: "Project is archived." }],
+      ["PRO_PLAN_REQUIRED", { code: "plan_required", message: "Pro is required." }],
+    ] as const;
+    for (const [code, error] of refusals) {
+      logSpy.mockClear();
+      const { deps } = setup();
+      deps.api().exportSecrets = async () => {
+        throw new ConvexError({ ...error, code });
+      };
+      await expect(exportCommand({ environment: "development", json: true }, deps)).rejects.toThrow(
+        "exit 1",
+      );
+      expect(JSON.parse(text(logSpy))).toEqual({ error });
+    }
   });
 });

@@ -26,7 +26,7 @@ describe("run database lease validation", () => {
     exitSpy = spyOn(process, "exit").mockImplementation(() => {
       throw new Error("process.exit");
     });
-    errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    errorSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
   });
 
   afterEach(() => {

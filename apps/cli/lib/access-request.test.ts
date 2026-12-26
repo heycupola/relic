@@ -74,6 +74,7 @@ beforeAll(async () => {
 class FakeServer {
   calls: string[] = [];
   submission: ApprovalSubmission | null = null;
+  reviewedLocation: { environmentId: string; folderId: string | null } | null = null;
   review!: AccessReview;
   sourceKeys = ["DATABASE_URL", "STRIPE_SECRET_KEY"];
   encryptedProjectKey = "";
@@ -196,8 +197,9 @@ class FakeServer {
         this.submission = submission;
         return { expiresAt: submission.expiresAt };
       },
-      approveProtectedRead: async (requestId, expiresAt) => {
+      approveProtectedRead: async (requestId, expiresAt, reviewed) => {
         this.calls.push(`approveProtectedRead:${requestId}`);
+        this.reviewedLocation = reviewed;
         return { expiresAt };
       },
       fetchGrant: async () => {
@@ -479,6 +481,7 @@ describe("approveAccessRequest", () => {
       keyCount: 0,
     });
     expect(server.calls).toEqual(["getForReview", "approveProtectedRead:req_1"]);
+    expect(server.reviewedLocation).toEqual({ environmentId: "env_1", folderId: "folder_1" });
     expect(unlocked).toEqual([]);
   });
 

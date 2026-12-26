@@ -1,0 +1,68 @@
+/*
+ * A run ends in its base styles, which show the terminal when the command is done. The animations
+ * only describe how it gets there, so that is also what people see with reduced motion.
+ */
+/* A line that is wider than the window fades out in the space at its edge. */
+.window {
+  mask-image: linear-gradient(
+    to right,
+    transparent,
+    black 1rem,
+    black calc(100% - 1rem),
+    transparent
+  );
+}
+
+.swap {
+  display: grid;
+}
+
+.swap > * {
+  grid-area: 1 / 1;
+}
+
+/* What the CLI shows while it works. The result takes its place. */
+.busy {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .run .typed {
+    animation: type calc(var(--keys) * 26ms) 0.25s steps(var(--keys)) backwards;
+  }
+
+  .run .line {
+    animation: arrive 180ms var(--at) ease-out backwards;
+  }
+
+  .run .busy {
+    animation: busy var(--for) var(--at) linear;
+  }
+
+  /* Until the reader gets to the terminal, the run waits at its start. */
+  .waiting :is(.typed, .line, .busy) {
+    animation-play-state: paused;
+  }
+}
+
+@keyframes type {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+
+@keyframes arrive {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes busy {
+  from,
+  to {
+    opacity: 1;
+  }
+}

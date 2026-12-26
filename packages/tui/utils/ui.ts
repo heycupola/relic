@@ -1,6 +1,6 @@
 import { createLogger } from "@repo/logger";
 import open from "open";
-import { THEME_COLORS } from "./constants";
+import type { Theme } from "../theme/types";
 
 const logger = createLogger("tui");
 
@@ -20,30 +20,33 @@ export function openUrl(url: string): Promise<void> {
   );
 }
 
-interface HighlightedPart {
+/** What a run of text in the editor is. The editor looks its color up in the theme. */
+export type SyntaxRole = keyof Theme["syntax"] | "text";
+
+export interface HighlightedPart {
   text: string;
-  color: string;
+  role: SyntaxRole;
 }
 
 function highlightEnvLine(line: string): HighlightedPart[] {
   if (line.trimStart().startsWith("#")) {
-    return [{ text: line, color: THEME_COLORS.textMuted }];
+    return [{ text: line, role: "comment" }];
   }
 
   if (line.trim() === "") {
-    return [{ text: line || " ", color: THEME_COLORS.text }];
+    return [{ text: line || " ", role: "text" }];
   }
 
   const equalsIndex = line.indexOf("=");
   if (equalsIndex > 0) {
     return [
-      { text: line.slice(0, equalsIndex), color: THEME_COLORS.primary },
-      { text: "=", color: THEME_COLORS.textMuted },
-      { text: line.slice(equalsIndex + 1), color: THEME_COLORS.secondary },
+      { text: line.slice(0, equalsIndex), role: "key" },
+      { text: "=", role: "punctuation" },
+      { text: line.slice(equalsIndex + 1), role: "value" },
     ];
   }
 
-  return [{ text: line, color: THEME_COLORS.text }];
+  return [{ text: line, role: "text" }];
 }
 
 function highlightJsonLine(line: string): HighlightedPart[] {
@@ -53,14 +56,14 @@ function highlightJsonLine(line: string): HighlightedPart[] {
   while (remaining.length > 0) {
     const wsMatch = remaining.match(/^(\s+)/);
     if (wsMatch?.[1]) {
-      parts.push({ text: wsMatch[1], color: THEME_COLORS.text });
+      parts.push({ text: wsMatch[1], role: "text" });
       remaining = remaining.slice(wsMatch[1].length);
       continue;
     }
 
     const firstChar = remaining[0];
     if (firstChar && /^[[\]{}:,]/.test(firstChar)) {
-      parts.push({ text: firstChar, color: THEME_COLORS.textMuted });
+      parts.push({ text: firstChar, role: "punctuation" });
       remaining = remaining.slice(1);
       continue;
     }
@@ -69,33 +72,32 @@ function highlightJsonLine(line: string): HighlightedPart[] {
     if (stringMatch) {
       const str = stringMatch[0];
       const afterStr = remaining.slice(str.length).trim();
-      const color = afterStr.startsWith(":") ? THEME_COLORS.primary : THEME_COLORS.secondary;
-      parts.push({ text: str, color });
+      parts.push({ text: str, role: afterStr.startsWith(":") ? "key" : "value" });
       remaining = remaining.slice(str.length);
       continue;
     }
 
     const numMatch = remaining.match(/^-?\d+(\.\d+)?([eE][+-]?\d+)?/);
     if (numMatch) {
-      parts.push({ text: numMatch[0], color: THEME_COLORS.accent });
+      parts.push({ text: numMatch[0], role: "number" });
       remaining = remaining.slice(numMatch[0].length);
       continue;
     }
 
     const keywordMatch = remaining.match(/^(true|false|null)\b/);
     if (keywordMatch) {
-      parts.push({ text: keywordMatch[0], color: THEME_COLORS.success });
+      parts.push({ text: keywordMatch[0], role: "keyword" });
       remaining = remaining.slice(keywordMatch[0].length);
       continue;
     }
 
     if (firstChar) {
-      parts.push({ text: firstChar, color: THEME_COLORS.text });
+      parts.push({ text: firstChar, role: "text" });
       remaining = remaining.slice(1);
     }
   }
 
-  return parts.length === 0 ? [{ text: " ", color: THEME_COLORS.text }] : parts;
+  return parts.length === 0 ? [{ text: " ", role: "text" }] : parts;
 }
 
 function findQuote(text: string, from: number, quote: string): number {
@@ -124,12 +126,12 @@ function highlightEnvContent(lines: string[]): HighlightedPart[][] {
     if (openQuote) {
       const closing = findQuote(line, 0, openQuote);
       if (closing === -1) {
-        result.push([{ text: line, color: THEME_COLORS.secondary }]);
+        result.push([{ text: line, role: "value" }]);
         continue;
       }
       result.push([
-        { text: line.slice(0, closing + 1), color: THEME_COLORS.secondary },
-        { text: line.slice(closing + 1), color: THEME_COLORS.textMuted },
+        { text: line.slice(0, closing + 1), role: "value" },
+        { text: line.slice(closing + 1), role: "comment" },
       ]);
       openQuote = null;
       continue;
@@ -140,7 +142,7 @@ function highlightEnvContent(lines: string[]): HighlightedPart[][] {
   return result;
 }
 
-/** Colored parts for every line of `content`; an empty line may yield a single padding space. */
+/** The parts of every line of `content` and what each is. An empty line may yield one space. */
 export function highlightContent(content: string, format: "env" | "json"): HighlightedPart[][] {
   const lines = content.split("\n");
   return format === "env" ? highlightEnvContent(lines) : lines.map(highlightJsonLine);

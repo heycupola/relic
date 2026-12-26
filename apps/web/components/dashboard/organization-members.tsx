@@ -10,6 +10,7 @@ import {
 } from "@/components/dashboard/organization-shared";
 import { DashboardCard, StatusLabel, tone } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { Select } from "@/components/select";
 import { useFormat } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -140,6 +141,7 @@ function InviteDialog({
             aria-busy={busy}
             className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
+            {busy && <DotSpinner inline />}
             {t(busy ? "org.sending" : "org.sendInvite")}
           </button>
         </div>
@@ -209,11 +211,22 @@ function ConfirmDialog({
             aria-busy={busy}
             className={`flex-1 min-h-11 px-5 text-sm ${dangerButton}`}
           >
+            {busy && <DotSpinner inline />}
             {busy ? t("settings.passkeys.removing") : confirmLabel}
           </button>
         </div>
       </div>
     </Dialog>
+  );
+}
+
+/** Puts the dots over a label that does not change, so the row keeps its width. */
+function BusyLabel({ busy, children }: { busy: boolean; children: string }) {
+  return (
+    <span className="relative grid place-items-center">
+      <span className={busy ? "opacity-0" : undefined}>{children}</span>
+      {busy && <DotSpinner className="absolute" />}
+    </span>
   );
 }
 
@@ -357,7 +370,9 @@ export function OrganizationMembersCard({
                 aria-busy={busyKey === `resend:${invitation.id}`}
                 className={rowActionButton}
               >
-                {t("org.resend")}
+                <BusyLabel busy={busyKey === `resend:${invitation.id}`}>
+                  {t("org.resend")}
+                </BusyLabel>
               </button>
               <button
                 type="button"
@@ -372,7 +387,9 @@ export function OrganizationMembersCard({
                 aria-busy={busyKey === `cancel:${invitation.id}`}
                 className={rowDangerButton}
               >
-                {t("org.cancelInvite")}
+                <BusyLabel busy={busyKey === `cancel:${invitation.id}`}>
+                  {t("org.cancelInvite")}
+                </BusyLabel>
               </button>
             </div>
           </li>

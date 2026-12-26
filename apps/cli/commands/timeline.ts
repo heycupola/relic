@@ -1,8 +1,6 @@
 import * as p from "@clack/prompts";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import ora from "ora";
-import pc from "picocolors";
 import { getApi } from "../lib/api";
 import {
   hasActiveSession,
@@ -12,21 +10,26 @@ import {
   parseConvexError,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
+import { type Failure, toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { type LocationApi, resolveLocationNames } from "../lib/location";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import {
   buildTimelineJson,
   createTimelineApi,
-  formatRestoreReview,
-  formatTimelinePlan,
   locationLabel,
   parseAtTimestamp,
   parseRestoreList,
+  renderRestoreReview,
+  renderTimelinePlan,
   resolveRestoreSelection,
   summarizeTimeline,
+  TimelineAccessError,
   type TimelineApi,
   TimelineInputError,
 } from "../lib/timeline";
+import * as ui from "../lib/ui";
 
 export interface TimelineOptions {
   environment: string;
@@ -40,6 +43,7 @@ export interface TimelineOptions {
 
 export interface TimelineCommandDeps {
   timeline: () => TimelineApi;
+  locationApi: () => LocationApi;
   hasActiveSession: () => Promise<boolean>;
   resolveProjectId: (project?: string) => Promise<string | null>;
   confirm: (message: string) => Promise<boolean>;
@@ -55,6 +59,7 @@ async function confirmWithPrompt(message: string): Promise<boolean> {
 
 export const defaultTimelineDeps: TimelineCommandDeps = {
   timeline: () => createTimelineApi((fn) => getApi().withClient(fn)),
+  locationApi: getApi,
   hasActiveSession,
   resolveProjectId: resolveProjectIdWithConfig,
   confirm: confirmWithPrompt,
@@ -72,12 +77,22 @@ class TimelineCommandError extends Error {
   }
 }
 
-const JSON_ERROR_CODES: Record<string, JsonErrorCode> = {
+const CODE_BY_CONVEX: Record<string, JsonErrorCode> = {
   ENVIRONMENT_NOT_FOUND: "environment_not_found",
   FOLDER_NOT_FOUND: "folder_not_found",
   PROJECT_NOT_FOUND: "project_not_found",
   INVALID_ARGUMENTS: "invalid_option",
 };
+
+function toTimelineFailure(err: unknown): Failure {
+  if (err instanceof TimelineAccessError)
+    return { code: "permission_denied", message: err.message };
+  if (err instanceof TimelineInputError) return { code: "invalid_option", message: err.message };
+  if (err instanceof TimelineCommandError) return { code: err.code, message: err.message };
+  if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
+  const parsed = parseConvexError(err);
+  return { code: CODE_BY_CONVEX[parsed.code ?? ""] ?? "failed", message: parsed.message };
+}
 
 export async function timeline(
   options: TimelineOptions,
@@ -86,11 +101,11 @@ export async function timeline(
   const json = !!options.json;
   const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
 
-  const fail = async (code: JsonErrorCode, message: string): Promise<never> => {
+  const fail = async (failure: Failure): Promise<never> => {
     if (json) {
-      printJsonError(code, message);
+      printJsonError(failure);
     } else {
-      spinner.fail(pc.red(message));
+      spinner.fail(failure.message);
     }
     return deps.exit(1);
   };
@@ -124,11 +139,15 @@ export async function timeline(
     if (!projectId) throw new TimelineCommandError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
 
     spinner.text = "Reading retained history...";
+    const location = await resolveLocationNames(deps.locationApi(), projectId, {
+      environment: options.environment,
+      folder: options.folder,
+    });
     const api = deps.timeline();
     const plan = await api.plan({
       projectId,
-      environmentName: options.environment,
-      folderName: options.folder,
+      environmentName: location.environment,
+      folderName: location.folder,
       at,
     });
     const summary = summarizeTimeline(plan);
@@ -144,7 +163,7 @@ export async function timeline(
       if (json) {
         printJson(buildTimelineJson(plan));
       } else {
-        for (const line of formatTimelinePlan(plan, deps.now())) console.log(line);
+        renderTimelinePlan(plan, deps.now());
       }
       return;
     }
@@ -153,13 +172,12 @@ export async function timeline(
     spinner.stop();
 
     if (!options.yes) {
-      for (const line of formatRestoreReview(plan, selections)) console.log(line);
-      const count = selections.length;
+      renderRestoreReview(plan, selections);
       const confirmed = await deps.confirm(
-        `Restore ${count} secret${count === 1 ? "" : "s"} in ${locationLabel(plan)}?`,
+        `Restore ${ui.plural(selections.length, "secret")} in ${locationLabel(plan)}?`,
       );
       if (!confirmed) {
-        p.cancel("Cancelled. Nothing was restored.");
+        ui.out.note("Cancelled. Nothing was restored.");
         return;
       }
     }
@@ -191,21 +209,16 @@ export async function timeline(
     }
 
     spinner.succeed(
-      pc.green(
-        `Restored ${restored.length} secret${restored.length === 1 ? "" : "s"} in ${locationLabel(plan)} to ${new Date(plan.at).toISOString()}`,
-      ),
+      `Restored ${ui.plural(restored.length, "secret")} in "${locationLabel(plan)}" to ${new Date(plan.at).toISOString()}`,
     );
     for (const entry of restored) {
-      const note = entry.wasDeleted ? " (recreated)" : "";
-      const explicit = entry.explicit ? pc.dim(" explicit version") : "";
-      console.log(`  ${entry.key} → v${entry.version}${note}${explicit}`);
+      const notes = [entry.wasDeleted && "recreated", entry.explicit && "explicit version"];
+      const note = notes.filter(Boolean).join(", ");
+      ui.out.detail(`${entry.key} → v${entry.version}${note && ` (${note})`}`);
     }
   } catch (err) {
-    if (err instanceof TimelineInputError) return fail("invalid_option", err.message);
-    if (err instanceof TimelineCommandError) return fail(err.code, err.message);
-    if (isAuthError(err)) return fail("not_logged_in", NOT_LOGGED_IN_MESSAGE);
-    const parsed = parseConvexError(err);
-    return fail(JSON_ERROR_CODES[parsed.code ?? ""] ?? "failed", parsed.message);
+    const own = toTimelineFailure(err);
+    return fail(json ? toJsonFailure(err, own) : own);
   }
 }
 

@@ -3,6 +3,7 @@ import { Command } from "commander";
 import { ConvexError } from "convex/values";
 import type { Environment } from "../lib/api";
 import type { ResourceApi, ResourceCommandDeps } from "../lib/resources";
+import { plain } from "../lib/ui.capture";
 import { registerEnvCommands } from "./env";
 import {
   environmentCreate,
@@ -144,6 +145,23 @@ describe("environmentCreate", () => {
   });
 });
 
+test("a role that doesn't allow the action is permission_denied", async () => {
+  const message = "You don't have permission to create environments";
+  const api = makeApi({
+    createEnvironment: async () => {
+      throw new ConvexError({ code: "INSUFFICIENT_PERMISSION", message });
+    },
+  });
+  const { deps, exits } = makeDeps(api);
+  await environmentCreate("Staging", { json: true }, deps);
+  expect(jsonOutput()).toEqual({ error: { code: "permission_denied", message } });
+  expect(exits).toEqual([1]);
+
+  output = [];
+  await environmentCreate("Staging", {}, deps);
+  expect(plain(output.join("\n")).replace(/\s+/g, " ")).toContain(message);
+});
+
 describe("environmentRename", () => {
   test("matches environments by name or slug and renames them", async () => {
     const updated: Array<{ environmentId: string; name: string }> = [];
@@ -239,6 +257,7 @@ describe("environmentDelete", () => {
     const declined = makeDeps(api, { confirm: async () => false });
     await environmentDelete("development", {}, declined.deps);
     expect(deleted).toEqual([]);
+    expect(output.join("\n")).toContain("Cancelled. Nothing was deleted.");
     expect(declined.confirms).toEqual(['Delete environment "development"?']);
 
     const accepted = makeDeps(api);

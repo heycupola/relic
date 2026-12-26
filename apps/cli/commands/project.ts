@@ -1,8 +1,6 @@
-import * as p from "@clack/prompts";
 import { createProjectKey } from "@repo/crypto";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import pc from "picocolors";
 import type { CreateProjectResult, OrganizationAccess } from "../lib/api";
 import { NO_KEYS_MESSAGE } from "../lib/cli";
 import { printJson } from "../lib/json";
@@ -19,6 +17,7 @@ import {
   resolveManagedProject,
   resolveOrganization,
 } from "../lib/resources";
+import * as ui from "../lib/ui";
 
 export interface ProjectCreateOptions {
   json?: boolean;
@@ -43,6 +42,11 @@ export interface ProjectRenameOptions {
 }
 
 export interface ProjectArchiveOptions {
+  json?: boolean;
+  yes?: boolean;
+}
+
+export interface ProjectUnarchiveOptions {
   json?: boolean;
   yes?: boolean;
 }
@@ -97,12 +101,13 @@ export async function projectCreate(
         throw new ResourceCommandError(
           `${message} Re-run with --yes to confirm.`,
           "invalid_option",
+          { confirmation: "payment", confirmationMessage: message },
         );
       }
       spinner.stop();
       const confirmed = await deps.confirm(message);
       if (!confirmed) {
-        p.cancel("Cancelled. Nothing was created.");
+        ui.out.note("Cancelled. Nothing was created.");
         return;
       }
       spinner.start(`Creating project "${projectName}"...`);
@@ -119,7 +124,8 @@ export async function projectCreate(
         result.message ?? "Project limit reached. Upgrade to Pro to create more projects.";
       throw new ResourceCommandError(
         result.checkoutUrl ? `${message} Upgrade at: ${result.checkoutUrl}` : message,
-        "failed",
+        "plan_required",
+        result.checkoutUrl ? { upgradeUrl: result.checkoutUrl } : {},
       );
     }
     if (result.status === "requiresConfirmation") {
@@ -144,9 +150,9 @@ export async function projectCreate(
       });
       return;
     }
-    const location = organization ? ` in ${organization.name}` : "";
-    spinner.succeed(pc.green(`Created project "${projectName}"${location} (${result.projectId})`));
-    if (organization) console.log(pc.dim(`  ${describeAccess(access ?? "none")}`));
+    const location = organization ? ` in "${organization.name}"` : "";
+    spinner.succeed(`Created project "${projectName}"${location} (${result.projectId})`);
+    if (organization) ui.out.detail(describeAccess(access ?? "none"));
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -186,7 +192,7 @@ export async function projectMove(
       deps,
     );
     if (!confirmed) {
-      p.cancel("Cancelled. Nothing was moved.");
+      ui.out.note("Cancelled. Nothing was moved.");
       return;
     }
 
@@ -208,8 +214,8 @@ export async function projectMove(
       });
       return;
     }
-    spinner.succeed(pc.green(`Moved "${project.name}" to ${organization.name}`));
-    console.log(pc.dim(`  ${describeAccess(access)}`));
+    spinner.succeed(`Moved "${project.name}" to "${organization.name}"`);
+    ui.out.detail(describeAccess(access));
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -247,8 +253,8 @@ export async function projectAccess(
       printJson({ id: project.id, name: project.name, organizationAccess: access });
       return;
     }
-    spinner.succeed(pc.green(`Updated access to "${project.name}"`));
-    console.log(pc.dim(`  ${describeAccess(access)}`));
+    spinner.succeed(`Updated access to "${project.name}"`);
+    ui.out.detail(describeAccess(access));
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -280,7 +286,7 @@ export async function projectRename(
       printJson({ id: project.id, name: projectName });
       return;
     }
-    spinner.succeed(pc.green(`Renamed project "${project.name}" to "${projectName}"`));
+    spinner.succeed(`Renamed project "${project.name}" to "${projectName}"`);
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -304,7 +310,7 @@ export async function projectArchive(
     spinner.stop();
     const confirmed = await confirmAction(`Archive project "${project.name}"?`, options, deps);
     if (!confirmed) {
-      p.cancel("Cancelled. Nothing was archived.");
+      ui.out.note("Cancelled. Nothing was archived.");
       return;
     }
 
@@ -317,7 +323,67 @@ export async function projectArchive(
       printJson({ id: project.id, name: project.name, isArchived: true });
       return;
     }
-    spinner.succeed(pc.green(`Archived project "${project.name}"`));
+    spinner.succeed(`Archived project "${project.name}"`);
+  } catch (err) {
+    return reportResourceError(err, json, spinner, deps);
+  }
+}
+
+export async function projectUnarchive(
+  projectReference: string,
+  options: ProjectUnarchiveOptions = {},
+  deps: ResourceCommandDeps = defaultResourceDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = createSpinner(json, "Checking authentication...");
+
+  try {
+    await requireUserSession(deps);
+
+    const api = deps.api();
+    spinner.text = "Resolving project...";
+    const project = await resolveManagedProject(api, projectReference);
+
+    spinner.text = "Unarchiving project...";
+    let result = await api.unarchiveProject({
+      projectId: project.id,
+      ...(options.yes ? { confirmPayment: true } : {}),
+    });
+
+    if (result.status === "requiresConfirmation" && !options.yes) {
+      const message =
+        result.message ?? `Unarchiving project "${project.name}" adds a paid project. Continue?`;
+      if (json || !deps.isInteractive()) {
+        throw new ResourceCommandError(
+          `${message} Re-run with --yes to confirm.`,
+          "invalid_option",
+          { confirmation: "payment", confirmationMessage: message },
+        );
+      }
+      spinner.stop();
+      const confirmed = await deps.confirm(message);
+      if (!confirmed) {
+        ui.out.note("Cancelled. Nothing was unarchived.");
+        return;
+      }
+      spinner.start("Unarchiving project...");
+      result = await api.unarchiveProject({ projectId: project.id, confirmPayment: true });
+    }
+
+    if (result.status === "requiresConfirmation") {
+      throw new ResourceCommandError(
+        result.message ?? "This project needs payment confirmation.",
+        "invalid_option",
+      );
+    }
+
+    trackEvent("cli_command_executed", { command: "project_unarchive", json });
+    if (json) {
+      spinner.stop();
+      printJson({ id: project.id, name: project.name, isArchived: false });
+      return;
+    }
+    spinner.succeed(`Unarchived project "${project.name}"`);
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -326,7 +392,7 @@ export async function projectArchive(
 export function registerProjectCommands(program: Command): void {
   const project = program
     .command("project")
-    .description("Create, rename, move, and archive projects");
+    .description("Create, rename, move, archive, and unarchive projects");
 
   project
     .command("create")
@@ -378,5 +444,15 @@ export function registerProjectCommands(program: Command): void {
     .option("--json", "Output machine-readable JSON")
     .action((projectReference: string, options: ProjectArchiveOptions) =>
       projectArchive(projectReference, options),
+    );
+
+  project
+    .command("unarchive")
+    .description("Unarchive a project")
+    .argument("<project>", "Project ID, name, or slug")
+    .option("-y, --yes", "Confirm a paid project without prompting")
+    .option("--json", "Output machine-readable JSON")
+    .action((projectReference: string, options: ProjectUnarchiveOptions) =>
+      projectUnarchive(projectReference, options),
     );
 }

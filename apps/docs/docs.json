@@ -92,6 +92,7 @@
           "guides/web-vault",
           "guides/browser-extension",
           "guides/desktop-app",
+          "guides/raycast",
           "guides/editor",
           "guides/tui"
         ]
@@ -103,7 +104,8 @@
           "configuration/session",
           "configuration/telemetry",
           "configuration/audit-logs",
-          "configuration/keybindings"
+          "configuration/keybindings",
+          "configuration/themes"
         ]
       },
       {

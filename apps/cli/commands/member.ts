@@ -9,8 +9,6 @@ import {
 import { trackEvent } from "@repo/logger";
 import { ConvexError } from "convex/values";
 import type { Command } from "commander";
-import ora, { type Ora } from "ora";
-import pc from "picocolors";
 import { getApi, type FullUser, type Project, type ServiceAccount } from "../lib/api";
 import {
   hasActiveSession,
@@ -22,8 +20,11 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { getProjectKey } from "../lib/crypto";
-import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { type Failure, toJsonFailure } from "../lib/failure";
+import { type JsonErrorCode, type JsonErrorDetails, printJson, printJsonError } from "../lib/json";
+import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 
 const MAX_ROTATION_ATTEMPTS = 3;
 
@@ -101,6 +102,7 @@ export class MemberCommandError extends Error {
   constructor(
     message: string,
     readonly code: JsonErrorCode = "failed",
+    readonly details: JsonErrorDetails = {},
   ) {
     super(message);
     this.name = "MemberCommandError";
@@ -319,50 +321,33 @@ export function buildMemberListJson(projectId: string, members: MemberRecord[]) 
   };
 }
 
-export function formatMemberList(members: MemberRecord[]): string {
+export function renderMemberList(members: MemberRecord[], to: ui.Printer = ui.out): void {
   if (members.length === 0) {
-    return `\n  ${pc.dim("No collaborators in this project.")}\n`;
+    to.note("No collaborators in this project");
+    return;
   }
-  const rows = members.map((member) => ({
-    email: member.email,
-    name: member.name,
-    id: member.id,
-    role: member.role ?? "viewer",
-    sharedAt: new Date(member.sharedAt).toISOString().slice(0, 10),
-  }));
-  const width = (values: string[], header: string) =>
-    Math.max(header.length, ...values.map((value) => value.length));
-  const emailWidth = width(
-    rows.map((row) => row.email),
-    "EMAIL",
+  to.table(
+    [
+      { header: "EMAIL" },
+      { header: "NAME", style: ui.secondary },
+      { header: "ROLE" },
+      { header: "SHARE ID", style: ui.secondary },
+      { header: "SHARED", style: ui.secondary },
+    ],
+    members.map((member) => [
+      member.email,
+      member.name,
+      member.role ?? "viewer",
+      member.id,
+      new Date(member.sharedAt).toISOString().slice(0, 10),
+    ]),
   );
-  const nameWidth = width(
-    rows.map((row) => row.name),
-    "NAME",
-  );
-  const idWidth = width(
-    rows.map((row) => row.id),
-    "SHARE ID",
-  );
-  const roleWidth = width(
-    rows.map((row) => row.role),
-    "ROLE",
-  );
-  return [
-    "",
-    pc.dim(
-      `  ${"EMAIL".padEnd(emailWidth)}  ${"NAME".padEnd(nameWidth)}  ${"ROLE".padEnd(roleWidth)}  ${"SHARE ID".padEnd(idWidth)}  SHARED`,
-    ),
-    ...rows.map(
-      (row) =>
-        `  ${pc.bold(row.email.padEnd(emailWidth))}  ${pc.dim(row.name.padEnd(nameWidth))}  ${row.role.padEnd(roleWidth)}  ${pc.dim(row.id.padEnd(idWidth))}  ${pc.dim(row.sharedAt)}`,
-    ),
-    "",
-  ].join("\n");
 }
 
-function toMemberFailure(err: unknown): { code: JsonErrorCode; message: string } {
-  if (err instanceof MemberCommandError) return { code: err.code, message: err.message };
+function toMemberFailure(err: unknown): Failure {
+  if (err instanceof MemberCommandError) {
+    return { code: err.code, message: err.message, ...err.details };
+  }
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
   const parsed = parseConvexError(err);
   const code: JsonErrorCode =
@@ -381,8 +366,10 @@ async function fail(
   deps: MemberDeps,
 ): Promise<never> {
   const failure = toMemberFailure(err);
-  if (json) printJsonError(failure.code, failure.message);
-  else spinner?.fail(pc.red(failure.message));
+  if (json) {
+    printJsonError(toJsonFailure(err, failure));
+  } else if (failure.message.startsWith("Cancelled")) spinner?.info(failure.message);
+  else spinner?.fail(failure.message);
   return await deps.exit(1);
 }
 
@@ -521,7 +508,7 @@ export async function memberList(
     if (json) {
       printJson(buildMemberListJson(projectId, members));
     } else {
-      console.log(formatMemberList(members));
+      renderMemberList(members);
     }
   } catch (err) {
     await fail(spinner, json, err, deps);
@@ -551,6 +538,8 @@ export async function memberAdd(
           plan.url
             ? `Pro plan required to add collaborators. Upgrade at ${plan.url}`
             : "Pro plan required to add collaborators.",
+          "plan_required",
+          plan.url ? { upgradeUrl: plan.url } : {},
         );
       }
     }
@@ -594,6 +583,7 @@ export async function memberAdd(
           throw new MemberCommandError(
             `${outcome.message} Re-run with --yes to confirm.`,
             "invalid_option",
+            { confirmation: "payment", confirmationMessage: outcome.message },
           );
         }
         spinner.stop();
@@ -618,6 +608,8 @@ export async function memberAdd(
         outcome.checkoutUrl
           ? `${outcome.message} Upgrade at ${outcome.checkoutUrl}`
           : outcome.message,
+        "plan_required",
+        outcome.checkoutUrl ? { upgradeUrl: outcome.checkoutUrl } : {},
       );
     }
     if (outcome.kind === "requiresConfirmation") {
@@ -644,9 +636,9 @@ export async function memberAdd(
       });
     } else {
       spinner.succeed(
-        pc.green(`Added ${userEmail} as ${role === "editor" ? "an editor" : "a collaborator"}`),
+        `Added ${userEmail} as ${role === "editor" ? "an editor" : "a collaborator"}`,
       );
-      if (outcome.shareId) console.log(pc.dim(`  Share ID: ${outcome.shareId}`));
+      if (outcome.shareId) ui.out.detail(`Share ID: ${outcome.shareId}`);
     }
   } catch (err) {
     await fail(spinner, json, err, deps);
@@ -688,7 +680,7 @@ export async function memberRole(
         member: { id: target.id, email: target.email, role },
       });
     } else {
-      spinner.succeed(pc.green(`${target.email} is now ${role === "editor" ? "an" : "a"} ${role}`));
+      spinner.succeed(`${target.email} is now ${role === "editor" ? "an" : "a"} ${role}`);
     }
   } catch (err) {
     await fail(spinner, json, err, deps);
@@ -747,11 +739,9 @@ export async function memberRemove(
           rotated: false,
         });
       } else {
-        spinner.succeed(pc.green(`Removed ${target.email}`));
-        console.log(
-          pc.yellow(
-            "  The project key was not rotated. Run a removal without --no-rotate to rotate it.",
-          ),
+        spinner.succeed(`Removed ${target.email}`);
+        ui.out.warn(
+          "The project key was not rotated. Run a removal without --no-rotate to rotate it.",
         );
       }
       return;
@@ -779,7 +769,7 @@ export async function memberRemove(
         rotated: true,
       });
     } else {
-      spinner.succeed(pc.green(`Removed ${target.email} and rotated the project key`));
+      spinner.succeed(`Removed ${target.email} and rotated the project key`);
     }
   } catch (err) {
     await fail(spinner, json, err, deps);

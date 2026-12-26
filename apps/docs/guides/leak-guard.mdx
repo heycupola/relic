@@ -75,16 +75,18 @@ relic guard scan --staged -e production -e staging
 ### Output
 
 ```text
-  ✗ relic guard  2 findings in 3 files (staged)
+FILE                 FOUND                           PREVIEW
+.env.production      dotenv file
+src/billing.ts:4:24  STRIPE_SECRET_KEY (production)  sk********
 
-  .env.production
-    dotenv file  should not be committed
-
-  src/billing.ts:4:24
-    STRIPE_SECRET_KEY (production)  sk********
-
+✖ relic guard: 2 findings in 3 files (staged)
   Matched 14 secret values from: development, production
+
+Silence a line with a "relic-guard-ignore" comment, or list paths in .relicguardignore.
+Dotenv files should not be committed. Allow one with [guard] allow = [...] in relic.toml.
 ```
+
+Range scans add a `COMMIT` column.
 
 With `--json`, each finding includes `type` (`dotenv` or `value`), `file`, and for value findings `line`, `column`, `secrets` (key and environment), and `preview`. Range scans add the `commit` SHA.
 
@@ -147,14 +149,12 @@ relic scan logs ci.log -e production --json
 On a hit, the output lists each line and key, then prints a **rotate now** hint naming the key and `relic rotation`:
 
 ```text
-  ✗ relic scan logs  1 finding in ci.log (4 lines)
+LOG       FOUND
+ci.log:2  STRIPE_SECRET_KEY (production)
 
-  ci.log:2
-    STRIPE_SECRET_KEY (production)
-
+✖ 1 finding in "ci.log" (4 lines)
   Matched 14 secret values from: production
-
-  ! Rotate now: STRIPE_SECRET_KEY was exposed. Rotate it, then run `relic rotation status -e production` to check its age.
+⚠ Rotate now: STRIPE_SECRET_KEY was exposed. Rotate it, then run `relic rotation status -e production` to check its age.
 ```
 
 Exit codes are `0` when clean, `1` on findings, and `2` when the file can't be read or secret values can't be loaded. Unlike `relic guard`, a scan never reports "clean" if values couldn't be loaded.
@@ -194,20 +194,18 @@ relic scan github --repo acme/web --runs 0 --json
 Findings name the commit, file, and line, or the workflow run, log file, and line, followed by the same **rotate now** hints:
 
 ```text
-  ✗ relic scan github  2 findings in acme/web (30 commits, 10 workflow runs)
+Commits
+COMMIT   FILE             FOUND
+abc1234  src/config.ts:2  STRIPE_SECRET_KEY (production)
 
-  Commits
-    abc1234 src/config.ts:2
-      STRIPE_SECRET_KEY (production)
+Actions logs
+RUN      LOG                 FOUND
+42 (CI)  build/1_Test.txt:2  DATABASE_URL (production)
 
-  Actions logs
-    run 42 (CI) build/1_Test.txt:2
-      DATABASE_URL (production)
-
+✖ 2 findings in "acme/web" (30 commits, 10 workflow runs)
   Matched 14 secret values from: production
-
-  ! Rotate now: STRIPE_SECRET_KEY was exposed. Rotate it, then run `relic rotation status -e production` to check its age.
-  ! Rotate now: DATABASE_URL was exposed. Rotate it, then run `relic rotation status -e production` to check its age.
+⚠ Rotate now: STRIPE_SECRET_KEY was exposed. Rotate it, then run `relic rotation status -e production` to check its age.
+⚠ Rotate now: DATABASE_URL was exposed. Rotate it, then run `relic rotation status -e production` to check its age.
 ```
 
 Exit codes match `relic scan logs`: `0` clean, `1` findings, `2` error or values couldn't be loaded. With `--json`, findings include `type` (`commit` or `log`), `line`, and `secrets`; commit findings add `sha` and `file`, and log findings add `runId`, `runName`, and `entry`.

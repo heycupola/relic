@@ -1,15 +1,21 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AuthNetworkError } from "@repo/auth";
 import { createUserKeys, decryptWithAES, encryptSecret, unwrapProjectKey } from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
-import type { ProjectListItem } from "../lib/api";
+import type { CreateProjectResult, ProjectListItem } from "../lib/api";
 import type { ResourceApi, ResourceCommandDeps } from "../lib/resources";
+import { plain } from "../lib/ui.capture";
 import {
   projectAccess,
   projectArchive,
   projectCreate,
   projectMove,
   projectRename,
+  projectUnarchive,
   registerProjectCommands,
 } from "./project";
 
@@ -47,6 +53,7 @@ function makeApi(overrides: Partial<ResourceApi> = {}): ResourceApi {
     createProject: async () => ({ status: "success", projectId: "proj_new" }),
     updateProject: async () => {},
     archiveProject: async () => {},
+    unarchiveProject: async () => ({ status: "success" }),
     getProjectEnvironments: async () => [],
     getEnvironmentData: async () => ({ secrets: [], folders: [] }),
     createEnvironment: async () => ({ id: "env_new" }),
@@ -103,6 +110,11 @@ beforeEach(() => {
 afterEach(() => {
   for (const spy of spies.splice(0)) spy.mockRestore();
 });
+
+/** What a person read, on either stream, without styles or line breaks. */
+function said(): string {
+  return plain(output.join("\n")).replace(/\s+/g, " ");
+}
 
 function jsonOutput(): unknown {
   const text = output.filter((line) => line.trim().startsWith("{")).at(-1)!;
@@ -288,9 +300,75 @@ describe("projectCreate", () => {
     expect(exits).toEqual([1]);
     expect(jsonOutput()).toEqual({
       error: {
-        code: "failed",
+        code: "plan_required",
         message: "Project limit reached. Upgrade at: https://example.test/upgrade",
+        upgradeUrl: "https://example.test/upgrade",
       },
+    });
+
+    output = [];
+    await projectCreate("Another", {}, makeDeps(api).deps);
+    expect(said()).toContain("Project limit reached. Upgrade at: https://example.test/upgrade");
+  });
+
+  /** An API with an account that has keys, whose server answers a creation with `result`. */
+  function answering(result: CreateProjectResult): ResourceApi {
+    return makeApi({
+      getFullUser: async () => ({
+        id: "user_1",
+        name: "Test User",
+        email: "test@example.com",
+        hasPro: true,
+        publicKey: USER_KEYS.publicKey,
+        encryptedPrivateKey: USER_KEYS.encryptedPrivateKey,
+        salt: USER_KEYS.salt,
+      }),
+      createProject: async () => result,
+    });
+  }
+
+  test("a plan refusal without a link has no upgradeUrl", async () => {
+    const api = answering({
+      status: "requiresProPlan",
+      checkoutUrl: null,
+      message: "Project limit reached.",
+    });
+    await projectCreate("Another", { json: true }, makeDeps(api).deps);
+    expect(jsonOutput()).toEqual({
+      error: { code: "plan_required", message: "Project limit reached." },
+    });
+  });
+
+  test("names the payment to confirm, but not once --yes was given", async () => {
+    const message = "Adding this project costs $4 per month. Continue?";
+    const api = answering({ status: "requiresConfirmation", balance: 0, freeLimit: 5, message });
+    await projectCreate("Paid", { json: true }, makeDeps(api).deps);
+    expect(jsonOutput()).toEqual({
+      error: {
+        code: "invalid_option",
+        message: `${message} Re-run with --yes to confirm.`,
+        confirmation: "payment",
+        confirmationMessage: message,
+      },
+    });
+
+    await projectCreate("Paid", { json: true, yes: true }, makeDeps(api).deps);
+    expect(jsonOutput()).toEqual({ error: { code: "invalid_option", message } });
+
+    output = [];
+    await projectCreate("Paid", {}, makeDeps(api, { isInteractive: () => false }).deps);
+    expect(said()).toContain(`${message} Re-run with --yes to confirm.`);
+  });
+
+  test("reports a failed token refresh as a network error", async () => {
+    const api = makeApi({
+      getFullUser: async () => {
+        throw new AuthNetworkError();
+      },
+    });
+    await projectCreate("App", { json: true }, makeDeps(api).deps);
+    expect(jsonOutput()).toEqual({
+      error: { code: "network", message: "Couldn't reach Relic (network error)." },
     });
   });
 
@@ -307,7 +385,7 @@ describe("projectCreate", () => {
     await projectCreate("App", { json: true }, noKeysRun.deps);
     expect(noKeysRun.exits).toEqual([1]);
     expect(jsonOutput()).toMatchObject({
-      error: { code: "failed", message: expect.stringContaining("No encryption keys") },
+      error: { code: "no_keys", message: expect.stringContaining("No encryption keys") },
     });
 
     const loggedOut = makeDeps(makeApi(), { hasActiveSession: async () => false });
@@ -362,15 +440,18 @@ describe("organization projects", () => {
     expect(created[0]).toMatchObject({ organizationId: "org_1", organizationAccess: "editor" });
     expect(jsonOutput()).toMatchObject({ organizationId: "org_1", organizationAccess: "editor" });
 
+    await projectCreate("Web", { org: "acme" }, deps);
+    expect(said()).toContain(' Created project "Web" in "Acme" (proj_new)');
+
     await projectCreate("Personal", { json: true }, deps);
-    expect(created[1]).not.toHaveProperty("organizationId");
+    expect(created[2]).not.toHaveProperty("organizationId");
     expect(exits).toEqual([]);
 
     await projectCreate("Api", { access: "editor", json: true }, deps);
     await projectCreate("Api", { org: "acme", access: "owner", json: true }, deps);
     await projectCreate("Api", { org: "unknown", json: true }, deps);
     expect(exits).toEqual([1, 1, 1]);
-    expect(created).toHaveLength(2);
+    expect(created).toHaveLength(3);
   });
 
   test("asks before moving a project and needs --org when there is a choice", async () => {
@@ -393,6 +474,8 @@ describe("organization projects", () => {
     expect(moved).toEqual([
       { projectId: "proj_1", organizationId: "org_1", organizationAccess: "none" },
     ]);
+    expect(said()).toContain(' Moved "Api" to "Acme" ');
+    expect(said()).toContain(" Organization admins and the members you add can open it. ");
   });
 
   test("lets an admin manage a project someone else owns", async () => {
@@ -443,7 +526,9 @@ describe("projectRename", () => {
         project("proj_1", "Api"),
         project("proj_2", "api", { slug: "api-2", isArchived: true }),
       ],
-      listSharedProjects: async () => [project("proj_shared", "Shared", { status: "shared" })],
+      listSharedProjects: async () => [
+        project("proj_shared", "Shared", { status: "shared", canManage: false }),
+      ],
     });
     let updateCalls = 0;
     api.updateProject = async () => {
@@ -466,7 +551,11 @@ describe("projectRename", () => {
     await projectRename("Shared", "New", { json: true }, shared.deps);
     expect(shared.exits).toEqual([1]);
     expect(jsonOutput()).toMatchObject({
-      error: { code: "invalid_option", message: expect.stringContaining("shared") },
+      error: {
+        code: "permission_denied",
+        message:
+          'Project "Shared" is shared with you. Only the project owner or an organization admin can change it.',
+      },
     });
     expect(updateCalls).toBe(0);
   });
@@ -526,10 +615,115 @@ describe("projectArchive", () => {
     await projectArchive("proj_1", {}, declined.deps);
     expect(archived).toEqual([]);
     expect(declined.confirms).toEqual(['Archive project "Api"?']);
+    expect(said()).toContain(" Nothing was archived.");
 
     const accepted = makeDeps(api);
     await projectArchive("proj_1", {}, accepted.deps);
     expect(archived).toEqual(["proj_1"]);
+    expect(said()).toContain(' Archived project "Api"');
+  });
+});
+
+describe("projectUnarchive", () => {
+  const PAID = "Unarchiving this project adds a paid project ($2/month). Confirm to proceed.";
+
+  /** An API whose one archived project becomes a paid one. */
+  function paidApi() {
+    const calls: Array<{ projectId: string; confirmPayment?: boolean }> = [];
+    const api = makeApi({
+      listProjects: async () => [project("proj_1", "Api", { isArchived: true })],
+      unarchiveProject: async (args) => {
+        calls.push(args);
+        if (args.confirmPayment) return { status: "success" };
+        return { status: "requiresConfirmation", balance: 0, freeLimit: 5, message: PAID };
+      },
+    });
+    return { api, calls };
+  }
+
+  test("unarchives without a question when nothing is paid", async () => {
+    const calls: unknown[] = [];
+    const api = makeApi({
+      listProjects: async () => [project("proj_1", "Api", { isArchived: true })],
+      unarchiveProject: async (args) => {
+        calls.push(args);
+        return { status: "success" };
+      },
+    });
+    const { deps, exits, confirms } = makeDeps(api, { isInteractive: () => false });
+
+    await projectUnarchive("api", { json: true }, deps);
+    expect(JSON.parse(output.splice(0).join("\n"))).toEqual({
+      id: "proj_1",
+      name: "Api",
+      isArchived: false,
+    });
+
+    await projectUnarchive("api", {}, deps);
+    expect(said()).toContain(' Unarchived project "Api"');
+    expect(calls).toEqual([{ projectId: "proj_1" }, { projectId: "proj_1" }]);
+    expect(confirms).toEqual([]);
+    expect(exits).toEqual([]);
+  });
+
+  test("needs --yes for a paid project in JSON mode or without a terminal", async () => {
+    const { api, calls } = paidApi();
+    const { deps, exits } = makeDeps(api);
+    await projectUnarchive("Api", { json: true }, deps);
+    expect(JSON.parse(output.splice(0).join("\n"))).toEqual({
+      error: {
+        code: "invalid_option",
+        message: `${PAID} Re-run with --yes to confirm.`,
+        confirmation: "payment",
+        confirmationMessage: PAID,
+      },
+    });
+    expect(exits).toEqual([1]);
+
+    const piped = makeDeps(api, { isInteractive: () => false });
+    await projectUnarchive("Api", {}, piped.deps);
+    expect(said()).toContain("Re-run with --yes to confirm.");
+    expect(piped.exits).toEqual([1]);
+    expect(piped.confirms).toEqual([]);
+    expect(calls).toEqual([{ projectId: "proj_1" }, { projectId: "proj_1" }]);
+  });
+
+  test("--yes confirms the payment on the first call", async () => {
+    const { api, calls } = paidApi();
+    const { deps, exits } = makeDeps(api);
+    await projectUnarchive("Api", { json: true, yes: true }, deps);
+    expect(calls).toEqual([{ projectId: "proj_1", confirmPayment: true }]);
+    expect(jsonOutput()).toEqual({ id: "proj_1", name: "Api", isArchived: false });
+    expect(exits).toEqual([]);
+  });
+
+  test("asks at a terminal, then calls again", async () => {
+    const { api, calls } = paidApi();
+    const declined = makeDeps(api, { confirm: async () => false });
+    await projectUnarchive("Api", {}, declined.deps);
+    expect(declined.confirms).toEqual([PAID]);
+    expect(calls).toHaveLength(1);
+    expect(said()).toContain(" Nothing was unarchived.");
+
+    calls.length = 0;
+    await projectUnarchive("Api", {}, makeDeps(api).deps);
+    expect(calls.map((call) => call.confirmPayment)).toEqual([undefined, true]);
+    expect(said()).toContain(' Unarchived project "Api"');
+  });
+
+  test("passes on a refusal of the server", async () => {
+    const api = makeApi({
+      listProjects: async () => [project("proj_1", "Api")],
+      unarchiveProject: async () => {
+        throw new ConvexError({ code: "INVALID_OPERATION", message: "Project is not archived" });
+      },
+    });
+    const { deps, exits } = makeDeps(api);
+    await projectUnarchive("Api", { json: true }, deps);
+    expect(JSON.parse(output.join("\n"))).toEqual({
+      error: { code: "failed", message: "Project is not archived" },
+    });
+    expect(exits).toEqual([1]);
   });
 });
 
@@ -547,6 +741,7 @@ describe("registerProjectCommands", () => {
       "move",
       "access",
       "archive",
+      "unarchive",
     ]);
     for (const command of project.commands) {
       expect(command.options.map((option) => option.long)).toContain("--json");
@@ -555,4 +750,41 @@ describe("registerProjectCommands", () => {
       project.commands.find((command) => command.name() === "archive")!.options.map((o) => o.long),
     ).toEqual(expect.arrayContaining(["--yes", "--json"]));
   });
+});
+
+describe("through the real parser", () => {
+  async function runCli(args: string[]) {
+    const home = await mkdtemp(join(tmpdir(), "relic-project-cmd-"));
+    try {
+      // The environment is built from nothing, so the CI variables of a workflow stay out of it.
+      const child = Bun.spawnSync(
+        [process.execPath, "--no-env-file", join(import.meta.dir, "..", "index.ts"), ...args],
+        {
+          cwd: home,
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            APPDATA: home,
+            USERPROFILE: home,
+            RELIC_TELEMETRY: "false",
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      return { exitCode: child.exitCode, json: JSON.parse(child.stdout.toString()) };
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+
+  test.each([["project unarchive x --json", "not_logged_in"]])(
+    "relic %s fails with %s",
+    async (line, code) => {
+      const { exitCode, json } = await runCli(line.split(" "));
+      expect(exitCode).toBe(1);
+      expect(json).toEqual({ error: { code, message: expect.any(String) } });
+    },
+    30_000,
+  );
 });

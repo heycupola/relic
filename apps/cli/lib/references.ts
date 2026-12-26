@@ -1,4 +1,5 @@
 import type { EncryptedSecret } from "@repo/crypto";
+import { slugOf } from "./location";
 
 export interface SecretLocation {
   environment: string;
@@ -117,14 +118,6 @@ export function parseReferenceTemplate(value: string): ReferenceTemplatePart[] {
 
   flush();
   return parts;
-}
-
-function slugOf(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, "")
-    .replace(/\s+/g, "-");
 }
 
 function canonicalId(location: SecretLocation): string {

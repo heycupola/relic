@@ -1,13 +1,17 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as auth from "@repo/auth";
+import { ConvexError } from "convex/values";
 import * as apiModule from "../lib/api";
 import type { ProjectRotationStatus, SecretRotationEntry } from "../lib/api";
+import * as ui from "../lib/ui";
+import { capturePrinter, plain } from "../lib/ui.capture";
 import {
   buildRotationJson,
   findEnvironment,
-  formatRotationTable,
   getRotationExitCode,
   parseRotationDays,
+  renderRotationStatus,
+  rotationClear,
   rotationSet,
   rotationStatus,
   summarizeRotation,
@@ -110,15 +114,47 @@ describe("rotation report helpers", () => {
     expect(JSON.stringify(json)).not.toContain("encryptedValue");
   });
 
-  test("formats a table with folder paths, policy source, and status labels", () => {
-    const ansi = new RegExp(`${String.fromCharCode(27)}\\[\\d+m`, "g");
-    const lines = formatRotationTable(ENTRIES).map((line) => line.replace(ansi, ""));
+  test("prints a table with folder paths, policy source and status labels, then counts them", () => {
+    const { lines, to } = capturePrinter();
+    renderRotationStatus(ENTRIES, to);
 
-    expect(lines[0]).toContain("KEY");
-    expect(lines[0]).toContain("STATUS");
-    expect(lines.find((l) => l.includes("STRIPE_KEY"))).toMatch(/412d\s+90d\s+overdue/);
-    expect(lines.find((l) => l.includes("db/DB_URL"))).toMatch(/80d\s+90d \(env\)\s+due soon/);
-    expect(lines.find((l) => l.includes("FEATURE_FLAG"))).toMatch(/-\s+no policy/);
+    expect(lines).toEqual([
+      "KEY           ENV          AGE  POLICY     STATUS",
+      "STRIPE_KEY    production  412d  90d        overdue",
+      "db/DB_URL     production   80d  90d (env)  due soon",
+      "API_KEY       production   10d  90d (env)  ok",
+      "FEATURE_FLAG  production   10d  -          no policy",
+      "",
+      expect.stringMatching(/^\S 1 overdue · 1 due soon · 1 ok · 1 without a policy$/),
+    ]);
+  });
+
+  test("draws the worst status in front of the counts", () => {
+    const drawing = (entries: SecretRotationEntry[]) => {
+      const { lines, to } = capturePrinter();
+      renderRotationStatus(entries, to);
+      return lines.at(-1)!.split(" ")[0];
+    };
+
+    expect(drawing(ENTRIES)).toBe(plain(ui.glyph("fail", {})));
+    expect(drawing(ENTRIES.slice(1))).toBe(plain(ui.glyph("warn", {})));
+    expect(drawing(ENTRIES.slice(2))).toBe(plain(ui.glyph("ok", {})));
+  });
+
+  test("says how to set a policy when no secret has one", () => {
+    const { lines, to } = capturePrinter();
+    renderRotationStatus(ENTRIES.slice(3), to);
+
+    expect(lines.slice(-2)).toEqual([
+      expect.stringMatching(/^\S 1 without a policy$/),
+      "  Set a policy with relic rotation set -e <environment> --every 90",
+    ]);
+  });
+
+  test("says so when there are no secrets", () => {
+    const { lines, to } = capturePrinter();
+    renderRotationStatus([], to);
+    expect(lines).toEqual([expect.stringMatching(/^\S No secrets found$/)]);
   });
 
   test("matches environments by name or slug, case-insensitively", () => {
@@ -134,6 +170,17 @@ describe("rotation report helpers", () => {
   });
 });
 
+describe("findEnvironment", () => {
+  test("matches the ID before a name that reads the same", () => {
+    const environments = [
+      { id: "1", name: "2", slug: "2", projectId: "p" },
+      { id: "2", name: "Staging", slug: "staging", projectId: "p" },
+    ];
+    expect(findEnvironment(environments, "2")?.name).toBe("Staging");
+    expect(findEnvironment(environments, "1")?.name).toBe("2");
+  });
+});
+
 describe("rotation commands", () => {
   const status: ProjectRotationStatus = {
     projectId: "proj_1",
@@ -145,6 +192,7 @@ describe("rotation commands", () => {
   let fakeApi: Record<string, ReturnType<typeof spyOn> | ((...args: unknown[]) => unknown)>;
   let logSpy: ReturnType<typeof spyOn>;
   let errorSpy: ReturnType<typeof spyOn>;
+  let stderrSpy: ReturnType<typeof spyOn>;
   let exitSpy: ReturnType<typeof spyOn>;
   let sessionSpy: ReturnType<typeof spyOn>;
   let getApiSpy: ReturnType<typeof spyOn>;
@@ -179,6 +227,7 @@ describe("rotation commands", () => {
     );
     logSpy = spyOn(console, "log").mockImplementation(() => {});
     errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
     exitSpy = spyOn(process, "exit").mockImplementation(() => {
       throw new Error("process.exit");
     });
@@ -190,10 +239,14 @@ describe("rotation commands", () => {
     getApiSpy.mockRestore();
     logSpy.mockRestore();
     errorSpy.mockRestore();
+    stderrSpy.mockRestore();
     exitSpy.mockRestore();
     process.exitCode = originalExitCode ?? 0;
     delete process.env.RELIC_PROJECT_ID;
   });
+
+  const stderrText = () =>
+    stderrSpy.mock.calls.map(([chunk]: unknown[]) => plain(String(chunk))).join("");
 
   test("status --json prints a parseable report and exits 1 with --fail-on-overdue", async () => {
     await rotationStatus({ json: true, failOnOverdue: true });
@@ -241,12 +294,14 @@ describe("rotation commands", () => {
   test("set targets a secret inside a folder", async () => {
     await rotationSet("DB_URL", { every: "30", environment: "production", folder: "db" });
     expect(fakeApi.setSecretRotationPolicy).toHaveBeenCalledWith("secret_db", 30);
+    expect(stderrText()).toContain('DB_URL in "production" now rotates every 30 days');
   });
 
   test("set without a key targets the environment", async () => {
     await rotationSet(undefined, { every: "90", environment: "production" });
     expect(fakeApi.setEnvironmentRotationPolicy).toHaveBeenCalledWith("env_1", 90);
     expect(fakeApi.setSecretRotationPolicy).not.toHaveBeenCalled();
+    expect(stderrText()).toContain('Secrets in "production" now rotate every 90 days');
   });
 
   test("set rejects an invalid interval before calling the API", async () => {
@@ -255,5 +310,167 @@ describe("rotation commands", () => {
     );
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(fakeApi.setSecretRotationPolicy).not.toHaveBeenCalled();
+    // One status line on stderr. console.error would be painted red by Bun.
+    expect(stderrText()).toContain(" --every must be a whole number of days between 1 and 3650");
+    expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  const document = () => {
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    return JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+  };
+
+  async function failure(run: () => Promise<unknown>, exitCode: number) {
+    logSpy.mockClear();
+    exitSpy.mockClear();
+    await expect(run()).rejects.toThrow("process.exit");
+    expect(exitSpy).toHaveBeenCalledWith(exitCode);
+    expect(stderrText()).toBe("");
+    return document().error;
+  }
+
+  test("set --json prints the policy of a secret and nothing on stderr", async () => {
+    await rotationSet("DB_URL", {
+      every: "30",
+      environment: "production",
+      folder: "db",
+      json: true,
+    });
+    expect(fakeApi.setSecretRotationPolicy).toHaveBeenCalledWith("secret_db", 30);
+    expect(document()).toEqual({
+      projectId: "proj_1",
+      environment: "production",
+      folder: "db",
+      key: "DB_URL",
+      rotateEveryDays: 30,
+    });
+    expect(stderrText()).toBe("");
+  });
+
+  test("set --json takes IDs and prints the stored names", async () => {
+    await rotationSet("DB_URL", {
+      every: "30",
+      environment: "env_1",
+      folder: "folder_1",
+      json: true,
+    });
+    expect(fakeApi.setSecretRotationPolicy).toHaveBeenCalledWith("secret_db", 30);
+    expect(document()).toEqual({
+      projectId: "proj_1",
+      environment: "production",
+      folder: "db",
+      key: "DB_URL",
+      rotateEveryDays: 30,
+    });
+  });
+
+  test("a missing secret is reported with the stored names", async () => {
+    const target = { environment: "env_1", folder: "folder_1", json: true };
+    expect(await failure(() => rotationClear("MISSING", target), 1)).toEqual({
+      code: "secret_not_found",
+      message: 'Secret "MISSING" not found in "production/db".',
+    });
+  });
+
+  test("status takes an environment ID", async () => {
+    await rotationStatus({ environment: "env_1", json: true });
+    expect(fakeApi.getRotationStatus).toHaveBeenCalledWith("proj_1", "env_1");
+  });
+
+  test("clear --json prints null for the key of an environment and for the interval", async () => {
+    await rotationClear(undefined, { environment: "production", json: true });
+    expect(fakeApi.setEnvironmentRotationPolicy).toHaveBeenCalledWith("env_1", null);
+    expect(document()).toEqual({
+      projectId: "proj_1",
+      environment: "production",
+      folder: null,
+      key: null,
+      rotateEveryDays: null,
+    });
+    expect(stderrText()).toBe("");
+  });
+
+  test("set and clear --json report failures as an envelope", async () => {
+    const target = { environment: "production", json: true };
+
+    expect(await failure(() => rotationSet("DB_URL", { ...target, every: "0" }), 1)).toEqual({
+      code: "invalid_option",
+      message: "--every must be a whole number of days between 1 and 3650.",
+    });
+    const cases: Array<[() => Promise<unknown>, string]> = [
+      [() => rotationClear("DB_URL", { json: true }), "invalid_option"],
+      [() => rotationClear(undefined, { ...target, folder: "db" }), "invalid_option"],
+      [() => rotationClear("DB_URL", { ...target, environment: "dev" }), "environment_not_found"],
+      [() => rotationClear("DB_URL", { ...target, folder: "cache" }), "folder_not_found"],
+      [() => rotationClear("MISSING", target), "secret_not_found"],
+    ];
+    for (const [run, code] of cases) expect((await failure(run, 1)).code).toBe(code);
+    expect(fakeApi.setSecretRotationPolicy).not.toHaveBeenCalled();
+    expect(fakeApi.setEnvironmentRotationPolicy).not.toHaveBeenCalled();
+  });
+
+  test("status --json reports a failure as an envelope and exits 2", async () => {
+    const error = await failure(() => rotationStatus({ environment: "dev", json: true }), 2);
+    expect(error).toEqual({
+      code: "environment_not_found",
+      message: 'Environment "dev" not found. Available: production',
+    });
+
+    sessionSpy.mockResolvedValue({ isValid: false, isExpired: true } as never);
+    expect((await failure(() => rotationStatus({ json: true }), 2)).code).toBe("not_logged_in");
+  });
+
+  test("status --json names a refusal of the service token's HTTP API", async () => {
+    const upgradeUrl = "https://example.test/upgrade";
+    const serviceSpy = spyOn(apiModule, "getRotationStatusViaServiceToken");
+    process.env.RELIC_SERVICE_TOKEN = "rsk_test";
+    try {
+      serviceSpy.mockRejectedValueOnce(
+        new apiModule.ProPlanRequiredError("Service accounts require a Pro plan.", upgradeUrl),
+      );
+      expect(await failure(() => rotationStatus({ json: true }), 2)).toEqual({
+        code: "plan_required",
+        message: "Service accounts require a Pro plan.",
+        upgradeUrl,
+      });
+
+      serviceSpy.mockRejectedValueOnce(
+        new apiModule.SiteApiError("Too many requests. Please wait 7 seconds.", {
+          code: "RATE_LIMIT_EXCEEDED",
+          retryAfterSeconds: 7,
+        }),
+      );
+      expect(await failure(() => rotationStatus({ json: true }), 2)).toEqual({
+        code: "rate_limited",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      });
+      expect(sessionSpy).not.toHaveBeenCalled();
+    } finally {
+      serviceSpy.mockRestore();
+      delete process.env.RELIC_SERVICE_TOKEN;
+    }
+  });
+
+  test("status and set --json carry how long the server asks to wait", async () => {
+    const refuse = async () => {
+      throw new ConvexError({
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      });
+    };
+    fakeApi.getRotationStatus = refuse;
+    fakeApi.setSecretRotationPolicy = refuse;
+    const limited = {
+      code: "rate_limited",
+      message: "Too many requests. Please wait 7 seconds.",
+      retryAfterSeconds: 7,
+    };
+    const target = { environment: "production", json: true };
+    expect(await failure(() => rotationStatus({ json: true }), 2)).toEqual(limited);
+    expect(await failure(() => rotationSet("DB_URL", { ...target, every: "30" }), 1)).toEqual(
+      limited,
+    );
   });
 });

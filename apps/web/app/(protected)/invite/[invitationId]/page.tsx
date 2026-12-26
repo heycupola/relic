@@ -3,6 +3,7 @@
 import { useParams, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { AccountHeading, AccountLoading, AccountShell } from "@/components/account-shell";
+import { DotSpinner } from "@/components/dot-spinner";
 import { StatusBox } from "@/components/status-box";
 import { authClient } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
@@ -110,6 +111,7 @@ export default function InvitePage() {
           aria-busy={pending === "decline"}
           className={`min-h-11 flex-1 px-5 text-sm ${secondaryButton}`}
         >
+          {pending === "decline" && <DotSpinner inline />}
           {t("account.invite.decline")}
         </button>
         <button
@@ -119,6 +121,7 @@ export default function InvitePage() {
           aria-busy={pending === "accept"}
           className={`min-h-11 flex-1 px-5 text-sm ${primaryButton}`}
         >
+          {pending === "accept" && <DotSpinner inline />}
           {t(pending === "accept" ? "account.invite.joining" : "account.invite.accept")}
         </button>
       </div>

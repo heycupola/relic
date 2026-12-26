@@ -649,6 +649,7 @@ describe("Access requests", () => {
         () => alice.asUser.mutation(accessRequest.approve, approval),
         ErrorCode.INVALID_RESOURCE_STATE,
         "changed during review",
+        { reviewChanged: true },
       );
 
       await alice.asUser.mutation(accessRequest.approve, await prepareApproval(request.id));

@@ -103,6 +103,8 @@ On Windows, `~/.config/relic/` is replaced with `%APPDATA%/relic/`.
 
 The `password` fallback is written with mode `0600` on Unix. On Windows, `restrictToCurrentUser` removes inherited ACEs and grants access only to the current user's SID via `icacls` (best-effort).
 
+`session.json` and `password-meta.json` are replaced in one step (`replaceFile` writes a `0600` temporary file beside the target and renames it over), and read in one step. Commands run side by side, and one that reads half a file takes it for no session. `clearSession` and `clearPassword` also remove a temporary file that a stopped write left behind.
+
 ### Dev mode isolation
 
 When `DEV=true`, the config directory changes to `~/.config/relic-dev/` on macOS and Linux or `%APPDATA%\relic-dev\` on Windows. The keychain service changes to `com.relic.tui.dev`. This keeps development sessions, passwords, and user key caches separate from production.

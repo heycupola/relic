@@ -1,14 +1,28 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as auth from "@repo/auth";
+import { CryptoError } from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
-import type { Environment } from "../lib/api";
+import { type Environment, NetworkError } from "../lib/api";
+import { NO_KEYS_MESSAGE, NO_PASSWORD_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
 import type { ConfigResult } from "../lib/config";
-import type { VaultInput, VaultLink } from "../lib/vault-model";
+import { type ConsentAction, DesktopConsentError } from "../lib/desktop-consent";
+import * as telemetry from "../lib/telemetry";
+import { capturePrinter, plain } from "../lib/ui.capture";
+import { type VaultInput, VaultItemNotFoundError, type VaultLink } from "../lib/vault-model";
+import * as vaultStore from "../lib/vault-store";
 import type { VaultRecord } from "../lib/vault-store";
 import {
   readBoundedStdin,
   registerVaultCommands,
+  renderVaultItem,
+  renderVaultLinks,
+  renderVaultList,
   toVaultFailure,
+  toVaultSummary,
   type VaultDeps,
   type VaultStore,
   type VaultTerminal,
@@ -54,7 +68,7 @@ class FakeStore implements VaultStore {
   }
   async getVaultItem(id: string) {
     const item = this.items.get(id);
-    if (!item) throw new Error("Vault item not found.");
+    if (!item) throw new VaultItemNotFoundError();
     return structuredClone(item);
   }
   async createVaultItem(input: VaultInput) {
@@ -83,6 +97,7 @@ function createTerminal(overrides: Partial<FakeTerminal> = {}): FakeTerminal {
   const terminal: FakeTerminal = {
     interactive: true,
     stdinIsTTY: true,
+    stdoutIsPipe: false,
     answers: [],
     prompts: [],
     revealed: [],
@@ -118,6 +133,7 @@ let terminal: FakeTerminal;
 let config: ConfigResult | null;
 let logSpy: ReturnType<typeof spyOn>;
 let errorSpy: ReturnType<typeof spyOn>;
+let stderrSpy: ReturnType<typeof spyOn>;
 
 function deps(overrides: Partial<VaultDeps> = {}): VaultDeps {
   return {
@@ -144,13 +160,19 @@ function deps(overrides: Partial<VaultDeps> = {}): VaultDeps {
     resolveProjectId: async (project) => project ?? "proj_1",
     findConfig: async () => config,
     terminal,
+    readTicket: async () => {
+      throw new Error("the ticket was read");
+    },
+    requestConsent: async () => {
+      throw new Error("consent was asked");
+    },
     env: {},
     ...overrides,
   };
 }
 
 function output(): string {
-  return [...logSpy.mock.calls, ...errorSpy.mock.calls]
+  return [...logSpy.mock.calls, ...errorSpy.mock.calls, ...stderrSpy.mock.calls]
     .map((args: unknown[]) => args.join(" "))
     .join("\n");
 }
@@ -190,11 +212,13 @@ beforeEach(() => {
   config = null;
   logSpy = spyOn(console, "log").mockImplementation(() => {});
   errorSpy = spyOn(console, "error").mockImplementation(() => {});
+  stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
 });
 
 afterEach(() => {
   logSpy.mockRestore();
   errorSpy.mockRestore();
+  stderrSpy.mockRestore();
 });
 
 describe("vault list", () => {
@@ -330,6 +354,38 @@ describe("vault add", () => {
     );
   });
 
+  test.each([
+    ["login", { username: "alice" }, "password"],
+    ["secret", {}, "value"],
+    ["database", { host: "db" }, "password"],
+  ] as const)("--stdin --generate fills in the %s item's field", async (kind, fields, field) => {
+    terminal = createTerminal({ stdinIsTTY: false, interactive: false });
+    terminal.stdin = JSON.stringify({ kind, name: "x", fields });
+
+    await vaultAdd({ stdin: true, generate: true, length: "40", json: true }, deps());
+
+    const stored = store.items.get("item_1")!;
+    expect(stored.fields).toEqual({ ...fields, [field]: expect.any(String) });
+    expect(stored.fields[field]).toHaveLength(40);
+    expect(output()).not.toContain(stored.fields[field]!);
+  });
+
+  test("--stdin --generate still validates the other fields", async () => {
+    terminal = createTerminal({ stdinIsTTY: false });
+    for (const [fields, message] of [
+      [{}, "`username` is required"],
+      [{ username: "alice", [SECRET]: SECRET }, "unsupported properties"],
+      [{ username: "alice", password: null }, "conflicts"],
+    ] as const) {
+      terminal.stdin = JSON.stringify({ kind: "login", name: "x", fields });
+      const err = await failure(vaultAdd({ stdin: true, generate: true }, deps()));
+      expect(err.code).toBe("invalid_option");
+      expect(err.message).toContain(message);
+      expect(err.message).not.toContain(SECRET);
+    }
+    expect(store.items.size).toBe(0);
+  });
+
   test("needs --stdin for multiline kinds and non-interactive shells", async () => {
     expect((await failure(vaultAdd({ kind: "ssh" }, deps()))).message).toContain("--stdin");
     terminal = createTerminal({ interactive: false });
@@ -389,7 +445,220 @@ describe("vault update", () => {
   });
 });
 
+describe("vault update --stdin --generate", () => {
+  test.each([
+    [login, { username: "alice" }, "password"],
+    [{ kind: "secret", name: "Token", fields: { value: SECRET } }, {}, "value"],
+  ] as [VaultInput, Record<string, string>, string][])(
+    "fills in the generated field of %o",
+    async (input, fields, field) => {
+      const item = store.seed(input);
+      terminal = createTerminal({ stdinIsTTY: false, interactive: false });
+      terminal.stdin = JSON.stringify({ ...input, fields });
+
+      await vaultUpdate(item.id, { stdin: true, generate: true }, deps());
+
+      const stored = store.items.get(item.id)!;
+      expect(stored.revision).toBe(2);
+      expect(stored.fields[field]).toHaveLength(32);
+      expect(stored.fields[field]).not.toBe(SECRET);
+
+      terminal.stdin = JSON.stringify(input);
+      const err = await failure(vaultUpdate(item.id, { stdin: true, generate: true }, deps()));
+      expect(err).toMatchObject({ code: "invalid_option" });
+      expect(err.message).toContain("conflicts");
+      expect(store.items.get(item.id)!.revision).toBe(2);
+    },
+  );
+});
+
+describe("vault update --stdin --merge", () => {
+  const full: VaultInput = {
+    kind: "login",
+    name: "Admin",
+    fields: {
+      username: "alice",
+      password: SECRET,
+      url: "https://admin.internal.test",
+      expires_at: "2027-01-01T00:00:00Z",
+    },
+  };
+  let notes: string[];
+
+  beforeEach(() => {
+    notes = [];
+    terminal = createTerminal({
+      stdinIsTTY: false,
+      interactive: false,
+      note: (message) => notes.push(message),
+    });
+  });
+
+  function merge(id: string, document: unknown, options: object = {}) {
+    terminal.stdin = JSON.stringify(document);
+    return vaultUpdate(id, { stdin: true, merge: true, json: true, ...options }, deps());
+  }
+
+  test("renames an item without touching its fields", async () => {
+    const item = store.seed(full, [{ ...devLink, field: "password" }]);
+    await merge(item.id, { name: "Renamed" });
+    expect(store.items.get(item.id)).toMatchObject({ name: "Renamed", links: item.links });
+    expect(store.items.get(item.id)!.fields).toEqual(full.fields);
+    expect(jsonOutput()).toEqual({
+      id: "item_1",
+      name: "Renamed",
+      kind: "login",
+      revision: 2,
+      updatedAt: 1_700_000_000_001,
+      linkCount: 1,
+    });
+  });
+
+  test("sets one field and removes another, without a note about the expiry", async () => {
+    const item = store.seed(full);
+    await merge(item.id, { fields: { password: "rotated", expires_at: null } }, { json: false });
+    expect(store.items.get(item.id)!.fields).toEqual({
+      username: "alice",
+      password: "rotated",
+      url: "https://admin.internal.test",
+    });
+    expect(notes).toEqual([]);
+    expect(output()).toContain('Updated "Admin" (item_1)');
+    expect(output()).not.toContain("rotated");
+  });
+
+  test("writes nothing when nothing changes", async () => {
+    const item = store.seed(full);
+    for (const document of [
+      {},
+      { name: "Admin", fields: { username: "alice", url: full.fields.url } },
+    ]) {
+      logSpy.mockClear();
+      await merge(item.id, document);
+      expect(jsonOutput()).toEqual({ ...toVaultSummary(item) });
+    }
+    await merge(item.id, {}, { json: false });
+    expect(output()).toContain("No changes");
+    expect(store.items.get(item.id)!.revision).toBe(1);
+  });
+
+  test("refuses invalid documents and results, without a value in the message", async () => {
+    const item = store.seed(full, [{ ...devLink, field: "url" }]);
+    for (const [document, message] of [
+      [{ fields: { password: null } }, "`password` is required"],
+      [{ fields: { url: null, password: SECRET } }, "Linked fields cannot be removed: `url`"],
+      [{ kind: "login", name: SECRET }, "unsupported properties"],
+      [{ [SECRET]: SECRET }, "unsupported properties"],
+      [{ fields: { [SECRET]: SECRET } }, "unsupported properties"],
+      [{ fields: { body: null } }, "unsupported properties"],
+      [{ fields: { password: [SECRET] } }, "`password` must be a string or null"],
+      [{ fields: { password: `${SECRET}\n` } }, "single line"],
+      [{ fields: { expires_at: SECRET } }, "`expires_at`"],
+    ] as const) {
+      const err = await failure(merge(item.id, document));
+      expect(err.code).toBe("invalid_option");
+      expect(err.message).toContain(message);
+      expect(err.message).not.toContain(SECRET);
+    }
+    expect(store.items.get(item.id)!.revision).toBe(1);
+    expect(output()).toBe("");
+  });
+
+  test("needs --stdin and piped input", async () => {
+    const item = store.seed(full);
+    expect(await failure(vaultUpdate(item.id, { merge: true }, deps()))).toEqual({
+      code: "invalid_option",
+      message: "--merge needs --stdin.",
+    });
+    terminal = createTerminal();
+    expect((await failure(merge(item.id, {}))).message).toContain('piped JSON: {"name", "fields"}');
+  });
+
+  test("--generate sets a new value unless the document names the field", async () => {
+    const item = store.seed(full);
+    await merge(item.id, { name: "Renamed" }, { generate: true, length: "24" });
+    const stored = store.items.get(item.id)!;
+    expect(stored).toMatchObject({ name: "Renamed", revision: 2 });
+    expect(stored.fields).toEqual({ ...full.fields, password: expect.any(String) });
+    expect(stored.fields.password).toHaveLength(24);
+    expect(output()).not.toContain(stored.fields.password!);
+
+    for (const password of [SECRET, null]) {
+      const err = await failure(merge(item.id, { fields: { password } }, { generate: true }));
+      expect(err).toEqual({
+        code: "invalid_option",
+        message: "--generate conflicts with the provided `password` field.",
+      });
+    }
+    expect(store.items.get(item.id)!.revision).toBe(2);
+  });
+});
+
+describe("vault update --if-revision", () => {
+  test("writes at the given revision and refuses any other, for every form", async () => {
+    const item = store.seed(login);
+    terminal.answers = ["Prompted", undefined, undefined, undefined];
+    await vaultUpdate(item.id, { ifRevision: "1" }, deps());
+    expect(store.items.get(item.id)).toMatchObject({ name: "Prompted", revision: 2 });
+
+    for (const [options, stdin] of [
+      [{}, ""],
+      [{ stdin: true }, JSON.stringify(login)],
+      [{ stdin: true, merge: true }, `{"name":"Merged"}`],
+    ] as const) {
+      terminal = createTerminal({ stdinIsTTY: !("stdin" in options), stdin });
+      expect(await failure(vaultUpdate(item.id, { ...options, ifRevision: "1" }, deps()))).toEqual({
+        code: "failed",
+        message: "Item changed elsewhere. Reload your vault and try again.",
+      });
+      expect(terminal.prompts).toEqual([]);
+      expect(store.items.get(item.id)!.revision).toBe(2);
+    }
+
+    await vaultUpdate(item.id, { stdin: true, merge: true, ifRevision: "2" }, deps());
+    expect(store.items.get(item.id)).toMatchObject({ name: "Merged", revision: 3 });
+    terminal.stdin = JSON.stringify(login);
+    await vaultUpdate(item.id, { stdin: true, ifRevision: "3" }, deps());
+    expect(store.items.get(item.id)).toMatchObject({ name: login.name, revision: 4 });
+  });
+
+  test("accepts only a whole number of 1 or more", async () => {
+    const item = store.seed(login);
+    for (const ifRevision of ["0", "-1", "1.5", "1e3", "", "x", "9".repeat(20)]) {
+      expect(await failure(vaultUpdate(item.id, { ifRevision }, deps()))).toEqual({
+        code: "invalid_option",
+        message: "--if-revision must be a whole number of 1 or more.",
+      });
+    }
+  });
+});
+
 describe("vault delete", () => {
+  test("--json prints the ID and never asks", async () => {
+    const item = store.seed(login, [devLink]);
+    const locked = deps({
+      hasSession: async () => {
+        throw new Error("the session was read");
+      },
+    });
+    expect(await failure(vaultDelete(item.id, { json: true }, locked))).toEqual({
+      code: "invalid_option",
+      message:
+        "Confirmation required. Re-run with --yes (--json cannot show the confirmation prompt).",
+    });
+    expect(store.items.size).toBe(1);
+
+    await vaultDelete(item.id, { yes: true, json: true }, deps());
+    expect(jsonOutput()).toEqual({ id: "item_1", deleted: true });
+    expect(terminal.prompts).toEqual([]);
+    expect(store.items.size).toBe(0);
+
+    expect(await failure(vaultDelete(item.id, { yes: true, json: true }, deps()))).toEqual({
+      code: "item_not_found",
+      message: "Vault item not found.",
+    });
+  });
+
   test("asks before deleting and stops when declined", async () => {
     const item = store.seed(login, [devLink]);
     terminal.answers = [false];
@@ -410,6 +679,63 @@ describe("vault delete", () => {
     expect((await failure(vaultDelete(item.id, {}, deps()))).message).toContain("--yes");
     await vaultDelete(item.id, { yes: true }, deps());
     expect(store.items.size).toBe(0);
+  });
+});
+
+describe("vault output", () => {
+  function printed(render: (to: ReturnType<typeof capturePrinter>["to"]) => void): string[] {
+    const { lines, to } = capturePrinter();
+    render(to);
+    return lines;
+  }
+
+  test("lists items in a table with whole IDs, without empty columns", () => {
+    const items = [
+      toVaultSummary(store.seed(login, [devLink])),
+      toVaultSummary(store.seed(apiKey)),
+    ];
+    expect(printed((to) => renderVaultList(items, to))).toEqual([
+      "NAME            KIND   LINKS  ID",
+      "Stripe sandbox  login      1  item_1",
+      "Stripe key      api           item_2",
+    ]);
+    expect(
+      printed((to) =>
+        renderVaultList(
+          [{ ...items[1]!, expiresAt: "2027-01-01T00:00:00.000Z", certificateUnreadable: true }],
+          to,
+        ),
+      ),
+    ).toEqual([
+      "NAME        KIND  EXPIRES                   ID      NOTE",
+      "Stripe key  api   2027-01-01T00:00:00.000Z  item_2  check certificate",
+    ]);
+    expect(printed((to) => renderVaultList([], to))).toEqual([
+      expect.stringMatching(/^\S No vault items\. Add one with relic vault add\.$/),
+    ]);
+  });
+
+  test("shows an item and its links by name, never by value", () => {
+    const text = printed((to) => renderVaultItem(store.seed(login, [devLink]), to));
+    expect(text).toContain("ID        item_1");
+    expect(text).toContain("Fields    username, password");
+    expect(text.at(-2)).toMatch(/^LINKED AS\s+FIELD\s+TARGET\s+PROJECT$/);
+    expect(text.at(-1)).toContain(devLink.as);
+    expect(text.at(-1)).toContain(devLink.projectId);
+    expect(text.join("\n")).not.toContain(SECRET);
+    expect(text.join("\n")).not.toContain("alice");
+  });
+
+  test("lists links with the item they come from and marks an override", () => {
+    const link = { ...devLink, override: true };
+    const item = store.seed(login, [link]);
+    const lines = printed((to) => renderVaultLinks([{ item, link }], true, to));
+    expect(lines[0]).toMatch(/^LINKED AS\s+ITEM\s+FIELD\s+TARGET\s+PROJECT\s+NOTE$/);
+    expect(lines[1]).toMatch(/Stripe sandbox\s.*\soverride$/);
+    expect(lines.join("\n")).not.toContain(SECRET);
+    expect(printed((to) => renderVaultLinks([], true, to))).toEqual([
+      expect.stringMatching(/^\S No links\. /),
+    ]);
   });
 });
 
@@ -464,6 +790,140 @@ describe("vault show and reveal", () => {
   });
 });
 
+describe("vault reveal --desktop", () => {
+  const TICKET = "fedcba9876543210".repeat(4);
+  const DESKTOP = { desktop: true, stdin: true, json: true };
+  let calls: string[];
+  let asked: [ConsentAction, string][];
+
+  beforeEach(() => {
+    calls = [];
+    asked = [];
+    terminal = createTerminal({ interactive: false, stdinIsTTY: false, stdoutIsPipe: true });
+  });
+
+  function desktopDeps(overrides: Partial<VaultDeps> = {}): VaultDeps {
+    return deps({
+      readTicket: async () => {
+        calls.push("ticket");
+        return TICKET;
+      },
+      hasSession: async () => {
+        calls.push("session");
+        return true;
+      },
+      store: async () => {
+        calls.push("store");
+        return store;
+      },
+      requestConsent: async (action, ticket) => {
+        calls.push("consent");
+        asked.push([action, ticket]);
+      },
+      ...overrides,
+    });
+  }
+
+  test("prints the value in one document after the app approved exactly this action", async () => {
+    const item = { ...store.seed(login), revision: 3 };
+    store.items.set(item.id, item);
+
+    await vaultReveal(item.id, "password", desktopDeps(), DESKTOP);
+
+    expect(calls).toEqual(["ticket", "session", "store", "consent"]);
+    expect(asked).toEqual([
+      [{ kind: "vault.reveal", itemId: item.id, field: "password", revision: 3 }, TICKET],
+    ]);
+    expect(Object.keys(asked[0]![0])).toEqual(["kind", "itemId", "field", "revision"]);
+    expect(terminal.revealed).toHaveLength(1);
+    expect(JSON.parse(terminal.revealed[0]!)).toEqual({
+      id: item.id,
+      field: "password",
+      revision: 3,
+      value: SECRET,
+    });
+    expect(terminal.prompts).toEqual([]);
+    expect(output()).toBe("");
+  });
+
+  test.each([
+    "ticket_rejected",
+    "review_changed",
+    "desktop_unavailable",
+    "desktop_unsupported",
+    "approval_busy",
+    "approval_failed",
+  ] as const)("a refusal with %s passes through without the value", async (code) => {
+    const item = store.seed(login);
+    const refusal = new DesktopConsentError(`Refused: ${code}`, code);
+    const requestConsent = async () => {
+      throw refusal;
+    };
+
+    const err = await failure(
+      vaultReveal(item.id, "password", desktopDeps({ requestConsent }), DESKTOP),
+    );
+
+    expect(err).toEqual({ code, message: `Refused: ${code}` });
+    expect(terminal.revealed).toEqual([]);
+    expect(terminal.prompts).toEqual([]);
+    expect(output()).toBe("");
+  });
+
+  test("refuses a stdout that is not a pipe before it reads the ticket or the item", async () => {
+    const item = store.seed(login);
+    terminal = createTerminal({ stdoutIsPipe: false });
+    expect(await failure(vaultReveal(item.id, "password", desktopDeps(), DESKTOP))).toEqual({
+      code: "invalid_option",
+      message: "--desktop writes the value only to a pipe or a socket.",
+    });
+    expect(calls).toEqual([]);
+    expect(terminal.revealed).toEqual([]);
+  });
+
+  test.each([
+    [{ desktop: true, json: true }, "approval_required"],
+    [{ desktop: true, stdin: true }, "invalid_option"],
+    [{ json: true }, "invalid_option"],
+    [{ stdin: true }, "invalid_option"],
+  ] as const)("refuses the flags %o with %s", async (options, code) => {
+    const item = store.seed(login);
+    const err = await failure(vaultReveal(item.id, "password", desktopDeps(), options));
+    expect(err.code).toBe(code);
+    expect(calls).toEqual([]);
+    expect(terminal.revealed).toEqual([]);
+  });
+
+  test.each(["CI", "RELIC_API_KEY", "RELIC_SERVICE_TOKEN"])(
+    "is refused with %s before the ticket is read",
+    async (name) => {
+      const item = store.seed(login);
+      const env = { [name]: "fixture" };
+      const err = await failure(vaultReveal(item.id, "password", desktopDeps({ env }), DESKTOP));
+      expect(err.code).toBe("invalid_option");
+      expect(calls).toEqual([]);
+    },
+  );
+
+  test("does not ask for a field that the item does not have, or without a session", async () => {
+    const item = store.seed(login);
+    const missing = await failure(vaultReveal(item.id, "url", desktopDeps(), DESKTOP));
+    expect(missing.code).toBe("invalid_option");
+    expect(missing.message).toContain("no `url`");
+    expect(missing.message).not.toContain(SECRET);
+
+    calls = [];
+    const hasSession = async () => false;
+    const loggedOut = await failure(
+      vaultReveal(item.id, "password", desktopDeps({ hasSession }), DESKTOP),
+    );
+    expect(loggedOut.code).toBe("not_logged_in");
+    expect(calls).toEqual(["ticket"]);
+    expect(asked).toEqual([]);
+    expect(terminal.revealed).toEqual([]);
+  });
+});
+
 describe("vault link", () => {
   const base = { as: "STRIPE_TEST_KEY", field: "value", environment: "development" };
 
@@ -473,6 +933,7 @@ describe("vault link", () => {
     await vaultLink(item.id, base, deps());
 
     expect(store.items.get(item.id)!.links).toEqual([devLink]);
+    expect(output()).toContain(`to ${devLink.as} in "development"`);
     expect(output()).not.toContain(SECRET);
   });
 
@@ -585,12 +1046,33 @@ describe("vault unlink and links", () => {
     const item = store.seed(apiKey, [devLink, folderLink]);
 
     await vaultUnlink(item.id, { as: devLink.as, environment: "development" }, deps());
+    expect(output()).toContain(`Unlinked ${devLink.as} in "development" from "${item.name}"`);
 
     expect(store.items.get(item.id)!.links).toEqual([folderLink]);
     const err = await failure(
       vaultUnlink(item.id, { as: devLink.as, environment: "development" }, deps()),
     );
     expect(err.message).toContain("No matching link");
+  });
+
+  test("--json prints the item after the change and the removed links", async () => {
+    const folderLink = { ...devLink, folder: "payments" };
+    const item = store.seed(apiKey, [devLink, folderLink]);
+    const target = { as: devLink.as, environment: "development", json: true };
+
+    await vaultUnlink(item.id, target, deps());
+
+    expect(jsonOutput()).toEqual({
+      id: "item_1",
+      name: "Stripe key",
+      kind: "api",
+      revision: 2,
+      updatedAt: 1_700_000_000_001,
+      linkCount: 1,
+      removed: [devLink],
+    });
+    expect(output()).not.toContain(SECRET);
+    expect((await failure(vaultUnlink(item.id, target, deps()))).code).toBe("invalid_option");
   });
 
   test("lists links across the vault without values", async () => {
@@ -898,6 +1380,10 @@ describe("vault health", () => {
     expect(text).toContain("1 overdue · 1 due soon · 1 unknown · 1 ok");
     expect(text).toContain("within 7 days");
     expect(text).toContain("certificate unreadable");
+    expect(plain(text)).toMatch(/NAME\s+KIND\s+STATUS\s+EXPIRES\s+LINKS\s+ID\s+NOTE/);
+    expect(plain(text)).toMatch(
+      /DB\s+database\s+overdue\s+2026-12-01T00:00:00\.000Z \(31d ago\)\s+item_2/,
+    );
     expect(text).not.toContain("Recovery codes");
     expectNoLeak();
   });
@@ -942,6 +1428,245 @@ describe("vault health", () => {
     const err = await failure(vaultHealth({}, deps({ store: async () => failing }), NOW));
     expect(err.message).not.toContain(SECRET);
   });
+});
+
+describe("toVaultFailure", () => {
+  const GENERIC = "Vault operation failed. Check your login, item ID and encryption keys.";
+  const WRONG_PASSWORD = "Failed to decrypt private key - incorrect password or corrupted data";
+  const backend = (code: string) => new ConvexError(JSON.stringify({ code, message: SECRET }));
+
+  test.each([
+    ["a missing item", new VaultItemNotFoundError(), "item_not_found", "Vault item not found."],
+    [
+      "an item deleted before the write",
+      backend("SECRET_NOT_FOUND"),
+      "item_not_found",
+      "Vault item not found.",
+    ],
+    ["no session", backend("UNAUTHORIZED"), "not_logged_in", NOT_LOGGED_IN_MESSAGE],
+    [
+      "no stored password",
+      new Error(NO_PASSWORD_MESSAGE),
+      "password_required",
+      NO_PASSWORD_MESSAGE,
+    ],
+    [
+      "a wrong stored password",
+      new CryptoError("DECRYPTION_FAILED", WRONG_PASSWORD),
+      "password_incorrect",
+      WRONG_PASSWORD,
+    ],
+    ["no keys", new Error(NO_KEYS_MESSAGE), "no_keys", NO_KEYS_MESSAGE],
+    [
+      "a network error",
+      new NetworkError("Couldn't reach Relic (network error).", { cause: new Error(SECRET) }),
+      "network",
+      "Couldn't reach Relic (network error).",
+    ],
+    [
+      "a network error during login",
+      new auth.AuthNetworkError(),
+      "network",
+      "Couldn't reach Relic (network error).",
+    ],
+    [
+      "a concurrent change",
+      backend("INVALID_RESOURCE_STATE"),
+      "failed",
+      "Item changed elsewhere. Reload your vault and try again.",
+    ],
+    ["another backend error", backend("INVALID_ARGUMENTS"), "failed", GENERIC],
+    ["an arbitrary error", new Error(SECRET), "failed", GENERIC],
+  ] as const)("maps %s", (_, err, code, message) => {
+    expect(toVaultFailure(err)).toEqual({ code, message });
+  });
+});
+
+describe("a write that the server refuses", () => {
+  const GENERIC = "Vault operation failed. Check your login, item ID and encryption keys.";
+  const MODE_VARIABLES = ["RELIC_API_KEY", "RELIC_SERVICE_TOKEN"] as const;
+  const ID = "3f0d6c1e-8a52-4b7e-9c1d-2f6a7b8c9d0e";
+  const spies: Array<{ mockRestore: () => void }> = [];
+  let savedEnv: Array<string | undefined>;
+  let exits: number[];
+  let refusal: Error;
+
+  beforeEach(() => {
+    savedEnv = MODE_VARIABLES.map((name) => process.env[name]);
+    for (const name of MODE_VARIABLES) delete process.env[name];
+    exits = [];
+    const item = { ...store.seed(login), id: ID };
+    spies.push(
+      spyOn(auth, "validateSession").mockResolvedValue({
+        isValid: true,
+        isExpired: false,
+      } as Awaited<ReturnType<typeof auth.validateSession>>),
+      spyOn(vaultStore, "getVaultItem").mockResolvedValue(item),
+      spyOn(vaultStore, "removeVaultItem").mockImplementation(async () => {
+        throw refusal;
+      }),
+      spyOn(telemetry, "exitWithTelemetry").mockImplementation(async (code) => {
+        exits.push(code);
+        return undefined as never;
+      }),
+    );
+  });
+
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+    MODE_VARIABLES.forEach((name, index) => {
+      const value = savedEnv[index];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    });
+  });
+
+  async function remove(...flags: string[]) {
+    const program = new Command();
+    registerVaultCommands(program);
+    await program.parseAsync(["vault", "delete", ID, "--yes", ...flags], { from: "user" });
+    expect(exits.splice(0)).toEqual([1]);
+  }
+
+  test.each([
+    [
+      "too many requests",
+      new ConvexError({
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      }),
+      {
+        code: "rate_limited",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      },
+    ],
+    [
+      "a missing role",
+      new ConvexError({ code: "INSUFFICIENT_PERMISSION", message: "You don't have permission" }),
+      { code: "permission_denied", message: "You don't have permission" },
+    ],
+    ["an unknown error", new Error(SECRET), { code: "failed", message: GENERIC }],
+  ] as const)("%s: the document names it and the terminal says the same", async (_, err, error) => {
+    refusal = err;
+    await remove("--json");
+    expect(jsonOutput()).toEqual({ error });
+    expect(stderrSpy.mock.calls).toEqual([]);
+
+    logSpy.mockClear();
+    await remove();
+    expect(logSpy.mock.calls).toEqual([]);
+    expect(plain(output()).replace(/\s+/g, " ")).toContain(error.message);
+    expect(output()).not.toContain(SECRET);
+  });
+});
+
+describe("through the real parser, logged out", () => {
+  const ID = "3f0d6c1e-8a52-4b7e-9c1d-2f6a7b8c9d0e";
+
+  async function runCli(args: string[], stdin: string) {
+    const home = await mkdtemp(join(tmpdir(), "relic-vault-cmd-"));
+    try {
+      const child = Bun.spawnSync(
+        [process.execPath, "--no-env-file", join(import.meta.dir, "..", "index.ts"), ...args],
+        {
+          cwd: home,
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            APPDATA: home,
+            USERPROFILE: home,
+            RELIC_TELEMETRY: "false",
+          },
+          stdin: new TextEncoder().encode(stdin),
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      return {
+        exitCode: child.exitCode,
+        json: JSON.parse(child.stdout.toString()),
+        stderr: child.stderr.toString(),
+      };
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+
+  test.each([
+    [`delete ${ID} --yes --json`, "not_logged_in"],
+    [`unlink ${ID} --as X -e dev --project p --json`, "not_logged_in"],
+    [`update ${ID} --stdin --merge --json`, "not_logged_in"],
+    [`update ${ID} --stdin --merge --if-revision 0 --json`, "invalid_option"],
+    [`delete ${ID} --json`, "invalid_option"],
+  ])(
+    "relic vault %s fails with %s",
+    async (line, code) => {
+      const { exitCode, json, stderr } = await runCli(["vault", ...line.split(" ")], "{}");
+      expect(exitCode).toBe(1);
+      expect(json).toEqual({ error: { code, message: expect.any(String) } });
+      // A first run prints its welcome text there, so only the failure must be absent.
+      expect(stderr).not.toContain(json.error.message);
+    },
+    30_000,
+  );
+});
+
+describe("vault reveal --desktop through the real command line", () => {
+  async function reveal(args: string[], stdout: "pipe" | "file" = "pipe") {
+    const home = await mkdtemp(join(tmpdir(), "relic-vault-reveal-"));
+    try {
+      const file = Bun.file(join(home, "stdout.txt"));
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          "--no-env-file",
+          join(import.meta.dir, "..", "index.ts"),
+          "vault",
+          "reveal",
+          ...args,
+        ],
+        {
+          cwd: home,
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            APPDATA: home,
+            USERPROFILE: home,
+            RELIC_TELEMETRY: "false",
+            RELIC_SITE_URL: "http://127.0.0.1:9",
+            RELIC_CONVEX_URL: "http://127.0.0.1:9",
+            RELIC_CONVEX_SITE_URL: "http://127.0.0.1:9",
+          },
+          stdin: new Uint8Array(),
+          stdout: stdout === "pipe" ? "pipe" : file,
+          stderr: "ignore",
+        },
+      );
+      const piped =
+        child.stdout instanceof ReadableStream ? await new Response(child.stdout).text() : "";
+      const exitCode = await child.exited;
+      return { exitCode, json: JSON.parse(stdout === "pipe" ? piped : await file.text()) };
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+
+  test.each([
+    ["--desktop --json ID password", "pipe", "approval_required", "needs --stdin"],
+    ["--desktop --stdin --json -- ID password", "pipe", "invalid_option", "ticket document"],
+    ["--desktop --stdin --json -- ID password", "file", "invalid_option", "only to a pipe"],
+  ] as const)(
+    "%s with stdout as a %s fails with %s",
+    async (line, stdout, code, message) => {
+      expect(await reveal(line.split(" "), stdout)).toEqual({
+        exitCode: 1,
+        json: { error: { code, message: expect.stringContaining(message) } },
+      });
+    },
+    30_000,
+  );
 });
 
 describe("readBoundedStdin", () => {

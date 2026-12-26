@@ -280,7 +280,12 @@ export const publish = protectedMutation({
     );
     const fields = Object.keys(descriptor) as Array<keyof typeof descriptor>;
     if (fields.some((field) => args.descriptor[field] !== descriptor[field])) {
-      reject("Environment, recipient or revision changed. Review the share again.");
+      // The marker tells a client to show the review again.
+      createError({
+        code: ErrorCode.INVALID_RESOURCE_STATE,
+        message: "Environment, recipient or revision changed. Review the share again.",
+        metadata: { reviewChanged: true },
+      });
     }
     if (current?.wrappedKey === args.wrappedKey || current?.ciphertext === args.ciphertext) {
       reject("A fresh encrypted publication is required.");

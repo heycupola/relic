@@ -11,6 +11,7 @@ import {
   ListSkeleton,
 } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { Select } from "@/components/select";
 import { VAULT_IDLE_TIMEOUT_MS, useVaultSession } from "@/hooks/useVaultSession";
 import { useFormat } from "@/lib/format";
@@ -139,6 +140,7 @@ function NewEnvironmentDialog({
               aria-busy={busy}
               className={`flex-1 min-h-11 px-4 text-sm ${primaryButton}`}
             >
+              {busy && <DotSpinner inline />}
               {t(busy ? "settings.apiKeys.creating" : "vault.createEnvironment")}
             </button>
           </div>
@@ -629,6 +631,7 @@ export function VaultWorkspace({
                   aria-busy={deleteBusy}
                   className={`flex-1 min-h-11 px-4 text-sm ${dangerButton}`}
                 >
+                  {deleteBusy && <DotSpinner inline />}
                   {t(deleteBusy ? "settings.delete.deleting" : "vault.deleteSecret")}
                 </button>
               </div>

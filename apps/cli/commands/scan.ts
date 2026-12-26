@@ -1,5 +1,4 @@
 import { trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
 import { getErrorMessage } from "../lib/cli";
 import { type ConfigResult, findConfig } from "../lib/config";
@@ -17,13 +16,14 @@ import {
 import { scanLogText } from "../lib/scan/logs";
 import {
   buildRotateNowHints,
-  plural,
   type RotateNowHint,
   type ScanValues,
   summarizeValues,
 } from "../lib/scan/report";
 import type { LineFinding } from "../lib/scan/text";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 
 export const EXIT_CLEAN = 0;
 export const EXIT_FINDINGS = 1;
@@ -258,149 +258,102 @@ export async function runScanGithub(
   };
 }
 
-/** Keeps paths, log entries, and workflow names from driving the terminal. */
-function terminalText(value: string): string {
-  return value.replace(/[\p{Cc}\p{Cf}]/gu, "?");
-}
-
 function formatSecrets(secrets: SecretSource[]): string {
-  return secrets
-    .map(
-      (secret) =>
-        `${pc.cyan(terminalText(secret.key))} ${pc.dim(`(${terminalText(secret.environment)})`)}`,
-    )
-    .join(", ");
+  return secrets.map((secret) => `${secret.key} (${secret.environment})`).join(", ");
 }
 
-function appendValuesSummary(lines: string[], values: ScanValues): void {
-  if (values.status === "loaded") {
-    const envs =
-      values.environments.length > 0 ? values.environments.map(terminalText).join(", ") : "none";
-    lines.push(`  ${pc.dim(`Matched ${plural(values.patterns, "secret value")} from: ${envs}`)}`);
-    for (const warning of values.warnings) {
-      lines.push(`  ${pc.yellow("!")} ${pc.yellow(terminalText(warning))}`);
-    }
-  }
+function renderFindings(columns: ui.Column[], rows: string[][], to: ui.Printer): void {
+  if (rows.length === 0) return;
+  to.table(columns, rows);
+  to.blank();
 }
 
-function appendRotateNow(lines: string[], hints: RotateNowHint[]): void {
-  if (hints.length === 0) return;
-  lines.push("");
-  for (const item of hints) {
-    lines.push(`  ${pc.red("!")} ${pc.yellow(terminalText(item.hint))}`);
-  }
-}
-
-export function formatLogsReport(report: LogsScanReport): string {
-  const lines: string[] = [""];
-
-  if (report.values.status === "skipped") {
-    lines.push(
-      `  ${pc.red("✗")} ${pc.bold("relic scan logs")}  Could not load secret values for ${terminalText(report.source)}: ${terminalText(report.values.reason)}`,
-    );
-    lines.push("");
-    lines.push(
-      `  ${pc.dim("No matching was performed. Fix the issue above and run the scan again.")}`,
-    );
-    lines.push("");
-    return lines.join("\n");
-  }
-
-  const scope = `${terminalText(report.source)} (${plural(report.scanned.lines, "line")})`;
-  if (report.findings.length === 0) {
-    lines.push(`  ${pc.green("✓")} ${pc.bold("relic scan logs")}  No leaks found in ${scope}`);
-  } else {
-    lines.push(
-      `  ${pc.red("✗")} ${pc.bold("relic scan logs")}  ${plural(report.findings.length, "finding")} in ${scope}`,
-    );
-  }
-  lines.push("");
-
-  for (const finding of report.findings) {
-    lines.push(`  ${pc.white(`${terminalText(report.source)}:${finding.line}`)}`);
-    lines.push(`    ${formatSecrets(finding.secrets)}`);
-    lines.push("");
-  }
-
-  appendValuesSummary(lines, report.values);
-  appendRotateNow(lines, report.rotateNow);
-  lines.push("");
-  return lines.join("\n");
-}
-
-export function formatGithubReport(report: GithubScanReport): string {
-  const lines: string[] = [""];
-
-  if (report.values.status === "skipped") {
-    lines.push(
-      `  ${pc.red("✗")} ${pc.bold("relic scan github")}  Could not load secret values for ${terminalText(report.repo)}: ${terminalText(report.values.reason)}`,
-    );
-    lines.push("");
-    lines.push(
-      `  ${pc.dim("No matching was performed. Fix the issue above and run the scan again.")}`,
-    );
-    lines.push("");
-    return lines.join("\n");
-  }
-
-  const scope = `${terminalText(report.repo)} (${plural(report.scanned.commits, "commit")}, ${plural(report.scanned.runs, "workflow run")})`;
-  if (report.findings.length === 0) {
-    lines.push(`  ${pc.green("✓")} ${pc.bold("relic scan github")}  No leaks found in ${scope}`);
-  } else {
-    lines.push(
-      `  ${pc.red("✗")} ${pc.bold("relic scan github")}  ${plural(report.findings.length, "finding")} in ${scope}`,
-    );
-  }
-  lines.push("");
-
-  const commits = report.findings.filter(
-    (finding): finding is Extract<GitHubFinding, { type: "commit" }> => finding.type === "commit",
+function renderNotLoaded(source: string, reason: string, to: ui.Printer): void {
+  to.fail(
+    `Could not load secret values for "${ui.toTerminalText(source)}": ${ui.toTerminalText(reason)}`,
   );
-  const logs = report.findings.filter(
-    (finding): finding is Extract<GitHubFinding, { type: "log" }> => finding.type === "log",
+  to.detail("Nothing was scanned. Fix this and run the scan again.");
+}
+
+function renderSummary(count: number, scope: string, to: ui.Printer): void {
+  if (count === 0) to.ok(`No leaks found in ${scope}`);
+  else to.fail(`${ui.plural(count, "finding")} in ${scope}`);
+}
+
+function renderValuesSummary(
+  values: Extract<ScanValues, { status: "loaded" }>,
+  to: ui.Printer,
+): void {
+  const environments = values.environments.map(ui.toTerminalText).join(", ") || "none";
+  to.detail(`Matched ${ui.plural(values.patterns, "secret value")} from: ${environments}`);
+}
+
+function renderWarnings(warnings: string[], rotateNow: RotateNowHint[], to: ui.Printer): void {
+  for (const warning of warnings) to.warn(ui.toTerminalText(warning));
+  for (const item of rotateNow) to.warn(ui.toTerminalText(item.hint));
+}
+
+/** The findings, one line that counts them, then each secret to rotate. */
+export function renderLogsReport(report: LogsScanReport, to: ui.Printer = ui.out): void {
+  const { values, findings } = report;
+  if (values.status === "skipped") {
+    renderNotLoaded(report.source, values.reason, to);
+    return;
+  }
+
+  const source = ui.toTerminalText(report.source);
+  renderFindings(
+    [{ header: "LOG" }, { header: "FOUND" }],
+    findings.map((finding) => [`${source}:${finding.line}`, formatSecrets(finding.secrets)]),
+    to,
+  );
+  renderSummary(findings.length, `"${source}" (${ui.plural(report.scanned.lines, "line")})`, to);
+  renderValuesSummary(values, to);
+  renderWarnings(values.warnings, report.rotateNow, to);
+}
+
+/** Commits and Actions logs in a table each, one line that counts both, then each secret to rotate. */
+export function renderGithubReport(report: GithubScanReport, to: ui.Printer = ui.out): void {
+  const { values, findings, scanned } = report;
+  if (values.status === "skipped") {
+    renderNotLoaded(report.repo, values.reason, to);
+    return;
+  }
+
+  const commits = findings.filter((finding) => finding.type === "commit");
+  const logs = findings.filter((finding) => finding.type === "log");
+
+  if (commits.length > 0) to.title("Commits");
+  renderFindings(
+    [{ header: "COMMIT", style: pc.dim }, { header: "FILE" }, { header: "FOUND" }],
+    commits.map((finding) => [
+      finding.sha.slice(0, 7),
+      `${finding.file}:${finding.line}`,
+      formatSecrets(finding.secrets),
+    ]),
+    to,
+  );
+  if (logs.length > 0) to.title("Actions logs");
+  renderFindings(
+    [{ header: "RUN", style: pc.dim }, { header: "LOG" }, { header: "FOUND" }],
+    logs.map((finding) => [
+      `${finding.runId} (${finding.runName})`,
+      `${finding.entry}:${finding.line}`,
+      formatSecrets(finding.secrets),
+    ]),
+    to,
   );
 
-  if (commits.length > 0) {
-    lines.push(`  ${pc.white("Commits")}`);
-    for (const finding of commits) {
-      lines.push(
-        `    ${pc.yellow(terminalText(finding.sha.slice(0, 7)))} ${pc.white(`${terminalText(finding.file)}:${finding.line}`)}`,
-      );
-      lines.push(`      ${formatSecrets(finding.secrets)}`);
-      lines.push("");
-    }
+  const scope = `${ui.plural(scanned.commits, "commit")}, ${ui.plural(scanned.runs, "workflow run")}`;
+  renderSummary(findings.length, `"${ui.toTerminalText(report.repo)}" (${scope})`, to);
+  renderValuesSummary(values, to);
+  if (scanned.skippedFiles > 0) {
+    to.detail(`Skipped ${ui.plural(scanned.skippedFiles, "file")} without a patch`);
   }
-
-  if (logs.length > 0) {
-    lines.push(`  ${pc.white("Actions logs")}`);
-    for (const finding of logs) {
-      lines.push(
-        `    ${pc.dim(`run ${finding.runId} (${terminalText(finding.runName)})`)} ${pc.white(`${terminalText(finding.entry)}:${finding.line}`)}`,
-      );
-      lines.push(`      ${formatSecrets(finding.secrets)}`);
-      lines.push("");
-    }
+  if (scanned.skippedRuns > 0) {
+    to.detail(`Skipped ${ui.plural(scanned.skippedRuns, "workflow run")}`);
   }
-
-  for (const warning of report.warnings) {
-    lines.push(`  ${pc.yellow("!")} ${pc.yellow(terminalText(warning))}`);
-  }
-  if (report.warnings.length > 0) lines.push("");
-
-  if (report.scanned.skippedFiles > 0) {
-    lines.push(
-      `  ${pc.dim(`Skipped ${plural(report.scanned.skippedFiles, "file")} without a patch.`)}`,
-    );
-  }
-  if (report.scanned.skippedRuns > 0) {
-    lines.push(`  ${pc.dim(`Skipped ${plural(report.scanned.skippedRuns, "workflow run")}.`)}`);
-  }
-  if (report.scanned.skippedFiles > 0 || report.scanned.skippedRuns > 0) lines.push("");
-
-  appendValuesSummary(lines, report.values);
-  appendRotateNow(lines, report.rotateNow);
-  lines.push("");
-  return lines.join("\n");
+  renderWarnings([...report.warnings, ...values.warnings], report.rotateNow, to);
 }
 
 export async function scanLogs(source: string, options: ScanLogsOptions): Promise<void> {
@@ -409,7 +362,7 @@ export async function scanLogs(source: string, options: ScanLogsOptions): Promis
     if (options.json) {
       console.log(JSON.stringify(report, null, 2));
     } else {
-      console.log(formatLogsReport(report));
+      renderLogsReport(report);
     }
 
     trackEvent("cli_command_executed", {
@@ -425,7 +378,7 @@ export async function scanLogs(source: string, options: ScanLogsOptions): Promis
     if (options.json) {
       console.log(JSON.stringify({ error: message }, null, 2));
     } else {
-      console.error(`\n  ${pc.red(pc.bold("relic scan:"))} ${message}\n`);
+      ui.err.fail(message);
     }
     return exitWithTelemetry(EXIT_ERROR);
   }
@@ -445,7 +398,7 @@ export async function scanGithub(options: ScanGithubOptions): Promise<void> {
     if (options.json) {
       console.log(JSON.stringify(report, null, 2));
     } else {
-      console.log(formatGithubReport(report));
+      renderGithubReport(report);
     }
 
     trackEvent("cli_command_executed", {
@@ -464,7 +417,7 @@ export async function scanGithub(options: ScanGithubOptions): Promise<void> {
     if (options.json) {
       console.log(JSON.stringify({ error: message }, null, 2));
     } else {
-      console.error(`\n  ${pc.red(pc.bold("relic scan:"))} ${message}\n`);
+      ui.err.fail(message);
     }
     return exitWithTelemetry(EXIT_ERROR);
   }

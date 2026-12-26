@@ -29,6 +29,7 @@ import {
 } from "../lib/guard/sources";
 import { loadSecretValues, type ValuesDeps, type ValuesResult } from "../lib/guard/values";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 
 export interface GuardScanOptions {
   staged?: boolean;
@@ -165,84 +166,83 @@ export async function runGuardScan(
   return { report, exitCode };
 }
 
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
-
 function modeLabel(mode: ScanMode): string {
   if (mode === "staged") return "staged";
   if (mode === "range") return "commit range";
   return "working tree";
 }
 
-function formatLocation(finding: Finding): string {
-  const commit = finding.commit ? `${pc.yellow(finding.commit.slice(0, 7))} ` : "";
-  if (finding.type === "dotenv") return `${commit}${pc.white(finding.file)}`;
-  return `${commit}${pc.white(`${finding.file}:${finding.line}:${finding.column}`)}`;
+function formatFound(finding: Finding): string {
+  if (finding.type === "dotenv") return "dotenv file";
+  return finding.secrets.map((secret) => `${secret.key} (${secret.environment})`).join(", ");
 }
 
-export function formatReport(report: GuardReport, requireValues = false): string {
-  const lines: string[] = [""];
-  const scope = `${plural(report.scanned.files, "file")} (${modeLabel(report.mode)})`;
+/** The findings, then one line that counts them and what the scan covered. */
+export function renderReport(
+  report: GuardReport,
+  requireValues = false,
+  to: ui.Printer = ui.out,
+): void {
+  const { findings, values } = report;
+  const scope = `${ui.plural(report.scanned.files, "file")} (${modeLabel(report.mode)})`;
 
-  if (report.findings.length === 0) {
-    lines.push(`  ${pc.green("✓")} ${pc.bold("relic guard")}  No leaks found in ${scope}`);
-  } else {
-    lines.push(
-      `  ${pc.red("✗")} ${pc.bold("relic guard")}  ${plural(report.findings.length, "finding")} in ${scope}`,
+  if (findings.length > 0) {
+    // Only a commit range has commits. An empty column would push the others aside.
+    const commits = findings.some((finding) => finding.commit);
+    to.table(
+      [
+        ...(commits ? [{ header: "COMMIT", style: pc.dim }] : []),
+        { header: "FILE" },
+        { header: "FOUND" },
+        { header: "PREVIEW", style: pc.dim },
+      ],
+      findings.map((finding) => [
+        ...(commits ? [finding.commit?.slice(0, 7) ?? ""] : []),
+        finding.type === "dotenv"
+          ? finding.file
+          : `${finding.file}:${finding.line}:${finding.column}`,
+        formatFound(finding),
+        finding.type === "dotenv" ? "" : finding.preview,
+      ]),
     );
-  }
-  lines.push("");
-
-  for (const finding of report.findings) {
-    lines.push(`  ${formatLocation(finding)}`);
-    if (finding.type === "dotenv") {
-      lines.push(`    ${pc.red("dotenv file")}  ${pc.dim("should not be committed")}`);
-    } else {
-      const keys = finding.secrets
-        .map((s) => `${pc.cyan(s.key)} ${pc.dim(`(${s.environment})`)}`)
-        .join(", ");
-      lines.push(`    ${keys}  ${pc.dim(finding.preview)}`);
-    }
-    lines.push("");
+    to.blank();
+    // git shows this between its own lines, so the line names the tool.
+    to.fail(`relic guard: ${ui.plural(findings.length, "finding")} in ${scope}`);
+  } else {
+    to.ok(`relic guard: no leaks found in ${scope}`);
   }
 
-  const values = report.values;
   if (values.status === "loaded") {
-    const envs = values.environments.length > 0 ? values.environments.join(", ") : "none";
-    lines.push(`  ${pc.dim(`Matched ${plural(values.patterns, "secret value")} from: ${envs}`)}`);
-    for (const warning of values.warnings) {
-      lines.push(`  ${pc.yellow("!")} ${pc.yellow(warning)}`);
-    }
-  } else if (values.status === "skipped") {
-    const color = requireValues ? pc.red : pc.yellow;
-    lines.push(`  ${color("!")} ${color(`Value matching skipped: ${values.reason}`)}`);
-    if (requireValues) {
-      lines.push(`    ${pc.dim("--require-values is set, so this scan fails.")}`);
-    } else {
-      lines.push(`    ${pc.dim("Only dotenv files were checked.")}`);
-    }
-  } else {
-    lines.push(`  ${pc.dim("Value matching disabled (--no-values).")}`);
+    const environments = values.environments.join(", ") || "none";
+    to.detail(`Matched ${ui.plural(values.patterns, "secret value")} from: ${environments}`);
+  } else if (values.status === "disabled") {
+    to.detail("Value matching is off (--no-values)");
   }
-
   const skipped = report.scanned.skippedBinary + report.scanned.skippedLarge;
-  if (skipped > 0) {
-    lines.push(`  ${pc.dim(`Skipped ${plural(skipped, "binary or oversized file")}.`)}`);
+  if (skipped > 0) to.detail(`Skipped ${ui.plural(skipped, "binary or oversized file")}`);
+
+  if (values.status === "loaded") {
+    for (const warning of values.warnings) to.warn(warning);
+  } else if (values.status === "skipped") {
+    to[requireValues ? "fail" : "warn"](`Value matching skipped: ${values.reason}`);
+    to.detail(
+      requireValues
+        ? "--require-values is set, so this scan fails"
+        : "Only dotenv files were checked",
+    );
   }
 
-  if (report.findings.length > 0) {
-    lines.push("");
-    lines.push(
-      `  ${pc.dim(`Silence a line with a \`${INLINE_IGNORE_MARKER}\` comment, or list paths in ${IGNORE_FILE}.`)}`,
+  if (findings.length > 0) {
+    to.blank();
+    to.hint(
+      `Silence a line with a "${INLINE_IGNORE_MARKER}" comment, or list paths in ${IGNORE_FILE}.`,
     );
-    if (report.findings.some((f) => f.type === "dotenv")) {
-      lines.push(`  ${pc.dim("Allow dotenv files with `[guard] allow = [...]` in relic.toml.")}`);
+    if (findings.some((finding) => finding.type === "dotenv")) {
+      to.hint(
+        "Dotenv files should not be committed. Allow one with [guard] allow = [...] in relic.toml.",
+      );
     }
   }
-
-  lines.push("");
-  return lines.join("\n");
 }
 
 export async function guardScan(paths: string[], options: GuardScanOptions): Promise<void> {
@@ -252,7 +252,7 @@ export async function guardScan(paths: string[], options: GuardScanOptions): Pro
     if (options.json) {
       console.log(JSON.stringify(report, null, 2));
     } else {
-      console.log(formatReport(report, options.requireValues));
+      renderReport(report, options.requireValues);
     }
 
     trackEvent("cli_command_executed", {
@@ -269,7 +269,7 @@ export async function guardScan(paths: string[], options: GuardScanOptions): Pro
     if (options.json) {
       console.log(JSON.stringify({ error: message }, null, 2));
     } else {
-      console.error(`\n  ${pc.red(pc.bold("relic guard:"))} ${message}\n`);
+      ui.err.fail(`relic guard: ${message}`);
     }
     return exitWithTelemetry(EXIT_ERROR);
   }
@@ -278,18 +278,16 @@ export async function guardScan(paths: string[], options: GuardScanOptions): Pro
 async function requireRepoRoot(): Promise<string> {
   const root = await findRepoRoot(process.cwd());
   if (!root) {
-    console.error(`\n  ${pc.red(pc.bold("relic guard:"))} not a git repository\n`);
+    ui.err.fail("This folder is not in a git repository");
     return exitWithTelemetry(EXIT_ERROR);
   }
   return root;
 }
 
 function printSnippet(snippet: string): void {
-  console.log();
-  for (const line of snippet.split("\n")) {
-    console.log(`    ${pc.cyan(line)}`);
-  }
-  console.log();
+  ui.out.blank();
+  for (const line of snippet.split("\n")) ui.out.line(line);
+  ui.out.blank();
 }
 
 async function confirmEdit(message: string, yes: boolean | undefined): Promise<boolean> {
@@ -308,43 +306,39 @@ export async function guardInstall(options: { yes?: boolean }): Promise<void> {
     const content = await readFile(configPath, "utf-8");
 
     if (lefthookHasGuard(content)) {
-      console.log(pc.green(`\n  ✓ ${manager.configPath} already runs relic guard\n`));
+      ui.out.ok(`${manager.configPath} already runs relic guard`);
       return;
     }
 
-    console.log(`\n  Lefthook detected. Add this to ${pc.white(manager.configPath)}:`);
+    ui.out.note(`Lefthook detected. Add this to ${manager.configPath}:`);
     printSnippet(hookSnippet("lefthook"));
 
     if (!(await confirmEdit(`Add relic guard to ${manager.configPath} now?`, options.yes))) {
-      console.log(pc.dim(`  Re-run with --yes to edit ${manager.configPath} automatically.\n`));
+      ui.out.hint(`Run \`relic guard install --yes\` to edit ${manager.configPath} automatically.`);
       return;
     }
 
     const updated = addGuardToLefthook(content);
     if (updated === null) {
-      console.log(
-        pc.yellow(
-          `  ! Couldn't edit ${manager.configPath} safely. Add the snippet above by hand.\n`,
-        ),
-      );
+      ui.out.warn(`Couldn't edit ${manager.configPath} safely. Add the snippet above by hand.`);
       return exitWithTelemetry(EXIT_ERROR);
     }
 
     await writeFile(configPath, updated);
     trackEvent("cli_command_executed", { command: "guard_install", manager: "lefthook" });
-    console.log(pc.green(`  ✓ Updated ${manager.configPath}`));
-    console.log(pc.dim("    Run `lefthook install` if your hooks aren't installed yet.\n"));
+    ui.out.ok(`Updated ${manager.configPath}`);
+    ui.out.detail("Run `lefthook install` if your hooks aren't installed yet");
     return;
   }
 
   if (manager) {
     const where =
       manager.manager === "husky"
-        ? `Husky detected. Add this line to ${pc.white(manager.configPath)}:`
+        ? `Husky detected. Add this line to ${manager.configPath}:`
         : manager.manager === "pre-commit"
-          ? `pre-commit detected. Add this under \`repos:\` in ${pc.white(manager.configPath)}:`
-          : `core.hooksPath is set. Add this line to ${pc.white(manager.configPath)}:`;
-    console.log(`\n  ${where}`);
+          ? `pre-commit detected. Add this under "repos:" in ${manager.configPath}:`
+          : `core.hooksPath is set. Add this line to ${manager.configPath}:`;
+    ui.out.note(where);
     printSnippet(hookSnippet(manager.manager));
     return;
   }
@@ -354,16 +348,15 @@ export async function guardInstall(options: { yes?: boolean }): Promise<void> {
   trackEvent("cli_command_executed", { command: "guard_install", manager: "git" });
 
   if (result === "already-installed") {
-    console.log(pc.green("\n  ✓ relic guard pre-commit hook is already installed\n"));
-  } else if (result === "chained") {
-    console.log(pc.green("\n  ✓ Installed relic guard pre-commit hook"));
-    console.log(
-      pc.dim("    Your existing hook was moved to pre-commit.pre-relic and still runs first.\n"),
-    );
-  } else {
-    console.log(pc.green("\n  ✓ Installed relic guard pre-commit hook"));
-    console.log(pc.dim(`    Each commit now runs \`${GUARD_HOOK_COMMAND}\`.\n`));
+    ui.out.ok("The relic guard pre-commit hook is already installed");
+    return;
   }
+  ui.out.ok("Installed the relic guard pre-commit hook");
+  ui.out.detail(
+    result === "chained"
+      ? "Your existing hook was moved to pre-commit.pre-relic and still runs first"
+      : `Each commit now runs "${GUARD_HOOK_COMMAND}"`,
+  );
 }
 
 export async function guardUninstall(options: { yes?: boolean }): Promise<void> {
@@ -378,34 +371,32 @@ export async function guardUninstall(options: { yes?: boolean }): Promise<void> 
     if (updated !== content) {
       if (await confirmEdit(`Remove relic guard from ${manager.configPath}?`, options.yes)) {
         await writeFile(configPath, updated);
-        console.log(pc.green(`\n  ✓ Removed relic guard from ${manager.configPath}\n`));
+        ui.out.ok(`Removed relic guard from ${manager.configPath}`);
       } else {
-        console.log(
-          `\n  Remove the ${pc.cyan("relic-guard")} command from ${pc.white(manager.configPath)}, or re-run with --yes.\n`,
+        ui.out.note(
+          `Nothing was changed. Remove the relic-guard command from ${manager.configPath}, or run \`relic guard uninstall --yes\`.`,
         );
       }
       return;
     }
 
     if (lefthookHasGuard(content)) {
-      console.log(
-        `\n  Remove the \`${GUARD_HOOK_COMMAND}\` command from ${pc.white(manager.configPath)}.\n`,
-      );
+      ui.out.note(`Remove the "${GUARD_HOOK_COMMAND}" command from ${manager.configPath}`);
       return;
     }
   } else if (manager) {
-    console.log(
-      `\n  Remove \`${GUARD_HOOK_COMMAND}\` from ${pc.white(manager.configPath)} to disable relic guard.\n`,
+    ui.out.note(
+      `Remove "${GUARD_HOOK_COMMAND}" from ${manager.configPath} to turn relic guard off`,
     );
     return;
   }
 
   const result = await uninstallGitHook(await getHooksDir(root));
   if (result === "not-installed") {
-    console.log(pc.dim("\n  relic guard pre-commit hook is not installed\n"));
+    ui.out.note("The relic guard pre-commit hook is not installed");
   } else if (result === "restored") {
-    console.log(pc.green("\n  ✓ Removed relic guard and restored your previous pre-commit hook\n"));
+    ui.out.ok("Removed relic guard and restored your previous pre-commit hook");
   } else {
-    console.log(pc.green("\n  ✓ Removed relic guard pre-commit hook\n"));
+    ui.out.ok("Removed the relic guard pre-commit hook");
   }
 }

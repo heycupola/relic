@@ -1,5 +1,5 @@
-import pc from "picocolors";
 import { findAdapterFactory, supportedTargets } from "../push/index";
+import type { Printer } from "../ui";
 import { findRotationAdapterFactory, supportedRotationProviders } from "./index";
 import {
   type CreatedCredential,
@@ -53,8 +53,10 @@ export interface RotationContext {
   isInteractive: boolean;
   status(text: string): void;
   stopStatus(): void;
-  out(line?: string): void;
-  err(line?: string): void;
+  /** Results. */
+  out: Printer;
+  /** Warnings and errors. */
+  err: Printer;
 }
 
 export interface RotationResult {
@@ -123,11 +125,9 @@ export async function executeRotation(
     const isRotationError = err instanceof RotationError;
     const message = err instanceof Error ? err.message : String(err);
     const hint = isRotationError ? err.hint : undefined;
-    ctx.err(`  ${pc.red("✗")} ${message}`);
+    ctx.err.fail(message);
     const finalHint = hint ?? fallbackHint;
-    if (finalHint) {
-      ctx.err(`    ${pc.dim(finalHint)}`);
-    }
+    if (finalHint) ctx.err.detail(finalHint);
     return {
       exitCode: isRotationError && err.code === "USAGE" ? 2 : 1,
       provider,
@@ -189,8 +189,8 @@ export async function executeRotation(
     });
     stored = true;
     ctx.stopStatus();
-    ctx.out(
-      `  ${pc.green("✓")} Stored ${created.newCredentialLabel} as a new version of ${secretLocation(ctx.target)}`,
+    ctx.out.ok(
+      `Stored ${created.newCredentialLabel} as a new version of "${secretLocation(ctx.target)}"`,
     );
 
     for (const target of pushTargets) {
@@ -224,19 +224,15 @@ export async function executeRotation(
           scope: ctx.target.secret.scope,
         });
         stored = false;
-        ctx.out(
-          pc.yellow(
-            `  Old ${created.oldCredentialLabel} was not revoked. Restored the previous secret value.`,
-          ),
+        ctx.out.warn(
+          `Old ${created.oldCredentialLabel} was not revoked. Restored the previous secret value.`,
         );
         if (pushed.length > 0) {
-          ctx.out(pc.yellow(`  Re-push ${pushed.join(", ")} with the restored value.`));
+          ctx.out.detail(`Push to ${pushed.join(", ")} again to send the restored value.`);
         }
       } else {
-        ctx.out(
-          pc.yellow(
-            `  Old ${created.oldCredentialLabel} was not revoked. ${created.newCredentialLabel} is active and saved; revoke the old credential manually when ready.`,
-          ),
+        ctx.out.warn(
+          `Old ${created.oldCredentialLabel} was not revoked. ${created.newCredentialLabel} is active and saved. Revoke the old credential manually when ready.`,
         );
       }
       return { exitCode: 0, provider, stored, pushed, revoked: false };
@@ -253,7 +249,7 @@ export async function executeRotation(
     }
     revoked = true;
     ctx.stopStatus();
-    ctx.out(`  ${pc.green("✓")} Revoked old ${created.oldCredentialLabel}`);
+    ctx.out.ok(`Revoked old ${created.oldCredentialLabel}`);
     return { exitCode: 0, provider, stored, pushed, revoked };
   } catch (err) {
     ctx.stopStatus();

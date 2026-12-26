@@ -44,6 +44,7 @@ See the [installation guide](https://docs.withrelic.com/introduction#installatio
 | `relic mcp`                    | Configure key checks, reviewed runs, or the original MCP tools  |
 | `relic upgrade`                | Upgrade via Homebrew, npm, Bun, or the `curl` install script    |
 | `relic version`                | Print the installed version                                     |
+| `relic theme`                  | Show or choose the theme of the TUI                             |
 | `relic telemetry status`       | Show telemetry status                                           |
 | `relic telemetry enable`       | Enable telemetry                                                |
 | `relic telemetry disable`      | Disable telemetry                                               |
@@ -301,6 +302,14 @@ relic scan logs build.log -e production --json
 relic scan github --repo acme/web --commits 50 --runs 20 -e production
 ```
 
+### `relic theme`
+
+```bash
+relic theme [id] [--mode <auto|dark|light>] [--json]
+```
+
+Shows the theme of the TUI and lists the others, or saves a new choice in `tui.json` in the [config directory](../../packages/auth/README.md#storage). See the [themes page](https://docs.withrelic.com/configuration/themes).
+
 ### `relic browser`
 
 ```bash
@@ -433,6 +442,7 @@ deploy:
 │   ├── export.ts       # relic export
 │   ├── push.ts         # relic push
 │   ├── check.ts        # relic check
+│   ├── theme.ts        # relic theme
 │   └── telemetry.ts    # relic telemetry
 ├── lib/
 │   ├── api.ts          # Convex API client, secret export
@@ -442,6 +452,8 @@ deploy:
 │   ├── config.ts       # relic.toml loading/saving
 │   ├── env.ts          # Filter parent variables before injection
 │   ├── env-keys.ts     # Env template parsing and source scanning
+│   ├── ui.ts           # Status lines, tables, trees, and key-value lists for all output
+│   ├── help.ts         # Help screen for the root and every subcommand
 │   ├── guard/          # Leak guard: git sources, matcher, ignores, hooks
 │   ├── scan/           # Log and GitHub scanning: text matcher, zip logs, GitHub API
 │   ├── telemetry.ts    # Sanitized error tracking, flush before exit or exec

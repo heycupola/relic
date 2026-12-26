@@ -8,7 +8,6 @@ import {
   validateSession,
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
-import ora from "ora";
 import { getApi } from "../lib/api";
 import { resolveProjectIdWithConfig } from "../lib/cli";
 import { loadProfileSecrets, type SourceLoader } from "../lib/delivery";
@@ -17,6 +16,8 @@ import { createDefaultDeps } from "../lib/push/deps";
 import { executePush, type ReceiptRecorder, type RelicSecretsRequest } from "../lib/push/execute";
 import { assertReceiptScope, writeReceipt } from "../lib/push/receipts";
 import { PushError, PushExitCode, type PushOptions, PushUsageError } from "../lib/push/types";
+import ora from "../lib/spinner";
+import * as ui from "../lib/ui";
 import {
   isCiEnvironment,
   type PrepareSecretsResult,
@@ -148,8 +149,8 @@ export default async function push(options: PushOptions) {
     stopStatus: () => {
       if (spinner.isSpinning) spinner.stop();
     },
-    out: (line = "") => console.log(line),
-    err: (line = "") => console.error(line),
+    out: ui.out,
+    err: ui.err,
   });
 
   if (result.exitCode !== PushExitCode.Success) {

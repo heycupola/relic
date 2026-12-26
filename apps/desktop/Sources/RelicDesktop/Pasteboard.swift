@@ -1,6 +1,8 @@
 import AppKit
 
-/// The only clipboard writes in the app. Values are never copied; only an item's opaque reference.
+/// The clipboard writes for what isn't secret: a vault item's opaque reference, a secret's key,
+/// a project's ID. A project secret's value goes through `SecretPasteboard`. Nothing in the app
+/// reads the clipboard.
 @MainActor
 enum Pasteboard {
     /// Clipboard managers that honor nspasteboard.org conventions skip transient entries.
@@ -13,16 +15,24 @@ enum Pasteboard {
         pasteboard.setData(Data(), forType: transient)
     }
 
-    /// After a save, clears the clipboard only if it still holds a value that was just submitted
-    /// (for example a pasted API key). Reads once; never monitors.
-    @discardableResult
-    static func clearIfContains(_ secrets: [String]) -> Bool {
+    /// A name or an ID, as plain text.
+    static func copyText(_ text: String) {
         let pasteboard = NSPasteboard.general
-        guard let current = pasteboard.string(forType: .string), !current.isEmpty else { return false }
-        let trimmed = current.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard secrets.contains(where: { !$0.isEmpty && ($0 == current || $0 == trimmed) }) else { return false }
         pasteboard.clearContents()
-        return true
+        pasteboard.setString(text, forType: .string)
+    }
+
+    /// Counts the writes to the clipboard, by any app. It says whether the clipboard changed,
+    /// without anything being read from it.
+    static var changeCount: Int {
+        NSPasteboard.general.changeCount
+    }
+
+    /// Clears the clipboard when nothing was copied since `changeCount` was taken: it then still
+    /// holds the value that was pasted into a sheet at that time.
+    static func clear(ifUnchangedSince changeCount: Int) {
+        let pasteboard = NSPasteboard.general
+        if pasteboard.changeCount == changeCount { pasteboard.clearContents() }
     }
 }
 

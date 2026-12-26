@@ -1,8 +1,9 @@
 import { closeSync, existsSync, openSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { isatty, ReadStream, WriteStream } from "node:tty";
+import { isDesktopApprovalAvailable } from "../lib/desktop-socket";
 import { PromptBusyError, PromptUnavailableError } from "./approval-errors";
-import { createDesktopApprovalPrompt, isDesktopApprovalAvailable } from "./desktop-approval";
+import { createDesktopApprovalPrompt } from "./desktop-approval";
 
 export { PromptBusyError, PromptUnavailableError } from "./approval-errors";
 

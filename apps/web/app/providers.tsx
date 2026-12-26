@@ -7,6 +7,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useEffect } from "react";
 import { AnalyticsConsentBanner, useCookieConsent } from "@/components/analytics-consent";
 import { authClient } from "@/lib/auth";
+import { splitLocalePath } from "@/lib/i18n/locales";
 import { discardPendingEvents, initPostHog } from "@/lib/posthog";
 import { watchTheme } from "@/lib/theme";
 
@@ -56,8 +57,9 @@ function OnboardingGuard() {
   useEffect(() => {
     if (!session?.user) return;
     if (userData === undefined) return;
+    // The home page is gated at the address of every language, such as /de.
     const isGatedPath =
-      pathname === "/" ||
+      splitLocalePath(pathname).path === "/" ||
       ONBOARDING_GATED_PATHS.some((p) => pathname === p || pathname.startsWith(`${p}/`));
     if (!isGatedPath) return;
     if (userData.hasCompletedOnboarding === false) {

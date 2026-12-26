@@ -2,7 +2,6 @@
 
 import { api } from "@repo/backend";
 import { useQuery } from "convex/react";
-import { LoaderCircle } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ActivityLogsCard } from "@/components/dashboard/activity-logs-card";
 import { ApiKeysCard } from "@/components/dashboard/api-keys-card";
@@ -20,6 +19,7 @@ import { RotationCard } from "@/components/dashboard/rotation-card";
 import { ServiceAccountsCard } from "@/components/dashboard/service-accounts-card";
 import { Dialog } from "@/components/dialog";
 import { UpgradeToProDialog } from "@/components/dashboard/upgrade-pro-dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { StatusBox } from "@/components/status-box";
 import { useDismissed } from "@/hooks/useDismissed";
 import { usePaginatedActionLogs } from "@/hooks/usePaginatedActionLogs";
@@ -201,10 +201,7 @@ export default function DashboardPage() {
 
       <Dialog open={upgradeState === "redirecting"} onClose={() => void 0} closeOnBackdrop={false}>
         <div className="space-y-4 p-6 text-center">
-          <LoaderCircle
-            className="mx-auto size-6 text-ink motion-safe:animate-spin"
-            aria-hidden="true"
-          />
+          <DotSpinner shape="atom" className="mx-auto block size-10 text-ink" />
           <div className="space-y-1" role="status">
             <h2 className="text-lg font-medium tracking-tight">{t("dashboard.upgrade.title")}</h2>
             <p className="text-sm text-foreground/65">{t("dashboard.upgrade.redirecting")}</p>

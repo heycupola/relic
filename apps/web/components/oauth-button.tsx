@@ -1,8 +1,8 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { LoaderCircle } from "lucide-react";
 import type { ReactNode } from "react";
+import { DotSpinner } from "@/components/dot-spinner";
 import { useI18n } from "@/lib/i18n";
 import { secondaryButton } from "@/lib/styles";
 
@@ -47,11 +47,7 @@ export function OAuthButton({
       )}
     >
       <span className="grid size-5 shrink-0 place-items-center">
-        {busy ? (
-          <LoaderCircle className="size-5 text-ink motion-safe:animate-spin" aria-hidden="true" />
-        ) : (
-          icon
-        )}
+        {busy ? <DotSpinner shape="atom" className="size-5.5 text-ink" /> : icon}
       </span>
       <span className="min-w-0 flex-1">{busy ? t(pendingLabels[provider]) : children}</span>
       {lastUsed && !busy && (

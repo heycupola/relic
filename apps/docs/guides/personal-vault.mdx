@@ -39,9 +39,30 @@ relic vault links ITEM_ID
 relic vault update ITEM_ID
 ```
 
-`list` and `show` don't print field values. `show` lists field names and links. To print one field, use `relic vault reveal ITEM_ID value` and confirm in an interactive terminal. Avoid revealing values in a recorded session.
+`list` and `show` don't print field values. `show` lists field names and links. To print one field, use `relic vault reveal ITEM_ID value` and confirm in an interactive terminal. Avoid revealing values in a recorded session. `--desktop` is for [Relic Desktop](/guides/desktop-app), which asks for this confirmation in the app. See [Confirming in Relic Desktop](/guides/cli#confirming-in-relic-desktop).
 
 Updating an item keeps its ID and links. A full replacement with `--stdin` must preserve linked fields. An edit based on an old revision fails; reload the item before trying again. `relic vault delete ITEM_ID` removes the item and its links after confirmation. This doesn't revoke the credential at its provider.
+
+### Update or delete from a script
+
+To change part of an item, pipe the changes as JSON to `--stdin --merge`:
+
+```bash
+your-script | relic vault update ITEM_ID --stdin --merge --if-revision 3 --json
+```
+
+```json
+{
+  "name": "Example login",
+  "fields": { "username": "<new-username>", "url": null }
+}
+```
+
+The piped document can contain `name`, `fields`, or both. `null` removes a field, and everything you leave out stays the same. A linked or required field can't be removed.
+
+`--if-revision` makes the update fail when the item is no longer at that revision. `relic vault list --json` shows the current `revision`.
+
+`relic vault delete ITEM_ID --yes --json` prints `{ "id": "...", "deleted": true }`. `--json` needs `--yes`.
 
 ## Check expiration dates
 
@@ -104,6 +125,8 @@ relic shell --profile api --personal
 relic vault unlink ITEM_ID -e development --profile api --as STRIPE_SECRET_KEY
 ```
 
+`vault unlink --json` prints the item's metadata and the removed links in `removed`.
+
 Links are private. Each one targets a project and environment ID, plus a profile, folder or the environment root. A root link doesn't follow you into a profile. Use `--override` only when the exact output already exists. A conflicting, stale or empty selection fails instead of silently choosing another value.
 
 `--personal` works only with `run` and `shell`, a local login and `dev`, `development` or `local`. You can't combine it with `--scope`. CI, service accounts, platform pushes and the MCP tool don't resolve private links.
@@ -120,7 +143,7 @@ The CLI encrypts the title, type, fields and links together on your device. Each
 
 Each client requires the CLI on the same device. Install only the capabilities you want:
 
-- The [macOS menu bar client](https://github.com/heycupola/relic/tree/canary/apps/desktop) searches metadata and adds credentials. Press **⌘5** to review expired items, credentials due within 30 days and unreadable certificates. Select **Set expiration** on a new entry to set its deadline in local time.
+- The [macOS app](https://github.com/heycupola/relic/tree/canary/apps/desktop) lists items by name, shows their metadata and adds credentials. Press **⌘5** to review expired items, credentials due within 30 days and unreadable certificates. Select **Set expiration** on a new entry to set its deadline in local time.
 - [Relic for Chrome](https://github.com/heycupola/relic/tree/canary/apps/browser-extension) saves an API key or login you enter and, on macOS, fills a supported login form after you approve it. It has one extension ID and separate save-only and fill native hosts. Save can't read your vault or access a page. Fill requires the login's saved URL to match the active HTTPS origin, including its port. Choose a login in the macOS prompt and approve each fill. The site can read both fields once filled. Relic doesn't submit the form.
 
 Run `relic browser install` to write both native host wrappers and manifests for Chrome, Chromium, Brave and Edge. It uses the Chrome Web Store ID by default. Pass `--extension-id <id>` for an unpacked build. On Windows it writes `.bat` wrappers and per-browser registry entries. `relic browser uninstall` removes both hosts.

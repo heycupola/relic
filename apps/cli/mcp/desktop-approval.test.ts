@@ -4,6 +4,8 @@ import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:f
 import { createServer, type Server, type Socket } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { getConfigDir } from "@repo/auth";
+import { desktopApprovalDirectory, inspectDesktopApprovalEndpoint } from "../lib/desktop-socket";
 import {
   type ApprovalPrompt,
   type ApprovalRequest,
@@ -12,11 +14,7 @@ import {
   snapshotRequest,
 } from "./approval";
 import { PromptBusyError } from "./approval-errors";
-import {
-  createDesktopApprovalPrompt,
-  desktopApprovalMac,
-  inspectDesktopApprovalEndpoint,
-} from "./desktop-approval";
+import { createDesktopApprovalPrompt, desktopApprovalMac } from "./desktop-approval";
 
 function request(overrides: Partial<ApprovalRequest> = {}): ApprovalRequest {
   return {
@@ -163,6 +161,33 @@ describe("desktop approval channel", () => {
       });
     } finally {
       await desktop.close();
+    }
+  });
+
+  test("sends the reviewed keys only when the request has them", async () => {
+    const desktop = await startDesktop((req, socket, token) => {
+      respond(socket, token, req.id, "allow-once");
+    });
+    try {
+      const prompt = createDesktopApprovalPrompt({ directory: desktop.dir, fallback: null });
+      await prompt.ask(input());
+      await prompt.ask(input({ request: snapshotRequest(request({ keys: ["API_KEY"] })) }));
+      expect(desktop.requests[0]!.request).not.toHaveProperty("keys");
+      expect(desktop.requests[1]!.request.keys).toEqual(["API_KEY"]);
+      expect(desktop.requests[1]!.v).toBe(1);
+    } finally {
+      await desktop.close();
+    }
+  });
+
+  test("does not take the directory from the environment", () => {
+    const previous = process.env.RELIC_DESKTOP_APPROVAL_DIR;
+    process.env.RELIC_DESKTOP_APPROVAL_DIR = "/tmp/other-listener";
+    try {
+      expect(desktopApprovalDirectory()).toBe(join(getConfigDir(), "desktop"));
+    } finally {
+      if (previous === undefined) delete process.env.RELIC_DESKTOP_APPROVAL_DIR;
+      else process.env.RELIC_DESKTOP_APPROVAL_DIR = previous;
     }
   });
 

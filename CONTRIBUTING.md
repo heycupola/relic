@@ -20,7 +20,8 @@ apps/
   og-worker/    Open Graph images (Cloudflare Workers)
   vscode-extension/  VS Code and Cursor integration
   browser-extension/ Chrome extension for Save and Fill (plain HTML/CSS/JS)
-  desktop/      macOS menu bar app (SwiftUI, Swift Package Manager)
+  raycast-extension/ Raycast commands for secrets and the vault (React)
+  desktop/      macOS app (SwiftUI, Swift Package Manager)
   kubernetes/   External Secrets Operator provider and Helm chart (Go)
   terraform-provider/  Terraform provider (Go)
 
@@ -35,6 +36,8 @@ packages/
   logger/       Logging utilities
   typescript-config/  Shared TS configs
 ```
+
+`studio/` is a private submodule with marketing files. Clones skip it, and nothing in this repository depends on it.
 
 ## Local setup
 

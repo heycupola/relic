@@ -9,7 +9,7 @@ keywords: ["import", "migrate", "dotenv", "doppler", "infisical", "vercel", "1pa
 
 ## Prerequisites
 
-- Sign in with `relic login` and unlock your master password in the TUI at least once.
+- Sign in with `relic login` and store your master password on this device, in the TUI or with [`relic password unlock`](/guides/cli#relic-password-unlock).
 - Select a project with `relic init`, `--project`, or `RELIC_PROJECT_ID`.
 - The target environment, and folder if you use `-f`, must already exist. Create them in the [TUI](/guides/tui).
 
@@ -24,7 +24,7 @@ relic import [source] -e <environment> [options]
 | Source            | What it reads                                                         |
 | ----------------- | --------------------------------------------------------------------- |
 | `path/to/.env`    | A dotenv file                                                         |
-| `path/to/*.json`  | A JSON file in the TUI bulk import format or a flat `{ "KEY": "value" }` object |
+| `path/to/*.json`  | A JSON file in the format of the TUI's secrets editor or a flat `{ "KEY": "value" }` object |
 | `-`               | stdin, as dotenv or JSON (auto-detected, or set `--format`)           |
 | `doppler`         | The Doppler CLI                                                       |
 | `infisical`       | The Infisical CLI                                                     |
@@ -45,35 +45,30 @@ To import a file whose name matches a provider, prefix it with `./`, for example
 | `--dry-run`         | Print the plan and exit without importing                                |
 | `-y, --yes`         | Skip confirmation prompts                                                |
 | `--delete-source`   | Delete the source file after a successful import (asks first)            |
+| `--json`            | Print the plan or the result as JSON (needs `--dry-run` or `--yes`)      |
 
 ## The Import Plan
 
 Before anything is uploaded, Relic compares the source with the target environment and prints a plan:
 
 ```text
-  Import plan  .env → my-app / production
+NAME          CHANGE     SCOPE   NOTE
+DATABASE_URL  new        shared
+STRIPE_KEY    new        shared
+API_URL       different  shared
+NODE_ENV      unchanged  shared
+my-key        invalid            Invalid key: must contain only letters, numbers, and underscores (1-100 chars)
 
-  New (2)
-    + DATABASE_URL  shared
-    + STRIPE_KEY    shared
-
-  Existing with different values (1)
-    ~ API_URL       shared
-
-  Unchanged (1)
-    = NODE_ENV
-
-  Invalid (1)
-    ! my-key        Invalid key: must contain only letters, numbers, and underscores (1-100 chars)
+2 new · 1 with a different value · 1 unchanged · 1 invalid, from .env to my-app / production
 ```
 
-- **New** secrets are created.
-- **Existing with different values** are only written if you choose to overwrite them.
-- **Unchanged** secrets already hold the same value, scope, and type, so they are not rewritten.
-- **Skipped** entries could not be read from the source. Each one lists the reason.
-- **Invalid** entries break Relic's naming rules and are not imported.
+- **new** secrets are created.
+- **different** secrets exist with another value. They are only written if you choose to overwrite them. With `--overwrite` they show as `overwrite`, and with `--skip-existing` as `keep`.
+- **unchanged** secrets already hold the same value, scope, and type, so they are not rewritten.
+- **skipped** entries could not be read from the source. `NOTE` gives the reason.
+- **invalid** entries break Relic's naming rules and are not imported.
 
-Keys must start with a letter or underscore, contain only letters, numbers, and underscores, and be at most 100 characters. Values can be up to 10,000 characters. These are the same rules the TUI bulk import editor uses. If a key appears twice, the first occurrence is imported and the duplicate is reported.
+Keys must start with a letter or underscore, contain only letters, numbers, and underscores, and be at most 100 characters. Values can be up to 10,000 characters. These are the same rules the TUI's secrets editor uses. If a key appears twice, the first occurrence is imported and the duplicate is reported.
 
 ### Handling Existing Secrets
 
@@ -86,6 +81,43 @@ relic import -e production --dry-run
 relic import -e production --overwrite
 relic import .env.staging -e staging --skip-existing
 ```
+
+### JSON output
+
+With `--json`, the command never prompts, so it needs `--dry-run` or `--yes`. It prints secret names, never values:
+
+```bash
+relic import -e production --dry-run --json
+```
+
+```json
+{
+  "status": "planned",
+  "projectId": "proj_abc123",
+  "environment": "production",
+  "folder": null,
+  "created": ["DATABASE_URL", "STRIPE_KEY"],
+  "updated": [],
+  "unchanged": ["NODE_ENV"],
+  "skipped": [],
+  "conflicts": ["API_URL"],
+  "invalid": [
+    {
+      "key": "my-key",
+      "reason": "Invalid key: must contain only letters, numbers, and underscores (1-100 chars)"
+    }
+  ],
+  "warnings": []
+}
+```
+
+- `status` is `planned` for a dry run and `imported` after an import.
+- A secret that exists with a different value is in `updated` with `--overwrite`, in `skipped` with `--skip-existing`, and in `conflicts` otherwise. With neither flag, an import that has conflicts fails with `invalid_option` and writes nothing, so run it with `--dry-run` first.
+- `skipped` also lists entries that could not be read from the source.
+- The `key` of an `invalid` entry is a position, such as `line 3`, when the entry has no usable name.
+- `sourceDeleted` is added at the end with `--delete-source`. It is `false` when the file was kept.
+
+If an import stops partway, the [error](/guides/cli#json-output) has the code `failed`, and its message says how many secrets were written.
 
 ### Scopes
 
@@ -116,7 +148,7 @@ cat .env | relic import - -e development
 
 ## JSON
 
-JSON files can use the TUI bulk import format:
+JSON files can use the format of the TUI's secrets editor:
 
 ```json
 [
@@ -216,4 +248,4 @@ After a dotenv import, Relic reminds you to delete the file so plaintext secrets
 relic import -e development --delete-source
 ```
 
-Imports are recorded in the project's [audit log](/configuration/audit-logs) as `secret.created` and `secret.updated` events, the same events the TUI bulk import editor records.
+Imports are recorded in the project's [audit log](/configuration/audit-logs) as `secret.created` and `secret.updated` events, the same events the TUI's secrets editor records.

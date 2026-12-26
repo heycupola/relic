@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { ConvexError } from "convex/values";
-import { formatRunErrorMessage, parseConvexError } from "./cli";
+import { formatRunErrorMessage, parseConvexError, printNotLoggedIn } from "./cli";
+import { capturePrinter } from "./ui.capture";
 
 describe("parseConvexError", () => {
   test("extracts structured ConvexError data", () => {
@@ -70,5 +71,14 @@ describe("formatRunErrorMessage", () => {
 
   test("passes plain Error messages through", () => {
     expect(formatRunErrorMessage(new Error("No secrets found"))).toBe("No secrets found");
+  });
+});
+
+describe("printNotLoggedIn", () => {
+  test("says what is wrong and the next step in one status line", () => {
+    const { lines, to } = capturePrinter();
+    printNotLoggedIn(to);
+
+    expect(lines).toEqual([expect.stringMatching(/^\S Not logged in\. Run relic login first\.$/)]);
   });
 });

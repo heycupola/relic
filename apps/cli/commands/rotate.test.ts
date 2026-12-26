@@ -17,6 +17,7 @@ describe("rotate command", () => {
   let exitSpy: ReturnType<typeof spyOn>;
   let logSpy: ReturnType<typeof spyOn>;
   let errorSpy: ReturnType<typeof spyOn>;
+  let stderrSpy: ReturnType<typeof spyOn>;
   let findConfigSpy: ReturnType<typeof spyOn>;
   let deps: ReturnType<typeof createFakeRotateDeps>;
   const spies: Array<{ mockRestore: () => void }> = [];
@@ -133,6 +134,7 @@ describe("rotate command", () => {
     );
     logSpy = add(spyOn(console, "log").mockImplementation(() => {}));
     errorSpy = add(spyOn(console, "error").mockImplementation(() => {}));
+    stderrSpy = add(spyOn(process.stderr, "write").mockImplementation(() => true));
   });
 
   afterEach(() => {
@@ -183,6 +185,9 @@ describe("rotate command", () => {
     expect(output).toContain("Revoked old Stripe restricted key mk_old");
     expect(output).not.toContain(OLD_KEY);
     expect(output).not.toContain(NEW_KEY);
+    const stderr = [...stderrSpy.mock.calls, ...errorSpy.mock.calls].join("\n");
+    expect(stderr).not.toContain(OLD_KEY);
+    expect(stderr).not.toContain(NEW_KEY);
   });
 
   test("runs relic push for configured targets after saving", async () => {
@@ -244,7 +249,7 @@ describe("rotate command", () => {
     expect(exitSpy).toHaveBeenCalledWith(2);
     expect(updateSecretBulk).not.toHaveBeenCalled();
     expect(deps.fetchCalls).toHaveLength(0);
-    const errors = errorSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
+    const errors = stderrSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
     expect(errors).toContain("Refusing to rotate without confirmation");
   });
 
@@ -259,7 +264,7 @@ describe("rotate command", () => {
 
     expect(exitSpy).toHaveBeenCalledWith(2);
     expect(updateSecretBulk).not.toHaveBeenCalled();
-    const errors = errorSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
+    const errors = stderrSpy.mock.calls.map((call: unknown[]) => String(call[0])).join("\n");
     expect(errors).toContain("Unknown provider: nope");
     expect(errors).toContain("stripe, aws, postgres");
   });

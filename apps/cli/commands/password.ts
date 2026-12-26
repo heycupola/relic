@@ -10,14 +10,13 @@ import {
 } from "@repo/auth";
 import { api } from "@repo/backend";
 import {
+  CryptoError,
   decryptPrivateKeyWithPassword,
   encryptPrivateKeyWithPassword,
   generateSalt,
 } from "@repo/crypto";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import ora from "ora";
-import pc from "picocolors";
 import { getApi, type FullUser } from "../lib/api";
 import {
   hasActiveSession,
@@ -26,7 +25,10 @@ import {
   NOT_LOGGED_IN_MESSAGE,
   parseConvexError,
 } from "../lib/cli";
+import { type Failure, toFailure, toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import ora from "../lib/spinner";
+import { stdinChunks } from "../lib/stdin";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 const MAX_PASSWORD_INPUT_BYTES = 16 * 1024;
@@ -41,6 +43,11 @@ export interface PasswordChangeOptions {
   json?: boolean;
 }
 
+export interface PasswordUnlockOptions {
+  stdin?: boolean;
+  json?: boolean;
+}
+
 export interface PasswordCommandDeps {
   hasSession(): Promise<boolean>;
   getFullUser(): Promise<FullUser>;
@@ -49,6 +56,7 @@ export interface PasswordCommandDeps {
   clearPassword(): Promise<void>;
   cacheUserKeys(keys: CachedUserKeys): Promise<void>;
   promptInput(): Promise<PasswordChangeInput>;
+  promptPassword(): Promise<string>;
   stdinIsTTY(): boolean;
   readStdin(maxBytes: number): Promise<string>;
   now(): number;
@@ -65,8 +73,11 @@ export class PasswordCommandError extends Error {
   }
 }
 
-function unwrapPrompt<T>(value: T): Exclude<T, symbol> {
-  if (p.isCancel(value)) throw new PasswordCommandError("Cancelled.", "failed");
+function unwrapPrompt<T>(
+  value: T,
+  cancelled = "Cancelled. Your password was not changed.",
+): Exclude<T, symbol> {
+  if (p.isCancel(value)) throw new PasswordCommandError(cancelled, "failed");
   return value as Exclude<T, symbol>;
 }
 
@@ -95,6 +106,17 @@ async function defaultPromptInput(): Promise<PasswordChangeInput> {
     }),
   );
   return { currentPassword, newPassword };
+}
+
+async function defaultPromptPassword(): Promise<string> {
+  return unwrapPrompt(
+    await p.password({
+      message: "Master password",
+      output: process.stderr,
+      validate: (value) => (value ? undefined : "Required"),
+    }),
+    "Cancelled. No password was saved.",
+  );
 }
 
 async function readBoundedStdin(
@@ -136,8 +158,9 @@ export const defaultPasswordDeps: PasswordCommandDeps = {
     cacheUserKeys(db, keys);
   },
   promptInput: defaultPromptInput,
+  promptPassword: defaultPromptPassword,
   stdinIsTTY: () => !!process.stdin.isTTY,
-  readStdin: (maxBytes) => readBoundedStdin(process.stdin, maxBytes),
+  readStdin: (maxBytes) => readBoundedStdin(stdinChunks(), maxBytes),
   now: () => Date.now(),
   exit: exitWithTelemetry,
 };
@@ -190,6 +213,48 @@ export function parsePasswordChangeInput(text: string): PasswordChangeInput {
   return { currentPassword: lines[0], newPassword: lines[1] };
 }
 
+function parsePasswordJson(text: string): string {
+  let parsed: { password?: unknown };
+  try {
+    parsed = JSON.parse(text) as { password?: unknown };
+  } catch {
+    // The parser can quote its input in its message, so that error must not get out.
+    throw new PasswordCommandError(
+      'Stdin must be valid JSON: {"password":"..."}. A password that starts with "{" needs this form.',
+      "invalid_option",
+    );
+  }
+  if (typeof parsed.password !== "string") {
+    throw new PasswordCommandError(
+      'Stdin JSON must include a "password" string.',
+      "invalid_option",
+    );
+  }
+  return parsed.password;
+}
+
+/** The password as it was sent: only the line break that ends the one-line form is removed. */
+export function parsePasswordUnlockInput(text: string): string {
+  const isJson = text.trimStart().startsWith("{");
+  const password = isJson ? parsePasswordJson(text) : text.replace(/\r?\n$/, "");
+  if (!password) throw new PasswordCommandError("No password on stdin.", "invalid_option");
+  if (!isJson && /[\r\n]/.test(password)) {
+    throw new PasswordCommandError(
+      'Stdin must be a JSON object {"password":"..."} or one line with the password.',
+      "invalid_option",
+    );
+  }
+  return password;
+}
+
+/** Damaged key data is not a wrong password: a user would retry forever. */
+function toDecryptFailure(err: unknown): PasswordCommandError {
+  if (err instanceof CryptoError && err.code === "DECRYPTION_FAILED") {
+    return new PasswordCommandError("Incorrect password.", "password_incorrect");
+  }
+  return new PasswordCommandError("Could not read the keys of this account.");
+}
+
 export async function changePasswordWithInput(
   input: PasswordChangeInput,
   deps: PasswordCommandDeps = defaultPasswordDeps,
@@ -210,7 +275,7 @@ export async function changePasswordWithInput(
 
   const user = await deps.getFullUser();
   if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
-    throw new PasswordCommandError(NO_KEYS_MESSAGE);
+    throw new PasswordCommandError(NO_KEYS_MESSAGE, "no_keys");
   }
 
   let privateKey: CryptoKey;
@@ -220,8 +285,8 @@ export async function changePasswordWithInput(
       input.currentPassword,
       user.salt,
     );
-  } catch {
-    throw new PasswordCommandError("Incorrect password.");
+  } catch (err) {
+    throw toDecryptFailure(err);
   }
 
   const newSalt = generateSalt();
@@ -261,12 +326,33 @@ export async function changePasswordWithInput(
   return { encryptedPrivateKey: newEncryptedPrivateKey, salt: newSalt };
 }
 
-function toPasswordFailure(err: unknown): { code: JsonErrorCode; message: string } {
+function toPasswordFailure(err: unknown): Failure {
   if (err instanceof PasswordCommandError) return { code: err.code, message: err.message };
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
   const parsed = parseConvexError(err);
   const code: JsonErrorCode = parsed.code === "INVALID_ARGUMENTS" ? "invalid_option" : "failed";
   return { code, message: parsed.message };
+}
+
+/** Whether the password comes from stdin. False means a hidden prompt. */
+function readsStdin(
+  options: { stdin?: boolean; json?: boolean },
+  deps: Pick<PasswordCommandDeps, "stdinIsTTY">,
+): boolean {
+  if (!deps.stdinIsTTY()) return true;
+  if (options.stdin) {
+    throw new PasswordCommandError(
+      "--stdin expects password input piped on stdin.",
+      "invalid_option",
+    );
+  }
+  if (options.json) {
+    throw new PasswordCommandError(
+      "--json needs --stdin or piped input; hidden prompts cannot be used with JSON output.",
+      "invalid_option",
+    );
+  }
+  return false;
 }
 
 export async function passwordChange(
@@ -281,22 +367,10 @@ export async function passwordChange(
     }
 
     let input: PasswordChangeInput;
-    if (options.stdin || !deps.stdinIsTTY()) {
-      if (options.stdin && deps.stdinIsTTY()) {
-        throw new PasswordCommandError(
-          "--stdin expects password input piped on stdin.",
-          "invalid_option",
-        );
-      }
+    if (readsStdin(options, deps)) {
       spinner.text = "Reading password from stdin...";
       input = parsePasswordChangeInput(await deps.readStdin(MAX_PASSWORD_INPUT_BYTES));
     } else {
-      if (json) {
-        throw new PasswordCommandError(
-          "--json needs --stdin or piped input; hidden prompts cannot be used with JSON output.",
-          "invalid_option",
-        );
-      }
       spinner.stop();
       input = await deps.promptInput();
       spinner.start("Changing password...");
@@ -304,7 +378,7 @@ export async function passwordChange(
 
     spinner.text = "Verifying current password...";
     await changePasswordWithInput(input, deps);
-    spinner.succeed(pc.green("Password changed"));
+    spinner.succeed("Password changed");
     trackEvent("cli_command_executed", { command: "password", action: "change", json });
     trackEvent("password_changed", { success: true });
     if (json) {
@@ -313,18 +387,75 @@ export async function passwordChange(
     }
   } catch (err) {
     const failure = toPasswordFailure(err);
-    if (json) printJsonError(failure.code, failure.message);
-    else spinner.fail(pc.red(failure.message));
+    if (json) {
+      printJsonError(toJsonFailure(err, failure));
+    } else if (failure.message.startsWith("Cancelled")) spinner.info(failure.message);
+    else spinner.fail(failure.message);
+    await deps.exit(1);
+  }
+}
+
+/** Stores the password on this device once it has decrypted the private key of the account. */
+async function unlockWithPassword(password: string, deps: PasswordCommandDeps): Promise<void> {
+  const user = await deps.getFullUser();
+  if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
+    throw new PasswordCommandError(NO_KEYS_MESSAGE, "no_keys");
+  }
+  try {
+    await decryptPrivateKeyWithPassword(user.encryptedPrivateKey, password, user.salt);
+  } catch (err) {
+    throw toDecryptFailure(err);
+  }
+  try {
+    await deps.savePassword(password, { userId: user.id, email: user.email });
+  } catch {
+    // An error of the storage could carry the password, so it is dropped.
+    throw new PasswordCommandError("Could not save the password on this device.");
+  }
+}
+
+export async function passwordUnlock(
+  options: PasswordUnlockOptions,
+  deps: PasswordCommandDeps = defaultPasswordDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = json ? null : ora("Checking authentication...").start();
+  try {
+    if (!(await deps.hasSession())) {
+      throw new PasswordCommandError(NOT_LOGGED_IN_MESSAGE, "not_logged_in");
+    }
+
+    let password: string;
+    if (readsStdin(options, deps)) {
+      password = parsePasswordUnlockInput(await deps.readStdin(MAX_PASSWORD_INPUT_BYTES));
+    } else {
+      spinner?.stop();
+      password = await deps.promptPassword();
+      spinner?.start("Checking password...");
+    }
+
+    await unlockWithPassword(password, deps);
+    trackEvent("cli_command_executed", { command: "password", action: "unlock", json });
+    if (json) printJson({ status: "unlocked" });
+    else spinner?.succeed("Password saved on this device");
+  } catch (err) {
+    const failure = toFailure(err);
+    const { message } = failure;
+    if (json) printJsonError(failure);
+    else if (message.startsWith("Cancelled")) spinner?.info(message);
+    else spinner?.fail(message);
     await deps.exit(1);
   }
 }
 
 export interface PasswordHandlers {
   change(options: PasswordChangeOptions): Promise<void>;
+  unlock(options: PasswordUnlockOptions): Promise<void>;
 }
 
 const defaultHandlers: PasswordHandlers = {
   change: passwordChange,
+  unlock: passwordUnlock,
 };
 
 const PASSWORD_HELP = `
@@ -336,10 +467,14 @@ piped (or --stdin is passed), it reads either a JSON object:
 
 or two lines: the current password, then the new password.
 
+unlock checks your master password and saves it on this device. It asks for the
+password once, or reads {"password":"..."} or one line from stdin.
+
 Examples:
   $ relic password change
   $ printf '{"currentPassword":"...","newPassword":"..."}' | relic password change --stdin
-  $ relic password change --stdin --json < password.json`;
+  $ relic password change --stdin --json < password.json
+  $ printf '{"password":"..."}' | relic password unlock --stdin`;
 
 export function registerPasswordCommands(
   program: Command,
@@ -356,4 +491,11 @@ export function registerPasswordCommands(
     .option("--stdin", "Read current and new passwords from stdin as JSON or two lines")
     .option("--json", "Output machine-readable JSON")
     .action((options: PasswordChangeOptions) => handlers.change(options));
+
+  password
+    .command("unlock")
+    .description("Save your master password on this device using a hidden prompt or stdin")
+    .option("--stdin", "Read the password from stdin as JSON or one line")
+    .option("--json", "Output machine-readable JSON")
+    .action((options: PasswordUnlockOptions) => handlers.unlock(options));
 }

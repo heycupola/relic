@@ -1,5 +1,6 @@
 import { isReservedGrantKey } from "@repo/backend/convex/lib/accessRequestSchema";
 import { findConfig, type RelicConfig } from "./config";
+import { slugOf } from "./location";
 
 export interface ProfileBinding {
   key: string;
@@ -56,15 +57,6 @@ export function isEnvironmentName(name: string): boolean {
     !CONTROL_CHARS.test(name) &&
     slugOf(name).length > 0
   );
-}
-
-/** Mirrors the backend's name-to-slug lookup for environments and folders. */
-function slugOf(name: string): string {
-  return name
-    .toLowerCase()
-    .trim()
-    .replace(/[^\w\s-]/g, "")
-    .replace(/\s+/g, "-");
 }
 
 function quoteField(name: string): string {

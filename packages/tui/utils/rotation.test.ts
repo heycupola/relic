@@ -1,37 +1,42 @@
 import { describe, expect, test } from "bun:test";
-import { THEME_COLORS } from "./constants";
 import { formatPolicyLabel, getSecretRotationBadge, parsePolicyInput } from "./rotation";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.UTC(2026, 9, 9);
 
 describe("getSecretRotationBadge", () => {
-  test("shows a dim age when no policy applies", () => {
+  test("shows the age alone when no policy applies", () => {
     expect(getSecretRotationBadge({ valueChangedAt: NOW - 412 * DAY_MS }, undefined, NOW)).toEqual({
       text: "412d",
-      color: THEME_COLORS.textDim,
+      label: null,
+      tone: "muted",
       status: "no_policy",
     });
   });
 
   test("flags overdue and due-soon secrets", () => {
-    expect(getSecretRotationBadge({ valueChangedAt: NOW - 100 * DAY_MS }, 90, NOW)).toMatchObject({
-      text: "! 100d",
-      color: THEME_COLORS.error,
+    expect(getSecretRotationBadge({ valueChangedAt: NOW - 100 * DAY_MS }, 90, NOW)).toEqual({
+      text: "100d",
+      label: "overdue",
+      tone: "error",
       status: "overdue",
     });
-    expect(getSecretRotationBadge({ valueChangedAt: NOW - 80 * DAY_MS }, 90, NOW)).toMatchObject({
-      text: "~ 80d",
-      color: THEME_COLORS.warning,
+    expect(getSecretRotationBadge({ valueChangedAt: NOW - 80 * DAY_MS }, 90, NOW)).toEqual({
+      text: "80d",
+      label: "due soon",
+      tone: "warning",
       status: "due_soon",
     });
   });
 
   test("prefers the secret policy over the environment policy", () => {
-    expect(
-      getSecretRotationBadge({ valueChangedAt: NOW - 100 * DAY_MS, rotateEveryDays: 365 }, 90, NOW)
-        ?.status,
-    ).toBe("ok");
+    const badge = getSecretRotationBadge(
+      { valueChangedAt: NOW - 100 * DAY_MS, rotateEveryDays: 365 },
+      90,
+      NOW,
+    );
+    expect(badge?.status).toBe("ok");
+    expect(badge?.label).toBeNull();
   });
 
   test("renders fresh secrets as under a day", () => {
@@ -64,7 +69,7 @@ describe("parsePolicyInput", () => {
 
 describe("formatPolicyLabel", () => {
   test("formats a policy or nothing", () => {
-    expect(formatPolicyLabel(90)).toBe("↻ 90d");
+    expect(formatPolicyLabel(90)).toBe("90d");
     expect(formatPolicyLabel(undefined)).toBeNull();
   });
 });

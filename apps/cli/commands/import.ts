@@ -8,12 +8,11 @@ import {
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
 import type { SecretScope } from "../lib/types";
-import ora from "ora";
-import pc from "picocolors";
 import { getApi, type ProtectedApi } from "../lib/api";
-import { parseConvexError } from "../lib/cli";
+import { NO_PASSWORD_AVAILABLE_MESSAGE, NOT_LOGGED_IN_MESSAGE, parseConvexError } from "../lib/cli";
 import { findConfig } from "../lib/config";
 import { decryptSecretValue, encryptSecretValue } from "../lib/crypto";
+import { type Failure, toFailure } from "../lib/failure";
 import {
   applyImportPlan,
   buildImportPlan,
@@ -21,12 +20,15 @@ import {
   canDeleteSource,
   decideImport,
   type ExistingSecret,
-  formatImportPlan,
   ImportBatchError,
+  type ImportJson,
   type ImportPlan,
+  renderImportPlan,
   selectWrites,
+  toImportJson,
 } from "../lib/import-plan";
 import {
+  createDefaultSourceDeps,
   type ImportFormat,
   ImportSourceError,
   readImportSource,
@@ -34,7 +36,11 @@ import {
   type SourceOptions,
   type SourceResult,
 } from "../lib/import-sources";
+import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { findByIdOrName } from "../lib/location";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 import { resolveProjectKey, resolveUserKeys } from "./run";
 
 const log = createLogger("cli");
@@ -51,11 +57,13 @@ export interface ImportOptions extends Omit<SourceOptions, "format"> {
   dryRun?: boolean;
   yes?: boolean;
   deleteSource?: boolean;
+  json?: boolean;
 }
 
 class ImportAbort extends Error {
   constructor(
     message: string,
+    public readonly code: JsonErrorCode = "failed",
     public readonly exitCode = 1,
   ) {
     super(message);
@@ -67,22 +75,24 @@ function isInteractive(): boolean {
   return !!process.stdin.isTTY && !!process.stdout.isTTY;
 }
 
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
-
 function validateOptions(source: string | undefined, options: ImportOptions) {
+  if (options.json && !options.dryRun && !options.yes) {
+    throw new ImportAbort("--json needs --dry-run or --yes.", "invalid_option");
+  }
   if (options.scope && !VALID_SCOPES.includes(options.scope.toLowerCase())) {
-    throw new ImportAbort("--scope must be: client, server, or shared");
+    throw new ImportAbort("--scope must be: client, server, or shared", "invalid_option");
   }
   if (options.format && !["env", "json"].includes(options.format.toLowerCase())) {
-    throw new ImportAbort("--format must be: env or json");
+    throw new ImportAbort("--format must be: env or json", "invalid_option");
   }
   if (options.overwrite && options.skipExisting) {
-    throw new ImportAbort("Use either --overwrite or --skip-existing, not both.");
+    throw new ImportAbort("Use either --overwrite or --skip-existing, not both.", "invalid_option");
   }
   if (options.deleteSource && resolveSourceKind(source) !== "file") {
-    throw new ImportAbort("--delete-source only works when importing from a file.");
+    throw new ImportAbort(
+      "--delete-source only works when importing from a file.",
+      "invalid_option",
+    );
   }
 }
 
@@ -92,14 +102,15 @@ async function resolveProjectId(options: ImportOptions): Promise<string> {
   const configResult = await findConfig();
   if (configResult) return configResult.config.project_id;
   throw new ImportAbort(
-    "No project selected. Run 'relic init', pass --project <id>, or set RELIC_PROJECT_ID.",
+    "No project selected. Run `relic init`, pass --project <id>, or set RELIC_PROJECT_ID.",
+    "no_config",
   );
 }
 
 async function resolveEncryptedProjectKey(api: ProtectedApi, projectId: string) {
   const [project, user] = await Promise.all([api.getProject(projectId), api.getCurrentUser()]);
   if (project.isArchived) {
-    throw new ImportAbort(`Project "${project.name}" is archived.`);
+    throw new ImportAbort(`Project "${project.name}" is archived.`, "project_inaccessible");
   }
   if (project.ownerId === user.id) {
     return { project, encryptedProjectKey: project.encryptedProjectKey };
@@ -129,22 +140,28 @@ async function loadTarget(
   const { project, encryptedProjectKey } = await resolveEncryptedProjectKey(api, projectId);
 
   const environments = await api.getProjectEnvironments(projectId);
-  const environment = environments.find((e) => e.name === options.environment);
+  const environment = findByIdOrName(
+    environments,
+    options.environment,
+    (e) => e.name === options.environment,
+  );
   if (!environment) {
     const available = environments.map((e) => e.name).join(", ") || "none";
     throw new ImportAbort(
-      `Environment "${options.environment}" not found in ${project.name}. Available: ${available}`,
+      `Environment "${options.environment}" not found in "${project.name}". Available: ${available}`,
+      "environment_not_found",
     );
   }
 
   const envData = await api.getEnvironmentData(environment.id);
   const folder = options.folder
-    ? envData.folders.find((f) => f.name === options.folder)
+    ? findByIdOrName(envData.folders, options.folder, (f) => f.name === options.folder)
     : undefined;
   if (options.folder && !folder) {
     const available = envData.folders.map((f) => f.name).join(", ") || "none";
     throw new ImportAbort(
-      `Folder "${options.folder}" not found in ${environment.name}. Create it in the TUI first. Available: ${available}`,
+      `Folder "${options.folder}" not found in "${environment.name}". Create it in the TUI first. Available: ${available}`,
+      "folder_not_found",
     );
   }
 
@@ -186,21 +203,13 @@ function printPlan(
     .filter(Boolean)
     .join(" / ");
 
-  console.log();
-  console.log(`  ${pc.bold("Import plan")}  ${pc.dim(source.label)} ${pc.dim("→")} ${destination}`);
-  console.log();
-  for (const line of formatImportPlan(plan, mode)) {
-    console.log(line);
-  }
-  for (const warning of source.warnings) {
-    console.log(`  ${pc.yellow("!")} ${pc.yellow(warning)}`);
-  }
-  if (source.warnings.length > 0) console.log();
+  renderImportPlan(plan, { source: source.label, destination, mode });
+  for (const warning of source.warnings) ui.out.warn(warning);
 }
 
 async function promptConflictMode(conflicts: number): Promise<ConflictMode> {
   const choice = await p.select({
-    message: `${plural(conflicts, "secret")} already exist with different values`,
+    message: `${ui.plural(conflicts, "secret")} already exist with different values`,
     options: [
       { value: "overwrite", label: "Overwrite them with the imported values" },
       { value: "skip", label: "Keep the current values, import only new secrets" },
@@ -208,7 +217,7 @@ async function promptConflictMode(conflicts: number): Promise<ConflictMode> {
     ],
   });
   if (p.isCancel(choice) || choice === "cancel") {
-    throw new ImportAbort("Import cancelled", 0);
+    throw new ImportAbort("Cancelled. Nothing was imported.", "failed", 0);
   }
   return choice as ConflictMode;
 }
@@ -227,9 +236,7 @@ async function maybeDeleteSource(
   if (!options.deleteSource || !source.filePath) return;
 
   if (!canDeleteSource(plan, mode)) {
-    console.log(
-      `  ${pc.yellow("!")} ${pc.yellow(`Not deleting ${source.label}: some entries were not imported.`)}`,
-    );
+    ui.out.warn(`Kept "${source.label}" because some entries were not imported`);
     return;
   }
 
@@ -237,25 +244,32 @@ async function maybeDeleteSource(
     ? await promptConfirm(`Delete ${source.label}?`)
     : options.yes === true;
   if (!confirmed) {
-    console.log(pc.dim(`  Kept ${source.label}.`));
+    ui.out.note(`Kept "${source.label}"`);
     return;
   }
 
   await unlink(source.filePath);
-  console.log(`  ${pc.green("✓")} Deleted ${source.label}`);
+  ui.out.ok(`Deleted "${source.label}"`);
 }
 
-function printNextSteps(source: SourceResult, options: ImportOptions) {
-  const runCommand = `relic run -e ${options.environment}${options.folder ? ` -f ${options.folder}` : ""} -- <command>`;
-  console.log();
-  console.log(`  ${pc.dim("Next steps:")}`);
-  if (source.kind === "file" && source.format === "env" && !options.deleteSource) {
-    console.log(
-      `    ${pc.dim("•")} Delete ${pc.white(source.label)} so plaintext secrets don't stay on disk`,
-    );
+/** The secrets are stored by now, so a file that cannot be deleted is not a failed import. */
+async function deleteSourceSilently(source: SourceResult): Promise<boolean> {
+  if (!source.filePath) return false;
+  try {
+    await unlink(source.filePath);
+    return true;
+  } catch {
+    return false;
   }
-  console.log(`    ${pc.dim("•")} Load secrets from Relic instead: ${pc.cyan(runCommand)}`);
-  console.log();
+}
+
+function printNextSteps(source: SourceResult, target: ImportTarget, options: ImportOptions) {
+  const runCommand = `relic run -e ${target.environmentName}${target.folderName ? ` -f ${target.folderName}` : ""} -- <command>`;
+  ui.out.blank();
+  if (source.kind === "file" && source.format === "env" && !options.deleteSource) {
+    ui.out.hint(`Delete ${source.label} so plaintext secrets don't stay on disk`);
+  }
+  ui.out.hint(`Load secrets from Relic instead with \`${runCommand}\``);
 }
 
 async function runImport(source: string | undefined, options: ImportOptions, startTime: number) {
@@ -263,26 +277,30 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
   const defaultScope = options.scope?.toLowerCase() as SecretScope | undefined;
   const format = options.format?.toLowerCase() as ImportFormat | undefined;
 
-  const spinner = ora("Checking authentication...").start();
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
   const api = getApi();
   let sourceResult: SourceResult;
   let target: ImportTarget;
+  let projectId: string;
 
   try {
     const sessionValidation = await validateSession();
     if (!sessionValidation.isValid || sessionValidation.isExpired) {
-      throw new ImportAbort("Not logged in. Run 'relic login' first.");
+      throw new ImportAbort(NOT_LOGGED_IN_MESSAGE);
     }
     if (!(await hasPassword()) || !(await getPasswordFromStorage())) {
-      throw new ImportAbort(
-        "No password available. Run 'relic' to set up or unlock your password.",
-      );
+      throw new ImportAbort(NO_PASSWORD_AVAILABLE_MESSAGE);
     }
 
-    const projectId = await resolveProjectId(options);
+    projectId = await resolveProjectId(options);
 
     spinner.text = "Reading source...";
-    sourceResult = await readImportSource(source, { ...options, format });
+    sourceResult = await readImportSource(
+      source,
+      { ...options, format },
+      createDefaultSourceDeps({ childStdin: json ? "ignore" : "inherit" }),
+    );
 
     spinner.text = "Loading target environment...";
     target = await loadTarget(api, projectId, options);
@@ -292,11 +310,23 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
 
   const plan = buildImportPlan(sourceResult, target.existing, defaultScope);
   const explicitMode = options.overwrite ? "overwrite" : options.skipExisting ? "skip" : undefined;
-  printPlan(sourceResult, target, plan, explicitMode);
+  const printResult = (status: ImportJson["status"], sourceDeleted = false) =>
+    printJson(
+      toImportJson(plan, {
+        status,
+        projectId,
+        environment: target.environmentName,
+        folder: target.folderName ?? null,
+        mode: explicitMode,
+        warnings: sourceResult.warnings,
+        sourceDeleted: options.deleteSource ? sourceDeleted : undefined,
+      }),
+    );
+  if (!json) printPlan(sourceResult, target, plan, explicitMode);
 
   if (options.dryRun) {
-    console.log(pc.dim("  Dry run: nothing was imported."));
-    console.log();
+    if (json) printResult("planned");
+    else ui.out.note("Dry run. Nothing was imported.");
     trackEvent("cli_import_completed", {
       source: sourceResult.kind,
       dry_run: true,
@@ -308,13 +338,13 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
   }
 
   let mode: ConflictMode;
-  const decision = decideImport(plan, { ...options, interactive: isInteractive() });
+  const decision = decideImport(plan, { ...options, interactive: !json && isInteractive() });
   switch (decision.action) {
     case "error":
-      throw new ImportAbort(decision.message);
+      throw new ImportAbort(decision.message, "invalid_option");
     case "nothing":
-      console.log(pc.dim("  Nothing to import."));
-      console.log();
+      if (json) printResult("imported");
+      else ui.out.note("Nothing to import");
       return;
     case "prompt-conflicts":
       mode = await promptConflictMode(plan.overwrite.length);
@@ -324,8 +354,8 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
       const where = target.folderName
         ? `${target.environmentName}/${target.folderName}`
         : target.environmentName;
-      if (!(await promptConfirm(`Import ${plural(writes, "secret")} into ${where}?`))) {
-        throw new ImportAbort("Import cancelled", 0);
+      if (!(await promptConfirm(`Import ${ui.plural(writes, "secret")} into ${where}?`))) {
+        throw new ImportAbort("Cancelled. Nothing was imported.", "failed", 0);
       }
       mode = "skip";
       break;
@@ -335,9 +365,10 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
   }
 
   const writes = selectWrites(plan, mode);
-  const uploadSpinner = ora(
-    `Encrypting and uploading ${plural(writes.length, "secret")}...`,
-  ).start();
+  const uploadSpinner = ora({
+    text: `Encrypting and uploading ${ui.plural(writes.length, "secret")}...`,
+    isSilent: json,
+  }).start();
   const result = await applyImportPlan(writes, {
     environmentId: target.environmentId,
     folderId: target.folderId,
@@ -360,7 +391,7 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
   ]
     .filter(Boolean)
     .join(", ");
-  uploadSpinner.succeed(pc.green(`Imported ${plural(writes.length, "secret")} (${summary})`));
+  if (!json) uploadSpinner.succeed(`Imported ${ui.plural(writes.length, "secret")} (${summary})`);
 
   trackEvent("cli_import_completed", {
     source: sourceResult.kind,
@@ -374,8 +405,27 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
     duration_ms: Date.now() - startTime,
   });
 
+  if (json) {
+    const deleted =
+      !!options.deleteSource &&
+      canDeleteSource(plan, mode) &&
+      (await deleteSourceSilently(sourceResult));
+    printResult("imported", deleted);
+    return;
+  }
+
   await maybeDeleteSource(sourceResult, plan, mode, options);
-  printNextSteps(sourceResult, options);
+  printNextSteps(sourceResult, target, options);
+}
+
+function batchErrorMessage(err: ImportBatchError): string {
+  return `${err.message}: ${parseConvexError(err.cause).message}`;
+}
+
+function toImportFailure(err: unknown): Failure {
+  if (!(err instanceof ImportBatchError)) return toFailure(err);
+  const message = batchErrorMessage(err);
+  return err.written > 0 ? { code: "failed", message } : { ...toFailure(err.cause), message };
 }
 
 export default async function importSecrets(source: string | undefined, options: ImportOptions) {
@@ -390,10 +440,12 @@ export default async function importSecrets(source: string | undefined, options:
   try {
     await runImport(source, options, startTime);
   } catch (err) {
+    const failure = options.json ? toImportFailure(err) : null;
+    if (failure) printJsonError(failure);
+
     if (err instanceof ImportAbort) {
-      if (err.message) {
-        const output = err.exitCode === 0 ? pc.dim(`  ${err.message}`) : pc.red(`  ${err.message}`);
-        console.error(output);
+      if (err.message && !failure) {
+        ui.err[err.exitCode === 0 ? "note" : "fail"](err.message);
       }
       if (err.exitCode !== 0) {
         trackEvent("cli_import_completed", { success: false, duration_ms: Date.now() - startTime });
@@ -408,9 +460,9 @@ export default async function importSecrets(source: string | undefined, options:
       err instanceof ImportSourceError
         ? err.message
         : err instanceof ImportBatchError
-          ? `${err.message}: ${parseConvexError(err.cause).message}`
+          ? batchErrorMessage(err)
           : parseConvexError(err).message;
-    ora().fail(pc.red(message));
+    if (!failure) ui.err.fail(message);
     await exitWithTelemetry(1);
   }
 }

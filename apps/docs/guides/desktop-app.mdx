@@ -1,10 +1,10 @@
 ---
 title: Desktop app
-description: Find and add personal vault items from a macOS menu bar palette, and approve AI agent requests with Touch ID.
-keywords: ["desktop", "macos", "menu bar", "palette", "touch id", "approval", "mcp"]
+description: Browse your vault and projects on macOS, show or copy a secret with Touch ID, and approve AI agent requests.
+keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp"]
 ---
 
-Relic Desktop is a small macOS app (macOS 14 or later) that sits in the menu bar. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
+Relic Desktop is a small macOS app (macOS 14 or later) with a main window, a menu bar icon and a command palette. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
 
 <Frame caption="The palette lists vault items by name, with expiry and link counts. Values never appear.">
   <img src="/assets/desktop-palette.png" alt="Relic Desktop palette listing personal vault items" />
@@ -18,17 +18,108 @@ brew install --cask heycupola/tap/relic-desktop
 
 You can also download the signed app from [GitHub Releases](https://github.com/heycupola/relic/releases?q=desktop).
 
-Open the app, choose your `relic` binary in **Settings**, check the path, and click **Trust**. Sign in with `relic login` first if you haven't.
+Sign in with `relic login` first if you haven't. Then open the app. Its window shows **Connect the Relic CLI**. Enter the path of your `relic` binary, which `which relic` prints in Terminal, or click **Choose…**. Check the path and click **Trust**, then unlock with Touch ID or your Mac password.
 
-## Find and add credentials
+After a CLI update, the app asks you to trust the file again.
 
-Press **⌃⌥R** to open the palette from anywhere. It lists your [personal vault](/guides/personal-vault) items by name and never shows values.
+## Find your way around
 
-- **⌘N** adds an API key, login, or secret. **⌘G** generates a value. **⌘↩** saves.
-- **⌘5** shows expired items, items due in the next 30 days, and unreadable certificates.
-- **⌘R** reloads and **⌘L** locks.
+The window has three columns.
 
-The palette unlocks with Touch ID or your Mac password.
+- The sidebar has your [personal vault](/guides/personal-vault), then your projects: your own, those of each organization, **Shared with Me**, and **Archived**. Open a project to see its environments, and an environment to see its folders.
+- The list shows what is in the place you selected.
+- The detail pane shows the row you selected.
+
+Sort items and secrets by name or date modified in **View > Sort By**.
+
+The window opens when you start the app, at the place you used last. If macOS starts the app at login, only the menu bar icon appears. The app is in the Dock while the main window or **Settings** is open. When you close both, it keeps running in the menu bar. To open the window again, click the menu bar icon and press **⌘O**.
+
+## Browse your vault
+
+- **All Items** and the section for each kind list your items by name. **Review** holds expired items, items due in the next 30 days, and unreadable certificates.
+- The detail pane shows the selected item's reference, expiration, modified date, links to project environments, and field names. The app can't show or copy the values of vault items.
+
+**Copy** beside the reference copies the ID that commands such as `relic vault link` take.
+
+## Show and copy a secret
+
+Select an environment or a folder in the sidebar, then a secret in the list. Its value stays hidden until you ask for it.
+
+- **Show** displays the value for 30 seconds. It also hides when you select something else, close the window, or lock the app.
+- **Copy** puts the value on the clipboard without showing it. The app clears it after 30 seconds, unless you copied something else in the meantime.
+- **Secret > Copy as KEY=value** copies a line for a `.env` file.
+
+Show and Copy ask for Touch ID or your Mac password every time. Only copying a value that is on screen doesn't ask again.
+
+Values in a [protected environment](/guides/protected-environments) can't be shown or copied in the app. There is one exception: with CLI 0.16.1, an earlier version can be shown while you hold an access grant for it.
+
+Open **History** under a secret to see its [earlier versions](/guides/secret-history). Select a version, then click **Show Value** to see it, or **Restore…** to make it the current value again.
+
+## Add and change secrets
+
+Click **+** or press **⌘N** in an environment to add a secret. The value you type is hidden until you click the eye. The Relic CLI encrypts it on your Mac before it is sent.
+
+**Secret > Edit Value…** replaces the value, and the old one goes to the history. To change only the scope, leave the value empty. **Secret > Delete…** asks first, and **Edit > Undo** brings the secret back.
+
+## Manage projects
+
+Select a project to see its ID and the secrets that are overdue or due soon. The commands below are in the **Project** menu and in the menu you get when you Control-click a row. Commands that your role doesn't allow are disabled or left out.
+
+- **Environments and folders:** create, rename, or delete them. You can delete one only when it is empty, and you can't undo it. After a rename, commands, CI jobs, and `relic.toml` files that use the old name fail.
+- **Projects:** create, rename, archive, or unarchive them. Secrets in an archived project can't be read or changed. If a new or unarchived project costs money, the app shows the price and asks first.
+- **[Organizations](/guides/organizations):** create a project in an organization, or move a personal one there. You can't move it back. **Every member** on the project's page sets what all members can do.
+- **[Rotation policies](/guides/rotation):** set how old a value may get, for an environment or for one secret. Relic marks the secrets that are due. It doesn't change their values.
+
+## Update the CLI for all features
+
+Browsing projects, showing and copying values, and adding, editing, and deleting secrets work with CLI 0.16.1. You need a newer CLI to:
+
+- restore a version or undo a delete
+- set or remove a rotation policy
+- unarchive a project
+- change a scope without entering the value again
+- change **Every member** for an existing project
+- see who is signed in
+- see when a secret was modified and who changed it last, and sort secrets by date
+- see which environments are protected before you ask for a value
+
+With a newer CLI, each time the app reads a value for Show or Copy, the read is also recorded in the project's [activity log](/configuration/audit-logs), with the secret's name and not its value.
+
+## Use the palette and shortcuts
+
+Press **⌃⌥R** to open the palette from anywhere, or click the menu bar icon. It finds vault items. Type to search, and press **↩** to copy the selected item's reference.
+
+These shortcuts work in the window and in the palette:
+
+| Keys | Action |
+| --- | --- |
+| **⌘N** | Add an API key, login, or secret to your vault. **⌘G** generates a value and **⌘↩** saves. In the window, **⌘N** adds what the list shows. |
+| **⌘1** to **⌘4** | Show all items, API keys, logins, or secrets in your vault |
+| **⌘5** | Show items to review |
+| **⇧⌘C** | Copy the selected item's reference |
+| **⌘R** | Reload |
+| **⌘L** | Lock |
+| **⌘,** | Open **Settings** |
+
+These work in the window:
+
+| Keys | Action |
+| --- | --- |
+| **⌘F** | Search the list |
+| **⌘Y** or **Space** | Show or hide the selected secret's value |
+| **⇧⌘C** or **↩** | Copy the selected secret's value |
+| **⌥⇧⌘C** | Copy it as `KEY=value` |
+| **⌘E** | Edit its value |
+| **⌘⌫** | Delete it |
+| **⇧⌘N** | Add a folder |
+| **⌥⌘N** | Add an environment |
+| **⌘L** | Unlock when locked |
+
+## Settings
+
+**Settings** is a separate window. Choose the trusted `relic` file, the auto-lock time, and the palette shortcut there. You can also turn off Touch ID for unlocking, which asks for Touch ID or your Mac password first. Show and Copy still ask.
+
+**Clear the clipboard after saving a pasted value** clears what you pasted into a value field once it is saved.
 
 <Frame caption="New Credential sends the value to the Relic CLI over stdin. The app never stores it.">
   <img src="/assets/desktop-add.png" alt="New Credential form with a generated API key" />
@@ -46,4 +137,4 @@ If the app isn't running, the CLI falls back to its usual approval prompt.
 
 ## Updates
 
-Release builds check for updates with Sparkle. The app only installs updates that carry a valid signature. Turn automatic checks on or off in **Settings**, or choose **Check for Updates…**.
+Release builds check for updates with Sparkle. The app only installs updates that carry a valid signature. Turn automatic checks on or off in **Settings**, or choose **Check for Updates…** in the **Relic Desktop** menu.

@@ -30,14 +30,20 @@ relic access protect -e production
 relic access unprotect -e production
 ```
 
+With `--json`, both print the new state:
+
+```json
+{ "projectId": "jx7abc123", "environment": "production", "isProtected": true }
+```
+
 Environment metadata returned by the API includes `isProtected`, and the
 project audit log records the change. Protection is opt-in per environment and
 does not change existing records, shares or ciphertext.
 
 ## Reading a protected environment
 
-`relic run`, `relic shell`, `relic push` and `relic history --reveal` all read
-values. For a protected environment they require an active grant that covers
+`relic run`, `relic shell`, `relic push`, `relic export`, `relic secrets get`
+and `relic history --reveal` all read values. For a protected environment they require an active grant that covers
 the environment, folder and keys being released.
 
 The CLI finds a matching approved grant for your account automatically and
@@ -47,6 +53,7 @@ uses it. Pass `--grant <id>` to pin a specific grant:
 relic run -e production -- npm start
 relic shell -e production --grant <id>
 relic push -e production --target vercel --grant <id>
+relic secrets get API_KEY -e production --grant <id>
 relic history API_KEY -e production --reveal --grant <id>
 ```
 
@@ -75,6 +82,11 @@ Another active project member reviews and approves it:
 relic access list
 relic access approve <id> --duration 1h
 ```
+
+`relic access deny <id>` declines a request, and `relic access revoke <id>` ends
+a grant or withdraws your own request. With `--json`, both print
+`{ "id": "...", "status": "..." }`. The status is `denied`, `revoked` or
+`cancelled`.
 
 The approver must be a different member of the project. An owner can request
 access too, but cannot approve their own request; a collaborator (or another
@@ -110,8 +122,8 @@ An override:
 - is recorded in the audit log as `access.override_created`;
 - schedules an email notification to every project owner with the requester,
   location, reason and expiry;
-- is used exactly like an approved grant by `run`, `shell`, `push` and
-  `history --reveal`.
+- is used exactly like an approved grant by `run`, `shell`, `push`, `export`,
+  `secrets get` and `history --reveal`.
 
 An override is not a permanent permission. It expires, can be revoked, and
 requires the same member access as an approved grant.
@@ -121,8 +133,8 @@ requires the same member access as an approved grant.
 The server checks protection at every endpoint that would release secret
 ciphertext or a wrapped project key:
 
-- `secret.exportSecrets` (session and API key reads used by `run`, `shell` and
-  `push`) requires an active protected-read grant covering the released keys,
+- `secret.exportSecrets` (session and API key reads used by `run`, `shell`,
+  `push`, `export` and `secrets get`) requires an active protected-read grant covering the released keys,
   records an `access.grant_used` audit entry, and returns the grant metadata
   that authorized the read.
 - `secretHistory.revealSecretHistoryByKey` (used by `history --reveal`) requires
@@ -155,7 +167,14 @@ All lifecycle events are recorded on the project with no secret material:
   override, with the grant ID, requester, approver, location and key count.
 - `access.grant_revoked` — a grant was denied, revoked or withdrawn.
 
+In other environments, pass `--audit` to `relic secrets get` or
+`relic history --reveal` to record the read.
+
 ## Limits
+
+Protection covers reading. Setting or deleting a secret, rolling one back, or
+changing its scope releases no value, so it needs write access to the project
+and no grant. Each of these changes is in the project audit log.
 
 Protection cannot recall values already read, invalidate a credential at its
 provider, or stop a process that is already running. Use provider-issued

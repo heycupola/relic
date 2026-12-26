@@ -1,11 +1,16 @@
-import { beforeAll, describe, expect, test } from "bun:test";
+import { beforeAll, describe, expect, spyOn, test } from "bun:test";
+import * as auth from "@repo/auth";
 import {
   createProjectKey,
+  encryptPrivateKeyWithPassword,
   encryptWithAES,
   exportPublicKey,
   generateRSAKeyPair,
+  generateSalt,
 } from "@repo/crypto";
-import { openVaultItem, sealVaultItem, type VaultRecord } from "./vault-store";
+import * as apiModule from "./api";
+import { VaultItemNotFoundError } from "./vault-model";
+import { getVaultItem, openVaultItem, sealVaultItem, type VaultRecord } from "./vault-store";
 
 async function owner(id: string) {
   const pair = await generateRSAKeyPair();
@@ -117,4 +122,25 @@ describe("vault envelopes", () => {
       await expect(sealVaultItem(alice, { ...record, links })).rejects.toThrow();
     }
   });
+});
+
+test("a missing item is a VaultItemNotFoundError", async () => {
+  const password = "synthetic master password";
+  const pair = await generateRSAKeyPair();
+  const salt = generateSalt();
+  const encryptedPrivateKey = await encryptPrivateKeyWithPassword(pair.privateKey, password, salt);
+  const publicKey = await exportPublicKey(pair.publicKey);
+  const apiSpy = spyOn(apiModule, "getApi").mockReturnValue({
+    getFullUser: async () => ({ id: "alice", publicKey, encryptedPrivateKey, salt }),
+    withClient: async () => null,
+  } as unknown as apiModule.ProtectedApi);
+  const passwordSpy = spyOn(auth, "getPasswordFromStorage").mockResolvedValue(password);
+  try {
+    const err = await getVaultItem(crypto.randomUUID()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(VaultItemNotFoundError);
+    expect(err).toMatchObject({ code: "item_not_found", message: "Vault item not found." });
+  } finally {
+    apiSpy.mockRestore();
+    passwordSpy.mockRestore();
+  }
 });

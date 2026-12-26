@@ -2,9 +2,10 @@
 
 import { api } from "@repo/backend";
 import { useAction, useConvexAuth, useQuery } from "convex/react";
-import { Check, CheckCircle, LoaderCircle } from "lucide-react";
+import { Check, CheckCircle } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AccountHeading, AccountLink, AccountShell } from "@/components/account-shell";
+import { DotSpinner } from "@/components/dot-spinner";
 import { Trans, useI18n, type MessageKey } from "@/lib/i18n";
 import { useLocalizedPlans } from "@/lib/i18n/plans";
 import { trackWebEvent } from "@/lib/posthog";
@@ -116,10 +117,7 @@ export default function SubscriptionSuccessPage() {
             {isPending && !showPendingStatus ? null : (
               <>
                 {isPending ? (
-                  <LoaderCircle
-                    className="mt-0.5 size-4 shrink-0 text-ink motion-safe:animate-spin"
-                    aria-hidden="true"
-                  />
+                  <DotSpinner shape="atom" className="mt-0.5 text-ink" />
                 ) : activation === "active" ? (
                   <CheckCircle className="mt-0.5 size-4 shrink-0 text-ink" aria-hidden="true" />
                 ) : null}
