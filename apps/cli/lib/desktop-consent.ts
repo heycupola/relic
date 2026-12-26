@@ -11,6 +11,7 @@ import {
   readResponseLine,
 } from "./desktop-socket";
 import type { JsonErrorCode } from "./json";
+import { stdinChunks } from "./stdin";
 
 export const DESKTOP_CONSENT_PROTOCOL_VERSION = 2;
 export const MAX_CONSENT_MESSAGE_BYTES = 1024 * 1024;
@@ -128,10 +129,17 @@ export function assertDesktopAllowed(env: NodeJS.ProcessEnv = process.env): void
   }
 }
 
+type TicketInput = { isTTY?: boolean } & AsyncIterable<Uint8Array | string>;
+
+function standardInput(): TicketInput {
+  return {
+    isTTY: !!process.stdin.isTTY,
+    [Symbol.asyncIterator]: () => stdinChunks()[Symbol.asyncIterator](),
+  };
+}
+
 /** Reads `{"ticket":"<64 hex>"}` from stdin. */
-export async function readTicket(
-  stdin: { isTTY?: boolean } & AsyncIterable<Uint8Array | string> = process.stdin,
-): Promise<string> {
+export async function readTicket(stdin: TicketInput = standardInput()): Promise<string> {
   if (stdin.isTTY) throw invalidTicket();
   const chunks: Uint8Array[] = [];
   let total = 0;

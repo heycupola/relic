@@ -124,6 +124,7 @@ export function readResponseLine(
       clearTimeout(timer);
       socket.off("data", onData);
       socket.off("error", onError);
+      socket.off("end", onClose);
       socket.off("close", onClose);
       signal?.removeEventListener("abort", onAbort);
       if (err) reject(err);
@@ -142,12 +143,15 @@ export function readResponseLine(
     };
     const onError = (err: Error) =>
       finish(new DesktopSocketError(err.message, "error", { cause: err }));
+    // "end" as well as "close": when the app goes away while a long request is still being
+    // written, Bun 1.3.11 reports the end of its side and neither an error nor a close.
     const onClose = () =>
       finish(new DesktopSocketError("Relic Desktop closed the connection", "closed"));
     const onAbort = () =>
       finish(new DesktopSocketError("approval request was cancelled", "cancelled"));
     socket.on("data", onData);
     socket.once("error", onError);
+    socket.once("end", onClose);
     socket.once("close", onClose);
     signal?.addEventListener("abort", onAbort, { once: true });
     if (signal?.aborted) onAbort();
