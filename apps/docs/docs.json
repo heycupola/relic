@@ -92,6 +92,7 @@
           "guides/web-vault",
           "guides/browser-extension",
           "guides/desktop-app",
+          "guides/raycast",
           "guides/editor",
           "guides/tui"
         ]
