@@ -265,6 +265,15 @@ enum ProjectArguments {
             + ["--duration=\(duration.rawValue)", "--reason=\(reason)"]
     }
 
+    static func reviewAccess(_ id: String, duration: AccessDuration?) throws(VaultError) -> [String] {
+        ["access", "approve", "--json", "--review"] + time(duration) + ["--", try reference(id)]
+    }
+
+    /// Reads the ticket from stdin.
+    static func approveAccess(_ id: String, duration: AccessDuration?) throws(VaultError) -> [String] {
+        ["access", "approve", "--json", "--desktop", "--stdin"] + time(duration) + ["--", try reference(id)]
+    }
+
     static func denyAccess(_ id: String) throws(VaultError) -> [String] {
         ["access", "deny", "--json", "--", try reference(id)]
     }
@@ -295,6 +304,10 @@ enum ProjectArguments {
     }
 
     // MARK: Parts
+
+    private static func time(_ duration: AccessDuration?) -> [String] {
+        duration.map { ["--duration=\($0.rawValue)"] } ?? []
+    }
 
     private static func email(_ email: String) throws(VaultError) -> String {
         guard email.contains(where: { !$0.isWhitespace }) else { throw .invalidInput("Enter an email address.") }

@@ -9,6 +9,18 @@ public enum AccessDuration: String, CaseIterable, Sendable {
     case h8 = "8h"
     case h24 = "24h"
 
+    var milliseconds: Int {
+        switch self {
+        case .m15: 15 * 60_000
+        case .m30: 30 * 60_000
+        case .h1: 60 * 60_000
+        case .h2: 2 * 60 * 60_000
+        case .h4: 4 * 60 * 60_000
+        case .h8: 8 * 60 * 60_000
+        case .h24: 24 * 60 * 60_000
+        }
+    }
+
     /// The CLI ends an override after four hours at the latest.
     public static let forOverride: [AccessDuration] = [.m15, .m30, .h1, .h2, .h4]
 }

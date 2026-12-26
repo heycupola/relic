@@ -9,6 +9,12 @@ enum VaultArguments {
         ["vault", "show", "--json", "--", try reference(id)]
     }
 
+    /// Reads the ticket from stdin and prints the field's value.
+    static func reveal(_ field: String, of id: String) throws(VaultError) -> [String] {
+        guard VaultDetailDecoder.isFieldName(field) else { throw .invalidInput("That isn't a valid field.") }
+        return ["vault", "reveal", "--json", "--desktop", "--stdin", "--", try reference(id), field]
+    }
+
     /// `--merge` keeps every field that isn't sent. The form without it replaces the whole item and is
     /// never used.
     static func update(_ id: String, ifRevision revision: Int) throws(VaultError) -> [String] {

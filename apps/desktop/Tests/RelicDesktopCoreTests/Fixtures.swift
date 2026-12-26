@@ -93,6 +93,13 @@ final class MockRunner: CommandRunning, @unchecked Sendable {
         lock.withLock { _requests.append(request) }
         return try respond(request)
     }
+
+    /// Notes the late input as the request's stdin. The process is this one.
+    func run(_ request: CommandRequest, lateInput: @escaping @Sendable (Int32) -> Data?) async throws -> CommandResult {
+        var request = request
+        request.standardInput = lateInput(getpid())
+        return try await run(request)
+    }
 }
 
 /// Deterministic byte source cycling through a fixed sequence.
@@ -197,6 +204,11 @@ actor MockVaultClient: VaultClient, SessionClient {
 
     func link(_ link: NewVaultLink, of id: String) async throws {
         try await change("link \(id) \(link.variable)\(link.replacesExisting ? " replacing" : "")")
+    }
+
+    func value(ofField field: String, item id: String, revision: Int) async throws -> SecretValue {
+        try await change("reveal \(id) \(field) \(revision)")
+        return SecretValue("synthetic-field")
     }
 
     func unlink(_ link: VaultLink, of id: String) async throws { try await change("unlink \(id) \(link.variable)") }

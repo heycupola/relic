@@ -53,6 +53,10 @@ public enum VaultError: Error, Equatable, Sendable {
     case itemChanged
     /// The place of a new link has the variable already. Nothing happened yet.
     case linkWouldReplace(variable: String, place: String)
+    /// The CLI and this app couldn't agree that the person confirmed the action. Nothing happened.
+    case confirmationFailed
+    /// What the person looked at isn't what the CLI found. Nothing happened. Load it again.
+    case reviewChanged
 
     public var title: String {
         switch self {
@@ -86,6 +90,8 @@ public enum VaultError: Error, Equatable, Sendable {
         case .typedPasswordIncorrect: "Incorrect password"
         case .itemChanged: "Changed elsewhere"
         case .linkWouldReplace: "The variable exists"
+        case .confirmationFailed: "Not confirmed"
+        case .reviewChanged: "Changed since you looked"
         }
     }
 
@@ -151,6 +157,10 @@ public enum VaultError: Error, Equatable, Sendable {
             "The item was changed on another device. Save again to change it anyway."
         case .linkWouldReplace(let variable, let place):
             "\(place) already has \(variable). Your personal runs would get the vault’s value instead."
+        case .confirmationFailed:
+            "Relic Desktop and the Relic CLI couldn’t confirm this with each other. Nothing was done. Try again."
+        case .reviewChanged:
+            "This changed while you looked at it. Nothing was done."
         }
     }
 
@@ -199,7 +209,7 @@ extension VaultError {
              .notFound, .protectedEnvironment, .readOnly, .rateLimited, .planRequired, .outcomeUnknown,
              .replacementNotConfirmed, .busy, .commandFailed, .authenticationCancelled, .authenticationFailed,
              .authenticationUnavailable, .invalidInput, .locked, .typedPasswordIncorrect, .itemChanged,
-             .linkWouldReplace:
+             .linkWouldReplace, .confirmationFailed, .reviewChanged:
             false
         }
     }

@@ -452,7 +452,7 @@ public final class VaultStore {
 
     /// Runs `handler` inside every `lock()` and when the session ends, whatever caused it, so other
     /// stores can't outlive it.
-    func onLock(_ handler: @escaping @MainActor () -> Void) {
+    public func onLock(_ handler: @escaping @MainActor () -> Void) {
         lockHandlers.append(handler)
     }
 

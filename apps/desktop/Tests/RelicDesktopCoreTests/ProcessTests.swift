@@ -182,4 +182,61 @@ struct ProcessRunnerTests {
             try await runner.run(request("/nonexistent/relic"))
         }
     }
+
+    // MARK: Late input
+
+    /// Counts the calls and keeps the process IDs.
+    private final class Calls: @unchecked Sendable {
+        private let lock = NSLock()
+        private var ids: [Int32] = []
+        func add(_ id: Int32) { lock.withLock { ids.append(id) } }
+        var all: [Int32] { lock.withLock { ids } }
+    }
+
+    @Test func lateInputIsMadeFromTheRunningProcess() async throws {
+        let calls = Calls()
+        // The shell prints its own process ID, then what it reads until stdin is closed.
+        let result = try await runner.run(request("/bin/sh", ["-c", "echo $$; exec cat"])) { processID in
+            calls.add(processID)
+            return Data("for \(processID)".utf8)
+        }
+        let id = try #require(calls.all.first)
+        #expect(calls.all == [id])
+        #expect(result.status == 0)
+        #expect(String(decoding: result.stdout, as: UTF8.self) == "\(id)\nfor \(id)")
+    }
+
+    @Test func noLateInputClosesStdin() async throws {
+        // The request's own input is not a second source.
+        let result = try await runner.run(request("/bin/cat", stdin: Data("unused".utf8))) { _ in nil }
+        #expect(result == CommandResult(status: 0))
+    }
+
+    @Test func aRunWithLateInputHasTheSameLimits() async throws {
+        let input: @Sendable (Int32) -> Data? = { _ in Data("x".utf8) }
+        let start = Date()
+        await #expect(throws: CommandRunnerError.timedOut) {
+            try await runner.run(request("/bin/sleep", ["10"], timeout: 0.3), lateInput: input)
+        }
+        await #expect(throws: CommandRunnerError.timedOut) {
+            try await runner.run(request("/bin/sh", ["-c", "trap '' TERM; while :; do /bin/sleep 1; done"], timeout: 0.3),
+                                 lateInput: input)
+        }
+        #expect(Date().timeIntervalSince(start) < 8)
+        await #expect(throws: CommandRunnerError.outputLimitExceeded) {
+            try await runner.run(request("/usr/bin/yes", limit: 4096), lateInput: input)
+        }
+        let environment = try await runner.run(request("/usr/bin/env", env: ["ONLY": "this"]), lateInput: input)
+        #expect(String(decoding: environment.stdout, as: UTF8.self) == "ONLY=this\n")
+        let unread = try await runner.run(request("/usr/bin/true")) { _ in Data(repeating: 0x61, count: 512 * 1024) }
+        #expect(unread.status == 0)
+    }
+
+    @Test func nothingIsMadeForAProcessThatDidntStart() async {
+        let calls = Calls()
+        await #expect(throws: CommandRunnerError.launchFailed) {
+            try await runner.run(request("/nonexistent/relic")) { calls.add($0); return nil }
+        }
+        #expect(calls.all.isEmpty)
+    }
 }

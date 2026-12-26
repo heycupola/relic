@@ -536,6 +536,16 @@ actor MockProjectClient: ProjectClient {
         return ProjectFixtures.access("acc_new", isGranted: true, endsAt: overrideEnd)
     }
 
+    func reviewAccess(_ id: String, for duration: AccessDuration?) async throws -> ConsentAction.AccessApprove {
+        try await change("review \(id) \(duration?.rawValue ?? "-")")
+        return ConsentFixtures.approval(requestId: id, durationMs: duration?.milliseconds ?? 1_800_000)
+    }
+
+    func approveAccess(_ review: ConsentAction.AccessApprove, for duration: AccessDuration?) async throws -> Date {
+        try await change("approve \(review.requestId) \(duration?.rawValue ?? "-")")
+        return overrideEnd
+    }
+
     func denyAccess(_ id: String) async throws { try await change("deny \(id)") }
     func revokeAccess(_ id: String) async throws { try await change("revoke \(id)") }
 

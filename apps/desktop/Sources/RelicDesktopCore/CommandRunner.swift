@@ -45,10 +45,14 @@ public enum CommandRunnerError: Error, Equatable, Sendable {
 
 public protocol CommandRunning: Sendable {
     func run(_ request: CommandRequest) async throws -> CommandResult
+    /// For input that depends on the process: `lateInput` is called once with the process ID, right after
+    /// the start. What it returns goes to stdin and is overwritten, and stdin is closed. Nil closes stdin
+    /// without writing. The call is over before `run` returns. The request's own `standardInput` isn't used.
+    func run(_ request: CommandRequest, lateInput: @escaping @Sendable (Int32) -> Data?) async throws -> CommandResult
 }
 
 /// Runs an executable directly (no shell) with an explicit argument array and environment,
-/// bounded output and a hard deadline. stdin is a pipe when data is provided, otherwise /dev/null.
+/// bounded output and a hard deadline. stdin is a pipe when there is input, otherwise /dev/null.
 public struct ProcessCommandRunner: CommandRunning {
     private static let ignoreSIGPIPE: Void = { signal(SIGPIPE, SIG_IGN) }()
 
@@ -57,14 +61,25 @@ public struct ProcessCommandRunner: CommandRunning {
     }
 
     public func run(_ request: CommandRequest) async throws -> CommandResult {
+        try await start(request, lateInput: nil)
+    }
+
+    public func run(_ request: CommandRequest,
+                    lateInput: @escaping @Sendable (Int32) -> Data?) async throws -> CommandResult {
+        try await start(request, lateInput: lateInput)
+    }
+
+    private func start(_ request: CommandRequest,
+                       lateInput: (@Sendable (Int32) -> Data?)?) async throws -> CommandResult {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try Self.runBlocking(request) })
+                continuation.resume(with: Result { try Self.runBlocking(request, lateInput: lateInput) })
             }
         }
     }
 
-    static func runBlocking(_ request: CommandRequest) throws -> CommandResult {
+    private static func runBlocking(_ request: CommandRequest,
+                                    lateInput: (@Sendable (Int32) -> Data?)?) throws -> CommandResult {
         let process = Process()
         process.executableURL = request.executableURL
         process.arguments = request.arguments
@@ -73,7 +88,7 @@ public struct ProcessCommandRunner: CommandRunning {
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
-        let stdinPipe: Pipe? = request.standardInput == nil ? nil : Pipe()
+        let stdinPipe: Pipe? = request.standardInput == nil && lateInput == nil ? nil : Pipe()
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
         process.standardInput = stdinPipe ?? FileHandle.nullDevice
@@ -109,7 +124,15 @@ public struct ProcessCommandRunner: CommandRunning {
             }
         }
 
-        if let stdinPipe, let input = request.standardInput {
+        if let stdinPipe, let lateInput {
+            let writer = stdinPipe.fileHandleForWriting
+            // On this thread, so that nothing is made for a process after its run ended.
+            let input = LateInput(lateInput(pid))
+            DispatchQueue.global(qos: .userInitiated).async {
+                input.write(to: writer)
+                try? writer.close()
+            }
+        } else if let stdinPipe, let input = request.standardInput {
             let writer = stdinPipe.fileHandleForWriting
             DispatchQueue.global(qos: .userInitiated).async {
                 try? writer.write(contentsOf: input)
@@ -132,6 +155,20 @@ public struct ProcessCommandRunner: CommandRunning {
         if timedOut || !state.hasExited { throw CommandRunnerError.timedOut }
         if state.overflowed { throw CommandRunnerError.outputLimitExceeded }
         return CommandResult(status: process.terminationStatus, stdout: stdout.data, stderr: stderr.data)
+    }
+}
+
+/// The only reference to the bytes, so that they are overwritten in place and not in a copy.
+private final class LateInput: @unchecked Sendable {
+    /// Used by one thread at a time.
+    private var data: Data?
+
+    init(_ data: Data?) { self.data = data }
+
+    func write(to writer: FileHandle) {
+        guard data != nil else { return }
+        try? writer.write(contentsOf: data!)
+        data!.resetBytes(in: 0..<data!.count)
     }
 }
 

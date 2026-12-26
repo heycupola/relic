@@ -71,6 +71,9 @@ public final class ApprovalResponder: @unchecked Sendable {
 /// A Unix-domain server for the CLI's approval requests. The directory is restricted to the
 /// current user, the socket lives inside it, and a random per-launch token authenticates
 /// clients and signs every decision.
+///
+/// It takes two messages. An `approval` (version 1) goes to the handler, which asks a person. A `consent`
+/// (version 2) is answered at once from the tickets, and never brings anything on screen.
 public final class ApprovalSocketServer: @unchecked Sendable {
     public struct Configuration: Sendable {
         public var directory: URL
@@ -98,6 +101,7 @@ public final class ApprovalSocketServer: @unchecked Sendable {
     public typealias Handler = @Sendable (IncomingApproval, ApprovalResponder) -> Void
 
     private let configuration: Configuration
+    private let tickets: ConsentTickets?
     private let handler: Handler
     private let lock = NSLock()
     private var listenFD: Int32 = -1
@@ -105,12 +109,16 @@ public final class ApprovalSocketServer: @unchecked Sendable {
     private var token: String?
     private var socketInode: ino_t?
     private var activeConnections: Set<Int32> = []
+    private var consentsInProgress: Set<String> = []
 
+    /// Without `tickets` every consent is refused as unsupported.
     public init(
         configuration: Configuration = Configuration(),
+        tickets: ConsentTickets? = nil,
         handler: @escaping Handler
     ) {
         self.configuration = configuration
+        self.tickets = tickets
         self.handler = handler
     }
 
@@ -426,13 +434,26 @@ public final class ApprovalSocketServer: @unchecked Sendable {
             lock.unlock()
         }
 
-        guard let line = readRequestLine(fd),
-              line.utf8.count <= ApprovalProtocol.maxMessageBytes,
-              let wire = try? JSONDecoder().decode(ApprovalWireRequest.self, from: Data(line.utf8))
-        else {
-            return
+        guard let line = readRequestLine(fd), let head = try? JSONDecoder().decode(MessageHead.self, from: line)
+        else { return }
+        switch (head.v, head.type) {
+        case (ApprovalProtocol.version, "approval"): answerApproval(fd, line)
+        case (ConsentProtocol.version, ConsentProtocol.requestType): answerConsent(fd, line)
+        default: return
         }
-        guard let expectedToken = currentToken else { return }
+    }
+
+    private struct MessageHead: Decodable {
+        let v: Int
+        let type: String
+    }
+
+    private func answerApproval(_ fd: Int32, _ line: Data) {
+        // The limit includes the line's end.
+        guard line.count < ApprovalProtocol.maxMessageBytes,
+              let wire = try? JSONDecoder().decode(ApprovalWireRequest.self, from: line),
+              let expectedToken = currentToken
+        else { return }
 
         let request: ApprovalPromptRequest
         do {
@@ -441,7 +462,7 @@ public final class ApprovalSocketServer: @unchecked Sendable {
             // Do not give a caller without the token any response at all.
             return
         } catch {
-            sendResponse(fd, id: wire.id, decision: .invalid, token: expectedToken)
+            sendLine(ApprovalWireResponse(id: wire.id, decision: .invalid, token: expectedToken), to: fd)
             return
         }
 
@@ -467,16 +488,47 @@ public final class ApprovalSocketServer: @unchecked Sendable {
             }
         }
         guard let decision else { return }
-        sendResponse(fd, id: wire.id, decision: decision, token: expectedToken)
+        sendLine(ApprovalWireResponse(id: wire.id, decision: decision, token: expectedToken), to: fd)
     }
 
-    private func readRequestLine(_ fd: Int32) -> String? {
+    private func answerConsent(_ fd: Int32, _ line: Data) {
+        // No answer for a caller without the token. The CLI then reads the token file again, which is how it
+        // recovers after the app was started anew.
+        guard let token = currentToken, let request = ConsentWireRequest(line: line), request.isAuthentic(token: token)
+        else { return }
+        guard beginConsent(request.id) else {
+            sendLine(ConsentWireResponse(to: request, decision: .invalid, token: token), to: fd)
+            return
+        }
+        defer { endConsent(request.id) }
+        let decision = tickets?.decide(ticketDigest: ConsentCrypto.digest(request.ticket), action: request.action,
+                                       processID: peerProcessID(fd)) ?? .unsupported
+        sendLine(ConsentWireResponse(to: request, decision: decision, token: token), to: fd)
+    }
+
+    /// False when another connection is being answered under this ID.
+    func beginConsent(_ id: String) -> Bool {
+        lock.withLock { consentsInProgress.insert(id).inserted }
+    }
+
+    func endConsent(_ id: String) {
+        lock.withLock { _ = consentsInProgress.remove(id) }
+    }
+
+    /// The process at the other end, from the kernel. Nil when it can't be told.
+    private func peerProcessID(_ fd: Int32) -> Int32? {
+        var processID: pid_t = 0
+        var length = socklen_t(MemoryLayout<pid_t>.size)
+        guard getsockopt(fd, SOL_LOCAL, LOCAL_PEERPID, &processID, &length) == 0, processID > 0 else { return nil }
+        return processID
+    }
+
+    /// One line without its end. The limit is the consent's, because only the whole line says what it is.
+    private func readRequestLine(_ fd: Int32) -> Data? {
         var buffer = Data()
+        var chunk = [UInt8](repeating: 0, count: 64 * 1024)
         let deadline = Date().addingTimeInterval(configuration.requestReadTimeout)
-        while buffer.count <= ApprovalProtocol.maxMessageBytes {
-            if let newline = buffer.firstIndex(of: 0x0a) {
-                return String(data: buffer[buffer.startIndex..<newline], encoding: .utf8)
-            }
+        while buffer.count < ConsentProtocol.maxMessageBytes {
             let remaining = deadline.timeIntervalSinceNow
             guard remaining > 0 else { return nil }
             var descriptor = pollfd(fd: fd, events: Int16(POLLIN), revents: 0)
@@ -487,9 +539,13 @@ public final class ApprovalSocketServer: @unchecked Sendable {
             }
             if ready == 0 { continue }
             guard (descriptor.revents & Int16(POLLIN)) != 0 else { return nil }
-            var chunk = [UInt8](repeating: 0, count: 4_096)
             let received = recv(fd, &chunk, chunk.count, 0)
             guard received > 0 else { return nil }
+            // Only the new part: a long line comes in many.
+            if let newline = chunk[0..<received].firstIndex(of: 0x0a) {
+                buffer.append(contentsOf: chunk[0..<newline])
+                return buffer.count < ConsentProtocol.maxMessageBytes ? buffer : nil
+            }
             buffer.append(contentsOf: chunk[0..<received])
         }
         return nil
@@ -505,13 +561,7 @@ public final class ApprovalSocketServer: @unchecked Sendable {
         return false
     }
 
-    private func sendResponse(
-        _ fd: Int32,
-        id: String,
-        decision: ApprovalDecision,
-        token: String
-    ) {
-        let response = ApprovalWireResponse(id: id, decision: decision, token: token)
+    private func sendLine(_ response: some Encodable, to fd: Int32) {
         guard var data = try? JSONEncoder().encode(response) else { return }
         data.append(0x0a)
         data.withUnsafeBytes { raw in

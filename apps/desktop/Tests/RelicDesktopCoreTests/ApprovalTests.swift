@@ -3,10 +3,12 @@ import Foundation
 import Testing
 @testable import RelicDesktopCore
 
-private func sampleRequest(
+func sampleRequest(
     command: [String] = ["npm", "run", "test"],
     cwd: String = "/work/app",
     keyNames: [String]? = ["API_KEY", "DATABASE_URL"],
+    keys: [String]? = nil,
+    folder: String? = "db",
     allowSession: Bool = true,
     timeoutMs: Double = 5_000
 ) -> ApprovalPromptRequest {
@@ -15,19 +17,20 @@ private func sampleRequest(
         cwd: cwd,
         projectId: "proj_123",
         environment: "development",
-        folder: "db",
+        folder: folder,
         scope: "server",
         credentialSource: "session",
         allowDangerousEnvDump: false,
         timeoutSeconds: 120,
         keyNames: keyNames,
+        keys: keys,
         allowSession: allowSession,
         sessionTtlMs: 900_000,
         timeoutMs: timeoutMs
     )
 }
 
-private func connectUnix(_ path: String) throws -> Int32 {
+func connectUnix(_ path: String) throws -> Int32 {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
     var address = sockaddr_un()
@@ -57,7 +60,7 @@ private func connectUnix(_ path: String) throws -> Int32 {
     return fd
 }
 
-private func writeAll(_ fd: Int32, _ data: Data) {
+func writeAll(_ fd: Int32, _ data: Data) {
     data.withUnsafeBytes { raw in
         guard let base = raw.baseAddress else { return }
         var written = 0
@@ -72,7 +75,7 @@ private func writeAll(_ fd: Int32, _ data: Data) {
     }
 }
 
-private func readLine(_ fd: Int32, timeout: TimeInterval = 3) -> String? {
+func readLine(_ fd: Int32, timeout: TimeInterval = 3) -> String? {
     var data = Data()
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
@@ -132,6 +135,44 @@ struct ApprovalProtocolTests {
         }
     }
 
+    @Test func aReviewedRunSaysWhatTheTerminalSays() throws {
+        let reviewed = sampleRequest(keys: ["API_KEY", "np\u{200B}m"], folder: nil)
+        #expect(try reviewed.validated() == reviewed)
+        #expect(ApprovalDisplay.folderText(reviewed) == "(root)")
+        #expect(ApprovalDisplay.reviewedRunLines(reviewed) == [
+            #"Only these keys: "API_KEY", "np\u{200B}m""#,
+            "MCP result: exit status only. Command output is discarded.",
+        ])
+        #expect(ApprovalDisplay.hasEscapedCharacters(in: reviewed))
+
+        let other = sampleRequest(folder: nil)
+        #expect(ApprovalDisplay.folderText(other) == "(all)")
+        #expect(ApprovalDisplay.reviewedRunLines(other).isEmpty)
+        #expect(!ApprovalDisplay.hasEscapedCharacters(in: other))
+        #expect(ApprovalDisplay.folderText(sampleRequest(keys: ["A"])) == "\"db\"")
+    }
+
+    @Test func theReviewedKeysAreOptionalAndBounded() throws {
+        let json = try JSONEncoder().encode(sampleRequest())
+        #expect(!String(decoding: json, as: UTF8.self).contains("\"keys\""))
+        #expect(try JSONDecoder().decode(ApprovalPromptRequest.self, from: json).keys == nil)
+        let reviewed = try JSONEncoder().encode(sampleRequest(keys: ["A", "B"]))
+        #expect(try JSONDecoder().decode(ApprovalPromptRequest.self, from: reviewed).keys == ["A", "B"])
+        for keys in [["", "OK"], Array(repeating: "KEY", count: 513), [String(repeating: "x", count: 257)],
+                     Array(repeating: String(repeating: "x", count: 256), count: 65)] {
+            #expect(throws: ApprovalProtocolError.invalidRequest("keys")) { try sampleRequest(keys: keys).validated() }
+        }
+    }
+
+    @Test func theDirectoryCantBeMovedByAVariable() {
+        let home = URL(fileURLWithPath: "/Users/tester")
+        func path(_ environment: [String: String]) -> String {
+            ApprovalPaths.defaultDirectory(environment: environment, home: home).path
+        }
+        #expect(path(["RELIC_DESKTOP_APPROVAL_DIR": "/tmp/other"]) == "/Users/tester/.config/relic/desktop")
+        #expect(path(["DEV": "true"]) == "/Users/tester/.config/relic-dev/desktop")
+    }
+
     @Test func quotesControlBidiAndNonASCIICharacters() {
         #expect(ApprovalDisplay.quote("say \"hi\" \\ ok") == "\"say \\\"hi\\\" \\\\ ok\"")
         #expect(ApprovalDisplay.quote("a\nb\tc\rd") == "\"a\\nb\\tc\\rd\"")
@@ -182,7 +223,7 @@ struct ApprovalProtocolTests {
     }
 }
 
-private final class ShortTempDirectory {
+final class ShortTempDirectory {
     let root: URL
     let url: URL
 
@@ -316,6 +357,26 @@ struct ApprovalSocketServerTests {
         let line = try #require(readLine(fd, timeout: 3))
         let json = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
         #expect(json["decision"] as? String == "timeout")
+    }
+
+    @Test func anApprovalLineIsAsLongAsTheCLISendsIt() throws {
+        let temp = try desktopDirectory()
+        let server = ApprovalSocketServer(configuration: .init(directory: temp.url)) { _, responder in
+            responder.respond(.allowOnce)
+        }
+        try server.start()
+        defer { server.stop() }
+        let wire = ApprovalWireRequest(v: 1, type: "approval", id: "request6", token: server.currentToken ?? "",
+                                       request: sampleRequest())
+        let json = try JSONEncoder().encode(wire)
+
+        // The CLI counts the line's end too. With it, the first line has 64 KiB and the second one byte more.
+        for (length, isAnswered) in [(64 * 1024 - 1, true), (64 * 1024, false)] {
+            let fd = try connectUnix(server.socketPath)
+            defer { close(fd) }
+            writeAll(fd, json + Data(repeating: 0x20, count: length - json.count) + Data([0x0A]))
+            #expect((readLine(fd, timeout: 2) != nil) == isAnswered)
+        }
     }
 
     @Test func stopRemovesSocketAndToken() throws {

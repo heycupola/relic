@@ -14,7 +14,7 @@ final class AppEnvironment {
     let router: WindowRouter
     let feedback: WindowFeedback
     let actions: ProjectActions
-    let approvals = ApprovalController()
+    let approvals: ApprovalController
     let updates: UpdateController
     let validator = ExecutableValidator()
     private(set) var hotKeyRegistered = true
@@ -35,14 +35,18 @@ final class AppEnvironment {
         let settings = AppSettings()
         let validator = ExecutableValidator()
         let runner = ProcessCommandRunner()
+        // The client makes the tickets and the approval socket answers from them.
+        let tickets = ConsentTickets()
         self.settings = settings
         self.updates = UpdateController()
+        self.approvals = ApprovalController(tickets: tickets)
         let makeClient: @MainActor () -> RelicCLIClient? = {
             settings.trustedExecutable.map { trusted in
                 RelicCLIClient(
                     trusted: trusted,
                     verify: { candidate throws(ExecutableTrustError) in try validator.verify(candidate) },
-                    runner: runner
+                    runner: runner,
+                    tickets: tickets
                 )
             }
         }
@@ -51,6 +55,7 @@ final class AppEnvironment {
             authenticator: LocalAuthenticator(),
             requiresAuthentication: { settings.requireAuthentication }
         )
+        store.onLock { tickets.removeAll() }
         // A value asks every time it is shown or copied. Nothing here looks at the setting that
         // the unlock follows, and `LocalAuthenticator` makes a new context for every prompt.
         let projects = ProjectStore(

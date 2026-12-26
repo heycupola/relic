@@ -86,6 +86,12 @@ public protocol ProjectClient: Sendable {
     /// Every call makes another override and emails every owner, so it is never tried again. The CLI asks
     /// nothing, so authenticate the person first.
     func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String) async throws -> AccessRequest
+    /// What approving a request gives, to whom and for how long. Changes nothing. Nil keeps the time that
+    /// was asked for. Throws `.unsupportedCLI` when the CLI can't be asked from here.
+    func reviewAccess(_ id: String, for duration: AccessDuration?) async throws -> ConsentAction.AccessApprove
+    /// Approves exactly what the review says, and returns when the access ends. Authenticate the person
+    /// first, and pass the duration of the review. Throws `.reviewChanged` when the request isn't the same any more.
+    func approveAccess(_ review: ConsentAction.AccessApprove, for duration: AccessDuration?) async throws -> Date
     func denyAccess(_ id: String) async throws
     /// Withdraws or ends the person's own request, and takes a grant from somebody else.
     func revokeAccess(_ id: String) async throws

@@ -17,6 +17,9 @@ public protocol VaultClient: Sendable {
     /// Throws `.linkWouldReplace` when the variable exists and the link doesn't say to replace it.
     func link(_ link: NewVaultLink, of id: String) async throws
     func unlink(_ link: VaultLink, of id: String) async throws
+    /// Returns the plaintext of one field. Authenticate the person first. `revision` is the one of the
+    /// detail that they look at. Throws `.reviewChanged` when the item has another one by now.
+    func value(ofField field: String, item id: String, revision: Int) async throws -> SecretValue
 }
 
 public protocol UserAuthenticating: Sendable {
@@ -69,7 +72,10 @@ public struct RelicCLIClient: VaultClient {
     let limits: Limits
     let support: CLIOptionSupport
     let sessionSupport: SessionSupport
+    let tickets: ConsentTickets?
 
+    /// `tickets` are the ones that the approval socket's server answers from. Without them nothing that
+    /// needs the person's consent can run.
     public init(
         trusted: ValidatedExecutable,
         verify: @escaping @Sendable (ValidatedExecutable) throws(ExecutableTrustError) -> ValidatedExecutable = { trusted throws(ExecutableTrustError) in
@@ -79,7 +85,8 @@ public struct RelicCLIClient: VaultClient {
         environment: @escaping @Sendable (ValidatedExecutable) -> [String: String] = SanitizedEnvironment.current(for:),
         limits: Limits = Limits(),
         support: CLIOptionSupport = .shared,
-        sessionSupport: SessionSupport = .shared
+        sessionSupport: SessionSupport = .shared,
+        tickets: ConsentTickets? = nil
     ) {
         self.trusted = trusted
         self.verify = verify
@@ -88,6 +95,7 @@ public struct RelicCLIClient: VaultClient {
         self.limits = limits
         self.support = support
         self.sessionSupport = sessionSupport
+        self.tickets = tickets
     }
 
     public func listItems() async throws -> VaultList {
@@ -204,8 +212,11 @@ public struct RelicCLIClient: VaultClient {
 
     /// After an error about the session the window offers what the CLI can do about it, so that has to be
     /// known before the error is thrown.
-    func execute(arguments: [String], input: Data?, timeout: TimeInterval, outputLimit: Int) async throws -> CommandResult {
-        let result = try await run(arguments: arguments, input: input, timeout: timeout, outputLimit: outputLimit)
+    /// `lateInput` makes the input from the process ID, and stands in for `input`.
+    func execute(arguments: [String], input: Data?, timeout: TimeInterval, outputLimit: Int,
+                 lateInput: (@Sendable (Int32) -> Data?)? = nil) async throws -> CommandResult {
+        let result = try await run(arguments: arguments, input: input, timeout: timeout, outputLimit: outputLimit,
+                                   lateInput: lateInput)
         if result.status != 0, sessionSupport.answersWhoami(trusted) == nil {
             switch Self.classifyFailure(status: result.status, stderr: result.stderr, stdout: result.stdout) {
             case .signedOut, .cliLocked, .passwordIncorrect, .noKeys: await learnSessionSupport()
@@ -215,7 +226,8 @@ public struct RelicCLIClient: VaultClient {
         return result
     }
 
-    private func run(arguments: [String], input: Data?, timeout: TimeInterval, outputLimit: Int) async throws -> CommandResult {
+    private func run(arguments: [String], input: Data?, timeout: TimeInterval, outputLimit: Int,
+                     lateInput: (@Sendable (Int32) -> Data?)? = nil) async throws -> CommandResult {
         let executable: ValidatedExecutable
         do {
             executable = try verify(trusted)
@@ -232,6 +244,7 @@ public struct RelicCLIClient: VaultClient {
             stderrLimit: limits.stderrLimit
         )
         do {
+            if let lateInput { return try await runner.run(request, lateInput: lateInput) }
             return try await runner.run(request)
         } catch let error as CommandRunnerError {
             switch error {
@@ -269,6 +282,11 @@ public struct RelicCLIClient: VaultClient {
             return .planRequired(detail: detail, upgradeURL: envelope?.upgradeUrl.flatMap { DashboardLink.trusted($0) })
         case "permission_denied", "project_inaccessible": return .readOnly(detail: detail)
         case "grant_required": return .protectedEnvironment(detail: detail)
+        // The CLI's sentences for these speak to a person at a terminal, so they are never shown.
+        case "ticket_rejected", "approval_failed", "approval_busy", "approval_required", "desktop_unavailable",
+             "desktop_unsupported":
+            return .confirmationFailed
+        case "review_changed": return .reviewChanged
         case "secret_exists":
             return .replacementNotConfirmed(detail ?? "This secret already exists. Its old value stays in the history.")
         case "invalid_option":
