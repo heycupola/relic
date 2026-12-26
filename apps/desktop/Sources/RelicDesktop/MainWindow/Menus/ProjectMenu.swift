@@ -30,6 +30,9 @@ struct ProjectMenu: View {
         let listed = environmentCommands
         item("Rename Environment…", listed?.rename("Rename Environment…"))
         item("Environment Rotation Policy…", listed?.rotationPolicy("Environment Rotation Policy…"))
+        // One place for the two commands: a protected environment can only lose its protection.
+        let protection = listed?.protection(protect: "Protect Environment…", unprotect: "Unprotect Environment…")
+        item(protection?.title ?? "Protect Environment…", protection)
         item("Delete Environment…", listed?.delete("Delete Environment…"))
     }
 

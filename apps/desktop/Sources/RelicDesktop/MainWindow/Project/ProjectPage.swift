@@ -22,7 +22,7 @@ struct ProjectPage: View {
                 .id(project.id)
         case .environment(let id):
             if let listed = project.listedEnvironments.first(where: { $0.id == id }) {
-                EnvironmentPageView(environment: environment, project: project, listed: listed)
+                EnvironmentPageView(environment: environment, project: project, listed: listed, now: now)
                     .id(id)
             }
         }

@@ -38,7 +38,10 @@ struct VaultItemList: View {
                     .accessibilityHidden(true)
                 } else {
                     ForEach(items) { item in
-                        VaultItemRow(item: item, now: now, showsModified: showsModified)
+                        VaultItemRow(
+                            item: item, now: now, showsModified: showsModified,
+                            isDeleting: environment.actions.busy == .deletingItem(item.id)
+                        )
                             .accessibilityAction(named: "Copy Reference") { copyReference(of: item) }
                             .listRowSeparator(.hidden)
                     }

@@ -26,6 +26,13 @@ final class ProjectActions {
         case removingCollaborator(Collaborator.ID)
         case rotatingKey(Project.ID)
         case revokingServiceAccount(ServiceAccount.ID)
+        /// Protecting an environment, and removing its protection.
+        case settingProtection(ProjectEnvironment.ID)
+        case denyingAccess(AccessRequest.ID)
+        /// Withdrawing a request, revoking a grant and ending one's own.
+        case revokingAccess(AccessRequest.ID)
+        case deletingItem(VaultItem.ID)
+        case unlinking(VaultLink, of: VaultItem.ID)
     }
 
     /// How a change that a sheet sent has ended.
@@ -42,16 +49,21 @@ final class ProjectActions {
     @ObservationIgnored let secrets: SecretsModel
     @ObservationIgnored let router: WindowRouter
     @ObservationIgnored let feedback: WindowFeedback
-    @ObservationIgnored private let vault: VaultStore
+    @ObservationIgnored let vault: VaultStore
+    @ObservationIgnored let browser: VaultBrowserModel
     /// The main window's undo manager, for "Undo Delete Secret".
     @ObservationIgnored var undoManager: @MainActor () -> UndoManager? = { nil }
 
     private(set) var busy: Busy?
+    /// True once this CLI has refused to hand a vault field to the app. An item's page then offers
+    /// the command for Terminal, and asks nobody for Touch ID for an answer that is known.
+    var fieldsNeedTerminal = false
 
-    init(store: ProjectStore, vault: VaultStore, navigation: NavigationModel, secrets: SecretsModel,
-         router: WindowRouter, feedback: WindowFeedback) {
+    init(store: ProjectStore, vault: VaultStore, browser: VaultBrowserModel, navigation: NavigationModel,
+         secrets: SecretsModel, router: WindowRouter, feedback: WindowFeedback) {
         self.store = store
         self.vault = vault
+        self.browser = browser
         self.navigation = navigation
         self.secrets = secrets
         self.router = router
@@ -84,6 +96,14 @@ final class ProjectActions {
                 await rotateKey(of: id, name: name)
             case .revokeServiceAccount(let id, let projectID, let name):
                 await revokeServiceAccount(id, in: projectID, name: name)
+            case .protect(let id, let name):
+                await setProtection(true, of: id, name: name)
+            case .unprotect(let id, let name):
+                await setProtection(false, of: id, name: name)
+            case .revokeAccess(let id, let projectID, let who):
+                await revokeAccess(id, in: projectID, who: who)
+            case .deleteItem(let id, let name):
+                await deleteItem(id, name: name)
             }
         }
     }
@@ -183,6 +203,8 @@ final class ProjectActions {
     /// For a lock: the change that ran belongs to the session that ended.
     func reset() {
         busy = nil
+        // Another CLI may be trusted by the next unlock.
+        fieldsNeedTerminal = false
         undoManager()?.removeAllActions(withTarget: self)
     }
 

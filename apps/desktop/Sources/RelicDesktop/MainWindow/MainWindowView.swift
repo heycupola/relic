@@ -57,16 +57,22 @@ struct MainWindowView: View {
                 Button(confirmation.title, role: .destructive) {
                     environment.actions.perform(confirmation.action)
                 }
-                .disabled(environment.projects.isChanging)
+                .disabled(isBusy(for: confirmation.action))
             } else {
                 Button(confirmation.title) {
                     environment.actions.perform(confirmation.action)
                 }
                 .keyboardShortcut(.defaultAction)
-                .disabled(environment.projects.isChanging)
+                .disabled(isBusy(for: confirmation.action))
             }
         } else {
             Button("OK", role: .cancel) {}
         }
+    }
+
+    /// One change of a store runs at a time. The button waits for the one before.
+    private func isBusy(for action: WindowAlert.Action) -> Bool {
+        if case .deleteItem = action { return environment.store.isSaving }
+        return environment.projects.isChanging
     }
 }

@@ -20,7 +20,7 @@ struct SidebarProjectSections: View {
             }
         case .ready:
             ForEach(ProjectSidebar.sections(of: projects.projects)) { group in
-                titledSection(group.kind, title: Self.title(of: group)) {
+                titledSection(group.kind, title: group.title) {
                     if group.projects.isEmpty {
                         SidebarNewProjectRow(environment: environment)
                     }
@@ -49,11 +49,14 @@ struct SidebarProjectSections: View {
             Text(verbatim: title)
         }
     }
+}
 
-    private static func title(of section: ProjectSection) -> String {
-        switch section.kind {
+extension ProjectSection {
+    /// The section's header in the sidebar, and wherever else projects are listed in its sections.
+    var title: String {
+        switch kind {
         case .personal: "Projects"
-        case .organization: section.organizationName ?? "Organization"
+        case .organization: organizationName ?? "Organization"
         case .shared: "Shared with Me"
         case .archived: "Archived"
         }

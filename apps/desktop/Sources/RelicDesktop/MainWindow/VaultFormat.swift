@@ -84,6 +84,11 @@ struct ExpiryText {
     /// The detail pane's row in words.
     let spokenRow: String
 
+    /// The same without the label, for a row that says its label itself.
+    var spokenValue: String {
+        String(spokenRow.dropFirst(label.count + 2))
+    }
+
     /// Nil when there is nothing to show: no expiry, or one without a date that can be read.
     init?(_ expiry: VaultExpiry?, at now: Date) {
         guard let expiry else { return nil }

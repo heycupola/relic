@@ -133,6 +133,23 @@ struct EnvironmentCommands {
         }
     }
 
+    /// "Protect…", or "Unprotect…" for a protected environment. For a person who manages the
+    /// project, on a CLI that reports protection. Without a plan nothing new gets protected.
+    func protection(protect: String = "Protect…", unprotect: String = "Unprotect…") -> MenuEntry {
+        let isProtected = listed.isProtected == true
+        return MenuEntry(
+            title: isProtected ? unprotect : protect,
+            isAllowed: project.manages && !project.isArchived && listed.isProtected != nil,
+            isEnabled: isFree && (isProtected || project.isRestricted != true)
+        ) {
+            if isProtected {
+                environment.actions.askToUnprotect(listed, in: project)
+            } else {
+                environment.actions.askToProtect(listed)
+            }
+        }
+    }
+
     /// The context menu of the environment's row in the sidebar.
     var contextMenu: [[MenuEntry]] {
         [[newSecret, newFolder], [rename(), rotationPolicy()], [delete()]]

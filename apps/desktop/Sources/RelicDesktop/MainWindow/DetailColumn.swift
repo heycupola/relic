@@ -136,15 +136,8 @@ struct DetailColumn: View {
 
     private func detail(of item: VaultItem, now: Date) -> some View {
         let store = environment.store
-        let browser = environment.browser
         let id = item.id
-        return ItemDetailView(
-            item: item,
-            state: store.details[id],
-            now: now,
-            onCopyReference: { browser.copyReference(of: item) },
-            onRetry: { Task { await store.loadDetail(for: id) } }
-        )
+        return ItemDetailView(environment: environment, item: item, now: now)
         // Another item starts at the top, not where the last one was scrolled to.
         .id(id)
         .task(id: DetailKey(id: id, revision: item.revision)) {

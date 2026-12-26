@@ -39,7 +39,8 @@ struct ProjectPartList: View {
                 Section {
                     ForEach(environments) { listed in
                         ProjectPartRow(
-                            title: listed.name.display, symbol: "server.rack", isProtected: listed.isProtected == true
+                            title: listed.name.display, symbol: "server.rack", isProtected: listed.isProtected == true,
+                            waiting: environment.projects.waitingCount(for: listed.id)
                         )
                         .tag(ProjectPart.environment(listed.id))
                         .listRowSeparator(.hidden)
@@ -81,6 +82,17 @@ struct ProjectPartList: View {
             if selection != part { selection = part }
         }
         .onAppear(perform: focusAfterUnlock)
+        .task(id: project.id) {
+            // The arrow keys pass over rows of the sidebar. Only one that stays selected asks the CLI.
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled, listsAccess else { return }
+            await environment.projects.loadAccess(ofProject: project.id)
+        }
+    }
+
+    /// Requests and grants are for every member. A CLI that doesn't report protection can't list them.
+    private var listsAccess: Bool {
+        !project.isArchived && project.loadError == nil && project.environments.contains { $0.isProtected != nil }
     }
 
     /// The environment of a context menu, a double-click or Return. The other rows have neither.
@@ -111,7 +123,8 @@ struct ProjectPartList: View {
             else { return nil }
             return .init(count: accounts.omitted, noun: "service account")
         case .general, .environment:
-            return nil
+            guard let access = store.access[project.id], access.state == .ready, access.omitted > 0 else { return nil }
+            return .init(count: access.omitted, noun: "request")
         }
     }
 
@@ -128,6 +141,8 @@ private struct ProjectPartRow: View {
     let title: String
     let symbol: String
     let isProtected: Bool
+    /// Requests for an environment's values that wait for this person's answer.
+    var waiting = 0
 
     @Environment(\.backgroundProminence) private var backgroundProminence
 
@@ -142,6 +157,17 @@ private struct ProjectPartRow: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if waiting > 0 {
+                Text(verbatim: waiting.formatted())
+                    .font(.system(size: 11, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(onAccent ? Color.white : Color.secondary)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 1)
+                    .background(Capsule().fill(onAccent ? Color.white.opacity(0.22) : Color.primary.opacity(0.08)))
+                    .fixedSize()
+                    .help(waitingText)
+            }
             if isProtected {
                 Image(systemName: "lock.fill")
                     .font(.system(size: 12))
@@ -152,6 +178,18 @@ private struct ProjectPartRow: View {
         .frame(height: VaultItemRow.contentHeight)
         .help(title)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: isProtected ? "\(title), protected" : title))
+        .accessibilityLabel(Text(verbatim: spokenText))
+    }
+
+    private var waitingText: String {
+        "\(Plural.count(waiting, "request")) waiting"
+    }
+
+    /// "production, protected, 2 requests waiting"
+    private var spokenText: String {
+        var parts = [title]
+        if isProtected { parts.append("protected") }
+        if waiting > 0 { parts.append(waitingText) }
+        return parts.joined(separator: ", ")
     }
 }

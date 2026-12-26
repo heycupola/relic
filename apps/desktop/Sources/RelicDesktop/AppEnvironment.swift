@@ -25,6 +25,9 @@ final class AppEnvironment {
     private lazy var settingsWindow = SettingsWindowController(environment: self)
     private var workspaceObservers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
+    private var activationObserver: NSObjectProtocol?
+    /// When the requests and grants were last loaded again because the app came to the front.
+    private var accessReloadedOnActivation: Date?
     private var idleTimer: Timer?
     /// The fingerprint of the executable that has answered the vault's list in this run of the app.
     private var answeringExecutable: String?
@@ -83,9 +86,11 @@ final class AppEnvironment {
         self.router = router
         self.feedback = feedback
         self.actions = ProjectActions(
-            store: projects, vault: store, navigation: navigation, secrets: secrets, router: router, feedback: feedback
+            store: projects, vault: store, browser: browser, navigation: navigation, secrets: secrets,
+            router: router, feedback: feedback
         )
         navigation.onPlaceChange = { [weak self] keepsQuery in self?.placeDidChange(keepsQuery: keepsQuery) }
+        browser.onSelectionChange = { [projects] in projects.values.hide() }
         actions.undoManager = { [weak self] in self?.mainWindow.undoManager }
     }
 
@@ -100,6 +105,7 @@ final class AppEnvironment {
         followVaultList()
         followProjects()
         followUnfinishedChanges()
+        followActivation()
         approvals.start()
         idleTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.lockIfIdle() }
@@ -266,8 +272,9 @@ final class AppEnvironment {
     private func reloadProjects() async {
         await projects.reloadProjects()
         switch navigation.front {
-        case .secrets(_, let environment, _):
+        case .secrets(let project, let environment, _):
             await projects.reloadSecrets(in: environment.id)
+            await reloadAccess(of: project.id)
         case .project(let project):
             await reloadPage(of: project)
         case .vault, .pending, .projectsFailed:
@@ -281,10 +288,43 @@ final class AppEnvironment {
         switch navigation.selectedPart(of: project) {
         case .general, .environment:
             await projects.reloadRotation(ofProject: project.id)
+            await reloadAccess(of: project.id)
         case .collaborators:
             await projects.reloadPeople(ofProject: project.id)
         case .serviceAccounts:
             await projects.reloadServiceAccounts(ofProject: project.id)
+        }
+    }
+
+    /// The requests and grants, where the window has asked for them. A project that lists none,
+    /// and a CLI that reports no protection, were never asked.
+    private func reloadAccess(of id: Project.ID) async {
+        guard projects.access[id] != nil else { return }
+        await projects.reloadAccess(ofProject: id)
+    }
+
+    /// A request arrives without the app. Coming back to the window loads the requests and grants
+    /// of the project in front again, at most once a minute.
+    private func reloadAccessOnActivation() {
+        guard store.isUnlocked, showsLists, mainWindow.isOpen, !projects.isChanging else { return }
+        let id: Project.ID
+        switch navigation.front {
+        case .project(let project): id = project.id
+        case .secrets(let project, _, _): id = project.id
+        case .vault, .pending, .projectsFailed: return
+        }
+        guard projects.access[id]?.state == .ready else { return }
+        let now = Date()
+        if let last = accessReloadedOnActivation, now.timeIntervalSince(last) < 60 { return }
+        accessReloadedOnActivation = now
+        Task { await projects.reloadAccess(ofProject: id) }
+    }
+
+    private func followActivation() {
+        activationObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.reloadAccessOnActivation() }
         }
     }
 

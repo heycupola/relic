@@ -53,7 +53,7 @@ private struct SelectionMenus: Commands {
 
     var body: some Commands {
         CommandMenu("Vault") {
-            CopyReferenceMenuItem(environment: environment)
+            VaultMenu(environment: environment)
         }
         CommandMenu("Project") {
             ProjectMenu(environment: environment)
@@ -256,34 +256,5 @@ private struct ReloadMenuItem: View {
         Button("Reload") { environment.reload() }
             .keyboardShortcut("r", modifiers: .command)
             .disabled(!environment.store.isUnlocked || environment.store.isRefreshing)
-    }
-}
-
-// MARK: Vault
-
-private struct CopyReferenceMenuItem: View {
-    let environment: AppEnvironment
-
-    var body: some View {
-        MenuBarItem(environment: environment, title: "Copy Reference", entry: entry, shortcut: shortcut)
-    }
-
-    private var isVaultInFront: Bool {
-        if case .vault = environment.navigation.front { true } else { false }
-    }
-
-    /// The selection stays in the model while a project is in front. The command is for a row
-    /// that is on screen.
-    private var entry: MenuEntry? {
-        let browser = environment.browser
-        guard isVaultInFront, let item = browser.selectedItem() else { return nil }
-        return MenuEntry(title: "Copy Reference") {
-            browser.copyReference(of: item)
-        }
-    }
-
-    /// ⇧⌘C copies what is selected. Elsewhere that is the Secret menu's "Copy Value".
-    private var shortcut: KeyboardShortcut? {
-        isVaultInFront ? KeyboardShortcut("c", modifiers: [.command, .shift]) : nil
     }
 }

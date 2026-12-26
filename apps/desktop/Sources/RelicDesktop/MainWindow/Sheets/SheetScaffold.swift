@@ -29,6 +29,8 @@ struct SheetScaffold<Rows: View>: View {
     let title: AttributedString
     /// Where the change happens, such as "shop-api · production".
     var place: String?
+    /// One control between the title and the rows that says which of two things the sheet does.
+    var accessory: AnyView?
     let slot: SheetSlot?
     /// The button at the leading bottom edge, such as "Open Dashboard".
     var leading: SheetAction?
@@ -45,6 +47,12 @@ struct SheetScaffold<Rows: View>: View {
     var body: some View {
         VStack(spacing: 0) {
             header
+            if let accessory {
+                accessory
+                    .padding(.horizontal, 20)
+                    .padding(.top, 12)
+                    .disabled(isRunning)
+            }
             // The form takes the height that the other two parts leave.
             Form {
                 Section {

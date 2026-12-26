@@ -16,26 +16,18 @@ struct SecretContext: Equatable {
         secret.folder.map { "\(environment.name.display)/\($0.display)" } ?? environment.name.display
     }
 
-    /// Why "Show" and "Copy" aren't offered. Nil when they are.
+    /// Why this Mac can't show or copy any value. Nil when it can. Whether the person may read
+    /// this secret is another question: `ProjectStore.readAccess` answers it.
     var valueBarrier: ValueBarrier? {
-        ValueBarrier(environment)
+        LocalAuthenticator.isAvailable ? nil : .noDeviceAuthentication
     }
 }
 
 /// What keeps every value of an environment from being shown or copied.
 enum ValueBarrier: Equatable {
+    /// On a CLI that doesn't report protection, and so has no requests and no grants.
     case protected
     case noDeviceAuthentication
-
-    init?(_ environment: ProjectEnvironment) {
-        if environment.isProtected == true {
-            self = .protected
-        } else if !LocalAuthenticator.isAvailable {
-            self = .noDeviceAuthentication
-        } else {
-            return nil
-        }
-    }
 
     /// The sentence that stands in the Value well, and in the tooltip of a disabled "Show Value".
     func sentence(environment: String) -> String {

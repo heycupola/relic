@@ -65,7 +65,7 @@ struct SecretHistoryHeader: View {
 
     private var showValueButton: some View {
         let wait = showWait
-        let barrier = context.valueBarrier?.sentence(environment: context.environment.name.display)
+        let barrier = valueBarrier
         return Button {
             if let target { environment.actions.showVersion(target, of: context) }
         } label: {
@@ -80,6 +80,16 @@ struct SecretHistoryHeader: View {
         }
         .disabled(target == nil || barrier != nil)
         .modifier(OptionalHelp(text: barrier))
+    }
+
+    /// Why no earlier value can be shown. Nil when one can: an old value needs what the current one needs.
+    private var valueBarrier: String? {
+        let name = context.environment.name.display
+        if let barrier = context.valueBarrier { return barrier.sentence(environment: name) }
+        switch environment.projects.readAccess(to: context.ref) {
+        case .open, .granted: return nil
+        case .checking, .unknown, .none, .requested: return "\(name) is protected. Request access to show old values."
+        }
     }
 
     /// What runs between "Show Value" and the popover.
