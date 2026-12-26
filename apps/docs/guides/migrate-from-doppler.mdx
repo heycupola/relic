@@ -1,0 +1,105 @@
+---
+title: "Migrate from Doppler to Relic"
+sidebarTitle: "Migrate from Doppler"
+description: Move a Doppler project to Relic one config at a time, then switch local commands and CI without downtime.
+keywords: ["doppler", "migrate", "doppler alternative", "doppler run", "service token"]
+---
+
+Move one config at a time and keep Doppler running until every place that reads from it has switched. Nothing in this guide changes your Doppler project until the last step.
+
+## How the concepts map
+
+| Doppler | Relic |
+| --- | --- |
+| Project | Project |
+| Config, such as `dev` or `prd` | [Environment](/guides/cli#relic-environment) |
+| `doppler setup` | `relic init` |
+| `doppler run -- <command>` | `relic run -e <environment> -- <command>` |
+| Service token (`DOPPLER_TOKEN`) | [Service account](/guides/service-accounts) (`RELIC_SERVICE_TOKEN`) |
+| `${project.config.NAME}` references | [Secret references](/guides/secret-references) within one project |
+
+Two differences to plan for:
+
+- Relic decrypts on your device. The server can't read your values, and it can't restore them if you lose every way in.
+- Relic starts commands with a clean environment. A command that needs other variables from your shell or CI job needs [`--inherit-env`](/guides/cli#environment-of-the-command).
+
+If you rely on Doppler's hosted syncs, check that [`relic push`](/guides/platform-sync) supports your platform. It copies secrets when you run it, not when a value changes.
+
+## Move a config
+
+<Steps>
+  <Step title="Prepare Relic">
+    [Install Relic](/introduction#installation) and sign in. Run `relic` to create a project, then link your directory and create the environments you need:
+
+    ```bash
+    relic login
+    relic init
+    relic environment create development
+    relic environment create production
+    ```
+  </Step>
+  <Step title="Preview the import">
+    The [Doppler CLI](https://docs.doppler.com/docs/install-cli) must be signed in. Start with development. The plan shows names, not values:
+
+    ```bash
+    relic import doppler -e development --doppler-project web --doppler-config dev --dry-run
+    ```
+  </Step>
+  <Step title="Import">
+    ```bash
+    relic import doppler -e development --doppler-project web --doppler-config dev
+    ```
+
+    Relic skips Doppler's own `DOPPLER_PROJECT`, `DOPPLER_CONFIG`, and `DOPPLER_ENVIRONMENT` keys. See [the import plan](/guides/importing#the-import-plan) for how conflicts and invalid names are handled.
+  </Step>
+  <Step title="Run your app">
+    ```bash
+    relic run -e development -- npm run dev
+    ```
+  </Step>
+</Steps>
+
+Repeat for each config. If you used Doppler references, check those values after the import and replace repeated ones with [Relic references](/guides/secret-references).
+
+## Switch your commands
+
+Replace `doppler run` in `package.json` scripts, Makefiles, and Dockerfiles:
+
+```diff
+- doppler run -- npm run dev
++ relic run -e development -- npm run dev
+```
+
+To find the ones you missed:
+
+```bash
+grep -rnE "doppler|DOPPLER_" . --exclude-dir=node_modules --exclude-dir=.git
+```
+
+[`relic check`](/guides/check) compares the variables your code reads with an environment:
+
+```bash
+relic check -e production --scan src
+```
+
+## Switch CI
+
+Create a service account and store its token in your CI provider. Service accounts need a Pro or Team plan.
+
+```bash
+relic service-account create --name "ci-deploy"
+```
+
+Then replace `DOPPLER_TOKEN` with `RELIC_SERVICE_TOKEN` in the job. For GitHub Actions, add an [OIDC policy](/guides/oidc) so the token alone isn't enough. [CI/CD Integration](/guides/ci-cd-integration) has complete workflows.
+
+If the job fails, the old step still works, because Doppler still has its values. Until you finish, make every change in both places.
+
+## Retire Doppler
+
+When nothing reads from Doppler anymore:
+
+1. Revoke its service tokens in each config's **Access** tab. Doppler says this can't be undone.
+2. Remove the CLI's encrypted [fallback files](https://docs.doppler.com/docs/automatic-fallbacks) from machines that used it.
+3. Delete `doppler.yaml` from your repository.
+4. [Rotate](/guides/rotation) credentials that more people could read in Doppler than should be able to now.
+5. Delete the Doppler project once a full release has gone out without it.
