@@ -94,11 +94,11 @@ A command line that is wrong fails with `invalid_option`. That includes a comman
 
 ### Confirming in Relic Desktop
 
-Eight commands print a credential, give another account access, or lower a protection, so they ask you at a terminal first:
+Nine commands print a credential, give another account access, or lower a protection, so they ask you at a terminal first:
 
 - `relic vault reveal` and `relic vault link`
 - `relic access approve`, `relic access unprotect`, and `relic access override`
-- `relic member add`
+- `relic member add` and `relic org approve`
 - `relic env share` and `relic env refresh`
 
 Each one needs an interactive terminal and refuses to run in CI. [Relic Desktop](/guides/desktop-app) can ask instead. The app runs them with the flags below. They aren't for scripts: the ticket comes from the app.
@@ -110,9 +110,9 @@ Each one needs an interactive terminal and refuses to run in CI. [Relic Desktop]
 
 A review unlocks no project key. `relic vault link --review` reads your vault, so it needs the stored master password. A review shows names as they are stored, with their IDs, and not as they were typed. The command then sends those IDs, and the server refuses it with `review_changed` when a name points somewhere else by then.
 
-With `--json` alone, nothing is done. `relic vault link`, `relic member add`, `relic access unprotect`, and `relic access override` fail with `approval_required`, and the other four with `invalid_option`.
+With `--json` alone, nothing is done. `relic vault link`, `relic member add`, `relic org approve`, `relic access unprotect`, and `relic access override` fail with `approval_required`, and the other four with `invalid_option`.
 
-`relic vault reveal` has no `--review`. With `--desktop` it prints `{ "id", "field", "revision", "value" }`, and only to a pipe or a socket, never to a terminal or a file. `relic access approve` prints `{ "id", "status", "projectId", "environment", "folder", "keys", "allKeys", "expiresAt" }`. `relic env share` and `relic env refresh` print `{ "id", "revision", "projectId", "environment", "recipient", "recipientFingerprint", "keyCount" }`. `relic vault link` prints the item's metadata with the new link in `link`. `relic member add` prints `{ "status", "projectId", "email", "shareId", "role" }`. `relic access unprotect` prints `{ "projectId", "environment", "isProtected" }`, and `relic access override` prints the request as `relic access list --json` shows it.
+`relic vault reveal` has no `--review`. With `--desktop` it prints `{ "id", "field", "revision", "value" }`, and only to a pipe or a socket, never to a terminal or a file. `relic access approve` prints `{ "id", "status", "projectId", "environment", "folder", "keys", "allKeys", "expiresAt" }`. `relic env share` and `relic env refresh` print `{ "id", "revision", "projectId", "environment", "recipient", "recipientFingerprint", "keyCount" }`. `relic vault link` prints the item's metadata with the new link in `link`. `relic member add` prints `{ "status", "projectId", "email", "shareId", "role" }`. `relic org approve` prints `{ "status", "projects" }`, and each project has `id`, `name`, and the emails in `members`. `relic access unprotect` prints `{ "projectId", "environment", "isProtected" }`, and `relic access override` prints the request as `relic access list --json` shows it.
 
 With `--desktop`, a command never falls back to a terminal prompt. It is refused in CI and when `RELIC_API_KEY` or `RELIC_SERVICE_TOKEN` is set. The CLI sends the action and the ticket to the running app, and goes on only when the app's answer approves that same action.
 
@@ -604,7 +604,7 @@ See an [organization's](/guides/organizations) projects, give waiting members ac
 relic org list [--json]
 relic org projects [--org <organization>] [--json]
 relic org waiting [--org <organization>] [--json]
-relic org approve [emails...] [--org <organization>] [-p <project>] [-y] [--json]
+relic org approve [emails...] [--org <organization>] [-p <project>]
 relic org rotations [--json]
 relic org rotate <project> [-y] [--json]
 ```
@@ -613,10 +613,14 @@ relic org rotate <project> [-y] [--json]
 | --------------- | -------------------------------------------------------------------------------- |
 | `--org`         | Organization ID, slug, or name. Optional when you belong to one organization     |
 | `-p, --project` | On approve, only this project                                                    |
-| `-y, --yes`     | Skip the confirmation prompt (required with `--json` or when not a TTY)          |
+| `-y, --yes`     | On rotate, skip the prompt (required with `--json` or when not a TTY)            |
 | `--json`        | Print machine-readable JSON                                                      |
 
-`approve` encrypts each project key for the waiting members on your device. Without emails, it approves everyone who has set a master password. With `-p`, it fails with `project_not_found` when the organization has no such project, and with `invalid_option` when the name is empty. `rotate` creates a new project key after someone lost access and re-encrypts the project's secrets on your device.
+`approve` encrypts each project key for the waiting members on your device. Without emails, it approves everyone who has set a master password. With `-p`, it fails with `project_not_found` when the organization has no such project, and with `invalid_option` when the name is empty.
+
+The people you approve can decrypt every secret of these projects, so `approve` asks you first. At a terminal it shows each project with the people who would get its key. It goes on only after you type the person's email, or the number of people when there is more than one. It needs an interactive terminal and refuses to run in CI. With `--json` alone it fails with `approval_required`: `--review` and `--desktop` are for [Relic Desktop](/guides/desktop-app), see [Confirming in Relic Desktop](#confirming-in-relic-desktop). `--yes` skips nothing here.
+
+`rotate` creates a new project key after someone lost access and re-encrypts the project's secrets on your device.
 
 ### `relic mcp`
 

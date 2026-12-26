@@ -84,6 +84,8 @@ relic org waiting --org acme
 relic org approve sam@example.com --org acme
 ```
 
+`relic org approve` shows who would get the key of which project. It goes on only after you type the person's email, or the number of people when there is more than one. It needs an interactive terminal and refuses to run in CI, and with `--json` alone it fails with `approval_required`. See [Confirming in Relic Desktop](/guides/cli#confirming-in-relic-desktop).
+
 Someone who hasn't set a master password has no encryption key yet, so you can't approve them until they do.
 
 ## When someone leaves

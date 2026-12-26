@@ -1,9 +1,16 @@
 import { api, type Id } from "@repo/backend";
 import { buildProjectKeyGrants, type ProjectKeyGrant } from "@repo/crypto";
 import { trackEvent } from "@repo/logger";
-import type { Command } from "commander";
+import { type Command, Option } from "commander";
+import { fingerprintPublicKey, toTerminalText } from "../lib/access-request";
 import { getApi, type OrganizationAccess } from "../lib/api";
 import { NO_KEYS_MESSAGE } from "../lib/cli";
+import {
+  DesktopConsentError,
+  type DesktopFlags,
+  guardedMode,
+  needsTerminalMessage,
+} from "../lib/desktop-consent";
 import { printJson } from "../lib/json";
 import {
   confirmAction,
@@ -18,6 +25,7 @@ import {
 import * as ui from "../lib/ui";
 import { defaultMemberDeps, type MemberDeps, prepareRotation, withTransientRetry } from "./member";
 
+const APPROVE_WHAT = "Approving members";
 const MAX_GRANTS_PER_CALL = 100;
 
 export interface OrganizationProjectRow {
@@ -69,7 +77,19 @@ export interface OrgApi {
 
 export interface OrgCommandDeps extends ResourceCommandDeps {
   org: OrgApi;
-  member: Pick<MemberDeps, "api" | "unlockProjectKey" | "buildRotationPayload" | "sleep">;
+  member: Pick<
+    MemberDeps,
+    | "api"
+    | "unlockProjectKey"
+    | "buildRotationPayload"
+    | "sleep"
+    | "askText"
+    | "isInteractive"
+    | "isCi"
+    | "assertDesktopAllowed"
+    | "readTicket"
+    | "requestConsent"
+  >;
 }
 
 export function createOrgApi(): OrgApi {
@@ -112,8 +132,9 @@ export interface OrgOptions {
   json?: boolean;
 }
 
-export interface OrgApproveOptions extends OrgOptions {
+export interface OrgApproveOptions extends OrgOptions, DesktopFlags {
   project?: string;
+  /** Accepted for old scripts. It skips nothing. */
   yes?: boolean;
 }
 
@@ -259,12 +280,17 @@ function isProject(item: { id: string; name: string }, reference: string): boole
   return item.id.toLowerCase() === reference || item.name.toLowerCase() === reference;
 }
 
+/** A pending grant whose members all have a key. */
+interface ReadyGrant extends PendingGrant {
+  members: Array<WaitingMember & { publicKey: string }>;
+}
+
 /** Keeps the people who can receive a key now, narrowed to the given emails and project. */
 export function selectGrants(
   pending: PendingGrant[],
   emails: string[],
   project?: string,
-): PendingGrant[] {
+): ReadyGrant[] {
   const wanted = new Set(emails.map((email) => email.trim().toLowerCase()));
   const reference = project?.trim().toLowerCase();
   return pending
@@ -274,7 +300,7 @@ export function selectGrants(
     .map((item) => ({
       ...item,
       members: item.members.filter(
-        (member) =>
+        (member): member is WaitingMember & { publicKey: string } =>
           member.publicKey !== null &&
           (wanted.size === 0 || wanted.has(member.email.toLowerCase())),
       ),
@@ -300,6 +326,69 @@ async function requireProject(
   );
 }
 
+/** What the person approves. The fingerprints bind it to the keys that receive the project key. */
+async function orgApproveAction(
+  organization: { id: string; name: string },
+  selected: ReadyGrant[],
+) {
+  return {
+    kind: "org.approve",
+    organizationId: organization.id,
+    organizationName: organization.name,
+    projects: await Promise.all(
+      selected.map(async (item) => ({
+        projectId: item.projectId,
+        projectName: item.projectName,
+        keyVersion: item.keyVersion,
+        members: await Promise.all(
+          item.members.map(async (member) => ({
+            userId: member.userId,
+            email: member.email,
+            name: member.name,
+            keyFingerprint: await fingerprintPublicKey(member.publicKey),
+          })),
+        ),
+      })),
+    ),
+  };
+}
+
+type OrgApproveAction = Awaited<ReturnType<typeof orgApproveAction>>;
+
+function renderOrgApproveReview(action: OrgApproveAction): void {
+  for (const project of action.projects) {
+    ui.out.tree({
+      label: toTerminalText(project.projectName),
+      children: project.members.map((member) => ({
+        label: `${toTerminalText(member.email)}${ui.GUTTER}${ui.secondary(toTerminalText(member.name))}`,
+      })),
+    });
+    ui.out.blank();
+  }
+  ui.out.hint("They can then decrypt the secrets of these projects.");
+  ui.out.blank();
+}
+
+/** One person is confirmed by email. Several are confirmed by how many they are. */
+function approveQuestion(action: OrgApproveAction): { question: string; expected: string } {
+  const emails = new Map(
+    action.projects.flatMap((project) =>
+      project.members.map((member) => [member.userId, member.email] as const),
+    ),
+  );
+  const [email] = emails.values();
+  if (emails.size === 1 && email !== undefined) {
+    return {
+      question: `Type ${toTerminalText(email)} to give them the project keys (anything else cancels)`,
+      expected: email,
+    };
+  }
+  return {
+    question: `Type ${emails.size} to give these ${emails.size} people the project keys (anything else cancels)`,
+    expected: String(emails.size),
+  };
+}
+
 export async function orgApprove(
   emails: string[],
   options: OrgApproveOptions = {},
@@ -308,6 +397,16 @@ export async function orgApprove(
   const json = !!options.json;
   const spinner = createSpinner(json, "Loading members...");
   try {
+    const mode = guardedMode(options, APPROVE_WHAT);
+    if (mode === "terminal" && (!deps.member.isInteractive() || deps.member.isCi())) {
+      throw new ResourceCommandError(needsTerminalMessage(APPROVE_WHAT));
+    }
+    let ticket = "";
+    if (mode === "desktop") {
+      deps.member.assertDesktopAllowed();
+      ticket = await deps.member.readTicket();
+    }
+
     await requireUserSession(deps);
     const organization = await resolveOrganization(deps.api(), options.org);
     const pending = await deps.org.listPendingKeyGrants(organization.id);
@@ -332,37 +431,37 @@ export async function orgApprove(
     }
     if (selected.length === 0) {
       spinner.stop();
-      if (json) printJson({ status: "approved", projects: [] });
+      if (mode === "review") printJson({ action: await orgApproveAction(organization, []) });
+      else if (json) printJson({ status: "approved", projects: [] });
       else ui.out.note("Nobody is ready to approve");
       return;
     }
 
-    spinner.stop();
-    if (!json) {
-      for (const item of selected) {
-        ui.out.tree({
-          label: item.projectName,
-          children: item.members.map((member) => ({
-            label: `${member.email}${ui.GUTTER}${ui.secondary(member.name)}`,
-          })),
-        });
-        ui.out.blank();
-      }
-    }
-    const confirmed = await confirmAction(
-      "Give these people the project keys? They can decrypt the secrets.",
-      options,
-      deps,
-    );
-    if (!confirmed) {
-      ui.out.note("Cancelled. Nobody got access.");
-      return;
-    }
-
-    spinner.start("Encrypting project keys...");
     const user = await deps.api().getFullUser();
     if (!user.encryptedPrivateKey || !user.salt) throw new ResourceCommandError(NO_KEYS_MESSAGE);
 
+    const action = await orgApproveAction(organization, selected);
+    if (mode === "review") {
+      spinner.stop();
+      printJson({ action });
+      return;
+    }
+    if (mode === "desktop") {
+      await deps.member.requestConsent(action, ticket);
+    } else {
+      spinner.stop();
+      renderOrgApproveReview(action);
+      const { question, expected } = approveQuestion(action);
+      const answer = await deps.member.askText(question);
+      if (answer?.trim().toLowerCase() !== expected.toLowerCase()) {
+        ui.out.note("Cancelled. Nobody got access.");
+        return;
+      }
+    }
+
+    // The keys come from `selected`, which the action was made from. Loading the members again
+    // here could give the project key to a public key that nobody confirmed.
+    spinner.start("Encrypting project keys...");
     let granted = 0;
     for (const item of selected) {
       const projectKey = await deps.member.unlockProjectKey(
@@ -396,7 +495,9 @@ export async function orgApprove(
       spinner.succeed(`Gave access ${granted === 1 ? "once" : `${granted} times`}`);
     }
   } catch (err) {
-    return reportResourceError(err, json, spinner, deps);
+    const failure =
+      err instanceof DesktopConsentError ? new ResourceCommandError(err.message, err.code) : err;
+    return reportResourceError(failure, json, spinner, deps);
   }
 }
 
@@ -527,7 +628,7 @@ Examples:
   $ relic org projects --org acme
   $ relic org waiting --json
   $ relic org approve alice@example.com
-  $ relic org approve --project api --yes
+  $ relic org approve --project api
   $ relic org rotate api --yes`;
 
 export function registerOrgCommands(program: Command): void {
@@ -564,7 +665,17 @@ export function registerOrgCommands(program: Command): void {
     .argument("[emails...]", "Members to approve (default: everyone who is ready)")
     .option(...orgFlag)
     .option("-p, --project <project>", "Only this project (ID or name)")
-    .option("-y, --yes", "Skip the confirmation prompt")
+    // An old script gets the answer that a person is needed, and not "unknown option".
+    .addOption(new Option("-y, --yes", "Has no effect").hideHelp())
+    .option(
+      "--review",
+      "For Relic Desktop: print what there is to review and change nothing (needs --json)",
+    )
+    .option(
+      "--desktop",
+      "For Relic Desktop: confirm in the app instead of the terminal (needs --stdin and --json)",
+    )
+    .option("--stdin", "Read the one-time ticket from stdin")
     .option(...jsonFlag)
     .action((emails: string[], options: OrgApproveOptions) => orgApprove(emails, options));
 
