@@ -58,6 +58,8 @@ relic env run preview-123 -- bun test
 relic env delete preview-123
 ```
 
+With `--json`, `env create` prints the new preview as it appears in `env list --json`, and `env delete` prints `{ "projectId": "...", "name": "...", "deleted": true }`.
+
 Previews store references to the selected keys, not copies. A change to a value takes effect on the next run. If you delete a source key and recreate it under the same name, create a new preview. The old one won't follow the replacement.
 
 `relic env run` doesn't fall back to a project environment with the same name. A preview doesn't create a branch database, a deployment or new provider credentials.
