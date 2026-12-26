@@ -175,11 +175,15 @@ export function permissionError(
   });
 }
 
+/** Where an account chooses its plan. A refusal that a plan lifts carries it as `upgradeUrl`. */
+export const CHOOSE_PLAN_URL = "https://withrelic.com/dashboard?action=upgrade";
+
 export function limitReachedError(
   resource: "projects" | "environments" | "projectShares",
   currentUsage?: number,
   limit?: number,
   severity: ErrorSeverity = ErrorSeverity.Medium,
+  metadata?: Record<string, unknown>,
 ): never {
   const codeMap = {
     projects: ErrorCode.PROJECTS_LIMIT_REACHED,
@@ -203,6 +207,7 @@ export function limitReachedError(
     code: codeMap[resource],
     message,
     severity,
+    metadata,
   });
 }
 

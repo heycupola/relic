@@ -1,7 +1,9 @@
+import { ConvexError } from "convex/values";
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, components, internal } from "../convex/_generated/api";
-import { ErrorCode } from "../convex/lib/errors";
+import { assertProjectPlanAllowsWrites } from "../convex/lib/access";
+import { ErrorCode, toHttpErrorResponse } from "../convex/lib/errors";
 import {
   GRACE_PERIOD_MS,
   getPlanName,
@@ -322,6 +324,60 @@ describe("new pricing", () => {
       () => owner.asUser.action(api.project.unarchiveProject, { projectId }),
       ErrorCode.PRO_PLAN_REQUIRED,
     );
+  });
+
+  describe("the refusal of a write without a plan", () => {
+    const refusal = async (write: () => Promise<unknown>) => {
+      const error = await write().then(
+        () => null,
+        (err: unknown) => err,
+      );
+      if (!(error instanceof ConvexError)) throw new Error("expected a ConvexError");
+      const data = typeof error.data === "string" ? JSON.parse(error.data) : error.data;
+      return { data, response: toHttpErrorResponse(error) };
+    };
+
+    test("links the account itself to the plans", async () => {
+      const projectId = await createProject(owner);
+      endFree();
+
+      const { data, response } = await refusal(() =>
+        owner.asUser.mutation(api.environment.createEnvironment, { projectId, name: "staging" }),
+      );
+
+      const upgradeUrl = "https://withrelic.com/dashboard?action=upgrade";
+      const message =
+        "Your account has no active plan, so it is read-only. You can still read and export your secrets. Choose a plan at https://withrelic.com/dashboard?action=upgrade to make changes.";
+      expect(data).toEqual({
+        code: ErrorCode.PRO_PLAN_REQUIRED,
+        message,
+        severity: "medium",
+        upgradeUrl,
+      });
+      expect(response.status).toBe(402);
+      expect(await response.json()).toEqual({
+        error: message,
+        code: ErrorCode.PRO_PLAN_REQUIRED,
+        upgradeUrl,
+      });
+    });
+
+    // Personal shares are read-only, so today no public function reaches this refusal.
+    test("gives a collaborator no link", async () => {
+      const projectId = await createProject(owner);
+      endFree();
+
+      const { data, response } = await refusal(() =>
+        t.run(async (ctx) => {
+          const project = await ctx.db.get(projectId);
+          await assertProjectPlanAllowsWrites({ ...ctx, userId: other.userId }, project!);
+        }),
+      );
+
+      const message = "The project owner has no active plan, so this project is read-only.";
+      expect(data).toEqual({ code: ErrorCode.PRO_PLAN_REQUIRED, message, severity: "medium" });
+      expect(await response.json()).toEqual({ error: message, code: ErrorCode.PRO_PLAN_REQUIRED });
+    });
   });
 
   test("an account without a plan still reads what a Pro owner shares", async () => {

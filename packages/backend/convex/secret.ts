@@ -110,6 +110,13 @@ function selectExportSecrets(
   );
 }
 
+/** A read of one named secret says which one in the activity log. */
+function namedExport(keys: ReadonlySet<string> | undefined, secrets: Doc<"secret">[]) {
+  const [secret] = secrets;
+  if (keys?.size !== 1 || secrets.length !== 1 || !secret) return {};
+  return { secretId: secret._id, key: secret.key };
+}
+
 export const STALE_PROJECT_KEY_MESSAGE =
   "The project key changed. Reload the project and try again.";
 
@@ -1014,6 +1021,7 @@ export const _exportSecretsCore = internalMutation({
         folderName: folder?.name,
         exportCount: filteredSecrets.length,
         exportFormat: "env",
+        ...namedExport(selectedKeys, filteredSecrets),
         ...audit.metadata,
       },
     });
@@ -1162,6 +1170,7 @@ export const _exportSecretsForServiceAccount = internalMutation({
         folderName: folder?.name,
         exportCount: filteredSecrets.length,
         exportFormat: "env",
+        ...namedExport(selectedKeys, filteredSecrets),
         ...audit.metadata,
       },
     });

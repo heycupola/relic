@@ -274,6 +274,8 @@ export const revealSecretHistoryByKey = protectedMutation({
     folderName: v.optional(v.string()),
     key: v.string(),
     authorizationId: v.optional(v.string()),
+    // Writes the read to the activity log, as an export of this secret.
+    audit: v.optional(v.boolean()),
   },
   returns: secretHistoryResultValidator,
   handler: async (
@@ -284,6 +286,7 @@ export const revealSecretHistoryByKey = protectedMutation({
       folderName?: string;
       key: string;
       authorizationId?: string;
+      audit?: boolean;
     },
   ): Promise<SecretHistoryResult> => {
     await checkRateLimit(ctx, "read");
@@ -331,6 +334,24 @@ export const revealSecretHistoryByKey = protectedMutation({
       authorizationId: args.authorizationId,
       now: Date.now(),
     });
+
+    if (args.audit) {
+      await ctx.runMutation(internal.actionLog._insertActionLog, {
+        projectId: project._id,
+        projectName: project.name,
+        userId: ctx.userId,
+        action: "secret.exported",
+        environmentId,
+        environmentName: environment.name,
+        metadata: {
+          secretId: secret._id,
+          key: secret.key,
+          folderId: folderId ?? undefined,
+          folderName: folder?.name,
+          exportCount: 1,
+        },
+      });
+    }
 
     return await buildHistoryResult(ctx, project, secret, true);
   },

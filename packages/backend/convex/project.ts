@@ -28,6 +28,7 @@ import {
 } from "./lib/data";
 import {
   alreadyExistsError,
+  CHOOSE_PLAN_URL,
   createError,
   ErrorCode,
   limitReachedError,
@@ -573,7 +574,10 @@ export const _setArchived = internalMutation({
       const count = (await listActiveOwnedProjects(ctx, userId)).length;
       const isPaidProject = count >= limits.includedProjects;
       if (isPaidProject && !isPro) {
-        limitReachedError("projects", count, limits.includedProjects, ErrorSeverity.High);
+        // Only the owner gets here, so the plan is theirs to change.
+        limitReachedError("projects", count, limits.includedProjects, ErrorSeverity.High, {
+          upgradeUrl: CHOOSE_PLAN_URL,
+        });
       }
       await assertUniqueSlug(ctx, project, project.slug, projectId);
 
