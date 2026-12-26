@@ -47,6 +47,12 @@ public enum VaultError: Error, Equatable, Sendable {
     case authenticationUnavailable
     case invalidInput(String)
     case locked
+    /// The master password that was just typed is wrong. Not about the session, unlike `.passwordIncorrect`.
+    case typedPasswordIncorrect
+    /// The vault item has another revision than the one that was edited.
+    case itemChanged
+    /// The place of a new link has the variable already. Nothing happened yet.
+    case linkWouldReplace(variable: String, place: String)
 
     public var title: String {
         switch self {
@@ -77,6 +83,9 @@ public enum VaultError: Error, Equatable, Sendable {
         case .authenticationUnavailable: "Device authentication unavailable"
         case .invalidInput: "Check the form"
         case .locked: "Locked"
+        case .typedPasswordIncorrect: "Incorrect password"
+        case .itemChanged: "Changed elsewhere"
+        case .linkWouldReplace: "The variable exists"
         }
     }
 
@@ -111,7 +120,7 @@ public enum VaultError: Error, Equatable, Sendable {
         case .notFound(let object, let detail):
             detail ?? "The \(object.rawValue) no longer exists. Reload to see what changed."
         case .protectedEnvironment(let detail):
-            detail ?? "The Relic CLI can't read single values in a protected environment."
+            detail ?? "This environment is protected. Reading a value needs a grant that covers it."
         case .readOnly(let detail):
             detail ?? "You can't make changes here."
         case .rateLimited(let seconds):
@@ -131,11 +140,17 @@ public enum VaultError: Error, Equatable, Sendable {
         case .authenticationFailed:
             "Touch ID or your login password wasn't accepted."
         case .authenticationUnavailable:
-            "Set a login password or Touch ID to use device authentication, or turn it off in Settings."
+            "This Mac has no Touch ID and no login password. Set a login password in System Settings, then try again."
         case .invalidInput(let reason):
             reason
         case .locked:
             "Unlock the vault list first."
+        case .typedPasswordIncorrect:
+            "The master password wasn’t accepted."
+        case .itemChanged:
+            "The item was changed on another device. Save again to change it anyway."
+        case .linkWouldReplace(let variable, let place):
+            "\(place) already has \(variable). Your personal runs would get the vault’s value instead."
         }
     }
 
@@ -161,6 +176,8 @@ extension VaultError {
             "The Relic CLI gave an unexpected response."
         case .unsupportedCLI:
             "This needs a newer Relic CLI. Update it and trust it again."
+        case .typedPasswordIncorrect:
+            "Incorrect password."
         default:
             if let rest = link?.rest, !rest.isEmpty { rest } else { message }
         }
@@ -181,7 +198,19 @@ extension VaultError {
         case .timedOut, .outputTooLarge, .invalidOutput, .network, .unsupportedCLI, .paymentConfirmationNeeded,
              .notFound, .protectedEnvironment, .readOnly, .rateLimited, .planRequired, .outcomeUnknown,
              .replacementNotConfirmed, .busy, .commandFailed, .authenticationCancelled, .authenticationFailed,
-             .authenticationUnavailable, .invalidInput, .locked:
+             .authenticationUnavailable, .invalidInput, .locked, .typedPasswordIncorrect, .itemChanged,
+             .linkWouldReplace:
+            false
+        }
+    }
+
+    /// The change may have been made, or something it needs is gone.
+    var leavesListsInDoubt: Bool {
+        switch self {
+        case .outcomeUnknown, .timedOut, .outputTooLarge, .invalidOutput, .network, .notFound, .replacementNotConfirmed,
+             .commandFailed(_, detail: nil):
+            true
+        default:
             false
         }
     }
@@ -193,6 +222,9 @@ extension VaultError {
         case .signedOut(let detail), .cliLocked(let detail), .passwordIncorrect(let detail), .noKeys(let detail),
              .network(let detail), .notFound(_, let detail), .protectedEnvironment(let detail), .readOnly(let detail),
              .planRequired(let detail, _), .commandFailed(_, let detail):
+            detail
+        // A sheet's refusal is the CLI's sentence too. The app's own sentences have no link.
+        case .invalidInput(let detail):
             detail
         default:
             nil

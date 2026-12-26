@@ -388,7 +388,7 @@ struct ProjectStoreTests {
         await first.value
         await setup.store.loadAccount()
         #expect(setup.store.account == ProjectFixtures.account)
-        #expect(await setup.calls == ["account"])
+        #expect(await setup.calls.sorted() == ["account", "limits"])
 
         await setup.client.setAccount(.failure(.unsupportedCLI))
         await setup.store.reloadAccount()

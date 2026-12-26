@@ -33,8 +33,10 @@ public protocol ProjectClient: Sendable {
 
     /// With `replacing` false this throws `.replacementNotConfirmed` for a secret that exists. An older
     /// CLI can't refuse to replace, so check the list first.
-    /// Without a scope an existing secret keeps its own and a new one is shared.
-    func setSecret(_ secret: SecretAddress, to value: SecretValue, scope: SecretScope?,
+    /// Without a scope an existing secret keeps its own and a new one is shared. Without a type, and with
+    /// `.string`, the CLI chooses: text for a new secret, and the old type while the value fits it.
+    /// Throws `.unsupportedCLI` when the CLI can't set the type.
+    func setSecret(_ secret: SecretAddress, to value: SecretValue, scope: SecretScope?, type: SecretValueType?,
                    replacing: Bool) async throws -> SecretWriteResult
     /// Changes the scope and leaves the value as it is. Returns false when the secret had that scope.
     func setScope(_ scope: SecretScope, of secret: SecretAddress) async throws -> Bool
@@ -60,6 +62,40 @@ public protocol ProjectClient: Sendable {
     /// There is no way back.
     func moveProject(_ id: String, to organization: OrganizationPlacement) async throws
     func setOrganizationAccess(_ access: OrganizationAccess, ofProject id: String) async throws
+
+    /// Nil asks for the account alone.
+    func limits(forProject id: String?) async throws -> PlanLimits
+    func collaborators(ofProject id: String) async throws -> CollaboratorList
+    /// Of all projects of the organization.
+    func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember]
+    /// Of all projects that the person may rotate.
+    func pendingRotations() async throws -> [PendingRotation]
+    /// Gives the person the project key. The CLI asks nothing, so authenticate the person first. `role` is
+    /// for an organization's project only. Throws `.paymentConfirmationNeeded` when it costs money and
+    /// `priceConfirmed` is false.
+    func addCollaborator(_ email: String, role: CollaboratorRole?, toProject id: String, priceConfirmed: Bool) async throws
+    func setRole(_ role: CollaboratorRole, ofCollaborator shareID: String, inProject id: String) async throws
+    /// Replaces the project key, which can take minutes. Returns whether the key was rotated.
+    func removeCollaborator(_ shareID: String, fromProject id: String) async throws -> Bool
+    /// Gives the person the project key. Authenticate the person first.
+    func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws
+    func rotateKey(ofProject id: String) async throws
+
+    func accessList(ofProject id: String) async throws -> AccessList
+    func requestAccess(to secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String) async throws -> AccessRequest
+    /// Every call makes another override and emails every owner, so it is never tried again. The CLI asks
+    /// nothing, so authenticate the person first.
+    func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String) async throws -> AccessRequest
+    func denyAccess(_ id: String) async throws
+    /// Withdraws or ends the person's own request, and takes a grant from somebody else.
+    func revokeAccess(_ id: String) async throws
+    /// The CLI asks nothing, so authenticate the person before protection is removed.
+    func setProtection(_ isProtected: Bool, of environment: EnvironmentAddress) async throws
+
+    func serviceAccounts(ofProject id: String) async throws -> ServiceAccountList
+    /// Returns the only copy of the token. Authenticate the person first.
+    func createServiceAccount(_ new: NewServiceAccount, inProject id: String) async throws -> CreatedServiceAccount
+    func revokeServiceAccount(_ id: String, inProject projectID: String) async throws
 }
 
 /// Remembers which optional flags a trusted executable rejected, so it is asked once and not on every
@@ -85,8 +121,7 @@ extension RelicCLIClient: ProjectClient {
     // MARK: Reading
 
     public func account() async throws -> Account {
-        let output = try await read(ProjectArguments.account, timeout: limits.timeout(requests: 1),
-                                    outputLimit: AccountDecoder.maxBytes)
+        let output = try Self.successfulOutput(try await askWhoami())
         return try decoded { try AccountDecoder.decode(output) }
     }
 
@@ -177,7 +212,7 @@ extension RelicCLIClient: ProjectClient {
 
     // MARK: Secrets
 
-    public func setSecret(_ secret: SecretAddress, to value: SecretValue, scope: SecretScope?,
+    public func setSecret(_ secret: SecretAddress, to value: SecretValue, scope: SecretScope?, type: SecretValueType?,
                           replacing: Bool) async throws -> SecretWriteResult {
         var payload = try value.stdinPayload()
         defer { payload.resetBytes(in: 0..<payload.count) }
@@ -187,14 +222,14 @@ extension RelicCLIClient: ProjectClient {
             report = try await self.report(redacting: [value.reveal()]) {
                 if replacing {
                     return try await execute(
-                        arguments: try ProjectArguments.setSecret(secret, scope: scope, createOnly: false), input: payload,
+                        arguments: try ProjectArguments.setSecret(secret, scope: scope, type: type, createOnly: false), input: payload,
                         timeout: timeout, outputLimit: limits.changeOutputLimit)
                 }
                 return try await execute(
                     preferring: [ProjectArguments.createOnlyOption], input: payload, timeout: timeout,
                     outputLimit: limits.changeOutputLimit
                 ) { options throws(VaultError) in
-                    try ProjectArguments.setSecret(secret, scope: scope,
+                    try ProjectArguments.setSecret(secret, scope: scope, type: type,
                                                    createOnly: options.contains(ProjectArguments.createOnlyOption))
                 }
             }
@@ -204,7 +239,9 @@ extension RelicCLIClient: ProjectClient {
             if replacing { throw VaultError.commandFailed(status: 1, detail: detail) }
             throw VaultError.secretExists(ListedName(secret.key))
         }
-        guard let status = report.status.flatMap(SecretWriteResult.init), report.describes(secret) else {
+        guard let status = report.status.flatMap(SecretWriteResult.init), report.describes(secret),
+              type == nil || type == .string || report.valueType == type?.rawValue
+        else {
             throw VaultError.outcomeUnknown
         }
         return status
@@ -316,41 +353,220 @@ extension RelicCLIClient: ProjectClient {
         guard report.id == id, report.organizationAccess == access.rawValue else { throw VaultError.outcomeUnknown }
     }
 
+    // MARK: People
+
+    public func limits(forProject id: String?) async throws -> PlanLimits {
+        let output = try await read(ProjectArguments.limits(projectID: id), timeout: limits.timeout(requests: 4),
+                                    outputLimit: PlanLimitsDecoder.maxBytes)
+        return try decoded { try PlanLimitsDecoder.decode(output) }
+    }
+
+    public func collaborators(ofProject id: String) async throws -> CollaboratorList {
+        let maxBytes = limits.peopleOutputLimit
+        let output = try await read(ProjectArguments.collaborators(projectID: id), timeout: limits.timeout(requests: 1),
+                                    outputLimit: maxBytes)
+        return try decoded { try CollaboratorListDecoder.decode(output, expecting: id, maxBytes: maxBytes) }
+    }
+
+    public func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember] {
+        let maxBytes = limits.peopleOutputLimit
+        let output = try await read(ProjectArguments.waitingMembers(organizationID: id),
+                                    timeout: limits.timeout(requests: 2), outputLimit: maxBytes)
+        return try decoded { try WaitingMemberDecoder.decode(output, expecting: id, maxBytes: maxBytes) }
+    }
+
+    public func pendingRotations() async throws -> [PendingRotation] {
+        let maxBytes = limits.peopleOutputLimit
+        let output = try await read(ProjectArguments.pendingRotations, timeout: limits.timeout(requests: 1),
+                                    outputLimit: maxBytes)
+        return try decoded { try PendingRotationDecoder.decode(output, maxBytes: maxBytes) }
+    }
+
+    public func addCollaborator(_ email: String, role: CollaboratorRole?, toProject id: String,
+                                priceConfirmed: Bool) async throws {
+        let arguments = try ProjectArguments.addCollaborator(email, role: role, projectID: id,
+                                                             priceConfirmed: priceConfirmed)
+        let report = try await change(arguments, requests: 6, formCodes: Self.formCodes)
+        guard report.status == "added", report.projectId == id, let added = report.email,
+              Self.isSameEmail(added, email)
+        else { throw VaultError.outcomeUnknown }
+    }
+
+    public func setRole(_ role: CollaboratorRole, ofCollaborator shareID: String, inProject id: String) async throws {
+        let report = try await change(ProjectArguments.setRole(role, share: shareID, projectID: id), requests: 2)
+        guard report.status == "updated", report.member?.id == shareID, report.member?.role == role.rawValue
+        else { throw VaultError.outcomeUnknown }
+    }
+
+    public func removeCollaborator(_ shareID: String, fromProject id: String) async throws -> Bool {
+        let report = try await change(ProjectArguments.removeCollaborator(shareID, projectID: id),
+                                      timeout: limits.keyRotationTimeout)
+        guard report.status == "removed", report.member?.id == shareID, let rotated = report.rotated
+        else { throw VaultError.outcomeUnknown }
+        return rotated
+    }
+
+    public func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws {
+        let report = try await change(
+            ProjectArguments.giveAccess(to: email, projectID: id, organizationID: organizationID), requests: 4)
+        // A project that matches nothing is a success without projects.
+        guard report.status == "approved", let project = report.projects?.first(where: { $0.id == id }),
+              project.members.contains(where: { Self.isSameEmail($0, email) })
+        else { throw VaultError.outcomeUnknown }
+    }
+
+    public func rotateKey(ofProject id: String) async throws {
+        let report = try await change(ProjectArguments.rotateKey(projectID: id), timeout: limits.keyRotationTimeout)
+        guard report.status == "rotated", report.project?.id == id else { throw VaultError.outcomeUnknown }
+    }
+
+    private static func isSameEmail(_ left: String, _ right: String) -> Bool {
+        left.lowercased() == right.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+    }
+
+    // MARK: Access
+
+    public func accessList(ofProject id: String) async throws -> AccessList {
+        let maxBytes = limits.peopleOutputLimit
+        let output = try await read(ProjectArguments.accessList(projectID: id), timeout: limits.timeout(requests: 2),
+                                    outputLimit: maxBytes)
+        return try decoded { try AccessDecoder.decode(output, expecting: id, maxBytes: maxBytes) }
+    }
+
+    public func requestAccess(to secret: SecretAddress, allKeys: Bool, for duration: AccessDuration,
+                              reason: String) async throws -> AccessRequest {
+        let arguments = try ProjectArguments.requestAccess(to: secret, allKeys: allKeys, duration: duration, reason: reason)
+        let request = try await ownRequest(arguments, to: secret, allKeys: allKeys)
+        guard !request.isGranted, request.isFromMember else { throw VaultError.outcomeUnknown }
+        return request
+    }
+
+    public func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration,
+                                   reason: String) async throws -> AccessRequest {
+        let arguments = try ProjectArguments.overrideProtection(of: secret, allKeys: allKeys, duration: duration,
+                                                                reason: reason)
+        let grant = try await ownRequest(arguments, to: secret, allKeys: allKeys)
+        guard grant.isGranted, grant.isOverride else { throw VaultError.outcomeUnknown }
+        return grant
+    }
+
+    private func ownRequest(_ arguments: [String], to secret: SecretAddress, allKeys: Bool) async throws -> AccessRequest {
+        let result = try await started {
+            try await execute(arguments: arguments, input: nil, timeout: limits.timeout(requests: 2),
+                              outputLimit: limits.changeOutputLimit)
+        }
+        try requireChange(result, formCodes: Self.formCodes)
+        guard let request = try? AccessDecoder.decodeOwn(result.stdout, expecting: secret, allKeys: allKeys, now: Date(),
+                                                         maxBytes: limits.changeOutputLimit)
+        else { throw VaultError.outcomeUnknown }
+        return request
+    }
+
+    public func denyAccess(_ id: String) async throws {
+        let report = try await change(ProjectArguments.denyAccess(id), requests: 2)
+        guard report.id == id, report.status == "denied" else { throw VaultError.outcomeUnknown }
+    }
+
+    public func revokeAccess(_ id: String) async throws {
+        let report = try await change(ProjectArguments.revokeAccess(id), requests: 2)
+        guard report.id == id, let status = report.status, ["cancelled", "denied", "revoked"].contains(status)
+        else { throw VaultError.outcomeUnknown }
+    }
+
+    public func setProtection(_ isProtected: Bool, of environment: EnvironmentAddress) async throws {
+        let report = try await change(ProjectArguments.setProtection(isProtected, of: environment), requests: 2)
+        guard report.projectId == environment.projectID, report.isProtected == isProtected,
+              let name = report.environment, AccessRequest.isSameName(name, environment.environment)
+        else { throw VaultError.outcomeUnknown }
+    }
+
+    // MARK: Service accounts
+
+    public func serviceAccounts(ofProject id: String) async throws -> ServiceAccountList {
+        let maxBytes = limits.peopleOutputLimit
+        let output = try await read(ProjectArguments.serviceAccounts(projectID: id), timeout: limits.timeout(requests: 1),
+                                    outputLimit: maxBytes)
+        return try decoded { try ServiceAccountDecoder.decode(output, maxBytes: maxBytes) }
+    }
+
+    public func createServiceAccount(_ new: NewServiceAccount, inProject id: String) async throws -> CreatedServiceAccount {
+        let new = try new.validated()
+        let arguments = try ProjectArguments.createServiceAccount(new, projectID: id)
+        var result = try await started {
+            try await execute(arguments: arguments, input: nil, timeout: limits.timeout(requests: 3),
+                              outputLimit: limits.changeOutputLimit)
+        }
+        // The output has the token. It gets no second name, as in `secretValue`.
+        defer { result.stdout.resetBytes(in: 0..<result.stdout.count) }
+        try requireChange(result, formCodes: Self.formCodes)
+        guard let created = try? ServiceAccountDecoder.decodeCreated(result.stdout, named: new.name,
+                                                                     maxBytes: limits.changeOutputLimit)
+        else { throw VaultError.outcomeUnknown }
+        return created
+    }
+
+    public func revokeServiceAccount(_ id: String, inProject projectID: String) async throws {
+        let report = try await change(ProjectArguments.revokeServiceAccount(id, projectID: projectID), requests: 2)
+        guard report.id == id, report.revoked == true else { throw VaultError.outcomeUnknown }
+    }
+
     // MARK: Running
+
+    /// Codes of a refusal that is about what a sheet sent. The sheet shows the sentence.
+    static let formCodes: Set<String> = ["invalid_option", "failed"]
 
     private func read(_ arguments: [String], timeout: TimeInterval, outputLimit: Int) async throws -> Data {
         try Self.successfulOutput(
             try await execute(arguments: arguments, input: nil, timeout: timeout, outputLimit: outputLimit))
     }
 
-    private func change(_ arguments: [String], requests: Int) async throws -> ChangeReport {
-        try await report {
-            try await execute(arguments: arguments, input: nil, timeout: limits.timeout(requests: requests),
-                              outputLimit: limits.changeOutputLimit)
+    private func change(_ arguments: [String], requests: Int, formCodes: Set<String> = []) async throws -> ChangeReport {
+        try await change(arguments, timeout: limits.timeout(requests: requests), formCodes: formCodes)
+    }
+
+    private func change(_ arguments: [String], timeout: TimeInterval,
+                        formCodes: Set<String> = []) async throws -> ChangeReport {
+        try await report(formCodes: formCodes) {
+            try await execute(arguments: arguments, input: nil, timeout: timeout, outputLimit: limits.changeOutputLimit)
         }
     }
 
     /// Runs a command that changes something. Once it was started, anything but a clear answer means
     /// that the change may have been made, and the caller must be able to tell that from a failure.
-    func report(redacting secrets: [String] = [], of run: () async throws -> CommandResult) async throws -> ChangeReport {
-        let result: CommandResult
+    /// `naming` picks an error by the CLI's own code or sentence, which must not be shown from there.
+    func report(redacting secrets: [String] = [], formCodes: Set<String> = [],
+                naming: (ErrorBody) -> VaultError? = { _ in nil },
+                of run: () async throws -> CommandResult) async throws -> ChangeReport {
+        let result = try await started(run)
+        try requireChange(result, redacting: secrets, formCodes: formCodes, naming: naming)
+        guard let report = try? CLIDocument.decode(ChangeReport.self, from: result.stdout, maxBytes: limits.changeOutputLimit)
+        else { throw VaultError.outcomeUnknown }
+        return report
+    }
+
+    func started(_ run: () async throws -> CommandResult) async throws -> CommandResult {
         do {
-            result = try await run()
+            return try await run()
         } catch VaultError.timedOut, VaultError.outputTooLarge {
             throw VaultError.outcomeUnknown
         }
-        let output: Data
+    }
+
+    func requireChange(_ result: CommandResult, redacting secrets: [String] = [], formCodes: Set<String> = [],
+                       naming: (ErrorBody) -> VaultError? = { _ in nil }) throws {
+        guard result.status != 0 else { return }
+        let error = Self.jsonError(result.stdout)
+        if let error, let named = naming(error) { throw named }
         do {
-            output = try Self.successfulOutput(result, redacting: secrets)
+            try Self.requireSuccess(result, redacting: secrets)
         } catch VaultError.network(let detail) where detail?.contains("timed out") == true {
             throw VaultError.outcomeUnknown
         } catch VaultError.commandFailed(_, detail: nil) {
             // It ended without a word, for example because it was killed.
             throw VaultError.outcomeUnknown
+        } catch VaultError.commandFailed(_, let sentence?) where formCodes.contains(error?.code ?? "failed") {
+            throw VaultError.invalidInput(sentence)
         }
-        guard let report = try? CLIDocument.decode(ChangeReport.self, from: output, maxBytes: limits.changeOutputLimit)
-        else { throw VaultError.outcomeUnknown }
-        return report
     }
 
     private static func successfulOutput(_ result: CommandResult, redacting secrets: [String] = []) throws -> Data {
@@ -391,6 +607,42 @@ struct ChangeReport: Decodable {
     let version: Double?
     let wasDeleted: Bool?
     let rotateEveryDays: Double?
+    let valueType: String?
+    let email: String?
+    let member: Member?
+    let rotated: Bool?
+    let project: Reference?
+    let projects: [ApprovedProject]?
+    let isProtected: Bool?
+    let revoked: Bool?
+    let link: Link?
+    let removed: [Link]?
+
+    struct Reference: Decodable {
+        let id: String
+    }
+
+    struct Member: Decodable {
+        let id: String
+        let role: String?
+    }
+
+    /// Of `org approve`. `members` are emails.
+    struct ApprovedProject: Decodable {
+        let id: String
+        let members: [String]
+    }
+
+    struct Link: Decodable {
+        let projectId: String
+        let field: String
+        let variable: String
+
+        private enum CodingKeys: String, CodingKey {
+            case projectId, field
+            case variable = "as"
+        }
+    }
 
     func describes(_ address: EnvironmentAddress) -> Bool {
         projectId == address.projectID && environment == address.environment

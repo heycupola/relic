@@ -112,7 +112,11 @@ struct FailingRandom: RandomByteSource {
     }
 }
 
-actor MockVaultClient: VaultClient {
+actor MockVaultClient: VaultClient, SessionClient {
+    nonisolated let steps = StepSwitch()
+    var changeError: VaultError?
+    private(set) var changes: [String] = []
+    private var holdNextChange = false
     var listResult: Result<VaultList, VaultError>
     var addError: VaultError?
     private var detailResults: [String: Result<VaultItemDetail, VaultError>] = [:]
@@ -166,6 +170,51 @@ actor MockVaultClient: VaultClient {
         if let addError { throw addError }
         added.append(credential)
         return "new"
+    }
+
+    func setChangeError(_ error: VaultError?) { changeError = error }
+    func holdNextOne() { holdNextChange = true }
+
+    private func change(_ call: String) async throws {
+        changes.append(call)
+        let error = changeError
+        if holdNextChange {
+            holdNextChange = false
+            await withCheckedContinuation { gate = $0 }
+        }
+        if let error { throw error }
+    }
+
+    func update(_ change: VaultItemChange, of id: String, ifRevision revision: Int) async throws {
+        try await self.change("update \(id) \(revision) \(change.name ?? "-") \(change.fields.keys.sorted())")
+    }
+
+    func delete(_ id: String) async throws { try await change("delete \(id)") }
+
+    func setExpiry(_ date: Date?, of id: String) async throws {
+        try await change("expiry \(id) \(date.map { String(Int($0.timeIntervalSince1970)) } ?? "none")")
+    }
+
+    func link(_ link: NewVaultLink, of id: String) async throws {
+        try await change("link \(id) \(link.variable)\(link.replacesExisting ? " replacing" : "")")
+    }
+
+    func unlink(_ link: VaultLink, of id: String) async throws { try await change("unlink \(id) \(link.variable)") }
+
+    nonisolated func canOffer(_ step: SessionStep) -> Bool { steps.isOn }
+    func unlock(with password: SecretValue) async throws { try await change("unlock") }
+    func signOut() async throws { try await change("sign out") }
+    func changePassword(from current: SecretValue, to new: SecretValue) async throws { try await change("change password") }
+}
+
+/// What a mock says about the session's steps.
+final class StepSwitch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = true
+
+    var isOn: Bool {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
     }
 }
 

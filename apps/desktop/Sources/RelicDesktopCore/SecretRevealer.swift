@@ -57,20 +57,13 @@ public final class SecretRevealer {
 
         /// The system puts this after "Relic is trying to".
         public var authenticationReason: String {
-            let key = Self.shortened(ListedName(ref.secret.key).display)
+            let key = AuthenticationReason.shortened(ListedName(ref.secret.key).display)
             return switch self {
             case .show: "show the value of \(key)"
             case .copy: "copy the value of \(key)"
             case .showVersion(let version, _): "show version \(version) of \(key)"
             case .copyVersion(let version, _): "copy version \(version) of \(key)"
             }
-        }
-
-        /// Cut in the middle, because keys often differ only at their ends.
-        private static func shortened(_ key: String) -> String {
-            let maxLength = 64
-            guard key.count > maxLength else { return key }
-            return "\(key.prefix(maxLength / 2))…\(key.suffix(maxLength - maxLength / 2 - 1))"
         }
     }
 
@@ -123,6 +116,8 @@ public final class SecretRevealer {
         = { _ in throw VaultError.locked }
     /// Set by the store that owns this object. Ends the session, which locks this object too.
     @ObservationIgnored var endSession: @MainActor (VaultError) -> Void = { _ in }
+    /// Set by the store that owns this object. Runs when the CLI refused a read for want of a grant.
+    @ObservationIgnored var readWasRefused: @MainActor (SecretRef) -> Void = { _ in }
     @ObservationIgnored private var generation = 0
     @ObservationIgnored private var cancelHiding: DelayTimer.Cancel?
     @ObservationIgnored private var cancelClearing: DelayTimer.Cancel?
@@ -232,17 +227,23 @@ public final class SecretRevealer {
                 state = .hidden
                 endSession(vaultError)
             } else {
+                let wasSent = state == .loading(request)
                 state = vaultError == .locked ? .hidden : .failed(request, vaultError)
+                if wasSent, case .protectedEnvironment = vaultError { readWasRefused(request.ref) }
             }
             return nil
         }
     }
 
     private func write(_ value: SecretValue, of ref: SecretRef, as format: CopyFormat) {
-        let value = switch format {
-        case .value: value
-        case .envLine: SecretValue(EnvLine.format(key: ref.secret.key, value: value.reveal()))
+        switch format {
+        case .value: write(value)
+        case .envLine: write(SecretValue(EnvLine.format(key: ref.secret.key, value: value.reveal())))
         }
+    }
+
+    /// Puts a value on the clipboard that isn't a stored one. The clipboard is cleared as for any other.
+    func write(_ value: SecretValue) {
         cancelClearing?()
         clipboard.write(value)
         cancelClearing = timer.start(Self.clipboardDuration) { [weak self] in self?.clearClipboard() }

@@ -101,7 +101,8 @@ struct SanitizedEnvironmentTests {
             executable: Fixtures.executable, home: "/Users/tester", user: "tester",
             temporaryDirectory: "/private/tmp/t/", isTrustedDirectory: { _ in true }
         )
-        #expect(Set(env.keys) == ["HOME", "USER", "LOGNAME", "PATH", "LANG", "TERM", "NO_COLOR", "FORCE_COLOR", "TMPDIR"])
+        #expect(Set(env.keys) == ["HOME", "USER", "LOGNAME", "PATH", "LANG", "TERM", "NO_COLOR", "FORCE_COLOR", "TMPDIR", "RELIC_TELEMETRY"])
+        #expect(env["RELIC_TELEMETRY"] == "false")
         #expect(env["PATH"] == "/opt/example/bin:/opt/example/libexec:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin")
         #expect(env["HOME"] == "/Users/tester")
     }

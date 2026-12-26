@@ -28,23 +28,41 @@ public final class VaultStore {
     public private(set) var details: [VaultItem.ID: DetailState] = [:]
     public private(set) var isUnlocked = false
     public private(set) var isRefreshing = false
+    /// One change of the vault runs at a time, including the reload after it. Stays set across a lock, so
+    /// an unfinished change can't be sent again after the next unlock.
     public private(set) var isSaving = false
+    public private(set) var isUnlockingCLI = false
+    public private(set) var isSigningOut = false
+    /// Where `link` is. Nil when it doesn't run.
+    public private(set) var guarded: GuardedStep?
     public private(set) var lastRefreshed: Date?
     /// Increments on every lock, and when the session ends, so views can discard drafts and transient state.
     public private(set) var lockCount = 0
 
+    /// Counts refusals of a session step. `canOffer` reads it, so that a view asks again.
+    private var refusals = 0
+    /// A sign-out or a new master password is under way. Commands that need the session wait for it.
+    private(set) var isChangingSession = false
+
     @ObservationIgnored private var generation = 0
+    /// Only the newest load of the list, and of one item's detail, may store its result.
+    @ObservationIgnored private var lastTicket = 0
+    @ObservationIgnored private var listTicket: Int?
+    @ObservationIgnored private var detailTickets: [VaultItem.ID: Int] = [:]
     @ObservationIgnored private var lastActivity: Date
-    @ObservationIgnored private let makeClient: @MainActor () -> (any VaultClient)?
+    @ObservationIgnored private let makeClient: @MainActor () -> (any VaultClient & SessionClient)?
     @ObservationIgnored private let authenticator: any UserAuthenticating
     @ObservationIgnored private let requiresAuthentication: @MainActor () -> Bool
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private var lockHandlers: [@MainActor () -> Void] = []
+    /// Set by the project store: whether one of its changes runs, and the name of a listed project.
+    @ObservationIgnored var isBusyElsewhere: @MainActor () -> Bool = { false }
+    @ObservationIgnored var projectName: @MainActor (Project.ID) -> ListedName? = { _ in nil }
 
     public static let authenticationReason = "unlock your Relic credential list"
 
     public init(
-        makeClient: @escaping @MainActor () -> (any VaultClient)?,
+        makeClient: @escaping @MainActor () -> (any VaultClient & SessionClient)?,
         authenticator: any UserAuthenticating,
         requiresAuthentication: @escaping @MainActor () -> Bool,
         now: @escaping @MainActor () -> Date = Date.init
@@ -87,24 +105,31 @@ public final class VaultStore {
     }
 
     public func reload() async {
-        guard isUnlocked, !isRefreshing else { return }
+        guard !isRefreshing else { return }
+        await loadList()
+    }
+
+    /// Loads the list also when a load is on its way: that one can be from before a change.
+    private func loadList() async {
+        guard isUnlocked else { return }
         guard let client = makeClient() else {
             endSession(.notConfigured)
             return
         }
-        let token = generation
+        let ticket = takeTicket()
+        listTicket = ticket
         if phase != .ready { phase = .loading }
         isRefreshing = true
         do {
             let list = try await client.listItems()
-            guard token == generation else { return }
+            guard ticket == listTicket else { return }
             items = list.items
             omitted = list.omitted
             dropStaleDetails()
             lastRefreshed = now()
             phase = .ready
         } catch {
-            guard token == generation else { return }
+            guard ticket == listTicket else { return }
             let error = Self.vaultError(from: error)
             guard !error.isAboutSession else {
                 endSession(error)
@@ -113,8 +138,10 @@ public final class VaultStore {
             items = []
             omitted = 0
             details = [:]
+            detailTickets = [:]
             phase = .failed(error)
         }
+        listTicket = nil
         isRefreshing = false
     }
 
@@ -129,19 +156,24 @@ public final class VaultStore {
             case .failed: break
             }
         }
-        let token = generation
         details[id] = .loading
+        await fetchDetail(id, with: client)
+    }
+
+    private func fetchDetail(_ id: VaultItem.ID, with client: any VaultClient) async {
+        let ticket = takeTicket()
+        detailTickets[id] = ticket
         do {
             var detail = try await client.showItem(id)
-            guard token == generation else { return }
+            guard ticket == detailTickets[id] else { return }
             // A reload can bring a newer revision while the older one is on its way. Ask once more.
             if let latest = currentRevision(of: id), latest > detail.revision {
                 detail = try await client.showItem(id)
-                guard token == generation else { return }
+                guard ticket == detailTickets[id] else { return }
             }
             finishDetail(id, .loaded(detail))
         } catch {
-            guard token == generation else { return }
+            guard ticket == detailTickets[id] else { return }
             finishDetail(id, .failed(Self.vaultError(from: error)))
         }
     }
@@ -168,6 +200,7 @@ public final class VaultStore {
             kept[id] = state
         }
         details = kept
+        detailTickets = detailTickets.filter { revisions[$0.key] != nil }
     }
 
     /// Saves through the CLI, then refreshes the list. Returns the new item's ID. Throws `VaultError`
@@ -176,24 +209,214 @@ public final class VaultStore {
     public func add(_ credential: NewCredential) async throws -> VaultItem.ID {
         guard isUnlocked else { throw VaultError.locked }
         guard let client = makeClient() else { throw VaultError.notConfigured }
-        guard !isSaving else { throw VaultError.busy }
+        guard !isSaving, !isChangingSession else { throw VaultError.busy }
         let validated = try credential.validated()
         let token = generation
         isSaving = true
-        defer { if token == generation { isSaving = false } }
+        defer { isSaving = false }
         let id: VaultItem.ID
         do {
             id = try await client.add(validated)
         } catch {
             let error = Self.vaultError(from: error)
             // The item may be there. The form says to look at the list, so the list has to be new.
-            if error == .outcomeUnknown, token == generation { await reload() }
+            if error == .outcomeUnknown { await loadList() }
             throw error
         }
-        guard token == generation else { return id }
-        noteActivity()
-        await reload()
+        if token == generation { noteActivity() }
+        // After a lock and an unlock the list can be from before the item was there.
+        await loadList()
         return id
+    }
+
+    // MARK: Changing an item
+
+    /// Changes only what `change` names. Throws `.itemChanged` when the item is newer than the listed one.
+    /// The list is loaded again before that, so the same call then overwrites the newer item.
+    public func update(_ id: VaultItem.ID, with change: VaultItemChange) async throws {
+        let item = try listedItem(id)
+        var change = change
+        if change.name == item.name { change.name = nil }
+        let validated = try change.validated(for: item.kind)
+        try await changeItem(id) { client in
+            try await client.update(validated, of: id, ifRevision: item.revision)
+        }
+    }
+
+    public func delete(_ id: VaultItem.ID) async throws {
+        _ = try listedItem(id)
+        try await changeItem(id, removes: true) { client in try await client.delete(id) }
+    }
+
+    /// Nil removes the date.
+    public func setExpiry(_ date: Date?, of id: VaultItem.ID) async throws {
+        _ = try listedItem(id)
+        try await changeItem(id) { client in try await client.setExpiry(date, of: id) }
+    }
+
+    /// Asks for Touch ID or the login password first: from then on `relic run --personal` prints the field
+    /// without a question.
+    public func link(_ id: VaultItem.ID, as link: NewVaultLink) async throws {
+        let item = try listedItem(id)
+        // Before the question, so nobody authenticates for something that can't be sent.
+        _ = try VaultArguments.link(link, of: id)
+        let reason = AuthenticationReason.link(item.name, to: projectName(link.projectID))
+        try await changeItem(id, asking: reason) { client in try await client.link(link, of: id) }
+    }
+
+    public func unlink(_ link: VaultLink, of id: VaultItem.ID) async throws {
+        _ = try listedItem(id)
+        try await changeItem(id) { client in try await client.unlink(link, of: id) }
+    }
+
+    private func listedItem(_ id: VaultItem.ID) throws(VaultError) -> VaultItem {
+        guard isUnlocked else { throw .locked }
+        guard let item = items.first(where: { $0.id == id }) else { throw .notFound(.item, detail: nil) }
+        return item
+    }
+
+    private func changeItem(_ id: VaultItem.ID, asking reason: String? = nil, removes: Bool = false,
+                            _ operation: @MainActor (any VaultClient) async throws -> Void) async throws {
+        guard isUnlocked else { throw VaultError.locked }
+        guard let client = makeClient() else { throw VaultError.notConfigured }
+        guard !isSaving, !isChangingSession else { throw VaultError.busy }
+        let token = generation
+        isSaving = true
+        defer {
+            isSaving = false
+            guarded = nil
+        }
+        noteActivity()
+        if let reason {
+            guarded = .authenticating
+            try await authenticator.confirm(reason: reason)
+            guard token == generation else { throw VaultError.locked }
+            guarded = .running
+            noteActivity()
+        }
+
+        var failure: VaultError?
+        do {
+            try await operation(client)
+        } catch {
+            failure = Self.vaultError(from: error)
+        }
+        guard token == generation else {
+            // What was loaded since the unlock may be from before the change.
+            await loadList()
+            throw VaultError.locked
+        }
+        if let failure, failure.isAboutSession {
+            endSession(failure)
+            throw failure
+        }
+        if failure == nil || failure == .itemChanged || failure?.leavesListsInDoubt == true {
+            // The detail comes first: a list with a newer revision drops the old one, and the page would
+            // show its skeleton. A link doesn't change the revision, so the detail is never kept as it was.
+            if !removes, details[id] != nil { await fetchDetail(id, with: client) }
+            await loadList()
+        }
+        if let failure { throw failure }
+        guard token == generation else { throw VaultError.locked }
+    }
+
+    // MARK: The CLI's session
+
+    /// Whether the trusted CLI can do the step from here. When not, the person does it in Terminal.
+    public func canOffer(_ step: SessionStep) -> Bool {
+        _ = refusals
+        return makeClient()?.canOffer(step) ?? false
+    }
+
+    /// Gives the CLI the master password. Load everything again when it returns. A wrong password throws
+    /// `.typedPasswordIncorrect` and leaves the app as it is.
+    public func unlockCLI(with password: SecretValue) async throws {
+        guard isUnlocked else { throw VaultError.locked }
+        guard let client = makeClient() else { throw VaultError.notConfigured }
+        guard !isUnlockingCLI, !isChangingSession else { throw VaultError.busy }
+        let token = generation
+        isUnlockingCLI = true
+        defer { isUnlockingCLI = false }
+        noteActivity()
+        do {
+            try await client.unlock(with: password)
+        } catch {
+            let error = Self.vaultError(from: error)
+            if error == .unsupportedCLI { refusals += 1 }
+            guard token == generation else { throw VaultError.locked }
+            if error.isAboutSession { endSession(error) }
+            throw error
+        }
+        guard token == generation else {
+            // The list that was loaded since the lock found the CLI locked.
+            await loadList()
+            throw VaultError.locked
+        }
+    }
+
+    /// Makes the CLI forget its session and the stored master password, in Terminal too. The session has
+    /// ended when it returns.
+    public func signOut() async throws {
+        guard isUnlocked else { throw VaultError.locked }
+        guard let client = makeClient() else { throw VaultError.notConfigured }
+        guard !isUnlockingCLI, !isSaving, !isChangingSession, !isBusyElsewhere() else { throw VaultError.busy }
+        isSigningOut = true
+        isChangingSession = true
+        defer {
+            isSigningOut = false
+            isChangingSession = false
+        }
+        noteActivity()
+        do {
+            try await client.signOut()
+        } catch {
+            let error = Self.vaultError(from: error)
+            if case .signedOut = error {
+                endSession(.signedOut(detail: nil))
+                return
+            }
+            if error.isAboutSession {
+                endSession(error)
+            } else if error.leavesListsInDoubt {
+                await loadList()
+                // The list says whether it worked.
+                if case .failed(.signedOut) = phase { return }
+            }
+            throw error
+        }
+        endSession(.signedOut(detail: nil))
+    }
+
+    /// Throws `.typedPasswordIncorrect` for a wrong current password and `.invalidInput` for a new one that
+    /// the CLI refuses. Any other failure can leave the CLI locked, and the list shows it.
+    public func changeMasterPassword(from current: SecretValue, to new: SecretValue) async throws {
+        guard isUnlocked else { throw VaultError.locked }
+        guard let client = makeClient() else { throw VaultError.notConfigured }
+        guard !isUnlockingCLI, !isSaving, !isChangingSession, !isBusyElsewhere() else { throw VaultError.busy }
+        let token = generation
+        isSaving = true
+        isChangingSession = true
+        defer {
+            isSaving = false
+            isChangingSession = false
+        }
+        noteActivity()
+        do {
+            try await client.changePassword(from: current, to: new)
+        } catch {
+            let error = Self.vaultError(from: error)
+            let wasLocked = token != generation
+            if error.isAboutSession, !wasLocked {
+                endSession(error)
+                throw error
+            }
+            switch error {
+            case .invalidInput, .typedPasswordIncorrect: break
+            default: await loadList()
+            }
+            throw wasLocked ? VaultError.locked : error
+        }
+        guard token == generation else { throw VaultError.locked }
     }
 
     public func lock() {
@@ -214,8 +437,10 @@ public final class VaultStore {
 
     private func clear(phase: Phase) {
         generation += 1
+        listTicket = nil
+        detailTickets = [:]
         isRefreshing = false
-        isSaving = false
+        guarded = nil
         items = []
         omitted = 0
         details = [:]
@@ -245,9 +470,26 @@ public final class VaultStore {
         lock()
     }
 
-    static func vaultError(from error: any Error) -> VaultError {
+    private func takeTicket() -> Int {
+        lastTicket += 1
+        return lastTicket
+    }
+
+    nonisolated static func vaultError(from error: any Error) -> VaultError {
         if let error = error as? VaultError { return error }
         if let error = error as? ExecutableTrustError { return .untrustedExecutable(error) }
         return .commandFailed(status: -1, detail: nil)
+    }
+}
+
+extension UserAuthenticating {
+    /// Asks, and throws a `VaultError` and nothing else.
+    @MainActor
+    func confirm(reason: String) async throws(VaultError) {
+        do {
+            try await authenticate(reason: reason)
+        } catch {
+            throw error as? VaultError ?? .authenticationFailed
+        }
     }
 }

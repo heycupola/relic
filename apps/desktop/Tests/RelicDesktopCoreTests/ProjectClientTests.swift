@@ -12,7 +12,7 @@ struct ProjectClientTests {
 
     private func client(_ runner: MockRunner, support: CLIOptionSupport = CLIOptionSupport()) -> RelicCLIClient {
         RelicCLIClient(trusted: Fixtures.executable, verify: { $0 }, runner: runner,
-                       environment: { _ in ["PATH": "/usr/bin"] }, support: support)
+                       environment: { _ in ["PATH": "/usr/bin"] }, support: support, sessionSupport: SessionSupport())
     }
 
     private func requests(answering json: String = "{}", _ call: Call) async -> [CommandRequest] {
@@ -38,12 +38,12 @@ struct ProjectClientTests {
         ({ _ = try await $0.value(ofVersion: 3, of: root) },
          ["history", "--json", "--reveal", "--yes", "--version=3", "--audit", "--project=prj_1", "--environment=production",
           "--", "API_KEY"], 105),
-        ({ _ = try await $0.setSecret(root, to: SecretValue("v"), scope: nil, replacing: true) },
+        ({ _ = try await $0.setSecret(root, to: SecretValue("v"), scope: nil, type: nil, replacing: true) },
          ["secrets", "set", "--json", "--project=prj_1", "--environment=production", "--", "API_KEY"], 195),
-        ({ _ = try await $0.setSecret(inFolder, to: SecretValue("v"), scope: .client, replacing: true) },
+        ({ _ = try await $0.setSecret(inFolder, to: SecretValue("v"), scope: .client, type: nil, replacing: true) },
          ["secrets", "set", "--json", "--project=prj_1", "--environment=production", "--folder=Web app",
           "--scope=client", "--", "API_KEY"], 195),
-        ({ _ = try await $0.setSecret(root, to: SecretValue("v"), scope: .server, replacing: false) },
+        ({ _ = try await $0.setSecret(root, to: SecretValue("v"), scope: .server, type: nil, replacing: false) },
          ["secrets", "set", "--json", "--create-only", "--project=prj_1", "--environment=production", "--scope=server",
           "--", "API_KEY"], 195),
         ({ _ = try await $0.setScope(.server, of: root) },
@@ -166,17 +166,17 @@ struct ProjectClientTests {
         ({ _ = try await $0.restoreSecret(address(), toVersion: 0) }, "That isn't a valid version."),
         ({ _ = try await $0.value(ofVersion: 0, of: address()) }, "That isn't a valid version."),
         ({ try await $0.unarchiveProject("prj/1", priceConfirmed: true) }, badID),
-        ({ _ = try await $0.setSecret(address(key: "1KEY"), to: SecretValue("v"), scope: nil, replacing: true) }, keyRule),
-        ({ _ = try await $0.setSecret(address(key: "MY-KEY"), to: SecretValue("v"), scope: nil, replacing: true) }, keyRule),
-        ({ _ = try await $0.setSecret(address(key: "É"), to: SecretValue("v"), scope: nil, replacing: true) }, keyRule),
-        ({ _ = try await $0.setSecret(address(key: ""), to: SecretValue("v"), scope: nil, replacing: true) }, keyRule),
-        ({ _ = try await $0.setSecret(address(key: String(repeating: "K", count: 101)), to: SecretValue("v"), scope: nil, replacing: true) }, keyRule),
-        ({ _ = try await $0.setSecret(address(), to: SecretValue(""), scope: nil, replacing: true) }, "Enter a value."),
-        ({ _ = try await $0.setSecret(address(), to: SecretValue(String(repeating: "x", count: 10_001)), scope: nil, replacing: true) },
+        ({ _ = try await $0.setSecret(address(key: "1KEY"), to: SecretValue("v"), scope: nil, type: nil, replacing: true) }, keyRule),
+        ({ _ = try await $0.setSecret(address(key: "MY-KEY"), to: SecretValue("v"), scope: nil, type: nil, replacing: true) }, keyRule),
+        ({ _ = try await $0.setSecret(address(key: "É"), to: SecretValue("v"), scope: nil, type: nil, replacing: true) }, keyRule),
+        ({ _ = try await $0.setSecret(address(key: ""), to: SecretValue("v"), scope: nil, type: nil, replacing: true) }, keyRule),
+        ({ _ = try await $0.setSecret(address(key: String(repeating: "K", count: 101)), to: SecretValue("v"), scope: nil, type: nil, replacing: true) }, keyRule),
+        ({ _ = try await $0.setSecret(address(), to: SecretValue(""), scope: nil, type: nil, replacing: true) }, "Enter a value."),
+        ({ _ = try await $0.setSecret(address(), to: SecretValue(String(repeating: "x", count: 10_001)), scope: nil, type: nil, replacing: true) },
          "Values can be at most 10000 characters."),
-        ({ _ = try await $0.setSecret(address(), to: SecretValue(String(repeating: "\u{1F511}", count: 5_001)), scope: nil, replacing: true) },
+        ({ _ = try await $0.setSecret(address(), to: SecretValue(String(repeating: "\u{1F511}", count: 5_001)), scope: nil, type: nil, replacing: true) },
          "Values can be at most 10000 characters."),
-        ({ _ = try await $0.setSecret(address(), to: SecretValue("\u{FEFF}v"), scope: nil, replacing: true) },
+        ({ _ = try await $0.setSecret(address(), to: SecretValue("\u{FEFF}v"), scope: nil, type: nil, replacing: true) },
          "The value starts with an invisible byte order mark. Remove it and try again."),
         ({ _ = try await $0.createEnvironment(named: " \n", inProject: "prj_1") }, "Enter a name."),
         ({ try await $0.renameProject("prj_1", to: "a\nb") }, "Names can't contain line breaks or control characters."),
@@ -220,7 +220,7 @@ struct ProjectClientTests {
     ])
     func valueIsSentByteForByte(_ value: String, _ payload: String) async throws {
         let sent = await requests(answering: Self.written) {
-            _ = try await $0.setSecret(Self.root, to: SecretValue(value), scope: nil, replacing: true)
+            _ = try await $0.setSecret(Self.root, to: SecretValue(value), scope: nil, type: nil, replacing: true)
         }
         let request = try #require(sent.first)
         #expect(request.standardInput.map(Array.init) == Array(payload.utf8))
@@ -244,7 +244,7 @@ struct ProjectClientTests {
             CommandResult(status: 1, stdout: ProjectFixtures.error("failed", "Can't store synthetic-value-1 here."))
         }
         await #expect(throws: VaultError.commandFailed(status: 1, detail: "Can't store [redacted] here.")) {
-            _ = try await client(runner).setSecret(Self.root, to: SecretValue("synthetic-value-1"), scope: nil, replacing: true)
+            _ = try await client(runner).setSecret(Self.root, to: SecretValue("synthetic-value-1"), scope: nil, type: nil, replacing: true)
         }
     }
 
@@ -264,9 +264,9 @@ struct ProjectClientTests {
         #expect(try await answer(ProjectFixtures.revealedHistoryJSON).value(ofVersion: 1, of: Self.root)
             == SecretValue("synthetic-old"))
 
-        #expect(try await answer(Self.written).setSecret(Self.root, to: SecretValue("v"), scope: nil, replacing: true) == .created)
+        #expect(try await answer(Self.written).setSecret(Self.root, to: SecretValue("v"), scope: nil, type: nil, replacing: true) == .created)
         #expect(try await answer(Self.written.replacingOccurrences(of: "created", with: "updated"))
-            .setSecret(Self.root, to: SecretValue("v"), scope: nil, replacing: true) == .updated)
+            .setSecret(Self.root, to: SecretValue("v"), scope: nil, type: nil, replacing: true) == .updated)
         try await answer(#"{"status":"deleted","projectId":"prj_1","environment":"production","folder":"Web app","key":"API_KEY"}"#)
             .deleteSecret(Self.inFolder)
         let restored = #"{"status":"restored","projectId":"prj_1","environment":"production","folder":null,"key":"API_KEY","version":3,"wasDeleted":true}"#
@@ -536,7 +536,7 @@ struct ProjectClientTests {
         let support = CLIOptionSupport()
         for _ in 0..<2 {
             #expect(try await client(runner, support: support)
-                .setSecret(Self.root, to: SecretValue("v"), scope: nil, replacing: false) == .updated)
+                .setSecret(Self.root, to: SecretValue("v"), scope: nil, type: nil, replacing: false) == .updated)
         }
         #expect(runner.requests.map { $0.arguments.contains("--create-only") } == [true, false, false])
         #expect(runner.requests.allSatisfy { $0.standardInput == Data("v\n".utf8) })
@@ -548,11 +548,11 @@ struct ProjectClientTests {
             CommandResult(status: 1, stdout: ProjectFixtures.error("secret_exists", #"Secret "API_KEY" already exists in production."#))
         }
         await #expect(throws: VaultError.replacementNotConfirmed("API_KEY already exists here. Its old value stays in the history.")) {
-            _ = try await client(runner).setSecret(Self.root, to: SecretValue("v"), scope: nil, replacing: false)
+            _ = try await client(runner).setSecret(Self.root, to: SecretValue("v"), scope: nil, type: nil, replacing: false)
         }
         // The person already agreed, so this isn't a question.
         await #expect(throws: VaultError.commandFailed(status: 1, detail: #"Secret "API_KEY" already exists in production."#)) {
-            _ = try await client(runner).setSecret(Self.root, to: SecretValue("v"), scope: nil, replacing: true)
+            _ = try await client(runner).setSecret(Self.root, to: SecretValue("v"), scope: nil, type: nil, replacing: true)
         }
         #expect(runner.requests.count == 2)
     }
@@ -595,10 +595,10 @@ struct ProjectClientTests {
         }
         let account = #"{"id":"user_1","name":"Ada","email":"ada@example.com","plan":"Pro trial","hasPro":true,"canWrite":true,"hasKeys":true,"hasStoredPassword":false}"#
         #expect(try await answer(account).account()
-            == Account(id: "user_1", email: "ada@example.com", name: "Ada", plan: "Pro trial", canWrite: true))
+            == Account(id: "user_1", email: "ada@example.com", name: "Ada", plan: "Pro trial", canWrite: true, hasKeys: true, hasStoredPassword: false))
         let odd = account.replacingOccurrences(of: #""Ada""#, with: #"" ""#).replacingOccurrences(of: "ada@", with: #"a\u202eda@"#)
         #expect(try await answer(odd).account()
-            == Account(id: "user_1", email: "a da@example.com", name: nil, plan: "Pro trial", canWrite: true))
+            == Account(id: "user_1", email: "a da@example.com", name: nil, plan: "Pro trial", canWrite: true, hasKeys: true, hasStoredPassword: false))
         await #expect(throws: VaultError.invalidOutput) {
             _ = try await answer(account.replacingOccurrences(of: "ada@example.com", with: "")).account()
         }
@@ -736,7 +736,8 @@ struct ProjectClientTests {
             return
         }
         #expect(detail?.hasPrefix("Environment production is protected.") == true)
-        #expect(classify("failed", "encryptedData must be a non-empty string") == .protectedEnvironment(detail: nil))
+        #expect(classify("failed", "encryptedData must be a non-empty string")
+            == .protectedEnvironment(detail: "This Relic CLI can't read values of a protected environment. Update it and trust it again."))
         for text in ["This grant has expired.", "That access grant was not found for your account.",
                      "Only the project owner can delete a protected environment"] {
             #expect(classify("failed", text) == .protectedEnvironment(detail: text))

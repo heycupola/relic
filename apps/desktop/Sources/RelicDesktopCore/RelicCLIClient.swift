@@ -6,6 +6,17 @@ public protocol VaultClient: Sendable {
     func showItem(_ id: String) async throws -> VaultItemDetail
     /// Returns the new item's ID.
     func add(_ credential: NewCredential) async throws -> String
+    /// Throws `.itemChanged` when the item has another revision by now. Throws `.unsupportedCLI` on a CLI
+    /// that can only replace a whole item: the app doesn't know the other fields.
+    func update(_ change: VaultItemChange, of id: String, ifRevision revision: Int) async throws
+    /// Takes the item's links with it.
+    func delete(_ id: String) async throws
+    /// Nil removes the date. It is sent to the second.
+    func setExpiry(_ date: Date?, of id: String) async throws
+    /// Hands a field to the person's own development runs from then on. Authenticate the person first.
+    /// Throws `.linkWouldReplace` when the variable exists and the link doesn't say to replace it.
+    func link(_ link: NewVaultLink, of id: String) async throws
+    func unlink(_ link: VaultLink, of id: String) async throws
 }
 
 public protocol UserAuthenticating: Sendable {
@@ -35,6 +46,10 @@ public struct RelicCLIClient: VaultClient {
         /// For the CLIs that print all versions when one is asked for.
         public var historyValuesOutputLimit = SecretHistoryDecoder.maxBytesWithValues
         public var changeOutputLimit = 64 * 1024
+        /// People, requests and service accounts.
+        public var peopleOutputLimit = 1024 * 1024
+        /// A new project key encrypts every secret and its history again. Not to be stopped early.
+        public var keyRotationTimeout: TimeInterval = 600
         public init() {}
 
         /// Long enough for every request of a command to use its full time, so a command that is
@@ -45,9 +60,6 @@ public struct RelicCLIClient: VaultClient {
     }
 
     public static let listArguments = ["vault", "list", "--json"]
-    /// The item's reference goes between these two.
-    public static let showArgumentsPrefix = ["vault", "show"]
-    public static let showArgumentsSuffix = ["--json"]
     public static let addArguments = ["vault", "add", "--stdin", "--json"]
 
     let trusted: ValidatedExecutable
@@ -56,6 +68,7 @@ public struct RelicCLIClient: VaultClient {
     private let environment: @Sendable (ValidatedExecutable) -> [String: String]
     let limits: Limits
     let support: CLIOptionSupport
+    let sessionSupport: SessionSupport
 
     public init(
         trusted: ValidatedExecutable,
@@ -65,7 +78,8 @@ public struct RelicCLIClient: VaultClient {
         runner: any CommandRunning = ProcessCommandRunner(),
         environment: @escaping @Sendable (ValidatedExecutable) -> [String: String] = SanitizedEnvironment.current(for:),
         limits: Limits = Limits(),
-        support: CLIOptionSupport = .shared
+        support: CLIOptionSupport = .shared,
+        sessionSupport: SessionSupport = .shared
     ) {
         self.trusted = trusted
         self.verify = verify
@@ -73,6 +87,7 @@ public struct RelicCLIClient: VaultClient {
         self.environment = environment
         self.limits = limits
         self.support = support
+        self.sessionSupport = sessionSupport
     }
 
     public func listItems() async throws -> VaultList {
@@ -105,23 +120,32 @@ public struct RelicCLIClient: VaultClient {
     private func listFailure(_ result: CommandResult) async -> VaultError {
         let error = Self.classifyFailure(status: result.status, stderr: result.stderr, stdout: result.stdout)
         guard case .commandFailed(_, let detail?) = error, detail.hasPrefix("Vault operation failed.") else { return error }
-        do {
-            _ = try await account()
-        } catch VaultError.unsupportedCLI {
-            return .cliLocked(detail: "The Relic CLI couldn't open your vault. Run `relic` in Terminal and enter your master password, then reload.")
-        } catch {}
-        return error
+        await learnSessionSupport()
+        guard sessionSupport.answersWhoami(trusted) == false else { return error }
+        return .cliLocked(detail: "The Relic CLI couldn't open your vault. Run `relic` in Terminal and enter your master password, then reload.")
+    }
+
+    /// Finds out once per file whether the CLI answers `whoami --json`, which tells what it can do about
+    /// its session. Without a session the command asks the server for nothing.
+    func learnSessionSupport() async {
+        guard sessionSupport.answersWhoami(trusted) == nil else { return }
+        _ = try? await askWhoami()
+    }
+
+    func askWhoami() async throws -> CommandResult {
+        let result = try await run(arguments: ProjectArguments.account, input: nil, timeout: limits.timeout(requests: 1),
+                                   outputLimit: AccountDecoder.maxBytes)
+        if Self.rejectsOption("--json", result) {
+            sessionSupport.record(answersWhoami: false, trusted)
+        } else if result.status == 0 || Self.jsonError(result.stdout) != nil {
+            sessionSupport.record(answersWhoami: true, trusted)
+        }
+        return result
     }
 
     public func showItem(_ id: String) async throws -> VaultItemDetail {
-        // The CLI would read an ID that starts with "-" as an option.
-        guard VaultListDecoder.isReference(id), !id.hasPrefix("-") else {
-            throw VaultError.invalidInput("That isn't a valid item reference.")
-        }
-        let result = try await execute(
-            arguments: Self.showArgumentsPrefix + [id] + Self.showArgumentsSuffix, input: nil,
-            timeout: limits.showTimeout, outputLimit: limits.showOutputLimit
-        )
+        let result = try await execute(arguments: VaultArguments.show(id), input: nil, timeout: limits.showTimeout,
+                                       outputLimit: limits.showOutputLimit)
         guard result.status == 0 else {
             throw Self.classifyFailure(status: result.status, stderr: result.stderr, stdout: result.stdout)
         }
@@ -178,7 +202,20 @@ public struct RelicCLIClient: VaultClient {
             .contains { $0.name == option }
     }
 
+    /// After an error about the session the window offers what the CLI can do about it, so that has to be
+    /// known before the error is thrown.
     func execute(arguments: [String], input: Data?, timeout: TimeInterval, outputLimit: Int) async throws -> CommandResult {
+        let result = try await run(arguments: arguments, input: input, timeout: timeout, outputLimit: outputLimit)
+        if result.status != 0, sessionSupport.answersWhoami(trusted) == nil {
+            switch Self.classifyFailure(status: result.status, stderr: result.stderr, stdout: result.stdout) {
+            case .signedOut, .cliLocked, .passwordIncorrect, .noKeys: await learnSessionSupport()
+            default: break
+            }
+        }
+        return result
+    }
+
+    private func run(arguments: [String], input: Data?, timeout: TimeInterval, outputLimit: Int) async throws -> CommandResult {
         let executable: ValidatedExecutable
         do {
             executable = try verify(trusted)
@@ -252,7 +289,9 @@ public struct RelicCLIClient: VaultClient {
         }
 
         // `secrets get` receives no ciphertext in a protected environment and says only this.
-        if mentions(["encrypteddata must be a non-empty string"]) { return .protectedEnvironment(detail: nil) }
+        if mentions(["encrypteddata must be a non-empty string"]) {
+            return .protectedEnvironment(detail: "This Relic CLI can't read values of a protected environment. Update it and trust it again.")
+        }
         if mentions(["is protected. request time-limited access", "this environment is protected",
                      "delete a protected environment", "this grant ", "access grant was not found"]) {
             return .protectedEnvironment(detail: detail)

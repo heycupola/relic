@@ -250,6 +250,15 @@ enum ProjectFixtures {
     static let account = Account(id: "user_1", email: "ada@example.com", name: "Ada", plan: "Pro", canWrite: true)
     static let organization = Organization(id: "org_1", name: "Acme", role: "owner")
 
+    static func access(_ id: String, isGranted: Bool, keys: [String] = ["API_KEY"], allKeys: Bool = false,
+                       environment: String = "production", folder: String? = nil, isFromMember: Bool = true,
+                       createdAt: Date = Date(timeIntervalSince1970: 1_699_999_000),
+                       endsAt: Date = Date(timeIntervalSince1970: 1_700_003_600), isMine: Bool = true) -> AccessRequest {
+        AccessRequest(id: id, isGranted: isGranted, isFromMember: isFromMember, environment: environment, folder: folder,
+                      keys: keys, allKeys: allKeys, requestedDuration: 3600, createdAt: createdAt, endsAt: endsAt,
+                      isMine: isMine)
+    }
+
     static let rotation = SecretRotation(status: .overdue, ageDays: 58, valueChangedAt: Date(timeIntervalSince1970: 0),
                                          rotateEveryDays: 30, policySource: .secret,
                                          dueAt: Date(timeIntervalSince1970: 86_400 * 30))
@@ -281,6 +290,14 @@ actor MockProjectClient: ProjectClient {
     var versionValues: [Int: SecretValue] = [2: SecretValue("synthetic-new"), 1: SecretValue("synthetic-old")]
     var person: Result<Account, VaultError> = .success(ProjectFixtures.account)
     var organizations: Result<[Organization], VaultError> = .success([ProjectFixtures.organization])
+    var numbers: Result<PlanLimits, VaultError> = .success(PlanLimits(projects: .init(used: 1, limit: 3), shares: .init(used: 0, limit: 3)))
+    var people: Result<CollaboratorList, VaultError> = .success(CollaboratorList(collaborators: []))
+    var waitingMembers: Result<[WaitingMember], VaultError> = .success([])
+    var rotations: Result<[PendingRotation], VaultError> = .success([])
+    var access: Result<AccessList, VaultError> = .success(AccessList(requests: []))
+    var accounts: Result<ServiceAccountList, VaultError> = .success(ServiceAccountList(accounts: []))
+    var removalRotates = true
+    var overrideEnd = Date(timeIntervalSince1970: 1_700_001_800)
     var changeError: VaultError?
     private(set) var calls: [String] = []
     private var heldNames: Set<String> = []
@@ -300,6 +317,13 @@ actor MockProjectClient: ProjectClient {
     func setVersions(_ result: Result<SecretHistory, VaultError>) { versions = result }
     func setAccount(_ result: Result<Account, VaultError>) { person = result }
     func setOrganizations(_ result: Result<[Organization], VaultError>) { organizations = result }
+    func setLimits(_ result: Result<PlanLimits, VaultError>) { numbers = result }
+    func setPeople(_ result: Result<CollaboratorList, VaultError>) { people = result }
+    func setWaiting(_ result: Result<[WaitingMember], VaultError>) { waitingMembers = result }
+    func setRotations(_ result: Result<[PendingRotation], VaultError>) { rotations = result }
+    func setAccess(_ result: Result<AccessList, VaultError>) { access = result }
+    func setAccounts(_ result: Result<ServiceAccountList, VaultError>) { accounts = result }
+    func setRemovalRotates(_ rotates: Bool) { removalRotates = rotates }
     func setChangeError(_ error: VaultError?) { changeError = error }
     func resetCalls() { calls = [] }
 
@@ -379,9 +403,9 @@ actor MockProjectClient: ProjectClient {
         return try result.get()
     }
 
-    func setSecret(_ secret: SecretAddress, to value: SecretValue, scope: SecretScope?,
+    func setSecret(_ secret: SecretAddress, to value: SecretValue, scope: SecretScope?, type: SecretValueType?,
                    replacing: Bool) async throws -> SecretWriteResult {
-        try await change("\(replacing ? "replace" : "set") \(secret.folder ?? "")/\(secret.key)")
+        try await change("\(type.map { "\($0.rawValue) " } ?? "")" + "\(replacing ? "replace" : "set") \(secret.folder ?? "")/\(secret.key)")
         return .created
     }
 
@@ -449,6 +473,89 @@ actor MockProjectClient: ProjectClient {
 
     func setOrganizationAccess(_ access: OrganizationAccess, ofProject id: String) async throws {
         try await change("access project \(id) \(access.rawValue)")
+    }
+
+    func limits(forProject id: String?) async throws -> PlanLimits {
+        let result = numbers
+        await record("limits\(id.map { " \($0)" } ?? "")")
+        return try result.get()
+    }
+
+    func collaborators(ofProject id: String) async throws -> CollaboratorList {
+        let result = people
+        await record("people \(id)")
+        return try result.get()
+    }
+
+    func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember] {
+        let result = waitingMembers
+        await record("waiting \(id)")
+        return try result.get()
+    }
+
+    func pendingRotations() async throws -> [PendingRotation] {
+        let result = rotations
+        await record("rotations")
+        return try result.get()
+    }
+
+    func addCollaborator(_ email: String, role: CollaboratorRole?, toProject id: String, priceConfirmed: Bool) async throws {
+        try await change("add \(email) \(role?.rawValue ?? "none") \(id)\(priceConfirmed ? " confirmed" : "")")
+    }
+
+    func setRole(_ role: CollaboratorRole, ofCollaborator shareID: String, inProject id: String) async throws {
+        try await change("role \(shareID) \(role.rawValue)")
+    }
+
+    func removeCollaborator(_ shareID: String, fromProject id: String) async throws -> Bool {
+        try await change("remove \(shareID)")
+        return removalRotates
+    }
+
+    func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws {
+        try await change("give \(email) \(id) \(organizationID)")
+    }
+
+    func rotateKey(ofProject id: String) async throws { try await change("rotate \(id)") }
+
+    func accessList(ofProject id: String) async throws -> AccessList {
+        let result = access
+        await record("access \(id)")
+        return try result.get()
+    }
+
+    func requestAccess(to secret: SecretAddress, allKeys: Bool, for duration: AccessDuration,
+                       reason: String) async throws -> AccessRequest {
+        try await change("request \(allKeys ? "all" : secret.key) \(duration.rawValue)")
+        return ProjectFixtures.access("acc_new", isGranted: false)
+    }
+
+    func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration,
+                            reason: String) async throws -> AccessRequest {
+        try await change("override \(allKeys ? "all" : secret.key) \(duration.rawValue)")
+        return ProjectFixtures.access("acc_new", isGranted: true, endsAt: overrideEnd)
+    }
+
+    func denyAccess(_ id: String) async throws { try await change("deny \(id)") }
+    func revokeAccess(_ id: String) async throws { try await change("revoke \(id)") }
+
+    func setProtection(_ isProtected: Bool, of environment: EnvironmentAddress) async throws {
+        try await change("\(isProtected ? "protect" : "unprotect") \(environment.environment)")
+    }
+
+    func serviceAccounts(ofProject id: String) async throws -> ServiceAccountList {
+        let result = accounts
+        await record("service accounts \(id)")
+        return try result.get()
+    }
+
+    func createServiceAccount(_ new: NewServiceAccount, inProject id: String) async throws -> CreatedServiceAccount {
+        try await change("create account \(new.name)")
+        return CreatedServiceAccount(id: "sac_new", name: new.name, token: SecretValue("synthetic-token"))
+    }
+
+    func revokeServiceAccount(_ id: String, inProject projectID: String) async throws {
+        try await change("revoke account \(id)")
     }
 }
 

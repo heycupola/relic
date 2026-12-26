@@ -53,6 +53,8 @@ public final class ProjectStore {
 
     /// Nil until the CLI answered, after it failed, and on a CLI that can't tell.
     public private(set) var account: Account?
+    /// The plan's numbers for the account. Nil on the same terms as `account`.
+    public private(set) var limits: PlanLimits?
     public private(set) var organizations: Organizations = .idle
     public private(set) var state: LoadState = .idle
     public private(set) var isRefreshing = false
@@ -65,13 +67,39 @@ public final class ProjectStore {
     public private(set) var rotations: [Project.ID: ProjectRotation] = [:]
     /// The versions of the secret whose history is open, without values.
     public private(set) var history: History?
+    /// Only the projects whose page was opened.
+    public private(set) var people: [Project.ID: People] = [:]
+    public private(set) var access: [Project.ID: Access] = [:]
+    public private(set) var serviceAccounts: [Project.ID: ServiceAccounts] = [:]
     /// One change runs at a time, including the reload after it.
     public private(set) var isChanging = false
+    /// Where a change is that asks for Touch ID or the login password. Nil for any other change.
+    public private(set) var guarded: GuardedStep?
+    /// The share that `removeCollaborator` is removing. This and `rotating` survive a lock, because the
+    /// command takes minutes and goes on. They hold IDs only.
+    public private(set) var removing: (project: Project.ID, share: Collaborator.ID)?
+    /// The project whose key `rotateKey` replaces.
+    public private(set) var rotating: Project.ID?
+    /// Set after an unlock when a removal or a rotation from before the lock didn't happen.
+    public private(set) var unfinished: UnfinishedChange?
     public let values: SecretRevealer
 
     private enum PaidAction: Equatable {
         case create(name: String, OrganizationPlacement?)
         case unarchive(Project.ID)
+        case addCollaborator(email: String, role: CollaboratorRole?, Project.ID)
+    }
+
+    /// A removal or a rotation that ended in another generation without a confirmation.
+    private enum Unconfirmed: Equatable {
+        case removal(Collaborator.ID, Project.ID)
+        case rotation(Project.ID)
+
+        var project: Project.ID {
+            switch self {
+            case .removal(_, let project), .rotation(let project): project
+            }
+        }
     }
 
     private struct PriceQuote: Equatable {
@@ -98,9 +126,19 @@ public final class ProjectStore {
     @ObservationIgnored private var accountTicket: Int?
     @ObservationIgnored private var organizationsTicket: Int?
     @ObservationIgnored private var rotationRows: [Project.ID: RotationRows] = [:]
+    @ObservationIgnored private var peopleTasks: [Project.ID: Task<Void, Never>] = [:]
+    @ObservationIgnored private var peopleTickets: [Project.ID: Int] = [:]
+    @ObservationIgnored private var accessTickets: [Project.ID: Int] = [:]
+    @ObservationIgnored private var serviceAccountTickets: [Project.ID: Int] = [:]
+    /// One for each project, for the access that ends next.
+    @ObservationIgnored private var accessTimers: [Project.ID: DelayTimer.Cancel] = [:]
+    @ObservationIgnored private var unconfirmed: [Unconfirmed] = []
     @ObservationIgnored private var quote: PriceQuote?
     @ObservationIgnored private let vault: VaultStore
     @ObservationIgnored private let makeClient: @MainActor () -> (any ProjectClient)?
+    @ObservationIgnored private let authenticator: any UserAuthenticating
+    @ObservationIgnored private let timer: DelayTimer
+    @ObservationIgnored private let now: @MainActor () -> Date
 
     public init(
         vault: VaultStore,
@@ -112,6 +150,9 @@ public final class ProjectStore {
     ) {
         self.vault = vault
         self.makeClient = makeClient
+        self.authenticator = authenticator
+        self.timer = timer
+        self.now = now
         self.values = SecretRevealer(authenticator: authenticator, clipboard: clipboard, timer: timer, now: now)
         values.resolve = { [weak self] ref in
             guard let self else { throw VaultError.locked }
@@ -121,6 +162,11 @@ public final class ProjectStore {
             return (client, address)
         }
         values.endSession = { [vault] error in vault.endSession(error) }
+        values.readWasRefused = { [weak self] ref in
+            Task { await self?.reloadAccess(afterRefusalOf: ref) }
+        }
+        vault.isBusyElsewhere = { [weak self] in self?.isChanging ?? false }
+        vault.projectName = { [weak self] id in self?.project(id)?.name }
         vault.onLock { [weak self] in self?.clear() }
     }
 
@@ -144,18 +190,25 @@ public final class ProjectStore {
         await reloadAccount()
     }
 
-    /// A failure isn't shown anywhere: the account is then nil.
+    /// Loads the plan's numbers too. A failure isn't shown anywhere: what failed is then nil.
     public func reloadAccount() async {
         guard vault.isUnlocked else { return }
         let ticket = takeTicket()
         accountTicket = ticket
         do {
-            let loaded = try await unlockedClient().account()
+            let client = try unlockedClient()
+            async let numbers = LoadedPeople.result { try await client.limits(forProject: nil) }
+            let person = await LoadedPeople.result { try await client.account() }
             guard ticket == accountTicket else { return }
-            account = loaded
+            if let error = person.failure, ownFailure(error) == nil { return }
+            account = person.value
+            let loaded = await numbers
+            guard ticket == accountTicket else { return }
+            if let error = loaded.failure, ownFailure(error) == nil { return }
+            limits = loaded.value
         } catch {
-            guard ticket == accountTicket, ownFailure(error) != nil else { return }
-            account = nil
+            // Locked or without a client. The store is cleared then.
+            return
         }
         accountTicket = nil
     }
@@ -382,6 +435,399 @@ public final class ProjectStore {
         history = nil
     }
 
+    // MARK: People
+
+    /// Loads the people of a project unless they are loaded or on their way. Call again after a failure
+    /// to retry, also when only `waitingFailure` or `rotationFailure` is set.
+    public func loadPeople(ofProject id: Project.ID) async {
+        if let known = people[id], known.state != .idle {
+            if known.state == .loading || known.isRefreshing { return }
+            if known.state == .ready, known.waitingFailure == nil, known.rotationFailure == nil { return }
+        }
+        await reloadPeople(ofProject: id)
+    }
+
+    /// Returns when the newest load is back, so its caller never looks at a list from before the call.
+    public func reloadPeople(ofProject id: Project.ID) async {
+        guard vault.isUnlocked, let project = project(id), !project.isArchived else { return }
+        let ticket = takeTicket()
+        peopleTickets[id] = ticket
+        var shown = people[id] ?? People()
+        if shown.state != .ready { shown.state = .loading }
+        shown.isRefreshing = true
+        people[id] = shown
+
+        var task = Task { await self.fetchPeople(of: project, ticket: ticket) }
+        peopleTasks[id] = task
+        await task.value
+        while let newest = peopleTasks[id], newest != task {
+            task = newest
+            await task.value
+        }
+    }
+
+    private func fetchPeople(of project: Project, ticket: Int) async {
+        let id = project.id
+        do {
+            let loaded = try await LoadedPeople.load(project, with: try unlockedClient())
+            guard ticket == peopleTickets[id] else { return }
+            if let error = loaded.sessionFailure { throw error }
+            if let numbers = loaded.limits?.value { limits = numbers }
+            people[id] = People(
+                state: .ready, collaborators: loaded.list.collaborators, omitted: loaded.list.omitted,
+                waiting: loaded.waiting.value ?? [], waitingFailure: loaded.waiting.failure,
+                pendingRotation: loaded.rotation.value ?? nil, rotationFailure: loaded.rotation.failure,
+                seats: loaded.limits?.value?.shares)
+            judgeUnconfirmed(in: id)
+        } catch {
+            guard ticket == peopleTickets[id], let error = ownFailure(error) else { return }
+            people[id] = People(state: .failed(error))
+        }
+    }
+
+    /// Gives the person the project key. When it costs money this throws `.paymentConfirmationNeeded` and
+    /// adds nobody. Call it again with that price as `createProject` says. Asks for Touch ID or the login
+    /// password on both runs.
+    public func addCollaborator(_ email: String, role: CollaboratorRole? = nil, to id: Project.ID,
+                                confirmedPrice: String? = nil) async throws {
+        let project = try listedProject(id)
+        // Before the question, so nobody authenticates for something that can't be sent.
+        _ = try ProjectArguments.addCollaborator(email, role: role, projectID: id, priceConfirmed: false)
+        try await paidChange(
+            .addCollaborator(email: email, role: role, id), confirmedPrice: confirmedPrice,
+            asking: AuthenticationReason.addCollaborator(email, to: project.name)
+        ) { client, priceConfirmed in
+            try await client.addCollaborator(email, role: role, toProject: id, priceConfirmed: priceConfirmed)
+        } reload: { _ in
+            await self.reloadPeople(ofProject: id)
+        }
+    }
+
+    public func setRole(_ role: CollaboratorRole, of collaborator: Collaborator.ID, in id: Project.ID) async throws {
+        try requireProject(id)
+        try await change { client in
+            try await client.setRole(role, ofCollaborator: collaborator, inProject: id)
+        } reload: { _ in
+            await self.reloadPeople(ofProject: id)
+        }
+    }
+
+    /// Gives a waiting member the project key.
+    public func giveAccess(to member: WaitingMember.ID, in id: Project.ID) async throws {
+        let project = try listedProject(id)
+        guard let organization = project.organization else {
+            throw VaultError.invalidInput("Only an organization's project has members who wait.")
+        }
+        _ = try ProjectArguments.giveAccess(to: member, projectID: id, organizationID: organization.id)
+        try await change(asking: AuthenticationReason.giveAccess(to: member, project: project.name)) { client in
+            try await client.giveAccess(to: member, inProject: id, ofOrganization: organization.id)
+        } reload: { _ in
+            await self.reloadPeople(ofProject: id)
+        }
+    }
+
+    /// Replaces the project key, which can take minutes and goes on when the app locks. Returns whether
+    /// the key was rotated. The server does both in one step, so after an unclear answer the list says
+    /// what happened. `.outcomeUnknown` means that the list didn't load either.
+    public func removeCollaborator(_ collaborator: Collaborator.ID, from id: Project.ID) async throws -> Bool {
+        try requireProject(id)
+        guard !isChanging else { throw VaultError.busy }
+        removing = (id, collaborator)
+        defer { removing = nil }
+        do {
+            return try await change(reloadingAlways: true) { client in
+                try await client.removeCollaborator(collaborator, fromProject: id)
+            } missed: {
+                self.unconfirmed.append(.removal(collaborator, id))
+            } reload: { _ in
+                await self.reloadAfterNewKey(ofProject: id)
+            }
+        } catch let error as VaultError where error.leavesListsInDoubt {
+            guard let people = people[id], people.state == .ready else { throw VaultError.outcomeUnknown }
+            if people.collaborators.contains(where: { $0.id == collaborator }) { throw Self.known(error) }
+            // The person can be in a row that the app couldn't read.
+            guard people.omitted == 0 else { throw VaultError.outcomeUnknown }
+            return true
+        }
+    }
+
+    /// Replaces the key of a project that waits for it, on the terms of `removeCollaborator`.
+    public func rotateKey(of id: Project.ID) async throws {
+        try requireProject(id)
+        guard !isChanging else { throw VaultError.busy }
+        let wasPending = people[id]?.pendingRotation != nil
+        rotating = id
+        defer { rotating = nil }
+        do {
+            try await change(reloadingAlways: true) { client in
+                try await client.rotateKey(ofProject: id)
+            } missed: {
+                if wasPending { self.unconfirmed.append(.rotation(id)) }
+            } reload: { _ in
+                await self.reloadAfterNewKey(ofProject: id)
+            }
+        } catch let error as VaultError where error.leavesListsInDoubt {
+            guard wasPending, let people = people[id], people.state == .ready, people.rotationFailure == nil else {
+                throw VaultError.outcomeUnknown
+            }
+            if people.pendingRotation != nil { throw Self.known(error) }
+        }
+    }
+
+    /// Call when the person has seen `unfinished`.
+    public func dismissUnfinished() {
+        unfinished = nil
+    }
+
+    /// The list says that nothing happened, so the error must not say that it may have.
+    private static func known(_ error: VaultError) -> VaultError {
+        error == .outcomeUnknown
+            ? .commandFailed(status: 1, detail: "The Relic CLI ended without an answer.") : error
+    }
+
+    /// A new key ends the grants of people outside of the project, and every secret is encrypted again.
+    private func reloadAfterNewKey(ofProject id: Project.ID) async {
+        await reloadPeople(ofProject: id)
+        if access[id] != nil { await reloadAccess(ofProject: id) }
+        for environment in project(id)?.environments ?? [] where contents[environment.id] != nil {
+            await reloadList(of: environment.id, with: nil)
+        }
+    }
+
+    /// Looks up what a lock hid. A person who is gone needs no word.
+    private func judgeUnconfirmed(in id: Project.ID) {
+        guard let people = people[id], people.state == .ready else { return }
+        for change in unconfirmed where change.project == id {
+            switch change {
+            case .removal(let share, _):
+                if let person = people.collaborators.first(where: { $0.id == share }) { unfinished = .removal(person, id) }
+            case .rotation:
+                guard people.rotationFailure == nil else { continue }
+                if people.pendingRotation != nil { unfinished = .rotation(id) }
+            }
+            unconfirmed.removeAll { $0 == change }
+        }
+    }
+
+    // MARK: Access
+
+    /// Loads the requests and grants of a project unless they are loaded or on their way. Call again after
+    /// a failure to retry.
+    public func loadAccess(ofProject id: Project.ID) async {
+        switch access[id]?.state {
+        case .ready, .loading: return
+        case .idle, .failed, nil: break
+        }
+        await reloadAccess(ofProject: id)
+    }
+
+    public func reloadAccess(ofProject id: Project.ID) async {
+        guard vault.isUnlocked, let project = project(id), !project.isArchived else { return }
+        // Whether somebody else could approve a request.
+        async let others: Void = needsPeople(for: project) ? loadPeople(ofProject: id) : ()
+        await fetchAccess(ofProject: id)
+        await others
+    }
+
+    private func needsPeople(for project: Project) -> Bool {
+        project.manages && project.organization == nil
+    }
+
+    private func fetchAccess(ofProject id: Project.ID) async {
+        let ticket = takeTicket()
+        accessTickets[id] = ticket
+        var shown = access[id] ?? Access()
+        if shown.state != .ready { shown.state = .loading }
+        shown.isRefreshing = true
+        access[id] = shown
+        do {
+            let list = try await unlockedClient().accessList(ofProject: id)
+            guard ticket == accessTickets[id] else { return }
+            access[id] = Access(state: .ready, requests: list.requests, omitted: list.omitted)
+        } catch {
+            guard ticket == accessTickets[id], let error = ownFailure(error) else { return }
+            access[id] = Access(state: .failed(error))
+        }
+        dropEndedAccess(ofProject: id)
+    }
+
+    /// Drops what has ended, and comes back when the next one ends.
+    private func dropEndedAccess(ofProject id: Project.ID) {
+        accessTimers.removeValue(forKey: id)?()
+        let time = now()
+        access[id]?.requests.removeAll { $0.endsAt <= time }
+        if let next = access[id]?.requests.map(\.endsAt).min() {
+            // Never at once: a clock that is behind the timer's would make it fire over and over.
+            accessTimers[id] = timer.start(max(1, next.timeIntervalSince(time))) { [weak self] in
+                self?.dropEndedAccess(ofProject: id)
+            }
+        }
+        hideMissingValue()
+    }
+
+    private func reloadAccess(afterRefusalOf ref: SecretRef) async {
+        // An older CLI doesn't report protection, and the app shows nothing about it then.
+        guard let found = environment(ref.environmentID), let isProtected = found.environment.isProtected else { return }
+        if !isProtected { await reloadProject(found.project.id) }
+        await reloadAccess(ofProject: found.project.id)
+    }
+
+    /// What waits, the oldest first, and what is granted, the first to end on top.
+    public func accessRows(for id: ProjectEnvironment.ID) -> (waiting: [AccessRequest], grants: [AccessRequest]) {
+        guard let found = environment(id) else { return ([], []) }
+        let time = now()
+        let rows = (access[found.project.id]?.requests ?? []).filter { $0.isIn(found.environment) && $0.endsAt > time }
+        return (rows.filter { !$0.isGranted }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) },
+                rows.filter(\.isGranted).sorted { ($0.endsAt, $0.id) < ($1.endsAt, $1.id) })
+    }
+
+    /// Requests that wait for this person's answer.
+    public func waitingCount(for id: ProjectEnvironment.ID) -> Int {
+        accessRows(for: id).waiting.count { !$0.isMine }
+    }
+
+    /// Whether the person can read a secret now. `loadAccess` has to run for a protected environment.
+    public func readAccess(to ref: SecretRef) -> ReadAccess {
+        guard let (project, environment) = environment(ref.environmentID) else {
+            return .unknown(.notFound(.environment, detail: nil))
+        }
+        guard environment.isProtected == true else { return .open }
+        guard let access = access[project.id] else { return .checking }
+        switch access.state {
+        case .idle, .loading: return .checking
+        case .failed(let error): return .unknown(error)
+        case .ready: break
+        }
+        let time = now()
+        let own = access.requests.filter {
+            $0.isMine && $0.isFromMember && $0.endsAt > time && $0.covers(ref.secret, in: environment)
+        }
+        if let grant = own.filter(\.isGranted).max(by: { $0.endsAt < $1.endsAt }) { return .granted(grant) }
+        if let request = own.max(by: { $0.endsAt < $1.endsAt }) { return .requested(request) }
+        guard needsPeople(for: project) else { return .none(alone: false) }
+        guard let people = people[project.id] else { return .checking }
+        switch people.state {
+        case .idle, .loading: return .checking
+        case .failed: return .none(alone: false)
+        case .ready: return .none(alone: people.collaborators.isEmpty && people.omitted == 0)
+        }
+    }
+
+    public func requestAccess(_ ask: AccessAsk) async throws {
+        let address = try address(of: ask.secret)
+        try await change(reloadingAlways: true) { client in
+            _ = try await client.requestAccess(to: address, allKeys: ask.allKeys, for: ask.duration, reason: ask.reason)
+        } reload: { _ in
+            await self.reloadAccess(ofProject: address.projectID)
+        }
+    }
+
+    /// Gives the person access without approval, for a reason that every owner gets. Asks for Touch ID or
+    /// the login password first. Returns when the access ends.
+    public func overrideProtection(_ ask: AccessAsk) async throws -> Date {
+        let address = try address(of: ask.secret)
+        guard let found = environment(ask.secret.environmentID) else { throw VaultError.notFound(.environment, detail: nil) }
+        _ = try ProjectArguments.overrideProtection(of: address, allKeys: ask.allKeys, duration: ask.duration,
+                                                    reason: ask.reason)
+        let reason = AuthenticationReason.overrideProtection(of: found.environment.name, project: found.project.name)
+        return try await change(asking: reason, reloadingAlways: true) { client in
+            try await client.overrideProtection(of: address, allKeys: ask.allKeys, for: ask.duration,
+                                                reason: ask.reason).endsAt
+        } reload: { _ in
+            await self.reloadAccess(ofProject: address.projectID)
+        }
+    }
+
+    public func denyAccess(_ id: AccessRequest.ID, in project: Project.ID) async throws {
+        try requireProject(project)
+        try await change(reloadingAlways: true) { client in
+            try await client.denyAccess(id)
+        } reload: { _ in
+            await self.reloadAccess(ofProject: project)
+        }
+    }
+
+    /// Withdraws the person's own request, or ends a grant.
+    public func revokeAccess(_ id: AccessRequest.ID, in project: Project.ID) async throws {
+        try requireProject(project)
+        try await change(reloadingAlways: true) { client in
+            try await client.revokeAccess(id)
+        } reload: { _ in
+            await self.reloadAccess(ofProject: project)
+        }
+    }
+
+    /// Asks for Touch ID or the login password before it removes protection.
+    public func setProtection(_ isProtected: Bool, of id: ProjectEnvironment.ID) async throws {
+        let address = try environmentAddress(id)
+        guard let found = environment(id) else { throw VaultError.notFound(.environment, detail: nil) }
+        let reason = isProtected ? nil
+            : AuthenticationReason.removeProtection(from: found.environment.name, project: found.project.name)
+        try await change(asking: reason) { client in
+            try await client.setProtection(isProtected, of: address)
+        } reload: { _ in
+            await self.reloadProject(address.projectID)
+            await self.reloadAccess(ofProject: address.projectID)
+        }
+    }
+
+    // MARK: Service accounts
+
+    /// Loads the service accounts of a project unless they are loaded or on their way. Call again after a
+    /// failure to retry.
+    public func loadServiceAccounts(ofProject id: Project.ID) async {
+        switch serviceAccounts[id]?.state {
+        case .ready, .loading: return
+        case .idle, .failed, nil: break
+        }
+        await reloadServiceAccounts(ofProject: id)
+    }
+
+    public func reloadServiceAccounts(ofProject id: Project.ID) async {
+        guard vault.isUnlocked, project(id)?.isArchived == false else { return }
+        let ticket = takeTicket()
+        serviceAccountTickets[id] = ticket
+        var shown = serviceAccounts[id] ?? ServiceAccounts()
+        if shown.state != .ready { shown.state = .loading }
+        shown.isRefreshing = true
+        serviceAccounts[id] = shown
+        do {
+            let list = try await unlockedClient().serviceAccounts(ofProject: id)
+            guard ticket == serviceAccountTickets[id] else { return }
+            serviceAccounts[id] = ServiceAccounts(state: .ready, accounts: list.accounts, omitted: list.omitted)
+        } catch {
+            guard ticket == serviceAccountTickets[id], let error = ownFailure(error) else { return }
+            serviceAccounts[id] = ServiceAccounts(state: .failed(error))
+        }
+    }
+
+    /// Asks for Touch ID or the login password first. The result has the only copy of the token.
+    public func createServiceAccount(_ new: NewServiceAccount, in id: Project.ID) async throws -> CreatedServiceAccount {
+        let project = try listedProject(id)
+        let validated = try new.validated()
+        return try await change(asking: AuthenticationReason.createServiceAccount(for: project.name)) { client in
+            try await client.createServiceAccount(validated, inProject: id)
+        } reload: { _ in
+            await self.reloadServiceAccounts(ofProject: id)
+        }
+    }
+
+    public func revokeServiceAccount(_ account: ServiceAccount.ID, in id: Project.ID) async throws {
+        try requireProject(id)
+        try await change { client in
+            try await client.revokeServiceAccount(account, inProject: id)
+        } reload: { _ in
+            await self.reloadServiceAccounts(ofProject: id)
+        }
+    }
+
+    /// Puts a new token on the clipboard and clears it as any other value. No question: creating it asked.
+    public func copyToken(_ token: SecretValue) {
+        guard vault.isUnlocked else { return }
+        vault.noteActivity()
+        values.write(token)
+    }
+
     // MARK: Changing secrets
 
     /// Creates a secret, or replaces its value when `replacing` is true. Without it this throws
@@ -390,7 +836,7 @@ public final class ProjectStore {
     /// in the history.
     @discardableResult
     public func setSecret(_ ref: SecretRef, to value: SecretValue, scope: SecretScope? = nil,
-                          replacing: Bool = false) async throws -> SecretWriteResult {
+                          type: SecretValueType? = nil, replacing: Bool = false) async throws -> SecretWriteResult {
         let address = try address(of: ref)
         guard let content = contents[ref.environmentID], content.state == .ready else {
             throw VaultError.invalidInput("Load this environment's secrets first.")
@@ -403,7 +849,7 @@ public final class ProjectStore {
             }
         }
         return try await change { client in
-            try await client.setSecret(address, to: value, scope: scope, replacing: replacing)
+            try await client.setSecret(address, to: value, scope: scope, type: type, replacing: replacing)
         } reload: { _ in
             await self.reloadSecret(ref)
         }
@@ -565,17 +1011,20 @@ public final class ProjectStore {
     /// Runs a change that can cost money. A price counts as confirmed once, and only when it is the one
     /// that the CLI named last for the same action.
     private func paidChange<Output: Sendable>(
-        _ action: PaidAction, confirmedPrice: String?,
+        _ action: PaidAction, confirmedPrice: String?, asking reason: String? = nil,
         _ operation: @MainActor (any ProjectClient, _ priceConfirmed: Bool) async throws -> Output,
         reload: @MainActor (Output?) async -> Void
     ) async throws -> Output {
         let confirmed = confirmedPrice.map { PriceQuote(action: action, price: $0) }
         let priceConfirmed = confirmed != nil && confirmed == quote
         do {
-            return try await change({ client in
+            return try await change(asking: reason) { client in
+                // Not before: a cancelled question leaves the price confirmable.
                 self.quote = nil
                 return try await operation(client, priceConfirmed)
-            }, reload: reload)
+            } reload: { output in
+                await reload(output)
+            }
         } catch VaultError.paymentConfirmationNeeded(let price) {
             quote = PriceQuote(action: action, price: price)
             throw VaultError.paymentConfirmationNeeded(price: price)
@@ -608,18 +1057,34 @@ public final class ProjectStore {
 
     /// Runs one change, then reloads what it affects. `reload` gets the change's result, or nil when the
     /// change failed in a way that may have changed something or shows that the lists are out of date.
+    /// With `reloadingAlways` it runs after every failure of the command. With a `reason` the person has to
+    /// authenticate first, every time. `missed` runs when the app locked meanwhile and the change wasn't
+    /// confirmed.
     private func change<Output: Sendable>(
+        asking reason: String? = nil,
+        reloadingAlways: Bool = false,
         _ operation: @MainActor (any ProjectClient) async throws -> Output,
+        missed: @MainActor () -> Void = {},
         reload: @MainActor (Output?) async -> Void
     ) async throws -> Output {
         let client = try unlockedClient()
-        guard !isChanging else { throw VaultError.busy }
+        guard !isChanging, !vault.isChangingSession else { throw VaultError.busy }
         // Stays set across a lock, so an unfinished change can't be sent again after the next unlock.
         isChanging = true
-        defer { isChanging = false }
+        defer {
+            isChanging = false
+            guarded = nil
+        }
         vault.noteActivity()
         values.hide()
         let token = generation
+        if let reason {
+            guarded = .authenticating
+            try await authenticator.confirm(reason: reason)
+            guard token == generation else { throw VaultError.locked }
+            guarded = .running
+            vault.noteActivity()
+        }
 
         let result: Result<Output, VaultError>
         do {
@@ -628,6 +1093,7 @@ public final class ProjectStore {
             result = .failure(VaultStore.vaultError(from: error))
         }
         guard token == generation else {
+            if case .failure = result { missed() }
             // What was loaded since the unlock may be from before the change.
             await reloadEverythingOpened()
             throw VaultError.locked
@@ -639,7 +1105,7 @@ public final class ProjectStore {
                 vault.endSession(error)
                 throw error
             }
-            if error.leavesListsInDoubt { await reload(nil) }
+            if reloadingAlways || error.leavesListsInDoubt { await reload(nil) }
         }
         // The caller may show names from the result or the error.
         guard token == generation else { throw VaultError.locked }
@@ -668,6 +1134,9 @@ public final class ProjectStore {
         for id in rotations.keys { await reloadRotation(ofProject: id) }
         for id in contents.keys { await reloadList(of: id, with: nil) }
         if let ref = history?.ref { await loadHistory(of: ref) }
+        for id in people.keys { await reloadPeople(ofProject: id) }
+        for id in access.keys { await reloadAccess(ofProject: id) }
+        for id in serviceAccounts.keys { await reloadServiceAccounts(ofProject: id) }
     }
 
     /// Drops what belongs to an environment or a project that is gone, and takes over new names.
@@ -679,15 +1148,30 @@ public final class ProjectStore {
         rotations = rotations.filter { active.contains($0.key) }
         rotationRows = rotationRows.filter { active.contains($0.key) }
         rotationTickets = rotationTickets.filter { active.contains($0.key) }
+        people = people.filter { active.contains($0.key) }
+        peopleTickets = peopleTickets.filter { active.contains($0.key) }
+        peopleTasks = peopleTasks.filter { active.contains($0.key) }
+        access = access.filter { active.contains($0.key) }
+        accessTickets = accessTickets.filter { active.contains($0.key) }
+        for (id, cancel) in accessTimers where !active.contains(id) {
+            cancel()
+            accessTimers[id] = nil
+        }
+        serviceAccounts = serviceAccounts.filter { active.contains($0.key) }
+        serviceAccountTickets = serviceAccountTickets.filter { active.contains($0.key) }
         for id in rotations.keys { followRotation(ofProject: id) }
         if let ref = history?.ref, !known.contains(ref.environmentID) { closeHistory() }
         hideMissingValue()
     }
 
-    /// Hides a shown value whose environment or secret is gone from the lists.
+    /// Hides a shown value whose environment or secret is gone from the lists, or whose grant has ended.
     private func hideMissingValue() {
         guard case .shown(let shown, _) = values.state else { return }
         guard environment(shown.ref.environmentID) != nil else { return values.hide() }
+        switch readAccess(to: shown.ref) {
+        case .open, .granted: break
+        case .checking, .unknown, .none, .requested: return values.hide()
+        }
         // The history of a deleted secret can be shown, so only a current value needs its row.
         if case .value(let ref, _) = shown,
            contents[ref.environmentID]?.secrets.contains(where: { $0.id == ref.secret }) != true {
@@ -717,6 +1201,18 @@ public final class ProjectStore {
         organizationsTicket = nil
         quote = nil
         account = nil
+        limits = nil
+        people = [:]
+        peopleTickets = [:]
+        peopleTasks = [:]
+        access = [:]
+        accessTickets = [:]
+        for cancel in accessTimers.values { cancel() }
+        accessTimers = [:]
+        serviceAccounts = [:]
+        serviceAccountTickets = [:]
+        unfinished = nil
+        guarded = nil
         organizations = .idle
         rotations = [:]
         rotationRows = [:]
@@ -745,6 +1241,12 @@ public final class ProjectStore {
         return client
     }
 
+    private func listedProject(_ id: Project.ID) throws(VaultError) -> Project {
+        try requireProject(id)
+        guard let project = project(id) else { throw .notFound(.project, detail: nil) }
+        return project
+    }
+
     private func requireProject(_ id: Project.ID) throws(VaultError) {
         guard vault.isUnlocked else { throw .locked }
         guard project(id) != nil else { throw .notFound(.project, detail: nil) }
@@ -769,8 +1271,10 @@ public final class ProjectStore {
         guard found.project.permissions.canReadValues else {
             throw .readOnly(detail: "Secrets can't be read while their project is archived.")
         }
-        guard found.environment.isProtected != true else { throw .protectedEnvironment(detail: nil) }
-        return address
+        switch readAccess(to: ref) {
+        case .open, .granted: return address
+        case .checking, .unknown, .none, .requested: throw .protectedEnvironment(detail: nil)
+        }
     }
 
     private func address(of ref: SecretRef) throws(VaultError) -> SecretAddress {
@@ -791,18 +1295,5 @@ private extension ProjectSecret {
         var copy = self
         copy.rotation = rotation
         return copy
-    }
-}
-
-private extension VaultError {
-    /// The change may have been made, or something it needs is gone.
-    var leavesListsInDoubt: Bool {
-        switch self {
-        case .outcomeUnknown, .timedOut, .outputTooLarge, .invalidOutput, .network, .notFound, .replacementNotConfirmed,
-             .commandFailed(_, detail: nil):
-            true
-        default:
-            false
-        }
     }
 }
