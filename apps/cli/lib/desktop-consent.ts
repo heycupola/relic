@@ -139,11 +139,14 @@ const CI_VARIABLES = [
   "BUILDKITE",
 ] as const;
 
+/** True in a CI job, where no person can answer. */
+export function isCi(env: NodeJS.ProcessEnv = process.env): boolean {
+  return CI_VARIABLES.some((name) => !!env[name]);
+}
+
 /** `--desktop` needs a person at this computer and their own login. */
 export function assertDesktopAllowed(env: NodeJS.ProcessEnv = process.env): void {
-  if (CI_VARIABLES.some((name) => env[name])) {
-    throw invalidOption("--desktop can't be used in CI.");
-  }
+  if (isCi(env)) throw invalidOption("--desktop can't be used in CI.");
   if (env.RELIC_API_KEY || env.RELIC_SERVICE_TOKEN) {
     throw invalidOption("--desktop can't be used with RELIC_API_KEY or RELIC_SERVICE_TOKEN.");
   }

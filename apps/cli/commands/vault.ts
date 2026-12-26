@@ -14,9 +14,13 @@ import {
 import { type ConfigResult, findConfig } from "../lib/config";
 import {
   assertDesktopAllowed,
+  type ConsentAction,
   DesktopConsentError,
   type DesktopFlags,
   desktopMode,
+  guardedMode,
+  isCi,
+  needsTerminalMessage,
   readTicket,
   requestDesktopConsent,
 } from "../lib/desktop-consent";
@@ -84,6 +88,7 @@ export interface VaultTerminal {
   /** stdin and the prompt stream (stderr) are both terminals. */
   readonly interactive: boolean;
   readonly stdinIsTTY: boolean;
+  readonly stdoutIsTTY: boolean;
   /** stdout goes to another process, not to a terminal or a file. */
   readonly stdoutIsPipe: boolean;
   readStdin(maxBytes: number): Promise<string>;
@@ -546,7 +551,8 @@ export async function vaultDelete(
   if (!options.yes) {
     const links = item.links.length;
     const suffix = links ? ` and its ${ui.plural(links, "link")}` : "";
-    if (!(await deps.terminal.confirm(`Delete "${item.name}"${suffix}? This cannot be undone.`))) {
+    const question = `Delete "${item.name}"${suffix}? This cannot be undone.`;
+    if (!(await deps.terminal.confirm(ui.toTerminalText(question)))) {
       throw new VaultCancelledError();
     }
   }
@@ -631,7 +637,7 @@ export async function vaultReveal(
     desktopMode(options, false) === "desktop" ? await readRevealTicket(deps) : undefined;
   requireReference(id);
   if (!isVaultFieldName(field)) throw new VaultCommandError("Unknown field.", "invalid_option");
-  if (ticket === undefined && (deps.env.CI || !deps.terminal.interactive)) {
+  if (ticket === undefined && (isCi(deps.env) || !deps.terminal.interactive)) {
     throw new VaultCommandError(
       "Revealing a value needs a person at an interactive terminal. It is not available in CI or non-interactive shells.",
       "invalid_option",
@@ -656,7 +662,8 @@ export async function vaultReveal(
   }
 
   const label = getVaultFieldSpec(item.kind, field)?.label ?? field;
-  if (!(await deps.terminal.confirm(`Print the ${label.toLowerCase()} of "${item.name}"?`))) {
+  const question = `Print the ${label.toLowerCase()} of "${item.name}"?`;
+  if (!(await deps.terminal.confirm(ui.toTerminalText(question)))) {
     throw new VaultCancelledError();
   }
   deps.terminal.reveal(item.fields[field]!);
@@ -670,10 +677,9 @@ export interface VaultLinkTargetOptions {
   folder?: string;
 }
 
-export interface VaultLinkOptions extends VaultLinkTargetOptions {
+export interface VaultLinkOptions extends VaultLinkTargetOptions, DesktopFlags {
   field: string;
   override?: boolean;
-  json?: boolean;
 }
 
 export interface VaultUnlinkOptions extends VaultLinkTargetOptions {
@@ -752,11 +758,42 @@ async function destinationNames(
   }
 }
 
+/** What `--review` prints and what the app confirms. It names the item by ID only. */
+function toLinkAction(item: VaultRecord, link: VaultLink): ConsentAction {
+  return {
+    kind: "vault.link",
+    itemId: item.id,
+    revision: item.revision,
+    field: link.field,
+    as: link.as,
+    projectId: link.projectId,
+    environmentId: link.environmentId,
+    environment: link.environment,
+    profile: link.profile ?? null,
+    folder: link.folder ?? null,
+    override: link.override,
+  };
+}
+
+/** Links one field, and only after a person confirms it at a terminal or in the app. */
 export async function vaultLink(
   id: string,
   options: VaultLinkOptions,
   deps: VaultDeps,
 ): Promise<void> {
+  const what = "Linking a vault field";
+  const mode = guardedMode(options, what);
+  let ticket = "";
+  if (mode === "desktop") {
+    assertDesktopAllowed(deps.env);
+    ticket = await deps.readTicket();
+  }
+  if (
+    mode === "terminal" &&
+    (isCi(deps.env) || !deps.terminal.interactive || !deps.terminal.stdoutIsTTY)
+  ) {
+    throw new VaultCommandError(needsTerminalMessage(what), "invalid_option");
+  }
   requireReference(id);
   validateTargetOptions(options);
   if (!isVaultFieldName(options.field)) {
@@ -831,8 +868,24 @@ export async function vaultLink(
     );
   }
 
+  const action = toLinkAction(item, link);
+  if (mode === "review") {
+    printJson({ action });
+    return;
+  }
+  if (mode === "desktop") {
+    await deps.requestConsent(action, ticket);
+  } else {
+    const label = getVaultFieldSpec(item.kind, link.field)?.label ?? link.field;
+    const replaces = link.override ? ", in place of the project's value" : "";
+    const question = `Deliver the ${label.toLowerCase()} of "${item.name}" to personal runs as ${link.as} in "${target}"${replaces}?`;
+    if (!(await deps.terminal.confirm(ui.toTerminalText(question)))) {
+      throw new VaultCancelledError();
+    }
+  }
+
   const updated = await store.updateVaultItem({ ...item, links: [...item.links, link] });
-  if (options.json) {
+  if (mode === "desktop") {
     printJson({ ...toVaultSummary(updated), link });
     return;
   }
@@ -1136,6 +1189,9 @@ function createTerminal(): VaultTerminal {
     get stdinIsTTY() {
       return !!process.stdin.isTTY;
     },
+    get stdoutIsTTY() {
+      return !!process.stdout.isTTY;
+    },
     get stdoutIsPipe() {
       try {
         const stdout = fstatSync(1);
@@ -1332,7 +1388,16 @@ export function registerVaultCommands(program: Command): void {
     .option("--profile <name>", "Profile in relic.toml")
     .option("-f, --folder <name>", "Folder name")
     .option("--override", "Replace an existing project value of the same name")
-    .option("--json", "Print machine-readable JSON")
+    .option(
+      "--review",
+      "For Relic Desktop: print what there is to review and change nothing (needs --json)",
+    )
+    .option(
+      "--desktop",
+      "For Relic Desktop: confirm in the app instead of the terminal (needs --stdin and --json)",
+    )
+    .option("--stdin", "Read the one-time ticket from stdin")
+    .option("--json", "Print the result as JSON")
     .action((id: string, options: VaultLinkOptions) =>
       runVaultAction("link", options.json, (deps) => vaultLink(id, options, deps)),
     );

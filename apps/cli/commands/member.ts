@@ -9,6 +9,7 @@ import {
 import { trackEvent } from "@repo/logger";
 import { ConvexError } from "convex/values";
 import type { Command } from "commander";
+import { fingerprintPublicKey, formatFingerprint, toTerminalText } from "../lib/access-request";
 import { getApi, type FullUser, type Project, type ServiceAccount } from "../lib/api";
 import {
   hasActiveSession,
@@ -20,12 +21,23 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { getProjectKey } from "../lib/crypto";
+import {
+  assertDesktopAllowed,
+  DesktopConsentError,
+  type DesktopFlags,
+  guardedMode,
+  needsTerminalMessage,
+  readTicket,
+  requestDesktopConsent,
+} from "../lib/desktop-consent";
 import { type Failure, toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, type JsonErrorDetails, printJson, printJsonError } from "../lib/json";
 import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
+import { isCiEnvironment } from "./run";
 
+const ADD_WHAT = "Adding a collaborator";
 const MAX_ROTATION_ATTEMPTS = 3;
 
 export type MemberRole = "viewer" | "editor" | "admin";
@@ -93,7 +105,13 @@ export interface MemberDeps {
   wrapProjectKeyFor(projectKey: CryptoKey, publicKey: string): Promise<string>;
   buildRotationPayload(input: RotationInput): Promise<RotationPayload>;
   confirm(message: string): Promise<boolean>;
+  /** What the person typed, or null when they cancelled. */
+  askText(message: string): Promise<string | null>;
   isInteractive(): boolean;
+  isCi(): boolean;
+  assertDesktopAllowed(): void;
+  readTicket(): Promise<string>;
+  requestConsent: typeof requestDesktopConsent;
   sleep(ms: number): Promise<void>;
   exit(code: number): Promise<never>;
 }
@@ -267,7 +285,15 @@ export const defaultMemberDeps: MemberDeps = {
     const answer = await p.confirm({ message, initialValue: false });
     return !p.isCancel(answer) && answer === true;
   },
+  askText: async (message) => {
+    const answer = await p.text({ message });
+    return p.isCancel(answer) ? null : answer;
+  },
   isInteractive: () => !!process.stdin.isTTY && !!process.stdout.isTTY,
+  isCi: isCiEnvironment,
+  assertDesktopAllowed: () => assertDesktopAllowed(),
+  readTicket: () => readTicket(),
+  requestConsent: requestDesktopConsent,
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
   exit: exitWithTelemetry,
 };
@@ -277,11 +303,10 @@ export interface MemberListOptions {
   json?: boolean;
 }
 
-export interface MemberAddOptions {
+export interface MemberAddOptions extends DesktopFlags {
   project?: string;
   role?: string;
   yes?: boolean;
-  json?: boolean;
 }
 
 export interface MemberRoleOptions {
@@ -348,6 +373,7 @@ function toMemberFailure(err: unknown): Failure {
   if (err instanceof MemberCommandError) {
     return { code: err.code, message: err.message, ...err.details };
   }
+  if (err instanceof DesktopConsentError) return { code: err.code, message: err.message };
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
   const parsed = parseConvexError(err);
   const code: JsonErrorCode =
@@ -515,6 +541,37 @@ export async function memberList(
   }
 }
 
+/** What the person approves. The review and the consent message both carry exactly this. */
+function memberAddAction(
+  project: Pick<Project, "id" | "name">,
+  email: string,
+  role: ShareRole,
+  recipientKeyFingerprint: string,
+) {
+  return {
+    kind: "member.add",
+    projectId: project.id,
+    projectName: project.name,
+    email,
+    role,
+    recipientKeyFingerprint,
+  };
+}
+
+export function renderMemberAddReview(
+  action: ReturnType<typeof memberAddAction>,
+  to: ui.Printer = ui.out,
+): void {
+  to.kv([
+    ["Project", toTerminalText(action.projectName)],
+    ["Email", toTerminalText(action.email)],
+    ["Role", action.role],
+    ["Fingerprint", formatFingerprint(action.recipientKeyFingerprint)],
+  ]);
+  to.hint("Verify this fingerprint with the recipient using `relic env shares`");
+  to.blank();
+}
+
 export async function memberAdd(
   email: string,
   options: MemberAddOptions,
@@ -523,11 +580,20 @@ export async function memberAdd(
   const json = !!options.json;
   const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
   try {
+    const mode = guardedMode(options, ADD_WHAT);
+    let ticket = "";
+    if (mode === "desktop") {
+      deps.assertDesktopAllowed();
+      ticket = await deps.readTicket();
+    }
     await requireSession(deps);
     const projectId = await requireProjectId(deps, options.project);
     const userEmail = email.trim();
     if (!userEmail) throw new MemberCommandError("Email is required.", "invalid_option");
     const role = options.role === undefined ? undefined : parseShareRole(options.role);
+    if (mode === "terminal" && (!deps.isInteractive() || deps.isCi())) {
+      throw new MemberCommandError(needsTerminalMessage(ADD_WHAT));
+    }
 
     spinner.text = "Checking collaborator limits...";
     const limits = await deps.api.getShareLimits(projectId);
@@ -550,7 +616,10 @@ export async function memberAdd(
       throw new MemberCommandError("User not found or hasn't set up their account yet.");
     }
 
-    spinner.text = "Loading project key...";
+    const { publicKey } = collaborator;
+    const fingerprint = await fingerprintPublicKey(publicKey);
+
+    spinner.text = "Loading project...";
     const [user, project] = await Promise.all([
       deps.api.getFullUser(),
       deps.api.getProject(projectId),
@@ -558,12 +627,33 @@ export async function memberAdd(
     if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
       throw new MemberCommandError(NO_KEYS_MESSAGE);
     }
+
+    const action = memberAddAction(project, userEmail, role ?? "viewer", fingerprint);
+    if (mode === "review") {
+      printJson({ action });
+      return;
+    }
+    if (mode === "desktop") {
+      await deps.requestConsent(action, ticket);
+    } else {
+      spinner.stop();
+      renderMemberAddReview(action);
+      const answer = await deps.askText(
+        `Type ${toTerminalText(userEmail)} to add them (anything else cancels)`,
+      );
+      if (answer?.trim().toLowerCase() !== userEmail.toLowerCase()) {
+        ui.out.note("Cancelled. Nothing was added.");
+        return;
+      }
+      spinner.start("Loading project key...");
+    }
+
     const projectKey = await deps.unlockProjectKey(
       project.encryptedProjectKey,
       user.encryptedPrivateKey,
       user.salt,
     );
-    const encryptedProjectKey = await deps.wrapProjectKeyFor(projectKey, collaborator.publicKey);
+    const encryptedProjectKey = await deps.wrapProjectKeyFor(projectKey, publicKey);
 
     spinner.text = "Adding collaborator...";
     let outcome = normalizeShareResult(
@@ -579,7 +669,7 @@ export async function memberAdd(
     let confirmedPayment = false;
     if (outcome.kind === "requiresConfirmation") {
       if (!options.yes) {
-        if (json || !deps.isInteractive()) {
+        if (json) {
           throw new MemberCommandError(
             `${outcome.message} Re-run with --yes to confirm.`,
             "invalid_option",
@@ -793,10 +883,11 @@ const defaultHandlers: MemberHandlers = {
 const MEMBER_HELP = `
 Collaborators can read a project's secrets with their own Relic account. In a
 project that belongs to an organization, editors can change them too. Adding a
-member wraps the project key with their public key. Removing one revokes their
-share and, by default, rotates the project key exactly like the TUI: every secret,
-remaining collaborator key, active service account, and history entry is
-re-encrypted on this device before the change is sent.
+member wraps the project key with their public key, after you check its fingerprint
+and type their email. Removing one revokes their share and, by default, rotates the
+project key exactly like the TUI: every secret, remaining collaborator key, active
+service account, and history entry is re-encrypted on this device before the change
+is sent.
 
 Examples:
   $ relic member list --json
@@ -836,7 +927,16 @@ export function registerMemberCommands(
     )
     .option("--role <role>", "viewer or editor (organization projects only, default: viewer)")
     .option("-y, --yes", "Confirm adding a collaborator beyond the included share limit")
-    .option("--json", "Output machine-readable JSON")
+    .option(
+      "--review",
+      "For Relic Desktop: print what there is to review and change nothing (needs --json)",
+    )
+    .option(
+      "--desktop",
+      "For Relic Desktop: confirm in the app instead of the terminal (needs --stdin and --json)",
+    )
+    .option("--stdin", "Read the one-time ticket from stdin")
+    .option("--json", "Print the result as JSON")
     .action((email: string, options: MemberAddOptions) => handlers.add(email, options));
 
   member

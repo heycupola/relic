@@ -2,6 +2,7 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as prompts from "@clack/prompts";
 import * as auth from "@repo/auth";
 import {
   encryptBoundSecret,
@@ -33,6 +34,8 @@ import { capturePrinter, plain as unstyled } from "../lib/ui.capture";
 import {
   type AccessHandlers,
   type AccessApproveOptions,
+  type AccessOverrideOptions,
+  type AccessUnprotectOptions,
   accessApprove,
   accessDeny,
   accessList,
@@ -461,11 +464,8 @@ describe("relic access protect", () => {
   });
 
   test("quotes the name of the environment", async () => {
-    const options = { environment: "st. mary", project: "proj_1" };
-    await accessProtect(options);
+    await accessProtect({ environment: "st. mary", project: "proj_1" });
     expect(written).toContain('"St. Mary" is now protected');
-    await accessUnprotect(options);
-    expect(written).toContain('"St. Mary" is no longer protected');
   });
 });
 
@@ -540,9 +540,15 @@ describe("--json", () => {
           >,
       ),
       spyOn(config, "findConfig").mockResolvedValue(null),
+      spyOn(consent, "assertDesktopAllowed").mockReturnValue(undefined),
+      spyOn(consent, "readTicket").mockResolvedValue("0".repeat(64)),
+      spyOn(consent, "requestDesktopConsent").mockResolvedValue(undefined),
       spyOn(apiModule, "getApi").mockReturnValue({
         withClient: (run: (client: unknown) => unknown) => run({ query: call, mutation: call }),
-        getProjectEnvironments: async () => [{ id: "env_1", name: "Production" }],
+        getProject: async () => ({ id: "proj_1", name: "Shop", canManage: true }),
+        getProjectEnvironments: async () => [
+          { id: "env_1", name: "Production", isProtected: true },
+        ],
         setEnvironmentProtection: async (id: string, isProtected: boolean) =>
           protect(id, isProtected),
       } as unknown as apiModule.ProtectedApi),
@@ -594,20 +600,23 @@ describe("--json", () => {
 
   const protectOptions = { environment: "production", project: "proj_1", json: true };
   const requestOptions = { ...protectOptions, keys: "B,A" };
-  const overrideOptions = { ...requestOptions, reason: "INC-123" };
+  const overrideOptions = {
+    ...requestOptions,
+    reason: "INC-123",
+    desktop: true,
+    stdin: true,
+  };
 
-  test("protect and unprotect print the stored name and what the server returned", async () => {
+  test("protect prints the stored name and what the server returned", async () => {
     await accessProtect(protectOptions);
     expect(document()).toEqual({
       projectId: "proj_1",
       environment: "Production",
       isProtected: true,
     });
-    await accessUnprotect(protectOptions);
+    protect = () => ({ success: true, isProtected: false });
+    await accessProtect(protectOptions);
     expect(document()).toMatchObject({ isProtected: false });
-    protect = () => ({ success: true, isProtected: true });
-    await accessUnprotect(protectOptions);
-    expect(document()).toMatchObject({ isProtected: true });
     expect(stderr).toBe("");
     expect(exits).toEqual([]);
   });
@@ -632,7 +641,7 @@ describe("--json", () => {
       message: 'Environment "nope" not found. Available: Production',
       text: "",
     });
-    await accessUnprotect({ environment: "production", json: true });
+    await accessUnprotect({ environment: "production", review: true, json: true });
     expect(failure()).toMatchObject({ code: "no_config", text: "" });
     protect = () => {
       throw new ConvexError({
@@ -1230,11 +1239,550 @@ describe("access approve for Relic Desktop", () => {
   });
 });
 
+describe("access unprotect and access override need a person", () => {
+  const MINUTE_MS = 60 * 1000;
+  const TICKET = "fedcba9876543210".repeat(4);
+  const REVIEW = { review: true, json: true };
+  const DESKTOP = { desktop: true, stdin: true, json: true };
+  const VARIABLES = [
+    "RELIC_API_KEY",
+    "RELIC_SERVICE_TOKEN",
+    "RELIC_PROJECT_ID",
+    "CI",
+    "GITHUB_ACTIONS",
+    "GITLAB_CI",
+    "CIRCLECI",
+    "JENKINS_URL",
+    "BUILDKITE",
+  ];
+  const STREAMS = [process.stdin, process.stdout];
+  const LOADED = ["session", "getProject", "getProjectEnvironments"];
+
+  const row = {
+    id: "req_1",
+    projectId: "proj_1",
+    environment: "Production",
+    folder: "api",
+    keys: ["A", "B"],
+    kind: "protected_read",
+    allKeys: false,
+    approvedBy: "user_1",
+    via: "break_glass",
+    reason: "INC-123 hotfix",
+    status: "approved",
+    endReason: null,
+    requestedDurationMs: 30 * MINUTE_MS,
+    recipientKeyFingerprint: "ab12",
+    createdAt: 1_700_000_000_000,
+    pendingUntil: 1_700_000_000_000,
+    expiresAt: 1_700_001_800_000,
+    fetchCount: 0,
+    lastFetchedAt: null,
+  } as AccessRequestSummary;
+
+  const spies: Array<{ mockRestore: () => void }> = [];
+  let savedEnv: Array<string | undefined>;
+  let savedTTY: Array<PropertyDescriptor | undefined>;
+  let stdout: string[];
+  let stderr: string;
+  let exits: number[];
+  let steps: string[];
+  let asked: Array<[consent.ConsentAction, string]>;
+  let questions: string[];
+  let answer: string | symbol | undefined;
+  let refusal: Error | null;
+  let written: unknown[];
+  let project: Partial<apiModule.Project>;
+  let environment: Partial<apiModule.Environment>;
+
+  function setTerminal(stdin: boolean, output: boolean) {
+    [stdin, output].forEach((value, index) => {
+      Object.defineProperty(STREAMS[index]!, "isTTY", { value, configurable: true });
+    });
+  }
+
+  beforeEach(() => {
+    savedEnv = VARIABLES.map((name) => process.env[name]);
+    for (const name of VARIABLES) delete process.env[name];
+    savedTTY = STREAMS.map((stream) => Object.getOwnPropertyDescriptor(stream, "isTTY"));
+    setTerminal(true, true);
+    stdout = [];
+    stderr = "";
+    exits = [];
+    steps = [];
+    asked = [];
+    questions = [];
+    answer = undefined;
+    refusal = null;
+    written = [];
+    project = { id: "proj_1", name: "Shop", canManage: true };
+    environment = { id: "env_1", name: "Production", slug: "production", isProtected: true };
+    spies.push(
+      spyOn(auth, "validateSession").mockImplementation(async () => {
+        steps.push("session");
+        return { isValid: true, isExpired: false } as Awaited<
+          ReturnType<typeof auth.validateSession>
+        >;
+      }),
+      spyOn(config, "findConfig").mockResolvedValue(null),
+      spyOn(apiModule, "getApi").mockReturnValue({
+        withClient: (run: (client: unknown) => unknown) =>
+          run({
+            mutation: async (reference: FunctionReference<"mutation">, args: unknown) => {
+              steps.push(getFunctionName(reference).split(":")[1]!);
+              written.push(args);
+              return row;
+            },
+          }),
+        getProject: async () => {
+          steps.push("getProject");
+          return project;
+        },
+        getProjectEnvironments: async () => {
+          steps.push("getProjectEnvironments");
+          return [environment];
+        },
+        setEnvironmentProtection: async (id: string, isProtected: boolean) => {
+          steps.push("setEnvironmentProtection");
+          written.push([id, isProtected]);
+          return { success: true, isProtected };
+        },
+      } as unknown as apiModule.ProtectedApi),
+      spyOn(consent, "readTicket").mockImplementation(async () => {
+        steps.push("ticket");
+        return TICKET;
+      }),
+      spyOn(consent, "requestDesktopConsent").mockImplementation(async (action, ticket) => {
+        steps.push("consent");
+        asked.push([action, ticket]);
+        if (refusal) throw refusal;
+      }),
+      spyOn(prompts, "text").mockImplementation(async ({ message }) => {
+        steps.push("question");
+        questions.push(message);
+        return answer as string;
+      }),
+      spyOn(telemetry, "exitWithTelemetry").mockImplementation(async (code) => {
+        exits.push(code);
+        return undefined as never;
+      }),
+      spyOn(console, "log").mockImplementation((text: unknown) => {
+        stdout.push(unstyled(String(text)));
+      }),
+      spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
+        stderr += String(chunk);
+        return true;
+      }),
+    );
+  });
+
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+    STREAMS.forEach((stream, index) => {
+      const descriptor = savedTTY[index];
+      if (descriptor) Object.defineProperty(stream, "isTTY", descriptor);
+      else Reflect.deleteProperty(stream, "isTTY");
+    });
+    VARIABLES.forEach((name, index) => {
+      const value = savedEnv[index];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    });
+  });
+
+  type Flags = consent.DesktopFlags;
+  const unprotect = (flags: Flags, more: Partial<AccessUnprotectOptions> = {}) =>
+    accessUnprotect({ environment: "production", project: "proj_1", ...flags, ...more });
+  const override = (flags: Flags, more: Partial<AccessOverrideOptions> = {}) =>
+    accessOverride({
+      environment: " production ",
+      project: "proj_1",
+      folder: " api ",
+      keys: "B,A",
+      reason: "  INC-123 hotfix ",
+      ...flags,
+      ...more,
+    });
+
+  const unprotectAction = {
+    kind: "access.unprotect",
+    projectId: "proj_1",
+    projectName: "Shop",
+    environmentId: "env_1",
+    environment: "Production",
+  };
+  const overrideAction = {
+    kind: "access.override",
+    projectId: "proj_1",
+    projectName: "Shop",
+    environmentId: "env_1",
+    environment: "Production",
+    folder: "api",
+    keys: ["A", "B"],
+    allKeys: false,
+    durationMs: 30 * MINUTE_MS,
+    reason: "INC-123 hotfix",
+  };
+
+  const commands = [
+    {
+      name: "unprotect",
+      run: unprotect as (flags: Flags) => Promise<void>,
+      what: "Removing protection",
+      action: unprotectAction as consent.ConsentAction,
+      mutation: "setEnvironmentProtection",
+      sent: ["env_1", false] as unknown,
+      document: { projectId: "proj_1", environment: "Production", isProtected: false } as object,
+      question: "Type Production to remove its protection (anything else cancels)",
+      review: [
+        "Project      Shop",
+        "Environment  Production",
+        "",
+        "Every member of the project can then read this environment without a grant.",
+        "",
+      ],
+      done: '"Production" is no longer protected',
+    },
+    {
+      name: "override",
+      run: override as (flags: Flags) => Promise<void>,
+      what: "A break-glass override",
+      action: overrideAction as consent.ConsentAction,
+      mutation: "createOverride",
+      sent: {
+        projectId: "proj_1",
+        environment: "Production",
+        folder: "api",
+        keys: ["A", "B"],
+        allKeys: false,
+        durationMs: 30 * MINUTE_MS,
+        reason: "INC-123 hotfix",
+      } as unknown,
+      document: {
+        id: "req_1",
+        status: "approved",
+        projectId: "proj_1",
+        environment: "Production",
+        folder: "api",
+        keys: ["A", "B"],
+        kind: "protected_read",
+        allKeys: false,
+        approvedBy: "user_1",
+        via: "break_glass",
+        reason: "INC-123 hotfix",
+        endReason: null,
+        createdAt: 1_700_000_000_000,
+        requestedDurationMs: 30 * MINUTE_MS,
+        pendingUntil: 1_700_000_000_000,
+        expiresAt: 1_700_001_800_000,
+        recipientKeyFingerprint: "ab12",
+      } as object,
+      question: "Type Production to record the override (anything else cancels)",
+      review: [
+        "Project      Shop",
+        "Environment  Production",
+        "Folder       api",
+        "Keys         A, B",
+        "Duration     30m",
+        "Reason       INC-123 hotfix",
+        "",
+        "Every project owner is notified and the override is written to the audit log.",
+        "",
+      ],
+      done: "Break-glass override recorded",
+    },
+  ];
+
+  /** The one document of a `--json` run. */
+  function document(): string {
+    expect(stdout).toHaveLength(1);
+    const text = stdout.splice(0)[0]!;
+    expect(text + stderr).not.toContain(TICKET);
+    return text;
+  }
+
+  function failure() {
+    const parsed = JSON.parse(document());
+    expect(Object.keys(parsed)).toEqual(["error"]);
+    expect(exits.splice(0)).toEqual([1]);
+    return parsed.error;
+  }
+
+  const text = () => unstyled(stderr).replace(/\s+/g, " ");
+
+  describe.each(commands)("$name", (command) => {
+    const { run, action } = command;
+
+    test("--review prints the exact action and changes nothing", async () => {
+      await run(REVIEW);
+      expect(document()).toBe(JSON.stringify({ action }, null, 2));
+      expect(steps).toEqual(LOADED);
+      expect(written).toEqual([]);
+      expect(exits).toEqual([]);
+      expect(stderr).toBe("");
+    });
+
+    test("--desktop asks once about what --review printed, then does it", async () => {
+      await run(REVIEW);
+      const reviewed = JSON.parse(document()).action;
+      steps = [];
+      await run(DESKTOP);
+      expect(document()).toBe(JSON.stringify(command.document, null, 2));
+      expect(asked).toHaveLength(1);
+      expect(asked[0]![1]).toBe(TICKET);
+      expect(JSON.stringify(asked[0]![0])).toBe(JSON.stringify(reviewed));
+      expect(steps).toEqual(["ticket", ...LOADED, "consent", command.mutation]);
+      expect(written).toEqual([command.sent]);
+      expect(exits).toEqual([]);
+      expect(stderr).toBe("");
+    });
+
+    test.each<JsonErrorCode>([
+      "desktop_unavailable",
+      "desktop_unsupported",
+      "approval_busy",
+      "approval_failed",
+      "ticket_rejected",
+      "review_changed",
+    ])("the refusal %s passes through and nothing is written", async (code) => {
+      refusal = new consent.DesktopConsentError("The text of the refusal.", code);
+      await run(DESKTOP);
+      expect(failure()).toEqual({ code, message: "The text of the refusal." });
+      expect(steps).toEqual(["ticket", ...LOADED, "consent"]);
+      expect(written).toEqual([]);
+      expect(questions).toEqual([]);
+    });
+
+    test("--json alone needs a person", async () => {
+      await run({ json: true });
+      expect(failure()).toEqual({
+        code: "approval_required",
+        message: `${command.what} needs a person. Run this command in a terminal, or confirm it in Relic Desktop.`,
+      });
+      expect(steps).toEqual([]);
+    });
+
+    test.each<[Flags, JsonErrorCode]>([
+      [{ desktop: true, json: true }, "approval_required"],
+      [{ review: true, desktop: true, json: true }, "invalid_option"],
+      [{ review: true, desktop: true, stdin: true, json: true }, "invalid_option"],
+      [{ review: true, stdin: true, json: true }, "invalid_option"],
+      [{ stdin: true, json: true }, "invalid_option"],
+    ])("refuses the flags %p", async (flags, code) => {
+      await run(flags);
+      expect(failure().code).toBe(code);
+      expect(steps).toEqual([]);
+    });
+
+    test.each<[Flags, string]>([
+      [{ review: true }, "--review needs --json."],
+      [{ desktop: true }, "--desktop needs --json."],
+      [{ desktop: true, stdin: true }, "--desktop needs --json."],
+      [{ stdin: true }, "--stdin needs --desktop."],
+      [{ review: true, desktop: true }, "--review and --desktop can't be used together."],
+    ])("refuses the flags %p as text, because --json is missing", async (flags, message) => {
+      await run(flags);
+      expect(text()).toContain(message);
+      expect(stdout).toEqual([]);
+      expect(exits).toEqual([1]);
+      expect(steps).toEqual([]);
+    });
+
+    test.each(["CI", "RELIC_API_KEY", "RELIC_SERVICE_TOKEN"])(
+      "--desktop is refused with %s before the ticket is read",
+      async (name) => {
+        process.env[name] = "synthetic";
+        await run(DESKTOP);
+        expect(failure().code).toBe("invalid_option");
+        expect(steps).toEqual([]);
+      },
+    );
+
+    test.each(["stdin", "stdout", "CI"])("needs a terminal: %s", async (missing) => {
+      if (missing === "CI") process.env.CI = "true";
+      else setTerminal(missing !== "stdin", missing !== "stdout");
+      await run({});
+      expect(text()).toContain(consent.needsTerminalMessage(command.what));
+      expect(stdout).toEqual([]);
+      expect(exits).toEqual([1]);
+      expect(steps).toEqual([]);
+    });
+
+    test("the terminal shows the review, asks, and takes the name in any case", async () => {
+      answer = "  PRODUCTION ";
+      await run({});
+      expect(stdout.slice(0, command.review.length)).toEqual(command.review);
+      expect(questions).toEqual([command.question]);
+      expect(steps).toEqual([...LOADED, "question", command.mutation]);
+      expect(written).toEqual([command.sent]);
+      expect(text()).toContain(command.done);
+      expect(asked).toEqual([]);
+      expect(exits).toEqual([]);
+    });
+
+    test.each([["no"], ["y"], [""], ["Productio"], [undefined], [Symbol("cancel")]])(
+      "the answer %p cancels",
+      async (typed) => {
+        answer = typed;
+        await run({});
+        expect(stdout.at(-1)).toEndWith("Cancelled. Nothing was changed.");
+        expect(steps).toEqual([...LOADED, "question"]);
+        expect(written).toEqual([]);
+        expect(exits).toEqual([]);
+      },
+    );
+
+    test("an unknown environment is refused before consent", async () => {
+      environment.name = "Staging";
+      environment.slug = "staging";
+      for (const flags of [REVIEW, DESKTOP]) {
+        await run(flags);
+        expect(failure().code).toBe("environment_not_found");
+      }
+      expect(asked).toEqual([]);
+      expect(written).toEqual([]);
+    });
+  });
+
+  test("an environment that is already unprotected is reviewed and written as before", async () => {
+    environment.isProtected = false;
+    await unprotect(REVIEW);
+    expect(JSON.parse(document())).toEqual({ action: unprotectAction });
+    await unprotect(DESKTOP);
+    expect(JSON.parse(document())).toMatchObject({ isProtected: false });
+    expect(written).toEqual([["env_1", false]]);
+  });
+
+  test("a member who can't change protection is refused before consent", async () => {
+    project.canManage = false;
+    for (const flags of [REVIEW, DESKTOP]) {
+      await unprotect(flags);
+      expect(failure()).toEqual({
+        code: "permission_denied",
+        message: "Only the project owner can change environment protection",
+      });
+    }
+    project.organizationId = "org_1";
+    await unprotect(REVIEW);
+    expect(failure().message).toBe(
+      "Only the project owner or an organization admin can change environment protection",
+    );
+    expect(asked).toEqual([]);
+    expect(written).toEqual([]);
+  });
+
+  test("an override of an unprotected environment is refused before consent", async () => {
+    environment.isProtected = false;
+    for (const flags of [REVIEW, DESKTOP]) {
+      await override(flags);
+      expect(failure()).toEqual({
+        code: "failed",
+        message: "This environment is not protected",
+      });
+    }
+    expect(asked).toEqual([]);
+    expect(written).toEqual([]);
+  });
+
+  test("an override of every key without a folder says so", async () => {
+    const more = { keys: undefined, all: true, folder: undefined, duration: "1h30m" };
+    await override(REVIEW, more);
+    expect(document()).toBe(
+      JSON.stringify(
+        {
+          action: {
+            ...overrideAction,
+            folder: null,
+            keys: [],
+            allKeys: true,
+            durationMs: 90 * MINUTE_MS,
+          },
+        },
+        null,
+        2,
+      ),
+    );
+    answer = "production";
+    await override({}, more);
+    expect(stdout.slice(0, 5)).toEqual([
+      "Project      Shop",
+      "Environment  Production",
+      "Keys         all keys",
+      "Duration     1h 30m",
+      "Reason       INC-123 hotfix",
+    ]);
+    expect(written).toEqual([
+      expect.objectContaining({ keys: [], allKeys: true, durationMs: 90 * MINUTE_MS }),
+    ]);
+  });
+
+  test("an override still takes the slug of an environment, and shows its name", async () => {
+    environment.name = "St. Mary";
+    environment.slug = "st-mary";
+    await override(DESKTOP, { environment: "ST-MARY" });
+    document();
+    expect(asked[0]![0]).toMatchObject({ environment: "St. Mary" });
+    expect(written).toEqual([expect.objectContaining({ environment: "St. Mary" })]);
+  });
+
+  test("a wrong option of an override never reaches a person", async () => {
+    const wrong: Array<Partial<AccessOverrideOptions>> = [
+      { all: true },
+      { keys: undefined },
+      { duration: "5h" },
+      { folder: " " },
+      { reason: "  " },
+      { reason: "a\u001b[2Jb" },
+    ];
+    for (const more of wrong) {
+      for (const flags of [REVIEW, DESKTOP]) {
+        await override(flags, more);
+        expect(failure().code).toBe("invalid_option");
+      }
+      await override({}, more);
+      expect(exits.splice(0)).toEqual([1]);
+    }
+    expect(steps).not.toContain("getProject");
+    expect(asked).toEqual([]);
+    expect(questions).toEqual([]);
+    expect(written).toEqual([]);
+  });
+
+  test("names can't drive the terminal", async () => {
+    project.name = "Shop\u001b[2J";
+    environment.name = "Production\u001b[2J";
+    await unprotect({}, { environment: environment.name });
+    expect(stdout.slice(0, 2)).toEqual(["Project      Shop?[2J", "Environment  Production?[2J"]);
+    expect(questions[0]).toStartWith("Type Production?[2J to remove");
+  });
+
+  test("only unprotect and override take the new flags, not protect", async () => {
+    const { calls, parse } = setup();
+    await parse("access", "unprotect", "-e", "dev", "--review", "--json");
+    await parse("access", "unprotect", "-e", "dev", "--desktop", "--stdin", "--json");
+    const line = ["access", "override", "-e", "dev", "--all", "--reason", "why"];
+    await parse(...line, "--review", "--json");
+    await parse(...line, "--desktop", "--stdin", "--json");
+    const base = { environment: "dev", all: true, reason: "why" };
+    expect(plain(calls)).toEqual([
+      ["unprotect", { environment: "dev", review: true, json: true }],
+      ["unprotect", { environment: "dev", desktop: true, stdin: true, json: true }],
+      ["override", { ...base, review: true, json: true }],
+      ["override", { ...base, desktop: true, stdin: true, json: true }],
+    ]);
+    for (const flag of ["--review", "--desktop", "--stdin"]) {
+      const error = await parse("access", "protect", "-e", "dev", flag).catch((err) => err);
+      expect((error as CommanderError).code).toBe("commander.unknownOption");
+    }
+  });
+});
+
 describe("through the real parser", () => {
   test.each([
     "access protect --json -e dev --project p",
     "access deny --json x",
     "access approve --duration=30m --review --json -- x",
+    "access unprotect --review --json -e dev --project p",
   ])(
     "relic %s needs a login",
     async (line) => {

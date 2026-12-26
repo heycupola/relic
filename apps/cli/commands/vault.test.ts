@@ -97,6 +97,7 @@ function createTerminal(overrides: Partial<FakeTerminal> = {}): FakeTerminal {
   const terminal: FakeTerminal = {
     interactive: true,
     stdinIsTTY: true,
+    stdoutIsTTY: true,
     stdoutIsPipe: false,
     answers: [],
     prompts: [],
@@ -770,15 +771,32 @@ describe("vault show and reveal", () => {
       "interactive",
     );
 
-    terminal = createTerminal();
-    expect(
-      (await failure(vaultReveal(item.id, "password", deps({ env: { CI: "true" } })))).message,
-    ).toContain("CI");
+    for (const name of ["CI", "GITHUB_ACTIONS", "JENKINS_URL"]) {
+      terminal = createTerminal();
+      expect(
+        (await failure(vaultReveal(item.id, "password", deps({ env: { [name]: "true" } }))))
+          .message,
+      ).toContain("CI");
+      expect(terminal.prompts).toEqual([]);
+    }
 
+    terminal = createTerminal();
     terminal.answers = [false];
     expect(await vaultReveal(item.id, "password", deps()).catch((e: unknown) => e)).toBeInstanceOf(
       VaultCancelledError,
     );
+    expect(terminal.revealed).toEqual([]);
+  });
+
+  test("the questions of reveal and delete cannot carry control characters", async () => {
+    const item = store.seed({ ...login, name: "Git\u001b[2K\u202ehub" });
+    terminal.answers = [false, false];
+    await vaultReveal(item.id, "password", deps()).catch(() => undefined);
+    await vaultDelete(item.id, {}, deps()).catch(() => undefined);
+    expect(terminal.prompts).toEqual([
+      'Print the password of "Git?[2K?hub"?',
+      'Delete "Git?[2K?hub"? This cannot be undone.',
+    ]);
     expect(terminal.revealed).toEqual([]);
   });
 
@@ -927,6 +945,15 @@ describe("vault reveal --desktop", () => {
 describe("vault link", () => {
   const base = { as: "STRIPE_TEST_KEY", field: "value", environment: "development" };
 
+  beforeEach(() => {
+    terminal = createTerminal({
+      confirm: async (message) => {
+        terminal.prompts.push(message);
+        return true;
+      },
+    });
+  });
+
   test("verifies the environment and stores a development link", async () => {
     const item = store.seed(apiKey);
 
@@ -1037,6 +1064,288 @@ describe("vault link", () => {
       (await failure(vaultLink(item.id, { ...base, profile: "api", folder: "payments" }, deps())))
         .message,
     ).toContain("not both");
+  });
+});
+
+describe("vault link asks a person", () => {
+  const TICKET = "0123456789abcdef".repeat(4);
+  const DESKTOP = { desktop: true, stdin: true, json: true };
+  const REVIEW = { review: true, json: true };
+  const NEEDS_TERMINAL =
+    "Linking a vault field needs a person at an interactive terminal. Run this command yourself, or confirm it in Relic Desktop.";
+  const base = { as: "STRIPE_TEST_KEY", field: "value", environment: "development" };
+  const action = {
+    kind: "vault.link",
+    itemId: "item_1",
+    revision: 1,
+    field: "value",
+    as: "STRIPE_TEST_KEY",
+    projectId: "proj_1",
+    environmentId: "env_dev",
+    environment: "development",
+    profile: null,
+    folder: null,
+    override: false,
+  };
+  let calls: string[];
+  let asked: [ConsentAction, string][];
+
+  beforeEach(() => {
+    calls = [];
+    asked = [];
+    const update = store.updateVaultItem.bind(store);
+    store.updateVaultItem = async (item) => {
+      calls.push("write");
+      return update(item);
+    };
+  });
+
+  function linkDeps(overrides: Partial<VaultDeps> = {}): VaultDeps {
+    return deps({
+      readTicket: async () => {
+        calls.push("ticket");
+        return TICKET;
+      },
+      hasSession: async () => {
+        calls.push("session");
+        return true;
+      },
+      store: async () => {
+        calls.push("store");
+        return store;
+      },
+      requestConsent: async (asking, ticket) => {
+        calls.push("consent");
+        asked.push([structuredClone(asking), ticket]);
+      },
+      ...overrides,
+    });
+  }
+
+  function withoutTerminal(): void {
+    terminal = createTerminal({ interactive: false, stdinIsTTY: false, stdoutIsTTY: false });
+  }
+
+  function expectNothingWritten(): void {
+    expect(calls).not.toContain("write");
+    for (const item of store.items.values()) expect(item.revision).toBe(1);
+  }
+
+  test("a terminal gets one question, and only a yes writes", async () => {
+    const item = store.seed(apiKey);
+    terminal.answers = [false, true];
+
+    const err = await vaultLink(item.id, base, linkDeps()).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(VaultCancelledError);
+    expectNothingWritten();
+    expect(output()).toBe("");
+
+    await vaultLink(item.id, base, linkDeps());
+    const question =
+      'Deliver the api key of "Stripe key" to personal runs as STRIPE_TEST_KEY in "development"?';
+    expect(terminal.prompts).toEqual([question, question]);
+    expect(store.items.get(item.id)!.links).toEqual([devLink]);
+    expect(calls).toEqual(["session", "store", "session", "store", "write"]);
+    expect(output()).not.toContain(SECRET);
+  });
+
+  test("the question names the folder and cannot carry control characters", async () => {
+    const item = store.seed({ ...apiKey, name: "Stripe\u001b[2K\u202ekey" });
+    terminal.answers = [false];
+    await failure(vaultLink(item.id, { ...base, folder: "payments" }, linkDeps()));
+    expect(terminal.prompts).toEqual([
+      'Deliver the api key of "Stripe?[2K?key" to personal runs as STRIPE_TEST_KEY in "development/payments"?',
+    ]);
+  });
+
+  test("the question says when the personal value replaces the project's", async () => {
+    const item = store.seed(apiKey);
+    terminal.answers = [false];
+    await failure(
+      vaultLink(item.id, { ...base, as: "STRIPE_SECRET_KEY", override: true }, linkDeps()),
+    );
+    expect(terminal.prompts).toEqual([
+      'Deliver the api key of "Stripe key" to personal runs as STRIPE_SECRET_KEY in "development", in place of the project\'s value?',
+    ]);
+    expectNothingWritten();
+  });
+
+  test.each([
+    ["stdin or stderr is not a terminal", { interactive: false }, {}],
+    ["stdout is not a terminal", { stdoutIsTTY: false }, {}],
+    ["this is CI", {}, { CI: "true" }],
+    ["a CI job sets only its own variable", {}, { JENKINS_URL: "fixture" }],
+  ] as const)("is refused before any request when %s", async (_, shell, env) => {
+    const item = store.seed(apiKey);
+    terminal = createTerminal({ ...shell, answers: [true] });
+    expect((await failure(vaultLink(item.id, base, linkDeps({ env })))).message).toBe(
+      NEEDS_TERMINAL,
+    );
+    expect(calls).toEqual([]);
+    expect(terminal.prompts).toEqual([]);
+    expectNothingWritten();
+  });
+
+  test.each([
+    [{ json: true }, "approval_required"],
+    [{ desktop: true, json: true }, "approval_required"],
+    [{ review: true, desktop: true, json: true }, "invalid_option"],
+    [{ review: true, desktop: true, stdin: true, json: true }, "invalid_option"],
+    [{ review: true, stdin: true, json: true }, "invalid_option"],
+    [{ stdin: true, json: true }, "invalid_option"],
+    [{ review: true }, "invalid_option"],
+    [{ desktop: true }, "invalid_option"],
+    [{ stdin: true }, "invalid_option"],
+    [{ desktop: true, stdin: true }, "invalid_option"],
+  ] as const)("refuses the flags %o with %s", async (flags, code) => {
+    const item = store.seed(apiKey);
+    expect((await failure(vaultLink(item.id, { ...base, ...flags }, linkDeps()))).code).toBe(code);
+    expect(calls).toEqual([]);
+    expect(terminal.prompts).toEqual([]);
+    expectNothingWritten();
+  });
+
+  test("the review prints exactly the action and changes nothing", async () => {
+    withoutTerminal();
+    const item = store.seed(apiKey);
+
+    await vaultLink(item.id, { ...base, environment: "DEVELOPMENT", ...REVIEW }, linkDeps());
+
+    expect(jsonOutput()).toEqual({ action });
+    expect(Object.keys((jsonOutput() as { action: object }).action)).toEqual(Object.keys(action));
+    expect(calls).toEqual(["session", "store"]);
+    expect(terminal.prompts).toEqual([]);
+    expect(output()).not.toContain(SECRET);
+    expect(output()).not.toContain(apiKey.name);
+    expectNothingWritten();
+  });
+
+  test("the action names the folder or the profile, and an override", async () => {
+    withoutTerminal();
+    const item = store.seed(apiKey);
+    config = {
+      config: {
+        project_id: "proj_1",
+        profiles: {
+          api: { environment: "development", keys: { STRIPE_SECRET_KEY: "STRIPE_SECRET_KEY" } },
+        },
+      },
+      configPath: "/repo/relic.toml",
+      rootDir: "/repo",
+    };
+    for (const [options, fields] of [
+      [{ folder: "payments" }, { folder: "payments" }],
+      [
+        { profile: "api", as: "STRIPE_SECRET_KEY", override: true },
+        { profile: "api", as: "STRIPE_SECRET_KEY", override: true },
+      ],
+    ] as const) {
+      logSpy.mockClear();
+      await vaultLink(item.id, { ...base, ...options, ...REVIEW }, linkDeps());
+      expect(jsonOutput()).toEqual({ action: { ...action, ...fields } });
+    }
+    expectNothingWritten();
+  });
+
+  test("the app confirms the reviewed action before the item is written", async () => {
+    withoutTerminal();
+    const item = store.seed(apiKey);
+    await vaultLink(item.id, { ...base, ...REVIEW }, linkDeps());
+    const reviewed = (jsonOutput() as { action: ConsentAction }).action;
+    logSpy.mockClear();
+    calls = [];
+
+    await vaultLink(item.id, { ...base, ...DESKTOP }, linkDeps());
+
+    expect(calls).toEqual(["ticket", "session", "store", "consent", "write"]);
+    expect(asked).toHaveLength(1);
+    expect(JSON.stringify(asked[0]![0])).toBe(JSON.stringify(reviewed));
+    expect(asked[0]![1]).toBe(TICKET);
+    expect(terminal.prompts).toEqual([]);
+    expect(store.items.get(item.id)!.links).toEqual([devLink]);
+    const document = {
+      id: "item_1",
+      name: "Stripe key",
+      kind: "api",
+      revision: 2,
+      updatedAt: 1_700_000_000_001,
+      linkCount: 1,
+      link: devLink,
+    };
+    expect(jsonOutput()).toEqual(document);
+    expect(Object.keys(jsonOutput() as object)).toEqual(Object.keys(document));
+    expect(output()).not.toContain(SECRET);
+    expect(output()).not.toContain(TICKET);
+  });
+
+  test.each(["ticket_rejected", "review_changed", "desktop_unsupported"] as const)(
+    "a refusal with %s passes through and nothing is written",
+    async (code) => {
+      withoutTerminal();
+      const item = store.seed(apiKey);
+      const requestConsent = async () => {
+        throw new DesktopConsentError(`Refused: ${code}`, code);
+      };
+      expect(
+        await failure(vaultLink(item.id, { ...base, ...DESKTOP }, linkDeps({ requestConsent }))),
+      ).toEqual({ code, message: `Refused: ${code}` });
+      expect(terminal.prompts).toEqual([]);
+      expect(output()).toBe("");
+      expectNothingWritten();
+    },
+  );
+
+  test("an item that changes while the app confirms is not overwritten", async () => {
+    withoutTerminal();
+    const item = store.seed(apiKey);
+    const changed = { ...item, revision: 2 };
+    const requestConsent = async () => {
+      store.items.set(item.id, changed);
+    };
+    const err = await failure(
+      vaultLink(item.id, { ...base, ...DESKTOP }, linkDeps({ requestConsent })),
+    );
+    expect(err.code).toBe("failed");
+    expect(store.items.get(item.id)).toEqual(changed);
+  });
+
+  test.each(["CI", "GITHUB_ACTIONS", "RELIC_API_KEY", "RELIC_SERVICE_TOKEN"])(
+    "--desktop is refused with %s before the ticket is read",
+    async (name) => {
+      withoutTerminal();
+      const item = store.seed(apiKey);
+      const env = { [name]: "fixture" };
+      const err = await failure(vaultLink(item.id, { ...base, ...DESKTOP }, linkDeps({ env })));
+      expect(err.code).toBe("invalid_option");
+      expect(calls).toEqual([]);
+      expectNothingWritten();
+    },
+  );
+
+  test.each([
+    ["a missing field", { field: "url" }, "invalid_option"],
+    ["an unknown environment", { environment: "local" }, "environment_not_found"],
+    ["another environment", { environment: "production" }, "invalid_option"],
+    ["an unknown folder", { folder: "cache" }, "folder_not_found"],
+    ["different casing", { as: "stripe_secret_key" }, "invalid_option"],
+    ["a value without --override", { as: "STRIPE_SECRET_KEY" }, "invalid_option"],
+    ["--override without a value", { override: true }, "invalid_option"],
+    ["a destination that is linked", { as: "TAKEN" }, "invalid_option"],
+  ] as const)("%s fails in every mode before anybody is asked", async (_, options, code) => {
+    const item = store.seed(apiKey);
+    store.seed({ kind: "secret", name: "other", fields: { value: "v" } }, [
+      { ...devLink, as: "TAKEN" },
+    ]);
+    for (const flags of [{}, REVIEW, DESKTOP]) {
+      const err = await failure(vaultLink(item.id, { ...base, ...options, ...flags }, linkDeps()));
+      expect(err.code).toBe(code);
+      expect(err.message).not.toContain(SECRET);
+      expect(err.message).not.toContain(TICKET);
+    }
+    expect(calls).not.toContain("consent");
+    expect(terminal.prompts).toEqual([]);
+    expect(output()).toBe("");
+    expectNothingWritten();
   });
 });
 
@@ -1600,6 +1909,12 @@ describe("through the real parser, logged out", () => {
     [`update ${ID} --stdin --merge --json`, "not_logged_in"],
     [`update ${ID} --stdin --merge --if-revision 0 --json`, "invalid_option"],
     [`delete ${ID} --json`, "invalid_option"],
+    [`link ${ID} --as X --field value -e dev --project p --json`, "approval_required"],
+    [`link ${ID} --as X --field value -e dev --project p --review --json`, "not_logged_in"],
+    [
+      `link ${ID} --as X --field value -e dev --project p --desktop --stdin --json`,
+      "invalid_option",
+    ],
   ])(
     "relic vault %s fails with %s",
     async (line, code) => {
