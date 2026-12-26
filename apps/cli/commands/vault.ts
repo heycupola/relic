@@ -14,14 +14,18 @@ import {
 import { type ConfigResult, findConfig } from "../lib/config";
 import {
   assertDesktopAllowed,
+  type ConsentAction,
   DesktopConsentError,
   type DesktopFlags,
   desktopMode,
+  guardedMode,
+  isCi,
+  needsTerminalMessage,
   readTicket,
   requestDesktopConsent,
 } from "../lib/desktop-consent";
 import { type Failure, serverRefusal, sharedFailure } from "../lib/failure";
-import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { type JsonErrorCode, type JsonErrorDetails, printJson, printJsonError } from "../lib/json";
 import { ProfileError, resolveProfile } from "../lib/profiles";
 import { stdinChunks } from "../lib/stdin";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -78,12 +82,16 @@ export interface VaultStore {
   removeVaultItem(item: VaultRecord): Promise<void>;
 }
 
-export type VaultApi = Pick<ProtectedApi, "getProjectEnvironments" | "listSecretNames">;
+export type VaultApi = Pick<
+  ProtectedApi,
+  "getProject" | "getProjectEnvironments" | "listSecretNames"
+>;
 
 export interface VaultTerminal {
   /** stdin and the prompt stream (stderr) are both terminals. */
   readonly interactive: boolean;
   readonly stdinIsTTY: boolean;
+  readonly stdoutIsTTY: boolean;
   /** stdout goes to another process, not to a terminal or a file. */
   readonly stdoutIsPipe: boolean;
   readStdin(maxBytes: number): Promise<string>;
@@ -112,6 +120,7 @@ export class VaultCommandError extends Error {
   constructor(
     message: string,
     readonly code: JsonErrorCode = "failed",
+    readonly details: JsonErrorDetails = {},
   ) {
     super(message);
   }
@@ -169,7 +178,10 @@ async function requireSession(deps: VaultDeps): Promise<void> {
 
 function requireReference(id: string): void {
   if (!isVaultReference(id))
-    throw new VaultCommandError("Invalid vault item reference.", "invalid_option");
+    throw new VaultCommandError(
+      "Not a vault item ID. Run `relic vault list` to see the IDs.",
+      "invalid_option",
+    );
 }
 
 function requireInteractive(deps: VaultDeps, message: string): void {
@@ -465,7 +477,7 @@ export async function vaultUpdate(
   const store = await deps.store();
   const item = await store.getVaultItem(id);
   if (revision !== undefined && item.revision !== revision) {
-    throw new VaultCommandError(ITEM_CHANGED_MESSAGE);
+    throw new VaultCommandError(ITEM_CHANGED_MESSAGE, "item_changed");
   }
   const skip = options.generate ? generatedField(item.kind) : undefined;
 
@@ -546,7 +558,8 @@ export async function vaultDelete(
   if (!options.yes) {
     const links = item.links.length;
     const suffix = links ? ` and its ${ui.plural(links, "link")}` : "";
-    if (!(await deps.terminal.confirm(`Delete "${item.name}"${suffix}? This cannot be undone.`))) {
+    const question = `Delete "${item.name}"${suffix}? This cannot be undone.`;
+    if (!(await deps.terminal.confirm(ui.toTerminalText(question)))) {
       throw new VaultCancelledError();
     }
   }
@@ -631,7 +644,7 @@ export async function vaultReveal(
     desktopMode(options, false) === "desktop" ? await readRevealTicket(deps) : undefined;
   requireReference(id);
   if (!isVaultFieldName(field)) throw new VaultCommandError("Unknown field.", "invalid_option");
-  if (ticket === undefined && (deps.env.CI || !deps.terminal.interactive)) {
+  if (ticket === undefined && (isCi(deps.env) || !deps.terminal.interactive)) {
     throw new VaultCommandError(
       "Revealing a value needs a person at an interactive terminal. It is not available in CI or non-interactive shells.",
       "invalid_option",
@@ -656,7 +669,8 @@ export async function vaultReveal(
   }
 
   const label = getVaultFieldSpec(item.kind, field)?.label ?? field;
-  if (!(await deps.terminal.confirm(`Print the ${label.toLowerCase()} of "${item.name}"?`))) {
+  const question = `Print the ${label.toLowerCase()} of "${item.name}"?`;
+  if (!(await deps.terminal.confirm(ui.toTerminalText(question)))) {
     throw new VaultCancelledError();
   }
   deps.terminal.reveal(item.fields[field]!);
@@ -670,10 +684,9 @@ export interface VaultLinkTargetOptions {
   folder?: string;
 }
 
-export interface VaultLinkOptions extends VaultLinkTargetOptions {
+export interface VaultLinkOptions extends VaultLinkTargetOptions, DesktopFlags {
   field: string;
   override?: boolean;
-  json?: boolean;
 }
 
 export interface VaultUnlinkOptions extends VaultLinkTargetOptions {
@@ -752,11 +765,43 @@ async function destinationNames(
   }
 }
 
+/** What `--review` prints and what the app confirms. It names the item by ID only. */
+function toLinkAction(item: VaultRecord, link: VaultLink, projectName: string): ConsentAction {
+  return {
+    kind: "vault.link",
+    itemId: item.id,
+    revision: item.revision,
+    field: link.field,
+    as: link.as,
+    projectId: link.projectId,
+    projectName,
+    environmentId: link.environmentId,
+    environment: link.environment,
+    profile: link.profile ?? null,
+    folder: link.folder ?? null,
+    override: link.override,
+  };
+}
+
+/** Links one field, and only after a person confirms it at a terminal or in the app. */
 export async function vaultLink(
   id: string,
   options: VaultLinkOptions,
   deps: VaultDeps,
 ): Promise<void> {
+  const what = "Linking a vault field";
+  const mode = guardedMode(options, what);
+  let ticket = "";
+  if (mode === "desktop") {
+    assertDesktopAllowed(deps.env);
+    ticket = await deps.readTicket();
+  }
+  if (
+    mode === "terminal" &&
+    (isCi(deps.env) || !deps.terminal.interactive || !deps.terminal.stdoutIsTTY)
+  ) {
+    throw new VaultCommandError(needsTerminalMessage(what), "invalid_option");
+  }
   requireReference(id);
   validateTargetOptions(options);
   if (!isVaultFieldName(options.field)) {
@@ -769,7 +814,11 @@ export async function vaultLink(
   const projectId = await requireProjectId(deps, options.project);
 
   const api = deps.api();
-  const environments = await api.getProjectEnvironments(projectId);
+  // The project's name is for the person who confirms: two projects can both have "development".
+  const [project, environments] = await Promise.all([
+    api.getProject(projectId),
+    api.getProjectEnvironments(projectId),
+  ]);
   const environment = environments.find(
     (env) =>
       env.projectId === projectId && env.name.toLowerCase() === options.environment.toLowerCase(),
@@ -810,9 +859,14 @@ export async function vaultLink(
     );
   }
   if (existing.has(link.as) && !link.override) {
+    const exists = `${link.as} already exists in ${target}.`;
     throw new VaultCommandError(
-      `${link.as} already exists in ${target}. Pass --override to replace it with the personal value.`,
+      `${exists} Pass --override to replace it with the personal value.`,
       "invalid_option",
+      {
+        confirmation: "override",
+        confirmationMessage: `${exists} The personal value replaces it in personal runs.`,
+      },
     );
   }
   if (!existing.has(link.as) && link.override) {
@@ -831,8 +885,24 @@ export async function vaultLink(
     );
   }
 
+  const action = toLinkAction(item, link, project.name);
+  if (mode === "review") {
+    printJson({ action });
+    return;
+  }
+  if (mode === "desktop") {
+    await deps.requestConsent(action, ticket);
+  } else {
+    const label = getVaultFieldSpec(item.kind, link.field)?.label ?? link.field;
+    const replaces = link.override ? ", in place of the project's value" : "";
+    const question = `Deliver the ${label.toLowerCase()} of "${item.name}" to personal runs of "${project.name}" as ${link.as} in "${target}"${replaces}?`;
+    if (!(await deps.terminal.confirm(ui.toTerminalText(question)))) {
+      throw new VaultCancelledError();
+    }
+  }
+
   const updated = await store.updateVaultItem({ ...item, links: [...item.links, link] });
-  if (options.json) {
+  if (mode === "desktop") {
     printJson({ ...toVaultSummary(updated), link });
     return;
   }
@@ -1136,6 +1206,9 @@ function createTerminal(): VaultTerminal {
     get stdinIsTTY() {
       return !!process.stdin.isTTY;
     },
+    get stdoutIsTTY() {
+      return !!process.stdout.isTTY;
+    },
     get stdoutIsPipe() {
       try {
         const stdout = fstatSync(1);
@@ -1177,7 +1250,10 @@ export function createVaultDeps(): VaultDeps {
 }
 
 export function toVaultFailure(err: unknown): Failure {
-  if (err instanceof VaultCommandError || err instanceof DesktopConsentError) {
+  if (err instanceof VaultCommandError) {
+    return { code: err.code, message: err.message, ...err.details };
+  }
+  if (err instanceof DesktopConsentError) {
     return { code: err.code, message: err.message };
   }
   if (err instanceof VaultValidationError || err instanceof ProfileError) {
@@ -1190,7 +1266,7 @@ export function toVaultFailure(err: unknown): Failure {
   // Do not forward arbitrary transport/parser errors, which can echo the request.
   const { code } = parseConvexError(err);
   if (code === "INVALID_RESOURCE_STATE") {
-    return { code: "failed", message: ITEM_CHANGED_MESSAGE };
+    return { code: "item_changed", message: ITEM_CHANGED_MESSAGE };
   }
   // The backend's answer when the item was deleted between the read and the write.
   if (code === "SECRET_NOT_FOUND") return toVaultFailure(new VaultItemNotFoundError());
@@ -1332,7 +1408,16 @@ export function registerVaultCommands(program: Command): void {
     .option("--profile <name>", "Profile in relic.toml")
     .option("-f, --folder <name>", "Folder name")
     .option("--override", "Replace an existing project value of the same name")
-    .option("--json", "Print machine-readable JSON")
+    .option(
+      "--review",
+      "For Relic Desktop: print what there is to review and change nothing (needs --json)",
+    )
+    .option(
+      "--desktop",
+      "For Relic Desktop: confirm in the app instead of the terminal (needs --stdin and --json)",
+    )
+    .option("--stdin", "Read the one-time ticket from stdin")
+    .option("--json", "Print the result as JSON")
     .action((id: string, options: VaultLinkOptions) =>
       runVaultAction("link", options.json, (deps) => vaultLink(id, options, deps)),
     );

@@ -6,10 +6,12 @@ import { AuthNetworkError } from "@repo/auth";
 import {
   createProjectKey,
   createUserKeys,
+  decryptPrivateKeyWithPassword,
   unwrapProjectKey,
   type SerializedKeyPair,
 } from "@repo/crypto";
 import { Command, CommanderError } from "commander";
+import { ConvexError } from "convex/values";
 import { NO_KEYS_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
 import {
   changePasswordWithInput,
@@ -18,6 +20,7 @@ import {
   type PasswordCommandDeps,
   type PasswordHandlers,
   passwordChange,
+  passwordSet,
   passwordUnlock,
   registerPasswordCommands,
 } from "./password";
@@ -55,12 +58,17 @@ function makeDeps(overrides: Partial<PasswordCommandDeps> = {}) {
   const events: string[] = [];
   const exits: number[] = [];
   const updates: Array<{ encryptedPrivateKey: string; salt: string }> = [];
+  const stored: SerializedKeyPair[] = [];
   const saved: Array<{ password: string; account: unknown }> = [];
   const cached: unknown[] = [];
   let cleared = 0;
   const deps: PasswordCommandDeps = {
     hasSession: async () => true,
     getFullUser: async () => fullUser(),
+    storeUserKeys: async (keys) => {
+      events.push("store");
+      stored.push(keys);
+    },
     updatePassword: async (args) => {
       events.push("update");
       updates.push(args);
@@ -85,6 +93,10 @@ function makeDeps(overrides: Partial<PasswordCommandDeps> = {}) {
       events.push("prompt");
       return CURRENT_PASSWORD;
     },
+    promptFirstPassword: async () => {
+      events.push("prompt first");
+      return NEW_PASSWORD;
+    },
     stdinIsTTY: () => false,
     readStdin: async () => "",
     now: () => 1234,
@@ -99,6 +111,7 @@ function makeDeps(overrides: Partial<PasswordCommandDeps> = {}) {
     events,
     exits,
     updates,
+    stored,
     saved,
     cached,
     cleared: () => cleared,
@@ -151,6 +164,9 @@ function setupCli() {
     unlock: async (options) => {
       calls.push(["unlock", options]);
     },
+    set: async (options) => {
+      calls.push(["set", options]);
+    },
   };
   const program = new Command()
     .name("relic")
@@ -170,22 +186,26 @@ describe("password command parsing", () => {
   test("registers password change without any password flag", () => {
     const { program } = setupCli();
     const password = program.commands.find((cmd) => cmd.name() === "password");
-    expect(password?.commands.map((cmd) => cmd.name())).toEqual(["change", "unlock"]);
+    expect(password?.commands.map((cmd) => cmd.name())).toEqual(["change", "unlock", "set"]);
     const change = password?.commands[0];
     expect(change?.options.map((option) => option.long)).toEqual(["--stdin", "--json"]);
     const unlock = password?.commands[1];
     expect(unlock?.options.map((option) => option.long)).toEqual(["--stdin", "--json"]);
+    const set = password?.commands[2];
+    expect(set?.options.map((option) => option.long)).toEqual(["--stdin", "--json"]);
   });
 
-  test("parses password unlock and rejects a password argument", async () => {
-    const { calls, parse } = setupCli();
-    await parse("password", "unlock", "--stdin", "--json");
-    expect(plain(calls)).toEqual([["unlock", { stdin: true, json: true }]]);
-    for (const extra of [["secret"], ["--password", "secret"]]) {
-      const error = await parse("password", "unlock", ...extra).catch((err: unknown) => err);
-      expect(error).toBeInstanceOf(CommanderError);
+  test("parses password unlock and set and rejects a password argument", async () => {
+    for (const name of ["unlock", "set"] as const) {
+      const { calls, parse } = setupCli();
+      await parse("password", name, "--stdin", "--json");
+      expect(plain(calls)).toEqual([[name, { stdin: true, json: true }]]);
+      for (const extra of [["secret"], ["--password", "secret"]]) {
+        const error = await parse("password", name, ...extra).catch((err: unknown) => err);
+        expect(error).toBeInstanceOf(CommanderError);
+      }
+      expect(calls).toHaveLength(1);
     }
-    expect(calls).toHaveLength(1);
   });
 
   test("parses --stdin and --json", async () => {
@@ -336,6 +356,24 @@ describe("changePasswordWithInput", () => {
     expect(updates).toHaveLength(1);
     expect(cleared()).toBe(1);
   });
+
+  test("names a changed password that this device could not save", async () => {
+    const { deps } = makeDeps({
+      readStdin: async () => `${CURRENT_PASSWORD}\n${NEW_PASSWORD}\n`,
+      savePassword: async (password) => {
+        throw new Error(`cannot write ${password}`);
+      },
+    });
+    const { code, payload } = await captureJsonFailure(() => passwordChange({ json: true }, deps));
+    expect(code).toBe(1);
+    expect(payload).toEqual({
+      error: {
+        code: "password_not_saved",
+        message:
+          "Password changed, but it couldn't be saved on this device. Run `relic password unlock` to save the new password.",
+      },
+    });
+  });
 });
 
 describe("password change command", () => {
@@ -437,10 +475,9 @@ describe("password change command", () => {
 const SPACED_PASSWORD = "  Synthetic spaced 123!  ";
 const QUOTED_PASSWORD = 'Synthetic "quote" \\ slash 123!';
 
-/** Runs an unlock and keeps everything it prints. `code` is null when it did not exit. */
-async function captureUnlock(
-  options: { stdin?: boolean; json?: boolean },
-  deps: PasswordCommandDeps,
+/** Runs a command and keeps everything it prints. `code` is null when it did not exit. */
+async function captureRun(
+  run: () => Promise<void>,
 ): Promise<{ code: number | null; stdout: string; stderr: string }> {
   let stdout = "";
   let stderr = "";
@@ -453,7 +490,7 @@ async function captureUnlock(
   });
   let code: number | null = null;
   try {
-    await passwordUnlock(options, deps);
+    await run();
   } catch (err) {
     if (!(err instanceof ExitError)) throw err;
     code = err.code;
@@ -462,6 +499,10 @@ async function captureUnlock(
     write.mockRestore();
   }
   return { code, stdout, stderr };
+}
+
+function captureUnlock(options: { stdin?: boolean; json?: boolean }, deps: PasswordCommandDeps) {
+  return captureRun(() => passwordUnlock(options, deps));
 }
 
 async function expectUnlockFailure(
@@ -704,5 +745,225 @@ describe("password unlock command", () => {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  });
+});
+
+const KEYS_EXIST = {
+  code: "keys_exist",
+  message:
+    "This account already has encryption keys. Run `relic password unlock` to save its master password on this device.",
+};
+
+function newUser() {
+  return { ...fullUser(), publicKey: undefined, encryptedPrivateKey: undefined, salt: undefined };
+}
+
+function makeSetDeps(overrides: Partial<PasswordCommandDeps> = {}, password = NEW_PASSWORD) {
+  return makeDeps({
+    getFullUser: async () => newUser(),
+    readStdin: async () => JSON.stringify({ password }),
+    ...overrides,
+  });
+}
+
+async function expectSetFailure(
+  overrides: Partial<PasswordCommandDeps>,
+  error: Record<string, unknown>,
+  { options = { json: true }, password = NEW_PASSWORD } = {},
+) {
+  const made = makeSetDeps(overrides, password);
+  const { code, stdout, stderr } = await captureRun(() => passwordSet(options, made.deps));
+  expect(code).toBe(1);
+  expect(JSON.parse(stdout)).toEqual({ error: { message: expect.any(String), ...error } });
+  expect(stderr).toBe("");
+  expect(stdout).not.toContain(password);
+  expect(made.saved).toEqual([]);
+  return made;
+}
+
+describe("password set command", () => {
+  test("creates keys that the exact password opens, then caches and stores", async () => {
+    for (const input of [JSON.stringify({ password: SPACED_PASSWORD }), `${SPACED_PASSWORD}\n`]) {
+      const { deps, events, stored, cached, saved } = makeSetDeps({
+        readStdin: async (maxBytes) => {
+          expect(maxBytes).toBe(16 * 1024);
+          return input;
+        },
+      });
+      const result = await captureRun(() => passwordSet({ stdin: true, json: true }, deps));
+      expect(result).toEqual({
+        code: null,
+        stdout: '{\n  "status": "created"\n}\n',
+        stderr: "",
+      });
+      expect(events).toEqual(["store", "cache", "save"]);
+
+      const keys = stored[0]!;
+      expect(Object.keys(keys).sort()).toEqual(["encryptedPrivateKey", "publicKey", "salt"]);
+      expect(JSON.stringify(keys)).not.toContain(SPACED_PASSWORD.trim());
+      const privateKey = await decryptPrivateKeyWithPassword(
+        keys.encryptedPrivateKey,
+        SPACED_PASSWORD,
+        keys.salt,
+      );
+      expect(privateKey.type).toBe("private");
+      const { encryptedProjectKey: wrapped } = await createProjectKey(keys.publicKey);
+      await unwrapProjectKey(wrapped, keys.encryptedPrivateKey, SPACED_PASSWORD, keys.salt);
+      await expect(
+        unwrapProjectKey(wrapped, keys.encryptedPrivateKey, SPACED_PASSWORD.trim(), keys.salt),
+      ).rejects.toThrow();
+
+      expect(cached).toEqual([{ ...keys, keysUpdatedAt: 1234 }]);
+      expect(saved).toEqual([
+        { password: SPACED_PASSWORD, account: { userId: "user_1", email: "owner@example.com" } },
+      ]);
+    }
+  });
+
+  test("a failed key cache does not fail the command", async () => {
+    const { deps, saved } = makeSetDeps({
+      cacheUserKeys: async () => {
+        throw new Error("disk full");
+      },
+    });
+    expect(await captureJson(() => passwordSet({ json: true }, deps))).toEqual({
+      status: "created",
+    });
+    expect(saved).toHaveLength(1);
+  });
+
+  test("asks in a terminal and prints one line", async () => {
+    const { deps, events, saved } = makeSetDeps({ stdinIsTTY: () => true });
+    const { code, stdout, stderr } = await captureRun(() => passwordSet({}, deps));
+    expect(code).toBeNull();
+    expect(events).toEqual(["prompt first", "store", "cache", "save"]);
+    expect(saved[0]?.password).toBe(NEW_PASSWORD);
+    expect(stdout).toBe("");
+    expect(stderr).toContain("Encryption keys created and password saved on this device");
+    expect(stderr).not.toContain(NEW_PASSWORD);
+  });
+
+  test("checks the session and the keys before it reads the password", async () => {
+    const readStdin = async () => {
+      throw new Error("stdin was read");
+    };
+    const loggedOut = await expectSetFailure(
+      { hasSession: async () => false, readStdin },
+      { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE },
+    );
+    expect(loggedOut.events).toEqual([]);
+
+    for (const present of ["publicKey", "encryptedPrivateKey"]) {
+      const made = await expectSetFailure(
+        { getFullUser: async () => ({ ...newUser(), [present]: "exists" }), readStdin },
+        KEYS_EXIST,
+      );
+      expect(made.events).toEqual([]);
+    }
+  });
+
+  test("reports keys that another device created after the check", async () => {
+    const made = await expectSetFailure(
+      {
+        storeUserKeys: async () => {
+          throw new ConvexError({
+            code: "INVALID_OPERATION",
+            message: "User already has keys. Use updatePassword or rotateUserKeys instead.",
+          });
+        },
+      },
+      KEYS_EXIST,
+    );
+    expect(made.events).toEqual([]);
+  });
+
+  test("stops when another account signed in while the password was asked", async () => {
+    let reads = 0;
+    const made = await expectSetFailure(
+      { getFullUser: async () => ({ ...newUser(), id: reads++ === 0 ? "user_1" : "user_2" }) },
+      { code: "failed", message: "The signed-in account changed. Run `relic password set` again." },
+    );
+    expect(reads).toBe(2);
+    expect(made.events).toEqual([]);
+    expect(made.stored).toEqual([]);
+  });
+
+  test("refuses a password that the setup page refuses", async () => {
+    for (const [password, missing] of [
+      ["Short1!", "At least 8 characters"],
+      ["synthetic lower 1!", "One uppercase letter"],
+      ["SYNTHETIC UPPER 1!", "One lowercase letter"],
+      ["Synthetic digitless!", "One number"],
+      ["Synthetic plain 1", "One special character (!@#$%^&*...)"],
+    ] as const) {
+      const made = await expectSetFailure(
+        {},
+        { code: "invalid_option", message: `Password does not meet requirements: ${missing}` },
+        { password },
+      );
+      expect(made.events).toEqual([]);
+    }
+    await expectSetFailure(
+      { readStdin: async () => "" },
+      { code: "invalid_option", message: "No password on stdin." },
+    );
+  });
+
+  test("stores nothing when the server does not take the keys", async () => {
+    for (const deps of [
+      {
+        getFullUser: async () => {
+          throw new AuthNetworkError();
+        },
+      },
+      {
+        storeUserKeys: async () => {
+          throw new AuthNetworkError();
+        },
+      },
+    ]) {
+      const made = await expectSetFailure(deps, { code: "network" });
+      expect(made.events).toEqual([]);
+    }
+  });
+
+  test("says that the keys exist when this device could not save the password", async () => {
+    const made = await expectSetFailure(
+      {
+        savePassword: async (password) => {
+          throw new Error(`cannot write ${password}`);
+        },
+      },
+      {
+        code: "password_not_saved",
+        message:
+          "Encryption keys created, but the password couldn't be saved on this device. Run `relic password unlock` to save it.",
+      },
+    );
+    expect(made.events).toEqual(["store", "cache", "clear"]);
+  });
+
+  test("rejects --json and --stdin in a terminal before anything is asked", async () => {
+    for (const options of [{ json: true }, { json: true, stdin: true }]) {
+      const made = await expectSetFailure(
+        { stdinIsTTY: () => true },
+        { code: "invalid_option" },
+        { options },
+      );
+      expect(made.events).toEqual([]);
+    }
+  });
+
+  test("text failures go to stderr without the password", async () => {
+    const { deps } = makeSetDeps({
+      savePassword: async (password) => {
+        throw new Error(`cannot write ${password}`);
+      },
+    });
+    const { code, stdout, stderr } = await captureRun(() => passwordSet({}, deps));
+    expect(code).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toContain("Run `relic password unlock` to save it.");
+    expect(stderr).not.toContain(NEW_PASSWORD);
   });
 });

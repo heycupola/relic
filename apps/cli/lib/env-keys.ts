@@ -47,6 +47,9 @@ const SKIPPED_DIRS = new Set([
 
 const MAX_SCAN_FILE_BYTES = 1024 * 1024;
 
+/** Far above what a project holds beside the skipped directories, and below a whole disk. */
+const WALK_LIMITS = { entries: 200_000, depth: 64 };
+
 const VITE_BUILTINS = new Set(["MODE", "BASE_URL", "PROD", "DEV", "SSR"]);
 
 const JS_ENV_OBJECT = String.raw`(?:process\.env|import\.meta\.env|Bun\.env)`;
@@ -200,7 +203,7 @@ export function parseGitignore(content: string): (relativePath: string) => boole
   return (relativePath) => globs.some((glob) => glob.match(relativePath));
 }
 
-async function walkFiles(root: string): Promise<string[]> {
+async function walkFiles(root: string, limits: typeof WALK_LIMITS): Promise<string[]> {
   let ignored: (path: string) => boolean = () => false;
   try {
     ignored = parseGitignore(await readFile(join(root, ".gitignore"), "utf-8"));
@@ -209,15 +212,23 @@ async function walkFiles(root: string): Promise<string[]> {
   }
 
   const files: string[] = [];
-  const pending = [root];
+  const pending = [{ dir: root, depth: 0 }];
+  let seen = 0;
 
   while (pending.length > 0) {
-    const dir = pending.pop()!;
+    const { dir, depth } = pending.pop()!;
     let entries: Dirent[];
     try {
       entries = await readdir(dir, { withFileTypes: true });
     } catch {
       continue;
+    }
+
+    seen += entries.length;
+    if (seen > limits.entries || depth > limits.depth) {
+      throw new Error(
+        `Too many files to scan in ${root}. Run this in the folder of your project, or name the folders to read with \`--scan <paths...>\`.`,
+      );
     }
 
     for (const entry of entries) {
@@ -226,7 +237,7 @@ async function walkFiles(root: string): Promise<string[]> {
       if (ignored(relativePath)) continue;
 
       if (entry.isDirectory()) {
-        if (!SKIPPED_DIRS.has(entry.name)) pending.push(fullPath);
+        if (!SKIPPED_DIRS.has(entry.name)) pending.push({ dir: fullPath, depth: depth + 1 });
       } else if (entry.isFile()) {
         files.push(relativePath);
       }
@@ -236,7 +247,7 @@ async function walkFiles(root: string): Promise<string[]> {
   return files;
 }
 
-export async function listScanFiles(paths: string[]): Promise<string[]> {
+export async function listScanFiles(paths: string[], limits = WALK_LIMITS): Promise<string[]> {
   const files = new Set<string>();
 
   for (const path of paths) {
@@ -251,7 +262,7 @@ export async function listScanFiles(paths: string[]): Promise<string[]> {
       continue;
     }
 
-    const relativeFiles = listGitFiles(absolute) ?? (await walkFiles(absolute));
+    const relativeFiles = listGitFiles(absolute) ?? (await walkFiles(absolute, limits));
     for (const file of relativeFiles) {
       if (isScannable(file)) files.add(join(absolute, file));
     }

@@ -35,11 +35,11 @@ trackEvent("cli_run_started", { mode: "session", inherit_env: false });
 
 ### Telemetry Preferences
 
-| Export                             | Description                                     |
-| ---------------------------------- | ----------------------------------------------- |
-| `saveTelemetryPreference(enabled)` | Write preference to `telemetry.json`            |
-| `getTelemetryPreference()`         | Read stored preference (`null` on first run)    |
-| `isFirstRun()`                     | `true` when no telemetry preference file exists |
+| Export                             | Description                                                 |
+| ---------------------------------- | ----------------------------------------------------------- |
+| `saveTelemetryPreference(enabled)` | Write preference to `telemetry.json`                        |
+| `getTelemetryPreference()`         | Read stored preference (`null` until one is saved)          |
+| `isFirstRun()`                     | `true` when no preference is saved and stderr is a terminal |
 
 ### Paths
 
@@ -79,7 +79,7 @@ Events are sent only when all conditions are met:
 - `RELIC_TELEMETRY` is not `"false"`
 - Not in CI
 - Not in dev mode
-- Stored preference is `true` (defaults to `true` on first run)
+- Stored preference is `true`. The first run in a terminal saves it with the notice, so without a saved preference nothing is sent
 
 Each event includes `platform`, `arch`, and `node_version` as properties.
 

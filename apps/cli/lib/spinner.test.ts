@@ -53,6 +53,46 @@ describe("dots", () => {
     },
   );
 
+  test.skipIf(process.platform === "win32").each([
+    ["from the start", 0],
+    ["after a resize", 80],
+  ])("stops drawing in a terminal without a width, %s", async (_name, cols) => {
+    const env: Record<string, string | undefined> = { ...process.env, TERM: "xterm-256color" };
+    for (const name of ["CI", "NO_COLOR"]) delete env[name];
+
+    // Bun's terminal takes no width of 0, so the child sets what such a terminal reports.
+    const narrow = `
+      import dots from ${JSON.stringify(join(import.meta.dir, "spinner.ts"))};
+      if (${cols} === 0) {
+        Object.defineProperty(process.stderr, "columns", { value: 0, writable: true });
+      }
+      const spinner = dots("Waiting for approval...").start();
+      Object.defineProperty(process.stderr, "columns", { value: 0, writable: true });
+      await Bun.sleep(400);
+      spinner.succeed("Saved");
+    `;
+    let output = "";
+    const decoder = new TextDecoder();
+    const child = Bun.spawn([process.execPath, "-e", narrow], {
+      env,
+      timeout: 4000,
+      terminal: {
+        cols: 80,
+        rows: 24,
+        data(_terminal, chunk) {
+          if (output.length < 100_000) output += decoder.decode(chunk, { stream: true });
+        },
+      },
+    });
+    expect(await child.exited).toBe(0);
+    for (let wait = 0; wait < 100 && !output.includes("Saved\r\n"); wait++) await Bun.sleep(10);
+    child.terminal?.close();
+
+    expect(output).toContain("Waiting for approval...");
+    expect(output).toContain("Saved\r\n");
+    expect(output.length).toBeLessThan(2000);
+  });
+
   test("prints plain lines without dots when the output is not a terminal", () => {
     const result = Bun.spawnSync(["bun", "-e", script], { stdout: "pipe", stderr: "pipe" });
     const output = result.stderr.toString();

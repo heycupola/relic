@@ -17,10 +17,18 @@ import {
   type SerializedKeyPair,
 } from "@repo/crypto";
 import { Command, CommanderError } from "commander";
+import { ConvexError } from "convex/values";
 import type { ServiceAccount } from "../lib/api";
 import { NO_PASSWORD_MESSAGE } from "../lib/cli";
+import { fingerprintPublicKey, formatFingerprint } from "../lib/access-request";
 import { ProjectKeyError } from "../lib/crypto";
-import type { JsonErrorDetails } from "../lib/json";
+import {
+  assertDesktopAllowed,
+  type ConsentAction,
+  DesktopConsentError,
+  needsTerminalMessage,
+} from "../lib/desktop-consent";
+import type { JsonErrorCode, JsonErrorDetails } from "../lib/json";
 import { capturePrinter, plain as unstyled } from "../lib/ui.capture";
 import {
   buildMemberListJson,
@@ -29,11 +37,13 @@ import {
   type MemberHandlers,
   type MemberRecord,
   memberAdd,
+  type MemberAddOptions,
   memberList,
   memberRemove,
   memberRole,
   prepareRotation,
   registerMemberCommands,
+  renderMemberAddReview,
   renderMemberList,
   resolveMember,
   type ShareProjectResult,
@@ -42,6 +52,9 @@ import {
 const PASSWORD = "Synthetic owner password 123!";
 const SA_TOKEN = "relic_sa_test_token";
 const PROJECT_ID = "project_1";
+const TICKET = "ab".repeat(32);
+/** How Relic Desktop calls `member add`. */
+const DESKTOP = { desktop: true, stdin: true, json: true };
 
 class ExitError extends Error {
   constructor(readonly code: number) {
@@ -117,7 +130,7 @@ function makeApi(overrides: Partial<MemberApi> = {}): MemberApi {
     throw new Error(`unexpected api call: ${name}`);
   };
   return {
-    listMembers: unexpected("listMembers"),
+    listMembers: async () => [],
     getShareLimits: unexpected("getShareLimits"),
     getProPlan: unexpected("getProPlan"),
     getUserPublicKeyByEmail: unexpected("getUserPublicKeyByEmail"),
@@ -137,12 +150,18 @@ function makeApi(overrides: Partial<MemberApi> = {}): MemberApi {
 
 function makeDeps(
   api: MemberApi,
-  overrides: Partial<MemberDeps> & { interactive?: boolean; confirmResult?: boolean } = {},
+  overrides: Partial<MemberDeps> & {
+    interactive?: boolean;
+    confirmResult?: boolean;
+    typed?: string | null;
+  } = {},
 ) {
   const exits: number[] = [];
   const sleeps: number[] = [];
   const confirmations: string[] = [];
-  const { interactive = false, confirmResult = false, ...rest } = overrides;
+  const questions: string[] = [];
+  const consents: Array<{ action: ConsentAction; ticket: string }> = [];
+  const { interactive = false, confirmResult = false, typed = null, ...rest } = overrides;
   const deps: MemberDeps = {
     api,
     hasSession: async () => true,
@@ -155,7 +174,17 @@ function makeDeps(
       confirmations.push(message);
       return confirmResult;
     },
+    askText: async (message) => {
+      questions.push(message);
+      return typed;
+    },
     isInteractive: () => interactive,
+    isCi: () => false,
+    assertDesktopAllowed: () => {},
+    readTicket: async () => TICKET,
+    requestConsent: async (action, ticket) => {
+      consents.push({ action, ticket });
+    },
     sleep: async (ms) => {
       sleeps.push(ms);
     },
@@ -165,7 +194,7 @@ function makeDeps(
     },
     ...rest,
   };
-  return { deps, exits, sleeps, confirmations };
+  return { deps, exits, sleeps, confirmations, questions, consents };
 }
 
 async function captureJson(fn: () => Promise<void>): Promise<unknown> {
@@ -246,11 +275,15 @@ describe("member command parsing", () => {
     const { calls, parse } = setupCli();
     await parse("member", "list", "--json", "-p", "proj_1");
     await parse("member", "add", "alice@example.com", "--yes", "--json");
+    await parse("member", "add", "alice@example.com", "--review", "--json");
+    await parse("member", "add", "alice@example.com", "--desktop", "--stdin", "--json");
     await parse("member", "remove", "share_1", "--yes", "--no-rotate", "--json", "-p", "proj_1");
     await parse("member", "remove", "alice@example.com");
     expect(plain(calls)).toEqual([
       ["list", { project: "proj_1", json: true }],
       ["add", "alice@example.com", { yes: true, json: true }],
+      ["add", "alice@example.com", { review: true, json: true }],
+      ["add", "alice@example.com", { desktop: true, stdin: true, json: true }],
       ["remove", "share_1", { yes: true, rotate: false, json: true, project: "proj_1" }],
       ["remove", "alice@example.com", { rotate: true }],
     ]);
@@ -396,6 +429,37 @@ describe("member role", () => {
   });
 });
 
+describe("a collaborator who is not in the project", () => {
+  test("is item_not_found for role and remove", async () => {
+    const { deps } = makeDeps(makeApi());
+    const expected = {
+      code: "item_not_found",
+      message: 'Collaborator "x@example.com" not found in this project.',
+    };
+    const role = await captureJsonFailure(() =>
+      memberRole("x@example.com", "viewer", { json: true }, deps),
+    );
+    expect(role.payload.error).toEqual(expected);
+    const remove = await captureJsonFailure(() =>
+      memberRemove("x@example.com", { json: true, yes: true }, deps),
+    );
+    expect(remove.payload.error).toEqual(expected);
+  });
+
+  test("is item_not_found when the share is gone at the server", async () => {
+    const api = makeApi({
+      listMembers: async () => [member({ id: "share_alice", email: "alice@example.com" })],
+      revokeShare: async () => {
+        throw new ConvexError({ code: "SHARE_NOT_FOUND", message: "Project share not found" });
+      },
+    });
+    const { payload } = await captureJsonFailure(() =>
+      memberRemove("share_alice", { json: true, yes: true, rotate: false }, makeDeps(api).deps),
+    );
+    expect(payload.error).toEqual({ code: "item_not_found", message: "Project share not found" });
+  });
+});
+
 describe("prepareRotation", () => {
   test("wraps the new key for the project owner when an admin rotates", async () => {
     const { projectKey } = await createProjectKey(owner.keys.publicKey);
@@ -464,7 +528,7 @@ describe("member add", () => {
     const { deps } = makeDeps(api);
 
     const output = await captureJson(() =>
-      memberAdd(" alice@example.com ", { project: PROJECT_ID, json: true }, deps),
+      memberAdd(" alice@example.com ", { project: PROJECT_ID, ...DESKTOP }, deps),
     );
 
     expect(output).toEqual({
@@ -518,6 +582,7 @@ describe("member add", () => {
     });
     const { deps, confirmations } = makeDeps(api, {
       interactive: true,
+      typed: "alice@example.com",
       confirmResult: true,
     });
 
@@ -558,7 +623,7 @@ describe("member add", () => {
     const { deps } = makeDeps(api, { interactive: true });
 
     const { code, payload } = await captureJsonFailure(() =>
-      memberAdd("alice@example.com", { project: PROJECT_ID, json: true }, deps),
+      memberAdd("alice@example.com", { project: PROJECT_ID, ...DESKTOP }, deps),
     );
     expect(code).toBe(1);
     expect(payload.error.message).toContain("--yes");
@@ -585,7 +650,7 @@ describe("member add", () => {
       });
       const { deps } = makeDeps(api, overrides);
       const { payload } = await captureJsonFailure(() =>
-        memberAdd("alice@example.com", { json: true }, deps),
+        memberAdd("alice@example.com", DESKTOP, deps),
       );
       return payload.error.code;
     };
@@ -634,7 +699,7 @@ describe("member add", () => {
     const { deps } = makeDeps(api);
 
     const output = await captureJson(() =>
-      memberAdd("alice@example.com", { project: PROJECT_ID, json: true, yes: true }, deps),
+      memberAdd("alice@example.com", { project: PROJECT_ID, ...DESKTOP, yes: true }, deps),
     );
     expect(output).toMatchObject({ status: "added", shareId: "share_alice" });
     expect(shareCalls.map((call) => call.confirmPayment)).toEqual([false, true]);
@@ -661,7 +726,7 @@ describe("member add", () => {
     });
 
     const { code, payload } = await captureJsonFailure(() =>
-      memberAdd("alice@example.com", { project: PROJECT_ID, json: true }, deps),
+      memberAdd("alice@example.com", { project: PROJECT_ID, ...DESKTOP }, deps),
     );
     expect(code).toBe(1);
     expect(payload.error).toEqual({
@@ -692,19 +757,20 @@ describe("member add", () => {
 
   async function addError(api: MemberApi, options: { yes?: boolean } = {}) {
     const { payload } = await captureJsonFailure(() =>
-      memberAdd("alice@example.com", { json: true, ...options }, makeDeps(api).deps),
+      memberAdd("alice@example.com", { ...DESKTOP, ...options }, makeDeps(api).deps),
     );
     return payload.error;
   }
 
-  async function addText(api: MemberApi): Promise<string> {
+  async function addText(api: MemberApi, options: { yes?: boolean } = {}): Promise<string> {
     let written = "";
     const spy = spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
       written += String(chunk);
       return true;
     });
     try {
-      await memberAdd("alice@example.com", {}, makeDeps(api).deps).catch(() => {});
+      const { deps } = makeDeps(api, { interactive: true, typed: "alice@example.com" });
+      await memberAdd("alice@example.com", options, deps).catch(() => {});
     } finally {
       spy.mockRestore();
     }
@@ -722,7 +788,8 @@ describe("member add", () => {
       confirmationMessage: message,
     });
     expect(await addError(api, { yes: true })).toEqual({ code: "failed", message: refused });
-    expect(await addText(api)).toContain(refused);
+    expect(await addText(api, { yes: true })).toContain(refused);
+    expect(await addText(api)).toContain("Cancelled. Nothing was added.");
   });
 
   test("names a plan refusal, with its link when there is one", async () => {
@@ -738,6 +805,480 @@ describe("member add", () => {
 
     const plainRefusal = await answering({ status: "requiresProPlan", checkoutUrl: null, message });
     expect(await addError(plainRefusal)).toEqual({ code: "plan_required", message });
+  });
+});
+
+/** `member add` with every dependency recorded in `events`, in the order of the calls. */
+async function addSetup(overrides: Parameters<typeof makeDeps>[1] = {}) {
+  const { encryptedProjectKey } = await createProjectKey(owner.keys.publicKey);
+  const events: string[] = [];
+  const wrappedFor: string[] = [];
+  const shares: Array<Record<string, unknown>> = [];
+  const record = <A extends unknown[], R>(name: string, fn: (...args: A) => R) => {
+    return (...args: A): R => {
+      events.push(name);
+      return fn(...args);
+    };
+  };
+  const api = makeApi({
+    getShareLimits: record("limits", async () => ({
+      hasPro: true,
+      freeShareLimit: 5,
+      purchasedSharesCount: 0,
+      totalSharesCount: 1,
+      unusedShares: 4,
+    })),
+    listMembers: record("members", async () => [
+      member({ id: "share_bob", email: "bob@example.com" }),
+    ]),
+    getUserPublicKeyByEmail: record("publicKey", async () => ({
+      publicKey: alice.keys.publicKey,
+    })),
+    getFullUser: async () => ownerFullUser(),
+    getProject: record("project", async () => project(encryptedProjectKey)),
+    shareProject: record("share", async (args) => {
+      shares.push(args);
+      return { success: true as const, shareId: "share_alice" };
+    }),
+  });
+  const made = makeDeps(api, { interactive: true, ...overrides });
+  const { deps } = made;
+  deps.assertDesktopAllowed = record("allowed", deps.assertDesktopAllowed);
+  deps.readTicket = record("ticket", deps.readTicket);
+  deps.hasSession = record("session", deps.hasSession);
+  deps.requestConsent = record("consent", deps.requestConsent);
+  deps.askText = record("ask", deps.askText);
+  deps.unlockProjectKey = record("unlock", deps.unlockProjectKey);
+  const wrap = deps.wrapProjectKeyFor;
+  deps.wrapProjectKeyFor = record("wrap", (projectKey, publicKey) => {
+    wrappedFor.push(publicKey);
+    return wrap(projectKey, publicKey);
+  });
+  return { ...made, api, events, shares, wrappedFor };
+}
+
+/** Runs the command in text mode and returns both streams and the exit code, if it exited. */
+async function runText(email: string, options: MemberAddOptions, deps: MemberDeps) {
+  let stdout = "";
+  let stderr = "";
+  const log = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+    stdout += `${args.map(String).join(" ")}\n`;
+  });
+  const err = spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
+    stderr += String(chunk);
+    return true;
+  });
+  let exitCode: number | null = null;
+  try {
+    await memberAdd(email, options, deps);
+  } catch (error) {
+    if (!(error instanceof ExitError)) throw error;
+    exitCode = error.code;
+  } finally {
+    log.mockRestore();
+    err.mockRestore();
+  }
+  return { stdout: unstyled(stdout), stderr: unstyled(stderr).replace(/\s+/g, " "), exitCode };
+}
+
+describe("member add needs a person", () => {
+  const LOADED = ["session", "limits", "members", "publicKey", "project"];
+  const REVIEW = { review: true, json: true };
+
+  const expectedAction = async (role = "viewer") => ({
+    kind: "member.add",
+    projectId: PROJECT_ID,
+    projectName: "App",
+    email: "alice@example.com",
+    role,
+    organizationAccess: null as string | null,
+    recipientKeyFingerprint: await fingerprintPublicKey(alice.keys.publicKey),
+  });
+
+  test("--json alone is approval_required and calls nothing", async () => {
+    for (const extra of [{}, { yes: true }]) {
+      const { deps, events } = await addSetup();
+      const { code, payload } = await captureJsonFailure(() =>
+        memberAdd("alice@example.com", { json: true, ...extra }, deps),
+      );
+      expect(code).toBe(1);
+      expect(payload.error).toEqual({
+        code: "approval_required",
+        message:
+          "Adding a collaborator needs a person. Run this command in a terminal, or confirm it in Relic Desktop.",
+      });
+      expect(events).toEqual([]);
+    }
+  });
+
+  test("refuses every wrong combination of flags and calls nothing", async () => {
+    const wrong: Array<[MemberAddOptions, JsonErrorCode]> = [
+      [{ desktop: true, json: true }, "approval_required"],
+      [{ stdin: true, json: true }, "invalid_option"],
+      [{ review: true, stdin: true, json: true }, "invalid_option"],
+      [{ review: true, desktop: true, json: true }, "invalid_option"],
+      [{ review: true, desktop: true, stdin: true, json: true }, "invalid_option"],
+    ];
+    for (const [options, expected] of wrong) {
+      const { deps, events } = await addSetup();
+      const { code, payload } = await captureJsonFailure(() =>
+        memberAdd("alice@example.com", options, deps),
+      );
+      expect(code).toBe(1);
+      expect(payload.error.code).toBe(expected);
+      expect(events).toEqual([]);
+    }
+
+    for (const options of [
+      { review: true },
+      { desktop: true },
+      { stdin: true },
+      { desktop: true, stdin: true },
+      { review: true, stdin: true },
+      { review: true, desktop: true },
+      { review: true, desktop: true, stdin: true },
+    ]) {
+      const { deps, events } = await addSetup();
+      const { stdout, stderr, exitCode } = await runText("alice@example.com", options, deps);
+      expect(exitCode).toBe(1);
+      expect(stdout).toBe("");
+      expect(stderr).toMatch(/needs --(json|desktop)|can't be used together/);
+      expect(events).toEqual([]);
+    }
+  });
+
+  test("a shell without a terminal and CI are refused before the project is loaded", async () => {
+    for (const overrides of [{ interactive: false }, { isCi: () => true }]) {
+      const { deps, events } = await addSetup({ ...overrides, typed: "alice@example.com" });
+      const { stdout, stderr, exitCode } = await runText("alice@example.com", { yes: true }, deps);
+      expect(exitCode).toBe(1);
+      expect(stdout).toBe("");
+      expect(stderr).toContain(needsTerminalMessage("Adding a collaborator"));
+      expect(events).toEqual(["session"]);
+    }
+  });
+
+  test("the terminal shows whose key it is, asks, and only then unlocks the project key", async () => {
+    const { deps, events, questions, consents, shares, wrappedFor } = await addSetup({
+      typed: "  ALICE@example.com ",
+    });
+    const { stdout, exitCode } = await runText(" alice@example.com ", { role: "editor" }, deps);
+
+    expect(exitCode).toBeNull();
+    const { recipientKeyFingerprint } = await expectedAction();
+    expect(stdout).toContain(formatFingerprint(recipientKeyFingerprint));
+    expect(questions).toEqual(["Type alice@example.com to add them (anything else cancels)"]);
+    expect(events).toEqual([...LOADED, "ask", "unlock", "wrap", "share"]);
+    expect(consents).toEqual([]);
+    expect(wrappedFor).toEqual([alice.keys.publicKey]);
+    expect(shares).toHaveLength(1);
+    expect(shares[0]).toMatchObject({ userEmail: "alice@example.com", role: "editor" });
+  });
+
+  test("the review lists the facts and draws no control characters", async () => {
+    const fingerprint = await fingerprintPublicKey(alice.keys.publicKey);
+    const review = (organizationAccess: "none" | "viewer" | "editor" | null) => {
+      const { lines, to } = capturePrinter();
+      renderMemberAddReview(
+        {
+          kind: "member.add",
+          projectId: PROJECT_ID,
+          projectName: "App\u001b[2K",
+          email: "alice\u202e@example.com",
+          role: "viewer",
+          organizationAccess,
+          recipientKeyFingerprint: fingerprint,
+        },
+        to,
+      );
+      return lines.map((line) => line.trimEnd());
+    };
+    const facts = [
+      expect.stringMatching(/^Project\s+App\?\[2K$/),
+      expect.stringMatching(/^Email\s+alice\?@example\.com$/),
+      expect.stringMatching(/^Role\s+viewer$/),
+    ];
+    const rest = [
+      expect.stringContaining(formatFingerprint(fingerprint)),
+      expect.stringContaining("Verify this fingerprint with the recipient using relic env shares"),
+      "",
+    ];
+    expect(review(null)).toEqual([...facts, ...rest]);
+    expect(review("none")).toEqual([...facts, ...rest]);
+    // A member of the organization can have more than the role that is being given.
+    expect(review("editor")).toEqual([
+      ...facts,
+      expect.stringMatching(/^Organization access\s+editor$/),
+      ...rest,
+    ]);
+  });
+
+  test("the review of an organization's project says what every member has", async () => {
+    for (const [organizationAccess, expected] of [
+      [undefined, "none"],
+      [null, "none"],
+      ["none", "none"],
+      ["viewer", "viewer"],
+      ["editor", "editor"],
+    ] as const) {
+      const { deps, api } = await addSetup({ interactive: false });
+      const personal = await api.getProject(PROJECT_ID);
+      api.getProject = async () => ({ ...personal, organizationId: "org_1", organizationAccess });
+      const output = (await captureJson(() => memberAdd("alice@example.com", REVIEW, deps))) as {
+        action: Record<string, unknown>;
+      };
+      expect(JSON.stringify(output)).toBe(
+        JSON.stringify({ action: { ...(await expectedAction()), organizationAccess: expected } }),
+      );
+    }
+  });
+
+  test("a wrong, empty or cancelled answer changes nothing, even with --yes", async () => {
+    for (const typed of ["bob@example.com", "yes", "", "  ", null]) {
+      const { deps, events } = await addSetup({ typed });
+      const { stdout, exitCode } = await runText("alice@example.com", { yes: true }, deps);
+      expect(exitCode).toBeNull();
+      expect(stdout).toContain("Cancelled. Nothing was added.");
+      expect(events).toEqual([...LOADED, "ask"]);
+    }
+  });
+
+  test("--review prints exactly the action, in order, and unlocks nothing", async () => {
+    for (const role of [undefined, "viewer", "Editor"]) {
+      const { deps, events, consents } = await addSetup({ interactive: false });
+      const output = (await captureJson(() =>
+        memberAdd(" alice@example.com ", { ...REVIEW, role }, deps),
+      )) as { action: Record<string, unknown> };
+      const action = await expectedAction(role?.toLowerCase());
+      expect(JSON.stringify(output)).toBe(JSON.stringify({ action }));
+      expect(events).toEqual(LOADED);
+      expect(consents).toEqual([]);
+    }
+  });
+
+  test("--review reports what would stop the command", async () => {
+    const code = async (options: MemberAddOptions, change: Partial<MemberApi> = {}) => {
+      const { deps, events, api } = await addSetup();
+      Object.assign(api, change);
+      const { payload } = await captureJsonFailure(() =>
+        memberAdd("alice@example.com", { ...REVIEW, ...options }, deps),
+      );
+      expect(events).not.toContain("unlock");
+      expect(events).not.toContain("share");
+      return payload.error.code;
+    };
+    expect(await code({ role: "admin" })).toBe("invalid_option");
+    expect(await code({}, { getUserPublicKeyByEmail: async () => null })).toBe("user_not_found");
+    expect(
+      await code({}, { getFullUser: async () => ({ ...ownerFullUser(), salt: undefined }) }),
+    ).toBe("no_keys");
+  });
+
+  test("names a person who is unknown or has access already, before anyone is asked", async () => {
+    const notFound = {
+      code: "user_not_found",
+      message: "User not found or hasn't set up their account yet.",
+    };
+    const already = {
+      code: "already_member",
+      message: "This person already has access to this project.",
+    };
+    const share = member({ id: "share_alice", email: "Alice@Example.com" });
+    const ownedByAlice = {
+      ...project("wrapped"),
+      ownerId: "user_alice",
+      ownerPublicKey: alice.keys.publicKey,
+    };
+    const cases: Array<[Partial<MemberApi>, typeof notFound]> = [
+      [{ getUserPublicKeyByEmail: async () => null }, notFound],
+      [{ listMembers: async () => [share] }, already],
+      // The lookup by email is case-sensitive, so it can miss a person who is in the project.
+      [{ listMembers: async () => [share], getUserPublicKeyByEmail: async () => null }, already],
+      [{ getProject: async () => ownedByAlice }, already],
+    ];
+    for (const [change, expected] of cases) {
+      for (const flags of [REVIEW, DESKTOP]) {
+        const { deps, api, events, consents } = await addSetup();
+        Object.assign(api, change);
+        const { code, payload } = await captureJsonFailure(() =>
+          memberAdd("alice@example.com", flags, deps),
+        );
+        expect(code).toBe(1);
+        expect(payload).toEqual({ error: expected });
+        expect(consents).toEqual([]);
+        expect(events).not.toContain("unlock");
+        expect(events).not.toContain("share");
+      }
+      const { deps, api, questions } = await addSetup({ typed: "alice@example.com" });
+      Object.assign(api, change);
+      const { stdout, stderr, exitCode } = await runText("alice@example.com", {}, deps);
+      expect(exitCode).toBe(1);
+      expect(stdout).toBe("");
+      expect(stderr).toContain(expected.message);
+      expect(questions).toEqual([]);
+    }
+  });
+
+  test("the account that asks is refused before anyone is asked", async () => {
+    const own = { code: "already_member", message: "You already have access to this project." };
+    const cases: Array<[string, Partial<MemberApi>]> = [
+      // By the key, whatever the email is, and by the email, whatever the key is.
+      ["alias@example.com", { getUserPublicKeyByEmail: async () => owner.keys }],
+      ["Owner@Example.com", {}],
+    ];
+    for (const [email, change] of cases) {
+      for (const flags of [REVIEW, DESKTOP]) {
+        const { deps, api, events, consents } = await addSetup();
+        Object.assign(api, change);
+        const { code, payload } = await captureJsonFailure(() => memberAdd(email, flags, deps));
+        expect(code).toBe(1);
+        expect(payload).toEqual({ error: own });
+        expect(consents).toEqual([]);
+        expect(events).not.toContain("unlock");
+        expect(events).not.toContain("share");
+      }
+    }
+  });
+
+  test("an email typed with capitals finds the account, and the review shows the stored email", async () => {
+    const lookups: string[] = [];
+    const stored = async (email: string) => {
+      lookups.push(email);
+      return email === "alice@example.com" ? { publicKey: alice.keys.publicKey } : null;
+    };
+    const reviewed = await addSetup({ interactive: false });
+    reviewed.api.getUserPublicKeyByEmail = stored;
+    const output = await captureJson(() => memberAdd(" Alice@Example.COM ", REVIEW, reviewed.deps));
+    expect(output).toEqual({ action: await expectedAction() });
+    expect(lookups).toEqual(["Alice@Example.COM", "alice@example.com"]);
+
+    const { deps, api, questions, shares } = await addSetup({ typed: "ALICE@example.com" });
+    api.getUserPublicKeyByEmail = stored;
+    const { exitCode } = await runText("Alice@Example.COM", {}, deps);
+    expect(exitCode).toBeNull();
+    expect(questions).toEqual(["Type alice@example.com to add them (anything else cancels)"]);
+    expect(shares).toEqual([expect.objectContaining({ userEmail: "alice@example.com" })]);
+
+    // An email that is stored with capitals is found as it was typed, in one lookup.
+    lookups.length = 0;
+    const exact = await addSetup({ interactive: false });
+    exact.api.getUserPublicKeyByEmail = async (email) => {
+      lookups.push(email);
+      return { publicKey: alice.keys.publicKey };
+    };
+    const kept = (await captureJson(() => memberAdd("Alice@Example.COM", REVIEW, exact.deps))) as {
+      action: { email: string };
+    };
+    expect(kept.action.email).toBe("Alice@Example.COM");
+    expect(lookups).toEqual(["Alice@Example.COM"]);
+  });
+
+  test("a person who can't manage the project is refused before the lookup is judged", async () => {
+    // The server answers null for the lookup of an account without a plan.
+    const { deps, api } = await addSetup();
+    api.getUserPublicKeyByEmail = async () => null;
+    api.listMembers = async () => {
+      throw new ConvexError({ code: "INSUFFICIENT_PERMISSION", message: "Only the owner can." });
+    };
+    const { payload } = await captureJsonFailure(() =>
+      memberAdd("alice@example.com", REVIEW, deps),
+    );
+    expect(payload.error).toEqual({ code: "permission_denied", message: "Only the owner can." });
+  });
+
+  test("the server's own check of the person has the same codes", async () => {
+    const cases: Array<[string, JsonErrorCode]> = [
+      ["RESOURCE_ALREADY_EXISTS", "already_member"],
+      ["USER_NOT_FOUND", "user_not_found"],
+      ["INVALID_OPERATION", "failed"],
+      ["PROJECT_SHARES_LIMIT_REACHED", "plan_required"],
+    ];
+    for (const [server, expected] of cases) {
+      const { deps, api } = await addSetup();
+      api.shareProject = async () => {
+        throw new ConvexError({ code: server, message: "Refused." });
+      };
+      const { payload } = await captureJsonFailure(() =>
+        memberAdd("alice@example.com", DESKTOP, deps),
+      );
+      expect(payload.error.code).toBe(expected);
+      expect(JSON.stringify(payload)).not.toContain(TICKET);
+    }
+  });
+
+  test("--desktop asks for the reviewed action before it unlocks the key", async () => {
+    const { deps, events, consents, questions, shares, wrappedFor } = await addSetup({
+      interactive: false,
+    });
+    const options = { role: "editor" };
+    const review = (await captureJson(() =>
+      memberAdd("alice@example.com", { ...REVIEW, ...options }, deps),
+    )) as { action: ConsentAction };
+    events.length = 0;
+    const output = await captureJson(() =>
+      memberAdd("alice@example.com", { ...DESKTOP, ...options }, deps),
+    );
+
+    expect(consents).toHaveLength(1);
+    expect(consents[0]!.ticket).toBe(TICKET);
+    expect(JSON.stringify(consents[0]!.action)).toBe(JSON.stringify(review.action));
+    expect(events).toEqual(["allowed", "ticket", ...LOADED, "consent", "unlock", "wrap", "share"]);
+    expect(questions).toEqual([]);
+    // The key that was fingerprinted is the key that the project key is wrapped for.
+    expect(await fingerprintPublicKey(wrappedFor[0]!)).toBe(
+      consents[0]!.action.recipientKeyFingerprint as string,
+    );
+    expect(shares).toHaveLength(1);
+    expect(JSON.stringify(output)).toBe(
+      JSON.stringify({
+        status: "added",
+        projectId: PROJECT_ID,
+        email: "alice@example.com",
+        shareId: "share_alice",
+        role: "editor",
+      }),
+    );
+  });
+
+  test("a refusal by the app keeps its code, shares nothing and never names the ticket", async () => {
+    const codes: JsonErrorCode[] = ["ticket_rejected", "review_changed", "desktop_unsupported"];
+    for (const refusal of codes) {
+      const { deps, events } = await addSetup({
+        requestConsent: async () => {
+          throw new DesktopConsentError("Refused.", refusal);
+        },
+      });
+      const { code, payload } = await captureJsonFailure(() =>
+        memberAdd("alice@example.com", { ...DESKTOP, yes: true }, deps),
+      );
+      expect(code).toBe(1);
+      expect(payload).toEqual({ error: { code: refusal, message: "Refused." } });
+      expect(JSON.stringify(payload)).not.toContain(TICKET);
+      expect(events).toEqual(["allowed", "ticket", ...LOADED, "consent"]);
+    }
+  });
+
+  test("a failure after the consent never names the ticket", async () => {
+    const { deps, api } = await addSetup();
+    api.shareProject = async () => ({ success: false, message: "Refused by the server." });
+    const { payload } = await captureJsonFailure(() =>
+      memberAdd("alice@example.com", DESKTOP, deps),
+    );
+    expect(payload.error).toEqual({ code: "failed", message: "Refused by the server." });
+    expect(JSON.stringify(payload)).not.toContain(TICKET);
+  });
+
+  test("--desktop is refused in CI and with machine tokens before the ticket is read", async () => {
+    for (const name of ["CI", "RELIC_API_KEY", "RELIC_SERVICE_TOKEN"]) {
+      const { deps, events } = await addSetup({
+        assertDesktopAllowed: () => assertDesktopAllowed({ [name]: "synthetic" }),
+      });
+      const { payload } = await captureJsonFailure(() =>
+        memberAdd("alice@example.com", DESKTOP, deps),
+      );
+      expect(payload.error.code).toBe("invalid_option");
+      expect(events).toEqual(["allowed"]);
+    }
   });
 });
 

@@ -40,7 +40,12 @@ function makeDeps(api: Partial<LimitsApi> = {}, overrides: Partial<LimitsCommand
       getProject: async (id) => ({ id, organizationId: null }) as Project,
       getShareLimits: async (projectId) => {
         shareCalls.push(projectId);
-        return { hasPro: true, totalSharesCount: 1, freeShareLimit: 2 };
+        return {
+          hasPro: true,
+          totalSharesCount: 1,
+          freeShareLimit: 2,
+          serviceAccounts: { used: 4, limit: 5 },
+        };
       },
       // The server sends 0 days outside the grace period.
       getBillingOverview: async () => ({ inGracePeriod: false, gracePeriodDaysRemaining: 0 }),
@@ -69,6 +74,7 @@ describe("limits --json", () => {
     expect(JSON.parse(stdout.splice(0).join("\n"))).toEqual({
       projects: { used: 3, limit: 5 },
       shares: null,
+      serviceAccounts: null,
       gracePeriodDaysRemaining: null,
     });
     expect(shareCalls).toEqual([]);
@@ -77,6 +83,7 @@ describe("limits --json", () => {
     expect(JSON.parse(stdout.join("\n"))).toEqual({
       projects: { used: 3, limit: 5 },
       shares: { used: 1, included: 2 },
+      serviceAccounts: { used: 4, limit: 5 },
       gracePeriodDaysRemaining: null,
     });
     expect(shareCalls).toEqual(["proj_1"]);
@@ -92,6 +99,26 @@ describe("limits --json", () => {
     });
     await limits({ json: true, project: "proj_1" }, deps);
     expect(JSON.parse(stdout.join("\n"))).toMatchObject({ shares: null });
+  });
+
+  test.each([
+    ["an organization's project", "org_1", true, { used: 2, limit: 5 }, { used: 2, limit: 5 }],
+    ["a project without a plan", null, false, { used: 2, limit: 5 }, { used: 2, limit: 0 }],
+    ["a viewer", null, true, null, null],
+    ["a server that doesn't count them", null, true, undefined, null],
+  ] as const)("has the service accounts of %s", async (_name, org, hasPro, sent, expected) => {
+    const { deps, exits } = makeDeps({
+      getProject: async (id) => ({ id, organizationId: org }) as Project,
+      getShareLimits: async () => ({
+        hasPro,
+        totalSharesCount: 0,
+        freeShareLimit: 2,
+        serviceAccounts: sent,
+      }),
+    });
+    await limits({ json: true, project: "proj_1" }, deps);
+    expect(JSON.parse(stdout.join("\n")).serviceAccounts).toEqual(expected);
+    expect(exits).toEqual([]);
   });
 
   test("includes no shares without Pro", async () => {
@@ -122,6 +149,7 @@ describe("limits --json", () => {
       expect(JSON.parse(stdout.splice(0).join("\n"))).toEqual({
         projects: { used: 3, limit: 5 },
         shares: null,
+        serviceAccounts: null,
         gracePeriodDaysRemaining: null,
       });
       expect(exits).toEqual([]);

@@ -161,7 +161,10 @@ export function ProjectsOverviewCard({ projects }: { projects: DashboardProject[
             </p>
           ) : (
             <ul
-              className={cn("max-h-[360px] divide-y divide-border overflow-y-auto", thinScrollbar)}
+              className={cn(
+                "max-h-[360px] min-[120rem]:max-h-[34rem] divide-y divide-border overflow-y-auto",
+                thinScrollbar,
+              )}
             >
               {visible.map((project) => (
                 <ProjectRow

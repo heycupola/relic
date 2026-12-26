@@ -101,7 +101,7 @@ async function createSourceLoader(
     throw new PushError(
       "Could not unlock your Relic keys.",
       PushExitCode.AuthRequired,
-      "Run `relic` to set up or re-enter your master password.",
+      "Run `relic password unlock` to save your master password on this device.",
     );
   }
 

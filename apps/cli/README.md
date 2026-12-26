@@ -14,6 +14,7 @@ See the [installation guide](https://docs.withrelic.com/introduction#installatio
 | `relic login`                  | Authenticate via device code flow                               |
 | `relic logout`                 | Clear session, cached keys, and password                        |
 | `relic whoami`                 | Show current user (name, email, plan); exits 1 if not logged in |
+| `relic password`               | Set, change, or unlock your master password                     |
 | `relic projects`               | List projects with environments and folders                     |
 | `relic project`                | Create, rename, archive, or move a project                      |
 | `relic org`                    | List organization projects and give members access              |

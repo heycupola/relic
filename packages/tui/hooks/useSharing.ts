@@ -3,6 +3,7 @@ import { useCallback } from "react";
 import { getProtectedApi } from "../api";
 import type { Project, ShareLimits, ShareProjectResult, ShareRole } from "../types/api";
 import { getProjectKey } from "../utils/crypto";
+import { emailLookupForms } from "../utils/email";
 import {
   buildProjectKeyGrants,
   buildRotationPayload,
@@ -51,7 +52,16 @@ export function useSharing(
         }
       }
 
-      const collaboratorKeyResult = await api.getUserPublicKeyByEmail(email);
+      // The account's email, which can differ from what was typed in its capitals.
+      let userEmail = email;
+      let collaboratorKeyResult: { publicKey: string } | null = null;
+      for (const form of emailLookupForms(email)) {
+        collaboratorKeyResult = await api.getUserPublicKeyByEmail(form);
+        if (collaboratorKeyResult) {
+          userEmail = form;
+          break;
+        }
+      }
       if (!collaboratorKeyResult) {
         return { success: false, message: "User not found or hasn't set up their account yet" };
       }
@@ -68,7 +78,7 @@ export function useSharing(
 
       return await api.shareProject({
         projectId,
-        userEmail: email,
+        userEmail,
         encryptedProjectKey,
         confirmPayment,
       });

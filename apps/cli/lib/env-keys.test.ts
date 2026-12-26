@@ -210,6 +210,19 @@ describe("listScanFiles", () => {
     expect(await relativeFiles()).toEqual(["src/app.py", "src/index.ts", "src/untracked.ts"]);
   });
 
+  test("stops at a tree that is larger or deeper than a project", async () => {
+    // Read are the 5 entries of the root and the 3 of src. The skipped directories are not.
+    expect(await listScanFiles([root], { entries: 8, depth: 1 })).toHaveLength(2);
+    const message = `Too many files to scan in ${root}. Run this in the folder of your project`;
+    await expect(listScanFiles([root], { entries: 7, depth: 1 })).rejects.toThrow(message);
+    await expect(listScanFiles([root], { entries: 8, depth: 0 })).rejects.toThrow(message);
+
+    await mkdir(join(root, Array(64).fill("d").join("/")), { recursive: true });
+    expect(await listScanFiles([root])).toHaveLength(2);
+    await mkdir(join(root, Array(65).fill("d").join("/")), { recursive: true });
+    await expect(listScanFiles([root])).rejects.toThrow(message);
+  });
+
   test("accepts explicit files and rejects missing paths", async () => {
     const files = await listScanFiles([join(root, "src/index.ts"), join(root, "src/readme.md")]);
     expect(files).toEqual([join(root, "src/index.ts")]);

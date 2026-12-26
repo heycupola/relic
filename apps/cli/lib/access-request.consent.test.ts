@@ -44,6 +44,7 @@ function input(): Input {
     recipientPublicKey: "public-key",
     recipientKeyFingerprint: "verified",
     durationMs: 1_800_000,
+    approverId: "user_owner",
   };
 }
 
@@ -74,6 +75,7 @@ describe("toApproveAction", () => {
         durationMs: 1_800_000,
         reason: "INC-123",
         projectKeyVersion: 3,
+        approverId: "user_owner",
       }),
     );
     expect(given).toEqual(before);
@@ -120,6 +122,7 @@ describe("toApproveAction", () => {
         durationMs: 1_800_000,
         reason: null,
         projectKeyVersion: 3,
+        approverId: "user_owner",
       }),
     );
   });

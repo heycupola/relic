@@ -137,7 +137,7 @@ function ProjectGridSkeleton() {
       </div>
       <div
         aria-hidden="true"
-        className="grid gap-px overflow-hidden bg-background sm:grid-cols-2 xl:grid-cols-3"
+        className="grid gap-px overflow-hidden bg-background sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[120rem]:grid-cols-5"
       >
         {Array.from({ length: 6 }, (_, index) => (
           <div
@@ -273,7 +273,7 @@ export function ProjectsList({
                   )}
                 </p>
               ) : (
-                <ul className="grid gap-px overflow-hidden bg-background sm:grid-cols-2 xl:grid-cols-3">
+                <ul className="grid gap-px overflow-hidden bg-background sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[120rem]:grid-cols-5">
                   {visible.map((project) => (
                     <ProjectRow key={project.id} project={project} />
                   ))}

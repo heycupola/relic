@@ -60,6 +60,9 @@ export interface AccessRequestSummary {
   projectId: string;
   environment: string;
   folder: string | null;
+  /** Absent from an older server. Null while a `secrets` request isn't approved. */
+  environmentId?: string | null;
+  folderId?: string | null;
   keys: string[];
   kind?: AccessRequestKind;
   allKeys?: boolean;
@@ -145,7 +148,7 @@ export interface AccessGrant {
 
 export type FetchGrantResult =
   | { ok: true; grant: AccessGrant }
-  | { ok: false; code: string; message: string };
+  | { ok: false; code: string; message: string; requestClosed?: true };
 
 export interface AccessRequestInput {
   projectId: string;
@@ -165,6 +168,9 @@ export interface AccessOverrideInput {
   allKeys?: boolean;
   durationMs?: number;
   reason: string;
+  /** The confirmed location, so the server refuses names that now mean another one. */
+  environmentId?: string;
+  folderId?: string;
 }
 
 export interface AccessRequestApi {
@@ -198,7 +204,13 @@ export function createAccessRequestApi(provider: ClientProvider): AccessRequestA
   return {
     create: (input) => provider.withClient((client) => client.mutation(functions.create, input)),
     createOverride: (input) =>
-      provider.withClient((client) => client.mutation(functions.createOverride, input)),
+      provider.withClient((client) =>
+        client.mutation(functions.createOverride, {
+          ...input,
+          environmentId: input.environmentId as Id<"environment"> | undefined,
+          folderId: input.folderId as Id<"folder"> | undefined,
+        }),
+      ),
     listMine: (includeClosed) =>
       provider.withClient((client) => client.query(functions.listMine, { includeClosed })),
     listForOwner: (args) =>
@@ -505,6 +517,8 @@ export interface AccessIdentity {
 
 export interface AccessDeps {
   api: AccessRequestApi;
+  /** The ID of the signed-in account, which needs no encryption keys. Read fresh from the server. */
+  accountId(): Promise<string>;
   /** The signed-in account, read fresh from the server. */
   identity(): Promise<AccessIdentity>;
   unlockPrivateKey(identity: AccessIdentity): Promise<CryptoKey>;
@@ -527,6 +541,7 @@ export async function prepareReview(deps: AccessDeps, requestId: string): Promis
   if (request.status !== "pending") {
     throw new AccessRequestError(
       `This request is ${request.status}; only pending requests can be approved`,
+      "request_closed",
     );
   }
   if (!review.ownerCanApprove) {
@@ -568,16 +583,23 @@ export async function prepareReview(deps: AccessDeps, requestId: string): Promis
   };
 }
 
+export interface PreparedApproval extends VerifiedReview {
+  durationMs: number;
+  /** The account that reviews, and the only one that may then approve. */
+  approverId: string;
+}
+
 /** The verified review with the duration that an approval grants: the approver's, or the requested one. */
 export async function prepareApproval(
   deps: AccessDeps,
   requestId: string,
   grantDurationMs?: number,
-): Promise<VerifiedReview & { durationMs: number }> {
+): Promise<PreparedApproval> {
+  const approverId = await deps.accountId();
   const verified = await prepareReview(deps, requestId);
   const durationMs = grantDurationMs ?? verified.review.request.requestedDurationMs;
   if (!isValidGrantDuration(durationMs)) throw new AccessRequestError("Invalid grant duration");
-  return { ...verified, durationMs };
+  return { ...verified, durationMs, approverId };
 }
 
 /**
@@ -588,7 +610,8 @@ export function toApproveAction({
   review,
   recipientKeyFingerprint,
   durationMs,
-}: VerifiedReview & { durationMs: number }) {
+  approverId,
+}: PreparedApproval) {
   const { request, source, projectKeyVersion } = review;
   return {
     kind: "access.approve",
@@ -611,7 +634,17 @@ export function toApproveAction({
     durationMs,
     reason: request.reason ?? null,
     projectKeyVersion,
+    approverId,
   };
+}
+
+/** The login can change while a person reviews. An approval belongs to the account that reviewed. */
+function assertSameApprover(verified: PreparedApproval, accountId: string): void {
+  if (accountId === verified.approverId) return;
+  throw new AccessRequestError(
+    "The signed-in account changed between review and approval. Run `relic access approve` again.",
+    "REVIEW_MISMATCH",
+  );
 }
 
 export type ApproveOutcome =
@@ -627,7 +660,7 @@ export async function approveAccessRequest(
   requestId: string,
   options: {
     durationMs?: number;
-    confirm(review: VerifiedReview & { durationMs: number }): Promise<boolean>;
+    confirm(review: PreparedApproval): Promise<boolean>;
   },
 ): Promise<ApproveOutcome> {
   const verified = await prepareApproval(deps, requestId, options.durationMs);
@@ -640,6 +673,7 @@ export async function approveAccessRequest(
     const { environmentId, folderId } = verified.review.source;
     // `prepareReview` refused a review without an environment.
     const reviewed = { environmentId: environmentId!, folderId };
+    assertSameApprover(verified, await deps.accountId());
     const result = await deps.api.approveProtectedRead(
       request.id,
       deps.now() + durationMs,
@@ -653,6 +687,7 @@ export async function approveAccessRequest(
   }
 
   const identity = await deps.identity();
+  assertSameApprover(verified, identity.userId);
   const source = await deps.api.getApprovalSource(request.id);
   assertSourceMatchesReview(verified, source);
 
@@ -741,7 +776,12 @@ export async function loadGrantedSecrets(
   requestId: string,
 ): Promise<{ grant: AccessGrant; secrets: Record<string, string> }> {
   const result = await deps.api.fetchGrant(requestId);
-  if (!result.ok) throw new AccessRequestError(result.message, result.code);
+  if (!result.ok) {
+    throw new AccessRequestError(
+      result.message,
+      result.requestClosed ? "request_closed" : result.code,
+    );
+  }
   if (result.grant.id !== requestId) invalidGrant("the server returned a different request");
 
   const identity = await deps.identity();

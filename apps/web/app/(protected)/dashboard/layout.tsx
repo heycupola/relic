@@ -17,7 +17,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       >
         <Trans id="dashboard.nav.skip" />
       </a>
-      <div className="mx-auto grid w-full max-w-[100rem] flex-1 border-border min-[100rem]:border-x grid-cols-1 max-lg:content-start lg:grid-cols-[15.5rem_minmax(0,1fr)]">
+      <div className="grid flex-1 grid-cols-1 max-lg:content-start lg:grid-cols-[15.5rem_minmax(0,1fr)]">
         <DashboardNav />
         <div className="flex min-w-0 flex-col border-border lg:border-s">
           <main id="dashboard-content" className="-mb-px flex flex-1 scroll-mt-28 flex-col">

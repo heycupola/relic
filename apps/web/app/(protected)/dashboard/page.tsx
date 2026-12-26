@@ -79,13 +79,16 @@ const GET_STARTED_DISMISSED_KEY = "relic:get-started-dismissed";
 /** Owners whose first project is older than this are past onboarding even if no secret shows up in the first page of activity. */
 const ESTABLISHED_AFTER_MS = 7 * 86_400_000;
 
-const OVERVIEW_GRID = "grid gap-px xl:grid-cols-[minmax(0,1fr)_19rem]";
+const OVERVIEW_GRID =
+  "grid gap-px xl:grid-cols-[minmax(0,1fr)_19rem] min-[120rem]:grid-cols-[minmax(0,1fr)_22rem]";
+/** Projects and activity stand side by side once the window is wide enough for both. */
+const OVERVIEW_MAIN = "flex min-w-0 flex-col gap-px min-[120rem]:grid min-[120rem]:grid-cols-2";
 
 function OverviewSkeleton() {
   const { t } = useI18n();
   return (
     <div className={`min-h-dvh ${OVERVIEW_GRID}`}>
-      <div className="flex min-w-0 flex-col gap-px">
+      <div className={OVERVIEW_MAIN}>
         <CardSkeleton label={t("dashboard.section.projects")} rows={4} />
         <CardSkeleton label={t("dashboard.section.activity")} rows={6} className="flex-1" />
       </div>
@@ -301,7 +304,7 @@ export default function DashboardPage() {
         ) : (
           <>
             <div className={OVERVIEW_GRID}>
-              <div className="flex min-w-0 flex-col gap-px">
+              <div className={OVERVIEW_MAIN}>
                 {showGetStarted && (
                   <GetStartedCard
                     hasProject={projects.length > 0}
@@ -315,7 +318,7 @@ export default function DashboardPage() {
                   canLoadMore={canLoadMore}
                   isLoadingMore={isLoadingMore}
                   onLoadMore={loadMore}
-                  className="flex-1"
+                  className={isNewUser ? "flex-1 min-[120rem]:col-span-2" : "flex-1"}
                 />
               </div>
               <aside
@@ -349,7 +352,7 @@ export default function DashboardPage() {
                 </h2>
               </div>
               <div
-                className={`grid gap-px ${!hasPro && apiKeysData.length === 0 ? "md:grid-cols-2" : ""}`}
+                className={`grid gap-px ${!hasPro && apiKeysData.length === 0 ? "md:grid-cols-2" : "min-[120rem]:grid-cols-2"}`}
               >
                 <ServiceAccountsCard
                   hasPro={hasPro}

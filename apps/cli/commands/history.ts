@@ -96,22 +96,24 @@ async function confirmOrExit(message: string, yes: boolean | undefined): Promise
   }
 }
 
-async function decryptRows(
+/** The project key as it is wrapped for this account: the owner's copy, or the share's. */
+async function loadWrappedProjectKey(
   api: ProtectedApi,
+  projectId: string,
+  userId: string,
+): Promise<string> {
+  const project = await api.getProject(projectId);
+  if (project.ownerId === userId) return project.encryptedProjectKey;
+  const share = await api.getProjectShare(projectId);
+  if (!share) throw new CommandError("You don't have access to this project's encryption key.");
+  return share.encryptedProjectKey;
+}
+
+async function decryptRows(
+  projectKey: CryptoKey,
   history: SecretHistory,
   rows: HistoryRow[],
 ): Promise<Map<number, string>> {
-  const user = await api.getFullUser();
-  if (!user.encryptedPrivateKey || !user.salt) {
-    throw new CommandError(NO_KEYS_HISTORY_MESSAGE);
-  }
-
-  const projectKey = await getProjectKey(
-    history.encryptedProjectKey,
-    user.encryptedPrivateKey,
-    user.salt,
-  );
-
   const values = new Map<number, string>();
   for (const row of rows) {
     if (row.version === null || !row.encryptedValue) continue;
@@ -193,6 +195,17 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
         `Decrypt and print ${count} value${count !== 1 ? "s" : ""} of ${key} to this terminal?`,
         options.yes,
       );
+      // The audited read counts a use of a grant and is recorded, so the key is opened first: a
+      // missing or wrong password must not cost a use.
+      const user = await api.getFullUser();
+      const { encryptedPrivateKey, salt } = user;
+      if (!encryptedPrivateKey || !salt) throw new CommandError(NO_KEYS_HISTORY_MESSAGE);
+      const open = (wrapped: string) => getProjectKey(wrapped, encryptedPrivateKey, salt);
+      // The history of a protected environment comes without the wrapped key.
+      const wrapped =
+        result.encryptedProjectKey || (await loadWrappedProjectKey(api, projectId, user.id));
+      let projectKey = await open(wrapped);
+
       // Revealing goes through the audited mutation, which also enforces protected environments.
       const revealed = await api.revealSecretHistory({
         projectId,
@@ -203,10 +216,14 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
         // A server without `audit` refuses the read. It must fail, not go unrecorded.
         ...(options.audit ? { audit: true } : {}),
       });
+      // The key was rotated between the two requests.
+      if (revealed.encryptedProjectKey !== wrapped) {
+        projectKey = await open(revealed.encryptedProjectKey);
+      }
       const revealedRows = buildHistoryRows(revealed);
       if (only !== undefined) requireVersion(revealedRows, only);
       values = await decryptRows(
-        api,
+        projectKey,
         revealed,
         only === undefined ? revealedRows : revealedRows.filter((row) => row.version === only),
       );

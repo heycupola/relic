@@ -30,11 +30,21 @@ relic access protect -e production
 relic access unprotect -e production
 ```
 
-With `--json`, both print the new state:
+`relic access protect --json` prints the new state:
 
 ```json
 { "projectId": "jx7abc123", "environment": "production", "isProtected": true }
 ```
+
+Removing protection lets every member read the environment without a grant, so
+`relic access unprotect` asks you first. It shows the project and the
+environment, and goes on only after you type the environment's name. It needs
+an interactive terminal and refuses to run in CI. With `--json` alone it fails
+with `approval_required`: `--review` and `--desktop` are for
+[Relic Desktop](/guides/desktop-app), which asks for this confirmation in the
+app. See [Confirming in Relic Desktop](/guides/cli#confirming-in-relic-desktop).
+
+Both commands take `--environment-id <id>` in place of the name.
 
 Environment metadata returned by the API includes `isProtected`, and the
 project audit log records the change. Protection is opt-in per environment and
@@ -58,7 +68,7 @@ relic history API_KEY -e production --reveal --grant <id>
 ```
 
 If no grant covers the selection, the command fails with
-`PROTECTED_ENVIRONMENT_ACCESS_REQUIRED` and explains how to request one or
+`grant_required` and explains how to request one or
 record an override. Nothing is decrypted or injected.
 
 Protected reads are never served from the CLI's local cache, and the values
@@ -86,7 +96,16 @@ relic access approve <id> --duration 1h
 `relic access deny <id>` declines a request, and `relic access revoke <id>` ends
 a grant or withdraws your own request. With `--json`, both print
 `{ "id": "...", "status": "..." }`. The status is `denied`, `revoked` or
-`cancelled`.
+`cancelled`. An ID that doesn't exist fails with `request_not_found`, and a
+request that was already decided, withdrawn or has expired with
+`request_closed`. A request that is the same as one that still waits fails with
+`request_exists`, and `requestId` names the one that waits.
+
+`relic access request` and `relic access override` take `--environment-id <id>`
+and `--folder-id <id>` in place of the names. In `relic access list --json`,
+every request has `environmentId` and `folderId`. `folderId` is `null` for the
+environment root. Both are `null` for a sealed-snapshot request that isn't
+approved yet, because its names are resolved at the approval.
 
 The approver must be a different member of the project. An owner can request
 access too, but cannot approve their own request; a collaborator (or another
@@ -113,6 +132,16 @@ a break-glass override with a written reason:
 ```sh
 relic access override -e production --all --reason "INC-123 hotfix deploy" -d 30m
 ```
+
+The command shows the project, the location, the keys, the duration and the
+reason, and records the override only after you type the environment's name.
+Like `relic access unprotect`, it needs an interactive terminal, refuses to run
+in CI, and fails with `approval_required` when it gets `--json` alone.
+
+The location is shown under its stored names. A folder that doesn't exist, or a
+name that fits two folders, fails with `folder_not_found` before you are asked.
+The override is recorded for the environment and the folder that you saw: when
+one of them was renamed or replaced by then, it fails with `review_changed`.
 
 An override:
 
