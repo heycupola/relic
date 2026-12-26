@@ -1,6 +1,8 @@
-import { existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { decryptPrivateKeyWithPassword } from "@repo/crypto";
+import { removeLeftovers, replaceFile } from "./files";
 import { CONFIG_DIR, KEYCHAIN_SERVICE } from "./paths";
 import { restrictToCurrentUser } from "./permissions";
 
@@ -46,12 +48,13 @@ function readPasswordMetadata(): StoredPasswordMetadata | null {
   }
 }
 
-function writePasswordMetadata(account: PasswordAccount): void {
+async function writePasswordMetadata(account: PasswordAccount): Promise<void> {
   if (!account.userId) {
     return;
   }
 
-  writeFileSync(
+  // A command that reads half of this file can't tell that the stored password is this account's.
+  await replaceFile(
     PASSWORD_METADATA_FILE,
     JSON.stringify(
       {
@@ -65,12 +68,13 @@ function writePasswordMetadata(account: PasswordAccount): void {
   );
 }
 
-function clearPasswordMetadata(): void {
+async function clearPasswordMetadata(): Promise<void> {
   try {
-    rmSync(PASSWORD_METADATA_FILE, { force: true });
+    await rm(PASSWORD_METADATA_FILE, { force: true });
   } catch {
     void 0;
   }
+  await removeLeftovers(PASSWORD_METADATA_FILE);
 }
 
 async function ensureConfigDir(): Promise<void> {
@@ -125,13 +129,11 @@ async function readPasswordFromStorage(): Promise<string | null> {
   }
 
   try {
-    const file = Bun.file(PASSWORD_FILE);
-    if (await file.exists()) {
-      const password = await file.text();
-      if (password.length > 0) {
-        cachedPassword = password;
-        return password;
-      }
+    // No `exists()` first, for the reason given in `loadSession`. A missing file throws.
+    const password = await Bun.file(PASSWORD_FILE).text();
+    if (password.length > 0) {
+      cachedPassword = password;
+      return password;
     }
   } catch {
     void 0;
@@ -219,7 +221,7 @@ export async function hasPasswordForAccount(account: PasswordAccount): Promise<b
 
   if (isValid && metadata?.userId !== account.userId) {
     await ensureConfigDir();
-    writePasswordMetadata(account);
+    await writePasswordMetadata(account);
   }
 
   return isValid;
@@ -230,7 +232,7 @@ export async function savePassword(password: string, account?: PasswordAccount):
   cachedPassword = password;
   if (account) {
     await ensureConfigDir();
-    writePasswordMetadata(account);
+    await writePasswordMetadata(account);
   }
 }
 
@@ -242,7 +244,7 @@ export async function verifyPassword(password: string): Promise<boolean> {
 export async function clearPassword(): Promise<void> {
   await deletePasswordFromStorage();
   cachedPassword = undefined;
-  clearPasswordMetadata();
+  await clearPasswordMetadata();
 }
 
 export interface PasswordValidationResult {
