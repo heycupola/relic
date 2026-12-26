@@ -372,21 +372,29 @@ async function resolveEnvironment(
   return match;
 }
 
-async function resolveFolderById(
+/** The folder that was given, by its ID or by its name as the server matches it. Null for the root. */
+async function resolveFolder(
   api: ReturnType<typeof getApi>,
   environment: Environment,
-  folderId: string,
-): Promise<Folder> {
+  options: Pick<LocationOptions, "folder" | "folderId">,
+): Promise<Folder | null> {
+  const given = options.folderId ?? options.folder?.trim();
+  if (given === undefined) return null;
   const { folders } = await api.getEnvironmentData(environment.id);
-  const folder = folders.find((f) => f.id === folderId);
-  if (!folder) {
+  const typed = given.toLowerCase();
+  const matches = folders.filter((f) =>
+    options.folderId === undefined
+      ? f.name.toLowerCase() === typed || f.slug === typed
+      : f.id === options.folderId,
+  );
+  if (matches.length !== 1) {
     const available = folders.map((f) => f.name).join(", ");
     throw new AccessCommandError(
-      `Folder "${folderId}" not found in environment "${environment.name}".${available ? ` Available: ${available}` : ""}`,
+      `Folder "${given}" not found in environment "${environment.name}".${available ? ` Available: ${available}` : ""}`,
       "folder_not_found",
     );
   }
-  return folder;
+  return matches[0]!;
 }
 
 export function renderSentRequest(request: AccessRequestSummary, to: ui.Printer = ui.out): void {
@@ -445,7 +453,7 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
       const environment = await resolveEnvironment(api, projectId, options, { matchSlug: true });
       input.environment = environment.name;
       if (options.folderId !== undefined) {
-        input.folder = (await resolveFolderById(api, environment, options.folderId)).name;
+        input.folder = (await resolveFolder(api, environment, options))?.name;
       }
     }
 
@@ -614,8 +622,8 @@ export async function accessUnprotect(options: AccessUnprotectOptions): Promise<
 function toOverrideAction(
   project: Project,
   environment: Environment,
+  folder: Folder | null,
   selection: {
-    folder?: string;
     keys: string[];
     allKeys: boolean;
     durationMs: number;
@@ -628,7 +636,8 @@ function toOverrideAction(
     projectName: project.name,
     environmentId: environment.id,
     environment: environment.name,
-    folder: selection.folder ?? null,
+    folderId: folder?.id ?? null,
+    folder: folder?.name ?? null,
     keys: [...selection.keys].sort(),
     allKeys: selection.allKeys,
     durationMs: selection.durationMs,
@@ -685,18 +694,13 @@ export async function accessOverride(options: AccessOverrideOptions): Promise<vo
     if (!environment.isProtected) {
       throw new AccessCommandError("This environment is not protected");
     }
+    const folder = await resolveFolder(api, environment, options);
+    // The stored names, so that the review shows what the server then finds.
     input.environment = environment.name;
-    // Only for a location given by ID: an older server refuses the fields.
-    let reviewedIds: { environmentId?: string; folderId?: string } = {};
-    if (options.environmentId !== undefined || options.folderId !== undefined) {
-      reviewedIds = { environmentId: environment.id, folderId: options.folderId };
-    }
-    if (options.folderId !== undefined) {
-      input.folder = (await resolveFolderById(api, environment, options.folderId)).name;
-    }
+    input.folder = folder?.name;
     checkOptions(() => validateOverrideInput(input));
 
-    const action = toOverrideAction(project, environment, input);
+    const action = toOverrideAction(project, environment, folder, input);
     const confirmed = await passGuard(guard, action, {
       spinner,
       render: () => renderOverrideReview(action),
@@ -706,7 +710,12 @@ export async function accessOverride(options: AccessOverrideOptions): Promise<vo
     if (!confirmed) return;
 
     spinner?.start("Recording break-glass override...");
-    const request = await submitOverride(accessApi(), { ...input, ...reviewedIds });
+    // With the IDs, the server refuses names that point somewhere else by now.
+    const request = await submitOverride(accessApi(), {
+      ...input,
+      environmentId: environment.id,
+      folderId: folder?.id,
+    });
     trackEvent("cli_access_override", { key_count: keys.length, all_keys: allKeys });
 
     if (options.json) {

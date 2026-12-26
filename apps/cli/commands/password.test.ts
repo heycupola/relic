@@ -877,6 +877,17 @@ describe("password set command", () => {
     expect(made.events).toEqual([]);
   });
 
+  test("stops when another account signed in while the password was asked", async () => {
+    let reads = 0;
+    const made = await expectSetFailure(
+      { getFullUser: async () => ({ ...newUser(), id: reads++ === 0 ? "user_1" : "user_2" }) },
+      { code: "failed", message: "The signed-in account changed. Run `relic password set` again." },
+    );
+    expect(reads).toBe(2);
+    expect(made.events).toEqual([]);
+    expect(made.stored).toEqual([]);
+  });
+
   test("refuses a password that the setup page refuses", async () => {
     for (const [password, missing] of [
       ["Short1!", "At least 8 characters"],

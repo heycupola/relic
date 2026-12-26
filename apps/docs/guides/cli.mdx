@@ -88,7 +88,7 @@ A paid action without `--yes` keeps the code `invalid_option`:
 
 `relic check`, `relic dev`, `relic guard`, and `relic scan` print a failed run as an object with a text `error` and no code.
 
-A command line that is wrong fails with `invalid_option`. That includes a command that doesn't exist: `relic member invite --json` prints the document, because other `relic member` commands offer `--json`. A command that has no `--json` option prints its usage error as text only. The message names the command and its options, but never an argument or an option's value that you typed, because a value in the wrong place can be a secret.
+A command line that is wrong fails with `invalid_option`. That includes a command that doesn't exist: `relic member invite --json` prints the document, because other `relic member` commands offer `--json`. A command that has no `--json` option prints its usage error as text only. The message names the command and the options that it has. It counts the unexpected arguments, and it never repeats one of them, an unknown command, or the value that an option was given, because a value in the wrong place can be a secret. An option that the command doesn't have is named only when it is made of lowercase letters and dashes, and never under `relic password`. A command's own check can still quote a role, a duration, or a name that it refuses.
 
 `relic history`, `relic access request`, `relic access override`, and `relic access list` print the error document on stdout and the same failure as text on stderr. So does any command for a wrong command line. Text on stderr is for people. Read the document from stdout.
 
@@ -108,7 +108,7 @@ Each one needs an interactive terminal and refuses to run in CI. [Relic Desktop]
 | `--review --json`          | Prints what there is to confirm as `{ "action": { ... } }`. It changes nothing                 |
 | `--desktop --stdin --json` | Reads the app's ticket from stdin, asks the app about exactly that action, then carries it out |
 
-A review unlocks no project key. `relic vault link --review` reads your vault, so it needs the stored master password.
+A review unlocks no project key. `relic vault link --review` reads your vault, so it needs the stored master password. A review shows names as they are stored, with their IDs, and not as they were typed. The command then sends those IDs, and the server refuses it with `review_changed` when a name points somewhere else by then.
 
 With `--json` alone, nothing is done. `relic vault link`, `relic member add`, `relic access unprotect`, and `relic access override` fail with `approval_required`, and the other four with `invalid_option`.
 
@@ -285,7 +285,7 @@ printf '{"password":"..."}' | relic password set --stdin --json
 
 In a terminal Relic prompts for the password twice with hidden input. Piped input follows the rules of `relic password unlock`. A password that doesn't meet the requirements of password setup fails with `invalid_option`.
 
-An account that already has keys fails with `keys_exist`, and nothing is created: use `relic password unlock` there. With `password_not_saved`, the keys were created but the password couldn't be stored on this device. Run `relic password unlock` next, not `set` again.
+An account that already has keys fails with `keys_exist`, and nothing is created: use `relic password unlock` there. The command also stops, with nothing created, when another account was signed in on this device while it waited for the password. With `password_not_saved`, the keys were created but the password couldn't be stored on this device. Run `relic password unlock` next, not `set` again.
 
 ### `relic projects`
 
@@ -566,7 +566,7 @@ relic member remove <email-or-share-id> [-p <project>] [--yes] [--no-rotate] [--
 
 `member add` wraps the project key for the collaborator's public key. The collaborator must already have a Relic account with encryption keys set up.
 
-The new collaborator can decrypt every secret of the project, so `member add` asks you first. At a terminal it shows the project, the email, the role, and the fingerprint of the person's public key, and goes on only after you type the email. Verify the fingerprint with them over a trusted channel. It needs an interactive terminal and refuses to run in CI. With `--json` alone it fails with `approval_required`: `--review` and `--desktop` are for [Relic Desktop](/guides/desktop-app), see [Confirming in Relic Desktop](#confirming-in-relic-desktop).
+The new collaborator can decrypt every secret of the project, so `member add` asks you first. At a terminal it shows the project, the email, the role, and the fingerprint of the person's public key, and goes on only after you type the email. Verify the fingerprint with them over a trusted channel. In an organization's project it also shows the access that every member of the organization has, because a member keeps that access when the role given here is lower, and an owner or admin of the organization manages every project whatever the role is. In a review this is `organizationAccess`: `none`, `viewer` or `editor`, and `null` outside an organization. It needs an interactive terminal and refuses to run in CI. With `--json` alone it fails with `approval_required`: `--review` and `--desktop` are for [Relic Desktop](/guides/desktop-app), see [Confirming in Relic Desktop](#confirming-in-relic-desktop).
 
 `member remove` rotates the project key by default, re-encrypting every secret, remaining collaborator key, active service account key, and history entry on your device before sending the rotation, exactly like revoke with rotation in the TUI. Use `--no-rotate` to revoke without rotation; the collaborator keeps the project key they already received.
 

@@ -352,7 +352,8 @@ export function parseErrorMessage(error: CommanderError, root: Command, argv: st
       case "commander.excessArguments":
         return `Unexpected argument. ${advice}`;
       case "commander.unknownOption":
-        return `${unknownOption} ${advice}`;
+        // Here even the name of an option can be the password itself.
+        return `Unknown option. ${advice}`;
     }
   }
 

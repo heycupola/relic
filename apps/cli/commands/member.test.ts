@@ -891,6 +891,7 @@ describe("member add needs a person", () => {
     projectName: "App",
     email: "alice@example.com",
     role,
+    organizationAccess: null as string | null,
     recipientKeyFingerprint: await fingerprintPublicKey(alice.keys.publicKey),
   });
 
@@ -975,27 +976,61 @@ describe("member add needs a person", () => {
   });
 
   test("the review lists the facts and draws no control characters", async () => {
-    const { lines, to } = capturePrinter();
     const fingerprint = await fingerprintPublicKey(alice.keys.publicKey);
-    renderMemberAddReview(
-      {
-        kind: "member.add",
-        projectId: PROJECT_ID,
-        projectName: "App\u001b[2K",
-        email: "alice\u202e@example.com",
-        role: "viewer",
-        recipientKeyFingerprint: fingerprint,
-      },
-      to,
-    );
-    expect(lines.map((line) => line.trimEnd())).toEqual([
+    const review = (organizationAccess: "none" | "viewer" | "editor" | null) => {
+      const { lines, to } = capturePrinter();
+      renderMemberAddReview(
+        {
+          kind: "member.add",
+          projectId: PROJECT_ID,
+          projectName: "App\u001b[2K",
+          email: "alice\u202e@example.com",
+          role: "viewer",
+          organizationAccess,
+          recipientKeyFingerprint: fingerprint,
+        },
+        to,
+      );
+      return lines.map((line) => line.trimEnd());
+    };
+    const facts = [
       expect.stringMatching(/^Project\s+App\?\[2K$/),
       expect.stringMatching(/^Email\s+alice\?@example\.com$/),
       expect.stringMatching(/^Role\s+viewer$/),
+    ];
+    const rest = [
       expect.stringContaining(formatFingerprint(fingerprint)),
       expect.stringContaining("Verify this fingerprint with the recipient using relic env shares"),
       "",
+    ];
+    expect(review(null)).toEqual([...facts, ...rest]);
+    expect(review("none")).toEqual([...facts, ...rest]);
+    // A member of the organization can have more than the role that is being given.
+    expect(review("editor")).toEqual([
+      ...facts,
+      expect.stringMatching(/^Organization access\s+editor$/),
+      ...rest,
     ]);
+  });
+
+  test("the review of an organization's project says what every member has", async () => {
+    for (const [organizationAccess, expected] of [
+      [undefined, "none"],
+      [null, "none"],
+      ["none", "none"],
+      ["viewer", "viewer"],
+      ["editor", "editor"],
+    ] as const) {
+      const { deps, api } = await addSetup({ interactive: false });
+      const personal = await api.getProject(PROJECT_ID);
+      api.getProject = async () => ({ ...personal, organizationId: "org_1", organizationAccess });
+      const output = (await captureJson(() => memberAdd("alice@example.com", REVIEW, deps))) as {
+        action: Record<string, unknown>;
+      };
+      expect(JSON.stringify(output)).toBe(
+        JSON.stringify({ action: { ...(await expectedAction()), organizationAccess: expected } }),
+      );
+    }
   });
 
   test("a wrong, empty or cancelled answer changes nothing, even with --yes", async () => {

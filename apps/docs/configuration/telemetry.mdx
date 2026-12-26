@@ -118,7 +118,7 @@ relic telemetry status
 
 Each of the three commands takes `--json` and then prints `{ "enabled": true }` or `{ "enabled": false }`.
 
-The preference is stored in `~/.config/relic/telemetry.json`. The first run in a terminal shows a notice on stderr and saves the preference as on. A run whose stderr isn't a terminal, such as one started by an app or a script, shows no notice, saves nothing, and sends nothing, so the notice still comes with the next run in a terminal.
+The preference is stored in `~/.config/relic/telemetry.json`. The first run in a terminal shows a notice on stderr and saves the preference as on. A run whose stderr isn't a terminal, such as one started by an app or a script, and a run in CI show no notice, save nothing, and send nothing, so the notice still comes with the next run in a terminal.
 
 <Tip>
   You can also set the `RELIC_TELEMETRY=false` environment variable to disable telemetry without

@@ -560,6 +560,12 @@ export async function passwordSet(
       spinner?.start("Creating encryption keys...");
     }
 
+    // The login can change while the prompt waits, and the keys would go to the other account.
+    if ((await deps.getFullUser()).id !== user.id) {
+      throw new PasswordCommandError(
+        "The signed-in account changed. Run `relic password set` again.",
+      );
+    }
     await createFirstKeys(password, user, deps);
     trackEvent("cli_command_executed", { command: "password", action: "set", json });
     trackEvent("password_setup_completed", { success: true });

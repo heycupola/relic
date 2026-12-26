@@ -150,6 +150,8 @@ export interface ProjectRotationStatus {
 export interface Folder {
   id: string;
   name: string;
+  /** What the server matches a typed name against, beside the name. */
+  slug?: string;
   environmentId: string;
 }
 
@@ -550,6 +552,7 @@ export class ProtectedApi {
       folders: result.folders.map((f) => ({
         id: String(f.id),
         name: f.name,
+        slug: f.slug,
         environmentId: String(f.environmentId),
       })),
     };

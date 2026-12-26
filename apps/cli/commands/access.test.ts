@@ -1518,7 +1518,7 @@ describe("access unprotect and access override need a person", () => {
   let written: unknown[];
   let project: Partial<apiModule.Project>;
   let environment: Partial<apiModule.Environment>;
-  let folderName: string;
+  let folders: Array<Pick<apiModule.Folder, "id" | "name" | "slug">>;
 
   function setTerminal(stdin: boolean, output: boolean) {
     [stdin, output].forEach((value, index) => {
@@ -1542,7 +1542,7 @@ describe("access unprotect and access override need a person", () => {
     written = [];
     project = { id: "proj_1", name: "Shop", canManage: true };
     environment = { id: "env_1", name: "Production", slug: "production", isProtected: true };
-    folderName = "API";
+    folders = [{ id: "folder_1", name: "API", slug: "api" }];
     spies.push(
       spyOn(auth, "validateSession").mockImplementation(async () => {
         steps.push("session");
@@ -1568,10 +1568,7 @@ describe("access unprotect and access override need a person", () => {
           steps.push("getProjectEnvironments");
           return [environment];
         },
-        getEnvironmentData: async () => ({
-          secrets: [],
-          folders: [{ id: "folder_1", name: folderName }],
-        }),
+        getEnvironmentData: async () => ({ secrets: [], folders }),
         setEnvironmentProtection: async (id: string, isProtected: boolean) => {
           steps.push("setEnvironmentProtection");
           written.push([id, isProtected]);
@@ -1647,7 +1644,8 @@ describe("access unprotect and access override need a person", () => {
     projectName: "Shop",
     environmentId: "env_1",
     environment: "Production",
-    folder: "api",
+    folderId: "folder_1",
+    folder: "API",
     keys: ["A", "B"],
     allKeys: false,
     durationMs: 30 * MINUTE_MS,
@@ -1682,11 +1680,13 @@ describe("access unprotect and access override need a person", () => {
       sent: {
         projectId: "proj_1",
         environment: "Production",
-        folder: "api",
+        folder: "API",
         keys: ["A", "B"],
         allKeys: false,
         durationMs: 30 * MINUTE_MS,
         reason: "INC-123 hotfix",
+        environmentId: "env_1",
+        folderId: "folder_1",
       } as unknown,
       document: {
         id: "req_1",
@@ -1713,7 +1713,7 @@ describe("access unprotect and access override need a person", () => {
       review: [
         "Project      Shop",
         "Environment  Production",
-        "Folder       api",
+        "Folder       API",
         "Keys         A, B",
         "Duration     30m",
         "Reason       INC-123 hotfix",
@@ -1924,6 +1924,7 @@ describe("access unprotect and access override need a person", () => {
         {
           action: {
             ...overrideAction,
+            folderId: null,
             folder: null,
             keys: [],
             allKeys: true,
@@ -1944,7 +1945,15 @@ describe("access unprotect and access override need a person", () => {
       "Reason       INC-123 hotfix",
     ]);
     expect(written).toEqual([
-      expect.objectContaining({ keys: [], allKeys: true, durationMs: 90 * MINUTE_MS }),
+      {
+        projectId: "proj_1",
+        environment: "Production",
+        keys: [],
+        allKeys: true,
+        durationMs: 90 * MINUTE_MS,
+        reason: "INC-123 hotfix",
+        environmentId: "env_1",
+      },
     ]);
   });
 
@@ -1983,12 +1992,11 @@ describe("access unprotect and access override need a person", () => {
       folder: undefined,
       folderId: "folder_1",
     };
-    const action = { ...overrideAction, folder: "API" };
     await override(REVIEW, byId);
-    expect(JSON.parse(document())).toEqual({ action });
+    expect(JSON.parse(document())).toEqual({ action: overrideAction });
     await override(DESKTOP, byId);
     document();
-    expect(asked[0]![0]).toEqual(action);
+    expect(asked[0]![0]).toEqual(overrideAction);
     expect(written).toEqual([
       expect.objectContaining({
         environment: "Production",
@@ -2005,11 +2013,48 @@ describe("access unprotect and access override need a person", () => {
       });
     }
     // The server would refuse this name, so nobody is asked about it.
-    folderName = "x".repeat(65);
+    folders[0]!.name = "x".repeat(65);
     await override(DESKTOP, byId);
     expect(failure().code).toBe("invalid_option");
     expect(asked).toHaveLength(1);
     expect(written).toHaveLength(1);
+  });
+
+  test("an override by name is bound to the folder that was reviewed", async () => {
+    folders = [
+      { id: "folder_1", name: "API", slug: "api" },
+      { id: "folder_2", name: "Team Keys", slug: "team-keys" },
+    ];
+    // By its slug, as the server takes it, and under the stored name.
+    const action = { ...overrideAction, folderId: "folder_2", folder: "Team Keys" };
+    await override(REVIEW, { folder: " TEAM-KEYS " });
+    expect(JSON.parse(document())).toEqual({ action });
+    await override(DESKTOP, { folder: "team keys" });
+    document();
+    expect(asked[0]![0]).toEqual(action);
+    expect(written).toEqual([
+      expect.objectContaining({
+        environment: "Production",
+        folder: "Team Keys",
+        environmentId: "env_1",
+        folderId: "folder_2",
+      }),
+    ]);
+  });
+
+  test("a folder that is unknown or matches twice is refused before consent", async () => {
+    folders.push({ id: "folder_2", name: "api", slug: "api" });
+    for (const folder of ["nope", "api", "folder_1"]) {
+      for (const flags of [REVIEW, DESKTOP]) {
+        await override(flags, { folder });
+        expect(failure()).toEqual({
+          code: "folder_not_found",
+          message: `Folder "${folder}" not found in environment "Production". Available: API, api`,
+        });
+      }
+    }
+    expect(asked).toEqual([]);
+    expect(written).toEqual([]);
   });
 
   test("a wrong option of an override never reaches a person", async () => {

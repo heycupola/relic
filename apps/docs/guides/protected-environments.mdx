@@ -138,6 +138,11 @@ reason, and records the override only after you type the environment's name.
 Like `relic access unprotect`, it needs an interactive terminal, refuses to run
 in CI, and fails with `approval_required` when it gets `--json` alone.
 
+The location is shown under its stored names. A folder that doesn't exist, or a
+name that fits two folders, fails with `folder_not_found` before you are asked.
+The override is recorded for the environment and the folder that you saw: when
+one of them was renamed or replaced by then, it fails with `review_changed`.
+
 An override:
 
 - requires a non-empty written reason (up to 200 characters);

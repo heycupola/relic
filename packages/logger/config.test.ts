@@ -90,6 +90,12 @@ describe("what a run sends", () => {
     expect(await Bun.file(file).json()).toEqual({ enabled: true });
   });
 
+  test("no first run in CI, where nobody reads the notice", async () => {
+    await run("terminal", { CI: "true" });
+    expect(requests).toBe(0);
+    expect(existsSync(file)).toBe(false);
+  });
+
   test("events without a terminal once the preference is on", async () => {
     await save(true);
     await run("pipe");

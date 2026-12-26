@@ -567,7 +567,7 @@ export async function memberList(
 
 /** What the person approves. The review and the consent message both carry exactly this. */
 function memberAddAction(
-  project: Pick<Project, "id" | "name">,
+  project: Pick<Project, "id" | "name" | "organizationId" | "organizationAccess">,
   email: string,
   role: ShareRole,
   recipientKeyFingerprint: string,
@@ -578,6 +578,8 @@ function memberAddAction(
     projectName: project.name,
     email,
     role,
+    // What every member of the organization has in this project, whatever the role above says.
+    organizationAccess: project.organizationId ? (project.organizationAccess ?? "none") : null,
     recipientKeyFingerprint,
   };
 }
@@ -590,6 +592,11 @@ export function renderMemberAddReview(
     ["Project", toTerminalText(action.projectName)],
     ["Email", toTerminalText(action.email)],
     ["Role", action.role],
+    // Every member of the organization has at least this, so the role above can mean less.
+    [
+      "Organization access",
+      action.organizationAccess === "none" ? null : action.organizationAccess,
+    ],
     ["Fingerprint", formatFingerprint(action.recipientKeyFingerprint)],
   ]);
   to.hint("Verify this fingerprint with the recipient using `relic env shares`");

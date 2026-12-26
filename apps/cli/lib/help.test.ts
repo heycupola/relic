@@ -520,7 +520,7 @@ describe("relic", () => {
     ["Missing option -e, --environment <name>.", ["import", "--json"]],
     ["Missing option -e, --environment <name>.", ["secrets", "--json", "--details"]],
     ["Missing argument <key>.", ["history", "-e", "dev", "--json"]],
-    ["Unknown option --nope.", ["password", "unlock", "--json", "--nope"]],
+    ["Unknown option. A password", ["password", "unlock", "--json", "--nope"]],
     ["Unknown command.", ["sercets", "--json"]],
     ["Unknown command.", ["member", "invite", "--json", "x@example.test"]],
     ["Unknown command.", ["service-account", "nope", "--json"]],
@@ -552,13 +552,13 @@ describe("relic", () => {
     ["Unexpected argument.", "password unlock", ["password", "unlock", "hunter2"]],
     ["Unexpected argument.", "password change", ["password", "change", "hunter2", "hunter2b"]],
     ["Unexpected argument.", "password", ["password", "hunter2"]],
-    ["Unknown option --password.", "password unlock", ["password", "unlock", "--password=hunter2"]],
-    [
-      "Unknown option --password.",
-      "password unlock",
-      ["password", "unlock", "--password", "hunter2"],
-    ],
-    ["Unknown option -p.", "password unlock", ["password", "unlock", "-phunter2"]],
+    ["Unknown option.", "password unlock", ["password", "unlock", "--password=hunter2"]],
+    ["Unknown option.", "password unlock", ["password", "unlock", "--password", "hunter2"]],
+    ["Unknown option.", "password unlock", ["password", "unlock", "-phunter2"]],
+    // A password can look like an option, so here not even the name of an option is repeated.
+    ["Unknown option.", "password unlock", ["password", "unlock", "--hunter2"]],
+    ["Unknown option.", "password set", ["password", "set", "--hunter2-and-more"]],
+    ["Unknown option.", "password", ["password", "-hunter2"]],
   ])("never repeats a password typed as an argument: %s %s %p", async (start, path, args) => {
     const message = `${start} ${ADVICE} Run \`relic ${path} --help\` for usage.`;
     const text = await relic(args);

@@ -82,7 +82,10 @@ export interface VaultStore {
   removeVaultItem(item: VaultRecord): Promise<void>;
 }
 
-export type VaultApi = Pick<ProtectedApi, "getProjectEnvironments" | "listSecretNames">;
+export type VaultApi = Pick<
+  ProtectedApi,
+  "getProject" | "getProjectEnvironments" | "listSecretNames"
+>;
 
 export interface VaultTerminal {
   /** stdin and the prompt stream (stderr) are both terminals. */
@@ -763,7 +766,7 @@ async function destinationNames(
 }
 
 /** What `--review` prints and what the app confirms. It names the item by ID only. */
-function toLinkAction(item: VaultRecord, link: VaultLink): ConsentAction {
+function toLinkAction(item: VaultRecord, link: VaultLink, projectName: string): ConsentAction {
   return {
     kind: "vault.link",
     itemId: item.id,
@@ -771,6 +774,7 @@ function toLinkAction(item: VaultRecord, link: VaultLink): ConsentAction {
     field: link.field,
     as: link.as,
     projectId: link.projectId,
+    projectName,
     environmentId: link.environmentId,
     environment: link.environment,
     profile: link.profile ?? null,
@@ -810,7 +814,11 @@ export async function vaultLink(
   const projectId = await requireProjectId(deps, options.project);
 
   const api = deps.api();
-  const environments = await api.getProjectEnvironments(projectId);
+  // The project's name is for the person who confirms: two projects can both have "development".
+  const [project, environments] = await Promise.all([
+    api.getProject(projectId),
+    api.getProjectEnvironments(projectId),
+  ]);
   const environment = environments.find(
     (env) =>
       env.projectId === projectId && env.name.toLowerCase() === options.environment.toLowerCase(),
@@ -877,7 +885,7 @@ export async function vaultLink(
     );
   }
 
-  const action = toLinkAction(item, link);
+  const action = toLinkAction(item, link, project.name);
   if (mode === "review") {
     printJson({ action });
     return;
@@ -887,7 +895,7 @@ export async function vaultLink(
   } else {
     const label = getVaultFieldSpec(item.kind, link.field)?.label ?? link.field;
     const replaces = link.override ? ", in place of the project's value" : "";
-    const question = `Deliver the ${label.toLowerCase()} of "${item.name}" to personal runs as ${link.as} in "${target}"${replaces}?`;
+    const question = `Deliver the ${label.toLowerCase()} of "${item.name}" to personal runs of "${project.name}" as ${link.as} in "${target}"${replaces}?`;
     if (!(await deps.terminal.confirm(ui.toTerminalText(question)))) {
       throw new VaultCancelledError();
     }

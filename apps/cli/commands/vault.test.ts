@@ -49,6 +49,8 @@ const environments: Environment[] = [
   { id: "env_other", name: "local", projectId: "proj_2" },
 ];
 
+const PROJECT_NAMES: Record<string, string> = { proj_1: "Acme API", proj_2: "Acme\u001b[2K Web" };
+
 const rootNames = ["DATABASE_URL", "STRIPE_SECRET_KEY"];
 const folderNames: Record<string, string[]> = { payments: ["STRIPE_WEBHOOK_SECRET"] };
 
@@ -155,6 +157,16 @@ function deps(overrides: Partial<VaultDeps> = {}): VaultDeps {
   return {
     store: async () => store,
     api: () => ({
+      getProject: async (projectId: string) => ({
+        id: projectId,
+        name: PROJECT_NAMES[projectId] ?? projectId,
+        slug: projectId,
+        encryptedProjectKey: "wrapped",
+        keyVersion: 1,
+        isArchived: false,
+        ownerId: "user_1",
+        ownerPublicKey: "public",
+      }),
       getProjectEnvironments: async (projectId: string) =>
         environments.filter((env) => env.projectId === projectId),
       listSecretNames: async ({ folderName }) => {
@@ -1163,6 +1175,7 @@ describe("vault link asks a person", () => {
     field: "value",
     as: "STRIPE_TEST_KEY",
     projectId: "proj_1",
+    projectName: "Acme API",
     environmentId: "env_dev",
     environment: "development",
     profile: null,
@@ -1224,7 +1237,7 @@ describe("vault link asks a person", () => {
 
     await vaultLink(item.id, base, linkDeps());
     const question =
-      'Deliver the api key of "Stripe key" to personal runs as STRIPE_TEST_KEY in "development"?';
+      'Deliver the api key of "Stripe key" to personal runs of "Acme API" as STRIPE_TEST_KEY in "development"?';
     expect(terminal.prompts).toEqual([question, question]);
     expect(store.items.get(item.id)!.links).toEqual([devLink]);
     expect(calls).toEqual(["session", "store", "session", "store", "write"]);
@@ -1236,8 +1249,31 @@ describe("vault link asks a person", () => {
     terminal.answers = [false];
     await failure(vaultLink(item.id, { ...base, folder: "payments" }, linkDeps()));
     expect(terminal.prompts).toEqual([
-      'Deliver the api key of "Stripe?[2K?key" to personal runs as STRIPE_TEST_KEY in "development/payments"?',
+      'Deliver the api key of "Stripe?[2K?key" to personal runs of "Acme API" as STRIPE_TEST_KEY in "development/payments"?',
     ]);
+  });
+
+  test("the question and the review name the project that was chosen", async () => {
+    const item = store.seed(apiKey);
+    const other = { ...base, environment: "local", project: "proj_2" };
+    terminal.answers = [false];
+    await failure(vaultLink(item.id, other, linkDeps()));
+    expect(terminal.prompts).toEqual([
+      'Deliver the api key of "Stripe key" to personal runs of "Acme?[2K Web" as STRIPE_TEST_KEY in "local"?',
+    ]);
+
+    withoutTerminal();
+    await vaultLink(item.id, { ...other, ...REVIEW }, linkDeps());
+    expect(jsonOutput()).toEqual({
+      action: {
+        ...action,
+        projectId: "proj_2",
+        projectName: "Acme\u001b[2K Web",
+        environmentId: "env_other",
+        environment: "local",
+      },
+    });
+    expectNothingWritten();
   });
 
   test("the question says when the personal value replaces the project's", async () => {
@@ -1247,7 +1283,7 @@ describe("vault link asks a person", () => {
       vaultLink(item.id, { ...base, as: "STRIPE_SECRET_KEY", override: true }, linkDeps()),
     );
     expect(terminal.prompts).toEqual([
-      'Deliver the api key of "Stripe key" to personal runs as STRIPE_SECRET_KEY in "development", in place of the project\'s value?',
+      'Deliver the api key of "Stripe key" to personal runs of "Acme API" as STRIPE_SECRET_KEY in "development", in place of the project\'s value?',
     ]);
     expectNothingWritten();
   });

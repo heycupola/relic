@@ -107,10 +107,10 @@ export function getTelemetryPreference(): boolean | null {
 
 /**
  * True when the notice has to be shown and the preference saved. A run whose stderr is not a
- * terminal is never the first run, because nobody would see the notice.
+ * terminal, or a run in CI, is never the first run, because nobody would see the notice.
  */
 export function isFirstRun(stderr: { isTTY?: boolean } = process.stderr): boolean {
-  return !!stderr.isTTY && readTelemetryPreference() === null;
+  return !!stderr.isTTY && !isCI() && readTelemetryPreference() === null;
 }
 
 export function getConfigDir(): string {
