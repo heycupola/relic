@@ -29,36 +29,49 @@ When a command fails, the document is an error and the exit code is `1`, or `2` 
 
 Use `code` in scripts. The text of `message` can change.
 
-| Code                    | Meaning                                                                                                             |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
-| `not_logged_in`         | There is no valid session. Run `relic login`                                                                        |
-| `password_required`     | No master password is stored on this device. Run [`relic password unlock`](#relic-password-unlock)                  |
-| `password_incorrect`    | The stored master password, or the one you entered, doesn't decrypt the account's private key                       |
-| `no_keys`               | The account has no encryption keys yet. Run `relic` to set them up                                                  |
-| `network`               | The server couldn't be reached, timed out, or answered with a server error. Your session is not affected            |
-| `rate_limited`          | Too many requests. Wait `retryAfterSeconds`, then try again                                                         |
-| `no_config`             | No project is selected. Pass `--project`, set `RELIC_PROJECT_ID`, or run `relic init`                               |
-| `project_not_found`     | The project doesn't exist, or you have no access to it                                                              |
-| `project_inaccessible`  | The project is archived, or the owner's plan no longer covers it                                                    |
-| `environment_not_found` | The project has no environment with this name or ID                                                                 |
-| `folder_not_found`      | The environment has no folder with this name or ID                                                                  |
-| `secret_not_found`      | There is no secret with this name in that location                                                                  |
-| `secret_exists`         | A secret with this name is already in that location, from `relic secrets set --create-only`                         |
-| `item_not_found`        | There is no [vault](/guides/personal-vault) item with this ID                                                       |
-| `permission_denied`     | Your role doesn't allow the action, for example with read-only access, or the project isn't open to you             |
-| `plan_required`         | The plan doesn't cover the action, a plan limit is reached, or there is no active plan                              |
-| `grant_required`        | The environment is [protected](/guides/protected-environments) and you have no approved access grant for this       |
-| `invalid_option`        | A command, option, or argument is missing, unknown, or not valid, or the command needs `--yes` (see `confirmation`) |
-| `failed`                | Any other error                                                                                                     |
+| Code                    | Meaning                                                                                                                             |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------- |
+| `not_logged_in`         | There is no valid session. Run `relic login`                                                                                        |
+| `login_denied`          | The sign-in was denied in the browser, from [`relic login --json`](#relic-login)                                                    |
+| `login_expired`         | The sign-in code expired before it was approved, from `relic login --json`                                                          |
+| `password_required`     | No master password is stored on this device. Run [`relic password unlock`](#relic-password-unlock)                                  |
+| `password_incorrect`    | The stored master password, or the one you entered, doesn't decrypt the account's private key                                       |
+| `password_not_saved`    | The password was created or changed, but couldn't be stored on this device. Run `relic password unlock`                             |
+| `no_keys`               | The account has no encryption keys yet. Run [`relic password set`](#relic-password-set)                                             |
+| `keys_exist`            | The account already has encryption keys, from `relic password set`. Run `relic password unlock`                                     |
+| `network`               | The server couldn't be reached, timed out, or answered with a server error. Your session is not affected                            |
+| `rate_limited`          | Too many requests. Wait `retryAfterSeconds`, then try again                                                                         |
+| `limit_reached`         | A fixed maximum is reached, such as the service accounts of a project. `limit` holds it                                             |
+| `no_config`             | No project is selected. Pass `--project`, set `RELIC_PROJECT_ID`, or run `relic init`                                               |
+| `project_not_found`     | The project doesn't exist, or you have no access to it                                                                              |
+| `project_inaccessible`  | The project is archived, or the owner's plan no longer covers it                                                                    |
+| `environment_not_found` | The project has no environment with this name or ID                                                                                 |
+| `folder_not_found`      | The environment has no folder with this name or ID                                                                                  |
+| `secret_not_found`      | There is no secret with this name in that location                                                                                  |
+| `secret_exists`         | A secret with this name is already in that location, from `relic secrets set --create-only`                                         |
+| `item_not_found`        | There is no [vault](/guides/personal-vault) item, collaborator, or service account with this ID or name                             |
+| `item_changed`          | The vault item was changed somewhere else since it was read. Load it again                                                          |
+| `user_not_found`        | No account has this email, or the account has no encryption keys yet, from `relic member add`                                       |
+| `already_member`        | The person already has access to the project, from `relic member add`                                                               |
+| `request_not_found`     | There is no access request with this ID, or it isn't yours to see                                                                   |
+| `request_closed`        | The access request was already decided, withdrawn, or has expired                                                                   |
+| `request_exists`        | The same access request is already waiting. `requestId` names it                                                                    |
+| `permission_denied`     | Your role doesn't allow the action, for example with read-only access, or the project isn't open to you                             |
+| `plan_required`         | The plan doesn't cover the action, a plan limit is reached, or there is no active plan                                              |
+| `grant_required`        | The environment is [protected](/guides/protected-environments) and you have no approved access grant for this                       |
+| `invalid_option`        | A command, option, or argument is missing, unknown, or not valid, or the command needs `--yes` or `--override` (see `confirmation`) |
+| `failed`                | Any other error                                                                                                                     |
 
 Some errors have more fields beside `code` and `message`:
 
-| Field                 | When it is there                                      | What it holds                                                       |
-| --------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
-| `confirmation`        | A paid action was called without `--yes`              | Always `payment`                                                    |
-| `confirmationMessage` | Together with `confirmation`                          | What there is to confirm, without the hint to run the command again |
-| `upgradeUrl`          | With `plan_required`, when there is a page for it     | Where you choose or change your plan                                |
-| `retryAfterSeconds`   | Always with `rate_limited`                            | How long to wait, in whole seconds                                  |
+| Field                 | When it is there                                                                     | What it holds                                                       |
+| --------------------- | ------------------------------------------------------------------------------------ | ------------------------------------------------------------------- |
+| `confirmation`        | A paid action was called without `--yes`, or `relic vault link` without `--override` | `payment` or `override`                                             |
+| `confirmationMessage` | Together with `confirmation`                                                         | What there is to confirm, without the hint to run the command again |
+| `upgradeUrl`          | With `plan_required`, when there is a page for it                                    | Where you choose or change your plan                                |
+| `retryAfterSeconds`   | Always with `rate_limited`                                                           | How long to wait, in whole seconds                                  |
+| `requestId`           | Always with `request_exists`                                                         | The ID of the request that is waiting                               |
+| `limit`               | Always with `limit_reached`                                                          | The maximum, as a number                                            |
 
 A paid action without `--yes` keeps the code `invalid_option`:
 
@@ -75,20 +88,31 @@ A paid action without `--yes` keeps the code `invalid_option`:
 
 `relic check`, `relic dev`, `relic guard`, and `relic scan` print a failed run as an object with a text `error` and no code.
 
-A command line that is wrong fails with `invalid_option`. That includes a command that doesn't exist: `relic member invite --json` prints the document, because other `relic member` commands offer `--json`. A command that has no `--json` option prints its usage error as text only.
+A command line that is wrong fails with `invalid_option`. That includes a command that doesn't exist: `relic member invite --json` prints the document, because other `relic member` commands offer `--json`. A command that has no `--json` option prints its usage error as text only. The message names the command and its options, but never an argument or an option's value that you typed, because a value in the wrong place can be a secret.
 
 `relic history`, `relic access request`, `relic access override`, and `relic access list` print the error document on stdout and the same failure as text on stderr. So does any command for a wrong command line. Text on stderr is for people. Read the document from stdout.
 
 ### Confirming in Relic Desktop
 
-Four commands print a credential or give another account access, so they ask you at a terminal first: `relic vault reveal`, `relic access approve`, `relic env share`, and `relic env refresh`. [Relic Desktop](/guides/desktop-app) can ask instead. The app runs them with the flags below. They aren't for scripts: the ticket comes from the app.
+Eight commands print a credential, give another account access, or lower a protection, so they ask you at a terminal first:
 
-| Flags                      | What the command does                                                                             |
-| -------------------------- | ------------------------------------------------------------------------------------------------- |
-| `--review --json`          | Prints what there is to confirm as `{ "action": { ... } }`. It changes nothing and unlocks no key |
-| `--desktop --stdin --json` | Reads the app's ticket from stdin, asks the app about exactly that action, then carries it out    |
+- `relic vault reveal` and `relic vault link`
+- `relic access approve`, `relic access unprotect`, and `relic access override`
+- `relic member add`
+- `relic env share` and `relic env refresh`
 
-`relic vault reveal` has no `--review`. With `--desktop` it prints `{ "id", "field", "revision", "value" }`, and only to a pipe or a socket, never to a terminal or a file. `relic access approve` prints `{ "id", "status", "projectId", "environment", "folder", "keys", "allKeys", "expiresAt" }`. `relic env share` and `relic env refresh` print `{ "id", "revision", "projectId", "environment", "recipient", "recipientFingerprint", "keyCount" }`.
+Each one needs an interactive terminal and refuses to run in CI. [Relic Desktop](/guides/desktop-app) can ask instead. The app runs them with the flags below. They aren't for scripts: the ticket comes from the app.
+
+| Flags                      | What the command does                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------- |
+| `--review --json`          | Prints what there is to confirm as `{ "action": { ... } }`. It changes nothing                 |
+| `--desktop --stdin --json` | Reads the app's ticket from stdin, asks the app about exactly that action, then carries it out |
+
+A review unlocks no project key. `relic vault link --review` reads your vault, so it needs the stored master password.
+
+With `--json` alone, nothing is done. `relic vault link`, `relic member add`, `relic access unprotect`, and `relic access override` fail with `approval_required`, and the other four with `invalid_option`.
+
+`relic vault reveal` has no `--review`. With `--desktop` it prints `{ "id", "field", "revision", "value" }`, and only to a pipe or a socket, never to a terminal or a file. `relic access approve` prints `{ "id", "status", "projectId", "environment", "folder", "keys", "allKeys", "expiresAt" }`. `relic env share` and `relic env refresh` print `{ "id", "revision", "projectId", "environment", "recipient", "recipientFingerprint", "keyCount" }`. `relic vault link` prints the item's metadata with the new link in `link`. `relic member add` prints `{ "status", "projectId", "email", "shareId", "role" }`. `relic access unprotect` prints `{ "projectId", "environment", "isProtected" }`, and `relic access override` prints the request as `relic access list --json` shows it.
 
 With `--desktop`, a command never falls back to a terminal prompt. It is refused in CI and when `RELIC_API_KEY` or `RELIC_SERVICE_TOKEN` is set. The CLI sends the action and the ticket to the running app, and goes on only when the app's answer approves that same action.
 
@@ -98,7 +122,7 @@ These commands have error codes of their own:
 | --------------------- | ---------------------------------------------------------------------------------------------- |
 | `desktop_unavailable` | Relic Desktop isn't running, didn't answer in time, or this isn't a Mac                        |
 | `desktop_unsupported` | The running app doesn't know this kind of request. Update the app                              |
-| `approval_required`   | `--desktop` was given without `--stdin`, so there is no ticket                                 |
+| `approval_required`   | The command needs a person and got `--json` alone, or `--desktop` without `--stdin`            |
 | `approval_busy`       | The app has too many requests open. Try again in a moment                                      |
 | `approval_failed`     | The app's answer couldn't be verified, or the action is too large to confirm. Nothing was done |
 | `ticket_rejected`     | The app didn't accept the ticket. Start the action in the app again                            |
@@ -122,7 +146,17 @@ Authenticate via device authorization. A browser window opens for you to sign in
 
 ```bash
 relic login
+relic login --json
 ```
+
+With `--json`, the command opens no browser and prints one JSON document per line: the code to approve, then the result. It is the only command that prints two documents.
+
+```json
+{"status":"pending","userCode":"WDJB-MJHT","verificationUri":"https://withrelic.com/oauth/authorize","verificationUriComplete":"https://withrelic.com/oauth/authorize?user_code=WDJB-MJHT","expiresAt":"2026-12-26T15:42:00.000Z"}
+{"status":"logged_in"}
+```
+
+Open `verificationUriComplete` in a browser yourself. With a stored session, `--json` asks the server about it first. A session that the server accepts prints `{"status":"logged_in"}` alone, and one that it refuses is replaced by a new sign-in. A failure is an error document on a line of its own, also after the first document: `login_denied`, `login_expired`, or `network`. The session is stored only after the approval, so ending the command while it waits stores nothing.
 
 ### `relic logout`
 
@@ -166,7 +200,7 @@ relic whoami --json
 ```
 
 - `canWrite` is `false` when the account's plan makes it read-only.
-- `hasKeys` is `false` until you set up a master password.
+- `hasKeys` is `false` until you set up a master password, in the TUI or with [`relic password set`](#relic-password-set).
 - `hasStoredPassword` says that a master password is stored on this device, not that it is correct.
 
 ### `relic limits`
@@ -192,11 +226,13 @@ Shares    1 used, 2 included
 {
   "projects": { "used": 3, "limit": 5 },
   "shares": { "used": 1, "included": 2 },
+  "serviceAccounts": { "used": 4, "limit": 5 },
   "gracePeriodDaysRemaining": null
 }
 ```
 
 - `shares` counts the shares of one project, and `included` is `0` without Pro. It is `null` when no project is selected, when the project belongs to an organization, or when the project from `relic.toml` or `RELIC_PROJECT_ID` is archived or out of your reach.
+- `serviceAccounts` counts the project's service accounts that are neither revoked nor expired, and `limit` is `0` without a plan. It is `null` when no project is selected, when your role can't manage the project, or when the project from `relic.toml` or `RELIC_PROJECT_ID` is archived or out of your reach.
 - `gracePeriodDaysRemaining` is a number only after Pro has ended and before extra projects become read-only.
 
 The command needs your `relic login` session. It fails with `invalid_option` when `RELIC_API_KEY` or `RELIC_SERVICE_TOKEN` is set.
@@ -215,7 +251,7 @@ printf '{"currentPassword":"...","newPassword":"..."}' | relic password change -
 | `--stdin` | Read current and new passwords from stdin as JSON or two lines |
 | `--json`  | Print `{"status":"changed"}` as JSON (requires stdin input)    |
 
-The new password must meet the same requirements as password setup. Changing your password re-encrypts your private key with a fresh salt; project keys and secrets are unchanged. The new password is saved in your local keychain or password file when possible. If it cannot be saved locally, Relic clears the stale stored password and asks you to unlock with the new one.
+The new password must meet the same requirements as password setup. Changing your password re-encrypts your private key with a fresh salt; project keys and secrets are unchanged. The new password is saved in your local keychain or password file when possible. If it cannot be saved locally, Relic clears the stale stored password and fails with `password_not_saved`. The password was changed by then, so run `relic password unlock` with the new one.
 
 ### `relic password unlock`
 
@@ -232,6 +268,24 @@ printf '{"password":"..."}' | relic password unlock --stdin --json
 | `--json`  | Print `{"status":"unlocked"}` as JSON (requires stdin input)   |
 
 In a terminal Relic prompts for the password with hidden input. Piped input can be up to 16 KiB. A password that starts with `{` needs the JSON form.
+
+### `relic password set`
+
+Create the encryption keys of an account that has none yet, and store the new master password on this device. The keys are made on your device, as in the TUI's setup. The private key leaves it only encrypted with the password.
+
+```bash
+relic password set
+printf '{"password":"..."}' | relic password set --stdin --json
+```
+
+| Flag      | Description                                                 |
+| --------- | ----------------------------------------------------------- |
+| `--stdin` | Read the password from stdin as JSON or one line            |
+| `--json`  | Print `{"status":"created"}` as JSON (requires stdin input) |
+
+In a terminal Relic prompts for the password twice with hidden input. Piped input follows the rules of `relic password unlock`. A password that doesn't meet the requirements of password setup fails with `invalid_option`.
+
+An account that already has keys fails with `keys_exist`, and nothing is created: use `relic password unlock` there. With `password_not_saved`, the keys were created but the password couldn't be stored on this device. Run `relic password unlock` next, not `set` again.
 
 ### `relic projects`
 
@@ -292,7 +346,7 @@ relic project move <project> --org <organization> [--access <level>] [-y] [--jso
 relic project access <project> <none|viewer|editor> [--json]
 ```
 
-`<project>` is a project ID, name, or slug. Project creation generates a fresh AES-256 project key on your device and wraps it with your RSA public key, the same way the TUI does. You need encryption keys first; run `relic` once to set up your master password.
+`<project>` is a project ID, name, or slug. Project creation generates a fresh AES-256 project key on your device and wraps it with your RSA public key, the same way the TUI does. You need encryption keys first; run `relic password set`, or `relic` for the TUI, once to set up your master password.
 
 | Flag           | Description                                                          |
 | -------------- | -------------------------------------------------------------------- |
@@ -489,13 +543,15 @@ All three accept `-p, --project` and `--json`. `revoke --json` needs `--name` or
 
 `revoke --json` prints `{ "id": "...", "name": "...", "revoked": true }`. Values that are not set are `null`.
 
+A project holds a fixed number of active service accounts. At that number, `create` fails with `limit_reached` and the number in `limit`. [`relic limits --project <id> --json`](#relic-limits) shows the count beforehand. `create` fails with `no_keys` for an account without encryption keys, and `revoke` with `item_not_found` for an ID or a name that the project doesn't have.
+
 ### `relic member`
 
 Manage collaborators for a project. You must be the project owner, or an admin of the organization that owns it.
 
 ```bash
 relic member list [-p <project>] [--json]
-relic member add <email> [-p <project>] [--role <viewer|editor>] [--yes] [--json]
+relic member add <email> [-p <project>] [--role <viewer|editor>] [--yes]
 relic member role <email-or-share-id> <viewer|editor> [-p <project>] [--json]
 relic member remove <email-or-share-id> [-p <project>] [--yes] [--no-rotate] [--json]
 ```
@@ -508,7 +564,11 @@ relic member remove <email-or-share-id> [-p <project>] [--yes] [--no-rotate] [--
 | `--role`        | On add, `viewer` (default) or `editor`. Organization projects only                         |
 | `--no-rotate`   | On remove, revoke the share without rotating the project key                               |
 
-`member add` wraps the project key for the collaborator's public key. The collaborator must already have a Relic account with encryption keys set up. `member remove` rotates the project key by default, re-encrypting every secret, remaining collaborator key, active service account key, and history entry on your device before sending the rotation, exactly like revoke with rotation in the TUI. Use `--no-rotate` to revoke without rotation; the collaborator keeps the project key they already received.
+`member add` wraps the project key for the collaborator's public key. The collaborator must already have a Relic account with encryption keys set up.
+
+The new collaborator can decrypt every secret of the project, so `member add` asks you first. At a terminal it shows the project, the email, the role, and the fingerprint of the person's public key, and goes on only after you type the email. Verify the fingerprint with them over a trusted channel. It needs an interactive terminal and refuses to run in CI. With `--json` alone it fails with `approval_required`: `--review` and `--desktop` are for [Relic Desktop](/guides/desktop-app), see [Confirming in Relic Desktop](#confirming-in-relic-desktop).
+
+`member remove` rotates the project key by default, re-encrypting every secret, remaining collaborator key, active service account key, and history entry on your device before sending the rotation, exactly like revoke with rotation in the TUI. Use `--no-rotate` to revoke without rotation; the collaborator keeps the project key they already received.
 
 With `--json`, `member list` prints:
 
@@ -526,7 +586,9 @@ With `--json`, `member list` prints:
 }
 ```
 
-`member add` prints `{"status":"added","projectId":"...","email":"...","shareId":"..."}` and `member remove` prints `{"status":"removed","projectId":"...","member":{"id":"...","email":"..."},"rotated":true}`. When a collaborator needs a paid share, `member add` without `--yes` fails with `invalid_option` and the [confirmation fields](#json-output) in a non-interactive run or with `--json`.
+`member remove` prints `{"status":"removed","projectId":"...","member":{"id":"...","email":"..."},"rotated":true}`. When a collaborator needs a paid share, `member add` without `--yes` fails with `invalid_option` and the [confirmation fields](#json-output) when Relic Desktop runs it.
+
+`member add` fails with `user_not_found` when no account has the email or the account has no encryption keys yet, and with `already_member` when the person already has access. Both come before you are asked. `member role` and `member remove` fail with `item_not_found` for someone who is not a collaborator.
 
 ```bash
 relic member list -p your-project-id --json
@@ -554,7 +616,7 @@ relic org rotate <project> [-y] [--json]
 | `-y, --yes`     | Skip the confirmation prompt (required with `--json` or when not a TTY)          |
 | `--json`        | Print machine-readable JSON                                                      |
 
-`approve` encrypts each project key for the waiting members on your device. Without emails, it approves everyone who has set a master password. `rotate` creates a new project key after someone lost access and re-encrypts the project's secrets on your device.
+`approve` encrypts each project key for the waiting members on your device. Without emails, it approves everyone who has set a master password. With `-p`, it fails with `project_not_found` when the organization has no such project, and with `invalid_option` when the name is empty. `rotate` creates a new project key after someone lost access and re-encrypts the project's secrets on your device.
 
 ### `relic mcp`
 
@@ -943,7 +1005,7 @@ relic secrets get DATABASE_URL -e production -f database --json
 }
 ```
 
-In a [protected environment](/guides/protected-environments), `get` needs an access grant and uses your approved one unless you pass `--grant`. The read is always recorded in the project's activity log. Other environments need no grant, and a read there is recorded only with `--audit` or `--grant`.
+In a [protected environment](/guides/protected-environments), `get` needs an access grant and uses your approved one unless you pass `--grant`. The read is always recorded in the project's activity log. Other environments need no grant, and a read there is recorded only with `--audit` or `--grant`. Relic unlocks the project key before it asks for the values, so a missing or wrong master password fails with `password_required` or `password_incorrect` and uses nothing of a grant.
 
 #### Delete a secret
 
@@ -1121,9 +1183,12 @@ Manage anonymous usage telemetry.
 relic telemetry status     # Show current status
 relic telemetry enable     # Enable telemetry
 relic telemetry disable    # Disable telemetry
+relic telemetry status --json
 ```
 
-See [Telemetry](/configuration/telemetry) for details on what is collected.
+With `--json`, each of the three prints `{ "enabled": true }` or `{ "enabled": false }`. `status --json` saves nothing.
+
+See [Telemetry](/configuration/telemetry) for details on what is collected and when.
 
 ## Configuration File
 

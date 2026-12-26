@@ -3,7 +3,7 @@ title: Telemetry
 description: What Relic collects, where it sends data, and how to opt out.
 ---
 
-Relic collects anonymous usage telemetry to help us understand how the product is used and where to improve it. Telemetry is entirely optional and can be disabled at any time.
+Relic collects anonymous usage telemetry to help us understand how the product is used and where to improve it. Telemetry is entirely optional and can be disabled at any time. The CLI sends nothing until its notice about telemetry was shown in a terminal.
 
 <Note>
   No secrets, secret names, project names or IDs, environment names, or account details are
@@ -116,7 +116,9 @@ Check the current status:
 relic telemetry status
 ```
 
-The preference is stored in `~/.config/relic/telemetry.json`.
+Each of the three commands takes `--json` and then prints `{ "enabled": true }` or `{ "enabled": false }`.
+
+The preference is stored in `~/.config/relic/telemetry.json`. The first run in a terminal shows a notice on stderr and saves the preference as on. A run whose stderr isn't a terminal, such as one started by an app or a script, shows no notice, saves nothing, and sends nothing, so the notice still comes with the next run in a terminal.
 
 <Tip>
   You can also set the `RELIC_TELEMETRY=false` environment variable to disable telemetry without
@@ -131,9 +133,10 @@ For EU/EEA visitors, click "Reject" on the cookie consent banner. For all other 
 
 Telemetry is disabled automatically when any of these conditions are true:
 
-| Condition             | How it's detected                                    |
-| --------------------- | ---------------------------------------------------- |
-| CI environment        | `CI` environment variable is set                     |
-| Development mode      | `DEV=true` environment variable                      |
-| User opted out        | `relic telemetry disable` or `RELIC_TELEMETRY=false` |
-| No API key configured | `RELIC_POSTHOG_KEY` is empty                         |
+| Condition                   | How it's detected                                               |
+| --------------------------- | --------------------------------------------------------------- |
+| The notice wasn't shown yet | No preference is saved, because no run had a terminal on stderr |
+| CI environment              | `CI` environment variable is set                                |
+| Development mode            | `DEV=true` environment variable                                 |
+| User opted out              | `relic telemetry disable` or `RELIC_TELEMETRY=false`            |
+| No API key configured       | `RELIC_POSTHOG_KEY` is empty                                    |
