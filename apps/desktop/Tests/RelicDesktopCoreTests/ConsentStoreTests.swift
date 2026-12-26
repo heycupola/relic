@@ -209,6 +209,18 @@ struct ConsentStoreTests {
         #expect(prompt.reasons == ["add alice@example.test to Shop"])
     }
 
+    @Test func theAddressIsTheOneThatFoundTheAccount() async throws {
+        let prompt = MockAuthenticator()
+        let setup = await Setup(authenticator: prompt), store = setup.store
+        await setup.client.setReviews(true)
+        let review = try await store.reviewCollaborator(" Alice@Example.test ", in: "prj_1")
+        #expect(review.email == "alice@example.test")
+        try await store.addCollaborator(review)
+        // The run repeats what was typed, so that the CLI finds the same action again.
+        #expect(await setup.calls.contains("add Alice@Example.test none prj_1 consented alice@example.test"))
+        #expect(prompt.reasons == ["add alice@example.test to Shop"])
+    }
+
     @Test func anOlderCLIHasNoFingerprint() async throws {
         let setup = await Setup()
         let review = try await setup.store.reviewCollaborator("alice@example.test", role: .editor, in: "prj_1")
@@ -362,6 +374,19 @@ struct ConsentStoreTests {
         // The request of another project isn't the one that was opened.
         await setup.client.setRequestChanges(["projectId": "prj_2"])
         await #expect(throws: VaultError.invalidOutput) { _ = try await setup.store.reviewAccess("acc_1", in: "prj_1") }
+    }
+
+    /// The action names who approves. CLI 0.17.0 doesn't, and a store without the account can't compare.
+    @Test func aReviewOfAnotherLoginIsNotShown() async throws {
+        let setup = await Setup(), store = setup.store
+        await store.loadAccount()
+        #expect(store.account?.id == "user_1")
+        await setup.client.resetCalls()
+        await #expect(throws: VaultError.reviewChanged) { _ = try await store.reviewAccess("acc_1", in: "prj_1") }
+        #expect(await setup.calls.contains("account"))
+        #expect(await setup.calls.contains("access prj_1"))
+        await setup.client.setRequestChanges(["approverId": "user_1"])
+        #expect(try await store.reviewAccess("acc_1", in: "prj_1").requestID == "acc_1")
     }
 
     @Test func aFailedApprovalLoadsTheListAgain() async throws {

@@ -520,7 +520,7 @@ public final class ProjectStore {
         guard review.generation == generation else { throw VaultError.reviewChanged }
         try await paidChange(
             .addCollaborator(email: Data(email.utf8), role: review.role, id, review.action), confirmedPrice: confirmedPrice,
-            asking: AuthenticationReason.addCollaborator(email, to: project.name)
+            asking: AuthenticationReason.addCollaborator(review.reviewed?.email ?? email, to: project.name)
         ) { client, priceConfirmed in
             try await client.addCollaborator(email, role: review.role, toProject: id, priceConfirmed: priceConfirmed,
                                              reviewed: review.reviewed)
@@ -778,12 +778,16 @@ public final class ProjectStore {
     public func reviewAccess(_ id: AccessRequest.ID, in project: Project.ID,
                              for duration: AccessDuration? = nil) async throws -> AccessApproval {
         try requireProject(project)
+        let shown = account?.id
         let request = try await look { client in
             let request = try await client.reviewAccess(id, for: duration)
             // The question names the project, and its list is loaded again afterwards.
             guard request.projectId == project else { throw VaultError.invalidOutput }
+            // The CLI was signed in as somebody else meanwhile. The window then shows who that is.
+            if let approver = request.approverId, let shown, approver != shown { throw VaultError.reviewChanged }
             return request
         } reload: {
+            await self.reloadAccount()
             await self.reloadAccess(ofProject: project)
         }
         return AccessApproval(request, for: duration, generation: generation)

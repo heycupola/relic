@@ -527,8 +527,9 @@ actor MockProjectClient: ProjectClient {
     }
 
     func reviewCollaborator(_ email: String, role: CollaboratorRole?, inProject id: String) async throws -> ConsentAction.MemberAdd? {
+        // The CLI names the form of the address that found the account.
         let action = try await review("add \(email) \(role?.rawValue ?? "none") \(id)", 5,
-                                      ["email": email, "role": role?.rawValue ?? "viewer", "projectId": id])
+                                      ["email": email.lowercased(), "role": role?.rawValue ?? "viewer", "projectId": id])
         if case .memberAdd(let member)? = action { return member } else { return nil }
     }
 

@@ -58,7 +58,8 @@ extension ProjectStore {
         init(projectID: Project.ID, sentEmail: String, role: CollaboratorRole?, reviewed: ConsentAction.MemberAdd?,
              generation: Int) {
             self.projectID = projectID
-            self.email = CLIDocument.label(sentEmail)
+            // The CLI finds an account by the address in lowercase too, and names the form that it found.
+            self.email = CLIDocument.label(reviewed?.email ?? sentEmail)
             self.role = role
             self.keyFingerprint = reviewed.map { CLIDocument.label($0.recipientKeyFingerprint) }
             self.organizationAccess = reviewed?.organizationAccess
