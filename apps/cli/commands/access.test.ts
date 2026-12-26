@@ -1857,7 +1857,11 @@ describe("access unprotect and access override need a person", () => {
       async (typed) => {
         answer = typed;
         await run({});
-        expect(stdout.at(-1)).toEndWith("Cancelled. Nothing was changed.");
+        // A terminal that draws the dots puts the second sentence on a line of its own, and the
+        // first one loses its period there.
+        expect(stdout.join(" ").replace(/\s+/g, " ")).toMatch(
+          /Cancelled\.? Nothing was changed\.$/,
+        );
         expect(steps).toEqual([...LOADED, "question"]);
         expect(written).toEqual([]);
         expect(exits).toEqual([]);
