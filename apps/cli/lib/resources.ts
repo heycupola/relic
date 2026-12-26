@@ -1,5 +1,4 @@
 import * as p from "@clack/prompts";
-import ora, { type Ora } from "ora";
 import pc from "picocolors";
 import {
   getApi,
@@ -19,6 +18,7 @@ import {
   resolveProjectIdWithConfig,
 } from "./cli";
 import { type JsonErrorCode, printJsonError } from "./json";
+import ora, { type Ora } from "./spinner";
 import { exitWithTelemetry } from "./telemetry";
 
 export type ResourceApi = Pick<

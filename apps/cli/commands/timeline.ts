@@ -1,7 +1,6 @@
 import * as p from "@clack/prompts";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import ora from "ora";
 import pc from "picocolors";
 import { getApi } from "../lib/api";
 import {
@@ -13,6 +12,7 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import {
   buildTimelineJson,

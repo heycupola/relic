@@ -1,8 +1,8 @@
 import { trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
 import { getApi, getPlanLabel } from "../lib/api";
 import { getErrorMessage, hasActiveSession, isAuthError, printNotLoggedIn } from "../lib/cli";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 export default async function whoami() {

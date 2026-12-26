@@ -3,7 +3,6 @@ import { getPasswordFromStorage } from "@repo/auth";
 import { decryptPrivateKeyWithPassword } from "@repo/crypto";
 import { createLogger, trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import ora, { type Ora } from "ora";
 import pc from "picocolors";
 import {
   type AccessDeps,
@@ -36,6 +35,7 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { buildChildEnv } from "../lib/env";
+import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import { commandExists, getAuthMode, isCiEnvironment, runWithEnv } from "./run";
 
@@ -576,7 +576,7 @@ export async function accessRun(
     return exitWithTelemetry(1);
   }
 
-  const spinner = ora("Checking authentication...").start();
+  const spinner = ora("Checking authentication...", { landing: false }).start();
   try {
     await requireSession();
     spinner.text = "Fetching grant...";

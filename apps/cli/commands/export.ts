@@ -3,11 +3,11 @@ import { lstat, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import ora from "ora";
 import pc from "picocolors";
 import type { Folder, ProtectedApi, Secret } from "../lib/api";
 import { decryptSecretValue } from "../lib/crypto";
 import { printJson, printJsonError } from "../lib/json";
+import ora from "../lib/spinner";
 import type { SecretScope } from "../lib/types";
 import {
   createSecretsDeps,

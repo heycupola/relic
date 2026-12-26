@@ -1,5 +1,4 @@
 import { trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
 import { getErrorMessage } from "../lib/cli";
 import { type ConfigResult, findConfig } from "../lib/config";
@@ -23,6 +22,7 @@ import {
   summarizeValues,
 } from "../lib/scan/report";
 import type { LineFinding } from "../lib/scan/text";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 export const EXIT_CLEAN = 0;

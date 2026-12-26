@@ -1,5 +1,4 @@
 import { trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
 import { getApi } from "../lib/api";
 import {
@@ -11,6 +10,7 @@ import {
 } from "../lib/cli";
 import { printJson, printJsonError } from "../lib/json";
 import { loadProjectTree, type ProjectWithDetails } from "../lib/projects";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 const TREE = {

@@ -6,7 +6,6 @@ import {
   validateSession,
 } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
 import { getApi, type ProtectedApi } from "../lib/api";
 import {
@@ -22,6 +21,7 @@ import { createDefaultDeps } from "../lib/push/deps";
 import { executeRotation } from "../lib/rotate/execute";
 import { findRotationAdapterFactory, supportedRotationProviders } from "../lib/rotate/index";
 import { RotationError, type RotateOptions } from "../lib/rotate/types";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import { findEnvironment } from "./rotation";
 import { resolveProjectKey, resolveUserKeys } from "./run";
