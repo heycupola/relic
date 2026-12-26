@@ -2,10 +2,9 @@
 
 The store builds from a pull request to [raycast/extensions](https://github.com/raycast/extensions). Raycast reviews it by hand.
 
-Before the first release:
+The extension belongs to the Raycast user `icanvardar`, set as `author` in `package.json`.
 
-1. Set `author` in `package.json` to the Raycast username that owns the extension.
-2. Run `bun run dev` on a Mac and take at least three screenshots with Raycast's **Capture Window**. Save them as 2000 × 1250 PNG files in `metadata/`. Use a test account, because names are visible.
+Before the first release, run `bun run dev` on a Mac and take at least three screenshots with Raycast's **Capture Window**. Save them as 2000 × 1250 PNG files in `metadata/`. Use a test account, because names are visible.
 
 For every release:
 
@@ -13,7 +12,7 @@ For every release:
 2. Copy this folder out of the monorepo, because the store needs an npm lockfile:
 
    ```sh
-   rsync -a --exclude node_modules --exclude dist apps/raycast-extension/ /tmp/relic-raycast/
+   rsync -a --exclude node_modules --exclude dist --exclude turbo.json --exclude PUBLISHING.md apps/raycast-extension/ /tmp/relic-raycast/
    cd /tmp/relic-raycast
    npm install
    npx ray lint
