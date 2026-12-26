@@ -95,7 +95,8 @@ export function LanguageSwitcher() {
         aria-haspopup="listbox"
         aria-expanded={open}
         aria-controls={listId}
-        aria-label={t("common.language")}
+        // The name starts with what the button is for and ends with the words it shows.
+        aria-label={`${t("common.language")}: ${selectedLabel}`}
         onClick={() => setOpen((current) => !current)}
         onKeyDown={handleButtonKeyDown}
         className={`inline-flex min-h-11 items-center gap-1.5 text-[13px] text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}

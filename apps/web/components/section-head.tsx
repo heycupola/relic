@@ -1,8 +1,8 @@
 import { cn } from "@repo/ui/lib/utils";
 import { ArrowUpRight } from "lucide-react";
-import Link from "next/link";
 import type { ReactNode } from "react";
 import { focusRing } from "@/lib/styles";
+import { LocaleLink } from "./locale-link";
 
 interface SectionHeadProps {
   title: ReactNode;
@@ -42,9 +42,9 @@ export function SectionLink({ href, children }: { href: string; children: ReactN
     </>
   );
   return href.startsWith("/") ? (
-    <Link href={href} className={className}>
+    <LocaleLink href={href} className={className}>
       {label}
-    </Link>
+    </LocaleLink>
   ) : (
     <a href={href} target="_blank" rel="noopener noreferrer" className={className}>
       {label}

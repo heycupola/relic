@@ -207,7 +207,11 @@ export function ArticleLayout({ entry, headings, previous, next, children }: Art
           </div>
         </ContentRegion>
       )}
-      <ContentCta titleId="editorial.getStarted" descriptionId="editorial.getStartedDescription" />
+      <ContentCta
+        titleId="editorial.getStarted"
+        descriptionId="editorial.getStartedDescription"
+        place={blog ? "blog" : "changelog"}
+      />
     </>
   );
 }

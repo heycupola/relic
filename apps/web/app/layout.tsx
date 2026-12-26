@@ -53,7 +53,7 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const { locale, preference, messages } = await getRequestI18n();
+  const { locale, preference, urlLocale, messages } = await getRequestI18n();
 
   return (
     <html
@@ -96,7 +96,12 @@ export default async function RootLayout({
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
       <body className="font-sans antialiased" suppressHydrationWarning>
-        <I18nProvider locale={locale} preference={preference} messages={messages}>
+        <I18nProvider
+          locale={locale}
+          preference={preference}
+          urlLocale={urlLocale}
+          messages={messages}
+        >
           <PostHogProvider>
             <ConvexClientProvider>
               <ThemeProvider>{children}</ThemeProvider>

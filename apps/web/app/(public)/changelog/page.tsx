@@ -100,7 +100,11 @@ export default async function ChangelogPage() {
           )}
         </div>
       </ContentRegion>
-      <ContentCta titleId="common.install" descriptionId="editorial.installDescription" />
+      <ContentCta
+        titleId="common.install"
+        descriptionId="editorial.installDescription"
+        place="changelog"
+      />
     </ContentPageShell>
   );
 }

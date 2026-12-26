@@ -382,7 +382,7 @@ type TokenLook = "sealed" | "plain" | "leaked" | "name";
 
 const TOKENS: Record<TokenLook, string> = {
   sealed:
-    "border-electric-ink/60 bg-[color-mix(in_oklab,var(--electric-ink)_14%,var(--background))] text-ink",
+    "border-electric-ink/60 bg-[color-mix(in_oklab,var(--electric-ink)_12%,var(--background))] text-ink",
   plain: "border-foreground/70 bg-background text-foreground",
   // A value that can be read where it should not be is the one thing that is wrong.
   leaked: "border-(--leak) bg-(--leak) text-white",
