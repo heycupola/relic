@@ -1,4 +1,4 @@
-import { AuthenticationError, validateSession } from "@repo/auth";
+import { AuthenticationError, AuthNetworkError, validateSession } from "@repo/auth";
 import { ConvexError } from "convex/values";
 import { findConfig } from "./config";
 import type { Ora } from "./spinner";
@@ -10,6 +10,12 @@ export const NO_PASSWORD_MESSAGE =
   "No password set. Run `relic` to open the TUI and set up your password first.";
 export const NO_KEYS_MESSAGE =
   "No encryption keys found. Run `relic` to open the TUI and set up your keys first.";
+/** The wording of `relic import`. */
+export const NO_PASSWORD_AVAILABLE_MESSAGE =
+  "No password available. Run `relic` to set up or unlock your password.";
+/** The wording of `relic history --reveal`. */
+export const NO_KEYS_HISTORY_MESSAGE =
+  "No encryption keys found. Run 'relic' to set up your keys first.";
 export const PROJECT_ID_REQUIRED_MESSAGE =
   "Project ID is required. Use `--project <id>`, set `RELIC_PROJECT_ID`, or run `relic init`.";
 
@@ -47,6 +53,8 @@ export function formatRunErrorMessage(err: unknown): string {
 
 /** True only for real authentication failures (local session/JWT or a backend UNAUTHORIZED). */
 export function isAuthError(err: unknown): boolean {
+  // A refresh that could not reach the server says nothing about the session.
+  if (err instanceof AuthNetworkError) return false;
   if (err instanceof AuthenticationError) return true;
   return parseConvexError(err).code === "UNAUTHORIZED";
 }

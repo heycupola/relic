@@ -113,6 +113,7 @@ test.skipIf(process.platform === "win32")(
       let sessionToken = "synthetic-session";
       mock.module(${path("@repo/auth")}, () => ({
         AuthenticationError: Error,
+        AuthNetworkError: class extends Error {},
         getConfigDir: () => process.env.HOME,
         validateSession: async () => ({ isValid: true, isExpired: false, session: { sessionToken } }),
         getPasswordFromStorage: async () => "synthetic-password",

@@ -1,7 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { Id } from "@repo/backend";
+import { NetworkError } from "../lib/api";
+import { NO_KEYS_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
+import { EnvironmentShareError } from "../lib/environment-share";
+import { toJsonFailure } from "../lib/failure";
 import { capturePrinter } from "../lib/ui.capture";
-import { renderPublicationReview, renderShares } from "./environment-share";
+import { renderPublicationReview, renderShares, toShareFailure } from "./environment-share";
 
 const FINGERPRINT = "ab12cd34ef56";
 
@@ -88,4 +92,12 @@ describe("renderPublicationReview", () => {
       ),
     ]);
   });
+});
+
+test("--json names the failures that every command shares", () => {
+  const code = (err: unknown) => toJsonFailure(err, toShareFailure(err)).code;
+  expect(code(new EnvironmentShareError(NO_KEYS_MESSAGE))).toBe("no_keys");
+  expect(code(new EnvironmentShareError(NOT_LOGGED_IN_MESSAGE))).toBe("not_logged_in");
+  expect(code(new NetworkError("unreachable"))).toBe("network");
+  expect(code(new EnvironmentShareError("Repeated page while loading shares."))).toBe("failed");
 });

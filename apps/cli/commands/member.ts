@@ -20,6 +20,7 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { getProjectKey } from "../lib/crypto";
+import { toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -362,8 +363,10 @@ async function fail(
   deps: MemberDeps,
 ): Promise<never> {
   const failure = toMemberFailure(err);
-  if (json) printJsonError(failure.code, failure.message);
-  else if (failure.message.startsWith("Cancelled")) spinner?.info(failure.message);
+  if (json) {
+    const { code, message } = toJsonFailure(err, failure);
+    printJsonError(code, message);
+  } else if (failure.message.startsWith("Cancelled")) spinner?.info(failure.message);
   else spinner?.fail(failure.message);
   return await deps.exit(1);
 }

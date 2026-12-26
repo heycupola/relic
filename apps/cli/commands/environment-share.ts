@@ -22,6 +22,7 @@ import {
   preparePublication,
   sourcePath,
 } from "../lib/environment-share";
+import { type Failure, toJsonFailure } from "../lib/failure";
 import { printJson, printJsonError } from "../lib/json";
 import { ProfileError, readProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -49,6 +50,17 @@ async function identity() {
   };
 }
 
+export function toShareFailure(err: unknown): Failure {
+  const server = parseConvexError(err);
+  const message =
+    err instanceof EnvironmentShareError || err instanceof ProfileError
+      ? err.message
+      : server.code
+        ? server.message
+        : "Environment share failed. Check the selection, login and encryption keys.";
+  return { code: "failed", message };
+}
+
 async function localAction(action: () => Promise<void>, list = false, json = false) {
   try {
     if (getAuthMode() !== "session" || isCiEnvironment()) {
@@ -60,15 +72,12 @@ async function localAction(action: () => Promise<void>, list = false, json = fal
     if (!(await hasActiveSession())) throw new EnvironmentShareError(NOT_LOGGED_IN_MESSAGE);
     await action();
   } catch (err) {
-    const server = parseConvexError(err);
-    const message =
-      err instanceof EnvironmentShareError || err instanceof ProfileError
-        ? err.message
-        : server.code
-          ? server.message
-          : "Environment share failed. Check the selection, login and encryption keys.";
-    if (json) printJsonError("failed", toTerminalText(message));
-    else if (message.startsWith("Cancelled")) ui.err.note(toTerminalText(message));
+    const own = toShareFailure(err);
+    const { message } = own;
+    if (json) {
+      const failure = toJsonFailure(err, own);
+      printJsonError(failure.code, toTerminalText(failure.message));
+    } else if (message.startsWith("Cancelled")) ui.err.note(toTerminalText(message));
     else ui.err.fail(toTerminalText(message));
     await exitWithTelemetry(1);
   }

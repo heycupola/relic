@@ -16,6 +16,7 @@ import {
   PROJECT_ID_REQUIRED_MESSAGE,
   resolveProjectIdWithConfig,
 } from "./cli";
+import { toJsonFailure } from "./failure";
 import { type JsonErrorCode, printJsonError } from "./json";
 import ora, { type Ora } from "./spinner";
 import { exitWithTelemetry } from "./telemetry";
@@ -298,10 +299,12 @@ export async function reportResourceError(
   spinner: Ora | null,
   deps: Pick<ResourceCommandDeps, "exit">,
 ): Promise<never> {
-  const { code, message } = toResourceError(err);
+  const failure = toResourceError(err);
+  const { message } = failure;
   if (json) {
     spinner?.stop();
-    printJsonError(code, message);
+    const { code, message: jsonMessage } = toJsonFailure(err, failure);
+    printJsonError(code, jsonMessage);
   } else if (spinner) {
     spinner.fail(message);
   } else {

@@ -60,6 +60,7 @@ mock.module("../lib/config", () => ({
   findRelicDir: mock(() => Promise.resolve(null)),
 }));
 
+const realCliCrypto = { ...(await import("../lib/crypto")) };
 mock.module("../lib/crypto", () => ({
   getProjectKey: mock(),
   decryptSecrets: mock(),
@@ -86,6 +87,7 @@ afterAll(() => {
   mock.module("ora", () => realOra);
   mock.module("../lib/config", () => realConfig);
   mock.module("../lib/api", () => realApi);
+  mock.module("../lib/crypto", () => realCliCrypto);
 });
 
 describe("run validation", () => {

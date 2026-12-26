@@ -5,7 +5,8 @@ import { join } from "node:path";
 import { parseDotenv, validateBulkImportJson } from "@repo/bulk-import";
 import { generateAESKey } from "@repo/crypto";
 import type { Environment, FullUser, ProtectedApi } from "../lib/api";
-import { encryptSecretValue } from "../lib/crypto";
+import { NO_PASSWORD_MESSAGE } from "../lib/cli";
+import { encryptSecretValue, ProjectKeyError } from "../lib/crypto";
 import {
   createExportDeps,
   type ExportDeps,
@@ -243,5 +244,19 @@ describe("relic export", () => {
     );
     expect(exits).toEqual([1]);
     expect(JSON.parse(text(logSpy)).error.code).toBe("environment_not_found");
+  });
+
+  test("reports a missing password as JSON", async () => {
+    const { deps } = setup();
+    deps.unlockProjectKey = async () => {
+      throw new ProjectKeyError(NO_PASSWORD_MESSAGE, "NO_PASSWORD");
+    };
+    await expect(exportCommand({ environment: "development", json: true }, deps)).rejects.toThrow(
+      "exit 1",
+    );
+    expect(JSON.parse(text(logSpy)).error).toEqual({
+      code: "password_required",
+      message: NO_PASSWORD_MESSAGE,
+    });
   });
 });

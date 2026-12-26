@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { AuthNetworkError } from "@repo/auth";
 import { createUserKeys, decryptWithAES, encryptSecret, unwrapProjectKey } from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
@@ -300,6 +301,18 @@ describe("projectCreate", () => {
     });
   });
 
+  test("reports a failed token refresh as a network error", async () => {
+    const api = makeApi({
+      getFullUser: async () => {
+        throw new AuthNetworkError();
+      },
+    });
+    await projectCreate("App", { json: true }, makeDeps(api).deps);
+    expect(jsonOutput()).toEqual({
+      error: { code: "network", message: "Couldn't reach Relic (network error)." },
+    });
+  });
+
   test("requires keys, a session, and a non-empty name", async () => {
     const noKeys = makeApi({
       getFullUser: async () => ({
@@ -313,7 +326,7 @@ describe("projectCreate", () => {
     await projectCreate("App", { json: true }, noKeysRun.deps);
     expect(noKeysRun.exits).toEqual([1]);
     expect(jsonOutput()).toMatchObject({
-      error: { code: "failed", message: expect.stringContaining("No encryption keys") },
+      error: { code: "no_keys", message: expect.stringContaining("No encryption keys") },
     });
 
     const loggedOut = makeDeps(makeApi(), { hasActiveSession: async () => false });

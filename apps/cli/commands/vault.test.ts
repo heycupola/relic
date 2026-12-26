@@ -1,8 +1,11 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { CryptoError } from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
 import type { Environment } from "../lib/api";
+import { NO_KEYS_MESSAGE, NO_PASSWORD_MESSAGE } from "../lib/cli";
 import type { ConfigResult } from "../lib/config";
+import { toJsonFailure } from "../lib/failure";
 import { capturePrinter, plain } from "../lib/ui.capture";
 import type { VaultInput, VaultLink } from "../lib/vault-model";
 import type { VaultRecord } from "../lib/vault-store";
@@ -1013,6 +1016,22 @@ describe("vault health", () => {
     const err = await failure(vaultHealth({}, deps({ store: async () => failing }), NOW));
     expect(err.message).not.toContain(SECRET);
   });
+});
+
+test("--json codes name why the vault stays locked, without the error's own text", () => {
+  const generic = toVaultFailure(new Error(SECRET)).message;
+  const wrongPassword = new CryptoError(
+    "DECRYPTION_FAILED",
+    "Failed to decrypt private key - incorrect password or corrupted data",
+  );
+  for (const [err, code] of [
+    [new Error(NO_KEYS_MESSAGE), "no_keys"],
+    [new Error(NO_PASSWORD_MESSAGE), "password_required"],
+    [wrongPassword, "password_incorrect"],
+    [new Error(SECRET), "failed"],
+  ] as const) {
+    expect(toJsonFailure(err, toVaultFailure(err))).toEqual({ code, message: generic });
+  }
 });
 
 describe("readBoundedStdin", () => {

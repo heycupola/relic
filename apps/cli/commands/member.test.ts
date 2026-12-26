@@ -1,4 +1,5 @@
 import { beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { AuthNetworkError } from "@repo/auth";
 import {
   buildRotationPayload,
   createProjectKey,
@@ -17,6 +18,8 @@ import {
 } from "@repo/crypto";
 import { Command, CommanderError } from "commander";
 import type { ServiceAccount } from "../lib/api";
+import { NO_PASSWORD_MESSAGE } from "../lib/cli";
+import { ProjectKeyError } from "../lib/crypto";
 import { capturePrinter } from "../lib/ui.capture";
 import {
   buildMemberListJson,
@@ -344,6 +347,20 @@ describe("member list", () => {
     expect(code).toBe(1);
     expect(payload.error.code).toBe("not_logged_in");
   });
+
+  test("reports an unreachable server as a network error", async () => {
+    const api = makeApi({
+      listMembers: async () => {
+        throw new AuthNetworkError();
+      },
+    });
+    const { deps } = makeDeps(api);
+    const { payload } = await captureJsonFailure(() => memberList({ json: true }, deps));
+    expect(payload.error).toEqual({
+      code: "network",
+      message: "Couldn't reach Relic (network error).",
+    });
+  });
 });
 
 describe("member role", () => {
@@ -544,6 +561,45 @@ describe("member add", () => {
     expect(code).toBe(1);
     expect(payload.error.message).toContain("--yes");
     expect(shareCalls).toHaveLength(1);
+  });
+
+  test("tells missing keys, a missing password and a wrong one apart", async () => {
+    const { encryptedProjectKey } = await createProjectKey(owner.keys.publicKey);
+    const add = async (
+      user: Awaited<ReturnType<MemberApi["getFullUser"]>>,
+      overrides: Partial<MemberDeps> = {},
+    ) => {
+      const api = makeApi({
+        getShareLimits: async () => ({
+          hasPro: true,
+          freeShareLimit: 1,
+          purchasedSharesCount: 0,
+          totalSharesCount: 0,
+          unusedShares: 0,
+        }),
+        getUserPublicKeyByEmail: async () => ({ publicKey: alice.keys.publicKey }),
+        getFullUser: async () => user,
+        getProject: async () => project(encryptedProjectKey),
+      });
+      const { deps } = makeDeps(api, overrides);
+      const { payload } = await captureJsonFailure(() =>
+        memberAdd("alice@example.com", { json: true }, deps),
+      );
+      return payload.error.code;
+    };
+    const locked = (error: ProjectKeyError) => ({
+      unlockProjectKey: async () => {
+        throw error;
+      },
+    });
+
+    expect(await add({ ...ownerFullUser(), encryptedPrivateKey: undefined })).toBe("no_keys");
+    expect(
+      await add(ownerFullUser(), locked(new ProjectKeyError(NO_PASSWORD_MESSAGE, "NO_PASSWORD"))),
+    ).toBe("password_required");
+    expect(
+      await add(ownerFullUser(), locked(new ProjectKeyError("Wrong.", "DECRYPTION_FAILED"))),
+    ).toBe("password_incorrect");
   });
 
   test("confirms a paid share with --yes and reuses the wrapped key", async () => {

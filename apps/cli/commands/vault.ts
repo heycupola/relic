@@ -12,6 +12,7 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { type ConfigResult, findConfig } from "../lib/config";
+import { toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { ProfileError, resolveProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -1065,7 +1066,10 @@ async function runVaultAction(
     const failure = toVaultFailure(err);
     if (!json) ui.err[err instanceof VaultCancelledError ? "note" : "fail"](failure.message);
     // A JSON health report is already on stdout with the counts; a second document breaks parsers.
-    else if (!(err instanceof VaultExpiredError)) printJsonError(failure.code, failure.message);
+    else if (!(err instanceof VaultExpiredError)) {
+      const { code, message } = toJsonFailure(err, failure);
+      printJsonError(code, message);
+    }
     await exitWithTelemetry(1);
   }
 }

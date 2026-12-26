@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { AuthNetworkError } from "@repo/auth";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
 import type { TimelineApi, TimelineItem, TimelinePlan } from "../lib/timeline";
@@ -231,6 +232,18 @@ describe("relic timeline", () => {
     expect(JSON.parse(logged()).error).toEqual({
       code: "folder_not_found",
       message: 'Folder "db" not found',
+    });
+
+    logSpy.mockClear();
+    fakeApi.plan.mockImplementation(async () => {
+      throw new AuthNetworkError();
+    });
+    await expect(
+      timeline({ environment: "production", at: AT_ISO, json: true }, deps),
+    ).rejects.toThrow("exit 1");
+    expect(JSON.parse(logged()).error).toEqual({
+      code: "network",
+      message: "Couldn't reach Relic (network error).",
     });
   });
 

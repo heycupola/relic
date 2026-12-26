@@ -48,6 +48,39 @@ export async function fetchWithTimeout(
   }
 }
 
+/** 560 is how Convex carries the error of a function, so its body has to reach the client. */
+const CONVEX_FUNCTION_ERROR = 560;
+const NULL_BODY_STATUSES = [204, 205, 304];
+
+/**
+ * `fetch` for the Convex client, which turns the body of a failed answer into an error message
+ * and reads bodies without a check of its own.
+ */
+export async function convexFetch(
+  input: string | URL | Request,
+  init: RequestInit = {},
+): Promise<Response> {
+  const response = await fetchWithTimeout(input, init);
+  const { status, statusText, headers } = response;
+  if (status === 429 || (status >= 500 && status !== CONVEX_FUNCTION_ERROR)) {
+    response.body?.cancel().catch(() => {});
+    throw new NetworkError(`Couldn't reach Relic (the server answered ${status}).`);
+  }
+  let body: ArrayBuffer;
+  try {
+    // The signal of the request also ends this read.
+    body = await response.arrayBuffer();
+  } catch (err) {
+    if (init.signal?.aborted) throw err;
+    throw toNetworkError(err);
+  }
+  return new Response(NULL_BODY_STATUSES.includes(status) ? null : body, {
+    status,
+    statusText,
+    headers,
+  });
+}
+
 export interface User {
   id: string;
   name: string;
@@ -56,6 +89,8 @@ export interface User {
   hasPro: boolean;
   /** The plan as the server names it, such as "Pro trial". Older servers don't send it. */
   planName?: string;
+  /** Older servers don't send it. */
+  canWrite?: boolean;
 }
 
 export function getPlanLabel(user: Pick<User, "hasPro" | "planName">): string {
@@ -126,6 +161,10 @@ export interface Secret {
   folderId?: string;
   valueType: "string" | "number" | "boolean";
   scope: SecretScope;
+  valueChangedAt?: number;
+  updatedAt?: number;
+  updatedBy?: string;
+  rotateEveryDays?: number;
 }
 
 export interface SecretData {
@@ -151,6 +190,7 @@ export interface Project {
   ownerId: string;
   ownerPublicKey?: string | null;
   organizationId?: string | null;
+  organizationAccess?: OrganizationAccess | null;
   canEdit?: boolean;
   canManage?: boolean;
 }
@@ -310,7 +350,7 @@ function toOptionalId<T extends TableNames>(id: string | undefined): Id<T> | und
 
 export class ProtectedApi {
   private client = new ConvexHttpClient(CONVEX_URL, {
-    fetch: fetchWithTimeout as typeof globalThis.fetch,
+    fetch: convexFetch as typeof globalThis.fetch,
   });
   private authPromise: Promise<void> | null = null;
 
@@ -355,6 +395,7 @@ export class ProtectedApi {
       image: result.image ?? undefined,
       hasPro: result.hasPro ?? false,
       planName: result.planName,
+      canWrite: result.canWrite,
     };
     return { result, user };
   }
@@ -497,6 +538,10 @@ export class ProtectedApi {
           folderId: s.folderId ? String(s.folderId) : undefined,
           valueType: s.valueType,
           scope: s.scope,
+          valueChangedAt: s.valueChangedAt,
+          updatedAt: s.updatedAt,
+          updatedBy: s.updatedBy,
+          rotateEveryDays: s.rotateEveryDays,
         })),
       folders: result.folders.map((f) => ({
         id: String(f.id),
@@ -522,6 +567,7 @@ export class ProtectedApi {
       ownerId: String(result.ownerId),
       ownerPublicKey: result.ownerPublicKey,
       organizationId: result.organizationId,
+      organizationAccess: result.organizationAccess,
       canEdit: result.canEdit,
       canManage: result.canManage,
     };

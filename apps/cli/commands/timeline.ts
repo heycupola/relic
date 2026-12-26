@@ -10,6 +10,7 @@ import {
   parseConvexError,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
+import { type Failure, toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -72,12 +73,20 @@ class TimelineCommandError extends Error {
   }
 }
 
-const JSON_ERROR_CODES: Record<string, JsonErrorCode> = {
+const CODE_BY_CONVEX: Record<string, JsonErrorCode> = {
   ENVIRONMENT_NOT_FOUND: "environment_not_found",
   FOLDER_NOT_FOUND: "folder_not_found",
   PROJECT_NOT_FOUND: "project_not_found",
   INVALID_ARGUMENTS: "invalid_option",
 };
+
+function toTimelineFailure(err: unknown): Failure {
+  if (err instanceof TimelineInputError) return { code: "invalid_option", message: err.message };
+  if (err instanceof TimelineCommandError) return { code: err.code, message: err.message };
+  if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
+  const parsed = parseConvexError(err);
+  return { code: CODE_BY_CONVEX[parsed.code ?? ""] ?? "failed", message: parsed.message };
+}
 
 export async function timeline(
   options: TimelineOptions,
@@ -198,11 +207,9 @@ export async function timeline(
       ui.out.detail(`${entry.key} → v${entry.version}${note && ` (${note})`}`);
     }
   } catch (err) {
-    if (err instanceof TimelineInputError) return fail("invalid_option", err.message);
-    if (err instanceof TimelineCommandError) return fail(err.code, err.message);
-    if (isAuthError(err)) return fail("not_logged_in", NOT_LOGGED_IN_MESSAGE);
-    const parsed = parseConvexError(err);
-    return fail(JSON_ERROR_CODES[parsed.code ?? ""] ?? "failed", parsed.message);
+    const own = toTimelineFailure(err);
+    const failure = json ? toJsonFailure(err, own) : own;
+    return fail(failure.code, failure.message);
   }
 }
 
