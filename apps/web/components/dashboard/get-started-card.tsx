@@ -120,6 +120,7 @@ export function GetStartedCard({ hasProject, hasSecrets, onDismiss }: GetStarted
           <ArrowUpRight className="size-3.5 rtl:-scale-x-100" aria-hidden="true" />
         </a>
       }
+      className="min-[120rem]:col-span-2"
       bodyClassName="grid grid-cols-1 p-0 sm:p-0 md:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]"
     >
       <ol className="grid divide-y divide-border border-b border-border md:border-e md:border-b-0">
