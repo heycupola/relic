@@ -42,7 +42,7 @@ export function QuickActionsCard() {
         <h3 className="text-sm font-medium">
           <Trans id="dashboard.commands.install" />
         </h3>
-        <Installer compact />
+        <Installer place="dashboard" compact />
         <ul>
           <Command command="relic login" hint="dashboard.commands.login" />
         </ul>

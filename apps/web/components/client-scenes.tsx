@@ -14,7 +14,7 @@ import { Frame } from "./scene";
 
 // Each scene copies the real client: names, order, and messages come from apps/docs and the apps.
 
-const muted = "text-foreground/55";
+const muted = "text-foreground/60";
 const field = "border border-border bg-muted/30 px-3 py-2";
 const raised =
   "border border-foreground/15 bg-background shadow-[0_24px_60px_-24px_rgb(0_0_0/0.5)]";

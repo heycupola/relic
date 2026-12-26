@@ -2,7 +2,8 @@ import { describe, expect, mock, test } from "bun:test";
 import { resolve } from "node:path";
 import robots from "../app/robots";
 import { recentUrls } from "../scripts/submit-indexnow";
-import { entrySchema, getEntryMetadata } from "./content-seo";
+import { entrySchema, getEntryMetadata, pageMetadata, pageSchema } from "./content-seo";
+import { hreflang, LOCALES, LOCALIZED_PATHS, localizePath } from "./i18n/locales";
 import { matchingExcerpt, releaseSummary, releaseText } from "./release-text";
 import { COMPARISON_PATH, getAbsoluteUrl, PUBLIC_SITE_ROUTES, SITE_URL } from "./site";
 
@@ -34,9 +35,15 @@ describe("Public content discovery", () => {
     expect(bundledSources.changelog.length).toBeGreaterThan(0);
     expect(bundledSources.changelog.some((entry) => entry.fileName.includes("v0-12-0"))).toBe(true);
     const entries = [...posts, ...supported];
-    const expected = [...PUBLIC_SITE_ROUTES, ...entries.map((entry) => entry.href)].map(
-      getAbsoluteUrl,
+    const translations = LOCALIZED_PATHS.flatMap((path) =>
+      LOCALES.map((locale) => localizePath(path, locale)).filter((address) => address !== path),
     );
+    expect(translations.length).toBe(LOCALIZED_PATHS.length * (LOCALES.length - 1));
+    const expected = [
+      ...PUBLIC_SITE_ROUTES,
+      ...translations,
+      ...entries.map((entry) => entry.href),
+    ].map(getAbsoluteUrl);
     const pages = await sitemap();
     const urls = pages.map((page) => page.url);
     expect(urls.toSorted()).toEqual(expected.toSorted());
@@ -50,6 +57,52 @@ describe("Public content discovery", () => {
         lastModified: entry.modifiedDate,
       });
     }
+  });
+
+  test("a translation has its own address, names every other language, and is dated", async () => {
+    const text = { title: "Title", description: "Description", imagePath: "/og" };
+    const german = pageMetadata({ ...text, path: "/download", locale: "de" });
+    expect(german.alternates?.canonical).toBe(`${SITE_URL}/de/download`);
+    expect(german.alternates?.languages).toMatchObject({
+      en: `${SITE_URL}/download`,
+      de: `${SITE_URL}/de/download`,
+      pt: `${SITE_URL}/pt-br/download`,
+      "zh-Hans": `${SITE_URL}/zh-hans/download`,
+      "x-default": `${SITE_URL}/download`,
+    });
+    expect(german.openGraph).toMatchObject({ url: `${SITE_URL}/de/download`, locale: "de_DE" });
+
+    const pages = await sitemap();
+    for (const path of LOCALIZED_PATHS) {
+      const english = pageMetadata({ ...text, path });
+      const languages = english.alternates?.languages as Record<string, string>;
+      expect(Object.keys(languages)).toHaveLength(LOCALES.length + 1);
+      const dated = pages.find((page) => page.url === english.alternates?.canonical);
+      for (const locale of LOCALES) {
+        const url = getAbsoluteUrl(localizePath(path, locale));
+        const metadata = pageMetadata({ ...text, path, locale });
+        // Every language of a page lists the same addresses, its own among them.
+        expect(metadata.alternates?.canonical).toBe(url);
+        expect(metadata.alternates?.languages).toEqual(languages);
+        expect(languages[hreflang(locale)]).toBe(url);
+        expect(pages).toContainEqual({ url, lastModified: dated?.lastModified });
+        const [document, trail] = pageSchema({
+          ...text,
+          path,
+          locale,
+          name: "Name",
+          home: "Home",
+          updated: "2026-12-25",
+        });
+        expect(document).toMatchObject({ url, inLanguage: locale });
+        expect(trail?.itemListElement).toMatchObject([
+          { item: getAbsoluteUrl(localizePath("/", locale)), position: 1 },
+          { item: url, position: 2 },
+        ]);
+      }
+    }
+    // A page with one address names no languages.
+    expect(pageMetadata({ ...text, path: "/blog" }).alternates?.languages).toBeUndefined();
   });
 
   test("metadata, social cards, article schema and breadcrumbs point to the same document", () => {

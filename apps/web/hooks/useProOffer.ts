@@ -31,10 +31,16 @@ export function useProOffer() {
 
   return {
     ...plans,
+    limits,
+    trialDays,
     hasYearly,
     interval,
     setInterval,
     priceUsd: price,
+    /** The price of each interval, whichever one is picked. */
+    prices: { month: priceUsd, year: yearlyPriceUsd },
+    /** How much less a year costs when it is paid at once, in percent. */
+    yearlySaving: hasYearly ? Math.round((1 - yearlyPriceUsd / (priceUsd * 12)) * 100) : 0,
     /** What a yearly payment comes to per month. */
     yearlyNote:
       interval === "year"

@@ -7,6 +7,7 @@ import { useConvex, useMutation } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { Eye, EyeOff, FileJson, RefreshCw, Trash2, Webhook } from "lucide-react";
 import { useEffect, useState } from "react";
+import { DotSpinner } from "@/components/dot-spinner";
 import { useFormat } from "@/lib/format";
 import { Trans, useI18n } from "@/lib/i18n";
 import { primaryButton, rowActionButton, rowDangerButton } from "@/lib/styles";
@@ -73,7 +74,11 @@ export function AuditExportButton({
         aria-busy={isExporting}
         className={rowActionButton}
       >
-        <FileJson className="size-3" aria-hidden="true" />
+        {isExporting ? (
+          <DotSpinner className="size-4" />
+        ) : (
+          <FileJson className="size-3" aria-hidden="true" />
+        )}
         {isExporting ? t("team.exporting") : (label ?? t("team.download"))}
       </button>
       {message && (
@@ -232,6 +237,7 @@ export function AuditExportCard({ webhook }: { webhook: AuditWebhook | undefined
                 aria-busy={saving}
                 className={`self-start min-h-11 px-3.5 text-sm ${primaryButton}`}
               >
+                {saving && <DotSpinner inline />}
                 {t(
                   saving ? "settings.saving" : webhook ? "team.webhookSave" : "team.webhookCreate",
                 )}

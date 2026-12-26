@@ -5,6 +5,7 @@ import { useState } from "react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { AGENT_MODES, agentSetup, MCP_CLIENTS, type McpClient } from "@/lib/agent-setup";
 import { Trans, useI18n, type MessageKey } from "@/lib/i18n";
+import { trackWebEvent } from "@/lib/posthog";
 import { AGENT_EXAMPLE_URL } from "@/lib/site";
 import { focusRing, rowActionButton } from "@/lib/styles";
 import { CodeBlock } from "./code-block";
@@ -59,7 +60,10 @@ function ExamplePrompt({ mode }: { mode: Mode }) {
           <button
             type="button"
             className={`${rowActionButton} gap-2`}
-            onClick={() => copy(mode.prompt)}
+            onClick={() => {
+              trackWebEvent("web_agent_prompt_copied", { place: "agents", mode: mode.id });
+              void copy(mode.prompt);
+            }}
           >
             {state === "copied" ? (
               <Check aria-hidden="true" className="size-4" />
@@ -169,7 +173,12 @@ export function AgentSetup() {
                 </label>
               ))}
             </fieldset>
-            <CodeBlock key={`${client}-${mode.id}`} label={setup.label} wrap>
+            <CodeBlock
+              key={`${client}-${mode.id}`}
+              label={setup.label}
+              wrap
+              onCopy={() => trackWebEvent("web_agent_setup_copied", { client, mode: mode.id })}
+            >
               <code lang="en-US" dir="ltr">
                 {setup.code}
               </code>

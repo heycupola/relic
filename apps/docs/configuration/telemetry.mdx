@@ -58,7 +58,7 @@ Stack traces from CLI commands are reduced to file names before they are sent. S
 
 ### Web (Client-Side)
 
-The website (`withrelic.com`) uses PostHog client-side analytics for page views, navigation patterns, and feature usage (login, onboarding, dashboard interactions, upgrade flow).
+The website (`withrelic.com`) uses PostHog client-side analytics for page views, navigation patterns, and feature usage (login, onboarding, dashboard interactions, upgrade flow). On the public pages it also records when someone copies an install command or an agent prompt, opens a demo, or follows a download link, along with which command, demo, or app it was.
 
 Web telemetry uses `person_profiles: "anonymous"`, meaning no personally identifiable information is tied to events.
 

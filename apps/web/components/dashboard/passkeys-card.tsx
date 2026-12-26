@@ -1,8 +1,9 @@
 "use client";
 
-import { Fingerprint, LoaderCircle, Pencil, Plus, Trash2 } from "lucide-react";
+import { Fingerprint, Pencil, Plus, Trash2 } from "lucide-react";
 import { useState } from "react";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { authClient } from "@/lib/auth";
 import { useFormat } from "@/lib/format";
 import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
@@ -92,7 +93,7 @@ export function PasskeysCard({ userId }: { userId: string }) {
             onClick={() => void save()}
           >
             {busy && !edit ? (
-              <LoaderCircle className="size-3.5 motion-safe:animate-spin" aria-hidden="true" />
+              <DotSpinner shape="atom" className="size-4" />
             ) : (
               <Plus className="size-3.5" aria-hidden="true" />
             )}
@@ -226,6 +227,7 @@ export function PasskeysCard({ userId }: { userId: string }) {
                 disabled={busy || invalidName}
                 className={`flex-1 p-2.5 text-sm ${renaming ? primaryButton : dangerButton}`}
               >
+                {busy && <DotSpinner shape="atom" inline />}
                 {renaming
                   ? busy
                     ? t("settings.saving")

@@ -10,37 +10,36 @@ import {
 } from "@/components/enterprise";
 import { JsonLd } from "@/components/json-ld";
 import { SectionGap } from "@/components/section-wrapper";
-import { breadcrumbs, pageMetadata, publisher } from "@/lib/content-seo";
+import { pageMetadata, pageSchema } from "@/lib/content-seo";
 import { Trans } from "@/lib/i18n";
-import { ENTERPRISE_DOCS_URL, ENTERPRISE_PATH, getAbsoluteUrl, ogImagePath } from "@/lib/site";
+import { localizedPage } from "@/lib/localized-page";
+import { ENTERPRISE_DOCS_URL, ENTERPRISE_PATH, ogImagePath } from "@/lib/site";
 import { ENTERPRISE_DESCRIPTION, ENTERPRISE_TITLE, ENTERPRISE_UPDATED } from "@/lib/site-copy";
 
 const imagePath = ogImagePath("enterprise");
-const title = "Relic Enterprise — dedicated and self-hosted secret management";
 
-export const metadata = pageMetadata({
-  path: ENTERPRISE_PATH,
-  title,
-  description: ENTERPRISE_DESCRIPTION,
-  imagePath,
-});
+function getPage() {
+  return localizedPage(
+    {
+      path: ENTERPRISE_PATH,
+      title: "Relic Enterprise — dedicated and self-hosted secret management",
+      description: ENTERPRISE_DESCRIPTION,
+      name: ENTERPRISE_TITLE,
+    },
+    { name: "enterprise.title", description: "enterprise.description" },
+  );
+}
 
-const page = {
-  "@context": "https://schema.org",
-  "@type": "WebPage",
-  name: title,
-  description: ENTERPRISE_DESCRIPTION,
-  url: getAbsoluteUrl(ENTERPRISE_PATH),
-  inLanguage: "en-US",
-  dateModified: ENTERPRISE_UPDATED,
-  image: getAbsoluteUrl(imagePath),
-  publisher,
-};
+export async function generateMetadata() {
+  return pageMetadata({ ...(await getPage()), imagePath });
+}
 
-export default function EnterprisePage() {
+export default async function EnterprisePage() {
+  const page = await getPage();
+
   return (
     <ContentPageShell>
-      <JsonLd data={[page, breadcrumbs({ name: ENTERPRISE_TITLE, path: ENTERPRISE_PATH })]} />
+      <JsonLd data={pageSchema({ ...page, imagePath, updated: ENTERPRISE_UPDATED })} />
       <ContentHero
         title={<Trans id="enterprise.title" />}
         artwork="safe"
