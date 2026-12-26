@@ -1,26 +1,27 @@
 import RelicDesktopCore
 import SwiftUI
 
-/// The main window's content: the split view while the vault is open or loads, and one
-/// full-window view for every other phase.
+/// The main window's content: the split view while there are lists to show, and one full-window
+/// view for every other phase.
 struct MainWindowView: View {
     let environment: AppEnvironment
 
     var body: some View {
-        content(for: environment.store.phase)
-            .onChange(of: environment.store.phase) { _, phase in
-                // The sheet belongs to the split view, which a failed reload takes away.
-                if phase != .ready { environment.browser.isAddingCredential = false }
+        let showsLists = environment.showsLists
+        content(showsLists: showsLists)
+            .onChange(of: showsLists) { _, showsLists in
+                // Sheets and alerts belong to the split view. Without it they have no window to
+                // come back to, and would open again when it returns.
+                if !showsLists { environment.router.closeAll() }
             }
     }
 
     @ViewBuilder
-    private func content(for phase: VaultStore.Phase) -> some View {
-        switch phase {
-        case .ready, .loading:
-            VaultSplitView(environment: environment)
-        case .needsSetup, .locked, .authenticating, .failed:
-            FullWindowView(environment: environment, phase: phase)
+    private func content(showsLists: Bool) -> some View {
+        if showsLists {
+            MainSplitView(environment: environment)
+        } else {
+            FullWindowView(environment: environment, phase: environment.store.phase)
         }
     }
 }

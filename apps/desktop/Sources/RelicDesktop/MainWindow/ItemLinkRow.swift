@@ -107,38 +107,3 @@ struct ItemLinkSkeletonRow: View {
             .frame(width: width, height: height)
     }
 }
-
-/// What the detail pane shows in place of links and fields that didn't load.
-struct ItemDetailFailure: View {
-    let error: VaultError
-    let onRetry: @MainActor () -> Void
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        let tint = RelicTheme.error(for: colorScheme)
-        HStack(alignment: .top, spacing: 8) {
-            Image(systemName: "exclamationmark.triangle")
-                .font(.system(size: 13))
-                .foregroundStyle(tint)
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(error.title)
-                    .font(.system(size: 12, weight: .semibold))
-                Text("Links and fields didn’t load.")
-                    .font(RelicTheme.metaFont)
-            }
-            .foregroundStyle(tint)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .combine)
-            Button("Try Again", action: onRetry)
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 9)
-        .background(
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(RelicTheme.errorBackground(for: colorScheme))
-        )
-        // With the form's own space above a footer, about 20 points under the first group.
-        .padding(.top, 12)
-    }
-}

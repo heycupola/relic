@@ -20,14 +20,7 @@ struct VaultItemRow: View {
         // Coloured text is unreadable on the accent colour of a focused selection.
         let onAccent = backgroundProminence == .increased
         HStack(spacing: 10) {
-            Image(systemName: item.symbolName)
-                .font(.system(size: 14, weight: .medium))
-                .foregroundStyle(onAccent ? Color.white : RelicTheme.glyphForeground(for: colorScheme))
-                .frame(width: 28, height: 28)
-                .background(
-                    RoundedRectangle(cornerRadius: 7, style: .continuous)
-                        .fill(onAccent ? Color.white.opacity(0.2) : RelicTheme.glyphBackground(for: colorScheme))
-                )
+            ListTile(symbol: item.symbolName)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.name)
                     .font(RelicTheme.labelFont)

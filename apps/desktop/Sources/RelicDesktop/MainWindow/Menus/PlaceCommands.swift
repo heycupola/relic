@@ -1,0 +1,159 @@
+import RelicDesktopCore
+
+/// What can be done with a project, as the menus offer it. `isAllowed` is what the person may
+/// do at all: the menu bar disables the rest and other menus leave it out. A command that changes
+/// something is disabled while another change runs.
+@MainActor
+struct ProjectCommands {
+    let environment: AppEnvironment
+    let project: Project
+
+    private var permissions: ProjectPermissions { project.permissions }
+    private var isFree: Bool { !environment.projects.isChanging }
+
+    var newEnvironment: MenuEntry {
+        MenuEntry(title: "New Environment…", isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.router.present(.newEnvironment(in: project.id))
+        }
+    }
+
+    func rename(_ title: String = "Rename…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canRename, isEnabled: isFree) {
+            environment.router.present(.renameProject(project.id))
+        }
+    }
+
+    var copyID: MenuEntry {
+        MenuEntry(title: "Copy Project ID") {
+            environment.actions.copyID(of: project)
+        }
+    }
+
+    var move: MenuEntry {
+        MenuEntry(title: "Move to Organization…", isAllowed: permissions.canMove, isEnabled: isFree) {
+            environment.router.present(.moveProject(project.id))
+        }
+    }
+
+    func archive(_ title: String = "Archive…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canArchive, isEnabled: isFree) {
+            environment.actions.askToArchive(project)
+        }
+    }
+
+    var unarchive: MenuEntry {
+        MenuEntry(title: "Unarchive Project", isAllowed: permissions.canUnarchive, isEnabled: isFree) {
+            let name = project.name.display
+            Task { await environment.actions.unarchive(project.id, name: name) }
+        }
+    }
+
+    /// The context menu of the project's row.
+    var contextMenu: [[MenuEntry]] {
+        [[newEnvironment], [rename(), copyID, move], [archive(), unarchive]]
+    }
+
+    /// "More" on the project's page. "Copy" stands beside the ID there.
+    var moreMenu: [[MenuEntry]] {
+        [[rename(), move], [archive()]]
+    }
+}
+
+/// What can be done with an environment.
+@MainActor
+struct EnvironmentCommands {
+    let environment: AppEnvironment
+    let project: Project
+    let listed: ProjectEnvironment
+
+    private var permissions: ProjectPermissions { project.permissions }
+    private var isFree: Bool { !environment.projects.isChanging }
+
+    var showSecrets: MenuEntry {
+        MenuEntry(title: "Show Secrets", isAllowed: !project.isArchived) {
+            environment.navigation.showSecrets(of: listed.id)
+        }
+    }
+
+    /// The new secret's row is the result, so its list has to be in front.
+    var newSecret: MenuEntry {
+        MenuEntry(title: "New Secret…", isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.navigation.select(.environment(listed.id), revealing: true)
+            environment.router.present(.newSecret(in: listed.id, folder: nil))
+        }
+    }
+
+    var newFolder: MenuEntry {
+        MenuEntry(title: "New Folder…", isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.router.present(.newFolder(in: listed.id))
+        }
+    }
+
+    func rename(_ title: String = "Rename…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.router.present(.renameEnvironment(listed.id))
+        }
+    }
+
+    func rotationPolicy(_ title: String = "Rotation Policy…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.router.present(.environmentRotation(listed.id))
+        }
+    }
+
+    func delete(_ title: String = "Delete…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canDelete, isEnabled: isFree) {
+            environment.actions.askToDelete(listed)
+        }
+    }
+
+    /// The context menu of the environment's row in the sidebar.
+    var contextMenu: [[MenuEntry]] {
+        [[newSecret, newFolder], [rename(), rotationPolicy()], [delete()]]
+    }
+
+    /// The context menu of the environment's row in the project's list.
+    var partContextMenu: [[MenuEntry]] {
+        [[showSecrets]] + contextMenu
+    }
+
+    /// "More" on the environment's page. "Change…" stands beside the policy there.
+    var moreMenu: [[MenuEntry]] {
+        [[showSecrets], [rename(), delete()]]
+    }
+}
+
+/// What can be done with a folder.
+@MainActor
+struct FolderCommands {
+    let environment: AppEnvironment
+    let project: Project
+    let listed: ProjectEnvironment
+    let folder: ProjectFolder
+
+    private var permissions: ProjectPermissions { project.permissions }
+    private var isFree: Bool { !environment.projects.isChanging }
+
+    var newSecret: MenuEntry {
+        MenuEntry(title: "New Secret…", isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.navigation.select(.folder(folder.id, in: listed.id), revealing: true)
+            environment.router.present(.newSecret(in: listed.id, folder: folder.id))
+        }
+    }
+
+    func rename(_ title: String = "Rename…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.router.present(.renameFolder(folder.id, in: listed.id))
+        }
+    }
+
+    func delete(_ title: String = "Delete…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canDelete, isEnabled: isFree) {
+            environment.actions.askToDelete(folder, in: listed)
+        }
+    }
+
+    var contextMenu: [[MenuEntry]] {
+        [[newSecret], [rename(), delete()]]
+    }
+}

@@ -165,8 +165,8 @@ struct PaletteView: View {
                 symbol: "lock.fill",
                 title: error?.title ?? "Credential list locked",
                 message: error?.message ?? (environment.settings.requireAuthentication
-                    ? "Unlock with Touch ID or your login password to search names. Values never leave the Relic CLI."
-                    : "Unlock to load names from the Relic CLI. Values never leave the CLI."),
+                    ? "Unlock with Touch ID or your login password. Unlocking loads names, not values."
+                    : "Unlocking loads names from the Relic CLI, not values."),
                 tint: error == nil ? .secondary : .orange,
                 primary: ("Unlock", "↩", { unlock() })
             )

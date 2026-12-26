@@ -92,21 +92,30 @@ enum RelicTheme {
     static let metaFont = Font.system(size: 12, weight: .regular)
     static let monoDataFont = Font.system(size: 12, weight: .regular, design: .monospaced)
     static let placeholderFont = Font.system(size: 15, weight: .medium)
+    /// A secret's key in its header and in a sheet's title.
+    static let keyTitleFont = Font.system(size: 14, weight: .semibold, design: .monospaced)
 
     /// The label width that makes a large bordered button at least `width` wide. The button's
     /// shape follows its label, and the system adds about 14 points on each side of it.
     static func largeButtonLabelWidth(_ width: CGFloat) -> CGFloat {
         max(0, width - 28)
     }
+
+    /// The same for a small bordered button, where the system adds about 8 points on each side.
+    static func smallButtonLabelWidth(_ width: CGFloat) -> CGFloat {
+        max(0, width - 16)
+    }
 }
 
-/// The label of a prominent button that gives its place to dots while the button's work runs.
+/// The label of a button that gives its place to dots while the button's work runs.
 /// The title stays in the layout, so the button keeps its width.
 struct BusyLabel: View {
     let title: String
     let isBusy: Bool
     let shape: DotShape
     var size: CGFloat = 16
+    /// White for a prominent button. A plain bordered one takes `.secondary`.
+    var dotColor = Color.white
     /// What VoiceOver says while the dots show.
     let busyLabel: String
 
@@ -117,7 +126,7 @@ struct BusyLabel: View {
             .overlay {
                 if isBusy {
                     DotSpinner(shape: shape, size: size, label: busyLabel)
-                        .foregroundStyle(Color.white)
+                        .foregroundStyle(dotColor)
                 }
             }
     }
@@ -297,7 +306,12 @@ enum Key {
         default: nil
         }
         guard let selector else { return false }
-        return NSApp.sendAction(selector, to: nil, from: nil)
+        let wasSent = NSApp.sendAction(selector, to: nil, from: nil)
+        // A menu says when it has sent Paste. Here there is none to say it.
+        if wasSent, selector == #selector(NSText.paste(_:)) {
+            NotificationCenter.default.post(name: PasteWatch.sentByKey, object: nil)
+        }
+        return wasSent
     }
 }
 

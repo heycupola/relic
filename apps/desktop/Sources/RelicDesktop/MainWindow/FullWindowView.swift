@@ -5,7 +5,7 @@ import SwiftUI
 /// set up. The mark, the title and the message are the same views at the same place in all four,
 /// so going from one to the next moves nothing.
 struct FullWindowView: View {
-    private static let lockedMessage = "Relic Desktop shows names and metadata.\nValues never leave the Relic CLI."
+    private static let lockedMessage = "Unlocking loads names, not values.\nA value is decrypted only when you ask for it."
     private static let setupMessage = "Relic Desktop runs only the file you trust here, with no shell.\nIn Terminal, `which relic` prints its path."
 
     let environment: AppEnvironment

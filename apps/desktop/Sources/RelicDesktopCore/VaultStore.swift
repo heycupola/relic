@@ -22,13 +22,15 @@ public final class VaultStore {
 
     public private(set) var phase: Phase
     public private(set) var items: [VaultItem] = []
+    /// Items of the vault list that the app couldn't read.
+    public private(set) var omitted = 0
     /// Field names and links of the items that were opened, only while unlocked.
     public private(set) var details: [VaultItem.ID: DetailState] = [:]
     public private(set) var isUnlocked = false
     public private(set) var isRefreshing = false
     public private(set) var isSaving = false
     public private(set) var lastRefreshed: Date?
-    /// Increments on every lock so views can discard drafts and transient state.
+    /// Increments on every lock, and when the session ends, so views can discard drafts and transient state.
     public private(set) var lockCount = 0
 
     @ObservationIgnored private var generation = 0
@@ -37,6 +39,7 @@ public final class VaultStore {
     @ObservationIgnored private let authenticator: any UserAuthenticating
     @ObservationIgnored private let requiresAuthentication: @MainActor () -> Bool
     @ObservationIgnored private let now: @MainActor () -> Date
+    @ObservationIgnored private var lockHandlers: [@MainActor () -> Void] = []
 
     public static let authenticationReason = "unlock your Relic credential list"
 
@@ -86,7 +89,7 @@ public final class VaultStore {
     public func reload() async {
         guard isUnlocked, !isRefreshing else { return }
         guard let client = makeClient() else {
-            phase = .needsSetup(nil)
+            endSession(.notConfigured)
             return
         }
         let token = generation
@@ -95,20 +98,22 @@ public final class VaultStore {
         do {
             let list = try await client.listItems()
             guard token == generation else { return }
-            items = list
+            items = list.items
+            omitted = list.omitted
             dropStaleDetails()
             lastRefreshed = now()
             phase = .ready
         } catch {
             guard token == generation else { return }
-            items = []
-            details = [:]
-            let vaultError = Self.vaultError(from: error)
-            if case .untrustedExecutable = vaultError {
-                phase = .needsSetup(vaultError)
-            } else {
-                phase = .failed(vaultError)
+            let error = Self.vaultError(from: error)
+            guard !error.isAboutSession else {
+                endSession(error)
+                return
             }
+            items = []
+            omitted = 0
+            details = [:]
+            phase = .failed(error)
         }
         isRefreshing = false
     }
@@ -165,35 +170,65 @@ public final class VaultStore {
         details = kept
     }
 
-    /// Saves through the CLI, then refreshes the list. Throws `VaultError` for the form to show.
-    public func add(_ credential: NewCredential) async throws {
+    /// Saves through the CLI, then refreshes the list. Returns the new item's ID. Throws `VaultError`
+    /// for the form to show.
+    @discardableResult
+    public func add(_ credential: NewCredential) async throws -> VaultItem.ID {
         guard isUnlocked else { throw VaultError.locked }
         guard let client = makeClient() else { throw VaultError.notConfigured }
-        guard !isSaving else { return }
+        guard !isSaving else { throw VaultError.busy }
         let validated = try credential.validated()
         let token = generation
         isSaving = true
         defer { if token == generation { isSaving = false } }
+        let id: VaultItem.ID
         do {
-            try await client.add(validated)
+            id = try await client.add(validated)
         } catch {
-            throw Self.vaultError(from: error)
+            let error = Self.vaultError(from: error)
+            // The item may be there. The form says to look at the list, so the list has to be new.
+            if error == .outcomeUnknown, token == generation { await reload() }
+            throw error
         }
-        guard token == generation else { return }
+        guard token == generation else { return id }
         noteActivity()
         await reload()
+        return id
     }
 
     public func lock() {
-        generation += 1
         isUnlocked = false
+        clear(phase: makeClient() == nil ? .needsSetup(nil) : .locked(nil))
+    }
+
+    /// For an error with `isAboutSession`, from this store or from the project store: nothing can be
+    /// loaded until the person did something outside of the app. Everything is dropped as on a lock,
+    /// but `reload()` works without another Touch ID.
+    func endSession(_ error: VaultError) {
+        guard isUnlocked else { return }
+        switch error {
+        case .untrustedExecutable, .notConfigured: clear(phase: .needsSetup(error))
+        default: clear(phase: .failed(error))
+        }
+    }
+
+    private func clear(phase: Phase) {
+        generation += 1
         isRefreshing = false
         isSaving = false
         items = []
+        omitted = 0
         details = [:]
         lastRefreshed = nil
         lockCount += 1
-        phase = makeClient() == nil ? .needsSetup(nil) : .locked(nil)
+        self.phase = phase
+        for handler in lockHandlers { handler() }
+    }
+
+    /// Runs `handler` inside every `lock()` and when the session ends, whatever caused it, so other
+    /// stores can't outlive it.
+    func onLock(_ handler: @escaping @MainActor () -> Void) {
+        lockHandlers.append(handler)
     }
 
     /// Call after the trusted executable or authentication requirement changes.

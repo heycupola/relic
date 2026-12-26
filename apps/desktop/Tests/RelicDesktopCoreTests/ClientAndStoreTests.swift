@@ -12,7 +12,7 @@ struct RelicCLIClientTests {
 
     @Test func listUsesFixedArgumentsAndNoStdin() async throws {
         let runner = MockRunner { _ in CommandResult(status: 0, stdout: Fixtures.listJSON) }
-        let items = try await client(runner).listItems()
+        let items = try await client(runner).listItems().items
         #expect(items.map(\.id) == ["itm_a1", "itm_b2"])
         let request = try #require(runner.requests.first)
         #expect(request.executableURL.path == Fixtures.executable.resolvedPath)
@@ -31,7 +31,7 @@ struct RelicCLIClientTests {
             }
             return CommandResult(status: 0, stdout: Fixtures.listJSON)
         }
-        let items = try await client(old).listItems()
+        let items = try await client(old).listItems().items
         #expect(items.allSatisfy { $0.expiry == nil })
         #expect(old.requests.map(\.arguments) == [
             ["vault", "list", "--json", "--with-expiry"], ["vault", "list", "--json"]
@@ -44,13 +44,13 @@ struct RelicCLIClientTests {
     }
 
     @Test func expiryTravelsInTheSameStdinPayloadAndNeverAsAnArgument() async throws {
-        let runner = MockRunner { _ in CommandResult(status: 0) }
+        let runner = MockRunner { _ in CommandResult(status: 0, stdout: Fixtures.addedJSON) }
         let date = Date(timeIntervalSince1970: 4_102_444_800)
-        try await client(runner).add(.login(name: "Sandbox", username: "demo", password: "sample",
+        _ = try await client(runner).add(.login(name: "Sandbox", username: "demo", password: "sample",
                                              url: nil, expiresAt: date))
         let request = try #require(runner.requests.first)
         #expect(runner.requests.count == 1)
-        #expect(request.arguments == ["vault", "add", "--stdin"])
+        #expect(request.arguments == ["vault", "add", "--stdin", "--json"])
         #expect(!request.environment.values.joined().contains("2100"))
         let input = try #require(request.standardInput)
         let json = try #require(try JSONSerialization.jsonObject(with: input) as? [String: Any])
@@ -61,10 +61,10 @@ struct RelicCLIClientTests {
 
     @Test func addSendsValuesOnlyOverStdin() async throws {
         let secret = "sk_test_synthetic_value"
-        let runner = MockRunner { _ in CommandResult(status: 0) }
-        try await client(runner).add(.api(name: "Stripe", value: secret))
+        let runner = MockRunner { _ in CommandResult(status: 0, stdout: Fixtures.addedJSON) }
+        #expect(try await client(runner).add(.api(name: "Stripe", value: secret)) == "itm_new")
         let request = try #require(runner.requests.first)
-        #expect(request.arguments == ["vault", "add", "--stdin"])
+        #expect(request.arguments == ["vault", "add", "--stdin", "--json"])
         #expect(!request.arguments.joined().contains(secret))
         #expect(!request.environment.values.joined().contains(secret))
         let body = try #require(request.standardInput)
@@ -134,6 +134,35 @@ struct RelicCLIClientTests {
         await #expect(throws: VaultError.commandFailed(status: 1, detail: "invalid password [redacted]")) {
             try await client(runner).add(.login(name: "n", username: "u", password: secret, url: nil))
         }
+    }
+
+    @Test func addFailuresHaveACodeAndAnUnclearAnswerIsNotAFailure() async {
+        let item = NewCredential.api(name: "Stripe", value: "synthetic-value")
+        let locked = MockRunner { _ in CommandResult(status: 1, stdout: ProjectFixtures.error("password_required", "No password set.")) }
+        await #expect(throws: VaultError.cliLocked(detail: "No password set.")) { try await client(locked).add(item) }
+        for answer in ["", "Added Stripe", #"{"id":"a b"}"#] {
+            let runner = MockRunner { _ in CommandResult(status: 0, stdout: Data(answer.utf8)) }
+            await #expect(throws: VaultError.outcomeUnknown) { try await client(runner).add(item) }
+        }
+        let slow = MockRunner { _ in throw CommandRunnerError.timedOut }
+        await #expect(throws: VaultError.outcomeUnknown) { try await client(slow).add(item) }
+    }
+
+    /// CLI 0.16.1 has this one text for a missing password, a missing item and everything else.
+    @Test func theVaultsGeneralTextMeansLockedOnlyForAListOnAnOlderCLI() async {
+        let text = "Vault operation failed. Check your login, item ID and encryption keys."
+        func runner(whoami: CommandResult) -> MockRunner {
+            MockRunner { $0.arguments[0] == "whoami" ? whoami : CommandResult(status: 1, stdout: ProjectFixtures.error("failed", text)) }
+        }
+        let older = runner(whoami: CommandResult(status: 1, stderr: Data("Error: unknown option '--json'".utf8)))
+        await #expect(throws: VaultError.cliLocked(detail: "The Relic CLI couldn't open your vault. Run `relic` in Terminal and enter your master password, then reload.")) {
+            try await client(older).listItems()
+        }
+        let general = VaultError.commandFailed(status: 1, detail: text)
+        await #expect(throws: general) { try await client(older).showItem("itm_a1") }
+        await #expect(throws: general) { try await client(older).add(.api(name: "n", value: "v")) }
+        let newer = runner(whoami: CommandResult(status: 0, stdout: Data(#"{"id":"u","name":"A","email":"a@example.com","plan":"Pro","canWrite":true}"#.utf8)))
+        await #expect(throws: general) { try await client(newer).listItems() }
     }
 
     @Test func showUsesFixedArgumentsAndNoStdin() async throws {
@@ -277,7 +306,7 @@ struct VaultStoreTests {
 
         await store.unlock()
         await client.setItems([Fixtures.item("new", "Webhook", kind: "secret")])
-        try await store.add(.secret(name: "  Webhook ", value: "synthetic"))
+        #expect(try await store.add(.secret(name: "  Webhook ", value: "synthetic")) == "new")
         #expect(await client.added == [.secret(name: "Webhook", value: "synthetic")])
         #expect(store.items.map(\.id) == ["new"])
         #expect(!store.isSaving)
@@ -291,6 +320,32 @@ struct VaultStoreTests {
         await #expect(throws: VaultError.cliLocked(detail: nil)) { try await store.add(.api(name: "n", value: "v")) }
         #expect(!store.isSaving)
         #expect(store.phase == .ready)
+    }
+
+    @Test func anUnclearAddLoadsTheListAgain() async {
+        let client = MockVaultClient()
+        let store = makeStore(client: client, requireAuth: false)
+        await store.unlock()
+        await client.setAddError(.outcomeUnknown)
+        await client.setItems([Fixtures.item("new", "Webhook")])
+        await #expect(throws: VaultError.outcomeUnknown) { try await store.add(.api(name: "Webhook", value: "v")) }
+        #expect(store.items.map(\.id) == ["new"])
+        #expect(!store.isSaving)
+    }
+
+    @Test func countsTheItemsThatWereLeftOut() async {
+        let client = MockVaultClient()
+        await client.setItems([Fixtures.item("1", "One")], omitted: 3)
+        let store = makeStore(client: client, requireAuth: false)
+        await store.unlock()
+        #expect(store.omitted == 3)
+        await client.setListError(.timedOut)
+        await store.reload()
+        #expect(store.omitted == 0)
+        await client.setItems([], omitted: 2)
+        await store.reload()
+        store.lock()
+        #expect(store.omitted == 0)
     }
 
     // MARK: Item detail

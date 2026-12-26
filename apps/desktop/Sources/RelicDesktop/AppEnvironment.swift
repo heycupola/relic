@@ -5,8 +5,15 @@ import RelicDesktopCore
 @MainActor
 final class AppEnvironment {
     let settings: AppSettings
+    /// The personal vault, and the lock that the projects follow.
     let store: VaultStore
+    let projects: ProjectStore
     let browser: VaultBrowserModel
+    let navigation: NavigationModel
+    let secrets: SecretsModel
+    let router: WindowRouter
+    let feedback: WindowFeedback
+    let actions: ProjectActions
     let approvals = ApprovalController()
     let updates: UpdateController
     let validator = ExecutableValidator()
@@ -19,6 +26,10 @@ final class AppEnvironment {
     private var workspaceObservers: [NSObjectProtocol] = []
     private var distributedObservers: [NSObjectProtocol] = []
     private var idleTimer: Timer?
+    /// The fingerprint of the executable that has answered the vault's list in this run of the app.
+    private var answeringExecutable: String?
+    /// True while the projects and the account wait for the vault's first answer.
+    private var projectsWaitForVault = false
 
     init() {
         let settings = AppSettings()
@@ -26,21 +37,45 @@ final class AppEnvironment {
         let runner = ProcessCommandRunner()
         self.settings = settings
         self.updates = UpdateController()
+        let makeClient: @MainActor () -> RelicCLIClient? = {
+            settings.trustedExecutable.map { trusted in
+                RelicCLIClient(
+                    trusted: trusted,
+                    verify: { candidate throws(ExecutableTrustError) in try validator.verify(candidate) },
+                    runner: runner
+                )
+            }
+        }
         let store = VaultStore(
-            makeClient: {
-                settings.trustedExecutable.map { trusted in
-                    RelicCLIClient(
-                        trusted: trusted,
-                        verify: { candidate throws(ExecutableTrustError) in try validator.verify(candidate) },
-                        runner: runner
-                    )
-                }
-            },
+            makeClient: { makeClient() },
             authenticator: LocalAuthenticator(),
             requiresAuthentication: { settings.requireAuthentication }
         )
+        // A value asks every time it is shown or copied. Nothing here looks at the setting that
+        // the unlock follows, and `LocalAuthenticator` makes a new context for every prompt.
+        let projects = ProjectStore(
+            vault: store,
+            makeClient: { makeClient() },
+            authenticator: LocalAuthenticator(),
+            clipboard: SecretPasteboard()
+        )
+        let router = WindowRouter()
+        let feedback = WindowFeedback()
+        let browser = VaultBrowserModel(settings: settings, store: store, feedback: feedback)
+        let navigation = NavigationModel(settings: settings, store: projects, browser: browser)
+        let secrets = SecretsModel(settings: settings, store: projects)
         self.store = store
-        self.browser = VaultBrowserModel(settings: settings, store: store)
+        self.projects = projects
+        self.browser = browser
+        self.navigation = navigation
+        self.secrets = secrets
+        self.router = router
+        self.feedback = feedback
+        self.actions = ProjectActions(
+            store: projects, vault: store, navigation: navigation, secrets: secrets, router: router, feedback: feedback
+        )
+        navigation.onPlaceChange = { [weak self] keepsQuery in self?.placeDidChange(keepsQuery: keepsQuery) }
+        actions.undoManager = { [weak self] in self?.mainWindow.undoManager }
     }
 
     /// At login the app starts in the menu bar only. Any other launch opens the main window.
@@ -49,7 +84,10 @@ final class AppEnvironment {
         hotKeys.onPress = { [weak self] in self?.palette.toggle() }
         applyHotKey()
         installLockTriggers()
-        resetBrowserOnLock()
+        clearSessionOnLock()
+        loadProjectsOnUnlock()
+        followVaultList()
+        followProjects()
         approvals.start()
         idleTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.lockIfIdle() }
@@ -129,37 +167,147 @@ final class AppEnvironment {
 
     // MARK: Actions shared by the menus and the main window
 
-    func select(_ section: VaultSection) {
-        showMainWindow()
-        browser.section = section
+    /// The selected secret of the list in front, when the search leaves it there.
+    var selectedSecret: SecretContext? {
+        guard case .secrets(let project, let environment, let folder) = navigation.front,
+              let secret = secrets.selectedSecret(of: environment, folder: folder) else { return nil }
+        return SecretContext(project: project, environment: environment, secret: secret)
     }
 
-    /// Opens the new credential sheet, or starts unlocking when the vault is locked.
-    func newCredential() {
+    /// What the toolbar's "+" and File > New create: a row of the list in front.
+    var newItem: NewItem {
+        switch navigation.front {
+        case .vault:
+            return NewItem(kind: .credential, isEnabled: store.phase == .ready)
+        case .project(let project):
+            return NewItem(kind: .environment, isEnabled: project.permissions.canChange && !projects.isChanging)
+        case .secrets(let project, let environment, _):
+            let isListed = secrets.phase(of: environment.id) == .ready
+            return NewItem(
+                kind: .secret, isEnabled: isListed && project.permissions.canChange && !projects.isChanging
+            )
+        case .pending, .projectsFailed:
+            // Nothing is listed yet. The title is the one that the saved place will have.
+            if case .project = navigation.place { return NewItem(kind: .environment, isEnabled: false) }
+            return NewItem(kind: .secret, isEnabled: false)
+        }
+    }
+
+    /// Opens the sheet for a new row of the list in front, or starts unlocking when the app is locked.
+    func createNewItem() {
         showMainWindow()
         guard store.isUnlocked else {
             unlock()
             return
         }
-        guard store.phase == .ready else { return }
-        browser.isAddingCredential = true
+        guard newItem.isEnabled else { return }
+        switch navigation.front {
+        case .vault:
+            router.present(.newCredential)
+        case .project(let project):
+            router.present(.newEnvironment(in: project.id))
+        case .secrets(_, let environment, let folder):
+            router.present(.newSecret(in: environment.id, folder: folder?.id))
+        case .pending, .projectsFailed:
+            break
+        }
     }
 
-    /// Reloads the list and the selected item's detail, or starts unlocking when locked.
+    func select(_ section: VaultSection) {
+        showMainWindow()
+        navigation.select(.vault(section), revealing: true)
+    }
+
+    /// Reloads what is on screen: the vault's list and its open item, the projects, the list or
+    /// the page in front, an open history and the account. Starts unlocking when locked.
     func reload() {
         guard store.isUnlocked else {
             unlock()
             return
         }
         store.noteActivity()
+        if !showsLists {
+            // The session ended and both stores are empty. The projects wait until the vault's
+            // list says whether the CLI works again.
+            Task {
+                await store.reload()
+                if showsLists { loadProjectsAndAccount() }
+            }
+            return
+        }
         Task {
             await store.reload()
             if let id = browser.selection { await store.loadDetail(for: id) }
         }
+        Task { await reloadProjects() }
+        Task { await projects.reloadAccount() }
+    }
+
+    /// The environment in front has to be in the new project list before its secrets are asked for.
+    private func reloadProjects() async {
+        await projects.reloadProjects()
+        switch navigation.front {
+        case .secrets(_, let environment, _):
+            await projects.reloadSecrets(in: environment.id)
+        case .project(let project):
+            await projects.reloadRotation(ofProject: project.id)
+        case .vault, .pending, .projectsFailed:
+            break
+        }
+        if let ref = projects.history?.ref { await projects.loadHistory(of: ref) }
     }
 
     func unlock() {
         Task { await store.unlock() }
+    }
+
+    /// Whether the window has lists to show. A failed vault list keeps them when the projects can
+    /// still work: only an error about the session takes them away.
+    var showsLists: Bool {
+        switch store.phase {
+        case .ready, .loading: true
+        case .failed(let error): !error.isAboutSession
+        case .needsSetup, .locked, .authenticating: false
+        }
+    }
+
+    // MARK: Search and Esc
+
+    /// The search text of the list in front.
+    var searchText: String {
+        get { isVaultInFront ? browser.query : secrets.query }
+        set {
+            if isVaultInFront { browser.query = newValue } else { secrets.query = newValue }
+        }
+    }
+
+    /// Whether the list in front has rows to search in.
+    var canSearch: Bool {
+        switch navigation.front {
+        case .vault: store.phase == .ready
+        case .secrets(_, let listed, _): secrets.phase(of: listed.id) == .ready
+        case .pending, .projectsFailed, .project: false
+        }
+    }
+
+    private var isVaultInFront: Bool {
+        if case .vault = navigation.front { true } else { false }
+    }
+
+    /// Esc in the window closes one thing, the nearest first. False when there was nothing to close.
+    func closeNearest() -> Bool {
+        if case .shown(.version, _) = projects.values.state {
+            projects.values.hide()
+        } else if feedback.notice != nil {
+            feedback.closeNotice()
+        } else if canSearch, !searchText.isEmpty {
+            searchText = ""
+        } else if secrets.selectedVersion != nil {
+            secrets.selectedVersion = nil
+        } else {
+            return false
+        }
+        return true
     }
 
     func lock() {
@@ -201,14 +349,103 @@ final class AppEnvironment {
         store.autoLockIfIdle(timeout: TimeInterval(settings.autoLockMinutes * 60))
     }
 
+    /// Another place starts with nothing shown: no value, no history, no search text, no notice.
+    /// `keepsQuery` is for a search that moves to a wider list, where the selection stays too.
+    private func placeDidChange(keepsQuery: Bool) {
+        projects.values.hide()
+        secrets.closeHistory()
+        if !keepsQuery {
+            browser.query = ""
+            secrets.query = ""
+            secrets.selection = nil
+        }
+        feedback.closeNotice()
+    }
+
     /// Observation reports one change, before it happens, so this registers again after each lock.
-    private func resetBrowserOnLock() {
+    /// The count also goes up when the session ends, which closes sheets and wipes drafts as a lock does.
+    private func clearSessionOnLock() {
         withObservationTracking {
             _ = store.lockCount
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                self?.browser.reset()
-                self?.resetBrowserOnLock()
+                self?.clearSession()
+                self?.clearSessionOnLock()
+            }
+        }
+    }
+
+    private func clearSession() {
+        projectsWaitForVault = false
+        router.closeAll()
+        feedback.reset()
+        actions.reset()
+        browser.reset()
+        secrets.reset()
+        navigation.sessionDidEnd()
+    }
+
+    /// The projects and the account load beside the vault's list, whoever unlocked: this window
+    /// or the palette.
+    private func loadProjectsOnUnlock() {
+        withObservationTracking {
+            _ = store.isUnlocked
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.store.isUnlocked { self.loadProjectsAndAccount() }
+                self.loadProjectsOnUnlock()
+            }
+        }
+    }
+
+    /// The selected place follows the project list, whether or not the sidebar is on screen.
+    private func followProjects() {
+        withObservationTracking {
+            _ = projects.state
+            _ = projects.projects
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                self?.navigation.reconcile()
+                self?.followProjects()
+            }
+        }
+    }
+
+    /// The first time an executable is asked in a run of the app, the projects and the account
+    /// wait for the vault's list. macOS can ask about the CLI's keychain item, and three commands
+    /// at once would have it ask three times. Once the list has answered they load beside it.
+    private func loadProjectsAndAccount() {
+        guard let executable = settings.trustedExecutable?.sha256 else { return }
+        if vaultListHasAnswered { answeringExecutable = executable }
+        guard answeringExecutable == executable else {
+            projectsWaitForVault = true
+            return
+        }
+        projectsWaitForVault = false
+        Task { await projects.loadProjects() }
+        Task { await projects.loadAccount() }
+    }
+
+    /// The CLI ran and the lists are still there: the vault's list loaded, or it failed for a
+    /// reason that is not about the session.
+    private var vaultListHasAnswered: Bool {
+        switch store.phase {
+        case .ready: true
+        case .failed(let error): !error.isAboutSession
+        case .needsSetup, .locked, .authenticating, .loading: false
+        }
+    }
+
+    /// Starts what waited for the vault's first answer.
+    private func followVaultList() {
+        withObservationTracking {
+            _ = store.phase
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if self.projectsWaitForVault, self.vaultListHasAnswered { self.loadProjectsAndAccount() }
+                self.followVaultList()
             }
         }
     }
@@ -226,6 +463,26 @@ final class AppEnvironment {
             distributedObservers.append(distributed.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.store.lock() }
             })
+        }
+    }
+}
+
+/// The command behind the toolbar's "+" and the File menu's first item.
+struct NewItem: Equatable {
+    enum Kind {
+        case credential
+        case environment
+        case secret
+    }
+
+    let kind: Kind
+    let isEnabled: Bool
+
+    var title: String {
+        switch kind {
+        case .credential: "New Credential"
+        case .environment: "New Environment"
+        case .secret: "New Secret"
         }
     }
 }

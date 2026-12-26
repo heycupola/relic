@@ -1,0 +1,40 @@
+import Foundation
+
+/// The signed-in person, as `relic whoami --json` reports them.
+public struct Account: Equatable, Sendable {
+    public let id: String
+    public let email: String
+    public let name: String?
+    /// The CLI's word, such as "Pro", "Pro trial", "Team" or "No plan".
+    public let plan: String
+    public let canWrite: Bool
+
+    public init(id: String, email: String, name: String? = nil, plan: String, canWrite: Bool) {
+        self.id = id
+        self.email = email
+        self.name = name
+        self.plan = plan
+        self.canWrite = canWrite
+    }
+}
+
+enum AccountDecoder {
+    static let maxBytes = 64 * 1024
+
+    private struct Raw: Decodable {
+        let id: String
+        let name: String?
+        let email: String
+        let plan: String
+        let canWrite: Bool
+    }
+
+    static func decode(_ data: Data) throws(VaultListDecodingError) -> Account {
+        let raw = try CLIDocument.decode(Raw.self, from: data, maxBytes: maxBytes)
+        guard VaultListDecoder.isReference(raw.id) else { throw .invalidField("id") }
+        guard let email = CLIDocument.visibleLabel(raw.email) else { throw .invalidField("email") }
+        guard let plan = CLIDocument.visibleLabel(raw.plan) else { throw .invalidField("plan") }
+        return Account(id: raw.id, email: email, name: raw.name.flatMap(CLIDocument.visibleLabel), plan: plan,
+                       canWrite: raw.canWrite)
+    }
+}

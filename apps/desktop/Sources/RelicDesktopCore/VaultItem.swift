@@ -98,6 +98,17 @@ public struct VaultItem: Identifiable, Hashable, Sendable {
     }
 }
 
+public struct VaultList: Equatable, Sendable {
+    public let items: [VaultItem]
+    /// Rows that broke a rule and were left out.
+    public let omitted: Int
+
+    public init(items: [VaultItem], omitted: Int = 0) {
+        self.items = items
+        self.omitted = omitted
+    }
+}
+
 public enum VaultListDecodingError: Error, Equatable, Sendable {
     case tooLarge
     case malformed
@@ -106,7 +117,8 @@ public enum VaultListDecodingError: Error, Equatable, Sendable {
 }
 
 /// Decodes `relic vault list --json`. Only the documented metadata keys are read;
-/// anything else in the payload (including value-like keys) is ignored and dropped.
+/// anything else in the payload (including value-like keys) is ignored and dropped. An odd row is left
+/// out and counted, as in `CLIDocument`.
 public enum VaultListDecoder {
     public static let defaultMaxBytes = 8 * 1024 * 1024
     public static let defaultMaxItems = 10_000
@@ -126,59 +138,62 @@ public enum VaultListDecoder {
         _ data: Data,
         maxBytes: Int = defaultMaxBytes,
         maxItems: Int = defaultMaxItems
-    ) throws(VaultListDecodingError) -> [VaultItem] {
-        guard data.count <= maxBytes else { throw .tooLarge }
-        let raws: [Raw]
-        do {
-            raws = try JSONDecoder().decode([Raw].self, from: data)
-        } catch {
-            throw .malformed
-        }
-        guard raws.count <= maxItems else { throw .tooManyItems }
+    ) throws(VaultListDecodingError) -> VaultList {
+        let rows = try CLIDocument.decode([CLIDocument.Row<Raw>].self, from: data, maxBytes: maxBytes)
+        guard rows.count <= maxItems else { throw .tooManyItems }
 
         let timestamp = ISO8601DateFormatter()
         timestamp.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
+        var omitted = 0
         var seen = Set<String>()
         var items: [VaultItem] = []
-        items.reserveCapacity(raws.count)
-        for raw in raws {
-            let id = raw.id
-            guard isReference(id) else { throw .invalidField("id") }
-            let kind = raw.kind
-            guard !kind.isEmpty, kind.count <= 64, !kind.unicodeScalars.contains(where: isUnsafeScalar) else {
-                throw .invalidField("kind")
+        items.reserveCapacity(rows.count)
+        for row in rows {
+            guard let raw = row.value, let item = try? validated(raw, timestamp) else {
+                omitted += 1
+                continue
             }
-            guard raw.name.count <= 1024 else { throw .invalidField("name") }
-            let revision = try integer(raw.revision, field: "revision")
-            let linkCount = try integer(raw.linkCount, field: "linkCount")
-            guard raw.updatedAt.isFinite, raw.updatedAt >= 0, raw.updatedAt < 1e15 else {
-                throw .invalidField("updatedAt")
-            }
-            var expiry: VaultExpiry?
-            if let unreadable = raw.certificateUnreadable {
-                guard !unreadable || kind == "certificate" else { throw .invalidField("certificateUnreadable") }
-                var date: Date?
-                if let text = raw.expiresAt {
-                    guard text.utf8.count == 24, let parsed = timestamp.date(from: text),
-                          timestamp.string(from: parsed) == text else { throw .invalidField("expiresAt") }
-                    date = parsed
-                }
-                expiry = VaultExpiry(date: date, certificateUnreadable: unreadable)
-            } else if raw.expiresAt != nil {
-                throw .invalidField("certificateUnreadable")
-            }
-            guard seen.insert(id).inserted else { continue }
-            items.append(VaultItem(
-                id: id,
-                name: displaySafe(raw.name),
-                kind: kind,
-                revision: revision,
-                updatedAt: Date(timeIntervalSince1970: raw.updatedAt / 1000),
-                linkCount: linkCount,
-                expiry: expiry
-            ))
+            if seen.insert(item.id).inserted { items.append(item) }
         }
-        return items
+        try CLIDocument.requireReadableRows(items.count, of: rows.count)
+        return VaultList(items: items, omitted: omitted)
+    }
+
+    private static func validated(
+        _ raw: Raw, _ timestamp: ISO8601DateFormatter
+    ) throws(VaultListDecodingError) -> VaultItem {
+        guard isReference(raw.id) else { throw .invalidField("id") }
+        let kind = raw.kind
+        guard !kind.isEmpty, kind.count <= 64, !kind.unicodeScalars.contains(where: isUnsafeScalar) else {
+            throw .invalidField("kind")
+        }
+        guard raw.name.count <= 1024 else { throw .invalidField("name") }
+        guard raw.updatedAt.isFinite, raw.updatedAt >= 0, raw.updatedAt < 1e15 else {
+            throw .invalidField("updatedAt")
+        }
+        var expiry: VaultExpiry?
+        if let unreadable = raw.certificateUnreadable {
+            guard !unreadable || kind == "certificate" else { throw .invalidField("certificateUnreadable") }
+            var date: Date?
+            if let text = raw.expiresAt {
+                // After the year 9999 the CLI prints `+010000-…`.
+                guard text.utf8.count == 24, let parsed = timestamp.date(from: text),
+                      timestamp.string(from: parsed) == text else { throw .invalidField("expiresAt") }
+                date = parsed
+            }
+            expiry = VaultExpiry(date: date, certificateUnreadable: unreadable)
+        } else if raw.expiresAt != nil {
+            throw .invalidField("certificateUnreadable")
+        }
+        return VaultItem(
+            id: raw.id,
+            name: displaySafe(raw.name),
+            kind: kind,
+            revision: try integer(raw.revision, field: "revision"),
+            updatedAt: Date(timeIntervalSince1970: raw.updatedAt / 1000),
+            linkCount: try integer(raw.linkCount, field: "linkCount"),
+            expiry: expiry
+        )
     }
 
     static func integer(_ value: Double, field: String) throws(VaultListDecodingError) -> Int {
@@ -211,12 +226,19 @@ public enum VaultListDecoder {
         }
     }
 
+    /// False for text of which nothing can be seen: spaces, unsafe characters and zero-width ones.
+    static func hasVisibleScalar(_ text: some StringProtocol) -> Bool {
+        text.unicodeScalars.contains {
+            !isUnsafeScalar($0) && !$0.properties.isWhitespace && $0.properties.generalCategory != .format
+        }
+    }
+
     static func displaySafe(_ name: String) -> String {
         var scalars = String.UnicodeScalarView()
         for scalar in name.unicodeScalars {
             scalars.append(isUnsafeScalar(scalar) ? " " : scalar)
         }
         let cleaned = String(scalars).trimmingCharacters(in: .whitespaces)
-        return cleaned.isEmpty ? "Untitled" : cleaned
+        return hasVisibleScalar(cleaned) ? cleaned : "Untitled"
     }
 }

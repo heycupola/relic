@@ -1,7 +1,8 @@
 import RelicDesktopCore
 import SwiftUI
 
-/// The middle column: the items of the selected section, or one text that says why there are none.
+/// The list column for a vault place: the items of the selected section, or one text that says
+/// why there are none.
 struct VaultItemList: View {
     let environment: AppEnvironment
     let listFocus: FocusState<Bool>.Binding
@@ -12,21 +13,6 @@ struct VaultItemList: View {
         // Relative texts go stale. A new minute draws them again without another vault read.
         TimelineView(.everyMinute) { context in
             list(now: context.date)
-        }
-        .toolbar {
-            // Pushes the button to the trailing edge of this column's part of the toolbar.
-            ToolbarItem {
-                Spacer()
-            }
-            ToolbarItem {
-                Button {
-                    environment.newCredential()
-                } label: {
-                    Label("New Credential", systemImage: "plus")
-                }
-                .help("New Credential")
-                .disabled(store.phase == .loading)
-            }
         }
     }
 
@@ -60,6 +46,9 @@ struct VaultItemList: View {
             }
             .listStyle(.inset)
             .environment(\.defaultMinListRowHeight, 44)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
+                statusLine
+            }
             .focused(listFocus)
             .contextMenu(forSelectionType: VaultItem.ID.self) { ids in
                 if let item = target(of: ids) {
@@ -79,13 +68,14 @@ struct VaultItemList: View {
                 if let selected { proxy.scrollTo(selected) }
             }
         }
-        .onAppear {
-            listFocus.wrappedValue = true
-        }
-        .onChange(of: store.phase) { _, phase in
-            // After the list loads nothing is selected. With the focus here, ↓ selects the first row.
-            if phase == .ready { listFocus.wrappedValue = true }
-        }
+        .onAppear(perform: focusAfterUnlock)
+        .onChange(of: store.phase) { focusAfterUnlock() }
+    }
+
+    /// After the list loads nothing is selected. With the focus here, ↓ selects the first row.
+    private func focusAfterUnlock() {
+        guard store.phase == .ready, environment.navigation.takeListFocus() else { return }
+        listFocus.wrappedValue = true
     }
 
     /// The item of a context menu, a double-click or Return. Only one row can be selected.
@@ -100,93 +90,64 @@ struct VaultItemList: View {
         environment.browser.copyReference(of: item)
     }
 
-    private func placeholder(now: Date) -> VaultListPlaceholder {
+    /// Items that the app couldn't read are missing from every section, so every section says so.
+    @ViewBuilder
+    private var statusLine: some View {
+        if store.phase == .ready, store.omitted > 0 {
+            StatusLine(
+                text: "\(Plural.count(store.omitted, "item")) not shown",
+                detail: "Items this app can’t read. The Relic CLI lists them."
+            )
+        }
+    }
+
+    private func placeholder(now: Date) -> ListPlaceholder {
         let browser = environment.browser
         let query = browser.query.trimmingCharacters(in: .whitespacesAndNewlines)
+        if case .failed(let error) = store.phase {
+            return ListPlaceholder(
+                title: "The vault didn’t load",
+                message: error.brief,
+                action: ListPlaceholder.Action(title: "Reload") { environment.reload() }
+            )
+        }
         if store.items.isEmpty {
-            return VaultListPlaceholder(
+            return ListPlaceholder(
                 title: "Your vault is empty",
-                action: VaultListPlaceholder.Action(title: "New Credential", isProminent: true) {
-                    environment.newCredential()
+                action: ListPlaceholder.Action(title: "New Credential", isProminent: true) {
+                    environment.createNewItem()
                 }
             )
         }
         guard query.isEmpty else {
             if browser.section == .all {
-                return VaultListPlaceholder(title: "No results for “\(query)”")
+                return ListPlaceholder(title: "No results for “\(query)”")
             }
             let elsewhere = VaultBrowser.items(
                 in: store.items, of: .all, matching: query, sortedBy: browser.sort, now: now
             )
-            return VaultListPlaceholder(
+            return ListPlaceholder(
                 title: "No results for “\(query)” in \(browser.section.title)",
                 // The query stays, and the selection with it when All Items lists the item.
-                action: elsewhere.isEmpty ? nil : VaultListPlaceholder.Action(title: "Search All Items") {
-                    browser.section = .all
+                action: elsewhere.isEmpty ? nil : ListPlaceholder.Action(title: "Search All Items") {
+                    environment.navigation.select(.vault(.all), revealing: true, keepingQuery: true)
                 }
             )
         }
         switch browser.section {
         case .review:
-            return VaultListPlaceholder(
+            return ListPlaceholder(
                 title: "Nothing to review",
                 message: "Expired items, items due within 30 days and unreadable certificates appear here."
             )
         case .kind("api"):
-            return VaultListPlaceholder(title: "No API keys")
+            return ListPlaceholder(title: "No API keys")
         case .kind("login"):
-            return VaultListPlaceholder(title: "No logins")
+            return ListPlaceholder(title: "No logins")
         case .kind("secret"):
-            return VaultListPlaceholder(title: "No secrets")
+            return ListPlaceholder(title: "No secrets")
         case .all, .kind:
-            return VaultListPlaceholder(title: "No items")
-        }
-    }
-}
-
-/// One text in the middle of the list column, with a button when there is a next step.
-struct VaultListPlaceholder: View {
-    struct Action {
-        let title: String
-        var isProminent = false
-        let perform: @MainActor () -> Void
-    }
-
-    let title: String
-    var message: String?
-    var action: Action?
-
-    var body: some View {
-        VStack(spacing: 0) {
-            Text(title)
-                .font(.system(size: 13, weight: .semibold))
-                .lineLimit(2)
-                .truncationMode(.middle)
-            if let message {
-                Text(message)
-                    .font(RelicTheme.bodyFont)
-                    .foregroundStyle(.secondary)
-                    .frame(maxWidth: 230)
-                    .padding(.top, 3)
-            }
-            if let action {
-                button(action)
-                    .padding(.top, 12)
-            }
-        }
-        .multilineTextAlignment(.center)
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-    }
-
-    @ViewBuilder
-    private func button(_ action: Action) -> some View {
-        if action.isProminent {
-            Button(action.title, action: action.perform)
-                .buttonStyle(.borderedProminent)
-                .tint(RelicTheme.electric)
-        } else {
-            Button(action.title, action: action.perform)
+            return ListPlaceholder(title: "No items")
         }
     }
 }

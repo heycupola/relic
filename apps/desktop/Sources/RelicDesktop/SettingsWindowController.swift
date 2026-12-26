@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     /// Tall enough for every section without scrolling when the window first opens.
-    private static let contentSize = NSSize(width: 560, height: 720)
+    private static let contentSize = NSSize(width: 560, height: 736)
     private static let minimumHeight: CGFloat = 400
 
     private unowned let environment: AppEnvironment

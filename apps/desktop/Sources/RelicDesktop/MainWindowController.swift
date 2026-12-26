@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 final class MainWindowController: NSObject, NSWindowDelegate {
     private static let frameName = "RelicMainWindow"
-    private static let contentSize = NSSize(width: 980, height: 640)
+    private static let contentSize = NSSize(width: 1080, height: 700)
     private static let minimumContentSize = NSSize(width: 760, height: 460)
 
     private unowned let environment: AppEnvironment
@@ -49,7 +49,14 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         }
     }
 
+    /// The window's own undo manager, which Edit > Undo follows. Nil until the window exists.
+    var undoManager: UndoManager? {
+        window?.undoManager
+    }
+
     func windowWillClose(_ notification: Notification) {
+        // A shown value isn't left on a window that nobody looks at.
+        environment.projects.values.hide()
         isOpen = false
         removeActivityMonitor()
         environment.windowDidClose()

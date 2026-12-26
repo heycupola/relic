@@ -177,20 +177,21 @@ struct SettingsView: View {
         }
     }
 
-    /// Two lines, whichever it holds.
+    /// Three lines, whichever it holds. The last sentence is there because the first switch
+    /// could be read as turning every prompt off.
     @ViewBuilder
     private var securityFooter: some View {
         if let authChangeError {
             Text(authChangeError)
                 .font(RelicTheme.metaFont)
                 .foregroundStyle(RelicTheme.warning(for: colorScheme))
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(3, reservesSpace: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         } else {
-            Text("Relic Desktop also locks when your Mac sleeps, the screen locks or the screen saver starts. Locking clears names and drafts from memory.")
+            Text("Relic Desktop also locks when your Mac sleeps, the screen locks or the screen saver starts. Locking clears names, drafts and shown values from memory.\nShowing or copying a stored value asks every time, whatever the first setting says.")
                 .font(RelicTheme.metaFont)
                 .foregroundStyle(.secondary)
-                .lineLimit(2, reservesSpace: true)
+                .lineLimit(3, reservesSpace: true)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
     }

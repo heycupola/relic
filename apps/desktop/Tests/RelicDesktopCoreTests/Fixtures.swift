@@ -62,6 +62,10 @@ enum Fixtures {
     }
     """.utf8)
 
+    static let addedJSON = Data("""
+    {"id":"itm_new","name":"Stripe","kind":"api","revision":1,"updatedAt":1700000000000,"linkCount":0}
+    """.utf8)
+
     static let listJSON = Data("""
     [
       {"id":"itm_a1","name":"Stripe test key","kind":"api","revision":3,"updatedAt":1700000000000,"linkCount":2},
@@ -109,7 +113,7 @@ struct FailingRandom: RandomByteSource {
 }
 
 actor MockVaultClient: VaultClient {
-    var listResult: Result<[VaultItem], VaultError>
+    var listResult: Result<VaultList, VaultError>
     var addError: VaultError?
     private var detailResults: [String: Result<VaultItemDetail, VaultError>] = [:]
     private(set) var listCalls = 0
@@ -120,10 +124,10 @@ actor MockVaultClient: VaultClient {
     private var holdNextShow = false
 
     init(items: [VaultItem] = [], listError: VaultError? = nil) {
-        listResult = listError.map { .failure($0) } ?? .success(items)
+        listResult = listError.map { .failure($0) } ?? .success(VaultList(items: items))
     }
 
-    func setItems(_ items: [VaultItem]) { listResult = .success(items) }
+    func setItems(_ items: [VaultItem], omitted: Int = 0) { listResult = .success(VaultList(items: items, omitted: omitted)) }
     func setListError(_ error: VaultError) { listResult = .failure(error) }
     func setAddError(_ error: VaultError?) { addError = error }
     func setDetail(_ detail: VaultItemDetail) { detailResults[detail.id] = .success(detail) }
@@ -138,7 +142,7 @@ actor MockVaultClient: VaultClient {
 
     var isHolding: Bool { gate != nil }
 
-    func listItems() async throws -> [VaultItem] {
+    func listItems() async throws -> VaultList {
         listCalls += 1
         if holdNextList {
             holdNextList = false
@@ -158,9 +162,10 @@ actor MockVaultClient: VaultClient {
         return try result.get()
     }
 
-    func add(_ credential: NewCredential) async throws {
+    func add(_ credential: NewCredential) async throws -> String {
         if let addError { throw addError }
         added.append(credential)
+        return "new"
     }
 }
 

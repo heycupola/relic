@@ -23,11 +23,16 @@ struct ItemDetailView: View {
                         .foregroundStyle(.secondary)
                 }
             } header: {
-                header
+                DetailHeader(
+                    symbol: item.symbolName, title: item.name, subtitle: item.kindDisplayName,
+                    spokenText: "\(item.name), \(item.kindDisplayName)"
+                )
             } footer: {
                 // A footer and not a row, so the box is the error's own colour from edge to edge.
                 if case .failed(let error)? = state {
-                    ItemDetailFailure(error: error, onRetry: onRetry)
+                    FailureBox(title: error.title, message: "Links and fields didn’t load.", onRetry: onRetry)
+                        // With the form's own space above a footer, about 20 points under the first group.
+                        .padding(.top, 12)
                 }
             }
             switch state {
@@ -43,48 +48,7 @@ struct ItemDetailView: View {
         .modifier(DetailContentWidth())
     }
 
-    // MARK: Header and first group
-
-    private var header: some View {
-        HStack(spacing: 12) {
-            Image(systemName: item.symbolName)
-                .font(.system(size: 20, weight: .medium))
-                .foregroundStyle(RelicTheme.glyphForeground(for: colorScheme))
-                .frame(width: 40, height: 40)
-                .background { headerTile }
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.name)
-                    .font(RelicTheme.titleFont)
-                    .tracking(RelicTheme.titleTracking)
-                    .foregroundStyle(Color.primary)
-                    .lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                    .help(item.name)
-                Text(item.kindDisplayName)
-                    .font(RelicTheme.bodyFont)
-                    .foregroundStyle(Color.secondary)
-            }
-        }
-        .textCase(nil)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        // With the form's own space under a header, about 18 points to the group.
-        .padding(.bottom, 10)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: "\(item.name), \(item.kindDisplayName)"))
-        .accessibilityAddTraits(.isHeader)
-    }
-
-    @ViewBuilder
-    private var headerTile: some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
-        if colorScheme == .dark {
-            shape.fill(RelicTheme.glyphRaisedBackground(for: colorScheme))
-        } else {
-            shape.fill(RelicTheme.glyphRaisedBackground(for: colorScheme))
-                .shadow(color: Color.black.opacity(0.05), radius: 1.5, y: 1)
-                .overlay(shape.strokeBorder(Color.black.opacity(0.07), lineWidth: 0.5))
-        }
-    }
+    // MARK: First group
 
     private var referenceRow: some View {
         LabeledContent("Reference") {
@@ -188,37 +152,6 @@ struct ItemDetailView: View {
                 .font(RelicTheme.metaFont)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: .infinity, alignment: .leading)
-        }
-    }
-}
-
-/// A tooltip only when there is something to say.
-private struct OptionalHelp: ViewModifier {
-    let text: String?
-
-    func body(content: Content) -> some View {
-        if let text {
-            content.help(text)
-        } else {
-            content
-        }
-    }
-}
-
-/// On macOS 15 and later a grouped form keeps its content at 600 points and centres it. This
-/// does the same on macOS 14, where the groups would grow as wide as the column.
-private struct DetailContentWidth: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 15.0, *) {
-            content
-        } else {
-            GeometryReader { proxy in
-                content.contentMargins(
-                    .horizontal,
-                    proxy.size.width > 640 ? (proxy.size.width - 600) / 2 : nil,
-                    for: .scrollContent
-                )
-            }
         }
     }
 }

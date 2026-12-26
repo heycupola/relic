@@ -30,7 +30,8 @@ enum HotKeyPreset: String, CaseIterable, Identifiable {
     }
 }
 
-/// Preferences only. No credential names, values or vault metadata are persisted.
+/// Preferences only. No credential names, values or vault metadata are persisted: what the window
+/// remembers about projects is their IDs.
 @MainActor
 @Observable
 final class AppSettings {
@@ -68,6 +69,31 @@ final class AppSettings {
         didSet { defaults.set(vaultSort.rawValue, forKey: Keys.vaultSort) }
     }
 
+    var secretSort: SecretSortOrder {
+        didSet { defaults.set(secretSort.rawValue, forKey: Keys.secretSort) }
+    }
+
+    /// The selected place in its saved form, after the rows above it. Empty until one is saved.
+    var placeTrail: [String] {
+        didSet { defaults.set(placeTrail, forKey: Keys.placeTrail) }
+    }
+
+    /// The sidebar's open projects and environments. Nil until the person opens or closes one.
+    var openRows: Set<String>? {
+        didSet {
+            if let openRows {
+                defaults.set(openRows.sorted(), forKey: Keys.openRows)
+            } else {
+                defaults.removeObject(forKey: Keys.openRows)
+            }
+        }
+    }
+
+    /// The sidebar's sections that the person opened or closed, by the section's key.
+    var sectionExpansion: [String: Bool] {
+        didSet { defaults.set(sectionExpansion, forKey: Keys.sectionExpansion) }
+    }
+
     init(defaults: UserDefaults = UserDefaults(suiteName: "com.relic.desktop") ?? .standard) {
         self.defaults = defaults
         trustedExecutable = defaults.data(forKey: Keys.trustedExecutable)
@@ -78,6 +104,10 @@ final class AppSettings {
         hotKey = defaults.string(forKey: Keys.hotKey).flatMap(HotKeyPreset.init(rawValue:)) ?? .controlOptionR
         clearClipboardAfterSave = defaults.bool(forKey: Keys.clearClipboard)
         vaultSort = defaults.string(forKey: Keys.vaultSort).flatMap(VaultSort.init(rawValue:)) ?? .name
+        secretSort = defaults.string(forKey: Keys.secretSort).flatMap(SecretSortOrder.init(rawValue:)) ?? .name
+        placeTrail = defaults.stringArray(forKey: Keys.placeTrail) ?? []
+        openRows = defaults.stringArray(forKey: Keys.openRows).map { Set($0) }
+        sectionExpansion = defaults.dictionary(forKey: Keys.sectionExpansion) as? [String: Bool] ?? [:]
     }
 
     private enum Keys {
@@ -87,5 +117,9 @@ final class AppSettings {
         static let hotKey = "hotKey"
         static let clearClipboard = "clearClipboardAfterSave"
         static let vaultSort = "vaultSort"
+        static let secretSort = "secretSort"
+        static let placeTrail = "placeTrail"
+        static let openRows = "openRows"
+        static let sectionExpansion = "sectionExpansion"
     }
 }

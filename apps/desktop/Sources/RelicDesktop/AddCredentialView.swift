@@ -31,6 +31,8 @@ struct AddCredentialView: View {
     @State private var reveal = false
     @State private var options: SecretGenerator.Options
     @State private var errorMessage: String?
+    /// The clipboard's change count at the last paste into the value or the password.
+    @State private var pasteChangeCount: Int?
     @FocusState private var focus: Field?
     @Environment(\.colorScheme) private var colorScheme
 
@@ -111,6 +113,7 @@ struct AddCredentialView: View {
         .frame(maxWidth: Self.sheetSize.width)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(KeyEventMonitor(handler: handleKey))
+        .modifier(PasteWatch(onPaste: notePaste))
         .onAppear {
             name = initialName
             focus = initialName.isEmpty ? .name : (kind == .login ? .username : .value)
@@ -297,6 +300,8 @@ struct AddCredentialView: View {
                 focus = .value
             }
             errorMessage = nil
+            // What is saved is no longer what was pasted.
+            pasteChangeCount = nil
             Announcer.announce("Generated a \(options.length) character value")
         } catch {
             errorMessage = switch error {
@@ -329,8 +334,8 @@ struct AddCredentialView: View {
             do {
                 try await store.add(validated)
                 guard store.isUnlocked, store.lockCount == lockCount else { return }
-                if settings.clearClipboardAfterSave {
-                    Pasteboard.clearIfContains(validated.secretValues)
+                if settings.clearClipboardAfterSave, let pasteChangeCount {
+                    Pasteboard.clear(ifUnchangedSince: pasteChangeCount)
                 }
                 let savedName = validated.name
                 wipe()
@@ -349,10 +354,18 @@ struct AddCredentialView: View {
         onCancel()
     }
 
+    /// For "Clear the clipboard after saving a pasted value". The count says after the save
+    /// whether the clipboard still holds what was pasted, so nothing is read from it.
+    private func notePaste() {
+        guard focus == .value || focus == .password else { return }
+        pasteChangeCount = Pasteboard.changeCount
+    }
+
     private func wipeSecrets() {
         value = ""
         password = ""
         reveal = false
+        pasteChangeCount = nil
     }
 
     private func wipe() {
@@ -368,7 +381,7 @@ struct AddCredentialView: View {
 
 /// Built with the macOS 26 SDK, a segmented control is as wide as its segments unless it is told
 /// to fill the width. The modifier that tells it came with that SDK, and so with Swift 6.2.
-private struct FillsWidth: ViewModifier {
+struct FillsWidth: ViewModifier {
     func body(content: Content) -> some View {
         #if compiler(>=6.2)
         if #available(macOS 26.0, *) {

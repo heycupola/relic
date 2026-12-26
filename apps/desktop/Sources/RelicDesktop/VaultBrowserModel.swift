@@ -2,14 +2,15 @@ import Foundation
 import Observation
 import RelicDesktopCore
 
-/// What the main window shows, shared by its views and the app menus.
+/// What the main window shows of the vault, shared by its views and the app menus.
 @MainActor
 @Observable
 final class VaultBrowserModel {
     @ObservationIgnored private let settings: AppSettings
     @ObservationIgnored private let store: VaultStore
-    @ObservationIgnored private var toastTask: Task<Void, Never>?
+    @ObservationIgnored private let feedback: WindowFeedback
 
+    /// Follows the sidebar's place, and keeps its last value while a project is selected there.
     /// The selection stays when the new section also lists the selected item, so the detail pane
     /// doesn't go blank between "All Items" and the item's kind. Otherwise it is cleared.
     var section: VaultSection = .all {
@@ -23,17 +24,16 @@ final class VaultBrowserModel {
 
     var query = ""
     var selection: VaultItem.ID?
-    var isAddingCredential = false
-    private(set) var toast: String?
 
     var sort: VaultSort {
         get { settings.vaultSort }
         set { settings.vaultSort = newValue }
     }
 
-    init(settings: AppSettings, store: VaultStore) {
+    init(settings: AppSettings, store: VaultStore, feedback: WindowFeedback) {
         self.settings = settings
         self.store = store
+        self.feedback = feedback
     }
 
     /// The selected item, or nil when the section or the search leaves it out of the list.
@@ -42,30 +42,15 @@ final class VaultBrowserModel {
         return VaultBrowser.items(in: [item], of: section, matching: query, sortedBy: sort, now: now).first
     }
 
-    func showToast(_ message: String) {
-        toast = message
-        Announcer.announce(message)
-        toastTask?.cancel()
-        toastTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(2.5))
-            guard !Task.isCancelled else { return }
-            self?.toast = nil
-        }
-    }
-
     func copyReference(of item: VaultItem) {
         store.noteActivity()
         Pasteboard.copyReference(item.id)
-        showToast("Copied reference")
+        feedback.showToast("Copied reference")
     }
 
     /// Clears everything that came from the vault. The section and the sort order stay.
     func reset() {
         query = ""
         selection = nil
-        isAddingCredential = false
-        toastTask?.cancel()
-        toastTask = nil
-        toast = nil
     }
 }
