@@ -1,5 +1,15 @@
 # @repo/tui
 
+## 0.5.1
+
+### Patch Changes
+
+- cc33b56: `relic member add` and the collaborators screen of the terminal UI find an account when its email was typed with capitals. The server stores emails in lowercase and compares them exactly, so `Sam@Example.com` found nobody. An email that finds nobody as it was typed is now looked up in lowercase too, and the review of `relic member add` shows the email of the account that was found.
+- Updated dependencies [cc33b56]
+- Updated dependencies [cc33b56]
+  - @repo/logger@0.0.3
+  - @repo/auth@0.0.4
+
 ## 0.5.0
 
 ### Minor Changes
