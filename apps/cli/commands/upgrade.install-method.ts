@@ -106,3 +106,19 @@ export function resolveRealPath(path: string): string {
     return path;
   }
 }
+
+/**
+ * Where the upgraded binary is. Homebrew installs each version in its own Cellar folder, so
+ * only the link in `bin` leads to the new one. Null when the path names one version for good.
+ */
+export function upgradedExecutablePath(exePath: string): string | null {
+  const normalized = exePath.replace(/\\/g, "/");
+  if (/\/node_modules\/\.(bun|pnpm)\//.test(normalized)) return null;
+  return exePath.replace(/\/Cellar\/relic\/[^/]+\/bin\/relic$/i, "/bin/relic");
+}
+
+/** The version in `relic --version` output, which a first run can print a welcome above. */
+export function parseVersionOutput(stdout: string): string | null {
+  const last = stdout.trim().split(/\r?\n/).at(-1)?.trim() ?? "";
+  return /^\d+\.\d+\.\d+\S*$/.test(last) ? last : null;
+}
