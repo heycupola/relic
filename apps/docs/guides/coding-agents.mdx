@@ -53,6 +53,10 @@ Check the directory, project, environment, argument list, and key names in the l
 
 Approval requires a macOS system dialog or a controlling Unix terminal. In clients without a prompt, use check mode. See [MCP modes and tool inputs](/development/mcp#restricted-modes) for environment and folder selection.
 
+## Keep the agent away from `.env`
+
+Check mode doesn't stop an agent from opening a `.env` file that is still on disk. Import it with [`relic import`](/guides/importing), then delete it. If you have to keep the file, [block it in your agent's settings](https://withrelic.com/blog/stop-coding-agents-reading-env-files) and test the block with a fake value.
+
 ## Follow the session with Wrapper
 
 [Wrapper](https://wrapper.sh) lets you follow your terminal on a paired phone or laptop. Relic handles the key check on the computer running your agent. Neither product needs a connection to the other.
