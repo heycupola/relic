@@ -1,14 +1,14 @@
 import type { ResolvedProfile } from "../profiles";
 import type { SecretScope } from "../types";
-import pc from "picocolors";
+import { plural, type Printer } from "../ui";
 import { findAdapterFactory, supportedTargets } from "./index";
 import {
   computePlan,
-  formatPlan,
   hasChanges,
   isProductionLikeName,
   type PushPlan,
   redact,
+  renderPlan,
   secretsToWrite,
 } from "./plan";
 import { buildReceiptDraft, type ReceiptDraft, sanitizeDestination } from "./receipts";
@@ -61,8 +61,10 @@ export interface PushContext {
   isCi: boolean;
   status(text: string): void;
   stopStatus(): void;
-  out(line?: string): void;
-  err(line?: string): void;
+  /** Results. */
+  out: Printer;
+  /** Warnings and errors. */
+  err: Printer;
 }
 
 export interface PushResult {
@@ -83,10 +85,6 @@ export function parseScopes(value: string | undefined): SecretScope[] {
     );
   }
   return [...new Set(scopes)] as SecretScope[];
-}
-
-function pluralize(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
 }
 
 function assertProfileFlags(options: PushOptions): void {
@@ -238,22 +236,13 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
     plan = computePlan(secrets, remote, prune);
     const toWrite = secretsToWrite(secrets, plan);
 
-    ctx.out();
-    for (const line of formatPlan(plan, {
-      label: adapter.label,
-      destination,
-      prune,
-      profile: profile?.name,
-    })) {
-      ctx.out(line);
-    }
-    ctx.out();
+    renderPlan(plan, { label: adapter.label, destination, profile: profile?.name }, ctx.out);
 
     const problems = adapter.validate?.(toWrite) ?? [];
     if (problems.length > 0) {
-      for (const problem of problems) ctx.err(`  ${pc.red("✗")} ${problem}`);
+      for (const problem of problems) ctx.err.fail(problem);
       throw new PushUsageError(
-        `${adapter.label} cannot accept ${pluralize(problems.length, "secret")} as-is.`,
+        `${adapter.label} cannot accept ${plural(problems.length, "secret")} as-is.`,
         profile
           ? `Rename the output in profile "${profile.name}" or fix the value in Relic.`
           : "Rename or fix them in Relic, or narrow the push with --folder or --scope.",
@@ -261,12 +250,12 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
     }
 
     if (options.dryRun) {
-      ctx.out(pc.dim("  Dry run: no changes were made."));
+      ctx.out.note("Dry run. Nothing was pushed.");
       return { exitCode: PushExitCode.Success, target, plan, applied: false };
     }
 
     if (!hasChanges(plan)) {
-      ctx.out(`  ${pc.green("✓")} ${adapter.label} is already in sync.`);
+      ctx.out.ok(`${adapter.label} is already in sync`);
       return { exitCode: PushExitCode.Success, target, plan, applied: false };
     }
 
@@ -286,7 +275,7 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
           `Apply these changes to ${adapter.label} ${destination}?`,
         );
         if (!confirmed) {
-          ctx.err(pc.dim("  Push cancelled. No changes were made."));
+          ctx.err.note("Cancelled. Nothing was pushed.");
           return { exitCode: PushExitCode.Cancelled, target, plan, applied: false };
         }
       }
@@ -294,20 +283,18 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
 
     const written = Object.keys(toWrite);
     if (written.length > 0) {
-      ctx.status(`Writing ${pluralize(written.length, "secret")} to ${adapter.label}...`);
+      ctx.status(`Writing ${plural(written.length, "secret")} to ${adapter.label}...`);
       await adapter.upsert(toWrite);
     }
     if (plan.remove.length > 0) {
-      ctx.status(`Removing ${pluralize(plan.remove.length, "secret")} from ${adapter.label}...`);
+      ctx.status(`Removing ${plural(plan.remove.length, "secret")} from ${adapter.label}...`);
       await adapter.delete(plan.remove);
     }
     ctx.stopStatus();
 
     const summary = [`${plan.add.length} added`, `${plan.update.length} updated`];
     if (prune) summary.push(`${plan.remove.length} removed`);
-    ctx.out(
-      `  ${pc.green("✓")} Pushed to ${adapter.label} ${pc.dim(destination)} ${pc.dim(`(${summary.join(", ")})`)}`,
-    );
+    ctx.out.ok(`Pushed to ${adapter.label} ${destination} (${summary.join(", ")})`);
 
     const result: PushResult = { exitCode: PushExitCode.Success, target, plan, applied: true };
     if (recorder && (written.length || plan.remove.length)) {
@@ -324,10 +311,10 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
         });
         await recorder.record(draft);
         result.receipt = "recorded";
-        ctx.out(pc.dim("  Recorded a local deployment receipt (names only)."));
+        ctx.out.detail("Recorded a local deployment receipt (names only)");
       } catch {
         result.receipt = "failed";
-        ctx.err(pc.yellow("  The push succeeded, but no local deployment receipt was recorded."));
+        ctx.err.warn("The push succeeded, but no local deployment receipt was recorded");
       }
     }
     return result;
@@ -337,15 +324,13 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
 
     const upgradeUrl = (err as { upgradeUrl?: unknown } | null)?.upgradeUrl;
     if (typeof upgradeUrl === "string") {
-      ctx.err(`  ${pc.red("✗")} ${message}`);
-      ctx.err(pc.dim(`    Upgrade at: ${upgradeUrl}`));
+      ctx.err.fail(message);
+      ctx.err.detail(`Upgrade at ${upgradeUrl}`);
       return { exitCode: PushExitCode.Failure, target, plan, applied: false };
     }
 
-    ctx.err(`  ${pc.red("✗")} ${message}`);
-    if (err instanceof PushError && err.hint) {
-      ctx.err(`    ${pc.dim(err.hint)}`);
-    }
+    ctx.err.fail(message);
+    if (err instanceof PushError && err.hint) ctx.err.detail(err.hint);
     return {
       exitCode: err instanceof PushError ? err.exitCode : PushExitCode.Failure,
       target,

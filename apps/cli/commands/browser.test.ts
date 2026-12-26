@@ -12,7 +12,8 @@ import {
   loadHostTemplates,
   uninstallBrowserHosts,
 } from "../lib/browser-host-install";
-import { formatInstallResult, formatUninstallResult } from "./browser";
+import { capturePrinter } from "../lib/ui.capture";
+import { renderInstallResult, renderUninstallResult } from "./browser";
 
 const EXTENSION_ID = "abcdefghijklmnopabcdefghijklmnop";
 const OTHER_EXTENSION_ID = "bbcdefghijklmnopabcdefghijklmnop";
@@ -502,7 +503,9 @@ describe("browser install and uninstall", () => {
     const result = await uninstallBrowserHosts({ platform: "linux", home: "/home/dev", io });
     expect(result.removed).toEqual([]);
     expect(calls.some((call) => call.op === "rm")).toBe(false);
-    expect(formatUninstallResult(result)).toContain("not installed");
+    const { lines, to } = capturePrinter();
+    renderUninstallResult(result, to);
+    expect(lines).toEqual([expect.stringMatching(/^\S The browser hosts are not installed$/)]);
   });
 
   test("installs and removes real Linux files for both hosts with mode 700", async () => {
@@ -548,10 +551,19 @@ describe("browser install and uninstall", () => {
         });
       }
     }
-    expect(formatInstallResult(installed)).toContain(saveWrapper);
-    expect(formatInstallResult(installed)).toContain(fillWrapper);
+    const printed = capturePrinter();
+    renderInstallResult(installed, printed.to);
+    expect(printed.lines[0]).toMatch(/^\S Installed the browser hosts for chrome-extension:/);
+    expect(printed.lines[0]).toContain(EXTENSION_ID);
+    expect(printed.lines.slice(1)).toEqual(installed.written.map((path) => `  Wrote ${path}`));
 
     const removed = await uninstallBrowserHosts({ platform: "linux", home });
+    const uninstalled = capturePrinter();
+    renderUninstallResult(removed, uninstalled.to);
+    expect(uninstalled.lines).toEqual([
+      expect.stringMatching(/^\S Removed the browser hosts$/),
+      ...removed.removed.map((path) => `  Removed ${path}`),
+    ]);
     expect(removed.removed).toContain(saveWrapper);
     expect(removed.removed).toContain(fillWrapper);
     expect(removed.removed).toContain(saveDir);

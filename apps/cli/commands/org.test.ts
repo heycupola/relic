@@ -10,12 +10,16 @@ import {
   unwrapProjectKey,
 } from "@repo/crypto";
 import type { ResourceApi } from "../lib/resources";
+import { plain } from "../lib/ui.capture";
 import type { MemberApi } from "./member";
 import {
   type OrgApi,
   orgApprove,
   type OrgCommandDeps,
+  orgList,
+  orgProjects,
   orgRotate,
+  orgRotations,
   orgWaiting,
   type PendingGrant,
   selectGrants,
@@ -36,7 +40,7 @@ beforeAll(async () => {
 beforeEach(() => {
   output = [];
   spy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
-    output.push(args.map(String).join(" "));
+    output.push(plain(args.map(String).join(" ")));
   });
 });
 
@@ -113,6 +117,18 @@ describe("org waiting", () => {
     ]);
     expect(output.join("")).not.toContain("wrapped-key");
   });
+
+  test("prints a table and the next step", async () => {
+    const { deps } = setup({ listPendingKeyGrants: async () => [pending("wrapped-key")] });
+    await orgWaiting({}, deps);
+    expect(output).toEqual([
+      "PROJECT  EMAIL            NAME   STATUS",
+      "Api      alice@acme.test  Alice  ready to approve",
+      "Api      new@acme.test    New    hasn't set a master password",
+      "",
+      "Give them access with relic org approve",
+    ]);
+  });
 });
 
 describe("org approve", () => {
@@ -153,7 +169,7 @@ describe("org approve", () => {
       false,
     );
     await orgApprove([], {}, deps);
-    expect(output.join("\n")).toContain("alice@acme.test");
+    expect(output.slice(0, 3)).toEqual(["Api", "└─ alice@acme.test  Alice", ""]);
     expect(output.join("\n")).not.toContain("new@acme.test");
     expect(confirms).toHaveLength(1);
     expect(output.at(-1)).toContain("Nobody got access");
@@ -227,5 +243,61 @@ describe("org rotate", () => {
 
     await orgRotate("web", { yes: true, json: true }, deps);
     expect(json().error.code).toBe("project_not_found");
+  });
+});
+
+describe("org tables", () => {
+  test("lists organizations", async () => {
+    const { deps } = setup({});
+    await orgList({}, deps);
+    expect(output).toEqual(["NAME  SLUG  ROLE   ID", "Acme  acme  owner  org_1"]);
+  });
+
+  test("lists projects and says who waits for access", async () => {
+    const project = { id: "proj_1", name: "Api", memberCount: 12, canManage: true };
+    const { deps } = setup({
+      listOrganizationProjects: async () => ({
+        canAddProjects: true,
+        projects: [
+          { ...project, organizationAccess: "viewer", role: "admin" },
+          { ...project, id: "proj_2", organizationAccess: "none", role: null },
+        ],
+      }),
+    });
+    await orgProjects({}, deps);
+    expect(output).toEqual([
+      "NAME  YOUR ROLE           EVERY MEMBER  PEOPLE  ID",
+      "Api   admin               viewer            12  proj_1",
+      "Api   waiting for access  none              12  proj_2",
+    ]);
+  });
+
+  test("lists key rotations and how to finish one", async () => {
+    const { deps } = setup({
+      listPendingKeyRotations: async () => [
+        {
+          id: "rotation_1",
+          projectId: "proj_1",
+          projectName: "Api",
+          revokedUserEmail: null,
+          requestedAt: 0,
+        },
+      ],
+    });
+    await orgRotations({}, deps);
+    expect(output).toEqual([
+      "PROJECT  REMOVED  SINCE       PROJECT ID",
+      "Api      unknown  1970-01-01  proj_1",
+      "",
+      "Finish one with relic org rotate <project>",
+    ]);
+  });
+
+  test("is one line when there is nothing to list", async () => {
+    const { deps } = setup({ listPendingKeyRotations: async () => [] });
+    await orgRotations({}, deps);
+    expect(output).toEqual([
+      expect.stringMatching(/^\S No project key is waiting for a rotation$/),
+    ]);
   });
 });

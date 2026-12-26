@@ -3,7 +3,6 @@ import { getPasswordFromStorage } from "@repo/auth";
 import { decryptPrivateKeyWithPassword } from "@repo/crypto";
 import { createLogger, trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import pc from "picocolors";
 import {
   type AccessDeps,
   AccessRequestError,
@@ -37,6 +36,7 @@ import {
 import { buildChildEnv } from "../lib/env";
 import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 import { commandExists, getAuthMode, isCiEnvironment, runWithEnv } from "./run";
 
 const log = createLogger("cli");
@@ -141,8 +141,8 @@ async function fail(spinner: Ora | null, err: unknown): Promise<never> {
   if (isProPlanErrorCode(code) && spinner) {
     await failWithUpgradePrompt(spinner, message, UPGRADE_URL);
   }
-  if (spinner) spinner.fail(pc.red(message));
-  else console.error(pc.red(message));
+  if (spinner) spinner.fail(message);
+  else ui.err.fail(message);
   return exitWithTelemetry(1);
 }
 
@@ -155,20 +155,14 @@ function formatTime(timestamp: number): string {
   return new Date(timestamp).toLocaleString();
 }
 
-function statusLabel(request: AccessRequestSummary, now = Date.now()): string {
+function statusLabel(request: AccessRequestSummary, now: number): string {
   switch (request.status) {
-    case "pending":
-      return pc.yellow("pending");
     case "approved":
-      return pc.green(`approved, ${formatDuration((request.expiresAt ?? now) - now)} left`);
-    case "expired":
-      return pc.dim("expired");
+      return `approved, ${formatDuration((request.expiresAt ?? now) - now)} left`;
     case "invalidated":
-      return pc.red(
-        `invalidated${request.endReason ? ` (${request.endReason.replaceAll("_", " ")})` : ""}`,
-      );
+      return `invalidated${request.endReason ? ` (${request.endReason.replaceAll("_", " ")})` : ""}`;
     default:
-      return pc.red(request.status);
+      return request.status;
   }
 }
 
@@ -227,6 +221,36 @@ async function resolveEnvironmentByName(
   return match;
 }
 
+export function renderSentRequest(request: AccessRequestSummary, to: ui.Printer = ui.out): void {
+  const id = toTerminalText(request.id);
+  to.blank();
+  to.kv([
+    ["ID", id],
+    ["Source", location(request)],
+    ["Keys", selectionLabel(request)],
+    ["Duration", `${formatDuration(request.requestedDurationMs)} once approved`],
+    ["Your key", formatFingerprint(request.recipientKeyFingerprint)],
+  ]);
+  to.blank();
+  to.hint(
+    `Send the ID and your key fingerprint to the project owner. They approve with \`relic access approve ${id}\`.`,
+  );
+  to.hint(`Once approved, run your command with \`relic access run ${id} -- <command>\`.`);
+}
+
+export function renderOverride(request: AccessRequestSummary, to: ui.Printer = ui.out): void {
+  to.blank();
+  to.kv([
+    ["ID", toTerminalText(request.id)],
+    ["Source", location(request)],
+    ["Keys", selectionLabel(request)],
+    ["Expires", formatTime(request.expiresAt ?? Date.now())],
+    ["Reason", toTerminalText(request.reason ?? "")],
+  ]);
+  to.blank();
+  to.hint("Every project owner was notified and the override was written to the audit log.");
+}
+
 export async function accessRequest(options: AccessRequestOptions): Promise<void> {
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
@@ -258,22 +282,8 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
       return;
     }
 
-    spinner?.succeed(pc.green("Access request sent"));
-    const id = toTerminalText(request.id);
-    console.log();
-    console.log(`  ID        ${pc.cyan(id)}`);
-    console.log(`  Source    ${location(request)}`);
-    console.log(`  Keys      ${selectionLabel(request)}`);
-    console.log(`  Duration  ${formatDuration(request.requestedDurationMs)} once approved`);
-    console.log(`  Your key  ${formatFingerprint(request.recipientKeyFingerprint)}`);
-    console.log();
-    console.log(
-      pc.dim("  Send the ID and your key fingerprint to the project owner. They approve with:"),
-    );
-    console.log(pc.dim(`    relic access approve ${id}`));
-    console.log(pc.dim("  Once approved, run your command with:"));
-    console.log(pc.dim(`    relic access run ${id} -- <command>`));
-    console.log();
+    spinner?.succeed("Access request sent");
+    renderSentRequest(request);
   } catch (err) {
     await fail(spinner, err);
   }
@@ -297,11 +307,9 @@ export async function accessProtect(
       environment_id: environment.id,
     });
     spinner.succeed(
-      pc.green(
-        isProtected
-          ? `${toTerminalText(environment.name)} is now protected. Reads need an approved grant or break-glass override.`
-          : `${toTerminalText(environment.name)} is no longer protected.`,
-      ),
+      isProtected
+        ? `${toTerminalText(environment.name)} is now protected. Reads need an approved grant or break-glass override.`
+        : `${toTerminalText(environment.name)} is no longer protected`,
     );
   } catch (err) {
     await fail(spinner, err);
@@ -338,54 +346,71 @@ export async function accessOverride(options: AccessOverrideOptions): Promise<vo
       return;
     }
 
-    spinner?.succeed(pc.green("Break-glass override recorded"));
-    console.log();
-    console.log(`  ID        ${pc.cyan(toTerminalText(request.id))}`);
-    console.log(`  Source    ${location(request)}`);
-    console.log(`  Keys      ${selectionLabel(request)}`);
-    console.log(`  Expires   ${formatTime(request.expiresAt ?? Date.now())}`);
-    console.log(`  Reason    ${toTerminalText(request.reason ?? "")}`);
-    console.log();
-    console.log(
-      pc.dim("  Every project owner was notified and the override was written to the audit log."),
-    );
-    console.log();
+    spinner?.succeed("Break-glass override recorded");
+    renderOverride(request);
   } catch (err) {
     await fail(spinner, err);
   }
 }
 
-function kindLabel(request: AccessRequestSummary): string {
-  if (request.kind !== "protected_read") return "";
-  return request.via === "break_glass" ? " (break-glass override)" : " (protected environment)";
+function kindLabel(request: AccessRequestSummary): string | null {
+  if (request.kind !== "protected_read") return null;
+  return request.via === "break_glass" ? "break-glass override" : "protected environment";
 }
 
-function printIncoming(request: IncomingAccessRequest): void {
-  const who = request.requester.email ?? request.requester.id;
-  const unverified = request.requester.emailVerified ? "" : pc.red(" (email not verified)");
-  console.log(
-    `  ${pc.bold(toTerminalText(request.id))}  ${statusLabel(request)}${pc.dim(kindLabel(request))}`,
-  );
-  console.log(
-    `    From:     ${toTerminalText(who)}${unverified}  ${pc.dim(formatFingerprint(request.recipientKeyFingerprint, 4))}`,
-  );
-  console.log(`    Project:  ${toTerminalText(request.projectName)}`);
-  console.log(`    Asked:    ${location(request)} ${pc.dim("(as typed by the requester)")}`);
-  console.log(`    Keys:     ${selectionLabel(request)}`);
-  if (request.reason) console.log(`    Reason:   ${toTerminalText(request.reason)}`);
-  console.log(`    Filed:    ${formatTime(request.createdAt)}`);
-  console.log();
+function renderIncoming(request: IncomingAccessRequest, to: ui.Printer, now: number): void {
+  const who = toTerminalText(request.requester.email ?? request.requester.id);
+  to.kv([
+    ["ID", toTerminalText(request.id)],
+    ["Status", statusLabel(request, now)],
+    ["Type", kindLabel(request)],
+    ["From", request.requester.emailVerified ? who : `${who} (email not verified)`],
+    ["Key", formatFingerprint(request.recipientKeyFingerprint, 4)],
+    ["Project", toTerminalText(request.projectName)],
+    ["Asked for", `${location(request)} ${ui.secondary("(as typed by the requester)")}`],
+    ["Keys", selectionLabel(request)],
+    ["Reason", request.reason ? toTerminalText(request.reason) : null],
+    ["Filed", formatTime(request.createdAt)],
+  ]);
 }
 
-function printOwn(request: AccessRequestSummary): void {
-  console.log(
-    `  ${pc.bold(toTerminalText(request.id))}  ${statusLabel(request)}${pc.dim(kindLabel(request))}`,
-  );
-  console.log(`    Project:  ${pc.dim(toTerminalText(request.projectId))}`);
-  console.log(`    Source:   ${location(request)}`);
-  console.log(`    Keys:     ${selectionLabel(request)}`);
-  console.log(`    Filed:    ${formatTime(request.createdAt)}`);
-  console.log();
+function renderOwn(request: AccessRequestSummary, to: ui.Printer, now: number): void {
+  to.kv([
+    ["ID", toTerminalText(request.id)],
+    ["Status", statusLabel(request, now)],
+    ["Type", kindLabel(request)],
+    ["Project", toTerminalText(request.projectId)],
+    ["Source", location(request)],
+    ["Keys", selectionLabel(request)],
+    ["Filed", formatTime(request.createdAt)],
+  ]);
+}
+
+/**
+ * One block for each request, not a table: a table cuts wide cells in a narrow terminal, and the
+ * ID is the only way to name a request, while the keys are what the owner is asked for.
+ */
+export function renderAccessList(
+  incoming: IncomingAccessRequest[],
+  own: AccessRequestSummary[],
+  to: ui.Printer = ui.out,
+  now = Date.now(),
+): void {
+  if (incoming.length > 0) {
+    to.title("Requests to your projects");
+    for (const request of incoming) {
+      to.blank();
+      renderIncoming(request, to, now);
+    }
+  }
+  if (own.length > 0) {
+    if (incoming.length > 0) to.blank();
+    to.title("Your requests");
+    for (const request of own) {
+      to.blank();
+      renderOwn(request, to, now);
+    }
+  }
 }
 
 export async function accessList(options: AccessListOptions): Promise<void> {
@@ -417,70 +442,49 @@ export async function accessList(options: AccessListOptions): Promise<void> {
     }
 
     if (incoming.length === 0 && own.length === 0) {
-      console.log(pc.dim(`\n  No ${includeClosed ? "" : "open "}access requests.\n`));
+      ui.out.note(`No ${includeClosed ? "" : "open "}access requests`);
       return;
     }
-    console.log();
-    if (incoming.length > 0) {
-      console.log(pc.white("  Requests to your projects"));
-      console.log();
-      for (const request of incoming) printIncoming(request);
-    }
-    if (own.length > 0) {
-      console.log(pc.white("  Your requests"));
-      console.log();
-      for (const request of own) printOwn(request);
-    }
+    renderAccessList(incoming, own);
   } catch (err) {
     await fail(spinner, err);
   }
 }
 
-function printReview({
-  review,
-  recipientKeyFingerprint,
-  durationMs,
-}: VerifiedReview & { durationMs: number }): void {
-  const { request } = review;
+/** What the approver checks. The source is the project's own, with the requester's text beside it. */
+export function renderAccessReview(
+  { review, recipientKeyFingerprint, durationMs }: VerifiedReview & { durationMs: number },
+  to: ui.Printer = ui.out,
+): void {
+  const { request, source } = review;
   const name = request.requester.name ? `${toTerminalText(request.requester.name)} ` : "";
-  console.log();
-  console.log(`  ${pc.bold("Access request")} ${pc.dim(toTerminalText(request.id))}`);
-  console.log();
-  console.log(`  From      ${name}<${toTerminalText(request.requester.email ?? "")}>`);
-  console.log(`  Key       ${pc.cyan(formatFingerprint(recipientKeyFingerprint))}`);
-  const source = review.source;
   const canonical = location({
     environment: source.environmentName ?? "",
     folder: source.folderName,
   });
   const typed = location(request);
-  console.log(`  Project   ${toTerminalText(request.projectName)}`);
-  console.log(
-    `  Source    ${pc.bold(canonical)}${typed === canonical ? "" : pc.dim(` (requested as "${typed}")`)}`,
-  );
-  console.log(`  Keys      ${selectionLabel(request)}`);
-  console.log(
-    `  Duration  ${formatDuration(durationMs)} (until ${formatTime(Date.now() + durationMs)})`,
-  );
-  if (request.reason) console.log(`  Reason    ${toTerminalText(request.reason)}`);
-  console.log();
+  to.kv([
+    ["Request", toTerminalText(request.id)],
+    ["From", `${name}<${toTerminalText(request.requester.email ?? "")}>`],
+    ["Key", formatFingerprint(recipientKeyFingerprint)],
+    ["Project", toTerminalText(request.projectName)],
+    ["Source", typed === canonical ? canonical : `${canonical} (requested as "${typed}")`],
+    ["Keys", selectionLabel(request)],
+    ["Duration", `${formatDuration(durationMs)} (until ${formatTime(Date.now() + durationMs)})`],
+    ["Reason", request.reason ? toTerminalText(request.reason) : null],
+  ]);
+  to.blank();
   if (request.kind === "protected_read") {
-    console.log(
-      pc.dim(
-        "  This grant lets the requester read this protected location until it expires or is revoked.",
-      ),
+    to.hint(
+      "This grant lets the requester read this protected location until it expires or is revoked.",
     );
   } else {
-    console.log(
-      pc.dim(
-        "  Check the key fingerprint with the requester over a channel you trust before approving.",
-      ),
+    to.hint(
+      "Check the key fingerprint with the requester over a channel you trust before approving.",
     );
-    console.log(
-      pc.dim("  They receive these values only, never the project key, until the grant expires."),
-    );
+    to.hint("They receive these values only, never the project key, until the grant expires.");
   }
-  console.log();
+  to.blank();
 }
 
 async function confirmByTypingEmail(email: string): Promise<boolean> {
@@ -507,7 +511,7 @@ export async function accessApprove(id: string, options: AccessApproveOptions): 
       durationMs,
       async confirm(verified) {
         spinner.stop();
-        printReview(verified);
+        renderAccessReview(verified);
         const confirmed = await confirmByTypingEmail(verified.review.request.requester.email!);
         if (confirmed) spinner.start("Encrypting the selected values for the requester...");
         return confirmed;
@@ -515,7 +519,7 @@ export async function accessApprove(id: string, options: AccessApproveOptions): 
     });
 
     if (!outcome.approved) {
-      p.cancel("Not approved");
+      ui.out.note("Cancelled. Nothing was approved.");
       return;
     }
     trackEvent("cli_access_approved", {
@@ -523,13 +527,11 @@ export async function accessApprove(id: string, options: AccessApproveOptions): 
       duration_ms: outcome.expiresAt - Date.now(),
     });
     spinner.succeed(
-      pc.green(
-        outcome.keyCount === 0
-          ? `Approved access until ${formatTime(outcome.expiresAt)}`
-          : `Approved ${outcome.keyCount} key${outcome.keyCount !== 1 ? "s" : ""} until ${formatTime(outcome.expiresAt)}`,
-      ),
+      outcome.keyCount === 0
+        ? `Approved access until ${formatTime(outcome.expiresAt)}`
+        : `Approved ${ui.plural(outcome.keyCount, "key")} until ${formatTime(outcome.expiresAt)}`,
     );
-    console.log(pc.dim(`  Revoke early with: relic access revoke ${id}`));
+    ui.out.detail(`Revoke it early with \`relic access revoke ${id}\``);
   } catch (err) {
     await fail(spinner, err);
   }
@@ -542,7 +544,7 @@ export async function accessDeny(id: string): Promise<void> {
     spinner.text = "Denying request...";
     await accessApi().deny(id);
     trackEvent("cli_access_denied", {});
-    spinner.succeed(pc.green("Request denied"));
+    spinner.succeed("Request denied");
   } catch (err) {
     await fail(spinner, err);
   }
@@ -560,7 +562,7 @@ export async function accessRevoke(id: string): Promise<void> {
       denied: "Request denied",
       cancelled: "Request withdrawn",
     };
-    spinner.succeed(pc.green(messages[status]));
+    spinner.succeed(messages[status]);
   } catch (err) {
     await fail(spinner, err);
   }
@@ -572,7 +574,7 @@ export async function accessRun(
   options: AccessRunOptions,
 ): Promise<void> {
   if (command.length === 0) {
-    console.error(pc.red("Error: No command specified"));
+    ui.err.fail("No command specified");
     return exitWithTelemetry(1);
   }
 
@@ -585,15 +587,13 @@ export async function accessRun(
     const childEnv = options.inheritEnv ? buildChildEnv(process.env, secrets) : secrets;
     const program = command[0]!;
     if (!commandExists(program, childEnv.PATH ?? process.env.PATH)) {
-      spinner.fail(pc.red(`command not found: ${program}`));
+      spinner.fail(`Command not found: ${program}`);
       return exitWithTelemetry(COMMAND_NOT_FOUND_EXIT_CODE);
     }
 
     const count = grant.keys.length;
     spinner.succeed(
-      pc.green(
-        `Injected ${count} granted secret${count !== 1 ? "s" : ""} ${pc.dim(`(${formatDuration(grant.expiresAt - Date.now())} left)`)}`,
-      ),
+      `Injected ${ui.plural(count, "granted secret")}, ${formatDuration(grant.expiresAt - Date.now())} left`,
     );
     trackEvent("cli_access_run", { secret_count: count, inherit_env: !!options.inheritEnv });
     const exitCode = await runWithEnv(command, childEnv);

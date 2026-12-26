@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
+import { capturePrinter } from "../ui.capture";
 import {
   computePlan,
-  formatPlan,
   hasChanges,
   isProductionLikeName,
   redact,
+  renderPlan,
   secretsToWrite,
 } from "./plan";
 
@@ -52,19 +53,31 @@ describe("computePlan", () => {
   });
 });
 
-describe("formatPlan", () => {
+describe("renderPlan", () => {
   test("prints names and counts but never values", () => {
     const plan = computePlan(LOCAL, [{ name: "API_KEY" }, { name: "STALE" }], true);
-    const output = formatPlan(plan, { label: "Vercel", destination: "prj_1", prune: true }).join(
-      "\n",
-    );
+    const { lines, to } = capturePrinter();
+    renderPlan(plan, { label: "Vercel", destination: "prj_1", profile: "web" }, to);
 
-    expect(output).toContain("API_KEY");
-    expect(output).toContain("STALE");
-    expect(output).toContain("1 to remove");
+    expect(lines).toEqual([
+      "NAME      CHANGE",
+      "DB_URL    add",
+      "NEW_FLAG  add",
+      "API_KEY   update",
+      "STALE     remove",
+      "",
+      "2 to add · 1 to update · 1 to remove in Vercel prj_1, profile web",
+    ]);
+    const output = lines.join("\n");
     for (const value of Object.values(LOCAL)) {
       expect(output).not.toContain(value);
     }
+  });
+
+  test("is one line when there is nothing to push", () => {
+    const { lines, to } = capturePrinter();
+    renderPlan(computePlan({}, [], true), { label: "Vercel", destination: "prj_1" }, to);
+    expect(lines).toEqual([expect.stringMatching(/^\S No secrets to push to Vercel prj_1$/)]);
   });
 });
 

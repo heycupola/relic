@@ -6,7 +6,6 @@ import {
   validateSession,
 } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
-import pc from "picocolors";
 import { getApi, type ProtectedApi } from "../lib/api";
 import {
   NO_PASSWORD_MESSAGE,
@@ -23,6 +22,7 @@ import { findRotationAdapterFactory, supportedRotationProviders } from "../lib/r
 import { RotationError, type RotateOptions } from "../lib/rotate/types";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 import { findEnvironment } from "./rotation";
 import { resolveProjectKey, resolveUserKeys } from "./run";
 
@@ -252,8 +252,8 @@ export default async function rotate(key: string, options: RotateCommandOptions)
       stopStatus: () => {
         if (spinner.isSpinning) spinner.stop();
       },
-      out: (line = "") => console.log(line),
-      err: (line = "") => console.error(line),
+      out: ui.out,
+      err: ui.err,
     });
 
     trackEvent("cli_rotate_completed", {
@@ -270,10 +270,8 @@ export default async function rotate(key: string, options: RotateCommandOptions)
   } catch (err) {
     spinner.stop();
     const message = err instanceof RotationError ? err.message : parseConvexError(err).message;
-    console.error(`  ${pc.red("✗")} ${message}`);
-    if (err instanceof RotationError && err.hint) {
-      console.error(`    ${pc.dim(err.hint)}`);
-    }
+    ui.err.fail(message);
+    if (err instanceof RotationError && err.hint) ui.err.detail(err.hint);
     trackEvent("cli_rotate_completed", {
       provider: options.provider,
       success: false,

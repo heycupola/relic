@@ -17,9 +17,9 @@ import {
 } from "@repo/crypto";
 import { Command, CommanderError } from "commander";
 import type { ServiceAccount } from "../lib/api";
+import { capturePrinter } from "../lib/ui.capture";
 import {
   buildMemberListJson,
-  formatMemberList,
   type MemberApi,
   type MemberDeps,
   type MemberHandlers,
@@ -30,6 +30,7 @@ import {
   memberRole,
   prepareRotation,
   registerMemberCommands,
+  renderMemberList,
   resolveMember,
 } from "./member";
 
@@ -291,11 +292,17 @@ describe("member helpers", () => {
         },
       ],
     });
-    const ansi = new RegExp(`${String.fromCharCode(27)}\\[\\d+m`, "g");
-    const text = formatMemberList(members).replace(ansi, "");
-    expect(text).toContain("alice@example.com");
-    expect(text).toContain("share_alice");
-    expect(formatMemberList([])).toContain("No collaborators");
+
+    const list = capturePrinter();
+    renderMemberList(members, list.to);
+    expect(list.lines).toEqual([
+      "EMAIL              NAME   ROLE    SHARE ID     SHARED",
+      "alice@example.com  Alice  viewer  share_alice  2026-12-21",
+    ]);
+
+    const empty = capturePrinter();
+    renderMemberList([], empty.to);
+    expect(empty.lines).toEqual([expect.stringMatching(/^\S No collaborators in this project$/)]);
   });
 });
 

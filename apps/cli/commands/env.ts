@@ -1,7 +1,6 @@
 import { getPasswordFromStorage } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import pc from "picocolors";
 import { getApi } from "../lib/api";
 import {
   hasActiveSession,
@@ -24,6 +23,7 @@ import {
 } from "../lib/preview";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 import { registerEnvironmentShareCommands } from "./environment-share";
 import { commandExists, injectedMessage, runWithEnv } from "./run";
 
@@ -98,39 +98,29 @@ export function buildPreviewJson(projectId: string, previews: PreviewSummary[]) 
   };
 }
 
-export function formatPreviewTable(previews: PreviewSummary[], now = Date.now()): string[] {
-  const rows = previews.map((preview) => ({
-    name: preview.name,
-    source: preview.folder
-      ? `${preview.sourceEnvironment}/${preview.folder}`
-      : preview.sourceEnvironment,
-    keys: String(preview.keys.length),
-    expires: formatRemaining(preview.expiresAt, now),
-  }));
-  const width = (values: string[], header: string) =>
-    Math.max(header.length, ...values.map((value) => value.length));
-  const nameWidth = width(
-    rows.map((r) => r.name),
-    "NAME",
+export function renderPreviews(
+  previews: PreviewSummary[],
+  to: ui.Printer = ui.out,
+  now = Date.now(),
+): void {
+  if (previews.length === 0) {
+    to.note("No active previews");
+    return;
+  }
+  to.table(
+    [
+      { header: "NAME" },
+      { header: "SOURCE", style: ui.secondary },
+      { header: "KEYS", align: "right" },
+      { header: "EXPIRES IN" },
+    ],
+    previews.map((preview) => [
+      preview.name,
+      preview.folder ? `${preview.sourceEnvironment}/${preview.folder}` : preview.sourceEnvironment,
+      String(preview.keys.length),
+      formatRemaining(preview.expiresAt, now),
+    ]),
   );
-  const sourceWidth = width(
-    rows.map((r) => r.source),
-    "SOURCE",
-  );
-  const keysWidth = width(
-    rows.map((r) => r.keys),
-    "KEYS",
-  );
-
-  return [
-    pc.dim(
-      `  ${"NAME".padEnd(nameWidth)}  ${"SOURCE".padEnd(sourceWidth)}  ${"KEYS".padStart(keysWidth)}  EXPIRES IN`,
-    ),
-    ...rows.map(
-      (r) =>
-        `  ${pc.bold(r.name.padEnd(nameWidth))}  ${pc.dim(r.source.padEnd(sourceWidth))}  ${r.keys.padStart(keysWidth)}  ${r.expires}`,
-    ),
-  ];
 }
 
 export async function envCreate(
@@ -157,13 +147,11 @@ export async function envCreate(
 
     trackEvent("preview_created", { keyCount: keys.length, ttlMs, hasFolder: !!options.folder });
     spinner.succeed(
-      pc.green(
-        `Created preview ${preview.name} with ${preview.keys.length} key${preview.keys.length === 1 ? "" : "s"}, expires in ${formatRemaining(preview.expiresAt)}`,
-      ),
+      `Created preview "${preview.name}" with ${ui.plural(preview.keys.length, "key")}, expires in ${formatRemaining(preview.expiresAt)}`,
     );
-    console.log(pc.dim(`  Run it with: relic env run ${preview.name} -- <command>`));
+    ui.out.detail(`Run it with \`relic env run ${preview.name} -- <command>\``);
   } catch (err) {
-    spinner.fail(pc.red(errorMessage(err)));
+    spinner.fail(errorMessage(err));
     await deps.exit(1);
   }
 }
@@ -184,15 +172,9 @@ export async function envList(
       return;
     }
 
-    console.log();
-    if (previews.length === 0) {
-      console.log(pc.dim("  No active previews."));
-    } else {
-      for (const line of formatPreviewTable(previews)) console.log(line);
-    }
-    console.log();
+    renderPreviews(previews);
   } catch (err) {
-    spinner.fail(pc.red(errorMessage(err)));
+    spinner.fail(errorMessage(err));
     await deps.exit(1);
   }
 }
@@ -210,9 +192,9 @@ export async function envDelete(
       throw new EnvCommandError(`Preview "${name}" not found.`);
     }
     trackEvent("preview_deleted", {});
-    spinner.succeed(pc.green(`Deleted preview ${name}`));
+    spinner.succeed(`Deleted preview "${name}"`);
   } catch (err) {
-    spinner.fail(pc.red(errorMessage(err)));
+    spinner.fail(errorMessage(err));
     await deps.exit(1);
   }
 }
@@ -240,15 +222,15 @@ export async function envRun(
     const childEnv = options.inheritEnv ? buildChildEnv(process.env, secrets) : secrets;
     const program = command[0]!;
     if (!deps.commandExists(program, childEnv.PATH ?? process.env.PATH)) {
-      throw new EnvCommandError(`command not found: ${program}`);
+      throw new EnvCommandError(`Command not found: ${program}`);
     }
 
     if (resolved.expiresAt <= Date.now()) throw new EnvCommandError("This preview has expired.");
-    spinner.succeed(pc.green(injectedMessage(count)));
+    spinner.succeed(injectedMessage(count));
     trackEvent("preview_run", { secret_count: count, inherit_env: !!options.inheritEnv });
     exitCode = await deps.runWithEnv(command, childEnv);
   } catch (err) {
-    spinner.fail(pc.red(errorMessage(err)));
+    spinner.fail(errorMessage(err));
   }
   await deps.exit(exitCode);
 }

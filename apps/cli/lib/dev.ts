@@ -3,6 +3,7 @@ import { toTerminalText } from "./access-request";
 import type { CollectedKeys, RequiredKeySource } from "./check";
 import type { KeyLocation } from "./env-keys";
 import { bindingSource, isSafeOutputKey, type ResolvedProfile } from "./profiles";
+import * as ui from "./ui";
 
 export const DEFAULT_DEV_ENVIRONMENT = "development";
 
@@ -161,49 +162,53 @@ export function locationText(environment: string, folder?: string): string {
   return toTerminalText(folder ? `${environment}/${folder}` : environment);
 }
 
-export function formatDevReport(report: DevReport): string {
-  const lines = ["", `  ${pc.bold("relic dev")} ${pc.cyan(locationText(report.environment))}`];
-  if (report.profile) lines.push(`  ${pc.dim(`Profile ${report.profile} (output names)`)}`);
+/** The names that are not ready, then one line that counts the ready ones, and what to do next. */
+export function renderDevReport(report: DevReport, to: ui.Printer = ui.out): void {
+  const absent = report.missing.filter((item) => item.reason === "absent");
+  const unmapped = report.missing.filter((item) => item.reason === "unmapped");
+
+  if (report.missing.length > 0) {
+    to.table(
+      [
+        { header: "KEY" },
+        { header: "STATUS" },
+        { header: "SOURCE", style: pc.dim },
+        { header: "REQUIRED BY", style: pc.dim },
+      ],
+      [
+        ...absent.map((item) => [
+          item.name,
+          "missing",
+          item.source ?? "-",
+          item.locations.join(", "),
+        ]),
+        ...unmapped.map((item) => [item.name, `not in profile ${report.profile}`, "-"]),
+      ],
+    );
+    to.blank();
+  }
+  if (report.reserved.length > 0) {
+    to.warn(`Never injected (reserved): ${report.reserved.join(", ")}`);
+  }
+
+  to[report.ok ? "ok" : "fail"](
+    `${locationText(report.environment)}: ${report.present}/${report.required} required keys present`,
+  );
+  if (report.profile) to.detail(`Profile ${report.profile} (output names)`);
   const sources = report.sources
     .map((source) => (source.type === "scan" ? `scan of ${source.path}` : source.path))
     .join(", ");
-  if (sources) lines.push(`  ${pc.dim(`Required keys from ${toTerminalText(sources)}`)}`);
-  if (report.ignored.length > 0) lines.push(`  ${pc.dim(`Ignoring ${report.ignored.join(", ")}`)}`);
-  if (report.reserved.length > 0) {
-    lines.push(`  ${pc.yellow(`Never injected (reserved): ${report.reserved.join(", ")}`)}`);
-  }
-  lines.push("");
+  if (sources) to.detail(`Required keys from ${toTerminalText(sources)}`);
+  if (report.ignored.length > 0) to.detail(`Ignoring ${report.ignored.join(", ")}`);
 
-  const absent = report.missing.filter((item) => item.reason === "absent");
-  const unmapped = report.missing.filter((item) => item.reason === "unmapped");
+  to.blank();
   if (absent.length > 0) {
-    lines.push(`  ${pc.red(pc.bold(`Missing (${absent.length})`))}`);
-    const width = Math.max(...absent.map((item) => item.name.length)) + 2;
-    for (const item of absent) {
-      const from = item.source && item.source !== item.name ? `from ${item.source}  ` : "";
-      lines.push(
-        `    ${pc.red(item.name.padEnd(width))}${pc.dim(from + item.locations.join(", "))}`,
-      );
-    }
-    lines.push("");
+    to.hint(
+      "Ask a project owner to add the missing keys. If you are not a member yet, run `relic dev --request`.",
+    );
   }
   if (unmapped.length > 0) {
-    lines.push(`  ${pc.red(pc.bold(`Not in profile ${report.profile} (${unmapped.length})`))}`);
-    lines.push(...unmapped.map((item) => `    ${pc.red(item.name)}`));
-    lines.push("");
+    to.hint(`Map the names in [profiles.${report.profile}.keys] in relic.toml.`);
   }
-
-  const mark = report.ok ? pc.green("✓") : pc.red("✗");
-  lines.push(`  ${mark} ${report.present}/${report.required} required keys present`);
-  lines.push("");
-  if (absent.length > 0) {
-    lines.push(pc.dim("  Next: ask a project owner to add the missing keys, or if you are not a"));
-    lines.push(pc.dim("  member yet, request them with `relic dev --request`."));
-  }
-  if (unmapped.length > 0) {
-    lines.push(pc.dim(`  Next: map the names in [profiles.${report.profile}.keys] in relic.toml.`));
-  }
-  if (report.ok) lines.push(pc.dim("  Next: relic dev -- <command>"));
-  lines.push("");
-  return lines.join("\n");
+  if (report.ok) to.hint("Run `relic dev -- <command>` to start a command with these keys.");
 }

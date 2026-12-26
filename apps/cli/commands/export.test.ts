@@ -223,7 +223,7 @@ describe("relic export", () => {
     await exportCommand({ environment: "development", grant: "grant_1" }, deps);
     expect(requests).toHaveLength(1);
     expect(requests[0]).toMatchObject({ authorizationId: "grant_1" });
-    expect(text(errorSpy)).toContain("Folders were not exported");
+    expect(text(stderrSpy)).toContain("Folders were not exported");
   });
 
   test("warns about keys that repeat across folders", async () => {
@@ -231,8 +231,8 @@ describe("relic export", () => {
       secrets: stored.map((secret) => ({ ...secret, key: "SAME_KEY" })),
     });
     await exportCommand({ environment: "development" }, deps);
-    expect(text(errorSpy)).toContain("more than once");
-    expect(text(errorSpy)).toContain("SAME_KEY");
+    expect(text(stderrSpy)).toContain("more than once");
+    expect(text(stderrSpy)).toContain("SAME_KEY");
   });
 
   test("reports an unknown environment as JSON", async () => {

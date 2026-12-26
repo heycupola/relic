@@ -1,4 +1,4 @@
-import pc from "picocolors";
+import * as ui from "../ui";
 import type { RemoteSecret } from "./types";
 
 export interface PushPlan {
@@ -58,37 +58,38 @@ export function secretsToWrite(
   return result;
 }
 
-export function formatPlan(
+/** Every name with what happens to it, then one line that counts them and says where they go. */
+export function renderPlan(
   plan: PushPlan,
-  context: { label: string; destination: string; prune: boolean; profile?: string },
-): string[] {
-  const lines: string[] = [];
-  const source = context.profile ? ` ${pc.dim(`(profile ${context.profile})`)}` : "";
-  lines.push(
-    `  ${pc.bold("Push plan")}${source} ${pc.dim("→")} ${context.label} ${pc.dim(context.destination)}`,
-  );
-  lines.push("");
-
-  for (const name of plan.add) lines.push(`    ${pc.green("+")} ${name}`);
-  for (const name of plan.update) lines.push(`    ${pc.yellow("~")} ${name}`);
-  for (const name of plan.remove) lines.push(`    ${pc.red("-")} ${name}`);
-  for (const name of plan.unchanged) lines.push(`    ${pc.dim(`= ${name}`)}`);
-
-  if (plan.add.length + plan.update.length + plan.remove.length + plan.unchanged.length > 0) {
-    lines.push("");
-  }
-
-  const summary = [
-    pc.green(`${plan.add.length} to add`),
-    pc.yellow(`${plan.update.length} to update`),
+  context: { label: string; destination: string; profile?: string },
+  to: ui.Printer = ui.out,
+): void {
+  const rows = [
+    ...plan.add.map((name) => [name, "add"]),
+    ...plan.update.map((name) => [name, "update"]),
+    ...plan.remove.map((name) => [name, "remove"]),
+    ...plan.unchanged.map((name) => [name, "unchanged"]),
   ];
-  if (plan.unchanged.length > 0) summary.push(pc.dim(`${plan.unchanged.length} unchanged`));
-  if (context.prune) {
-    summary.push(pc.red(`${plan.remove.length} to remove`));
+  const profile = context.profile ? `, profile ${context.profile}` : "";
+  const where = `${context.label} ${context.destination}${profile}`;
+  if (rows.length === 0) {
+    to.note(`No secrets to push to ${where}`);
+    return;
   }
-  lines.push(`  ${summary.join(pc.dim(", "))}`);
 
-  return lines;
+  to.table([{ header: "NAME" }, { header: "CHANGE" }], rows);
+  to.blank();
+
+  const counts = [
+    [plan.add.length, "to add"],
+    [plan.update.length, "to update"],
+    [plan.remove.length, "to remove"],
+    [plan.unchanged.length, "unchanged"],
+  ] as const;
+  const summary = counts
+    .filter(([count]) => count > 0)
+    .map(([count, label]) => `${count} ${label}`);
+  to.hint(`${summary.join(" · ")} in ${where}`);
 }
 
 const MIN_REDACT_LENGTH = 4;

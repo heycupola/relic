@@ -10,6 +10,7 @@ import {
   scanFiles,
 } from "./env-keys";
 import type { SecretScope } from "./types";
+import * as ui from "./ui";
 
 export interface RequiredKeySource {
   type: "file" | "scan";
@@ -197,96 +198,59 @@ export function buildCheckReport(input: {
   };
 }
 
-function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}
-
-function formatKeyList(keys: string[], indent = "    "): string[] {
-  return keys.map((key) => `${indent}${key}`);
-}
-
-export function formatCheckReport(report: CheckReport): string {
-  const lines: string[] = [];
-  const location = [
-    report.environment,
-    report.folder ? `/${report.folder}` : "",
-    report.scope ? ` (${report.scope})` : "",
-  ].join("");
-
-  lines.push("");
-  lines.push(`  ${pc.bold("relic check")} ${pc.cyan(location)}`);
-
-  if (report.sources.length > 0) {
-    const sourceText = report.sources
-      .map((source) =>
-        source.type === "scan"
-          ? `scan of ${source.path} (${plural(source.filesScanned ?? 0, "file")})`
-          : source.path,
-      )
-      .join(", ");
-    lines.push(`  ${pc.dim(`Required keys from ${sourceText}`)}`);
-  }
-  if (report.ignored.length > 0) {
-    lines.push(`  ${pc.dim(`Ignoring ${report.ignored.join(", ")}`)}`);
-  }
-  lines.push("");
-
-  const required = report.required;
-  if (required) {
-    if (required.missing.length > 0) {
-      lines.push(`  ${pc.red(pc.bold(`Missing (${required.missing.length})`))}`);
-      const width = Math.max(...required.missing.map((m) => m.key.length)) + 2;
-      for (const missing of required.missing) {
-        lines.push(
-          `    ${pc.red(missing.key.padEnd(width))}${pc.dim(missing.locations.join(", "))}`,
-        );
-      }
-      lines.push("");
-    }
-
-    if (required.unused.length > 0) {
-      const label = `Unused (${required.unused.length})`;
-      lines.push(`  ${report.strict ? pc.red(pc.bold(label)) : pc.yellow(label)}`);
-      lines.push(...formatKeyList(required.unused).map((line) => pc.dim(line)));
-      lines.push("");
-    }
-  }
-
-  const compare = report.compare;
-  if (compare) {
-    const drift = compare.onlyInBase.length + compare.onlyInOther.length;
-    lines.push(`  ${pc.bold(`${compare.base} vs ${compare.other}`)}`);
-    if (drift === 0) {
-      lines.push(`    ${pc.green("Same key names")}`);
-    } else {
-      for (const [env, keys] of [
-        [compare.base, compare.onlyInBase],
-        [compare.other, compare.onlyInOther],
-      ] as const) {
-        if (keys.length === 0) continue;
-        lines.push(`    ${pc.yellow(`Only in ${env} (${keys.length})`)}`);
-        lines.push(...formatKeyList(keys, "      "));
-      }
-    }
-    lines.push("");
-  }
-
+/** The names that need attention, then one line that says where the environment stands. */
+export function renderCheckReport(
+  report: CheckReport,
+  profile?: string,
+  to: ui.Printer = ui.out,
+): void {
+  const { required, compare } = report;
   const summary: string[] = [];
+
   if (required) {
+    const rows = [
+      ...required.missing.map(({ key, locations }) => [key, "missing", locations.join(", ")]),
+      ...required.unused.map((key) => [key, "unused"]),
+    ];
+    if (rows.length > 0) {
+      to.table(
+        [{ header: "KEY" }, { header: "STATUS" }, { header: "REQUIRED BY", style: pc.dim }],
+        rows,
+      );
+      to.blank();
+    }
     summary.push(`${required.present}/${required.total} required keys present`);
     if (required.missing.length > 0) summary.push(`${required.missing.length} missing`);
     if (required.unused.length > 0) summary.push(`${required.unused.length} unused`);
   }
+
   if (compare) {
-    const drift = compare.onlyInBase.length + compare.onlyInOther.length;
+    const rows = [
+      ...compare.onlyInBase.map((key) => [key, compare.base]),
+      ...compare.onlyInOther.map((key) => [key, compare.other]),
+    ];
+    if (rows.length > 0) {
+      to.table([{ header: "KEY" }, { header: "ONLY IN" }], rows);
+      to.blank();
+    }
     summary.push(
-      drift === 0 ? `in sync with ${compare.other}` : `${drift} differ from ${compare.other}`,
+      rows.length === 0
+        ? `in sync with ${compare.other}`
+        : `${rows.length} differ from ${compare.other}`,
     );
   }
 
-  const mark = report.ok ? pc.green("✓") : pc.red("✗");
-  lines.push(`  ${mark} ${summary.join(", ")}`);
-  lines.push("");
-
-  return lines.join("\n");
+  const folder = report.folder ? `/${report.folder}` : "";
+  const scope = report.scope ? ` (${report.scope})` : "";
+  to[report.ok ? "ok" : "fail"](`${report.environment}${folder}${scope}: ${summary.join(", ")}`);
+  if (profile) to.detail(`Profile ${profile} (output names)`);
+  if (report.sources.length > 0) {
+    const sources = report.sources.map((source) =>
+      source.type === "scan"
+        ? `scan of ${source.path} (${ui.plural(source.filesScanned ?? 0, "file")})`
+        : source.path,
+    );
+    to.detail(`Required keys from ${sources.join(", ")}`);
+  }
+  if (report.ignored.length > 0) to.detail(`Ignoring ${report.ignored.join(", ")}`);
 }

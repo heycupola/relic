@@ -1,5 +1,6 @@
 import { describe, expect, mock, test } from "bun:test";
 import type { ResolvedProfile } from "../profiles";
+import { capturePrinter } from "../ui.capture";
 import { executePush, type PushContext, parseScopes } from "./execute";
 import type { ReceiptDraft } from "./receipts";
 import { createFakeDeps, type FetchCall, fail, ok } from "./test-helpers";
@@ -36,8 +37,8 @@ function setup(
       ((call) => (call.method === "GET" ? { body: { envs: REMOTE_ENVS } } : { body: {} })),
   });
 
-  const out: string[] = [];
-  const err: string[] = [];
+  const out = capturePrinter();
+  const err = capturePrinter();
   const record = mock(async (_draft: ReceiptDraft) => {});
   const beginReceipt = mock(async () => ({ projectId: "project_fixture", record }));
   const ctx: PushContext = {
@@ -52,13 +53,13 @@ function setup(
     isCi: false,
     status: () => {},
     stopStatus: () => {},
-    out: (line = "") => out.push(line),
-    err: (line = "") => err.push(line),
+    out: out.to,
+    err: err.to,
     ...overrides,
   };
 
   const writes = () => fetchCalls.filter((call) => call.method !== "GET");
-  const output = () => [...out, ...err].join("\n");
+  const output = () => [...out.lines, ...err.lines].join("\n");
   return { ctx, fetchCalls, writes, output, beginReceipt, record };
 }
 

@@ -1,6 +1,5 @@
 import * as p from "@clack/prompts";
 import type { Command } from "commander";
-import pc from "picocolors";
 import { toTerminalText } from "../lib/access-request";
 import { getApi } from "../lib/api";
 import { collectRequiredKeys, readCheckIgnore } from "../lib/check";
@@ -16,9 +15,9 @@ import {
   buildDevReport,
   DEFAULT_DEV_ENVIRONMENT,
   type DevPlan,
-  formatDevReport,
   locationText,
   planDev,
+  renderDevReport,
   sourceFolders,
   sourceKeys,
   toRunProfile,
@@ -26,6 +25,7 @@ import {
 import { compileIgnore } from "../lib/env-keys";
 import { parseProfiles, readProfile, type ResolvedProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 import { DEVELOPMENT_ENVIRONMENTS, isDevelopmentEnvironment } from "../lib/vault-model";
 import { type AccessRequestOptions, accessRequest } from "./access";
 import run, { type AuthMode, getAuthMode, isCiEnvironment, type RunOptions } from "./run";
@@ -56,8 +56,8 @@ export interface DevDeps {
   confirm(message: string): Promise<boolean>;
   accessRequest(options: AccessRequestOptions): Promise<void>;
   run(command: string[], options: RunOptions): Promise<void>;
-  out(text: string): void;
-  err(text: string): void;
+  out: ui.Printer;
+  err: ui.Printer;
   exit(code: number): Promise<never>;
 }
 
@@ -93,8 +93,8 @@ const defaultDeps: DevDeps = {
   },
   accessRequest,
   run,
-  out: (text) => console.log(text),
-  err: (text) => console.error(text),
+  out: ui.out,
+  err: ui.err,
   exit: exitWithTelemetry,
 };
 
@@ -153,7 +153,7 @@ async function requestAccess(plan: DevPlan, deps: DevDeps): Promise<number> {
       const keys = plan.required.filter((r) => r.folder === folder).map((r) => r.key);
       const flag =
         folder === undefined ? "" : ` -f ${folder.includes(" ") ? `"${folder}"` : folder}`;
-      return `  relic access request -e ${plan.environment}${flag} --keys ${[...new Set(keys)].sort().join(",")}`;
+      return `  \`relic access request -e ${plan.environment}${flag} --keys ${[...new Set(keys)].sort().join(",")}\``;
     });
     throw new DevError(
       `These keys come from ${folders.length} locations; --request covers one. Request each one:\n${commands.join("\n")}`,
@@ -165,14 +165,14 @@ async function requestAccess(plan: DevPlan, deps: DevDeps): Promise<number> {
 
   const folder = folders[0];
   const keys = sourceKeys(plan);
-  deps.out("");
-  deps.out(`  ${pc.bold("Access request")}`);
-  deps.out(`  Project   ${toTerminalText(plan.projectId)}`);
-  deps.out(`  Source    ${locationText(plan.environment, folder)}`);
-  deps.out(`  Keys      ${keys.join(", ")}`);
-  deps.out("");
+  deps.out.kv([
+    ["Project", toTerminalText(plan.projectId)],
+    ["Source", locationText(plan.environment, folder)],
+    ["Keys", keys.join(", ")],
+  ]);
+  deps.out.blank();
   if (!(await deps.confirm(`Send a request for these ${keys.length} keys to the project owner?`))) {
-    deps.err(pc.yellow("Not requested"));
+    deps.err.note("Cancelled. Nothing was requested.");
     return DEV_EXIT.notReady;
   }
   await deps.accessRequest({
@@ -228,11 +228,11 @@ async function runDev(
 
   const report = await preflight(plan, deps);
   if (options.json) {
-    deps.out(JSON.stringify(report, null, 2));
+    deps.out.line(JSON.stringify(report, null, 2));
   } else if (running && report.ok) {
-    deps.err(pc.green(`✓ ${report.present}/${report.required} required keys present`));
+    deps.err.ok(`${report.present}/${report.required} required keys present`);
   } else {
-    (running ? deps.err : deps.out)(formatDevReport(report));
+    renderDevReport(report, running ? deps.err : deps.out);
   }
   if (!report.ok) return DEV_EXIT.notReady;
   if (!running) return DEV_EXIT.ready;
@@ -255,8 +255,8 @@ export async function dev(
     code = await runDev(command, options, deps);
   } catch (err) {
     const message = err instanceof DevError ? err.message : parseConvexError(err).message;
-    if (options.json) deps.out(JSON.stringify({ ok: false, error: message }, null, 2));
-    else deps.err(pc.red(`Error: ${message}`));
+    if (options.json) deps.out.line(JSON.stringify({ ok: false, error: message }, null, 2));
+    else deps.err.fail(message);
     code = DEV_EXIT.failed;
   }
   if (code !== null) await deps.exit(code);

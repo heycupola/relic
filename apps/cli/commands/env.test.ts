@@ -3,6 +3,7 @@ import { createProjectKey, createUserKeys, encryptSecret } from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
 import type { PreviewApi, PreviewSummary, ResolvedPreview } from "../lib/preview";
+import { capturePrinter } from "../lib/ui.capture";
 import {
   buildPreviewJson,
   type EnvCommandDeps,
@@ -11,6 +12,7 @@ import {
   envList,
   envRun,
   registerEnvCommands,
+  renderPreviews,
 } from "./env";
 
 const PASSWORD = "synthetic-password";
@@ -284,5 +286,30 @@ describe("envList and envDelete", () => {
     const ok = makeDeps({ remove: async () => true });
     await envDelete("feature-a", {}, ok.deps);
     expect(ok.exits).toEqual([]);
+  });
+});
+
+describe("renderPreviews", () => {
+  test("shows the source, key count and time left, without key names", () => {
+    const { lines, to } = capturePrinter();
+    renderPreviews(
+      [
+        { ...SUMMARY, expiresAt: DAY_MS },
+        { ...SUMMARY, name: "b", folder: "api", keys: ["API_KEY"], expiresAt: 60_000 },
+      ],
+      to,
+      0,
+    );
+    expect(lines).toEqual([
+      "NAME       SOURCE           KEYS  EXPIRES IN",
+      "feature-a  development         2  1d 0h",
+      "b          development/api     1  1m",
+    ]);
+  });
+
+  test("is one line when there are none", () => {
+    const { lines, to } = capturePrinter();
+    renderPreviews([], to);
+    expect(lines).toEqual([expect.stringMatching(/^\S No active previews$/)]);
   });
 });

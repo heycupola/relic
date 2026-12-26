@@ -7,13 +7,16 @@ import type { ValuesDeps } from "../lib/guard/values";
 import type { FetchLike } from "../lib/scan/github";
 import { GitHubScanError } from "../lib/scan/github";
 import { buildZip } from "../lib/scan/test-zip";
+import { createPrinter } from "../lib/ui";
+import { capturePrinter } from "../lib/ui.capture";
 import {
   EXIT_CLEAN,
   EXIT_ERROR,
   EXIT_FINDINGS,
-  formatGithubReport,
-  formatLogsReport,
   type GithubScanReport,
+  type LogsScanReport,
+  renderGithubReport,
+  renderLogsReport,
   resolveScanEnvironments,
   runScanGithub,
   runScanLogs,
@@ -23,6 +26,13 @@ import {
 const CLI_ENTRY = join(import.meta.dir, "../index.ts");
 const STRIPE_KEY = "[REDACTED:stripe-secret-token]";
 const DB_PASSWORD = "[REDACTED:password]";
+
+function render(report: LogsScanReport | GithubScanReport): string[] {
+  const { lines, to } = capturePrinter();
+  if (report.mode === "logs") renderLogsReport(report, to);
+  else renderGithubReport(report, to);
+  return lines;
+}
 
 function serviceTokenDeps(
   secrets: Record<string, string>,
@@ -100,7 +110,16 @@ describe("runScanLogs", () => {
     ]);
     expect(report.rotateNow.map((item) => item.key)).toEqual(["STRIPE_KEY", "DB_PASSWORD"]);
 
-    const text = formatLogsReport(report);
+    const lines = render(report);
+    const text = lines.join("\n");
+    expect(lines[0]).toMatch(/^LOG +FOUND$/);
+    expect(lines.slice(1, 4)).toEqual([
+      `${logPath}:2  STRIPE_KEY (production)`,
+      `${logPath}:4  DB_PASSWORD (production)`,
+      "",
+    ]);
+    expect(lines[4]).toEndWith(` 2 findings in ${logPath} (4 lines)`);
+    expect(lines[5]).toBe("  Matched 2 secret values from: production");
     expect(text).toContain(`${logPath}:2`);
     expect(text).toContain(`${logPath}:4`);
     expect(text).toContain("STRIPE_KEY");
@@ -129,7 +148,7 @@ describe("runScanLogs", () => {
     expect(exitCode).toBe(EXIT_CLEAN);
     expect(report.findings).toEqual([]);
     expect(report.rotateNow).toEqual([]);
-    expect(formatLogsReport(report)).toContain("No leaks found");
+    expect(render(report)[0]).toEndWith(` No leaks found in ${logPath} (1 line)`);
   });
 
   test("scans stdin", async () => {
@@ -195,7 +214,7 @@ describe("runScanLogs", () => {
     expect(exitCode).toBe(EXIT_ERROR);
     expect(report.values.status).toBe("skipped");
     expect(report.findings).toEqual([]);
-    const text = formatLogsReport(report);
+    const text = render(report).join("\n");
     expect(text).toContain("Could not load secret values");
     expect(text).toContain("fetch failed");
   });
@@ -285,12 +304,24 @@ describe("runScanGithub", () => {
     ]);
     expect(report.rotateNow.map((item) => item.key)).toEqual(["STRIPE_KEY", "DB_PASSWORD"]);
 
-    const text = formatGithubReport(report);
+    const lines = render(report);
+    const text = lines.join("\n");
+    expect(lines.slice(0, 9)).toEqual([
+      "Commits",
+      "COMMIT  FILE             FOUND",
+      "abc123  src/config.ts:2  STRIPE_KEY (production)",
+      "",
+      "Actions logs",
+      "RUN     LOG                 FOUND",
+      "9 (CI)  build/1_Test.txt:2  DB_PASSWORD (production)",
+      "",
+      expect.stringMatching(/^\S 2 findings in acme\/app \(1 commit, 1 workflow run\)$/),
+    ]);
     expect(text).toContain("Commits");
     expect(text).toContain("Actions logs");
     expect(text).toContain("abc123");
     expect(text).toContain("src/config.ts:2");
-    expect(text).toContain("run 9 (CI)");
+    expect(text).toContain("9 (CI)");
     expect(text).toContain("Rotate now:");
     expect(text).toContain("relic rotation");
 
@@ -321,10 +352,16 @@ describe("runScanGithub", () => {
       rotateNow: [],
     };
 
-    const text = formatGithubReport(report);
+    // The printer strips control characters, so this one keeps what it is given.
+    const written: string[] = [];
+    renderGithubReport(
+      report,
+      createPrinter({}, (line) => written.push(line)),
+    );
+    const text = written.join("\n");
     expect(text).not.toContain("\u0007");
     expect(text).not.toContain("warn\u001b[31m");
-    expect(text).toContain("run 9 (CI?)");
+    expect(text).toContain("9 (CI?)");
     expect(text).toContain("build/1_Test.txt?:2");
   });
 
@@ -348,7 +385,7 @@ describe("runScanGithub", () => {
     expect(exitCode).toBe(EXIT_ERROR);
     expect(called).toBe(false);
     expect(report.values.status).toBe("skipped");
-    expect(formatGithubReport(report)).toContain("Could not load secret values");
+    expect(render(report)[0]).toContain("Could not load secret values");
   });
 
   test("validates repo, limits, and token", async () => {

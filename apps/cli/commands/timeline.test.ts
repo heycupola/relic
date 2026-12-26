@@ -157,6 +157,7 @@ describe("relic timeline", () => {
     confirm.mockImplementation(async () => false);
     await timeline({ environment: "production", at: AT_ISO, restore: "API_URL" }, deps);
     expect(fakeApi.restore).not.toHaveBeenCalled();
+    expect(logged()).toContain("Cancelled. Nothing was restored.");
   });
 
   test("--yes skips the prompt and --json reports only names and versions", async () => {

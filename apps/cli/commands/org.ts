@@ -2,7 +2,6 @@ import { api, type Id } from "@repo/backend";
 import { buildProjectKeyGrants, type ProjectKeyGrant } from "@repo/crypto";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import pc from "picocolors";
 import { getApi, type OrganizationAccess } from "../lib/api";
 import { NO_KEYS_MESSAGE } from "../lib/cli";
 import { printJson } from "../lib/json";
@@ -16,6 +15,7 @@ import {
   reportResourceError,
   resolveOrganization,
 } from "../lib/resources";
+import * as ui from "../lib/ui";
 import { defaultMemberDeps, type MemberDeps, prepareRotation, withTransientRetry } from "./member";
 
 const MAX_GRANTS_PER_CALL = 100;
@@ -122,15 +122,6 @@ export interface OrgRotateOptions {
   yes?: boolean;
 }
 
-function table(headers: string[], rows: string[][]): string {
-  const widths = headers.map((header, column) =>
-    Math.max(header.length, ...rows.map((row) => row[column]!.length)),
-  );
-  const line = (cells: string[]) =>
-    `  ${cells.map((cell, column) => cell.padEnd(widths[column]!)).join("  ")}`.trimEnd();
-  return ["", pc.dim(line(headers)), ...rows.map(line), ""].join("\n");
-}
-
 export async function orgList(
   options: Pick<OrgOptions, "json"> = {},
   deps: OrgCommandDeps = defaultOrgDeps,
@@ -147,13 +138,16 @@ export async function orgList(
         organizations: organizations.map(({ id, name, slug, role }) => ({ id, name, slug, role })),
       });
     } else if (organizations.length === 0) {
-      console.log(`\n  ${pc.dim("You're not a member of any organization.")}\n`);
+      ui.out.note("You're not a member of any organization");
     } else {
-      console.log(
-        table(
-          ["NAME", "SLUG", "ROLE", "ID"],
-          organizations.map((item) => [item.name, item.slug, item.role, item.id]),
-        ),
+      ui.out.table(
+        [
+          { header: "NAME" },
+          { header: "SLUG", style: ui.secondary },
+          { header: "ROLE" },
+          { header: "ID", style: ui.secondary },
+        ],
+        organizations.map((item) => [item.name, item.slug, item.role, item.id]),
       );
     }
   } catch (err) {
@@ -185,19 +179,23 @@ export async function orgProjects(
         })),
       });
     } else if (projects.length === 0) {
-      console.log(`\n  ${pc.dim(`No projects in ${organization.name}.`)}\n`);
+      ui.out.note(`No projects in ${organization.name}`);
     } else {
-      console.log(
-        table(
-          ["NAME", "YOUR ROLE", "EVERY MEMBER", "PEOPLE", "ID"],
-          projects.map((project) => [
-            project.name,
-            project.role ?? "waiting for access",
-            project.organizationAccess,
-            String(project.memberCount),
-            project.id,
-          ]),
-        ),
+      ui.out.table(
+        [
+          { header: "NAME" },
+          { header: "YOUR ROLE" },
+          { header: "EVERY MEMBER" },
+          { header: "PEOPLE", align: "right" },
+          { header: "ID", style: ui.secondary },
+        ],
+        projects.map((project) => [
+          project.name,
+          project.role ?? "waiting for access",
+          project.organizationAccess,
+          String(project.memberCount),
+          project.id,
+        ]),
       );
     }
   } catch (err) {
@@ -231,22 +229,26 @@ export async function orgWaiting(
         })),
       });
     } else if (pending.length === 0) {
-      console.log(`\n  ${pc.dim("Nobody is waiting for access.")}\n`);
+      ui.out.note("Nobody is waiting for access");
     } else {
-      console.log(
-        table(
-          ["PROJECT", "EMAIL", "NAME", "STATUS"],
-          pending.flatMap((project) =>
-            project.members.map((member) => [
-              project.projectName,
-              member.email,
-              member.name,
-              member.publicKey ? "ready to approve" : "hasn't set a master password",
-            ]),
-          ),
+      ui.out.table(
+        [
+          { header: "PROJECT" },
+          { header: "EMAIL" },
+          { header: "NAME", style: ui.secondary },
+          { header: "STATUS" },
+        ],
+        pending.flatMap((project) =>
+          project.members.map((member) => [
+            project.projectName,
+            member.email,
+            member.name,
+            member.publicKey ? "ready to approve" : "hasn't set a master password",
+          ]),
         ),
       );
-      console.log(pc.dim("  Give them access with `relic org approve`.\n"));
+      ui.out.blank();
+      ui.out.hint("Give them access with `relic org approve`");
     }
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
@@ -305,20 +307,21 @@ export async function orgApprove(
     if (selected.length === 0) {
       spinner.stop();
       if (json) printJson({ status: "approved", projects: [] });
-      else console.log(`\n  ${pc.dim("Nobody is ready to approve.")}\n`);
+      else ui.out.note("Nobody is ready to approve");
       return;
     }
 
     spinner.stop();
     if (!json) {
-      console.log();
       for (const item of selected) {
-        console.log(`  ${pc.bold(item.projectName)}`);
-        for (const member of item.members) {
-          console.log(`    ${member.email} ${pc.dim(member.name)}`);
-        }
+        ui.out.tree({
+          label: item.projectName,
+          children: item.members.map((member) => ({
+            label: `${member.email}${ui.GUTTER}${ui.secondary(member.name)}`,
+          })),
+        });
+        ui.out.blank();
       }
-      console.log();
     }
     const confirmed = await confirmAction(
       "Give these people the project keys? They can decrypt the secrets.",
@@ -326,7 +329,7 @@ export async function orgApprove(
       deps,
     );
     if (!confirmed) {
-      console.log(pc.dim("Cancelled. Nobody got access."));
+      ui.out.note("Cancelled. Nobody got access.");
       return;
     }
 
@@ -364,7 +367,7 @@ export async function orgApprove(
         })),
       });
     } else {
-      spinner.succeed(pc.green(`Gave access ${granted === 1 ? "once" : `${granted} times`}`));
+      spinner.succeed(`Gave access ${granted === 1 ? "once" : `${granted} times`}`);
     }
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
@@ -392,20 +395,26 @@ export async function orgRotations(
         })),
       });
     } else if (rotations.length === 0) {
-      console.log(`\n  ${pc.dim("No project key is waiting for a rotation.")}\n`);
+      ui.out.note("No project key is waiting for a rotation");
     } else {
-      console.log(
-        table(
-          ["PROJECT", "REMOVED", "SINCE", "PROJECT ID"],
-          rotations.map((rotation) => [
-            rotation.projectName,
-            rotation.revokedUserEmail ?? "unknown",
-            new Date(rotation.requestedAt).toISOString().slice(0, 10),
-            rotation.projectId,
-          ]),
-        ),
+      const lines = ui.formatTable(
+        [
+          { header: "PROJECT" },
+          { header: "REMOVED" },
+          { header: "SINCE", style: ui.secondary },
+          { header: "PROJECT ID", style: ui.secondary },
+        ],
+        rotations.map((rotation) => [
+          rotation.projectName,
+          rotation.revokedUserEmail ?? "unknown",
+          new Date(rotation.requestedAt).toISOString().slice(0, 10),
+          rotation.projectId,
+        ]),
       );
-      console.log(pc.dim("  Finish one with `relic org rotate <project>`.\n"));
+      // Not cut to the terminal: `org rotate` needs the whole ID when two projects share a name.
+      for (const line of lines) ui.out.line(line);
+      ui.out.blank();
+      ui.out.hint("Finish one with `relic org rotate <project>`");
     }
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
@@ -448,7 +457,7 @@ export async function orgRotate(
       deps,
     );
     if (!confirmed) {
-      console.log(pc.dim("Cancelled. Nothing was rotated."));
+      ui.out.note("Cancelled. Nothing was rotated.");
       return;
     }
 
@@ -474,7 +483,7 @@ export async function orgRotate(
         project: { id: rotation.projectId, name: rotation.projectName },
       });
     } else {
-      spinner.succeed(pc.green(`Rotated the key of "${rotation.projectName}"`));
+      spinner.succeed(`Rotated the key of "${rotation.projectName}"`);
     }
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);

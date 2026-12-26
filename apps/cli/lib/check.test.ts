@@ -2,15 +2,15 @@ import { afterEach, beforeEach, describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { stripVTControlCharacters } from "node:util";
 import {
   buildCheckReport,
   type CollectedKeys,
   collectRequiredKeys,
-  formatCheckReport,
   readCheckIgnore,
+  renderCheckReport,
 } from "./check";
 import { compileIgnore } from "./env-keys";
+import { capturePrinter } from "./ui.capture";
 
 function collected(keys: Record<string, string[]>): CollectedKeys {
   return {
@@ -216,9 +216,15 @@ describe("buildCheckReport", () => {
   });
 });
 
-describe("formatCheckReport", () => {
+describe("renderCheckReport", () => {
+  function render(...[report, profile]: Parameters<typeof renderCheckReport>): string[] {
+    const { lines, to } = capturePrinter();
+    renderCheckReport(report, profile, to);
+    return lines;
+  }
+
   test("lists missing, unused, and compared names with a summary", () => {
-    const output = formatCheckReport(
+    const lines = render(
       buildCheckReport({
         environment: "production",
         folder: "api",
@@ -230,18 +236,24 @@ describe("formatCheckReport", () => {
       }),
     );
 
-    expect(output).toContain("production/api (server)");
-    expect(output).toContain("Missing (1)");
-    expect(output).toContain("STRIPE_KEY");
-    expect(output).toContain("Unused (1)");
-    expect(output).toContain("LEGACY_TOKEN");
-    expect(output).toContain("Only in production (1)");
-    expect(output).toContain("Only in staging (1)");
-    expect(output).toContain("1/2 required keys present, 1 missing, 1 unused");
+    expect(lines).toEqual([
+      "KEY           STATUS   REQUIRED BY",
+      "STRIPE_KEY    missing  .env.example",
+      "LEGACY_TOKEN  unused",
+      "",
+      "KEY           ONLY IN",
+      "LEGACY_TOKEN  production",
+      "STAGING_ONLY  staging",
+      "",
+      expect.stringMatching(
+        /^\S production\/api \(server\): 1\/2 required keys present, 1 missing, 1 unused, 2 differ from staging$/,
+      ),
+      "  Required keys from .env.example",
+    ]);
   });
 
   test("shows a passing summary", () => {
-    const output = formatCheckReport(
+    const lines = render(
       buildCheckReport({
         environment: "production",
         required: collected({ DATABASE_URL: [".env.example"] }),
@@ -249,9 +261,13 @@ describe("formatCheckReport", () => {
         compare: null,
         isIgnored: noIgnore,
       }),
+      "worker",
     );
 
-    expect(stripVTControlCharacters(output)).toContain("✓ 1/1 required keys present");
-    expect(output).not.toContain("Missing");
+    expect(lines).toEqual([
+      expect.stringMatching(/^[✔√] production: 1\/1 required keys present$/),
+      "  Profile worker (output names)",
+      "  Required keys from .env.example",
+    ]);
   });
 });

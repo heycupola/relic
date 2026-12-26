@@ -2,18 +2,20 @@ import { describe, expect, test } from "bun:test";
 import { mkdir, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { stripVTControlCharacters } from "node:util";
 import { Command } from "commander";
 import { parse } from "smol-toml";
 import type { RelicConfig } from "../lib/config";
 import { parseProfiles } from "../lib/profiles";
-import { writeReceipt } from "../lib/push/receipts";
+import { type RecordedDelivery, writeReceipt } from "../lib/push/receipts";
+import { capturePrinter } from "../lib/ui.capture";
 import {
   buildProfileSuggestion,
   findDeclaredUsages,
-  formatProfileList,
-  formatWhere,
   registerProfileCommands,
+  renderDeliveries,
+  renderProfileList,
+  renderProfileSuggestion,
+  renderWhere,
   toProfileListJson,
 } from "./profile";
 
@@ -60,10 +62,22 @@ describe("profile list", () => {
   });
 
   test("text output shows pins and unpinned profiles", () => {
-    const text = stripVTControlCharacters(formatProfileList(profiles));
-    expect(text).toContain("api · development");
-    expect(text).toContain("worker · requires -e");
-    expect(text).toContain("POSTGRES_URL  ← database/URL");
+    const { lines, to } = capturePrinter();
+    renderProfileList(profiles, to);
+    expect(lines).toEqual([
+      "PROFILE  ENV          NAME               SOURCE",
+      "api      development  DATABASE_URL       database/URL",
+      "api      development  STRIPE_SECRET_KEY  STRIPE_SECRET_KEY",
+      "worker   requires -e  POSTGRES_URL       database/URL",
+    ]);
+  });
+
+  test("text output names the next step without profiles", () => {
+    const { lines, to } = capturePrinter();
+    renderProfileList([], to);
+    expect(lines.join("\n")).toEndWith(
+      " No profiles in relic.toml. Run relic profile suggest to draft one.",
+    );
   });
 });
 
@@ -111,11 +125,73 @@ describe("where", () => {
   });
 
   test("labels results as declared, not observed", () => {
-    const text = stripVTControlCharacters(
-      formatWhere("database/URL", findDeclaredUsages(profiles, "database/URL")),
+    const { lines, to } = capturePrinter();
+    renderWhere("database/URL", findDeclaredUsages(profiles, "database/URL"), to);
+    expect(lines[0]).toBe("PROFILE  ENV          NAME          SOURCE");
+    expect(lines).toContain("worker   requires -e  POSTGRES_URL  database/URL");
+    expect(lines.at(-1)).toContain("not evidence of a deployment or runtime use");
+  });
+
+  test("says when no profile declares the key", () => {
+    const { lines, to } = capturePrinter();
+    renderWhere("NOPE", [], to);
+    expect(lines).toEqual([
+      expect.stringMatching(/^\S NOPE is not declared by any profile in relic\.toml$/),
+    ]);
+  });
+
+  test("lists recorded pushes with where they went", () => {
+    const delivery: RecordedDelivery = {
+      recordedAt: "2026-01-02T03:04:05.000Z",
+      status: "remove",
+      output: "DATABASE_URL",
+      source: null,
+      target: "fly",
+      destination: "shop",
+      environment: "production",
+      profile: null,
+      matches: ["output"],
+    };
+    const { lines, to } = capturePrinter();
+    renderDeliveries("DATABASE_URL", [delivery], to);
+    expect(lines.slice(0, 3)).toEqual([
+      "RECORDED                  STATUS   NAME          SOURCE  TARGET  DESTINATION  ENV         PROFILE",
+      "2026-01-02T03:04:05.000Z  removed  DATABASE_URL  -       fly     shop         production  -",
+      "",
+    ]);
+    expect(lines[3]).toContain("not an assertion of current remote state");
+  });
+});
+
+describe("renderProfileSuggestion", () => {
+  function render(name: string, ...required: string[]): string[] {
+    const { lines, to } = capturePrinter();
+    const suggestion = buildProfileSuggestion({
+      name,
+      required: new Map(required.map((key) => [key, [{ file: ".env.example" }]])),
+      sources: [{ type: "file", path: ".env.example", keys: required.length }],
+      profiles,
+    });
+    renderProfileSuggestion(suggestion, to);
+    return lines;
+  }
+
+  test("prints a draft that can be copied as it is", () => {
+    const lines = render("jobs", "REDIS_URL", "PATH");
+    expect(lines[0]).toEndWith(' Drafted profile "jobs" with 1 key. Add this to relic.toml:');
+    expect(lines).toContain("[profiles.jobs.keys]");
+    expect(lines).toContain('REDIS_URL = "REDIS_URL"');
+    expect(lines).toContain("Required keys from .env.example");
+    expect(lines.at(-1)).toEndWith(" Skipped reserved names: PATH");
+  });
+
+  test("points at an existing profile, or says that nothing is missing", () => {
+    expect(render("api", "REDIS_URL", "DATABASE_URL")[0]).toEndWith(
+      ' Found 1 key to add to profile "api". Add this to [profiles.api.keys] in relic.toml:',
     );
-    expect(text).toContain("worker (requires -e)  POSTGRES_URL ← database/URL");
-    expect(text).toContain("not evidence of a deployment or runtime use");
+    const done = render("api", "DATABASE_URL");
+    expect(done[0]).toEndWith(' Nothing to add to profile "api"');
+    expect(done).toContain("Already declared: DATABASE_URL");
   });
 });
 

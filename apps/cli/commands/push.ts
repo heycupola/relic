@@ -17,6 +17,7 @@ import { executePush, type ReceiptRecorder, type RelicSecretsRequest } from "../
 import { assertReceiptScope, writeReceipt } from "../lib/push/receipts";
 import { PushError, PushExitCode, type PushOptions, PushUsageError } from "../lib/push/types";
 import ora from "../lib/spinner";
+import * as ui from "../lib/ui";
 import {
   isCiEnvironment,
   type PrepareSecretsResult,
@@ -148,8 +149,8 @@ export default async function push(options: PushOptions) {
     stopStatus: () => {
       if (spinner.isSpinning) spinner.stop();
     },
-    out: (line = "") => console.log(line),
-    err: (line = "") => console.error(line),
+    out: ui.out,
+    err: ui.err,
   });
 
   if (result.exitCode !== PushExitCode.Success) {

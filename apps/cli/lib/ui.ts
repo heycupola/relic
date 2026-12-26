@@ -147,7 +147,10 @@ export function plural(count: number, one: string, many = `${one}s`): string {
  */
 export function splitMessage(message: string): [head: string, rest: string] {
   const [first = "", ...lines] = message.split("\n");
-  const end = /(?<!\b(?:e\.g|i\.e|etc|vs))\.\s+(?=[A-Z`"'(])/.exec(first);
+  const ends = first.matchAll(/(?<!\b(?:e\.g|i\.e|etc|vs))\.\s+(?=[A-Z`"'(])/g);
+  // A period inside a quoted name, as in "Mr. Smith", does not end the sentence.
+  const quoted = (index: number) => (first.slice(0, index).match(/"/g)?.length ?? 0) % 2 === 1;
+  const end = [...ends].find((match) => !quoted(match.index));
   const head = end ? first.slice(0, end.index) : first.replace(/(?<!\.)\.$/, "");
   const rest = end ? [first.slice(end.index + end[0].length), ...lines] : lines;
   return [head, rest.join("\n")];

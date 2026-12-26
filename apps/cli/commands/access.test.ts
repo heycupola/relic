@@ -1,6 +1,16 @@
 import { describe, expect, test } from "bun:test";
 import { Command, CommanderError } from "commander";
-import { type AccessHandlers, isProPlanErrorCode, registerAccessCommands } from "./access";
+import type { AccessRequestSummary, IncomingAccessRequest } from "../lib/access-request";
+import { capturePrinter } from "../lib/ui.capture";
+import {
+  type AccessHandlers,
+  isProPlanErrorCode,
+  registerAccessCommands,
+  renderAccessList,
+  renderAccessReview,
+  renderOverride,
+  renderSentRequest,
+} from "./access";
 
 type Call = [keyof AccessHandlers, ...unknown[]];
 
@@ -221,5 +231,143 @@ describe("registerAccessCommands", () => {
     expect(isProPlanErrorCode("PROTECTED_ENVIRONMENT_PRO_REQUIRED")).toBe(true);
     expect(isProPlanErrorCode("PROTECTED_ENVIRONMENT_ACCESS_REQUIRED")).toBe(false);
     expect(isProPlanErrorCode(undefined)).toBe(false);
+  });
+});
+
+describe("access output", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const FILED = new Date(0).toLocaleString();
+  const own: AccessRequestSummary = {
+    id: "req_1",
+    projectId: "proj_1",
+    environment: "development",
+    folder: "api",
+    keys: ["DATABASE_URL", "STRIPE_KEY"],
+    reason: null,
+    status: "approved",
+    endReason: null,
+    requestedDurationMs: HOUR_MS,
+    recipientKeyFingerprint: "ab12cd34ef56ab78cd90",
+    createdAt: 0,
+    pendingUntil: 0,
+    expiresAt: HOUR_MS,
+  } as AccessRequestSummary;
+  const incoming: IncomingAccessRequest = {
+    ...own,
+    status: "pending",
+    reason: "bad\u001b[2Jtext",
+    projectName: "Shop",
+    requester: { id: "user_1", email: "alice@example.com", emailVerified: false, name: "Alice" },
+  };
+
+  test("lists each request in a block, and marks an unverified email", () => {
+    const { lines, to } = capturePrinter();
+    renderAccessList([incoming], [own], to, 0);
+    expect(lines).toEqual([
+      "Requests to your projects",
+      "",
+      "ID         req_1",
+      "Status     pending",
+      "From       alice@example.com (email not verified)",
+      "Key        AB12 CD34 EF56 AB78",
+      "Project    Shop",
+      "Asked for  development/api (as typed by the requester)",
+      "Keys       DATABASE_URL, STRIPE_KEY",
+      "Reason     bad?[2Jtext",
+      `Filed      ${FILED}`,
+      "",
+      "Your requests",
+      "",
+      "ID       req_1",
+      "Status   approved, 1h left",
+      "Project  proj_1",
+      "Source   development/api",
+      "Keys     DATABASE_URL, STRIPE_KEY",
+      `Filed    ${FILED}`,
+    ]);
+  });
+
+  test("names the type of a protected read and why a request ended", () => {
+    const { lines, to } = capturePrinter();
+    renderAccessList(
+      [],
+      [
+        {
+          ...own,
+          status: "invalidated",
+          endReason: "key_rotated",
+          kind: "protected_read",
+          via: "break_glass",
+          allKeys: true,
+        },
+      ],
+      to,
+      0,
+    );
+    expect(lines).toContain("Status   invalidated (key rotated)");
+    expect(lines).toContain("Type     break-glass override");
+    expect(lines).toContain("Keys     all keys");
+  });
+
+  test("a sent request ends with the two commands to run", () => {
+    const { lines, to } = capturePrinter();
+    renderSentRequest(own, to);
+    expect(lines).toEqual([
+      "",
+      "ID        req_1",
+      "Source    development/api",
+      "Keys      DATABASE_URL, STRIPE_KEY",
+      "Duration  1h once approved",
+      "Your key  AB12 CD34 EF56 AB78 CD90",
+      "",
+      "Send the ID and your key fingerprint to the project owner. They approve with relic access approve req_1.",
+      "Once approved, run your command with relic access run req_1 -- <command>.",
+    ]);
+  });
+
+  test("an override shows its reason and says who was told", () => {
+    const { lines, to } = capturePrinter();
+    renderOverride({ ...own, reason: "INC-123 hotfix" }, to);
+    expect(lines).toEqual([
+      "",
+      "ID       req_1",
+      "Source   development/api",
+      "Keys     DATABASE_URL, STRIPE_KEY",
+      `Expires  ${new Date(HOUR_MS).toLocaleString()}`,
+      "Reason   INC-123 hotfix",
+      "",
+      "Every project owner was notified and the override was written to the audit log.",
+    ]);
+  });
+
+  test("a review shows the real source, the full fingerprint and what was typed", () => {
+    const { lines, to } = capturePrinter();
+    renderAccessReview(
+      {
+        review: {
+          request: incoming,
+          source: { environmentName: "production", folderName: null },
+        },
+        recipientKeyFingerprint: own.recipientKeyFingerprint,
+        durationMs: HOUR_MS,
+      } as Parameters<typeof renderAccessReview>[0],
+      to,
+    );
+    expect(lines.slice(0, 6)).toEqual([
+      "Request   req_1",
+      "From      Alice <alice@example.com>",
+      "Key       AB12 CD34 EF56 AB78 CD90",
+      "Project   Shop",
+      'Source    production (requested as "development/api")',
+      "Keys      DATABASE_URL, STRIPE_KEY",
+    ]);
+    expect(lines[6]).toStartWith("Duration  1h (until ");
+    expect(lines.slice(7)).toEqual([
+      "Reason    bad?[2Jtext",
+      "",
+      "Check the key fingerprint with the requester over a channel you trust before approving.",
+      "They receive these values only, never the project key, until the grant expires.",
+      "",
+    ]);
   });
 });

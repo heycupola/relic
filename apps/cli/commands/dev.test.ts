@@ -3,6 +3,7 @@ import { Command } from "commander";
 import type { CollectedKeys } from "../lib/check";
 import type { RelicConfig } from "../lib/config";
 import { resolveProfile } from "../lib/profiles";
+import { capturePrinter } from "../lib/ui.capture";
 import type { AccessRequestOptions } from "./access";
 import { DEV_EXIT, type DevDeps, type DevOptions, dev, registerDevCommands } from "./dev";
 import type { RunOptions } from "./run";
@@ -29,6 +30,8 @@ function setup(
     namesError?: Error;
   } = {},
 ) {
+  const out = capturePrinter();
+  const err = capturePrinter();
   const calls = {
     names: [] as Array<{ environmentName: string; folderName?: string }>,
     collect: [] as Array<{ rootDir: string; scan?: string[] }>,
@@ -36,8 +39,8 @@ function setup(
     runs: [] as Array<[string[], RunOptions]>,
     confirms: [] as string[],
     exits: [] as number[],
-    out: [] as string[],
-    err: [] as string[],
+    out: out.lines,
+    err: err.lines,
   };
   const required = options.required ?? ["DATABASE_URL", "STRIPE_SECRET_KEY"];
   const names = options.names ?? {};
@@ -75,8 +78,8 @@ function setup(
     },
     accessRequest: async (input) => void calls.requests.push(input),
     run: async (command, input) => void calls.runs.push([command, input]),
-    out: (text) => void calls.out.push(text),
-    err: (text) => void calls.err.push(text),
+    out: out.to,
+    err: err.to,
     exit: (async (code: number) => void calls.exits.push(code)) as DevDeps["exit"],
   };
   return { calls, deps, output: () => [...calls.out, ...calls.err].join("\n") };
@@ -189,6 +192,7 @@ describe("relic dev -- command", () => {
     ]);
     expect(calls.runs[0]?.[1]).not.toHaveProperty("inheritEnv");
     expect(calls.out).toEqual([]);
+    expect(calls.err).toEqual([expect.stringMatching(/^\S 2\/2 required keys present$/)]);
   });
 });
 
@@ -198,6 +202,12 @@ describe("relic dev --request", () => {
     await dev([], { request: true, folder: "api" }, deps);
     expect(calls.names).toEqual([]);
     const shown = calls.out.join("\n");
+    expect(calls.out).toEqual([
+      "Project  proj_1",
+      "Source   development/api",
+      "Keys     DATABASE_URL, STRIPE_SECRET_KEY",
+      "",
+    ]);
     expect(shown).toContain("proj_1");
     expect(shown).toContain("development/api");
     expect(shown).toContain("DATABASE_URL, STRIPE_SECRET_KEY");
@@ -224,6 +234,7 @@ describe("relic dev --request", () => {
     const { calls, deps } = setup({ confirm: false });
     await dev([], { request: true }, deps);
     expect(calls.confirms).toHaveLength(1);
+    expect(calls.err.join("\n")).toEndWith(" Cancelled. Nothing was requested.");
     expect(calls.requests).toEqual([]);
     expect(calls.exits).toEqual([DEV_EXIT.notReady]);
   });

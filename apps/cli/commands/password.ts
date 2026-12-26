@@ -16,7 +16,6 @@ import {
 } from "@repo/crypto";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import pc from "picocolors";
 import { getApi, type FullUser } from "../lib/api";
 import {
   hasActiveSession,
@@ -66,7 +65,8 @@ export class PasswordCommandError extends Error {
 }
 
 function unwrapPrompt<T>(value: T): Exclude<T, symbol> {
-  if (p.isCancel(value)) throw new PasswordCommandError("Cancelled.", "failed");
+  if (p.isCancel(value))
+    throw new PasswordCommandError("Cancelled. Your password was not changed.", "failed");
   return value as Exclude<T, symbol>;
 }
 
@@ -304,7 +304,7 @@ export async function passwordChange(
 
     spinner.text = "Verifying current password...";
     await changePasswordWithInput(input, deps);
-    spinner.succeed(pc.green("Password changed"));
+    spinner.succeed("Password changed");
     trackEvent("cli_command_executed", { command: "password", action: "change", json });
     trackEvent("password_changed", { success: true });
     if (json) {
@@ -314,7 +314,8 @@ export async function passwordChange(
   } catch (err) {
     const failure = toPasswordFailure(err);
     if (json) printJsonError(failure.code, failure.message);
-    else spinner.fail(pc.red(failure.message));
+    else if (failure.message.startsWith("Cancelled")) spinner.info(failure.message);
+    else spinner.fail(failure.message);
     await deps.exit(1);
   }
 }

@@ -3,12 +3,12 @@ import { lstat, rename, rm, writeFile } from "node:fs/promises";
 import { basename, dirname, join, resolve } from "node:path";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import pc from "picocolors";
 import type { Folder, ProtectedApi, Secret } from "../lib/api";
 import { decryptSecretValue } from "../lib/crypto";
 import { printJson, printJsonError } from "../lib/json";
 import ora from "../lib/spinner";
 import type { SecretScope } from "../lib/types";
+import * as ui from "../lib/ui";
 import {
   createSecretsDeps,
   parseScope,
@@ -193,7 +193,7 @@ export async function exportCommand(
         );
       }
       if (!(await deps.terminal.confirm(question))) {
-        console.error(pc.dim("Cancelled"));
+        ui.err.note("Cancelled. Nothing was exported.");
         return;
       }
     }
@@ -216,34 +216,28 @@ export async function exportCommand(
     spinner.stop();
 
     if (oneLocation && !target.folder && target.data.folders.length > 0) {
-      console.error(
-        pc.yellow(
-          "Folders were not exported. In a protected environment, export each folder with --folder.",
-        ),
+      ui.err.warn(
+        "Folders were not exported. In a protected environment, export each folder with --folder.",
       );
     }
     const repeated = json ? [] : repeatedKeys(secrets);
     if (repeated.length > 0) {
-      console.error(
-        pc.yellow(
-          `These keys appear more than once, and most tools keep only the last: ${repeated.join(", ")}. Use --folder or --json to keep them apart.`,
-        ),
+      ui.err.warn(
+        `These keys appear more than once, and most tools keep only the last: ${repeated.join(", ")}. Use --folder or --json to keep them apart.`,
       );
     }
 
     if (path !== undefined) {
       const content = json ? `${JSON.stringify(secrets, null, 2)}\n` : formatDotenv(secrets);
       await deps.files.writePrivate(path, content);
-      console.error(
-        pc.green(
-          `Exported ${secrets.length} secret${secrets.length === 1 ? "" : "s"} from ${target.location} to ${options.output}`,
-        ),
+      ui.err.ok(
+        `Exported ${ui.plural(secrets.length, "secret")} from ${target.location} to ${options.output}`,
       );
-      console.error(pc.dim("The file is not encrypted. Delete it when you no longer need it."));
+      ui.err.detail("The file is not encrypted. Delete it when you no longer need it.");
     } else if (json) {
       printJson(secrets);
     } else {
-      if (secrets.length === 0) console.error(pc.dim(`No secrets in ${target.location}`));
+      if (secrets.length === 0) ui.err.note(`No secrets in ${target.location}`);
       process.stdout.write(formatDotenv(secrets));
     }
 
@@ -259,7 +253,7 @@ export async function exportCommand(
     if (json) {
       printJsonError(failure.code, failure.message);
     } else {
-      console.error(pc.red(failure.message));
+      ui.err.fail(failure.message);
     }
     await deps.exit(1);
   }

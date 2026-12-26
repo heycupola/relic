@@ -5,6 +5,7 @@ import {
   type RotationContext,
   type StoreSecretInput,
 } from "./execute";
+import { capturePrinter } from "../ui.capture";
 import {
   type CreatedCredential,
   type RotateOptions,
@@ -68,8 +69,8 @@ function makeContext(
 ) {
   const stored: StoreSecretInput[] = [];
   const pushed: string[] = [];
-  const out: string[] = [];
-  const err: string[] = [];
+  const { lines: out, to: toOut } = capturePrinter();
+  const { lines: err, to: toErr } = capturePrinter();
   let confirmMessage = "";
   const ctx: RotationContext = {
     deps: {} as RotationDeps,
@@ -106,12 +107,8 @@ function makeContext(
     isInteractive: true,
     status: () => {},
     stopStatus: () => {},
-    out: (line = "") => {
-      out.push(line);
-    },
-    err: (line = "") => {
-      err.push(line);
-    },
+    out: toOut,
+    err: toErr,
     ...overrides,
   };
   return { ctx, stored, pushed, out, err, getConfirmMessage: () => confirmMessage };

@@ -25,6 +25,7 @@ import {
 import { printJson, printJsonError } from "../lib/json";
 import { ProfileError, readProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 import { commandExists, getAuthMode, isCiEnvironment, runWithEnv } from "./run";
 
 type ShareId = Id<"environmentShare">;
@@ -67,26 +68,46 @@ async function localAction(action: () => Promise<void>, list = false, json = fal
           ? server.message
           : "Environment share failed. Check the selection, login and encryption keys.";
     if (json) printJsonError("failed", toTerminalText(message));
-    else console.error(toTerminalText(message));
+    else if (message.startsWith("Cancelled")) ui.err.note(toTerminalText(message));
+    else ui.err.fail(toTerminalText(message));
     await exitWithTelemetry(1);
   }
 }
 
+/** What the owner checks before a publication: the recipient, and the name of every key. */
+export function renderPublicationReview(
+  {
+    projectName,
+    descriptor,
+    entries,
+  }: Pick<EnvironmentReview, "projectName" | "entries"> & {
+    descriptor: Pick<
+      EnvironmentReview["descriptor"],
+      "environment" | "recipientEmail" | "recipientFingerprint"
+    >;
+  },
+  to: ui.Printer = ui.out,
+): void {
+  to.kv([
+    ["Project", toTerminalText(projectName)],
+    ["Environment", toTerminalText(descriptor.environment)],
+    ["Recipient", toTerminalText(descriptor.recipientEmail)],
+    ["Fingerprint", formatFingerprint(descriptor.recipientFingerprint)],
+  ]);
+  to.hint("Verify this fingerprint with the recipient using `relic env shares`");
+  to.blank();
+  to.title(`Every key in this environment, including folders (${entries.length})`);
+  for (const entry of entries) to.line(toTerminalText(sourcePath(entry)));
+  to.blank();
+  to.warn("This read-only share has no expiry. Already delivered values cannot be recalled.");
+}
+
 async function confirmPublication(review: EnvironmentReview) {
-  const { descriptor, entries } = review;
-  console.log(
-    `\n${toTerminalText(review.projectName)} / ${toTerminalText(descriptor.environment)}`,
-  );
-  console.log(`Recipient: ${toTerminalText(descriptor.recipientEmail)}`);
-  console.log(`Fingerprint: ${formatFingerprint(descriptor.recipientFingerprint)}`);
-  console.log("Verify this fingerprint with the recipient using `relic env shares`.");
-  console.log(`\nAll ${entries.length} keys in this environment, including folders:`);
-  for (const entry of entries) console.log(`  ${toTerminalText(sourcePath(entry))}`);
-  console.log("\nThis read-only share has no expiry. Already delivered values cannot be recalled.");
+  renderPublicationReview(review);
   const answer = await p.text({ message: "Type the recipient's email to publish this revision" });
   return (
     typeof answer === "string" &&
-    answer.trim().toLowerCase() === descriptor.recipientEmail.toLowerCase()
+    answer.trim().toLowerCase() === review.descriptor.recipientEmail.toLowerCase()
   );
 }
 
@@ -110,7 +131,52 @@ async function publish(target: ShareTarget) {
       shareId: "shareId" in target ? target.shareId : undefined,
     }),
   );
-  console.log(`Published revision ${descriptor.revision}. Share ID: ${id}`);
+  ui.out.ok(`Published revision ${descriptor.revision}. Share ID: ${id}`);
+}
+
+type ShareRow = Pick<
+  EnvironmentPage["items"][number],
+  "id" | "project" | "environment" | "otherParty" | "revision" | "keyCount"
+>;
+
+function renderShareTable(party: "FROM" | "TO", rows: ShareRow[], to: ui.Printer): void {
+  const lines = ui.formatTable(
+    [
+      { header: "ID" },
+      { header: "PROJECT" },
+      { header: "ENVIRONMENT" },
+      { header: party },
+      { header: "REVISION", align: "right" },
+      { header: "KEYS", align: "right" },
+    ],
+    rows.map((row) =>
+      [
+        row.id,
+        row.project ?? "—",
+        row.environment ?? "—",
+        row.otherParty ?? "—",
+        `v${row.revision}`,
+        String(row.keyCount),
+      ].map(toTerminalText),
+    ),
+  );
+  // Not cut to the terminal: the ID is the only way to name a share in the other commands.
+  for (const line of lines) to.line(line);
+}
+
+export function renderShares(
+  { fingerprint, received, sent }: { fingerprint: string; received: ShareRow[]; sent: ShareRow[] },
+  to: ui.Printer = ui.out,
+): void {
+  to.kv([["Your key", formatFingerprint(fingerprint)]]);
+  to.blank();
+  to.title("Received");
+  if (received.length > 0) renderShareTable("FROM", received, to);
+  else to.hint("Nobody has shared an environment with you");
+  to.blank();
+  to.title("Sent");
+  if (sent.length > 0) renderShareTable("TO", sent, to);
+  else to.hint("You haven't shared an environment");
 }
 
 async function listShares(json: boolean) {
@@ -136,20 +202,7 @@ async function listShares(json: boolean) {
   };
   const [received, sent] = await Promise.all([read(false), read(true)]);
   if (json) return printJson({ fingerprint, received, sent });
-  console.log(`Your key: ${formatFingerprint(fingerprint)}`);
-  for (const [label, rows] of [
-    ["Received", received],
-    ["Sent", sent],
-  ] as const) {
-    console.log(`\n${label} (${rows.length})`);
-    for (const row of rows) {
-      console.log(
-        toTerminalText(
-          `  ${row.id}  ${row.project ?? "—"} / ${row.environment ?? "—"}  ${row.otherParty ?? "—"}  v${row.revision} · ${row.keyCount} keys`,
-        ),
-      );
-    }
-  }
+  renderShares({ fingerprint, received, sent });
 }
 
 async function useShare(
@@ -178,16 +231,18 @@ async function useShare(
     profile,
     folder: options.folder,
   });
-  console.log(`Shared by ${toTerminalText(descriptor.ownerEmail)}`);
-  console.log(
-    `Project ${descriptor.projectId} / ${toTerminalText(descriptor.environment)} · v${descriptor.revision}`,
-  );
-  console.log(`Selected: ${Object.keys(secrets).join(", ")}`);
+  ui.out.kv([
+    ["Shared by", toTerminalText(descriptor.ownerEmail)],
+    ["Project", descriptor.projectId],
+    ["Environment", toTerminalText(descriptor.environment)],
+    ["Revision", `v${descriptor.revision}`],
+    ["Selected", Object.keys(secrets).join(", ")],
+  ]);
   const confirmed = await p.confirm({
     message: "Run your command with these shared values? Only use shares from a trusted owner.",
     initialValue: false,
   });
-  if (confirmed !== true) throw new EnvironmentShareError("Cancelled.");
+  if (confirmed !== true) throw new EnvironmentShareError("Cancelled. Nothing was run.");
   await exitWithTelemetry(await runWithEnv(command, secrets));
 }
 
@@ -239,11 +294,9 @@ export function registerEnvironmentShareCommands(env: Command) {
           message: `Remove environment share ${toTerminalText(shareId)}?`,
           initialValue: false,
         });
-        if (confirmed !== true) throw new EnvironmentShareError("Cancelled.");
+        if (confirmed !== true) throw new EnvironmentShareError("Cancelled. Nothing was removed.");
         await getApi().withClient((c) => c.mutation(endpoints.revoke, { shareId }));
-        console.log(
-          "Share removed. Rotate any credentials that must stop working at the provider.",
-        );
+        ui.out.ok("Share removed. Rotate any credentials that must stop working at the provider.");
       }),
     );
 }

@@ -15,6 +15,7 @@ import { type ConfigResult, findConfig } from "../lib/config";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { ProfileError, resolveProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 import {
   assessVaultItem,
   buildVaultHealthReport,
@@ -280,25 +281,48 @@ export async function vaultList(options: VaultListOptions, deps: VaultDeps): Pro
     printJson(summaries);
     return;
   }
-  if (summaries.length === 0) {
-    console.log(pc.dim("No vault items. Add one with `relic vault add`."));
+  renderVaultList(summaries);
+}
+
+type VaultListRow = VaultSummary & { expiresAt?: string | null; certificateUnreadable?: boolean };
+
+export function renderVaultList(items: VaultListRow[], to: ui.Printer = ui.out): void {
+  if (items.length === 0) {
+    to.note("No vault items. Add one with `relic vault add`.");
     return;
   }
-  const idWidth = Math.max(...summaries.map((s) => s.id.length));
-  const kindWidth = Math.max(...summaries.map((s) => s.kind.length));
-  for (const s of summaries) {
-    const links = s.linkCount
-      ? pc.dim(` · ${s.linkCount} link${s.linkCount !== 1 ? "s" : ""}`)
-      : "";
-    const expiry = "expiresAt" in s && s.expiresAt ? ` · expires ${s.expiresAt}` : "";
-    const warning =
-      "certificateUnreadable" in s && s.certificateUnreadable
-        ? pc.yellow(" · check certificate")
-        : "";
-    console.log(
-      `  ${pc.dim(s.id.padEnd(idWidth))}  ${s.kind.padEnd(kindWidth)}  ${s.name}${links}${expiry}${warning}`,
-    );
-  }
+  printTable(
+    [
+      { header: "NAME" },
+      { header: "KIND", style: pc.dim },
+      { header: "LINKS", align: "right" },
+      { header: "EXPIRES" },
+      { header: "ID", style: pc.dim },
+      { header: "NOTE" },
+    ],
+    items.map((item) => [
+      item.name,
+      item.kind,
+      item.linkCount ? String(item.linkCount) : "",
+      item.expiresAt ?? "",
+      item.id,
+      item.certificateUnreadable ? "check certificate" : "",
+    ]),
+    to,
+  );
+}
+
+/**
+ * A table without the columns that are empty in every row. Its rows are wrapped in a narrow
+ * terminal, not cut: the next command needs the whole ID.
+ */
+function printTable(columns: ui.Column[], rows: string[][], to: ui.Printer): void {
+  const used = columns.map((_, index) => rows.some((row) => row[index]));
+  const lines = ui.formatTable(
+    columns.filter((_, index) => used[index]),
+    rows.map((row) => row.filter((_, index) => used[index])),
+  );
+  for (const line of lines) to.line(line);
 }
 
 export interface VaultAddOptions {
@@ -314,7 +338,7 @@ function printReceipt(verb: string, item: VaultRecord, json?: boolean): void {
     printJson(toVaultSummary(item));
     return;
   }
-  console.log(`${pc.green("✓")} ${verb} ${pc.bold(item.name)} ${pc.dim(`(${item.id})`)}`);
+  ui.out.ok(`${verb} "${item.name}" (${item.id})`);
 }
 
 export async function vaultAdd(options: VaultAddOptions, deps: VaultDeps): Promise<void> {
@@ -391,7 +415,7 @@ export async function vaultUpdate(
     const changed = await promptFields(item.kind, skip, deps, true);
     if (!name && !skip && Object.keys(changed).length === 0) {
       if (options.json) printJson(toVaultSummary(item));
-      else console.log(pc.dim("No changes."));
+      else ui.out.note("No changes");
       return;
     }
     next = { kind: item.kind, name: name ?? item.name, fields: { ...kept, ...changed } };
@@ -435,14 +459,14 @@ export async function vaultDelete(
 
   if (!options.yes) {
     const links = item.links.length;
-    const suffix = links ? ` and its ${links} link${links !== 1 ? "s" : ""}` : "";
+    const suffix = links ? ` and its ${ui.plural(links, "link")}` : "";
     if (!(await deps.terminal.confirm(`Delete "${item.name}"${suffix}? This cannot be undone.`))) {
       throw new VaultCancelledError();
     }
   }
 
   await store.removeVaultItem(item);
-  console.log(`${pc.green("✓")} Deleted ${pc.bold(item.name)} ${pc.dim(`(${item.id})`)}`);
+  ui.out.ok(`Deleted "${item.name}" (${item.id})`);
 }
 
 export interface VaultShowOptions {
@@ -467,15 +491,28 @@ export async function vaultShow(
     printJson(metadata);
     return;
   }
-  console.log(`${pc.bold(item.name)} ${pc.dim(`· ${VAULT_KIND_SPECS[item.kind].label}`)}`);
-  console.log(pc.dim(`  id ${item.id} · revision ${item.revision}`));
-  console.log(pc.dim(`  updated ${new Date(item.updatedAt).toLocaleString()}`));
+  renderVaultItem(item);
+}
+
+/** What an item is, then the links it has. Field names only, never values. */
+export function renderVaultItem(item: VaultRecord, to: ui.Printer = ui.out): void {
   const expiry = item.fields[EXPIRES_AT_FIELD];
-  if (expiry) console.log(`  expires ${new Date(parseVaultTimestamp(expiry)).toISOString()}`);
-  console.log(`  fields  ${metadata.fields.join(", ")}`);
-  renderLinks(
+  to.kv([
+    ["Name", item.name],
+    ["Kind", VAULT_KIND_SPECS[item.kind].label],
+    ["ID", item.id],
+    ["Revision", String(item.revision)],
+    ["Updated", new Date(item.updatedAt).toLocaleString()],
+    ["Expires", expiry && new Date(parseVaultTimestamp(expiry)).toISOString()],
+    ["Fields", presentFieldNames(item).join(", ")],
+    ["Links", item.links.length === 0 ? "none" : null],
+  ]);
+  if (item.links.length === 0) return;
+  to.blank();
+  renderVaultLinks(
     item.links.map((link) => ({ item, link })),
     false,
+    to,
   );
 }
 
@@ -679,11 +716,9 @@ export async function vaultLink(
     printJson({ ...toVaultSummary(updated), link });
     return;
   }
-  const intent = link.override ? pc.yellow(" (override)") : "";
-  console.log(
-    `${pc.green("✓")} Linked ${pc.bold(item.name)}.${link.field} → ${link.as} in ${target}${intent}`,
-  );
-  console.log(pc.dim("  Used only by personal development runs (--personal)."));
+  const intent = link.override ? " (override)" : "";
+  ui.out.ok(`Linked ${link.field} of "${item.name}" to ${link.as} in ${target}${intent}`);
+  ui.out.detail("Used only by personal development runs (--personal)");
 }
 
 export async function vaultUnlink(
@@ -723,25 +758,41 @@ export async function vaultUnlink(
     profile: options.profile,
     folder: options.folder,
   });
-  console.log(`${pc.green("✓")} Unlinked ${options.as} in ${target} from ${pc.bold(item.name)}`);
+  ui.out.ok(`Unlinked ${options.as} in ${target} from "${item.name}"`);
 }
 
 export interface VaultLinksOptions {
   json?: boolean;
 }
 
-function renderLinks(rows: { item: VaultRecord; link: VaultLink }[], showItem: boolean): void {
+export function renderVaultLinks(
+  rows: { item: VaultRecord; link: VaultLink }[],
+  showItem: boolean,
+  to: ui.Printer = ui.out,
+): void {
   if (rows.length === 0) {
-    console.log(pc.dim("  No links."));
+    to.note("No links. Add one with `relic vault link`.");
     return;
   }
-  for (const { item, link } of rows) {
-    const source = showItem ? `${item.name}.${link.field}` : link.field;
-    const intent = link.override ? pc.yellow(" override") : "";
-    console.log(
-      `  ${link.as} ${pc.dim("←")} ${source}  ${pc.dim(`${describeLinkTarget(link)} · ${link.projectId}`)}${intent}`,
-    );
-  }
+  printTable(
+    [
+      { header: "LINKED AS" },
+      { header: "ITEM" },
+      { header: "FIELD" },
+      { header: "TARGET", style: pc.dim },
+      { header: "PROJECT", style: pc.dim },
+      { header: "NOTE" },
+    ],
+    rows.map(({ item, link }) => [
+      link.as,
+      showItem ? item.name : "",
+      link.field,
+      describeLinkTarget(link),
+      link.projectId,
+      link.override ? "override" : "",
+    ]),
+    to,
+  );
 }
 
 export async function vaultLinks(
@@ -759,7 +810,7 @@ export async function vaultLinks(
     printJson(rows.map(({ item, link }) => ({ itemId: item.id, itemName: item.name, ...link })));
     return;
   }
-  renderLinks(rows, true);
+  renderVaultLinks(rows, true);
 }
 
 export interface VaultExpiryOptions {
@@ -793,7 +844,7 @@ export async function vaultExpiry(
   const { [EXPIRES_AT_FIELD]: current, ...rest } = item.fields;
   if (current === options.at) {
     if (options.json) printJson({ ...toVaultSummary(item), expiresAt });
-    else console.log(pc.dim("No changes."));
+    else ui.out.note("No changes");
     return;
   }
   const fields =
@@ -805,8 +856,10 @@ export async function vaultExpiry(
     printJson({ ...toVaultSummary(updated), expiresAt });
     return;
   }
-  const change = expiresAt ? `expires ${expiresAt}` : "expiry cleared";
-  console.log(`${pc.green("✓")} ${pc.bold(updated.name)} ${pc.dim(`(${updated.id})`)} ${change}`);
+  const label = `"${updated.name}" (${updated.id})`;
+  ui.out.ok(
+    expiresAt ? `Set the expiry of ${label} to ${expiresAt}` : `Cleared the expiry of ${label}`,
+  );
 }
 
 export interface VaultHealthOptions {
@@ -828,48 +881,76 @@ export function parseWithinOption(within?: string): number {
 }
 
 const STATUS_LABELS: Record<VaultHealthItem["status"], string> = {
-  overdue: pc.red("overdue"),
-  due_soon: pc.yellow("due soon"),
-  unknown: pc.dim("unknown"),
-  ok: pc.green("ok"),
+  overdue: "overdue",
+  due_soon: "due soon",
+  unknown: "unknown",
+  ok: "ok",
 };
 
-function describeExpiry(item: VaultHealthItem, now: number): string {
-  const notes: string[] = [];
-  if (item.expiresAt) {
-    const days = Math.round((Date.parse(item.expiresAt) - now) / 86_400_000);
-    const relative = days === 0 ? "today" : days > 0 ? `in ${days}d` : `${-days}d ago`;
-    const from = item.expirySource === "certificate" ? " (certificate)" : "";
-    notes.push(`expires ${item.expiresAt}${from} · ${relative}`);
-  } else {
-    notes.push("no expiry set");
-  }
-  if (item.certificateUnreadable) notes.push("certificate unreadable");
-  if (item.linkCount) notes.push(`${item.linkCount} link${item.linkCount !== 1 ? "s" : ""}`);
-  return notes.join(" · ");
+// Only an item that needs attention gets a color, as in `relic rotation status`.
+const STATUS_STYLE: Record<VaultHealthItem["status"], (text: string) => string> = {
+  overdue: pc.red,
+  due_soon: pc.yellow,
+  unknown: pc.dim,
+  ok: pc.dim,
+};
+
+function relativeDays(expiresAt: string, now: number): string {
+  const days = Math.round((Date.parse(expiresAt) - now) / 86_400_000);
+  return days === 0 ? "today" : days > 0 ? `in ${days}d` : `${-days}d ago`;
 }
 
-function renderHealth(report: VaultHealthReport, now: number): void {
-  const { counts } = report;
-  console.log(
-    `${pc.bold("Vault health")} ${pc.dim(`· due soon means within ${report.withinDays} days`)}`,
-  );
-  console.log(
-    `  ${counts.overdue} overdue · ${counts.due_soon} due soon · ${counts.unknown} unknown · ${counts.ok} ok`,
-  );
-  if (report.items.length === 0) {
-    console.log(pc.dim("  No items that track expiry."));
+/** The table, then one line that counts each status. Its drawing is the worst status there is. */
+export function renderVaultHealth(
+  report: VaultHealthReport,
+  now: number,
+  to: ui.Printer = ui.out,
+): void {
+  const { counts, items } = report;
+  if (items.length === 0) {
+    to.note("No items track expiry");
     return;
   }
-  const idWidth = Math.max(...report.items.map((item) => item.id.length));
-  const kindWidth = Math.max(...report.items.map((item) => item.kind.length));
-  for (const item of report.items) {
-    console.log(
-      `  ${STATUS_LABELS[item.status]}  ${pc.dim(item.id.padEnd(idWidth))}  ${item.kind.padEnd(kindWidth)}  ${item.name}  ${pc.dim(describeExpiry(item, now))}`,
-    );
-  }
+  printTable(
+    [
+      { header: "NAME" },
+      { header: "KIND", style: pc.dim },
+      { header: "STATUS", style: (cell, row) => STATUS_STYLE[items[row]!.status](cell) },
+      { header: "EXPIRES" },
+      { header: "LINKS", align: "right" },
+      { header: "ID", style: pc.dim },
+      { header: "NOTE" },
+    ],
+    items.map((item) => [
+      item.name,
+      item.kind,
+      STATUS_LABELS[item.status],
+      item.expiresAt ? `${item.expiresAt} (${relativeDays(item.expiresAt, now)})` : "not set",
+      item.linkCount ? String(item.linkCount) : "",
+      item.id,
+      [
+        item.expirySource === "certificate" && "from the certificate",
+        item.certificateUnreadable && "certificate unreadable",
+      ]
+        .filter(Boolean)
+        .join(", "),
+    ]),
+    to,
+  );
+  to.blank();
+
+  const statuses = ["overdue", "due_soon", "unknown", "ok"] as const;
+  const worst =
+    counts.overdue > 0 ? "fail" : counts.due_soon > 0 ? "warn" : counts.ok > 0 ? "ok" : "note";
+  to[worst](
+    statuses
+      .filter((status) => counts[status] > 0)
+      .map((status) => `${counts[status]} ${STATUS_LABELS[status]}`)
+      .join(" · "),
+  );
+  to.detail(`Due soon means within ${ui.plural(report.withinDays, "day")}`);
   if (counts.unknown > 0) {
-    console.log(pc.dim("  Set an expiry with `relic vault expiry <id> --at <timestamp>`."));
+    to.detail("Set an expiry with `relic vault expiry <id> --at <timestamp>`");
   }
 }
 
@@ -885,7 +966,7 @@ export async function vaultHealth(
   const report = buildVaultHealthReport(items, now, withinDays);
 
   if (options.json) printJson(report);
-  else renderHealth(report, now);
+  else renderVaultHealth(report, now);
 
   if (options.failOnExpired && report.counts.overdue > 0) {
     throw new VaultExpiredError(report.counts.overdue);
@@ -939,7 +1020,7 @@ function createTerminal(): VaultTerminal {
       unwrapPrompt(
         await p.password({ message, output, validate: optional ? undefined : required }),
       ) || undefined,
-    note: (message) => console.error(pc.dim(message)),
+    note: (message) => ui.err.note(message),
     reveal: (value) => {
       process.stdout.write(process.stdout.isTTY ? `${value}\n` : value);
     },
@@ -986,7 +1067,7 @@ async function runVaultAction(
     trackEvent("cli_command_executed", { command: "vault", action });
   } catch (err) {
     const failure = toVaultFailure(err);
-    if (!json) console.error(pc.red(failure.message));
+    if (!json) ui.err[err instanceof VaultCancelledError ? "note" : "fail"](failure.message);
     // A JSON health report is already on stdout with the counts; a second document breaks parsers.
     else if (!(err instanceof VaultExpiredError)) printJsonError(failure.code, failure.message);
     await exitWithTelemetry(1);

@@ -1,7 +1,6 @@
 import * as p from "@clack/prompts";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import pc from "picocolors";
 import { getApi } from "../lib/api";
 import {
   hasActiveSession,
@@ -17,16 +16,17 @@ import { exitWithTelemetry } from "../lib/telemetry";
 import {
   buildTimelineJson,
   createTimelineApi,
-  formatRestoreReview,
-  formatTimelinePlan,
   locationLabel,
   parseAtTimestamp,
   parseRestoreList,
+  renderRestoreReview,
+  renderTimelinePlan,
   resolveRestoreSelection,
   summarizeTimeline,
   type TimelineApi,
   TimelineInputError,
 } from "../lib/timeline";
+import * as ui from "../lib/ui";
 
 export interface TimelineOptions {
   environment: string;
@@ -90,7 +90,7 @@ export async function timeline(
     if (json) {
       printJsonError(code, message);
     } else {
-      spinner.fail(pc.red(message));
+      spinner.fail(message);
     }
     return deps.exit(1);
   };
@@ -144,7 +144,7 @@ export async function timeline(
       if (json) {
         printJson(buildTimelineJson(plan));
       } else {
-        for (const line of formatTimelinePlan(plan, deps.now())) console.log(line);
+        renderTimelinePlan(plan, deps.now());
       }
       return;
     }
@@ -153,13 +153,12 @@ export async function timeline(
     spinner.stop();
 
     if (!options.yes) {
-      for (const line of formatRestoreReview(plan, selections)) console.log(line);
-      const count = selections.length;
+      renderRestoreReview(plan, selections);
       const confirmed = await deps.confirm(
-        `Restore ${count} secret${count === 1 ? "" : "s"} in ${locationLabel(plan)}?`,
+        `Restore ${ui.plural(selections.length, "secret")} in ${locationLabel(plan)}?`,
       );
       if (!confirmed) {
-        p.cancel("Cancelled. Nothing was restored.");
+        ui.out.note("Cancelled. Nothing was restored.");
         return;
       }
     }
@@ -191,14 +190,12 @@ export async function timeline(
     }
 
     spinner.succeed(
-      pc.green(
-        `Restored ${restored.length} secret${restored.length === 1 ? "" : "s"} in ${locationLabel(plan)} to ${new Date(plan.at).toISOString()}`,
-      ),
+      `Restored ${ui.plural(restored.length, "secret")} in ${locationLabel(plan)} to ${new Date(plan.at).toISOString()}`,
     );
     for (const entry of restored) {
-      const note = entry.wasDeleted ? " (recreated)" : "";
-      const explicit = entry.explicit ? pc.dim(" explicit version") : "";
-      console.log(`  ${entry.key} → v${entry.version}${note}${explicit}`);
+      const notes = [entry.wasDeleted && "recreated", entry.explicit && "explicit version"];
+      const note = notes.filter(Boolean).join(", ");
+      ui.out.detail(`${entry.key} → v${entry.version}${note && ` (${note})`}`);
     }
   } catch (err) {
     if (err instanceof TimelineInputError) return fail("invalid_option", err.message);

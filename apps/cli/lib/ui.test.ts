@@ -141,6 +141,9 @@ describe("splitMessage", () => {
       "Updated to 1.2.3",
       "Restart your shell.",
     ]);
+    expect(ui.splitMessage('Removed "Mr. Smith" from Acme. They keep their own projects.')).toEqual(
+      ['Removed "Mr. Smith" from Acme', "They keep their own projects."],
+    );
     expect(ui.splitMessage("Config saved to .relic/config.json")).toEqual([
       "Config saved to .relic/config.json",
       "",
