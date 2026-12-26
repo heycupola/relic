@@ -35,11 +35,12 @@ trackEvent("cli_run_started", { mode: "session", inherit_env: false });
 
 ### Telemetry Preferences
 
-| Export                             | Description                                                 |
-| ---------------------------------- | ----------------------------------------------------------- |
-| `saveTelemetryPreference(enabled)` | Write preference to `telemetry.json`                        |
-| `getTelemetryPreference()`         | Read stored preference (`null` until one is saved)          |
-| `isFirstRun()`                     | `true` when no preference is saved and stderr is a terminal |
+| Export                             | Description                                                                                    |
+| ---------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `saveTelemetryPreference(enabled)` | Write preference to `telemetry.json`                                                           |
+| `getTelemetryPreference()`         | Read the preference that counts (`null` until one is saved)                                    |
+| `pendingTelemetryNotice()`         | The notice this run owes: `"first-run"`, `"turned-off"`, or `null` (always without a terminal) |
+| `TELEMETRY_TURNED_OFF_NOTICE`      | Text of the `"turned-off"` notice                                                              |
 
 ### Paths
 
@@ -85,7 +86,7 @@ Each event includes `platform`, `arch`, and `node_version` as properties.
 
 The CLI's [telemetry helper](../../apps/cli/lib/telemetry.ts) waits up to two seconds to flush queued events before `process.exit` or a Unix `exec`. A successful `exec` replaces the native CLI without running `beforeExit`, so `relic run` and `relic shell` can't report the command's final status on Unix. Windows still reports the child's exit status when telemetry is enabled.
 
-Preference is stored in `~/.config/relic/telemetry.json` (or `~/.config/relic-dev/telemetry.json` in dev mode).
+Preference is stored in `~/.config/relic/telemetry.json` (or `~/.config/relic-dev/telemetry.json` in dev mode) as `{ "enabled": true, "version": 2 }`. A file without the version is from CLI 0.18.0 or earlier. Versions up to 0.17.0 could save `true` without showing the notice, and the file doesn't say which version saved it, so its `true` counts as off. The next run in a terminal says so once and saves off.
 
 ## Environment Variables
 

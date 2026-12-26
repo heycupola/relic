@@ -211,6 +211,11 @@ export function firstRunText(root: Pick<RootHelp, "version" | "description">): s
   return `${[...brand(root), ...render([start], 80), "", secondary(telemetry), ""].join("\n")}\n`;
 }
 
+/** A notice about telemetry on its own, before the output of the command. */
+export function telemetryNoticeText(notice: string): string {
+  return `${secondary(notice)}\n\n`;
+}
+
 function distance(a: string, b: string): number {
   let row = Array.from({ length: b.length + 1 }, (_, index) => index);
   for (let i = 1; i <= a.length; i++) {

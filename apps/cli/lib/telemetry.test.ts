@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
@@ -124,5 +124,28 @@ describe("first-run onboarding telemetry", () => {
     expect(isOnboardingTelemetryEnabled({ RELIC_TELEMETRY: "false" }, true)).toBe(false);
     expect(isOnboardingTelemetryEnabled({ CI: "1" }, true)).toBe(false);
     expect(isOnboardingTelemetryEnabled({ DEV: "true" }, true)).toBe(false);
+  });
+
+  test("counts a saved preference that is on only when this format saved it", async () => {
+    // The preference lives in the home directory, so it is read in a process with one of its own.
+    const script = `
+      import { isOnboardingTelemetryEnabled } from ${JSON.stringify(join(import.meta.dir, "telemetry.ts"))};
+      process.stdout.write(String(isOnboardingTelemetryEnabled({})));
+    `;
+    await mkdir(join(dir, ".config", "relic"), { recursive: true });
+    for (const [saved, enabled] of [
+      [{ enabled: true }, "false"],
+      [{ enabled: true, version: 2 }, "true"],
+      [{ enabled: false, version: 2 }, "false"],
+    ] as const) {
+      await writeFile(join(dir, ".config", "relic", "telemetry.json"), JSON.stringify(saved));
+      const child = Bun.spawn([process.execPath, "-e", script], {
+        cwd: dir,
+        env: { PATH: process.env.PATH ?? "", HOME: dir },
+        stdout: "pipe",
+      });
+      expect(await new Response(child.stdout).text()).toBe(enabled);
+      expect(await child.exited).toBe(0);
+    }
   });
 });

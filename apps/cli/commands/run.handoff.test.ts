@@ -14,7 +14,7 @@ mock.module("@repo/logger", () => ({
   }),
   saveTelemetryPreference: mock(),
   getTelemetryPreference: mock(() => null),
-  isFirstRun: mock(() => false),
+  pendingTelemetryNotice: mock(() => null),
   getConfigDir: mock(() => "/tmp"),
   getLogsDir: mock(() => "/tmp"),
 }));

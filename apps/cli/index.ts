@@ -1,4 +1,9 @@
-import { initLogger, isFirstRun, saveTelemetryPreference } from "@repo/logger";
+import {
+  initLogger,
+  pendingTelemetryNotice,
+  saveTelemetryPreference,
+  TELEMETRY_TURNED_OFF_NOTICE,
+} from "@repo/logger";
 import { Command, CommanderError, Option } from "commander";
 import { registerAccessCommands } from "./commands/access";
 import { registerBrowserCommands } from "./commands/browser";
@@ -42,6 +47,7 @@ import {
 } from "./commands/service-account";
 import shell from "./commands/shell";
 import {
+  isTelemetryChoice,
   isTelemetryStatusJson,
   telemetryDisable,
   telemetryEnable,
@@ -59,6 +65,7 @@ import {
   firstRunText,
   helpColors,
   parseErrorMessage,
+  telemetryNoticeText,
   wantsJson,
 } from "./lib/help";
 import { printJsonError } from "./lib/json";
@@ -85,10 +92,17 @@ if (process.argv[2] === "browser-fill") {
 
 await initLogger();
 
+const argv = process.argv.slice(2);
 // `telemetry status --json` only reads the setting, so it leaves the notice to the next run.
-if (isFirstRun() && !isTelemetryStatusJson(process.argv.slice(2))) {
+const notice = isTelemetryStatusJson(argv) ? null : pendingTelemetryNotice();
+if (notice === "first-run") {
   process.stderr.write(firstRunText(pkg));
   saveTelemetryPreference(true);
+} else if (notice === "turned-off" && !isTelemetryChoice(argv)) {
+  // `telemetry enable` and `telemetry disable` say what the setting is now, so the notice that
+  // it is off would only contradict them.
+  process.stderr.write(telemetryNoticeText(TELEMETRY_TURNED_OFF_NOTICE));
+  saveTelemetryPreference(false);
 }
 
 const COMMAND_GROUPS = [
@@ -733,7 +747,6 @@ try {
       process.exit(err.exitCode);
     }
 
-    const argv = process.argv.slice(2);
     const message = parseErrorMessage(err, program, argv);
     ui.err.fail(message);
     if (wantsJson(program, argv)) printJsonError("invalid_option", message);
