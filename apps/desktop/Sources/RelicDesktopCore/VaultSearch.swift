@@ -42,11 +42,18 @@ public enum VaultSearch {
             }
             return recencyThenName(lhs, rhs)
         }
+        return ranked(query, in: filtered, orderedBy: ordered)
+    }
+
+    /// Items that match every word of `query`, best match first. `ordered` breaks ties, and is the
+    /// whole order when the query is empty.
+    static func ranked(_ query: String, in items: [VaultItem],
+                       orderedBy ordered: (VaultItem, VaultItem) -> Bool) -> [VaultItem] {
         let tokens = query.split(whereSeparator: \.isWhitespace).map { normalize(String($0)) }
         guard !tokens.isEmpty else {
-            return filtered.sorted(by: ordered)
+            return items.sorted(by: ordered)
         }
-        let scored: [(VaultItem, Int)] = filtered.compactMap { item in
+        let scored: [(VaultItem, Int)] = items.compactMap { item in
             let name = normalize(item.name)
             let kindText = normalize(item.kindDisplayName + " " + item.kindRawValue)
             var total = 0

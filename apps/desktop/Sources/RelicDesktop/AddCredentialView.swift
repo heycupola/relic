@@ -5,6 +5,13 @@ import SwiftUI
 /// Masked entry for a new credential. The draft lives only in this view's memory; it is wiped
 /// on save, cancel, kind change and lock, and submitted to the CLI over stdin.
 struct AddCredentialView: View {
+    /// The size of the main window's sheet. It is the same for every kind, so the kind picker
+    /// stays under the pointer that clicked it, and high enough for a login with an expiry on the
+    /// system's rows. The palette gives the form its own, larger area.
+    static let sheetSize = CGSize(width: 480, height: 392)
+
+    private static let generatorLengths = [16, 20, 24, 32, 40, 48, 64, 96, 128]
+
     let store: VaultStore
     let settings: AppSettings
     let initialName: String
@@ -13,7 +20,7 @@ struct AddCredentialView: View {
 
     private enum Field: Hashable { case name, value, username, password, url }
 
-    @State private var kind: CredentialKind = .api
+    @State private var kind: CredentialKind
     @State private var name = ""
     @State private var value = ""
     @State private var username = ""
@@ -22,13 +29,31 @@ struct AddCredentialView: View {
     @State private var hasExpiry = false
     @State private var expiration = defaultExpiration()
     @State private var reveal = false
-    @State private var options = SecretGenerator.Options.recommended(for: .api)
-    @State private var showOptions = false
-    @State private var generatedNote: String?
+    @State private var options: SecretGenerator.Options
     @State private var errorMessage: String?
+    /// The clipboard's change count at the last paste into the value or the password.
+    @State private var pasteChangeCount: Int?
     @FocusState private var focus: Field?
+    @Environment(\.colorScheme) private var colorScheme
 
     private let generator = SecretGenerator()
+
+    init(
+        store: VaultStore,
+        settings: AppSettings,
+        initialName: String,
+        initialKind: CredentialKind = .api,
+        onCancel: @escaping () -> Void,
+        onSaved: @escaping (String) -> Void
+    ) {
+        self.store = store
+        self.settings = settings
+        self.initialName = initialName
+        self.onCancel = onCancel
+        self.onSaved = onSaved
+        _kind = State(initialValue: initialKind)
+        _options = State(initialValue: SecretGenerator.Options.recommended(for: initialKind))
+    }
 
     private static func defaultExpiration() -> Date {
         let calendar = Calendar.current
@@ -38,111 +63,57 @@ struct AddCredentialView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text("New Credential")
-                    .font(RelicTheme.titleFont)
-                    .tracking(RelicTheme.titleTracking)
-                Spacer()
-                Picker("Kind", selection: $kind) {
-                    ForEach(CredentialKind.allCases, id: \.self) { kind in
-                        Label(kind.displayName, systemImage: kind.symbolName).tag(kind)
-                    }
+            Picker("Kind", selection: $kind) {
+                ForEach(CredentialKind.allCases, id: \.self) { kind in
+                    Text(kind.displayName).tag(kind)
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
-                .frame(width: 280)
-                .disabled(store.isSaving)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 12)
-            Divider()
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .modifier(FillsWidth())
+            .disabled(store.isSaving)
+            .padding(.horizontal, 20)
+            .padding(.top, 18)
 
+            // The form takes the height that the other two parts leave. With the short kinds
+            // that is empty space, and the buttons stay where they are.
             Form {
                 Section {
-                    TextField("Name", text: $name, prompt: Text(namePrompt))
-                        .focused($focus, equals: .name)
-                        .autocorrectionDisabled()
-                    if kind == .login {
-                        TextField("Username", text: $username, prompt: Text("you@example.com"))
-                            .focused($focus, equals: .username)
-                            .autocorrectionDisabled()
-                        secretField("Password", text: $password, field: .password)
-                        TextField("Website", text: $url, prompt: Text("https://example.com (optional)"))
-                            .focused($focus, equals: .url)
-                            .autocorrectionDisabled()
-                    } else {
-                        secretField("Value", text: $value, field: .value)
-                    }
-                    HStack {
-                        Toggle("Set expiration", isOn: $hasExpiry)
-                            .toggleStyle(.checkbox)
-                        Spacer()
-                        if hasExpiry {
-                            DatePicker("Expires", selection: $expiration, in: Date()...,
-                                       displayedComponents: [.date, .hourAndMinute])
-                                .labelsHidden()
-                                .help("Local time · \(TimeZone.current.identifier)")
-                        }
-                    }
-                } footer: {
-                    VStack(alignment: .leading, spacing: 6) {
-                        if let errorMessage {
-                            StatusBanner(kind: .error, symbol: "exclamationmark.circle.fill", message: errorMessage)
-                                .accessibilityLabel("Error: \(errorMessage)")
-                        } else if let generatedNote {
-                            Label(generatedNote, systemImage: "checkmark.shield")
-                                .font(RelicTheme.metaFont)
-                                .foregroundStyle(.secondary)
-                        }
-                        Text("Sent to the Relic CLI over stdin. Nothing is saved by this app, logged or copied.")
-                            .font(RelicTheme.metaFont)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-
-                Section {
-                    DisclosureGroup("Generator options", isExpanded: $showOptions) {
-                        Stepper(value: $options.length, in: SecretGenerator.Options.lengthRange, step: 4) {
-                            LabeledContent("Length", value: "\(options.length) characters")
-                        }
-                        Toggle("Lowercase (a–z)", isOn: $options.lowercase)
-                        Toggle("Uppercase (A–Z)", isOn: $options.uppercase)
-                        Toggle("Digits (0–9)", isOn: $options.digits)
-                        Toggle("Symbols", isOn: $options.symbols)
-                        Toggle("Avoid look-alike characters", isOn: $options.avoidAmbiguous)
-                    }
+                    rows
                 }
             }
             .formStyle(.grouped)
+            .scrollContentBackground(.hidden)
             .disabled(store.isSaving)
 
-            Divider()
-
-            HStack(spacing: 8) {
-                Button("Cancel", action: cancel)
-                Spacer()
-                if store.isSaving {
-                    DotSpinner(shape: .lock, label: "Saving")
-                }
-                Button(action: save) {
-                    HStack(spacing: 6) {
-                        Text(store.isSaving ? "Saving…" : "Save")
-                        Text("⌘↩")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .opacity(0.85)
+            VStack(spacing: 18) {
+                noteOrError
+                HStack(spacing: 10) {
+                    Spacer()
+                    Button(action: cancel) {
+                        Text("Cancel")
+                            .frame(minWidth: RelicTheme.largeButtonLabelWidth(76))
                     }
-                    .fixedSize()
+                    .keyboardShortcut(.cancelAction)
+                    // Not disabled while it saves: the dots are white, for the violet button.
+                    Button(action: save) {
+                        BusyLabel(title: "Save", isBusy: store.isSaving, shape: .lock, size: 18, busyLabel: "Saving")
+                            .frame(minWidth: RelicTheme.largeButtonLabelWidth(76))
+                    }
+                    .buttonStyle(.borderedProminent)
+                    .tint(RelicTheme.electric)
+                    .keyboardShortcut(.defaultAction)
+                    .disabled(!canSave && !store.isSaving)
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(RelicTheme.electric)
-                .fixedSize(horizontal: true, vertical: false)
-                .disabled(!canSave)
-                .accessibilityHint("Shortcut Command Return")
+                .controlSize(.large)
             }
-            .padding(.horizontal, 16)
-            .padding(.vertical, 10)
+            .padding(.horizontal, 20)
+            .padding(.bottom, 16)
         }
+        .frame(maxWidth: Self.sheetSize.width)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(KeyEventMonitor(handler: handleKey))
+        .modifier(PasteWatch(onPaste: notePaste))
         .onAppear {
             name = initialName
             focus = initialName.isEmpty ? .name : (kind == .login ? .username : .value)
@@ -155,7 +126,45 @@ struct AddCredentialView: View {
             errorMessage = nil
             options = .recommended(for: newKind)
         }
+        // The first edit after an error brings the note back.
+        .onChange(of: [name, value, username, password, url]) { errorMessage = nil }
+        .onChange(of: hasExpiry) { errorMessage = nil }
+        .onChange(of: expiration) { errorMessage = nil }
+        .onChange(of: options) { errorMessage = nil }
         .onChange(of: store.lockCount) { wipe() }
+    }
+
+    // MARK: Rows
+
+    @ViewBuilder
+    private var rows: some View {
+        TextField("Name", text: $name, prompt: Text(namePrompt))
+            .focused($focus, equals: .name)
+            .autocorrectionDisabled()
+        if kind == .login {
+            TextField("Username", text: $username, prompt: Text(verbatim: "you@example.com"))
+                .focused($focus, equals: .username)
+                .autocorrectionDisabled()
+            secretField("Password", text: $password, field: .password)
+            TextField("Website", text: $url, prompt: Text(verbatim: "https://example.com (optional)"))
+                .focused($focus, equals: .url)
+                .autocorrectionDisabled()
+        } else {
+            secretField("Value", text: $value, field: .value)
+        }
+        HStack {
+            Toggle("Set expiration", isOn: $hasExpiry)
+                .toggleStyle(.checkbox)
+            Spacer()
+            // Always in the row, so the row is as high without a date as with one.
+            DatePicker("Expires", selection: $expiration, in: Date()...,
+                       displayedComponents: [.date, .hourAndMinute])
+                .labelsHidden()
+                .help("Local time · \(TimeZone.current.identifier)")
+                .opacity(hasExpiry ? 1 : 0)
+                .disabled(!hasExpiry)
+                .accessibilityHidden(!hasExpiry)
+        }
     }
 
     private var namePrompt: String {
@@ -195,21 +204,66 @@ struct AddCredentialView: View {
             .buttonStyle(.borderless)
             .help(reveal ? "Hide \(title.lowercased())" : "Show \(title.lowercased())")
             .accessibilityLabel(reveal ? "Hide \(title.lowercased())" : "Show \(title.lowercased())")
-            Button {
-                generate()
-            } label: {
-                HStack(spacing: 4) {
-                    Text("Generate")
-                    Text("⌘G")
-                        .font(.system(size: 11, weight: .medium, design: .rounded))
-                        .foregroundStyle(.secondary)
+            // The button generates. Its menu holds what the generator uses.
+            Menu {
+                Menu("Length") {
+                    Picker("Length", selection: $options.length) {
+                        ForEach(Self.generatorLengths, id: \.self) { length in
+                            Text(verbatim: "\(length) characters").tag(length)
+                        }
+                    }
+                    .pickerStyle(.inline)
+                    .labelsHidden()
                 }
+                Divider()
+                Toggle("Lowercase (a–z)", isOn: $options.lowercase)
+                Toggle("Uppercase (A–Z)", isOn: $options.uppercase)
+                Toggle("Digits (0–9)", isOn: $options.digits)
+                Toggle("Symbols", isOn: $options.symbols)
+                Toggle("Avoid look-alike characters", isOn: $options.avoidAmbiguous)
+            } label: {
+                Text("Generate")
+            } primaryAction: {
+                generate()
             }
             .controlSize(.small)
+            .fixedSize()
             .help("Generate with the system random generator (⌘G)")
             .accessibilityLabel("Generate \(title.lowercased())")
         }
     }
+
+    // MARK: Note and error
+
+    /// Two lines, whichever it holds, so the buttons under it never move.
+    @ViewBuilder
+    private var noteOrError: some View {
+        if let errorMessage {
+            // A message of the CLI can name a command between backticks.
+            let text = InlineCode.attributed(errorMessage)
+            let spoken = String(text.characters)
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Image(systemName: "exclamationmark.circle.fill")
+                    .font(.system(size: 13))
+                Text(text)
+                    .font(RelicTheme.metaFont)
+                    .lineLimit(2, reservesSpace: true)
+            }
+            .foregroundStyle(RelicTheme.error(for: colorScheme))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .help(spoken)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(Text(verbatim: "Error: \(spoken)"))
+        } else {
+            Text("Sent to the Relic CLI over stdin.\nNothing is saved by this app, logged or copied.")
+                .font(RelicTheme.metaFont)
+                .foregroundStyle(.secondary)
+                .lineLimit(2, reservesSpace: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    // MARK: Actions
 
     private func handleKey(_ event: NSEvent) -> Bool {
         let flags = Key.modifiers(event)
@@ -221,6 +275,12 @@ struct AddCredentialView: View {
             if canSave { save() }
             return true
         }
+        // Return saves from every field, like the default button. Without a complete draft the
+        // key goes on to the field.
+        if flags.isEmpty, Key.isReturn(event), canSave {
+            save()
+            return true
+        }
         if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "g" {
             generate()
             return true
@@ -229,6 +289,7 @@ struct AddCredentialView: View {
     }
 
     private func generate() {
+        guard !store.isSaving else { return }
         do {
             let generated = try generator.generate(options)
             if kind == .login {
@@ -239,7 +300,8 @@ struct AddCredentialView: View {
                 focus = .value
             }
             errorMessage = nil
-            generatedNote = "Generated \(options.length) characters with the system random generator."
+            // What is saved is no longer what was pasted.
+            pasteChangeCount = nil
             Announcer.announce("Generated a \(options.length) character value")
         } catch {
             errorMessage = switch error {
@@ -251,6 +313,7 @@ struct AddCredentialView: View {
     }
 
     private func save() {
+        guard canSave else { return }
         let date = hasExpiry ? expiration : nil
         let credential: NewCredential = switch kind {
         case .api: .api(name: name, value: value, expiresAt: date)
@@ -271,15 +334,15 @@ struct AddCredentialView: View {
             do {
                 try await store.add(validated)
                 guard store.isUnlocked, store.lockCount == lockCount else { return }
-                if settings.clearClipboardAfterSave {
-                    Pasteboard.clearIfContains(validated.secretValues)
+                if settings.clearClipboardAfterSave, let pasteChangeCount {
+                    Pasteboard.clear(ifUnchangedSince: pasteChangeCount)
                 }
                 let savedName = validated.name
                 wipe()
                 onSaved(savedName)
             } catch {
                 guard store.isUnlocked, store.lockCount == lockCount else { return }
-                let message = (error as? VaultError)?.message ?? "The credential couldn't be saved."
+                let message = (error as? VaultError)?.message ?? "The credential couldn’t be saved."
                 errorMessage = message
                 Announcer.announce("Error: \(message)")
             }
@@ -291,11 +354,18 @@ struct AddCredentialView: View {
         onCancel()
     }
 
+    /// For "Clear the clipboard after saving a pasted value". The count says after the save
+    /// whether the clipboard still holds what was pasted, so nothing is read from it.
+    private func notePaste() {
+        guard focus == .value || focus == .password else { return }
+        pasteChangeCount = Pasteboard.changeCount
+    }
+
     private func wipeSecrets() {
         value = ""
         password = ""
         reveal = false
-        generatedNote = nil
+        pasteChangeCount = nil
     }
 
     private func wipe() {
@@ -306,5 +376,21 @@ struct AddCredentialView: View {
         hasExpiry = false
         expiration = Self.defaultExpiration()
         errorMessage = nil
+    }
+}
+
+/// Built with the macOS 26 SDK, a segmented control is as wide as its segments unless it is told
+/// to fill the width. The modifier that tells it came with that SDK, and so with Swift 6.2.
+struct FillsWidth: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            content.buttonSizing(.flexible)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }
