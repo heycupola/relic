@@ -165,6 +165,30 @@ describe("history --reveal", () => {
     ]);
   });
 
+  test("--audit asks the server to record the read, and only then", async () => {
+    const options = { environment: "production", project: "proj_1", reveal: true, yes: true };
+    await history("API_KEY", { ...options, json: true });
+    expect(revealSecretHistory.mock.calls[0]?.[0]).not.toHaveProperty("audit");
+    const plainRead = logSpy.mock.calls.at(-1)?.[0];
+
+    await history("API_KEY", { ...options, json: true, audit: true });
+    expect(revealSecretHistory.mock.calls[1]?.[0]).toEqual({
+      projectId: "proj_1",
+      environmentName: "production",
+      folderName: undefined,
+      key: "API_KEY",
+      authorizationId: undefined,
+      audit: true,
+    });
+    expect(logSpy.mock.calls.at(-1)?.[0]).toBe(plainRead);
+
+    await history("API_KEY", { ...options, audit: true, version: "1", grant: "req_1" });
+    expect(revealSecretHistory.mock.calls[2]?.[0]).toMatchObject({
+      authorizationId: "req_1",
+      audit: true,
+    });
+  });
+
   test("metadata-only history never calls the reveal path", async () => {
     await history("API_KEY", {
       environment: "production",
@@ -348,6 +372,65 @@ describe("history and rollback --json", () => {
       message: "Version 7 not found. Available versions: v1, v2",
     });
     expect(revealSecretHistory).not.toHaveBeenCalled();
+  });
+
+  test("--audit without --reveal is an invalid option", async () => {
+    expect(await failure(() => history("API_KEY", { ...target, audit: true }))).toEqual({
+      code: "invalid_option",
+      message: "--audit needs --reveal",
+    });
+    expect(getSecretHistory).not.toHaveBeenCalled();
+    expect(revealSecretHistory).not.toHaveBeenCalled();
+  });
+
+  test("a refused audited reveal is not tried again without the audit", async () => {
+    const message = "ArgumentValidationError: Object contains extra field `audit`";
+    revealSecretHistory.mockImplementation(async () => {
+      throw new Error(message);
+    });
+    const run = () => history("API_KEY", { ...target, reveal: true, audit: true, yes: true });
+
+    expect(await failure(run)).toEqual({ code: "failed", message });
+    expect(revealSecretHistory).toHaveBeenCalledTimes(1);
+    expect(revealSecretHistory.mock.calls[0]?.[0]).toMatchObject({ audit: true });
+    expect(decryptSecretValue).not.toHaveBeenCalled();
+  });
+
+  test("a server refusal keeps its code, message and details", async () => {
+    const limited = {
+      code: "rate_limited",
+      message: "Too many requests. Please wait 7 seconds.",
+      retryAfterSeconds: 7,
+    };
+    getSecretHistory.mockImplementation(async () => {
+      throw new ConvexError({ ...limited, code: "RATE_LIMIT_EXCEEDED" });
+    });
+    expect(await failure(() => history("API_KEY", target))).toEqual(limited);
+    expect(await failure(() => rollback("API_KEY", { ...target, to: "1", yes: true }))).toEqual(
+      limited,
+    );
+
+    getSecretHistory.mockImplementation(async () => STRIPPED);
+    revealSecretHistory.mockImplementation(async () => {
+      throw new ConvexError({
+        code: "PROTECTED_ENVIRONMENT_ACCESS_REQUIRED",
+        message: "Production is protected. Request access first.",
+      });
+    });
+    expect(await failure(() => history("API_KEY", { ...target, reveal: true, yes: true }))).toEqual(
+      { code: "grant_required", message: "Production is protected. Request access first." },
+    );
+
+    restoreSecretVersion.mockImplementation(async () => {
+      throw new ConvexError({
+        code: "INSUFFICIENT_PERMISSION",
+        message: "You cannot change secrets in this project.",
+      });
+    });
+    expect(await failure(() => rollback("API_KEY", { ...target, to: "1", yes: true }))).toEqual({
+      code: "permission_denied",
+      message: "You cannot change secrets in this project.",
+    });
   });
 
   test("history prints the envelope and keeps the text on stderr", async () => {
@@ -571,6 +654,7 @@ describe("through the real parser", () => {
 
   test.each([
     ["history KEY -e dev --reveal --version 3 --json --yes", "not_logged_in"],
+    ["history K -e dev --audit --json", "invalid_option"],
     ["rollback KEY -e dev --to 2 --json", "invalid_option"],
     ["rotation clear KEY -e dev --json", "not_logged_in"],
   ])(

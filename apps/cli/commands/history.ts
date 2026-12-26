@@ -32,6 +32,7 @@ export interface HistoryOptions {
   project?: string;
   reveal?: boolean;
   version?: string;
+  audit?: boolean;
   json?: boolean;
   yes?: boolean;
   grant?: string;
@@ -142,6 +143,9 @@ function parseRevealOptions(options: HistoryOptions): number | undefined {
     }
     version = parsed;
   }
+  if (options.audit && !options.reveal) {
+    throw new CommandError("--audit needs --reveal", "invalid_option");
+  }
   if (options.json && options.reveal && !options.yes) {
     throw new CommandError(JSON_NEEDS_YES_MESSAGE, "invalid_option");
   }
@@ -196,6 +200,8 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
         folderName: location.folder,
         key,
         authorizationId: options.grant,
+        // A server without `audit` refuses the read. It must fail, not go unrecorded.
+        ...(options.audit ? { audit: true } : {}),
       });
       const revealedRows = buildHistoryRows(revealed);
       if (only !== undefined) requireVersion(revealedRows, only);
@@ -242,8 +248,7 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
       spinner.fail(parseConvexError(err).message);
     } else {
       ui.err.fail(parseConvexError(err).message);
-      const { code, message } = toFailure(err);
-      printJsonError(code, message);
+      printJsonError(toFailure(err));
     }
     await exitWithTelemetry(1);
   }
@@ -342,8 +347,7 @@ export async function rollback(key: string, options: RollbackOptions): Promise<v
   } catch (err) {
     log.error("Rollback failed", err);
     if (json) {
-      const { code, message } = toFailure(err);
-      printJsonError(code, message);
+      printJsonError(toFailure(err));
     } else {
       spinner.fail(parseConvexError(err).message);
     }

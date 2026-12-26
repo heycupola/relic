@@ -98,7 +98,7 @@ async function localAction(
     const { message } = own;
     if (json) {
       const failure = toJsonFailure(err, own);
-      printJsonError(failure.code, toTerminalText(failure.message));
+      printJsonError({ ...failure, message: toTerminalText(failure.message) });
     } else if (message.startsWith("Cancelled")) ui.err.note(toTerminalText(message));
     else ui.err.fail(toTerminalText(message));
     await deps.exit(1);

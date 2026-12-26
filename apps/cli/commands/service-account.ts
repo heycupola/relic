@@ -87,7 +87,11 @@ function toServiceAccountFailure(err: unknown): Failure {
   const { code, message } = parseConvexError(err);
   // The upgrade prompt of the text output can wait for Enter, so JSON names the page instead.
   return code === "PRO_PLAN_REQUIRED"
-    ? { code: "failed", message: `${message} Upgrade at ${UPGRADE_URL}` }
+    ? {
+        code: "plan_required",
+        message: `${message} Upgrade at ${UPGRADE_URL}`,
+        upgradeUrl: UPGRADE_URL,
+      }
     : toFailure(err);
 }
 
@@ -97,8 +101,7 @@ async function handleError(
   deps: ServiceAccountDeps,
 ): Promise<never> {
   if (!spinner) {
-    const { code, message } = toServiceAccountFailure(err);
-    printJsonError(code, message);
+    printJsonError(toServiceAccountFailure(err));
     return deps.exit(1);
   }
   const parsed = parseConvexError(err);

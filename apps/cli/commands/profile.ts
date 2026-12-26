@@ -136,8 +136,7 @@ async function fail(json: boolean | undefined, err: unknown): Promise<never> {
   const code = err instanceof CommandError ? err.code : "failed";
   const message = getErrorMessage(err);
   if (json) {
-    const failure = toJsonFailure(err, { code, message });
-    printJsonError(failure.code, failure.message);
+    printJsonError(toJsonFailure(err, { code, message }));
   } else ui.err.fail(message);
   return exitWithTelemetry(1);
 }

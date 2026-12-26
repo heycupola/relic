@@ -639,6 +639,7 @@ program
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
   .option("--grant <id>", "Use a specific approved access grant for a protected environment")
   .option("--reveal", "Decrypt values locally and print them")
+  .option("--audit", "With --reveal, record the read in the project's activity log")
   .option("--version <version>", "Reveal only this version (needs --reveal)")
   .option("--json", "Print machine-readable JSON")
   .option("-y, --yes", "Skip the --reveal confirmation")
@@ -652,6 +653,7 @@ program
         project?: string;
         grant?: string;
         reveal?: boolean;
+        audit?: boolean;
         version?: string;
         json?: boolean;
         yes?: boolean;

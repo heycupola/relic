@@ -98,11 +98,11 @@ export async function timeline(
   const json = !!options.json;
   const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
 
-  const fail = async (code: JsonErrorCode, message: string): Promise<never> => {
+  const fail = async (failure: Failure): Promise<never> => {
     if (json) {
-      printJsonError(code, message);
+      printJsonError(failure);
     } else {
-      spinner.fail(message);
+      spinner.fail(failure.message);
     }
     return deps.exit(1);
   };
@@ -215,8 +215,7 @@ export async function timeline(
     }
   } catch (err) {
     const own = toTimelineFailure(err);
-    const failure = json ? toJsonFailure(err, own) : own;
-    return fail(failure.code, failure.message);
+    return fail(json ? toJsonFailure(err, own) : own);
   }
 }
 

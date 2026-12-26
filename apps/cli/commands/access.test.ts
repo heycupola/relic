@@ -621,8 +621,9 @@ describe("--json", () => {
     };
     await accessProtect(protectOptions);
     expect(failure()).toEqual({
-      code: "failed",
+      code: "plan_required",
       message: `Needs Pro. Upgrade at ${apiModule.UPGRADE_URL}`,
+      upgradeUrl: apiModule.UPGRADE_URL,
       text: "",
     });
     reject("REQUEST_NOT_FOUND", "Access request not found");
@@ -665,13 +666,14 @@ describe("--json", () => {
     reject("PROJECT_INACCESSIBLE", "The project is archived");
     await run("proj_1");
     const message = "The project is archived";
-    expect(failure()).toEqual({ code: "failed", message, text: message });
+    expect(failure()).toEqual({ code: "project_inaccessible", message, text: message });
 
     reject("PRO_PLAN_REQUIRED", "Needs Pro.");
     await run("proj_1");
     expect(failure()).toEqual({
-      code: "failed",
+      code: "plan_required",
       message: `Needs Pro. Upgrade at ${apiModule.UPGRADE_URL}`,
+      upgradeUrl: apiModule.UPGRADE_URL,
       text: "Needs Pro.",
     });
 
@@ -693,6 +695,44 @@ describe("--json", () => {
       expect(failed.text).toStartWith("Access requests use your own Relic login.");
     }
     expect(sent).toEqual([]);
+  });
+
+  test("the terminal keeps the text of a plan refusal and names the upgrade page", async () => {
+    protect = () => {
+      throw new ConvexError({ code: "PROTECTED_ENVIRONMENT_PRO_REQUIRED", message: "Needs Pro." });
+    };
+    const isTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    // In a terminal the upgrade prompt waits for Enter.
+    Object.defineProperty(process.stdin, "isTTY", { value: false, configurable: true });
+    try {
+      await accessProtect({ ...protectOptions, json: false });
+    } finally {
+      if (isTTY) Object.defineProperty(process.stdin, "isTTY", isTTY);
+      else Reflect.deleteProperty(process.stdin, "isTTY");
+    }
+    const text = unstyled(stderr).replace(/\s+/g, " ");
+    expect(text).toContain(`Needs Pro. Upgrade at ${apiModule.UPGRADE_URL}`);
+    expect(stdout).toEqual([]);
+  });
+
+  test("too many requests carry the seconds to wait", async () => {
+    respond = () => {
+      throw new ConvexError({
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      });
+    };
+    await accessDeny("req_1", { json: true });
+    expect(document()).toEqual({
+      error: {
+        code: "rate_limited",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      },
+    });
+    expect(exits).toEqual([1]);
+    expect(stderr).toBe("");
   });
 
   test("request and override check their options before any request", async () => {

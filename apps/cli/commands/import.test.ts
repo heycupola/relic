@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as auth from "@repo/auth";
+import { ConvexError } from "convex/values";
 import * as apiModule from "../lib/api";
 import * as cryptoModule from "../lib/crypto";
 import * as telemetryModule from "../lib/telemetry";
@@ -19,6 +20,7 @@ describe("relic import", () => {
   let stderrSpy: ReturnType<typeof spyOn>;
   let uploads: Array<{ secrets: Array<{ key: string }> }>;
   let upload: () => void;
+  let archived: boolean;
   let directory: string;
   let file: string;
 
@@ -28,6 +30,7 @@ describe("relic import", () => {
     writeFileSync(file, "NEW_KEY=synthetic-new\nCHANGED=synthetic-changed\n");
     uploads = [];
     upload = () => {};
+    archived = false;
     for (const { stream } of TTY) {
       Object.defineProperty(stream, "isTTY", { value: false, configurable: true });
     }
@@ -37,7 +40,12 @@ describe("relic import", () => {
       return spy;
     };
     const api = {
-      getProject: async () => ({ id: "proj_1", name: "shop", ownerId: "user_1" }),
+      getProject: async () => ({
+        id: "proj_1",
+        name: "shop",
+        ownerId: "user_1",
+        isArchived: archived,
+      }),
       getCurrentUser: async () => ({ id: "user_1" }),
       getProjectEnvironments: async () => [{ id: "env_1", name: "staging", projectId: "proj_1" }],
       getEnvironmentData: async () => ({
@@ -352,6 +360,48 @@ describe("relic import", () => {
       await expect(run({ json: true, yes: true, overwrite: true })).rejects.toThrow("exit 1");
       expect(document()).toEqual({
         error: { code: "network", message: "Import failed: Couldn't reach Relic." },
+      });
+    });
+
+    test("a server refusal keeps its details only when nothing was written", async () => {
+      const refuse = () => {
+        throw new ConvexError({
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "Too many requests. Please wait 7 seconds.",
+          retryAfterSeconds: 7,
+        });
+      };
+      upload = refuse;
+      await expect(run({ json: true, yes: true, overwrite: true })).rejects.toThrow("exit 1");
+      expect(document()).toEqual({
+        error: {
+          code: "rate_limited",
+          message: "Import failed: Too many requests. Please wait 7 seconds.",
+          retryAfterSeconds: 7,
+        },
+      });
+
+      logSpy.mockClear();
+      const lines = Array.from({ length: 101 }, (_, i) => `KEY_${i}=synthetic-${i}`);
+      writeFileSync(file, lines.join("\n"));
+      upload = () => {
+        if (uploads.length === 1) refuse();
+      };
+      await expect(run({ json: true, yes: true })).rejects.toThrow("exit 1");
+      expect(document()).toEqual({
+        error: {
+          code: "failed",
+          message:
+            "Import stopped after 100 of 101 secrets: Too many requests. Please wait 7 seconds.",
+        },
+      });
+    });
+
+    test("an archived project is inaccessible", async () => {
+      archived = true;
+      await expect(run({ json: true, dryRun: true })).rejects.toThrow("exit 1");
+      expect(document()).toEqual({
+        error: { code: "project_inaccessible", message: 'Project "shop" is archived.' },
       });
     });
   });

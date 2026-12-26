@@ -6,7 +6,7 @@ import { AuthNetworkError } from "@repo/auth";
 import { createUserKeys, decryptWithAES, encryptSecret, unwrapProjectKey } from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
-import type { ProjectListItem } from "../lib/api";
+import type { CreateProjectResult, ProjectListItem } from "../lib/api";
 import type { ResourceApi, ResourceCommandDeps } from "../lib/resources";
 import { plain } from "../lib/ui.capture";
 import {
@@ -300,10 +300,64 @@ describe("projectCreate", () => {
     expect(exits).toEqual([1]);
     expect(jsonOutput()).toEqual({
       error: {
-        code: "failed",
+        code: "plan_required",
         message: "Project limit reached. Upgrade at: https://example.test/upgrade",
+        upgradeUrl: "https://example.test/upgrade",
       },
     });
+
+    output = [];
+    await projectCreate("Another", {}, makeDeps(api).deps);
+    expect(said()).toContain("Project limit reached. Upgrade at: https://example.test/upgrade");
+  });
+
+  /** An API with an account that has keys, whose server answers a creation with `result`. */
+  function answering(result: CreateProjectResult): ResourceApi {
+    return makeApi({
+      getFullUser: async () => ({
+        id: "user_1",
+        name: "Test User",
+        email: "test@example.com",
+        hasPro: true,
+        publicKey: USER_KEYS.publicKey,
+        encryptedPrivateKey: USER_KEYS.encryptedPrivateKey,
+        salt: USER_KEYS.salt,
+      }),
+      createProject: async () => result,
+    });
+  }
+
+  test("a plan refusal without a link has no upgradeUrl", async () => {
+    const api = answering({
+      status: "requiresProPlan",
+      checkoutUrl: null,
+      message: "Project limit reached.",
+    });
+    await projectCreate("Another", { json: true }, makeDeps(api).deps);
+    expect(jsonOutput()).toEqual({
+      error: { code: "plan_required", message: "Project limit reached." },
+    });
+  });
+
+  test("names the payment to confirm, but not once --yes was given", async () => {
+    const message = "Adding this project costs $4 per month. Continue?";
+    const api = answering({ status: "requiresConfirmation", balance: 0, freeLimit: 5, message });
+    await projectCreate("Paid", { json: true }, makeDeps(api).deps);
+    expect(jsonOutput()).toEqual({
+      error: {
+        code: "invalid_option",
+        message: `${message} Re-run with --yes to confirm.`,
+        confirmation: "payment",
+        confirmationMessage: message,
+      },
+    });
+
+    await projectCreate("Paid", { json: true, yes: true }, makeDeps(api).deps);
+    expect(jsonOutput()).toEqual({ error: { code: "invalid_option", message } });
+
+    output = [];
+    await projectCreate("Paid", {}, makeDeps(api, { isInteractive: () => false }).deps);
+    expect(said()).toContain(`${message} Re-run with --yes to confirm.`);
   });
 
   test("reports a failed token refresh as a network error", async () => {
@@ -611,7 +665,12 @@ describe("projectUnarchive", () => {
     const { deps, exits } = makeDeps(api);
     await projectUnarchive("Api", { json: true }, deps);
     expect(JSON.parse(output.splice(0).join("\n"))).toEqual({
-      error: { code: "invalid_option", message: `${PAID} Re-run with --yes to confirm.` },
+      error: {
+        code: "invalid_option",
+        message: `${PAID} Re-run with --yes to confirm.`,
+        confirmation: "payment",
+        confirmationMessage: PAID,
+      },
     });
     expect(exits).toEqual([1]);
 

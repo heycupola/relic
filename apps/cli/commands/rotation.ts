@@ -190,8 +190,7 @@ function errorMessage(err: unknown): string {
 }
 
 function printFailure(err: unknown): void {
-  const { code, message } = toFailure(err);
-  printJsonError(code, message);
+  printJsonError(toFailure(err));
 }
 
 async function ensureSession(spinner: ReturnType<typeof ora>) {

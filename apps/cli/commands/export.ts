@@ -252,8 +252,7 @@ export async function exportCommand(
     const failure = toSecretsFailure(err);
     spinner.stop();
     if (json) {
-      const { code, message } = toJsonFailure(err, failure);
-      printJsonError(code, message);
+      printJsonError(toJsonFailure(err, failure));
     } else {
       ui.err.fail(failure.message);
     }

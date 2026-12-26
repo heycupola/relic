@@ -265,6 +265,26 @@ describe("relic timeline", () => {
     });
   });
 
+  test("--json carries how long the server asks to wait", async () => {
+    fakeApi.plan.mockImplementation(async () => {
+      throw new ConvexError({
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      });
+    });
+    await expect(
+      timeline({ environment: "production", at: AT_ISO, json: true }, deps),
+    ).rejects.toThrow("exit 1");
+    expect(JSON.parse(logged())).toEqual({
+      error: {
+        code: "rate_limited",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      },
+    });
+  });
+
   test("--json with IDs plans with the stored names", async () => {
     fakeApi.plan.mockImplementation(
       async (args: { environmentName: string; folderName: string }) => ({

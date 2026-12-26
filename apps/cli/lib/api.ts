@@ -675,6 +675,17 @@ export class ProtectedApi {
     return this.withAuth(() => this.client.query(api.billing.getBillingOverview, {}));
   }
 
+  /** The people who last changed the secrets of an environment, by user ID. */
+  async listSecretEditors(
+    environmentId: string,
+  ): Promise<Array<{ userId: string; email: string | null }>> {
+    return this.withAuth(() =>
+      this.client.query(api.environment.listSecretEditors, {
+        environmentId: toId<"environment">(environmentId),
+      }),
+    );
+  }
+
   async createEnvironment(args: { projectId: string; name: string }): Promise<{ id: string }> {
     const result = await this.withAuth(() =>
       this.client.mutation(api.environment.createEnvironment, {
@@ -927,6 +938,8 @@ export class ProtectedApi {
     folderName?: string;
     key: string;
     authorizationId?: string;
+    /** Writes the read to the project's activity log. */
+    audit?: boolean;
   }): Promise<SecretHistory> {
     const result = await this.withAuth(() =>
       this.client.mutation(api.secretHistory.revealSecretHistoryByKey, {
@@ -935,6 +948,8 @@ export class ProtectedApi {
         folderName: args.folderName,
         key: args.key,
         ...(args.authorizationId === undefined ? {} : { authorizationId: args.authorizationId }),
+        // Sent only when asked for, so that a server without it still serves the plain read.
+        ...(args.audit ? { audit: true } : {}),
       }),
     );
     return {
@@ -1022,13 +1037,38 @@ export function getApi(): ProtectedApi {
   return instance;
 }
 
-export class ProPlanRequiredError extends Error {
+/** What the HTTP API said about a refusal: its code, and a wait or a link when it sent one. */
+export interface SiteApiRefusal {
+  code?: string;
+  retryAfterSeconds?: number;
+  upgradeUrl?: string;
+}
+
+/** A refusal of the HTTP API. `serverError` holds what a Convex error carries in its data. */
+export class SiteApiError extends Error {
+  constructor(
+    message: string,
+    readonly serverError: SiteApiRefusal,
+  ) {
+    super(message);
+  }
+}
+
+export class ProPlanRequiredError extends SiteApiError {
   upgradeUrl: string;
   constructor(message: string, upgradeUrl: string) {
-    super(message);
+    super(message, { code: "PRO_PLAN_REQUIRED", upgradeUrl });
     this.name = "ProPlanRequiredError";
     this.upgradeUrl = upgradeUrl;
   }
+}
+
+/** The seconds of a `Retry-After` header. The API never sends its date form. */
+function retryAfterSeconds(response: Response): number | undefined {
+  const header = response.headers.get("Retry-After")?.trim();
+  if (!header) return undefined;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
 }
 
 export type ExportSecretsHttpResponse = ExportSecretsResult;
@@ -1081,7 +1121,10 @@ async function requestSiteApi<T>(
       );
     }
 
-    throw new Error(parsed?.error ?? `HTTP ${response.status}`);
+    throw new SiteApiError(parsed?.error ?? `HTTP ${response.status}`, {
+      code: parsed?.code,
+      retryAfterSeconds: retryAfterSeconds(response),
+    });
   }
 
   return (await response.json()) as T;

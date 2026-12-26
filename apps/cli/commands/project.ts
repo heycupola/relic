@@ -101,6 +101,7 @@ export async function projectCreate(
         throw new ResourceCommandError(
           `${message} Re-run with --yes to confirm.`,
           "invalid_option",
+          { confirmation: "payment", confirmationMessage: message },
         );
       }
       spinner.stop();
@@ -123,7 +124,8 @@ export async function projectCreate(
         result.message ?? "Project limit reached. Upgrade to Pro to create more projects.";
       throw new ResourceCommandError(
         result.checkoutUrl ? `${message} Upgrade at: ${result.checkoutUrl}` : message,
-        "failed",
+        "plan_required",
+        result.checkoutUrl ? { upgradeUrl: result.checkoutUrl } : {},
       );
     }
     if (result.status === "requiresConfirmation") {
@@ -355,6 +357,7 @@ export async function projectUnarchive(
         throw new ResourceCommandError(
           `${message} Re-run with --yes to confirm.`,
           "invalid_option",
+          { confirmation: "payment", confirmationMessage: message },
         );
       }
       spinner.stop();

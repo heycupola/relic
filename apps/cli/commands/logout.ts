@@ -91,8 +91,7 @@ export default async function logout(
     log.error("Logout failed", err);
     trackEvent("cli_logout", { success: false });
     if (options.json) {
-      const { code, message } = toFailure(err, "Failed to logout");
-      printJsonError(code, message);
+      printJsonError(toFailure(err, "Failed to logout"));
     } else {
       spinner?.fail(err instanceof Error ? err.message : "Failed to logout");
     }

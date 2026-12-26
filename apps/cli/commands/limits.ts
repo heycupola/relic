@@ -127,12 +127,12 @@ export async function limits(
     if (json) printJson(result);
     else renderLimits(result);
   } catch (err) {
-    const { code, message } = toFailure(err);
+    const failure = toFailure(err);
     if (json) {
       spinner.stop();
-      printJsonError(code, message);
+      printJsonError(failure);
     } else {
-      spinner.fail(message);
+      spinner.fail(failure.message);
     }
     await deps.exit(1);
   }

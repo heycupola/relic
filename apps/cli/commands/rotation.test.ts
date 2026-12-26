@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as auth from "@repo/auth";
+import { ConvexError } from "convex/values";
 import * as apiModule from "../lib/api";
 import type { ProjectRotationStatus, SecretRotationEntry } from "../lib/api";
 import * as ui from "../lib/ui";
@@ -417,5 +418,59 @@ describe("rotation commands", () => {
 
     sessionSpy.mockResolvedValue({ isValid: false, isExpired: true } as never);
     expect((await failure(() => rotationStatus({ json: true }), 2)).code).toBe("not_logged_in");
+  });
+
+  test("status --json names a refusal of the service token's HTTP API", async () => {
+    const upgradeUrl = "https://example.test/upgrade";
+    const serviceSpy = spyOn(apiModule, "getRotationStatusViaServiceToken");
+    process.env.RELIC_SERVICE_TOKEN = "rsk_test";
+    try {
+      serviceSpy.mockRejectedValueOnce(
+        new apiModule.ProPlanRequiredError("Service accounts require a Pro plan.", upgradeUrl),
+      );
+      expect(await failure(() => rotationStatus({ json: true }), 2)).toEqual({
+        code: "plan_required",
+        message: "Service accounts require a Pro plan.",
+        upgradeUrl,
+      });
+
+      serviceSpy.mockRejectedValueOnce(
+        new apiModule.SiteApiError("Too many requests. Please wait 7 seconds.", {
+          code: "RATE_LIMIT_EXCEEDED",
+          retryAfterSeconds: 7,
+        }),
+      );
+      expect(await failure(() => rotationStatus({ json: true }), 2)).toEqual({
+        code: "rate_limited",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      });
+      expect(sessionSpy).not.toHaveBeenCalled();
+    } finally {
+      serviceSpy.mockRestore();
+      delete process.env.RELIC_SERVICE_TOKEN;
+    }
+  });
+
+  test("status and set --json carry how long the server asks to wait", async () => {
+    const refuse = async () => {
+      throw new ConvexError({
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      });
+    };
+    fakeApi.getRotationStatus = refuse;
+    fakeApi.setSecretRotationPolicy = refuse;
+    const limited = {
+      code: "rate_limited",
+      message: "Too many requests. Please wait 7 seconds.",
+      retryAfterSeconds: 7,
+    };
+    const target = { environment: "production", json: true };
+    expect(await failure(() => rotationStatus({ json: true }), 2)).toEqual(limited);
+    expect(await failure(() => rotationSet("DB_URL", { ...target, every: "30" }), 1)).toEqual(
+      limited,
+    );
   });
 });

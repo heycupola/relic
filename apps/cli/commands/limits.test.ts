@@ -158,12 +158,16 @@ describe("limits --json", () => {
     },
   });
   const notFound = new ConvexError({ code: "PROJECT_NOT_FOUND", message: "Project not found" });
+  const archived = new ConvexError({ code: "PROJECT_INACCESSIBLE", message: "It is archived" });
+  const noRole = new ConvexError({ code: "INSUFFICIENT_PERMISSION", message: "Not allowed" });
 
   test.each([
     ["not_logged_in", makeDeps({}, { hasActiveSession: async () => false })],
     ["invalid_option", makeDeps({}, { env: { RELIC_API_KEY: "synthetic" } })],
     ["invalid_option", makeDeps({}, { env: { RELIC_SERVICE_TOKEN: "synthetic" } })],
     ["project_not_found", makeDeps(failWith(notFound))],
+    ["project_inaccessible", makeDeps(failWith(archived))],
+    ["permission_denied", makeDeps(failWith(noRole))],
     ["network", makeDeps(failWith(new NetworkError("unreachable")))],
   ] as Array<[string, ReturnType<typeof makeDeps>]>)(
     "fails with %s",

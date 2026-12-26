@@ -20,8 +20,8 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { getProjectKey } from "../lib/crypto";
-import { toJsonFailure } from "../lib/failure";
-import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { type Failure, toJsonFailure } from "../lib/failure";
+import { type JsonErrorCode, type JsonErrorDetails, printJson, printJsonError } from "../lib/json";
 import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
@@ -102,6 +102,7 @@ export class MemberCommandError extends Error {
   constructor(
     message: string,
     readonly code: JsonErrorCode = "failed",
+    readonly details: JsonErrorDetails = {},
   ) {
     super(message);
     this.name = "MemberCommandError";
@@ -343,8 +344,10 @@ export function renderMemberList(members: MemberRecord[], to: ui.Printer = ui.ou
   );
 }
 
-function toMemberFailure(err: unknown): { code: JsonErrorCode; message: string } {
-  if (err instanceof MemberCommandError) return { code: err.code, message: err.message };
+function toMemberFailure(err: unknown): Failure {
+  if (err instanceof MemberCommandError) {
+    return { code: err.code, message: err.message, ...err.details };
+  }
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
   const parsed = parseConvexError(err);
   const code: JsonErrorCode =
@@ -364,8 +367,7 @@ async function fail(
 ): Promise<never> {
   const failure = toMemberFailure(err);
   if (json) {
-    const { code, message } = toJsonFailure(err, failure);
-    printJsonError(code, message);
+    printJsonError(toJsonFailure(err, failure));
   } else if (failure.message.startsWith("Cancelled")) spinner?.info(failure.message);
   else spinner?.fail(failure.message);
   return await deps.exit(1);
@@ -536,6 +538,8 @@ export async function memberAdd(
           plan.url
             ? `Pro plan required to add collaborators. Upgrade at ${plan.url}`
             : "Pro plan required to add collaborators.",
+          "plan_required",
+          plan.url ? { upgradeUrl: plan.url } : {},
         );
       }
     }
@@ -579,6 +583,7 @@ export async function memberAdd(
           throw new MemberCommandError(
             `${outcome.message} Re-run with --yes to confirm.`,
             "invalid_option",
+            { confirmation: "payment", confirmationMessage: outcome.message },
           );
         }
         spinner.stop();
@@ -603,6 +608,8 @@ export async function memberAdd(
         outcome.checkoutUrl
           ? `${outcome.message} Upgrade at ${outcome.checkoutUrl}`
           : outcome.message,
+        "plan_required",
+        outcome.checkoutUrl ? { upgradeUrl: outcome.checkoutUrl } : {},
       );
     }
     if (outcome.kind === "requiresConfirmation") {

@@ -183,14 +183,17 @@ function toAccessFailure(err: unknown): Failure {
   if (shared) return shared;
   const { code, message } = parseAccessError(err);
   if (isProPlanErrorCode(code)) {
-    return { code: "failed", message: `${message} Upgrade at ${UPGRADE_URL}` };
+    return {
+      code: "plan_required",
+      message: `${message} Upgrade at ${UPGRADE_URL}`,
+      upgradeUrl: UPGRADE_URL,
+    };
   }
-  return { code: toFailure(err).code, message };
+  return { ...toFailure(err), message };
 }
 
 function printFailure(err: unknown): void {
-  const { code, message } = toAccessFailure(err);
-  printJsonError(code, message);
+  printJsonError(toAccessFailure(err));
 }
 
 /** For the commands whose `--json` failure is the envelope alone, without text on stderr. */

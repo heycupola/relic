@@ -20,7 +20,8 @@ import { Command, CommanderError } from "commander";
 import type { ServiceAccount } from "../lib/api";
 import { NO_PASSWORD_MESSAGE } from "../lib/cli";
 import { ProjectKeyError } from "../lib/crypto";
-import { capturePrinter } from "../lib/ui.capture";
+import type { JsonErrorDetails } from "../lib/json";
+import { capturePrinter, plain as unstyled } from "../lib/ui.capture";
 import {
   buildMemberListJson,
   type MemberApi,
@@ -35,6 +36,7 @@ import {
   registerMemberCommands,
   renderMemberList,
   resolveMember,
+  type ShareProjectResult,
 } from "./member";
 
 const PASSWORD = "Synthetic owner password 123!";
@@ -182,7 +184,7 @@ async function captureJson(fn: () => Promise<void>): Promise<unknown> {
 
 async function captureJsonFailure(fn: () => Promise<void>): Promise<{
   code: number;
-  payload: { error: { code: string; message: string } };
+  payload: { error: JsonErrorDetails & { code: string; message: string } };
 }> {
   const logs: string[] = [];
   const spy = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
@@ -199,7 +201,7 @@ async function captureJsonFailure(fn: () => Promise<void>): Promise<{
   expect(logs).toHaveLength(1);
   return {
     code: (error as ExitError).code,
-    payload: JSON.parse(logs[0]!) as { error: { code: string; message: string } },
+    payload: JSON.parse(logs[0]!),
   };
 }
 
@@ -662,8 +664,80 @@ describe("member add", () => {
       memberAdd("alice@example.com", { project: PROJECT_ID, json: true }, deps),
     );
     expect(code).toBe(1);
-    expect(payload.error.message).toContain("https://example.com/upgrade");
+    expect(payload.error).toEqual({
+      code: "plan_required",
+      message: "Pro plan required to add collaborators. Upgrade at https://example.com/upgrade",
+      upgradeUrl: "https://example.com/upgrade",
+    });
     expect(wrapped).toBe(false);
+  });
+
+  /** An API whose server answers every share with `result`. */
+  async function answering(result: ShareProjectResult): Promise<MemberApi> {
+    const { encryptedProjectKey } = await createProjectKey(owner.keys.publicKey);
+    return makeApi({
+      getShareLimits: async () => ({
+        hasPro: true,
+        freeShareLimit: 1,
+        purchasedSharesCount: 0,
+        totalSharesCount: 1,
+        unusedShares: 0,
+      }),
+      getUserPublicKeyByEmail: async () => ({ publicKey: alice.keys.publicKey }),
+      getFullUser: async () => ownerFullUser(),
+      getProject: async () => project(encryptedProjectKey),
+      shareProject: async () => result,
+    });
+  }
+
+  async function addError(api: MemberApi, options: { yes?: boolean } = {}) {
+    const { payload } = await captureJsonFailure(() =>
+      memberAdd("alice@example.com", { json: true, ...options }, makeDeps(api).deps),
+    );
+    return payload.error;
+  }
+
+  async function addText(api: MemberApi): Promise<string> {
+    let written = "";
+    const spy = spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
+      written += String(chunk);
+      return true;
+    });
+    try {
+      await memberAdd("alice@example.com", {}, makeDeps(api).deps).catch(() => {});
+    } finally {
+      spy.mockRestore();
+    }
+    return unstyled(written).replace(/\s+/g, " ");
+  }
+
+  test("names the payment to confirm, but not once --yes was given", async () => {
+    const message = "Adding a share costs $1/month. Confirm to proceed.";
+    const api = await answering({ status: "requiresConfirmation", message });
+    const refused = `${message} Re-run with --yes to confirm.`;
+    expect(await addError(api)).toEqual({
+      code: "invalid_option",
+      message: refused,
+      confirmation: "payment",
+      confirmationMessage: message,
+    });
+    expect(await addError(api, { yes: true })).toEqual({ code: "failed", message: refused });
+    expect(await addText(api)).toContain(refused);
+  });
+
+  test("names a plan refusal, with its link when there is one", async () => {
+    const message = "Pro plan required.";
+    const checkoutUrl = "https://example.test/upgrade";
+    const linked = await answering({ status: "requiresProPlan", checkoutUrl, message });
+    expect(await addError(linked)).toEqual({
+      code: "plan_required",
+      message: `${message} Upgrade at ${checkoutUrl}`,
+      upgradeUrl: checkoutUrl,
+    });
+    expect(await addText(linked)).toContain(`${message} Upgrade at ${checkoutUrl}`);
+
+    const plainRefusal = await answering({ status: "requiresProPlan", checkoutUrl: null, message });
+    expect(await addError(plainRefusal)).toEqual({ code: "plan_required", message });
   });
 });
 

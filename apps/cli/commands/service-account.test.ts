@@ -7,7 +7,8 @@ import * as logger from "@repo/logger";
 import { ConvexError } from "convex/values";
 import { NetworkError, type ServiceAccount, UPGRADE_URL } from "../lib/api";
 import { NO_PASSWORD_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
-import { capturePrinter } from "../lib/ui.capture";
+import * as telemetry from "../lib/telemetry";
+import { capturePrinter, plain } from "../lib/ui.capture";
 import {
   renderServiceAccounts,
   renderServiceToken,
@@ -474,9 +475,33 @@ describe("--json", () => {
       else Reflect.deleteProperty(process.stdin, "isTTY");
     }
     expect(failure()).toEqual({
-      code: "failed",
+      code: "plan_required",
       message: `Service accounts require a Pro plan. Upgrade at ${UPGRADE_URL}`,
+      upgradeUrl: UPGRADE_URL,
     });
+  });
+
+  test("the terminal keeps the text of a plan refusal", async () => {
+    const exit = spyOn(telemetry, "exitWithTelemetry").mockResolvedValue(undefined as never);
+    const isTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    Object.defineProperty(process.stdin, "isTTY", { value: false, configurable: true });
+    try {
+      await serviceAccountCreate(
+        { project: "proj_1", name: "deploy" },
+        makeDeps({
+          createServiceAccount: async () => {
+            throw new ConvexError({ code: "PRO_PLAN_REQUIRED", message: "Needs Pro." });
+          },
+        }),
+      );
+    } finally {
+      exit.mockRestore();
+      if (isTTY) Object.defineProperty(process.stdin, "isTTY", isTTY);
+      else Reflect.deleteProperty(process.stdin, "isTTY");
+    }
+    const text = plain(stderr).replace(/\s+/g, " ");
+    expect(text).toContain(`Needs Pro. Upgrade at ${UPGRADE_URL}`);
+    expect(stdout).toEqual([]);
   });
 });
 

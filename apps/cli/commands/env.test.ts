@@ -379,6 +379,20 @@ describe("--json", () => {
     },
   );
 
+  test("create says how long to wait after too many requests", async () => {
+    const message = "Too many requests. Please wait 7 seconds.";
+    const { deps, exits } = makeDeps({
+      create: async () => {
+        throw new ConvexError({ code: "RATE_LIMIT_EXCEEDED", message, retryAfterSeconds: 7 });
+      },
+    });
+    await envCreate("feature-a", CREATE, deps);
+    expect(onlyDocument()).toEqual({
+      error: { code: "rate_limited", message, retryAfterSeconds: 7 },
+    });
+    expect(exits).toEqual([1]);
+  });
+
   test("delete reports an unknown preview", async () => {
     const { deps, exits } = makeDeps({ remove: async () => false });
     await envDelete("nope", { json: true }, deps);

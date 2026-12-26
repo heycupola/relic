@@ -11,7 +11,7 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { type ConfigResult, findConfig } from "../lib/config";
-import { type Failure, sharedFailure } from "../lib/failure";
+import { type Failure, serverRefusal, sharedFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { ProfileError, resolveProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -1139,10 +1139,13 @@ export function toVaultFailure(err: unknown): Failure {
   }
   // The backend's answer when the item was deleted between the read and the write.
   if (code === "SECRET_NOT_FOUND") return toVaultFailure(new VaultItemNotFoundError());
-  return {
-    code: "failed",
-    message: "Vault operation failed. Check your login, item ID and encryption keys.",
-  };
+  return (
+    // The server words these itself, so they are safe to show.
+    serverRefusal(err) ?? {
+      code: "failed",
+      message: "Vault operation failed. Check your login, item ID and encryption keys.",
+    }
+  );
 }
 
 async function runVaultAction(
@@ -1157,7 +1160,7 @@ async function runVaultAction(
     const failure = toVaultFailure(err);
     if (!json) ui.err[err instanceof VaultCancelledError ? "note" : "fail"](failure.message);
     // A JSON health report is already on stdout with the counts; a second document breaks parsers.
-    else if (!(err instanceof VaultExpiredError)) printJsonError(failure.code, failure.message);
+    else if (!(err instanceof VaultExpiredError)) printJsonError(failure);
     await exitWithTelemetry(1);
   }
 }

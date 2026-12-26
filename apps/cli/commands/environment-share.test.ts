@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import type { Id } from "@repo/backend";
+import { ConvexError } from "convex/values";
 import { NetworkError } from "../lib/api";
 import { NO_KEYS_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
 import { EnvironmentShareError } from "../lib/environment-share";
@@ -201,6 +202,23 @@ describe("envRevoke", () => {
     await envRevoke(ID, {}, declined.deps);
     expect(plain(stderr.join(""))).toContain("Cancelled. Nothing was removed.");
     expect(declined.calls).toEqual(["login check", "exit 1"]);
+  });
+
+  test("a server refusal keeps its details and its cleaned message", async () => {
+    const { deps, calls } = makeDeps({
+      revoke: async () => {
+        throw new ConvexError({
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "Too many\u001b[2J requests.",
+          retryAfterSeconds: 7,
+        });
+      },
+    });
+    await envRevoke(ID, { yes: true, json: true }, deps);
+    expect(JSON.parse(stdout.join("\n"))).toEqual({
+      error: { code: "rate_limited", message: "Too many?[2J requests.", retryAfterSeconds: 7 },
+    });
+    expect(calls).toEqual(["login check", "exit 1"]);
   });
 
   test("--yes keeps the login, CI and session checks", async () => {

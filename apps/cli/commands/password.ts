@@ -25,7 +25,7 @@ import {
   NOT_LOGGED_IN_MESSAGE,
   parseConvexError,
 } from "../lib/cli";
-import { toFailure, toJsonFailure } from "../lib/failure";
+import { type Failure, toFailure, toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -325,7 +325,7 @@ export async function changePasswordWithInput(
   return { encryptedPrivateKey: newEncryptedPrivateKey, salt: newSalt };
 }
 
-function toPasswordFailure(err: unknown): { code: JsonErrorCode; message: string } {
+function toPasswordFailure(err: unknown): Failure {
   if (err instanceof PasswordCommandError) return { code: err.code, message: err.message };
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
   const parsed = parseConvexError(err);
@@ -387,8 +387,7 @@ export async function passwordChange(
   } catch (err) {
     const failure = toPasswordFailure(err);
     if (json) {
-      const { code, message } = toJsonFailure(err, failure);
-      printJsonError(code, message);
+      printJsonError(toJsonFailure(err, failure));
     } else if (failure.message.startsWith("Cancelled")) spinner.info(failure.message);
     else spinner.fail(failure.message);
     await deps.exit(1);
@@ -439,8 +438,9 @@ export async function passwordUnlock(
     if (json) printJson({ status: "unlocked" });
     else spinner?.succeed("Password saved on this device");
   } catch (err) {
-    const { code, message } = toFailure(err);
-    if (json) printJsonError(code, message);
+    const failure = toFailure(err);
+    const { message } = failure;
+    if (json) printJsonError(failure);
     else if (message.startsWith("Cancelled")) spinner?.info(message);
     else spinner?.fail(message);
     await deps.exit(1);

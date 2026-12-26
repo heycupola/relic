@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parseDotenv, validateBulkImportJson } from "@repo/bulk-import";
 import { generateAESKey } from "@repo/crypto";
+import { ConvexError } from "convex/values";
 import type { Environment, FullUser, ProtectedApi } from "../lib/api";
 import { NO_PASSWORD_MESSAGE } from "../lib/cli";
 import { encryptSecretValue, ProjectKeyError } from "../lib/crypto";
@@ -281,5 +282,36 @@ describe("relic export", () => {
       code: "password_required",
       message: NO_PASSWORD_MESSAGE,
     });
+  });
+
+  test("reports what the server refused as JSON, with its message", async () => {
+    const refusals = [
+      [
+        "RATE_LIMIT_EXCEEDED",
+        {
+          code: "rate_limited",
+          message: "Too many requests. Please wait 7 seconds.",
+          retryAfterSeconds: 7,
+        },
+      ],
+      [
+        "PROTECTED_ENVIRONMENT_ACCESS_REQUIRED",
+        { code: "grant_required", message: "Development is protected. Request access first." },
+      ],
+      ["INSUFFICIENT_PERMISSION", { code: "permission_denied", message: "Not allowed." }],
+      ["PROJECT_INACCESSIBLE", { code: "project_inaccessible", message: "Project is archived." }],
+      ["PRO_PLAN_REQUIRED", { code: "plan_required", message: "Pro is required." }],
+    ] as const;
+    for (const [code, error] of refusals) {
+      logSpy.mockClear();
+      const { deps } = setup();
+      deps.api().exportSecrets = async () => {
+        throw new ConvexError({ ...error, code });
+      };
+      await expect(exportCommand({ environment: "development", json: true }, deps)).rejects.toThrow(
+        "exit 1",
+      );
+      expect(JSON.parse(text(logSpy))).toEqual({ error });
+    }
   });
 });

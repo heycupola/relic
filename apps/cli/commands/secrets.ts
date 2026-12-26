@@ -36,7 +36,7 @@ import {
   getProjectKey,
   ProjectKeyError,
 } from "../lib/crypto";
-import { type Failure, toJsonFailure } from "../lib/failure";
+import { type Failure, sharedFailure, toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { findByIdOrName } from "../lib/location";
 import { type Profile, projectProfile, readProfile } from "../lib/profiles";
@@ -65,6 +65,7 @@ export interface SecretDetails {
   valueChangedAt: string | null;
   updatedAt: string | null;
   updatedBy: string | null;
+  updatedByEmail: string | null;
   rotateEveryDays: number | null;
 }
 
@@ -94,19 +95,38 @@ export class SecretNamesError extends Error {
   }
 }
 
-type SecretNamesApi = Pick<ProtectedApi, "getProjectEnvironments" | "getEnvironmentData">;
+type SecretNamesApi = Pick<
+  ProtectedApi,
+  "getProjectEnvironments" | "getEnvironmentData" | "listSecretEditors"
+>;
 
 function isoTime(ms: number | undefined): string | null {
   return ms === undefined ? null : new Date(ms).toISOString();
 }
 
-function secretDetails(secret: Secret): SecretDetails {
+/** The emails of the people who last changed the secrets, by user ID. */
+async function loadEditorEmails(
+  api: SecretNamesApi,
+  environmentId: string,
+): Promise<Map<string, string | null>> {
+  try {
+    const editors = await api.listSecretEditors(environmentId);
+    return new Map(editors.map((editor) => [editor.userId, editor.email]));
+  } catch (err) {
+    if (sharedFailure(err)) throw err;
+    // An older server doesn't have the query. The listing is still useful without emails.
+    return new Map();
+  }
+}
+
+function secretDetails(secret: Secret, emails: Map<string, string | null>): SecretDetails {
   return {
     id: secret.id,
     valueType: secret.valueType,
     valueChangedAt: isoTime(secret.valueChangedAt),
     updatedAt: isoTime(secret.updatedAt),
     updatedBy: secret.updatedBy ?? null,
+    updatedByEmail: secret.updatedBy ? (emails.get(secret.updatedBy) ?? null) : null,
     rotateEveryDays: secret.rotateEveryDays ?? null,
   };
 }
@@ -130,7 +150,10 @@ export async function listSecretNames(
     );
   }
 
-  const data = await api.getEnvironmentData(env.id);
+  const [data, emails] = await Promise.all([
+    api.getEnvironmentData(env.id),
+    options.details ? loadEditorEmails(api, env.id) : null,
+  ]);
   const folderNames = new Map(data.folders.map((f) => [f.id, f.name]));
 
   let secrets = data.secrets;
@@ -165,7 +188,7 @@ export async function listSecretNames(
         name: s.key,
         scope: s.scope,
         folder: s.folderId ? (folderNames.get(s.folderId) ?? null) : null,
-        ...(options.details ? secretDetails(s) : {}),
+        ...(emails ? secretDetails(s, emails) : {}),
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   };
@@ -256,15 +279,16 @@ export default async function secrets(options: SecretsOptions) {
   const json = !!options.json;
   const spinner = json ? null : ora("Connecting...").start();
 
-  const fail = async (code: JsonErrorCode, message: string): Promise<never> => {
+  const failWith = async (failure: Failure): Promise<never> => {
     if (json) {
-      printJsonError(code, message);
+      printJsonError(failure);
     } else {
       spinner?.stop();
-      ui.err.fail(message.replace(/^Error: /, ""));
+      ui.err.fail(failure.message.replace(/^Error: /, ""));
     }
     return exitWithTelemetry(1);
   };
+  const fail = (code: JsonErrorCode, message: string) => failWith({ code, message });
 
   const scope = options.scope?.toLowerCase() as SecretScope | undefined;
   if (scope && !SCOPES.includes(scope)) {
@@ -329,18 +353,16 @@ export default async function secrets(options: SecretsOptions) {
     }
   } catch (err) {
     const own = toSecretNamesFailure(err);
-    const failure = json ? toJsonFailure(err, own) : own;
-    return fail(failure.code, failure.message);
+    return failWith(json ? toJsonFailure(err, own) : own);
   }
 }
 
 function toSecretNamesFailure(err: unknown): Failure {
   if (err instanceof SecretNamesError) return { code: err.code, message: err.message };
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
-  return {
-    code: "failed",
-    message: `Error: ${getErrorMessage(err, "Failed to fetch secret names")}`,
-  };
+  // A server error's own text is its data as JSON, so the sentence inside it is read out.
+  const message = err instanceof Error ? parseConvexError(err).message : null;
+  return { code: "failed", message: `Error: ${message ?? "Failed to fetch secret names"}` };
 }
 
 export interface SecretsTerminal {
@@ -388,12 +410,15 @@ export interface SecretsSetOptions extends SecretOptions {
 
 export interface SecretsGetOptions extends SecretOptions {
   grant?: string;
+  audit?: boolean;
   yes?: boolean;
 }
 
 export interface SecretsDeleteOptions extends SecretOptions {
   yes?: boolean;
 }
+
+export type SecretsScopeOptions = Omit<SecretOptions, "scope">;
 
 export interface SecretsTarget {
   environment: Environment;
@@ -424,6 +449,15 @@ function parseValueType(type?: string): SecretValueType | undefined {
     throw new SecretsCommandError("--type must be: string, number, or boolean", "invalid_option");
   }
   return valueType;
+}
+
+function parseNewScope(scope: string): SecretScope {
+  const wanted = scope.toLowerCase();
+  const parsed = SCOPES.find((candidate) => candidate === wanted);
+  if (!parsed) {
+    throw new SecretsCommandError("Scope must be: client, server, or shared", "invalid_option");
+  }
+  return parsed;
 }
 
 export async function requireSession(deps: SecretsDeps): Promise<void> {
@@ -509,7 +543,7 @@ async function resolveProjectContext(
 ): Promise<ProjectContext> {
   const [project, user] = await Promise.all([api.getProject(projectId), api.getFullUser()]);
   if (project.isArchived) {
-    throw new SecretsCommandError(`Project "${project.name}" is archived.`, "failed");
+    throw new SecretsCommandError(`Project "${project.name}" is archived.`, "project_inaccessible");
   }
   if (project.ownerId === user.id) {
     return { project, user, encryptedProjectKey: project.encryptedProjectKey };
@@ -774,8 +808,7 @@ export async function secretsSet(
     const failure = toSecretsFailure(err);
     if (json) {
       spinner.stop();
-      const { code, message } = toJsonFailure(err, failure);
-      printJsonError(code, message);
+      printJsonError(toJsonFailure(err, failure));
     } else {
       spinner.fail(failure.message);
     }
@@ -818,9 +851,10 @@ export async function secretsGet(
     }
 
     spinner.start("Decrypting...");
-    // The ordinary read of a protected environment has no ciphertext.
+    // The ordinary read of a protected environment has no ciphertext, and the server records
+    // only the export call in the activity log.
     const source =
-      options.grant !== undefined || target.environment.isProtected === true
+      options.audit || options.grant !== undefined || target.environment.isProtected === true
         ? await readGrantedSecret(api, { projectId, target, secret, grant: options.grant })
         : { row: secret, ...(await resolveProjectContext(api, projectId)) };
     const projectKey = await deps.unlockProjectKey(source.encryptedProjectKey, source.user);
@@ -845,8 +879,7 @@ export async function secretsGet(
     const failure = toSecretsFailure(err);
     spinner.stop();
     if (json) {
-      const { code, message } = toJsonFailure(err, failure);
-      printJsonError(code, message);
+      printJsonError(toJsonFailure(err, failure));
     } else {
       ui.err.fail(failure.message);
     }
@@ -909,8 +942,66 @@ export async function secretsDelete(
     const failure = toSecretsFailure(err);
     if (json) {
       spinner.stop();
-      const { code, message } = toJsonFailure(err, failure);
-      printJsonError(code, message);
+      printJsonError(toJsonFailure(err, failure));
+    } else {
+      spinner.fail(failure.message);
+    }
+    await deps.exit(1);
+  }
+}
+
+export async function secretsScope(
+  key: string,
+  scope: string,
+  options: SecretsScopeOptions,
+  deps: SecretsDeps = createSecretsDeps(),
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
+  try {
+    const newScope = parseNewScope(scope);
+    await requireSession(deps);
+    const projectId = await requireProjectId(deps, options.project);
+    const api = deps.api();
+
+    spinner.text = "Loading secret...";
+    const target = await resolveTarget(api, projectId, options);
+    const secret = findSecret(target, key);
+    const isChanged = secret.scope !== newScope;
+
+    if (isChanged) {
+      spinner.text = "Changing scope...";
+      // Without a value type, the API wrapper would store the secret as a string.
+      await api.updateSecret({
+        secretId: secret.id,
+        scope: newScope,
+        valueType: secret.valueType,
+      });
+    }
+
+    trackEvent("cli_command_executed", { command: "secrets", action: "scope", json });
+    if (json) {
+      spinner.stop();
+      printJson({
+        status: isChanged ? "updated" : "unchanged",
+        projectId,
+        environment: target.environment.name,
+        folder: target.folder?.name ?? null,
+        key,
+        scope: newScope,
+      });
+      return;
+    }
+    if (isChanged) {
+      spinner.succeed(`Changed the scope of ${key} to ${newScope} in "${target.location}"`);
+    } else {
+      spinner.info(`${key} already has the scope ${newScope}`);
+    }
+  } catch (err) {
+    const failure = toSecretsFailure(err);
+    if (json) {
+      spinner.stop();
+      printJsonError(toJsonFailure(err, failure));
     } else {
       spinner.fail(failure.message);
     }
@@ -921,7 +1012,7 @@ export async function secretsDelete(
 export function registerSecretsCommands(program: Command): void {
   const secretsCommand = program
     .command("secrets")
-    .description("List, set, get, or delete secrets")
+    .description("List, set, get, or delete secrets, or change a secret's scope")
     .option("-e, --environment <name>", "Environment name (required)")
     .option("--profile <name>", "List profile outputs and their sources")
     .option("-f, --folder <name>", "Folder name (optional)")
@@ -931,7 +1022,10 @@ export function registerSecretsCommands(program: Command): void {
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
     )
     .option("--json", "Output machine-readable JSON")
-    .option("--details", "Add IDs, value types, dates, and rotation policies (needs --json)")
+    .option(
+      "--details",
+      "Add IDs, value types, dates, editors, and rotation policies (needs --json)",
+    )
     .action(async (options: SecretsOptions) => {
       if (!options.environment) {
         const message =
@@ -971,6 +1065,7 @@ export function registerSecretsCommands(program: Command): void {
     )
     .option("-s, --scope <scope>", "Scope filter: client, server, or shared (optional)")
     .option("--grant <id>", "Use a specific approved access grant for a protected environment")
+    .option("--audit", "Record this read in the project's activity log")
     .option("--json", "Output machine-readable JSON")
     .option("-y, --yes", "Skip the confirmation prompt when printing to a terminal")
     .action((key: string, options: SecretsGetOptions) => secretsGet(key, options));
@@ -989,4 +1084,20 @@ export function registerSecretsCommands(program: Command): void {
     .option("--json", "Output machine-readable JSON (needs --yes)")
     .option("-y, --yes", "Skip the confirmation prompt")
     .action((key: string, options: SecretsDeleteOptions) => secretsDelete(key, options));
+
+  secretsCommand
+    .command("scope")
+    .description("Change a secret's scope without sending its value again")
+    .argument("<key>", "Secret key")
+    .argument("<scope>", "New scope: client, server, or shared")
+    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-f, --folder <name>", "Folder name (optional)")
+    .option(
+      "-p, --project <id>",
+      "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
+    )
+    .option("--json", "Output machine-readable JSON")
+    .action((key: string, scope: string, options: SecretsScopeOptions) =>
+      secretsScope(key, scope, options),
+    );
 }

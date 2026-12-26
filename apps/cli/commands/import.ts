@@ -110,7 +110,7 @@ async function resolveProjectId(options: ImportOptions): Promise<string> {
 async function resolveEncryptedProjectKey(api: ProtectedApi, projectId: string) {
   const [project, user] = await Promise.all([api.getProject(projectId), api.getCurrentUser()]);
   if (project.isArchived) {
-    throw new ImportAbort(`Project "${project.name}" is archived.`);
+    throw new ImportAbort(`Project "${project.name}" is archived.`, "project_inaccessible");
   }
   if (project.ownerId === user.id) {
     return { project, encryptedProjectKey: project.encryptedProjectKey };
@@ -424,10 +424,8 @@ function batchErrorMessage(err: ImportBatchError): string {
 
 function toImportFailure(err: unknown): Failure {
   if (!(err instanceof ImportBatchError)) return toFailure(err);
-  return {
-    code: err.written > 0 ? "failed" : toFailure(err.cause).code,
-    message: batchErrorMessage(err),
-  };
+  const message = batchErrorMessage(err);
+  return err.written > 0 ? { code: "failed", message } : { ...toFailure(err.cause), message };
 }
 
 export default async function importSecrets(source: string | undefined, options: ImportOptions) {
@@ -443,7 +441,7 @@ export default async function importSecrets(source: string | undefined, options:
     await runImport(source, options, startTime);
   } catch (err) {
     const failure = options.json ? toImportFailure(err) : null;
-    if (failure) printJsonError(failure.code, failure.message);
+    if (failure) printJsonError(failure);
 
     if (err instanceof ImportAbort) {
       if (err.message && !failure) {

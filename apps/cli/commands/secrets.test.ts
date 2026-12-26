@@ -19,7 +19,7 @@ import * as apiModule from "../lib/api";
 import { NO_KEYS_MESSAGE, NO_PASSWORD_MESSAGE } from "../lib/cli";
 import { decryptSecretValue, encryptSecretValue, ProjectKeyError } from "../lib/crypto";
 import type { Profile } from "../lib/profiles";
-import { capturePrinter } from "../lib/ui.capture";
+import { capturePrinter, plain } from "../lib/ui.capture";
 import secrets, {
   listProfileSecretNames,
   listSecretNames,
@@ -30,6 +30,7 @@ import secrets, {
   type SecretsTerminal,
   secretsDelete,
   secretsGet,
+  secretsScope,
   secretsSet,
   toSecretsFailure,
 } from "./secrets";
@@ -75,6 +76,10 @@ const environmentData: EnvironmentData = {
 const fakeApi = {
   getProjectEnvironments: async () => environments,
   getEnvironmentData: async () => environmentData,
+  listSecretEditors: async (_environmentId: string) => [
+    { userId: "user_1", email: "ada@example.test" as string | null },
+    { userId: "user_2", email: null },
+  ],
 };
 
 describe("listSecretNames", () => {
@@ -204,6 +209,7 @@ const DETAILED_ENTRIES = [
     valueChangedAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-02T00:00:00.000Z",
     updatedBy: "user_2",
+    updatedByEmail: null,
     rotateEveryDays: null,
   },
   {
@@ -215,9 +221,106 @@ const DETAILED_ENTRIES = [
     valueChangedAt: "2026-10-01T00:00:00.000Z",
     updatedAt: "2026-10-02T00:00:00.000Z",
     updatedBy: "user_1",
+    updatedByEmail: "ada@example.test",
     rotateEveryDays: 90,
   },
 ];
+
+describe("listSecretNames with details", () => {
+  function editorsApi(
+    listSecretEditors: (typeof fakeApi)["listSecretEditors"],
+    data: EnvironmentData = detailedData,
+  ) {
+    const asked: string[] = [];
+    const api = {
+      ...fakeApi,
+      getEnvironmentData: async () => data,
+      listSecretEditors: async (environmentId: string) => {
+        asked.push(environmentId);
+        return await listSecretEditors(environmentId);
+      },
+    };
+    return { api, asked };
+  }
+  const options = { environment: "development", details: true };
+
+  test("maps emails by user ID with one request for all secrets", async () => {
+    const [first] = detailedData.secrets;
+    const editors = ["user_1", "user_2", undefined, "user_gone", "user_3", "user_1"];
+    const { api, asked } = editorsApi(
+      async () => [
+        { userId: "user_3", email: null },
+        { userId: "user_2", email: "grace@example.test" },
+        { userId: "user_1", email: "ada@example.test" },
+      ],
+      {
+        folders: [],
+        secrets: editors.map((updatedBy, i) => ({
+          ...first!,
+          id: `s${i}`,
+          key: `K${i}`,
+          updatedBy,
+        })),
+      },
+    );
+
+    const { secrets: entries } = await listSecretNames(api, "proj_1", options);
+
+    expect(asked).toEqual(["env_dev"]);
+    expect(entries.map((entry) => [entry.updatedBy, entry.updatedByEmail])).toEqual([
+      ["user_1", "ada@example.test"],
+      ["user_2", "grace@example.test"],
+      [null, null],
+      ["user_gone", null],
+      ["user_3", null],
+      ["user_1", "ada@example.test"],
+    ]);
+    const keys = Object.keys(entries[0]!);
+    expect(keys[keys.indexOf("updatedBy") + 1]).toBe("updatedByEmail");
+  });
+
+  test("starts the request together with the listing", async () => {
+    const { api, asked } = editorsApi(async () => []);
+    let askedDuringListing = 0;
+    api.getEnvironmentData = async () => {
+      await Promise.resolve();
+      askedDuringListing = asked.length;
+      return detailedData;
+    };
+    await listSecretNames(api, "proj_1", options);
+    expect(askedDuringListing).toBe(1);
+  });
+
+  test.each([
+    ["a plain error", new Error("Could not find public function")],
+    ["a refusal", new ConvexError({ code: "INSUFFICIENT_PERMISSION", message: "No." })],
+  ])("lists without emails after %s", async (_name, failure) => {
+    const { api } = editorsApi(async () => {
+      throw failure;
+    });
+    const { secrets: entries } = await listSecretNames(api, "proj_1", options);
+    expect(entries).toEqual(
+      DETAILED_ENTRIES.map((entry) => ({ ...entry, updatedByEmail: null })) as typeof entries,
+    );
+  });
+
+  test("does not hide an unreachable server", async () => {
+    const failure = new apiModule.NetworkError("Couldn't reach Relic.");
+    const { api } = editorsApi(async () => {
+      throw failure;
+    });
+    await expect(listSecretNames(api, "proj_1", options)).rejects.toBe(failure);
+  });
+
+  test("asks for no editors without details", async () => {
+    const { api, asked } = editorsApi(async () => []);
+    const { secrets: entries } = await listSecretNames(api, "proj_1", {
+      environment: "development",
+    });
+    expect(asked).toEqual([]);
+    expect(entries[0]).not.toHaveProperty("updatedByEmail");
+  });
+});
 
 describe("listProfileSecretNames", () => {
   const profile: Profile = {
@@ -479,6 +582,84 @@ describe("secrets command", () => {
       expect(exitSpy).toHaveBeenCalledWith(1);
       expect(logSpy).not.toHaveBeenCalled();
     } finally {
+      stderrSpy.mockRestore();
+    }
+  });
+
+  test.each([
+    [
+      "an unreachable server for the editors",
+      { listSecretEditors: new apiModule.NetworkError("Couldn't reach Relic.") },
+      { code: "network", message: "Couldn't reach Relic." },
+    ],
+    [
+      "a refused listing",
+      {
+        getEnvironmentData: new ConvexError({
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "Too many requests. Please wait 7 seconds.",
+          retryAfterSeconds: 7,
+        }),
+      },
+      {
+        code: "rate_limited",
+        message: "Error: Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      },
+    ],
+  ])("--json --details prints the whole failure of %s", async (_name, failures, error) => {
+    const sessionSpy = spyOn(auth, "validateSession").mockResolvedValue({
+      isValid: true,
+      isExpired: false,
+    } as Awaited<ReturnType<typeof auth.validateSession>>);
+    const failing = Object.fromEntries(
+      Object.entries(failures).map(([name, failure]) => [name, () => Promise.reject(failure)]),
+    );
+    const apiSpy = spyOn(apiModule, "getApi").mockReturnValue({
+      ...fakeApi,
+      ...failing,
+    } as unknown as ProtectedApi);
+    try {
+      await expect(
+        secrets({ environment: "development", project: "proj_1", json: true, details: true }),
+      ).rejects.toThrow("process.exit");
+      expect(exitSpy).toHaveBeenCalledWith(1);
+      expect(logSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toEqual({ error });
+    } finally {
+      sessionSpy.mockRestore();
+      apiSpy.mockRestore();
+    }
+  });
+
+  test("a refused listing shows the server's sentence on the terminal, not its data", async () => {
+    const sessionSpy = spyOn(auth, "validateSession").mockResolvedValue({
+      isValid: true,
+      isExpired: false,
+    } as Awaited<ReturnType<typeof auth.validateSession>>);
+    const apiSpy = spyOn(apiModule, "getApi").mockReturnValue({
+      ...fakeApi,
+      getEnvironmentData: () =>
+        Promise.reject(
+          new ConvexError({
+            code: "RATE_LIMIT_EXCEEDED",
+            message: "Too many requests. Please wait 7 seconds.",
+            retryAfterSeconds: 7,
+          }),
+        ),
+    } as unknown as ProtectedApi);
+    const stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
+    try {
+      await expect(secrets({ environment: "development", project: "proj_1" })).rejects.toThrow(
+        "process.exit",
+      );
+      const shown = plain(stderrSpy.mock.calls.map(([chunk]) => String(chunk)).join(""));
+      expect(shown).toContain("Too many requests. Please wait 7 seconds.");
+      expect(shown).not.toContain("RATE_LIMIT_EXCEEDED");
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      sessionSpy.mockRestore();
+      apiSpy.mockRestore();
       stderrSpy.mockRestore();
     }
   });
@@ -1116,6 +1297,229 @@ describe("secrets set, get, and delete", () => {
     });
   });
 
+  describe("secrets set --json refusals", () => {
+    const piped = () => createTerminal({ stdinIsTTY: false, stdoutIsTTY: false, stdin: VALUE });
+
+    test.each([
+      [
+        {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "Too many requests. Please wait 7 seconds.",
+          retryAfterSeconds: 7,
+        },
+        {
+          code: "rate_limited",
+          message: "Too many requests. Please wait 7 seconds.",
+          retryAfterSeconds: 7,
+        },
+      ],
+      [
+        {
+          code: "PRO_PLAN_REQUIRED",
+          message: "This needs Pro.",
+          upgradeUrl: "https://relic.example.test/upgrade",
+        },
+        {
+          code: "plan_required",
+          message: "This needs Pro.",
+          upgradeUrl: "https://relic.example.test/upgrade",
+        },
+      ],
+      [
+        { code: "PROJECT_INACCESSIBLE", message: "This project is archived." },
+        { code: "project_inaccessible", message: "This project is archived." },
+      ],
+    ])("reports %j", async (refusal, error) => {
+      const { api } = createFakeApi(await seedEnvironmentData([]));
+      api.createSecret = async () => {
+        throw new ConvexError(refusal);
+      };
+      const { deps, exits } = createDeps(api, piped());
+
+      await expect(
+        secretsSet("NEW_KEY", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(exits).toEqual([1]);
+      expect(JSON.parse(stdoutText())).toEqual({ error });
+      expect(output()).not.toContain(VALUE);
+    });
+
+    test("an archived project is project_inaccessible", async () => {
+      const { api, calls } = createFakeApi(await seedEnvironmentData([]), {
+        project: { isArchived: true },
+      });
+      const { deps } = createDeps(api, piped());
+
+      await expect(
+        secretsSet("NEW_KEY", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(JSON.parse(stdoutText())).toEqual({
+        error: { code: "project_inaccessible", message: 'Project "app" is archived.' },
+      });
+      expect(calls.createSecret).toEqual([]);
+    });
+  });
+
+  describe("secrets scope", () => {
+    async function setup(entries: Parameters<typeof seedEnvironmentData>[0]) {
+      const { api, calls } = createFakeApi(await seedEnvironmentData(entries));
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
+      return { api, calls, terminal, ...createDeps(api, terminal) };
+    }
+    const entry = { id: "s1", key: "STRIPE_KEY", value: VALUE };
+
+    test.each(["string", "number", "boolean"] as const)(
+      "sends only the new scope and the stored type of a %s",
+      async (valueType) => {
+        const { calls, deps, exits, terminal, unlocked } = await setup([{ ...entry, valueType }]);
+
+        await secretsScope(
+          "STRIPE_KEY",
+          "server",
+          { environment: "development", json: true },
+          deps,
+        );
+
+        expect(calls.updateSecret).toStrictEqual([{ secretId: "s1", scope: "server", valueType }]);
+        expect(stdoutText()).toBe(
+          JSON.stringify(
+            {
+              status: "updated",
+              projectId: "proj_1",
+              environment: "development",
+              folder: null,
+              key: "STRIPE_KEY",
+              scope: "server",
+            },
+            null,
+            2,
+          ),
+        );
+        expect(stderrText()).toBe("");
+        expect(exits).toEqual([]);
+        expect(unlocked).toEqual([]);
+        expect(terminal.prompts).toEqual([]);
+      },
+    );
+
+    test("writes nothing when the secret already has the scope", async () => {
+      const { calls, deps, exits } = await setup([{ ...entry, scope: "server" }]);
+
+      await secretsScope("STRIPE_KEY", "server", { environment: "development", json: true }, deps);
+
+      expect(JSON.parse(stdoutText())).toEqual({
+        status: "unchanged",
+        projectId: "proj_1",
+        environment: "development",
+        folder: null,
+        key: "STRIPE_KEY",
+        scope: "server",
+      });
+      expect(calls.updateSecret).toEqual([]);
+      expect(exits).toEqual([]);
+    });
+
+    test.each([
+      { environment: "DEVELOPMENT", folder: "Database" },
+      { environment: "env_dev", folder: "fld_db" },
+    ])("changes the secret of the folder and prints stored names: %j", async (location) => {
+      const { calls, deps } = await setup([
+        { ...entry, id: "s_root" },
+        { ...entry, id: "s_folder", folderId: "fld_db" },
+      ]);
+
+      await secretsScope("STRIPE_KEY", "client", { ...location, json: true }, deps);
+
+      expect(calls.updateSecret).toEqual([
+        { secretId: "s_folder", scope: "client", valueType: "string" },
+      ]);
+      expect(JSON.parse(stdoutText())).toMatchObject({
+        environment: "development",
+        folder: "database",
+      });
+    });
+
+    test("reads the scope in any letter case, as --scope does", async () => {
+      const { calls, deps } = await setup([entry]);
+
+      await secretsScope("STRIPE_KEY", "Server", { environment: "development", json: true }, deps);
+
+      expect(calls.updateSecret).toEqual([
+        { secretId: "s1", scope: "server", valueType: "string" },
+      ]);
+      expect(JSON.parse(stdoutText())).toMatchObject({ status: "updated", scope: "server" });
+    });
+
+    test("refuses another scope before any request", async () => {
+      const { calls, deps, exits } = await setup([entry]);
+      const requests: string[] = [];
+      deps.hasSession = async () => {
+        requests.push("session");
+        return true;
+      };
+      deps.api = () => {
+        throw new Error("no request expected");
+      };
+
+      await expect(
+        secretsScope("STRIPE_KEY", "public", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+
+      expect(exits).toEqual([1]);
+      expect(requests).toEqual([]);
+      expect(JSON.parse(stdoutText())).toEqual({
+        error: { code: "invalid_option", message: "Scope must be: client, server, or shared" },
+      });
+      expect(calls.updateSecret).toEqual([]);
+    });
+
+    test("reports a missing secret", async () => {
+      const { calls, deps } = await setup([{ ...entry, folderId: "fld_db" }]);
+      await expect(
+        secretsScope("STRIPE_KEY", "server", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(JSON.parse(stdoutText())).toEqual({
+        error: {
+          code: "secret_not_found",
+          message: 'Secret "STRIPE_KEY" not found in development.',
+        },
+      });
+      expect(calls.updateSecret).toEqual([]);
+    });
+
+    test("a viewer is permission_denied with the server's message", async () => {
+      const { api, deps, exits } = await setup([entry]);
+      const message = "You have read-only access to this project";
+      api.updateSecret = async () => {
+        throw new ConvexError({ code: "INSUFFICIENT_PERMISSION", message });
+      };
+      await expect(
+        secretsScope("STRIPE_KEY", "server", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(exits).toEqual([1]);
+      expect(JSON.parse(stdoutText())).toEqual({ error: { code: "permission_denied", message } });
+    });
+
+    test("says in text what changed, what did not, and what failed", async () => {
+      const { deps } = await setup([{ ...entry, folderId: "fld_db" }]);
+      const options = { environment: "development", folder: "database" };
+
+      await secretsScope("STRIPE_KEY", "server", options, deps);
+      expect(stderrText()).toContain(
+        'Changed the scope of STRIPE_KEY to server in "development/database"\n',
+      );
+
+      stderrSpy.mockClear();
+      await secretsScope("STRIPE_KEY", "shared", options, deps);
+      expect(stderrText()).toContain("STRIPE_KEY already has the scope shared\n");
+
+      stderrSpy.mockClear();
+      await expect(secretsScope("OTHER_KEY", "shared", options, deps)).rejects.toThrow("exit 1");
+      expect(stderrText()).toContain('Secret "OTHER_KEY" not found in development/database.\n');
+      expect(stdoutText()).toBe("");
+    });
+  });
+
   describe("secrets get through the audited read", () => {
     const entry = { id: "s1", key: "STRIPE_KEY", value: VALUE, scope: "server" as const };
     const piped = () => createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
@@ -1193,6 +1597,55 @@ describe("secrets set, get, and delete", () => {
       expect(calls.exportSecrets).toEqual([]);
       expect(unlocked).toEqual(["enc_project_key"]);
       expect(terminal.written).toEqual([VALUE]);
+    });
+
+    test.each([undefined, "grant_1"])(
+      "--audit uses it in an environment that is not protected, with grant %p",
+      async (grant) => {
+        const data = await seedEnvironmentData([{ ...entry, folderId: "fld_db" }]);
+        const { api, calls } = createFakeApi(data);
+        const { deps, unlocked } = createDeps(api, piped());
+
+        await secretsGet(
+          "STRIPE_KEY",
+          { environment: "development", folder: "database", audit: true, grant, json: true },
+          deps,
+        );
+
+        expect(calls.exportSecrets).toHaveLength(1);
+        expect(calls.exportSecrets[0]).toStrictEqual({
+          projectId: "proj_1",
+          environmentId: "env_dev",
+          folderId: "fld_db",
+          keys: ["STRIPE_KEY"],
+          ...(grant ? { authorizationId: grant } : {}),
+        });
+        expect(unlocked).toEqual(["export_project_key"]);
+        expect(JSON.parse(stdoutText())).toEqual({
+          projectId: "proj_1",
+          environment: "development",
+          folder: "database",
+          key: "STRIPE_KEY",
+          value: VALUE,
+          scope: "server",
+          valueType: "string",
+        });
+      },
+    );
+
+    test("a protected environment without a grant is grant_required", async () => {
+      const { api } = createFakeApi(await seedEnvironmentData([entry]), { isProtected: true });
+      const message = "This environment is protected. Request access first.";
+      api.exportSecrets = async () => {
+        throw new ConvexError({ code: "PROTECTED_ENVIRONMENT_ACCESS_REQUIRED", message });
+      };
+      const { deps, exits } = createDeps(api, piped());
+
+      await expect(
+        secretsGet("STRIPE_KEY", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(exits).toEqual([1]);
+      expect(JSON.parse(stdoutText())).toEqual({ error: { code: "grant_required", message } });
     });
 
     test("decrypts a value that is bound to its location, and only there", async () => {
@@ -1589,12 +2042,17 @@ describe("secrets set, get, and delete", () => {
 });
 
 describe("registerSecretsCommands", () => {
-  test("registers set, get, and delete without value flags", () => {
+  test("registers set, get, delete, and scope without value flags", () => {
     const program = new Command();
     registerSecretsCommands(program);
     const secretsCmd = program.commands.find((command) => command.name() === "secrets")!;
 
-    expect(secretsCmd.commands.map((command) => command.name())).toEqual(["set", "get", "delete"]);
+    expect(secretsCmd.commands.map((command) => command.name())).toEqual([
+      "set",
+      "get",
+      "delete",
+      "scope",
+    ]);
     expect(secretsCmd.options.map((option) => option.long)).toEqual(
       expect.arrayContaining([
         "--environment",
@@ -1755,6 +2213,9 @@ describe("through the real parser", () => {
     ["secrets get KEY -e dev --project p --grant g --json", "not_logged_in"],
     ["secrets set KEY -e dev --project p --create-only --type number --json", "not_logged_in"],
     ["secrets set KEY -e dev --project p --type nope --json", "invalid_option"],
+    ["secrets get KEY -e dev --project p --audit --json", "not_logged_in"],
+    ["secrets scope KEY server -e dev --project p --json", "not_logged_in"],
+    ["secrets scope KEY public -e dev --project p --json", "invalid_option"],
   ])(
     "relic %s fails with %s",
     async (line, code) => {

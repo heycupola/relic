@@ -124,8 +124,7 @@ export default async function projects(options: ProjectsOptions = {}) {
       const own: Failure = isAuthError(err)
         ? { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE }
         : { code: "failed", message };
-      const failure = toJsonFailure(err, own);
-      printJsonError(failure.code, failure.message);
+      printJsonError(toJsonFailure(err, own));
     } else if (isAuthError(err)) {
       return notLoggedIn();
     } else {

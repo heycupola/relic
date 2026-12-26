@@ -2,6 +2,7 @@ import { AuthNetworkError } from "@repo/auth";
 import { CryptoError } from "@repo/crypto";
 import { NetworkError } from "./api";
 import {
+  convexErrorData,
   isAuthError,
   NO_KEYS_HISTORY_MESSAGE,
   NO_KEYS_MESSAGE,
@@ -11,12 +12,15 @@ import {
   parseConvexError,
 } from "./cli";
 import { ProjectKeyError } from "./crypto";
-import { JSON_ERROR_CODES, type JsonErrorCode } from "./json";
+import {
+  JSON_ERROR_CODES,
+  type JsonErrorCode,
+  type JsonErrorDetails,
+  type JsonFailure,
+  pickJsonErrorDetails,
+} from "./json";
 
-export interface Failure {
-  code: JsonErrorCode;
-  message: string;
-}
+export type Failure = JsonFailure;
 
 const CODE_BY_MESSAGE: ReadonlyMap<string, JsonErrorCode> = new Map([
   [NOT_LOGGED_IN_MESSAGE, "not_logged_in"],
@@ -26,13 +30,27 @@ const CODE_BY_MESSAGE: ReadonlyMap<string, JsonErrorCode> = new Map([
   [NO_KEYS_HISTORY_MESSAGE, "no_keys"],
 ]);
 
-const CODE_BY_CONVEX: Record<string, JsonErrorCode> = {
-  PROJECT_NOT_FOUND: "project_not_found",
-  ENVIRONMENT_NOT_FOUND: "environment_not_found",
-  FOLDER_NOT_FOUND: "folder_not_found",
-  SECRET_NOT_FOUND: "secret_not_found",
-  INVALID_ARGUMENTS: "invalid_option",
-};
+const CODE_BY_CONVEX: ReadonlyMap<string, JsonErrorCode> = new Map([
+  ["PROJECT_NOT_FOUND", "project_not_found"],
+  ["ENVIRONMENT_NOT_FOUND", "environment_not_found"],
+  ["FOLDER_NOT_FOUND", "folder_not_found"],
+  ["SECRET_NOT_FOUND", "secret_not_found"],
+  ["INVALID_ARGUMENTS", "invalid_option"],
+]);
+
+// The limits of an environment (its number of secrets) are not here: no plan lifts them.
+const REFUSAL_BY_CONVEX: ReadonlyMap<string, JsonErrorCode> = new Map([
+  ["RATE_LIMIT_EXCEEDED", "rate_limited"],
+  ["PROTECTED_ENVIRONMENT_ACCESS_REQUIRED", "grant_required"],
+  ["INSUFFICIENT_PERMISSION", "permission_denied"],
+  ["INSUFFICIENT_ROLE", "permission_denied"],
+  ["PROJECT_INACCESSIBLE", "project_inaccessible"],
+  ["PRO_PLAN_REQUIRED", "plan_required"],
+  ["TEAM_PLAN_REQUIRED", "plan_required"],
+  ["PROTECTED_ENVIRONMENT_PRO_REQUIRED", "plan_required"],
+  ["PROJECTS_LIMIT_REACHED", "plan_required"],
+  ["PROJECT_SHARES_LIMIT_REACHED", "plan_required"],
+]);
 
 /** The error and what it wraps, outermost first. */
 function errorChain(err: unknown): unknown[] {
@@ -87,19 +105,68 @@ function ownCode(err: unknown): JsonErrorCode | undefined {
   return JSON_ERROR_CODES.find((code) => code === err.code);
 }
 
+/** What a command's own error carries in `details`, such as the link of a plan refusal. */
+function ownDetails(err: unknown): JsonErrorDetails {
+  if (!(err instanceof Error) || !("details" in err)) return {};
+  const { details } = err;
+  return typeof details === "object" && details !== null ? pickJsonErrorDetails(details) : {};
+}
+
+function isWebUrl(value: unknown): value is string {
+  return typeof value === "string" && /^https?:\/\//.test(value);
+}
+
+/**
+ * What the server put into its error, over the Convex client or the HTTP API. The HTTP API's
+ * errors are read by shape, because tests replace the module that defines their class.
+ */
+function serverErrorData(err: unknown): Record<string, unknown> | null {
+  const data = convexErrorData(err);
+  if (data) return data;
+  if (!(err instanceof Error) || !("serverError" in err)) return null;
+  const { serverError } = err;
+  return typeof serverError === "object" && serverError !== null ? { ...serverError } : null;
+}
+
+/**
+ * A refusal that the server words itself, whatever the command: too many requests (with the
+ * wait), a plan that doesn't cover the action, a role that doesn't allow it, a project that is
+ * archived or out of reach, or a protected environment without an access grant. Null for
+ * anything else.
+ */
+export function serverRefusal(err: unknown): Failure | null {
+  const data = serverErrorData(err);
+  const code = typeof data?.code === "string" ? REFUSAL_BY_CONVEX.get(data.code) : undefined;
+  if (!data || !code) return null;
+
+  const failure: Failure = { code, message: parseConvexError(err).message };
+  if (code === "rate_limited") {
+    // The server uses the same code for fixed maximums, such as the service accounts of a
+    // project. Those come without a wait, and waiting doesn't lift them.
+    const seconds = data.retryAfterSeconds;
+    if (typeof seconds !== "number" || !Number.isFinite(seconds) || seconds < 0) return null;
+    failure.retryAfterSeconds = Math.ceil(seconds);
+  }
+  if (code === "plan_required" && isWebUrl(data.upgradeUrl)) failure.upgradeUrl = data.upgradeUrl;
+  return failure;
+}
+
 /**
  * Any error as a code and a message for the `--json` envelope: a shared failure first, then
- * an error that carries its own code, then the backend's code, then `failed`.
+ * an error that carries its own code and details, then the backend's code, then `failed`.
  */
 export function toFailure(err: unknown, fallback?: string): Failure {
   const shared = sharedFailure(err);
   if (shared) return shared;
   const parsed = parseConvexError(err);
   const hasMessage = err instanceof Error && parsed.message !== "";
-  return {
-    code: ownCode(err) ?? CODE_BY_CONVEX[parsed.code ?? ""] ?? "failed",
-    message: hasMessage ? parsed.message : (fallback ?? parsed.message),
-  };
+  const message = hasMessage ? parsed.message : (fallback ?? parsed.message);
+
+  const own = ownCode(err);
+  if (own) return { code: own, message, ...ownDetails(err) };
+  const refusal = serverRefusal(err);
+  if (refusal) return { ...refusal, message };
+  return { code: CODE_BY_CONVEX.get(parsed.code ?? "") ?? "failed", message };
 }
 
 /**
@@ -109,6 +176,11 @@ export function toFailure(err: unknown, fallback?: string): Failure {
  */
 export function toJsonFailure(err: unknown, own: Failure): Failure {
   const shared = sharedFailure(err);
-  if (!shared) return own;
-  return { code: shared.code, message: shared.code === "network" ? shared.message : own.message };
+  if (shared) {
+    return { code: shared.code, message: shared.code === "network" ? shared.message : own.message };
+  }
+  // A command's own mapping ends in `failed` for what it doesn't know. The server may say more.
+  if (own.code !== "failed") return own;
+  const refusal = serverRefusal(err);
+  return refusal ? { ...refusal, message: own.message } : own;
 }

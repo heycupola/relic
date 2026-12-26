@@ -2,15 +2,17 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { AuthNetworkError } from "@repo/auth";
+import * as auth from "@repo/auth";
 import { CryptoError } from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
 import { type Environment, NetworkError } from "../lib/api";
 import { NO_KEYS_MESSAGE, NO_PASSWORD_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
 import type { ConfigResult } from "../lib/config";
+import * as telemetry from "../lib/telemetry";
 import { capturePrinter, plain } from "../lib/ui.capture";
 import { type VaultInput, VaultItemNotFoundError, type VaultLink } from "../lib/vault-model";
+import * as vaultStore from "../lib/vault-store";
 import type { VaultRecord } from "../lib/vault-store";
 import {
   readBoundedStdin,
@@ -1321,7 +1323,7 @@ describe("toVaultFailure", () => {
     ],
     [
       "a network error during login",
-      new AuthNetworkError(),
+      new auth.AuthNetworkError(),
       "network",
       "Couldn't reach Relic (network error).",
     ],
@@ -1335,6 +1337,86 @@ describe("toVaultFailure", () => {
     ["an arbitrary error", new Error(SECRET), "failed", GENERIC],
   ] as const)("maps %s", (_, err, code, message) => {
     expect(toVaultFailure(err)).toEqual({ code, message });
+  });
+});
+
+describe("a write that the server refuses", () => {
+  const GENERIC = "Vault operation failed. Check your login, item ID and encryption keys.";
+  const MODE_VARIABLES = ["RELIC_API_KEY", "RELIC_SERVICE_TOKEN"] as const;
+  const ID = "3f0d6c1e-8a52-4b7e-9c1d-2f6a7b8c9d0e";
+  const spies: Array<{ mockRestore: () => void }> = [];
+  let savedEnv: Array<string | undefined>;
+  let exits: number[];
+  let refusal: Error;
+
+  beforeEach(() => {
+    savedEnv = MODE_VARIABLES.map((name) => process.env[name]);
+    for (const name of MODE_VARIABLES) delete process.env[name];
+    exits = [];
+    const item = { ...store.seed(login), id: ID };
+    spies.push(
+      spyOn(auth, "validateSession").mockResolvedValue({
+        isValid: true,
+        isExpired: false,
+      } as Awaited<ReturnType<typeof auth.validateSession>>),
+      spyOn(vaultStore, "getVaultItem").mockResolvedValue(item),
+      spyOn(vaultStore, "removeVaultItem").mockImplementation(async () => {
+        throw refusal;
+      }),
+      spyOn(telemetry, "exitWithTelemetry").mockImplementation(async (code) => {
+        exits.push(code);
+        return undefined as never;
+      }),
+    );
+  });
+
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+    MODE_VARIABLES.forEach((name, index) => {
+      const value = savedEnv[index];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    });
+  });
+
+  async function remove(...flags: string[]) {
+    const program = new Command();
+    registerVaultCommands(program);
+    await program.parseAsync(["vault", "delete", ID, "--yes", ...flags], { from: "user" });
+    expect(exits.splice(0)).toEqual([1]);
+  }
+
+  test.each([
+    [
+      "too many requests",
+      new ConvexError({
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      }),
+      {
+        code: "rate_limited",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      },
+    ],
+    [
+      "a missing role",
+      new ConvexError({ code: "INSUFFICIENT_PERMISSION", message: "You don't have permission" }),
+      { code: "permission_denied", message: "You don't have permission" },
+    ],
+    ["an unknown error", new Error(SECRET), { code: "failed", message: GENERIC }],
+  ] as const)("%s: the document names it and the terminal says the same", async (_, err, error) => {
+    refusal = err;
+    await remove("--json");
+    expect(jsonOutput()).toEqual({ error });
+    expect(stderrSpy.mock.calls).toEqual([]);
+
+    logSpy.mockClear();
+    await remove();
+    expect(logSpy.mock.calls).toEqual([]);
+    expect(plain(output()).replace(/\s+/g, " ")).toContain(error.message);
+    expect(output()).not.toContain(SECRET);
   });
 });
 

@@ -24,21 +24,24 @@ export function getErrorMessage(err: unknown, fallback?: string): string {
   return fallback ?? String(err);
 }
 
-export function parseConvexError(err: unknown): { code?: string; message: string } {
-  if (err instanceof ConvexError) {
-    let data = err.data;
-    while (typeof data === "string") {
-      try {
-        data = JSON.parse(data);
-      } catch {
-        break;
-      }
-    }
-    if (typeof data === "object" && data !== null) {
-      const d = data as { code?: string; message?: string };
-      return { code: d.code, message: d.message ?? err.message };
+/** What the server put into its error: a code, a message, and sometimes more. */
+export function convexErrorData(err: unknown): Record<string, unknown> | null {
+  if (!(err instanceof ConvexError)) return null;
+  let data = err.data;
+  while (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      break;
     }
   }
+  return typeof data === "object" && data !== null ? (data as Record<string, unknown>) : null;
+}
+
+export function parseConvexError(err: unknown): { code?: string; message: string } {
+  const data = convexErrorData(err) as { code?: string; message?: string } | null;
+  if (data && err instanceof Error)
+    return { code: data.code, message: data.message ?? err.message };
   return { message: getErrorMessage(err) };
 }
 

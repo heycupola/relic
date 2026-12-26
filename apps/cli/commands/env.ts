@@ -118,8 +118,7 @@ async function reportEnvError(
 ): Promise<void> {
   if (json) {
     spinner.stop();
-    const { code, message } = toEnvFailure(err);
-    printJsonError(code, message);
+    printJsonError(toEnvFailure(err));
   } else {
     spinner.fail(errorMessage(err));
   }

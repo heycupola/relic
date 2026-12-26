@@ -65,8 +65,7 @@ export default async function whoami(
     ]);
   } catch (err) {
     if (options.json) {
-      const { code, message } = toFailure(err, "Failed to fetch user");
-      printJsonError(code, message);
+      printJsonError(toFailure(err, "Failed to fetch user"));
     } else if (isAuthError(err)) {
       spinner?.stop();
       printNotLoggedIn();
