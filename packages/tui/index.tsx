@@ -33,9 +33,11 @@ import {
   watchSession,
 } from "@repo/auth";
 import { createLogger } from "@repo/logger";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { HomeSkeleton } from "./components/home/HomeFrame";
 import { ErrorBoundary } from "./components/shared/ErrorBoundary";
-import { TaskBar } from "./components/shared/TaskBar";
+import { Shell, type ShellInfo, ShellInfoProvider } from "./components/ui/Shell";
+import { Toast } from "./components/ui/Toast";
 import { AppProvider, useUser } from "./context";
 import { ConvexAuthProvider } from "./convex/provider";
 import { AppSessionContext } from "./hooks/useAppSession";
@@ -45,12 +47,17 @@ import { LoginPage } from "./pages/LoginPage";
 import { PasswordSetupPage } from "./pages/PasswordSetupPage";
 import { ProjectPage } from "./pages/ProjectPage";
 import { RouterProvider, useRouter } from "./router";
+import { readThemePreferences } from "./theme/preferences";
+import { readTerminalLook } from "./theme/startup";
+import { ThemeRoot } from "./theme/ThemeRoot";
 import { disposeClipboard } from "./utils/clipboard";
 import { getUserDisplayName } from "./utils/mappers";
 
 const logger = createLogger("tui");
 
 const PASSWORD_RECHECK_DELAY_MS = 1000;
+
+const VERSION_INFO: ShellInfo = { version: process.env._RELIC_VERSION };
 
 function AuthenticatedApp({ onLogout }: { onLogout: () => Promise<void> }) {
   const renderer = useRenderer();
@@ -154,19 +161,16 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => Promise<void> }) {
   }, [isUnlocked, isPreAuthRoute, navigate]);
 
   if (isUserLoading || !user || passwordStatus.loading) {
-    return null;
+    return <HomeSkeleton />;
   }
 
   if (!hasExistingKeys || !passwordStatus.isReady) {
     return (
-      <>
-        <PasswordSetupPage
-          hasExistingKeys={hasExistingKeys}
-          onComplete={handlePasswordSetup}
-          onLogout={handleLogout}
-        />
-        <AuthenticatedTaskBar />
-      </>
+      <PasswordSetupPage
+        hasExistingKeys={hasExistingKeys}
+        onComplete={handlePasswordSetup}
+        onLogout={handleLogout}
+      />
     );
   }
 
@@ -181,7 +185,8 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => Promise<void> }) {
       case "login":
       case "password-setup":
       case "password-unlock":
-        return null;
+        // The effect above goes to the home screen right after this frame.
+        return <HomeSkeleton />;
       case "project":
         return (
           <ProjectPage
@@ -204,15 +209,19 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => Promise<void> }) {
       >
         {renderPage()}
       </ErrorBoundary>
-      <AuthenticatedTaskBar />
     </AppSessionContext.Provider>
   );
 }
 
-// NOTE: TaskBar wrapper that has access to user context.
-function AuthenticatedTaskBar() {
-  const { user, hasPro, planName } = useUser();
-  return <TaskBar userEmail={user?.email} hasPro={hasPro} planName={planName} />;
+/** Adds who is signed in to the footer of every page in it. */
+function AccountInfo({ children }: { children: ReactNode }) {
+  const { user, planName } = useUser();
+  const email = user?.email;
+  const info = useMemo<ShellInfo>(
+    () => (email ? { ...VERSION_INFO, email, planName } : VERSION_INFO),
+    [email, planName],
+  );
+  return <ShellInfoProvider info={info}>{children}</ShellInfoProvider>;
 }
 
 function AppRouter() {
@@ -267,22 +276,19 @@ function AppRouter() {
   }, []);
 
   if (authState.isLoading) {
-    return null;
+    return <Shell palette={false}>{null}</Shell>;
   }
 
   if (!authState.isAuthenticated) {
-    return (
-      <>
-        <LoginPage onLogin={handleLogin} />
-        <TaskBar />
-      </>
-    );
+    return <LoginPage onLogin={handleLogin} />;
   }
 
   return (
     <ConvexAuthProvider>
       <AppProvider>
-        <AuthenticatedApp onLogout={handleLogout} />
+        <AccountInfo>
+          <AuthenticatedApp onLogout={handleLogout} />
+        </AccountInfo>
       </AppProvider>
     </ConvexAuthProvider>
   );
@@ -291,9 +297,12 @@ function AppRouter() {
 function App() {
   return (
     <TaskProvider>
-      <RouterProvider>
-        <AppRouter />
-      </RouterProvider>
+      <ShellInfoProvider info={VERSION_INFO}>
+        <RouterProvider>
+          <AppRouter />
+        </RouterProvider>
+      </ShellInfoProvider>
+      <Toast />
     </TaskProvider>
   );
 }
@@ -321,6 +330,10 @@ const renderer = await createCliRenderer({
   }),
 });
 
+// NOTE: Every component that reads the terminal's size listens for a resize, and a page with a
+// dialog has more than the ten listeners Node allows before it prints a warning over the screen.
+renderer.setMaxListeners(64);
+
 // NOTE: The renderer destroys itself on Ctrl+C / SIGINT on the next tick; record why first.
 renderer.keyInput.on("keypress", (key) => {
   if (key.ctrl && !key.shift && !key.meta && key.name === "c") exitCode = EXIT_CODE_INTERRUPTED;
@@ -345,4 +358,22 @@ renderer.on("destroy", () =>
     void disposeClipboard().finally(() => process.exit(exitCode));
   }, 50),
 );
-createRoot(renderer).render(<App />);
+
+renderer.setTerminalTitle("relic");
+
+const themePreferences = readThemePreferences();
+const terminalLook = await readTerminalLook(renderer, themePreferences);
+
+// NOTE: The person can press Ctrl+C while the terminal is asked for its colors.
+if (!renderer.isDestroyed) {
+  createRoot(renderer).render(
+    <ThemeRoot
+      theme={themePreferences.theme}
+      modePreference={themePreferences.mode}
+      terminalMode={terminalLook.mode}
+      palette={terminalLook.palette}
+    >
+      <App />
+    </ThemeRoot>,
+  );
+}

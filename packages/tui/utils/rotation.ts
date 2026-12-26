@@ -6,11 +6,16 @@ import {
   type RotationStatus,
   resolveRotationPolicy,
 } from "@repo/backend";
-import { THEME_COLORS } from "./constants";
+import type { Tone } from "../theme/types";
 
+/** How old a secret's value is and, when its policy says so, that it has to be rotated. */
 export interface RotationBadge {
+  /** The age of the value, such as "12d". */
   text: string;
-  color: string;
+  /** The word beside the age for a secret that needs attention. A secret in order has none. */
+  label: "overdue" | "due soon" | null;
+  /** The role of the label's color. */
+  tone: Tone;
   status: RotationStatus;
 }
 
@@ -30,20 +35,21 @@ export function getSecretRotationBadge(
     policy: resolveRotationPolicy(secret.rotateEveryDays, environmentRotateEveryDays),
     now,
   });
-  const age = formatRotationAge(state.ageDays);
+  const text = formatRotationAge(state.ageDays);
 
   switch (state.status) {
     case "overdue":
-      return { text: `! ${age}`, color: THEME_COLORS.error, status: state.status };
+      return { text, label: "overdue", tone: "error", status: state.status };
     case "due_soon":
-      return { text: `~ ${age}`, color: THEME_COLORS.warning, status: state.status };
+      return { text, label: "due soon", tone: "warning", status: state.status };
     default:
-      return { text: age, color: THEME_COLORS.textDim, status: state.status };
+      return { text, label: null, tone: "muted", status: state.status };
   }
 }
 
+/** A rotation policy as a list shows it: the days between rotations. */
 export function formatPolicyLabel(rotateEveryDays: number | undefined): string | null {
-  return rotateEveryDays === undefined ? null : `↻ ${rotateEveryDays}d`;
+  return rotateEveryDays === undefined ? null : `${rotateEveryDays}d`;
 }
 
 export function parsePolicyInput(

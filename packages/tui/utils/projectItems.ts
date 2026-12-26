@@ -8,7 +8,8 @@ import type {
 } from "../types/models";
 
 export type ProjectItem =
-  | { type: "env" | "folder"; id: string; name: string; rotateEveryDays?: number }
+  | { type: "env"; id: string; name: string; rotateEveryDays?: number }
+  | { type: "folder"; id: string; name: string; secretCount: number }
   | {
       type: "secret";
       id: string;
@@ -19,6 +20,8 @@ export type ProjectItem =
       valueChangedAt?: number;
       rotateEveryDays?: number;
     };
+
+export type SecretItem = Extract<ProjectItem, { type: "secret" }>;
 
 export interface ProjectLocation {
   viewLevel: ViewLevel;
@@ -68,7 +71,25 @@ export function buildProjectItems(
     location.viewLevel === "environment"
       ? folders
           .filter((f) => f.environmentId === location.environmentId)
-          .map((f) => ({ type: "folder", id: f.id, name: f.name }))
+          .map((f) => ({
+            type: "folder",
+            id: f.id,
+            name: f.name,
+            secretCount: secrets.filter((s) => s.folderId === f.id).length,
+          }))
       : [];
   return [...folderItems, ...secretsInView(secrets, location).map((s) => toSecretItem(s, values))];
+}
+
+/** "1 secret", "4 secrets". */
+export function countOf(count: number, one: string): string {
+  return `${count} ${one}${count === 1 ? "" : "s"}`;
+}
+
+/** What a list of folders and secrets holds, for the line over it. */
+export function describeItems(items: readonly ProjectItem[], viewLevel: ViewLevel): string {
+  const secrets = countOf(items.filter((item) => item.type === "secret").length, "secret");
+  if (viewLevel === "folder") return secrets;
+  const folders = items.filter((item) => item.type === "folder").length;
+  return `${countOf(folders, "folder")} · ${secrets}`;
 }

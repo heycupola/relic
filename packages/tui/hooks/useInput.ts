@@ -42,29 +42,42 @@ interface SingleLineInputOptions {
 
 export function useSingleLineInput(options: SingleLineInputOptions = {}) {
   const { initialValue = "", maxLength = 1000, onSubmit } = options;
-  const [value, setValue] = useState(initialValue);
-  const [cursor, setCursor] = useState(initialValue.length);
-  const stateRef = useRef({ value, cursor });
-  stateRef.current = { value, cursor };
+  const [state, setState] = useState({ value: initialValue, cursor: initialValue.length });
+  // Keys can arrive faster than React renders. Each one starts from the result of the one
+  // before it, not from the last render, so no character is lost.
+  const stateRef = useRef(state);
+
+  const apply = useCallback((next: { value: string; cursor: number }) => {
+    stateRef.current = next;
+    setState(next);
+  }, []);
+
+  const setValue = useCallback(
+    (value: string) => apply({ value, cursor: Math.min(stateRef.current.cursor, value.length) }),
+    [apply],
+  );
+
+  const setCursor = useCallback(
+    (cursor: number) => apply({ value: stateRef.current.value, cursor }),
+    [apply],
+  );
 
   const reset = useCallback(() => {
-    setValue(initialValue);
-    setCursor(initialValue.length);
-  }, [initialValue]);
+    apply({ value: initialValue, cursor: initialValue.length });
+  }, [apply, initialValue]);
 
   const handlePaste = useCallback(
     (text: string) => {
       const current = stateRef.current;
-      const result = insertAt(current.value, current.cursor, text, maxLength);
-      setValue(result.value);
-      setCursor(result.cursor);
-      stateRef.current = result;
+      apply(insertAt(current.value, current.cursor, text, maxLength));
     },
-    [maxLength],
+    [apply, maxLength],
   );
 
   const handleKey = useCallback(
     (key: Key): boolean => {
+      const { value, cursor } = stateRef.current;
+
       if (key.name === "return" && onSubmit) {
         onSubmit(value);
         return true;
@@ -72,41 +85,37 @@ export function useSingleLineInput(options: SingleLineInputOptions = {}) {
 
       if (key.name === "escape") return false;
       if (key.name === "a" && key.ctrl) {
-        setCursor(0);
+        apply({ value, cursor: 0 });
         return true;
       }
       if (key.name === "e" && key.ctrl) {
-        setCursor(value.length);
+        apply({ value, cursor: value.length });
         return true;
       }
       if (key.name === "left") {
-        if (key.meta) setCursor(0);
-        else if (key.option) setCursor(wordBoundaryBefore(value, cursor));
-        else setCursor((p) => Math.max(0, p - 1));
+        if (key.meta) apply({ value, cursor: 0 });
+        else if (key.option) apply({ value, cursor: wordBoundaryBefore(value, cursor) });
+        else apply({ value, cursor: Math.max(0, cursor - 1) });
         return true;
       }
       if (key.name === "right") {
-        if (key.meta) setCursor(value.length);
-        else if (key.option) setCursor(wordBoundaryAfter(value, cursor));
-        else setCursor((p) => Math.min(value.length, p + 1));
+        if (key.meta) apply({ value, cursor: value.length });
+        else if (key.option) apply({ value, cursor: wordBoundaryAfter(value, cursor) });
+        else apply({ value, cursor: Math.min(value.length, cursor + 1) });
         return true;
       }
 
       // Deletion
       if (key.name === "u" && key.ctrl) {
-        setValue("");
-        setCursor(0);
+        apply({ value: "", cursor: 0 });
         return true;
       }
       if (key.name === "backspace") {
         if (key.meta || key.option) {
           const newPos = wordBoundaryBefore(value, cursor);
-          setValue(value.slice(0, newPos) + value.slice(cursor));
-          setCursor(newPos);
+          apply({ value: value.slice(0, newPos) + value.slice(cursor), cursor: newPos });
         } else {
-          const result = deleteAt(value, cursor);
-          setValue(result.value);
-          setCursor(result.cursor);
+          apply(deleteAt(value, cursor));
         }
         return true;
       }
@@ -115,16 +124,22 @@ export function useSingleLineInput(options: SingleLineInputOptions = {}) {
         const isPrintable = key.sequence.length === 1 && charCode >= 32 && charCode !== 127;
         if (!isPrintable) return false;
 
-        const result = insertAt(value, cursor, key.sequence, maxLength);
-        setValue(result.value);
-        setCursor(result.cursor);
+        apply(insertAt(value, cursor, key.sequence, maxLength));
         return true;
       }
 
       return false;
     },
-    [value, cursor, maxLength, onSubmit],
+    [apply, maxLength, onSubmit],
   );
 
-  return { value, cursor, setValue, setCursor, reset, handleKey, handlePaste };
+  return {
+    value: state.value,
+    cursor: state.cursor,
+    setValue,
+    setCursor,
+    reset,
+    handleKey,
+    handlePaste,
+  };
 }

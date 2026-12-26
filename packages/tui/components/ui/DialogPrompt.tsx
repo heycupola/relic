@@ -1,4 +1,5 @@
 /** @jsxImportSource @opentui/react */
+import { useKeyboard } from "@opentui/react";
 import { useState } from "react";
 import { useTheme } from "../../theme/context";
 import { Dialog, useDialogLayout } from "./Dialog";
@@ -13,6 +14,7 @@ interface DialogPromptProps {
   initialValue?: string;
   placeholder?: string;
   maxLength?: number;
+  /** A password: a dot for each character, until `ctrl+v` shows what is typed. */
   masked?: boolean;
   /** What enter does, for the hint: "create", "rename", "save". */
   action?: string;
@@ -48,11 +50,22 @@ export function DialogPrompt({
 }: DialogPromptProps) {
   const theme = useTheme();
   const [refused, setRefused] = useState<string | null>(null);
+  const [reveal, setReveal] = useState(false);
   const layout = useDialogLayout({ rows: (label ? 2 : 0) + 2 });
   const problem = refused ?? error ?? null;
 
+  useKeyboard((key) => {
+    if (masked && key.ctrl && key.name === "v") setReveal((shown) => !shown);
+  });
+
+  const allHints: Hint[] = [
+    { key: "enter", label: action },
+    ...(masked ? [{ key: "ctrl+v", label: reveal ? "hide" : "show" }] : []),
+    ...hints,
+  ];
+
   return (
-    <Dialog title={title} layout={layout} hints={[{ key: "enter", label: action }, ...hints]}>
+    <Dialog title={title} layout={layout} hints={allHints}>
       {label && (
         <>
           <text fg={theme.muted} wrapMode="none">
@@ -67,6 +80,7 @@ export function DialogPrompt({
         placeholder={placeholder}
         maxLength={maxLength}
         masked={masked}
+        reveal={reveal}
         focused={!busy}
         resubmit
         onChange={(value) => {

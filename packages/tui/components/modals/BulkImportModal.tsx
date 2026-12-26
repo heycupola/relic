@@ -1,17 +1,21 @@
 /** @jsxImportSource @opentui/react */
 import { type KeyBinding, SyntaxStyle, type TextareaRenderable } from "@opentui/core";
-import { useTerminalDimensions } from "@opentui/react";
 import { type RefObject, useEffect, useMemo } from "react";
 import { useTaskQueue } from "../../hooks/useTaskQueue";
+import { useTheme } from "../../theme/context";
+import type { Theme } from "../../theme/types";
 import type {
   BulkImportSecret,
   CollisionAction,
   CollisionInfo,
   ValidationResult,
 } from "../../utils/bulkImport";
-import { THEME_COLORS } from "../../utils/constants";
-import { highlightContent, truncate } from "../../utils/ui";
-import { Modal } from "../shared/Modal";
+import { highlightContent, type SyntaxRole } from "../../utils/ui";
+import { Dialog, DIALOG_WIDTH_LARGE, useDialogLayout } from "../ui/Dialog";
+import { wrapText } from "../ui/DialogConfirm";
+import type { Hint } from "../ui/Hints";
+import { clip } from "../ui/segments";
+import { entryLine } from "./entryLine";
 
 interface BulkImportModalProps {
   visible: boolean;
@@ -24,11 +28,17 @@ interface BulkImportModalProps {
   onContentChange: () => void;
 }
 
-const MAX_EDITOR_ROWS = 18;
-const MIN_EDITOR_ROWS = 5;
-const MAX_EDITOR_COLUMNS = 76;
-/** Rows the modal needs around the editor: title, format row, status, info, guide bar, padding. */
-const MODAL_CHROME_HEIGHT = 14;
+/** Below these the dialog gives the row of the sentence, then the row of the format, to the editor. */
+const ROWS_FOR_SENTENCE = 6;
+const ROWS_FOR_FORMAT = 5;
+
+const WHERE_IT_SAVES = "Saving writes to this place only. A line you remove deletes its secret.";
+
+/** What an empty editor says. Nothing else on the dialog says what goes in. */
+const PLACEHOLDER = {
+  env: "Paste a .env file, or type KEY=value",
+  json: "Paste a JSON array of secrets",
+} as const;
 
 /** Merged over OpenTUI's defaults; Ctrl+A selects all like a GUI editor, so Home goes to line start. */
 const EDITOR_KEY_BINDINGS: KeyBinding[] = [
@@ -42,6 +52,14 @@ const EDITOR_KEY_BINDINGS: KeyBinding[] = [
   { name: "end", shift: true, action: "select-line-end" },
 ];
 
+/** The color of each part of the text in a theme, as a style the editor can apply. */
+function createSyntaxStyle(theme: Theme): SyntaxStyle {
+  const style = SyntaxStyle.create();
+  const colors: Record<SyntaxRole, string> = { ...theme.syntax, text: theme.text };
+  for (const [role, color] of Object.entries(colors)) style.registerStyle(role, { fg: color });
+  return style;
+}
+
 function applyHighlights(
   editor: TextareaRenderable,
   style: SyntaxStyle,
@@ -49,21 +67,36 @@ function applyHighlights(
   format: "env" | "json",
 ) {
   editor.clearAllHighlights();
+  const lines = content.split("\n");
   highlightContent(content, format).forEach((parts, lineIdx) => {
-    const lineLength = content.split("\n")[lineIdx]?.length ?? 0;
+    const lineLength = lines[lineIdx]?.length ?? 0;
     let start = 0;
     for (const part of parts) {
       const end = Math.min(start + part.text.length, lineLength);
-      if (end > start) {
-        const styleId =
-          style.getStyleId(part.color) ?? style.registerStyle(part.color, { fg: part.color });
-        editor.addHighlight(lineIdx, { start, end, styleId });
-      }
+      const styleId = style.getStyleId(part.role);
+      if (end > start && styleId !== null) editor.addHighlight(lineIdx, { start, end, styleId });
       start = end;
     }
   });
 }
 
+function plural(count: number, word: string): string {
+  return `${count} ${word}${count === 1 ? "" : "s"}`;
+}
+
+/** What is wrong with the text, with the line it is on when that can be told. */
+function problemText(
+  validation: ValidationResult,
+  content: string,
+  format: "env" | "json",
+): string | null {
+  const problem = validation.errors[0];
+  if (!problem) return null;
+  const line = problem.index === undefined ? null : entryLine(content, format, problem.index);
+  return line === null ? problem.message : `Line ${line}: ${problem.message}`;
+}
+
+/** The editor for the secrets of one place, as a `.env` file or as JSON. */
 export function BulkImportModal({
   visible,
   editorRef,
@@ -74,15 +107,16 @@ export function BulkImportModal({
   collisions,
   onContentChange,
 }: BulkImportModalProps) {
+  const theme = useTheme();
   const { isRunning } = useTaskQueue();
-  const { width: termWidth, height: termHeight } = useTerminalDimensions();
-  const editorHeight = Math.max(
-    MIN_EDITOR_ROWS,
-    Math.min(MAX_EDITOR_ROWS, termHeight - MODAL_CHROME_HEIGHT),
-  );
-  const editorWidth = Math.max(30, Math.min(MAX_EDITOR_COLUMNS, termWidth - 8));
+  // As tall as the terminal allows: the layout gives what fits.
+  const layout = useDialogLayout({ width: DIALOG_WIDTH_LARGE, rows: Number.MAX_SAFE_INTEGER });
+  const showsSentence = layout.rows >= ROWS_FOR_SENTENCE;
+  const showsFormat = layout.rows >= ROWS_FOR_FORMAT;
+  // The row under the editor for a problem is always there.
+  const editorRows = Math.max(1, layout.rows - 1 - (showsSentence ? 1 : 0) - (showsFormat ? 1 : 0));
 
-  const syntaxStyle = useMemo(() => SyntaxStyle.create(), []);
+  const syntaxStyle = useMemo(() => createSyntaxStyle(theme), [theme]);
   useEffect(() => () => syntaxStyle.destroy(), [syntaxStyle]);
 
   useEffect(() => {
@@ -90,112 +124,91 @@ export function BulkImportModal({
     if (visible && editor) applyHighlights(editor, syntaxStyle, content, format);
   }, [visible, content, format, editorRef, syntaxStyle]);
 
-  const shortcuts = [
-    { key: "^s", description: "save", disabled: isRunning },
+  if (!visible) return null;
+
+  const hints: Hint[] = [
+    // Save does nothing while the text has a problem or no secret, and an empty text has no other form.
+    { key: "ctrl+s", label: "save", disabled: isRunning || !validation.valid },
     {
-      key: "^t",
-      description: format === "env" ? "switch to JSON" : "switch to .env",
-      disabled: isRunning,
+      key: "ctrl+t",
+      label: format === "env" ? "as JSON" : "as .env",
+      disabled: isRunning || content.trim() === "",
     },
-    { key: "^z", description: "undo", disabled: isRunning },
-    { key: "⇧+arrows", description: "select", disabled: isRunning },
-    { key: "⌥c", description: "copy", disabled: isRunning },
-    { key: "^x", description: "cut", disabled: isRunning },
-    { key: "esc", description: "cancel", disabled: isRunning },
+    { key: "ctrl+z", label: "undo", disabled: isRunning },
+    { key: "shift+arrows", label: "select", disabled: isRunning },
+    { key: "alt+c", label: "copy", disabled: isRunning },
   ];
 
+  const problem = problemText(validation, content, format);
+  const overwrites =
+    validation.valid && collisions.length > 0
+      ? `Saving overwrites ${plural(collisions.length, "secret")} that ${
+          collisions.length === 1 ? "was" : "were"
+        } added elsewhere.`
+      : null;
+  // A long problem takes the row of the sentence under it as well. Both rows are always there.
+  const status = showsSentence
+    ? wrapText(problem ?? overwrites ?? "", layout.inner)
+    : [clip(problem ?? overwrites ?? "", layout.inner)];
+  const second = status.length > 2 ? clip(status.slice(1).join(" "), layout.inner) : status[1];
+  const statusColor = problem ? theme.error : theme.warning;
+
   return (
-    <Modal
-      visible={visible}
-      title="Edit secrets"
-      width={editorWidth + 4}
-      height={editorHeight + MODAL_CHROME_HEIGHT - 2}
-      shortcuts={shortcuts}
-    >
-      <box flexDirection="column" width={editorWidth}>
-        <box flexDirection="row" justifyContent="space-between">
-          <text>
-            <span fg={THEME_COLORS.textMuted}>Format: </span>
-            <span fg={THEME_COLORS.primary}>{format === "env" ? ".env" : "JSON"}</span>
+    <Dialog title="Edit secrets" layout={layout} hints={hints}>
+      {showsFormat && (
+        <box height={1}>
+          <text wrapMode="none">
+            <span fg={theme.text}>{format === "env" ? ".env" : "JSON"}</span>
+            {validation.valid && (
+              <span fg={theme.muted}> · {plural(validation.secrets.length, "secret")}</span>
+            )}
           </text>
-          {editorWidth >= 60 && (
-            <text fg={THEME_COLORS.textMuted}>
-              {format === "json" && "• Set type and scope per secret"}
-              {format === "env" && "• Paste your .env file"}
-            </text>
-          )}
         </box>
-        <box
-          height={editorHeight}
-          width={editorWidth}
-          backgroundColor={THEME_COLORS.inputBg}
-          marginTop={1}
-          paddingLeft={1}
-          paddingTop={1}
-          paddingBottom={1}
-        >
-          <line-number
-            fg={THEME_COLORS.textDim}
-            bg={THEME_COLORS.inputBg}
-            minWidth={3}
-            paddingRight={1}
+      )}
+      <box
+        height={editorRows}
+        width={layout.inner}
+        backgroundColor={theme.element}
+        paddingLeft={1}
+        paddingRight={1}
+      >
+        <line-number fg={theme.dim} bg={theme.element} minWidth={3} paddingRight={1} flexGrow={1}>
+          <textarea
+            ref={editorRef}
+            initialValue={initialContent}
+            focused={visible && !isRunning}
+            keyBindings={EDITOR_KEY_BINDINGS}
+            syntaxStyle={syntaxStyle}
+            onContentChange={onContentChange}
+            placeholder={PLACEHOLDER[format]}
+            placeholderColor={theme.dim}
+            textColor={theme.text}
+            focusedTextColor={theme.text}
+            backgroundColor={theme.element}
+            focusedBackgroundColor={theme.element}
+            cursorColor={theme.text}
+            selectionBg={theme.selection}
+            selectionFg={theme.selectionText}
+            wrapMode="word"
             flexGrow={1}
-          >
-            <textarea
-              ref={editorRef}
-              initialValue={initialContent}
-              focused={visible && !isRunning}
-              keyBindings={EDITOR_KEY_BINDINGS}
-              syntaxStyle={syntaxStyle}
-              onContentChange={onContentChange}
-              placeholder="Start typing or paste content..."
-              placeholderColor={THEME_COLORS.textMuted}
-              textColor={THEME_COLORS.text}
-              focusedTextColor={THEME_COLORS.text}
-              backgroundColor={THEME_COLORS.inputBg}
-              focusedBackgroundColor={THEME_COLORS.inputBg}
-              cursorColor={THEME_COLORS.primary}
-              selectionBg={THEME_COLORS.statusBarActive}
-              wrapMode="word"
-              flexGrow={1}
-            />
-          </line-number>
-        </box>
-        <box height={1} marginTop={1}>
-          {validation.errors.length > 0 && (
-            <text wrapMode="none">
-              <span fg={THEME_COLORS.error}>✗ </span>
-              <span fg={THEME_COLORS.textMuted}>
-                {truncate(validation.errors[0]?.message ?? "", editorWidth - 2)}
-              </span>
-            </text>
-          )}
-          {validation.valid && (
-            <text wrapMode="none">
-              <span fg={THEME_COLORS.success}>✓ </span>
-              <span fg={THEME_COLORS.textMuted}>
-                {validation.secrets.length} secret{validation.secrets.length === 1 ? "" : "s"} ready
-              </span>
-              {collisions.length > 0 && (
-                <span fg={THEME_COLORS.warning}>
-                  {" "}
-                  · will overwrite {collisions.length} secret{collisions.length > 1 ? "s" : ""}{" "}
-                  added elsewhere
-                </span>
-              )}
-            </text>
-          )}
-          {!validation.valid && validation.errors.length === 0 && (
-            <text fg={THEME_COLORS.textMuted}>Start typing or paste content...</text>
-          )}
-        </box>
-        <box height={1} marginTop={1}>
-          <text fg={THEME_COLORS.textMuted} wrapMode="none">
-            ℹ Saved to the current path only. Removed lines are deleted.
+          />
+        </line-number>
+      </box>
+      <box height={1}>
+        {status[0] && (
+          <text fg={statusColor} wrapMode="none">
+            {status[0]}
+          </text>
+        )}
+      </box>
+      {showsSentence && (
+        <box height={1}>
+          <text fg={second ? statusColor : theme.muted} wrapMode="none">
+            {second ?? clip(WHERE_IT_SAVES, layout.inner)}
           </text>
         </box>
-      </box>
-    </Modal>
+      )}
+    </Dialog>
   );
 }
 

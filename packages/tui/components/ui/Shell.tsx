@@ -45,6 +45,13 @@ export function useShellLayout() {
 
 const PALETTE_HINT: Hint = { key: "ctrl+p", label: "commands" };
 
+/** The hints a footer keeps before the account beside them gets any room. */
+const MIN_HINTS = 3;
+
+/** Below this a screen cannot show a list and its keys, so it says so and nothing else. */
+export const MIN_WIDTH = 40;
+export const MIN_HEIGHT = 10;
+
 interface ShellProps {
   /** The path after "relic". Leave it out on a screen that shows the logo itself. */
   breadcrumb?: string[];
@@ -95,14 +102,40 @@ export function Shell({
   const { width, height, padY, bodyWidth } = useShellLayout();
 
   const badgeWidth = badges.reduce((sum, badge) => sum + cells(badge.text) + 3, 0);
-  const account = [info.email && clip(info.email, Math.max(8, Math.floor(bodyWidth / 3)))]
-    .filter(Boolean)
-    .join("");
-  const accountWidth =
-    cells(account) +
-    (info.planName ? cells(info.planName) + 3 : 0) +
-    (info.version ? cells(info.version) + 4 : 0);
-  const hintRoom = Math.max(0, bodyWidth - accountWidth - (accountWidth > 0 ? 3 : 0));
+
+  // The right end of the footer gives way to the hints: first the version goes, then the email.
+  // The plan is the last to go.
+  const email = info.email ? clip(info.email, Math.max(8, Math.floor(bodyWidth / 3))) : "";
+  const pinned = palette ? [PALETTE_HINT] : [];
+  const wanted = Math.min(hints.length, MIN_HINTS) + pinned.length;
+  const accounts = [
+    { email, planName: info.planName, version: info.version },
+    { email, planName: info.planName, version: undefined },
+    { email: "", planName: info.planName, version: undefined },
+    { email: "", planName: undefined, version: undefined },
+  ];
+  let account = accounts[0]!;
+  let shownHints: Hint[] = [];
+  for (const candidate of accounts) {
+    const accountWidth =
+      cells(candidate.email) +
+      (candidate.planName ? cells(candidate.planName) + (candidate.email ? 3 : 0) : 0) +
+      (candidate.version
+        ? cells(candidate.version) + 1 + (candidate.email || candidate.planName ? 3 : 0)
+        : 0);
+    const room = Math.max(0, bodyWidth - accountWidth - (accountWidth > 0 ? 3 : 0));
+    account = candidate;
+    shownHints = fitHints(hints, room, pinned);
+    if (shownHints.length >= wanted) break;
+  }
+
+  if (width < MIN_WIDTH || height < MIN_HEIGHT) {
+    return (
+      <box width={width} height={height} backgroundColor={theme.background}>
+        <text fg={theme.muted}>{`Relic needs ${MIN_WIDTH} columns and ${MIN_HEIGHT} rows.`}</text>
+      </box>
+    );
+  }
 
   return (
     <box
@@ -157,19 +190,19 @@ export function Shell({
         paddingLeft={PAD_X}
         paddingRight={PAD_X}
       >
-        <Hints hints={fitHints(hints, hintRoom, palette ? [PALETTE_HINT] : [])} />
+        <Hints hints={shownHints} />
         <text wrapMode="none">
-          {account && <span fg={theme.muted}>{account}</span>}
-          {info.planName && (
+          {account.email && <span fg={theme.muted}>{account.email}</span>}
+          {account.planName && (
             <>
-              {account && <span fg={theme.dim}> · </span>}
-              <span fg={theme.accent}>{info.planName}</span>
+              {account.email && <span fg={theme.dim}> · </span>}
+              <span fg={theme.accent}>{account.planName}</span>
             </>
           )}
-          {info.version && (
+          {account.version && (
             <>
-              {(account || info.planName) && <span fg={theme.dim}> · </span>}
-              <span fg={theme.dim}>v{info.version}</span>
+              {(account.email || account.planName) && <span fg={theme.dim}> · </span>}
+              <span fg={theme.dim}>v{account.version}</span>
             </>
           )}
         </text>

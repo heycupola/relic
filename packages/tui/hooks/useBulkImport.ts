@@ -21,7 +21,6 @@ import { useTaskQueue } from "./useTaskQueue";
 
 const logger = createLogger("tui");
 
-const EMPTY_TEMPLATE = "# Add your secrets here\nAPI_KEY=your_key_here";
 const TAB_TEXT = "  ";
 const EMPTY_VALIDATION: ValidationResult = {
   valid: false,
@@ -161,7 +160,8 @@ export function useBulkImport({
     setTypes(new Map([...loaded].map(([key, o]) => [key, o.type])));
 
     if (loaded.size === 0) {
-      setEditorText(EMPTY_TEMPLATE);
+      // A place without secrets opens empty: a line of example text would be saved as a secret.
+      setEditorText("");
     } else {
       const secretsJson = JSON.stringify(
         [...loaded].map(([key, o]) => ({ key, value: o.value, type: o.type, scope: o.scope })),

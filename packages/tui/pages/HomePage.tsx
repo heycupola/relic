@@ -1,18 +1,29 @@
 /** @jsxImportSource @opentui/react */
-import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/react";
+import { useKeyboard, useRenderer } from "@opentui/react";
 import { extractErrorMessage } from "@repo/auth";
 import { createProjectKey } from "@repo/crypto";
 import { createLogger, trackEvent } from "@repo/logger";
-import { useCallback, useEffect, useState } from "react";
-import { ProjectCount, ProjectList } from "../components/home/ProjectList";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { LogoutConfirm } from "../components/auth/LogoutConfirm";
+import { ChangePasswordDialog } from "../components/home/ChangePasswordDialog";
+import { type HomeCommand, homeCommands } from "../components/home/commands";
+import {
+  HomeFrame,
+  HomeSentence,
+  HomeSkeletonFrame,
+  useHomeLayout,
+} from "../components/home/HomeFrame";
+import { filterProjects, projectRow } from "../components/home/projectRow";
 import { CheckoutRedirectModal } from "../components/modals/CheckoutRedirectModal";
-import { CommandPaletteModal } from "../components/modals/CommandPaletteModal";
 import { ConfirmPaymentModal } from "../components/modals/ConfirmPaymentModal";
 import { ProWelcomeModal } from "../components/modals/ProWelcomeModal";
-import { PasswordInput } from "../components/PasswordInput";
-import { GuideBar } from "../components/shared/GuideBar";
-import { Modal } from "../components/shared/Modal";
-import { useUser } from "../context";
+import { DialogConfirm } from "../components/ui/DialogConfirm";
+import { DialogPrompt } from "../components/ui/DialogPrompt";
+import { DialogSelect } from "../components/ui/DialogSelect";
+import { Field } from "../components/ui/Field";
+import type { Hint } from "../components/ui/Hints";
+import { ListHead, ScrollList } from "../components/ui/List";
+import { ThemeDialog } from "../components/ui/ThemeDialog";
 import { useUserKeys } from "../convex/hooks/useUserKeys";
 import { useAppSession } from "../hooks/useAppSession";
 import { useChangePassword } from "../hooks/useChangePassword";
@@ -23,25 +34,27 @@ import { useProjects } from "../hooks/useProjects";
 import { useProUpgradeNotice } from "../hooks/useProUpgradeNotice";
 import { useTaskQueue } from "../hooks/useTaskQueue";
 import { useRouter } from "../router";
-import type { ModalType } from "../types/models";
-import { DASHBOARD_URL, THEME_COLORS } from "../utils/constants";
+import { CHAR_LIMITS, DASHBOARD_URL } from "../utils/constants";
 import { openUrl } from "../utils/ui";
 
 const logger = createLogger("tui");
 
-const PAGE_SIZE = 5;
 const RESTRICTED_SHARED_MESSAGE =
   "This shared project is restricted by the owner's plan. Ask the owner to upgrade to Pro.";
+const PERSONAL = "your personal projects";
 
-const COMMANDS = [
-  { key: "g", description: "Open dashboard", category: "Navigate" },
-  { key: "q", description: "Quit", category: "Navigate" },
-  { key: "n", description: "Create project", category: "Create" },
-  { key: "u", description: "Rename project", category: "Manage" },
-  { key: "d", description: "Archive project", category: "Manage" },
-  { key: "p", description: "Change password", category: "Account" },
-  { key: "^l", description: "Log out", category: "Account" },
-];
+/** The one dialog that is open. A step that follows takes the place of the one before. */
+type HomeDialog =
+  | { kind: "none" }
+  | { kind: "palette" }
+  | { kind: "theme" }
+  | { kind: "create" }
+  | { kind: "rename"; id: string; name: string }
+  | { kind: "archive"; id: string; name: string }
+  | { kind: "logout" }
+  | { kind: "password" };
+
+const NO_DIALOG: HomeDialog = { kind: "none" };
 
 function isPlain(key: { ctrl: boolean; meta: boolean; option: boolean }) {
   return !key.ctrl && !key.meta && !key.option;
@@ -52,11 +65,12 @@ export function HomePage() {
     trackEvent("tui_page_viewed", { page: "home" });
   }, []);
   const renderer = useRenderer();
-  const { width, height } = useTerminalDimensions();
+  const layout = useHomeLayout();
   const { navigate } = useRouter();
   const { logout, requireUnlock } = useAppSession();
   const {
     attemptTask,
+    showProgress,
     setTaskPending,
     continueTask,
     cancelTask,
@@ -64,14 +78,12 @@ export function HomePage() {
     showError,
     isProcessing,
   } = useTaskQueue();
-  const { hasPro, planName, isLoading: isLoadingPlan } = useUser();
 
   const {
     archivedCount,
     projects,
     organizations,
     isLoading: isLoadingProjects,
-    limits,
     error: limitsError,
     gracePeriodDaysRemaining,
     refetch: refetchProjects,
@@ -89,11 +101,22 @@ export function HomePage() {
     updatePassword,
   } = useUserKeys();
 
+  // The skeleton stays until the projects and the keys are both there, and never comes back.
+  const [loaded, setLoaded] = useState(false);
+  if (!loaded && !isLoadingProjects && !isLoadingKeys) setLoaded(true);
+
+  const [filter, setFilter] = useState<{ query: string; editing: boolean } | null>(null);
+  const query = filter?.query ?? "";
+  const shown = useMemo(
+    () => (query ? filterProjects(projects, query) : projects),
+    [projects, query],
+  );
+
   const navigation = useListNavigation({
-    items: projects,
-    pageSize: PAGE_SIZE,
+    items: shown,
+    pageSize: layout.listHeight,
     onSelect: (index) => {
-      const project = projects[index];
+      const project = shown[index];
       if (project?.status === "restricted" && !project.isOwner) {
         showError(RESTRICTED_SHARED_MESSAGE);
         return;
@@ -107,61 +130,57 @@ export function HomePage() {
         });
     },
   });
+  // A new filter starts at its best match.
+  const resetNavigation = navigation.reset;
+  useEffect(() => {
+    resetNavigation();
+  }, [query, resetNavigation]);
 
   const payment = usePaymentFlow();
   const loading = useLoadingState(["creating", "renaming", "archiving"] as const);
+
+  const [dialog, setDialog] = useState<HomeDialog>(NO_DIALOG);
+  // Why the last try of the open dialog was refused.
+  const [dialogError, setDialogError] = useState<string | null>(null);
+  const openDialog = useCallback((next: HomeDialog) => {
+    setDialogError(null);
+    setDialog(next);
+  }, []);
+  const closeDialog = useCallback(() => openDialog(NO_DIALOG), [openDialog]);
+
   const proNotice = useProUpgradeNotice(() => {
+    // The welcome is a dialog too, so whatever is open gives way to it.
+    closeDialog();
     payment.closeAll();
     refetchProjects();
   });
 
-  const [activeModal, setActiveModal] = useState<ModalType>("none");
-  const [creatingProject, setCreatingProject] = useState(false);
   // Null creates a personal project.
   const [createInId, setCreateInId] = useState<string | null>(null);
   const createInOrganization = organizations.find((item) => item.id === createInId) ?? null;
-  const [pendingProjectName, setPendingProjectName] = useState<string | null>(null);
-  const [editingProject, setEditingProject] = useState<{ id: string; name: string } | null>(null);
-  const [confirmingDelete, setConfirmingDelete] = useState<{ id: string; name: string } | null>(
-    null,
-  );
 
-  const closeModal = useCallback(() => setActiveModal("none"), []);
   const passwordChange = useChangePassword({
     encryptedPrivateKey,
     salt,
     updatePassword,
     onChanged: () => {
-      closeModal();
+      closeDialog();
       showSuccess("Password changed");
     },
     onLocalSaveFailed: (message) => {
-      closeModal();
+      closeDialog();
       showError(message);
       requireUnlock();
     },
   });
 
-  const pendingProjectCreated =
-    pendingProjectName !== null && projects.some((p) => p.name === pendingProjectName);
+  // NOTE: The project can vanish (archived elsewhere, access revoked); its dialog goes with it.
+  const dialogProjectId = dialog.kind === "rename" || dialog.kind === "archive" ? dialog.id : null;
+  const dialogProjectGone =
+    dialogProjectId !== null && !projects.some((project) => project.id === dialogProjectId);
   useEffect(() => {
-    if (pendingProjectCreated) setPendingProjectName(null);
-  }, [pendingProjectCreated]);
-
-  const validatedEditingProject =
-    editingProject && projects.some((p) => p.id === editingProject.id) ? editingProject : null;
-  const validatedConfirmingDelete =
-    confirmingDelete && projects.some((p) => p.id === confirmingDelete.id)
-      ? confirmingDelete
-      : null;
-
-  // NOTE: The project can vanish (archived elsewhere, access revoked); drop stale edit state with it.
-  useEffect(() => {
-    if (editingProject && !validatedEditingProject) setEditingProject(null);
-  }, [editingProject, validatedEditingProject]);
-  useEffect(() => {
-    if (confirmingDelete && !validatedConfirmingDelete) setConfirmingDelete(null);
-  }, [confirmingDelete, validatedConfirmingDelete]);
+    if (dialogProjectGone) closeDialog();
+  }, [dialogProjectGone, closeDialog]);
 
   const showSetupRequiredError = useCallback(() => {
     showError(
@@ -174,13 +193,14 @@ export function HomePage() {
   const handleCreateProject = async (name: string, confirmPayment = false) => {
     if (!hasKeys || !publicKey) {
       logger.error("Cannot create project: User has no keys");
+      closeDialog();
       showSetupRequiredError();
       return;
     }
 
     await loading.run("creating", async () => {
-      setCreatingProject(false);
-      setPendingProjectName(name);
+      setDialogError(null);
+      const message = `Creating project "${name}"...`;
 
       const create = async () => {
         const { encryptedProjectKey } = await createProjectKey(publicKey);
@@ -195,65 +215,77 @@ export function HomePage() {
       if (confirmPayment) {
         result = await continueTask(create);
       } else {
-        // NOTE: Stay pending (not success) until we know whether a payment prompt is needed.
-        setTaskPending(`Creating project "${name}"...`);
+        // NOTE: Running, not done, until we know whether a payment prompt is needed.
+        showProgress(message);
         try {
           result = await create();
         } catch (error) {
+          // The name stays in the dialog, with the reason under it.
           cancelTask();
-          showError(extractErrorMessage(error));
+          trackEvent("project_created", { success: false });
+          setDialogError(extractErrorMessage(error));
+          return;
         }
       }
 
       if (!result) {
         trackEvent("project_created", { success: false });
-        setPendingProjectName(null);
         if (confirmPayment) payment.closeConfirmation();
         return;
       }
 
-      if (payment.handleResult(result, "project", name) === "success") {
+      // The result, or the question about the payment, takes the place of the dialog.
+      closeDialog();
+      const outcome = payment.handleResult(result, "project", name);
+      if (outcome === "success") {
         trackEvent("project_created", { success: true, confirmed_payment: confirmPayment });
-      } else {
-        setPendingProjectName(null);
+      } else if (outcome === "requiresConfirmation") {
+        // Not running while the person decides: the payment dialog takes keys only then.
+        setTaskPending(message);
       }
     });
   };
 
   const handleRenameProject = async (name: string, projectId: string) => {
-    const currentProject = projects.find((p) => p.id === projectId);
+    const currentProject = projects.find((project) => project.id === projectId);
     if (!currentProject || name === currentProject.name) {
-      setEditingProject(null);
+      closeDialog();
       return;
     }
     await loading.run("renaming", async () => {
-      const renamed = await attemptTask(`Renaming project to "${name}"...`, () =>
-        renameProject(projectId, name),
-      );
-      trackEvent("project_renamed", { success: renamed });
-      if (renamed) showSuccess(`Project renamed to "${name}"`);
-      setEditingProject(null);
+      setDialogError(null);
+      showProgress(`Renaming project to "${name}"...`);
+      try {
+        await renameProject(projectId, name);
+      } catch (error) {
+        cancelTask();
+        trackEvent("project_renamed", { success: false });
+        setDialogError(extractErrorMessage(error));
+        return;
+      }
+      trackEvent("project_renamed", { success: true });
+      showSuccess(`Project renamed to "${name}"`);
+      closeDialog();
     });
   };
 
-  const handleArchiveProject = async () => {
-    if (!validatedConfirmingDelete) return;
-    const { id, name } = validatedConfirmingDelete;
+  const handleArchiveProject = async (id: string, name: string) => {
+    closeDialog();
     await loading.run("archiving", async () => {
       const archived = await attemptTask(`Archiving "${name}"...`, () => archiveProject(id));
       trackEvent("project_archived", { success: archived });
       if (archived) showSuccess(`"${name}" archived`);
-      setConfirmingDelete(null);
     });
   };
 
-  const selectedProject = projects[navigation.selectedIndex];
+  const selectedProject = shown[navigation.selectedIndex];
+  const canManage = selectedProject?.canManage === true;
 
   const startCreate = () => {
     if (isLoadingKeys) return;
     if (hasKeys && publicKey) {
       setCreateInId(null);
-      setCreatingProject(true);
+      openDialog({ kind: "create" });
     } else showSetupRequiredError();
   };
 
@@ -262,15 +294,15 @@ export function HomePage() {
     if (selectedProject.canManage) {
       onAllowed(selectedProject.id, selectedProject.name);
     } else {
-      showError(`Only the project owner or an organization admin can ${action} it`);
+      showError(`Only the project owner or an organization admin can ${action} it.`);
     }
   };
 
   const startRename = () =>
-    requireManagedProject("rename", (id, name) => setEditingProject({ id, name }));
+    requireManagedProject("rename", (id, name) => openDialog({ kind: "rename", id, name }));
 
   const startArchive = () =>
-    requireManagedProject("archive", (id, name) => setConfirmingDelete({ id, name }));
+    requireManagedProject("archive", (id, name) => openDialog({ kind: "archive", id, name }));
 
   const openDashboard = () => {
     trackEvent("tui_open_dashboard");
@@ -278,73 +310,80 @@ export function HomePage() {
   };
 
   const confirmLogout = () => {
-    logout().catch((error: unknown) => {
-      logger.error("Logout failed:", error);
-      showError(`Couldn't log out: ${extractErrorMessage(error)}`);
-    });
+    closeDialog();
+    showProgress("Logging out...");
+    logout().then(
+      () => showSuccess("Logged out"),
+      (error: unknown) => {
+        logger.error("Logout failed:", error);
+        showError(`Could not log out. ${extractErrorMessage(error)}`);
+      },
+    );
   };
 
-  const executeCommand = (cmd: { key: string }) => {
-    switch (cmd.key) {
-      case "n":
+  const runCommand = (command: HomeCommand) => {
+    // The palette closes first; a command that asks something opens its own dialog in its place.
+    closeDialog();
+    switch (command) {
+      case "open":
+        navigation.select();
+        break;
+      case "new":
         startCreate();
         break;
-      case "u":
+      case "rename":
         startRename();
         break;
-      case "d":
+      case "archive":
         startArchive();
         break;
-      case "p":
-        setActiveModal("password");
+      case "theme":
+        openDialog({ kind: "theme" });
         break;
-      case "^l":
-        setActiveModal("logout");
-        break;
-      case "g":
+      case "dashboard":
         openDashboard();
         break;
-      case "q":
+      case "password":
+        openDialog({ kind: "password" });
+        break;
+      case "logout":
+        openDialog({ kind: "logout" });
+        break;
+      case "quit":
         renderer.destroy();
         break;
     }
   };
 
   useKeyboard((key) => {
+    if (!loaded) {
+      if (key.name === "q" && isPlain(key)) renderer.destroy();
+      return;
+    }
     if (proNotice.visible) return;
-    if (creatingProject && key.name === "tab" && organizations.length > 0) {
-      const ids = [null, ...organizations.map((item) => item.id)];
-      setCreateInId(ids[(ids.indexOf(createInId) + 1) % ids.length] ?? null);
-      return;
-    }
-    if (creatingProject || validatedEditingProject) return;
-    if (payment.isModalOpen) return;
-    if (isProcessing || loading.anyLoading()) return;
-
-    if (activeModal === "logout") {
-      if (key.name === "y") confirmLogout();
-      else if (key.name === "n" || key.name === "escape") closeModal();
-      return;
-    }
-
-    if (activeModal === "password") {
-      if (key.name === "escape" && !passwordChange.isChanging) {
-        closeModal();
-        passwordChange.reset();
+    if (dialog.kind === "create") {
+      // The prompt takes the name; tab picks where the project goes.
+      if (key.name === "tab" && organizations.length > 0 && !loading.isLoading("creating")) {
+        const ids = [null, ...organizations.map((item) => item.id)];
+        setCreateInId(ids[(ids.indexOf(createInId) + 1) % ids.length] ?? null);
       }
       return;
     }
-
-    if (activeModal === "commandPalette") return;
-
-    if (validatedConfirmingDelete) {
-      if (key.name === "y") void handleArchiveProject();
-      else if (key.name === "n" || key.name === "escape") setConfirmingDelete(null);
+    // Every dialog takes its own keys.
+    if (dialog.kind !== "none" || payment.isModalOpen) return;
+    if (filter?.editing) {
+      if (key.name === "up") navigation.moveUp();
+      else if (key.name === "down") navigation.moveDown();
       return;
     }
+    if (isProcessing || loading.anyLoading()) return;
 
     if ((key.name === "l" && key.ctrl) || key.sequence === "\x0C") {
-      setActiveModal("logout");
+      openDialog({ kind: "logout" });
+      return;
+    }
+    if (key.ctrl && (key.name === "p" || key.name === "k")) {
+      openDialog({ kind: "palette" });
       return;
     }
 
@@ -352,12 +391,14 @@ export function HomePage() {
 
     if (key.name === "k" || key.name === "up") {
       navigation.moveUp();
-      setConfirmingDelete(null);
     } else if (key.name === "j" || key.name === "down") {
       navigation.moveDown();
-      setConfirmingDelete(null);
     } else if (key.name === "return" || key.name === "l" || key.name === "right") {
       navigation.select();
+    } else if (key.sequence === "/") {
+      setFilter({ query, editing: true });
+    } else if (key.name === "escape") {
+      setFilter(null);
     } else if (key.name === "d") {
       startArchive();
     } else if (key.name === "n") {
@@ -365,205 +406,172 @@ export function HomePage() {
     } else if (key.name === "u") {
       startRename();
     } else if (key.name === "p") {
-      setActiveModal("password");
+      openDialog({ kind: "password" });
     } else if (key.name === "g") {
       openDashboard();
     } else if (key.sequence === "?") {
-      setActiveModal("commandPalette");
+      openDialog({ kind: "palette" });
     } else if (key.name === "q") {
       renderer.destroy();
     }
   });
 
-  const getShortcuts = () => {
-    const isDisabled = isProcessing || loading.anyLoading();
+  const commands = useMemo(
+    () => homeCommands({ hasSelection: selectedProject !== undefined, canManage }),
+    [selectedProject, canManage],
+  );
 
-    if (creatingProject || validatedEditingProject) {
-      return {
-        primary: [{ shortcuts: [{ key: "esc", description: "cancel", disabled: isDisabled }] }],
-        secondary: [],
-      };
-    }
+  const busy = isProcessing || loading.anyLoading();
+  const hints: Hint[] = filter?.editing
+    ? [
+        { key: "enter", label: "done" },
+        { key: "↑↓", label: "move" },
+        { key: "esc", label: "clear" },
+      ]
+    : [
+        { key: "enter", label: "open", disabled: busy || !selectedProject },
+        { key: "n", label: "new", disabled: busy },
+        filter
+          ? { key: "esc", label: "clear filter", disabled: busy }
+          : { key: "/", label: "filter", disabled: busy },
+        { key: "u", label: "rename", disabled: busy || !canManage },
+        { key: "d", label: "archive", disabled: busy || !canManage },
+      ];
 
-    if (validatedConfirmingDelete) {
-      return {
-        primary: [
-          {
-            shortcuts: [
-              { key: "y", description: "archive", disabled: isDisabled },
-              { key: "n", description: "keep", disabled: isDisabled },
-            ],
-          },
-        ],
-        secondary: [],
-      };
-    }
+  const notice =
+    gracePeriodDaysRemaining !== null
+      ? {
+          text: `Pro has ended. Extra projects become read-only in ${gracePeriodDaysRemaining} day${
+            gracePeriodDaysRemaining === 1 ? "" : "s"
+          }. Press g to renew.`,
+        }
+      : limitsError !== null
+        ? { text: "Your plan's limits could not be loaded." }
+        : null;
 
-    const hasSelection = selectedProject !== undefined;
-    const canManage = hasSelection && selectedProject.canManage;
-    return {
-      primary: [
-        {
-          shortcuts: [
-            { key: "n", description: "new project", disabled: isDisabled },
-            { key: "u", description: "rename", disabled: isDisabled || !canManage },
-            { key: "d", description: "archive", disabled: isDisabled || !canManage },
-          ],
-        },
-      ],
-      secondary: [
-        {
-          shortcuts: [
-            { key: "g", description: "dashboard", disabled: isDisabled },
-            { key: "p", description: "password", disabled: isDisabled },
-            { key: "^l", description: "log out", disabled: isDisabled },
-            { key: "q", description: "quit", disabled: isDisabled },
-          ],
-        },
-      ],
-    };
-  };
+  const empty = query
+    ? `No project matches "${query}".`
+    : archivedCount > 0
+      ? "No active projects. Press n to create one."
+      : "No projects yet. Press n to create one.";
 
   return (
-    <box
-      flexDirection="column"
-      width={width}
-      height={height - 1}
-      backgroundColor={THEME_COLORS.background}
-    >
-      <box
-        flexDirection="column"
-        justifyContent="center"
-        alignItems="center"
-        flexGrow={1}
-        backgroundColor={THEME_COLORS.background}
-      >
-        <box
-          flexDirection="column"
-          backgroundColor={THEME_COLORS.header}
-          width={56}
-          paddingTop={1}
-          paddingBottom={1}
-          paddingLeft={2}
-          paddingRight={2}
-        >
-          <box height={7} justifyContent="center" alignItems="center">
-            <ascii-font text="relic" font="block" />
-          </box>
-          <box height={1} marginBottom={1} justifyContent="center" alignItems="center">
-            <text>
-              <span fg={THEME_COLORS.textMuted}>End-to-end encrypted secrets</span>
-              <span fg={THEME_COLORS.textDim}> · </span>
-              {isLoadingPlan ? (
-                <span fg={THEME_COLORS.textDim}>...</span>
-              ) : (
-                <span fg={hasPro ? THEME_COLORS.success : THEME_COLORS.textMuted}>{planName}</span>
-              )}
-            </text>
-          </box>
-
-          <box
-            height={1}
-            width={52}
-            marginTop={1}
-            marginBottom={1}
-            flexDirection="row"
-            justifyContent="space-between"
-            alignItems="center"
-          >
-            <text fg={THEME_COLORS.textMuted}>Projects</text>
-            <ProjectCount
-              isLoading={isLoadingProjects}
-              hasError={limitsError !== null}
-              projectCount={projects.length}
-              limits={limits}
-            />
-          </box>
-
-          <ProjectList
-            projects={projects}
-            isLoading={isLoadingProjects}
-            archivedCount={archivedCount}
-            pageSize={PAGE_SIZE}
-            navigation={navigation}
-            isCreating={creatingProject}
-            createIn={
-              organizations.length > 0
-                ? (createInOrganization?.name ?? "your personal projects")
-                : null
-            }
-            editingProject={validatedEditingProject}
-            confirmingDelete={validatedConfirmingDelete}
-            pendingProjectName={pendingProjectCreated ? null : pendingProjectName}
-            onCreate={(name) => void handleCreateProject(name)}
-            onCancelCreate={() => setCreatingProject(false)}
-            onRename={(name, projectId) => void handleRenameProject(name, projectId)}
-            onCancelRename={() => setEditingProject(null)}
-          />
-
-          {gracePeriodDaysRemaining !== null && (
-            <box width={52} marginTop={1}>
-              <text fg={THEME_COLORS.warning}>
-                ⚠ Pro has ended. Extra projects become read-only in {gracePeriodDaysRemaining} day
-                {gracePeriodDaysRemaining === 1 ? "" : "s"}. Press g to renew.
-              </text>
-            </box>
-          )}
-
-          {(activeModal === "none" || creatingProject || activeModal === "commandPalette") && (
-            <box marginTop={1}>
-              <GuideBar
-                groups={getShortcuts()}
-                customWidth={52}
-                showHelp={
-                  !creatingProject && !validatedEditingProject && !validatedConfirmingDelete
+    <>
+      {loaded ? (
+        <HomeFrame
+          layout={layout}
+          hints={hints}
+          notice={notice}
+          palette={!filter?.editing}
+          head={
+            filter ? (
+              <Field
+                width={layout.width}
+                prefix="/"
+                placeholder="Filter projects"
+                maxLength={CHAR_LIMITS.envName}
+                focused={filter.editing}
+                allowEmpty
+                resubmit
+                onChange={(value) =>
+                  setFilter((current) =>
+                    current && current.query !== value ? { ...current, query: value } : current,
+                  )
                 }
+                onSubmit={(value) => setFilter(value ? { query: value, editing: false } : null)}
+                onCancel={() => setFilter(null)}
               />
-            </box>
+            ) : (
+              <ListHead
+                label="Projects"
+                count={projects.length > 0 ? String(projects.length) : undefined}
+                width={layout.width}
+              />
+            )
+          }
+        >
+          {shown.length === 0 ? (
+            <HomeSentence text={empty} width={layout.width} />
+          ) : (
+            <ScrollList
+              items={shown}
+              selectedIndex={navigation.selectedIndex}
+              offset={navigation.scrollOffset}
+              width={layout.width}
+              height={layout.listHeight}
+              row={projectRow}
+              itemKey={(project) => project.id}
+            />
           )}
-        </box>
-      </box>
+        </HomeFrame>
+      ) : (
+        <HomeSkeletonFrame layout={layout} />
+      )}
 
-      <Modal
-        visible={activeModal === "logout"}
-        title="Log out"
-        width={45}
-        shortcuts={[
-          { key: "y", description: "yes", disabled: isProcessing },
-          { key: "n", description: "no", disabled: isProcessing },
-        ]}
-      >
-        <text fg={THEME_COLORS.textMuted}>Are you sure you want to log out?</text>
-      </Modal>
-
-      {/* NOTE: shortcuts={[]} because PasswordInput has its own GuideBar with contextual labels */}
-      <Modal visible={activeModal === "password"} title="Change password" width={55} shortcuts={[]}>
-        <PasswordInput
-          mode="change"
-          onSubmit={(currentPass, newPass) => {
-            if (currentPass && newPass) {
-              void passwordChange.changePassword(currentPass, newPass);
-            }
-          }}
-          onCancel={() => {
-            closeModal();
+      {dialog.kind === "palette" && (
+        <DialogSelect
+          title="Commands"
+          options={commands}
+          onSelect={(option) => runCommand(option.value)}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog.kind === "theme" && <ThemeDialog onClose={closeDialog} />}
+      {dialog.kind === "create" && (
+        <DialogPrompt
+          title="New project"
+          label={
+            organizations.length > 0 ? `In ${createInOrganization?.name ?? PERSONAL}` : undefined
+          }
+          placeholder="Name"
+          maxLength={CHAR_LIMITS.envName}
+          action="create"
+          hints={organizations.length > 0 ? [{ key: "tab", label: "organization" }] : []}
+          error={dialogError}
+          busy={loading.isLoading("creating")}
+          onSubmit={(name) => void handleCreateProject(name)}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog.kind === "rename" && (
+        <DialogPrompt
+          key={dialog.id}
+          title="Rename project"
+          initialValue={dialog.name}
+          maxLength={CHAR_LIMITS.envName}
+          action="rename"
+          error={dialogError}
+          busy={loading.isLoading("renaming")}
+          onSubmit={(name) => void handleRenameProject(name, dialog.id)}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog.kind === "archive" && (
+        <DialogConfirm
+          title={`Archive "${dialog.name}"?`}
+          message="It leaves your projects, and its secrets can no longer be read or changed."
+          action="archive"
+          destructive
+          onConfirm={() => void handleArchiveProject(dialog.id, dialog.name)}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog.kind === "logout" && (
+        <LogoutConfirm onConfirm={confirmLogout} onClose={closeDialog} />
+      )}
+      {dialog.kind === "password" && (
+        <ChangePasswordDialog
+          busy={passwordChange.isChanging}
+          error={passwordChange.error}
+          onSubmit={(currentPassword, newPassword) =>
+            void passwordChange.changePassword(currentPassword, newPassword)
+          }
+          onClose={() => {
+            closeDialog();
             passwordChange.reset();
           }}
-          additionalShortcuts={[
-            { key: "esc", description: "cancel", disabled: passwordChange.isChanging },
-          ]}
-          width={51}
-          disabled={passwordChange.isChanging}
-          error={passwordChange.error}
         />
-      </Modal>
-
-      <CommandPaletteModal
-        visible={activeModal === "commandPalette"}
-        commands={COMMANDS}
-        onExecute={executeCommand}
-        onClose={closeModal}
-      />
+      )}
 
       <CheckoutRedirectModal checkoutUrl={payment.checkoutUrl} onClose={payment.closeCheckout} />
 
@@ -583,6 +591,6 @@ export function HomePage() {
           payment.closeConfirmation();
         }}
       />
-    </box>
+    </>
   );
 }

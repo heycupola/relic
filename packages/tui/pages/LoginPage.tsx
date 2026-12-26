@@ -1,78 +1,90 @@
 /** @jsxImportSource @opentui/react */
-import { useKeyboard, useRenderer, useTerminalDimensions } from "@opentui/react";
+import { useKeyboard, useRenderer } from "@opentui/react";
 import { createLogger, trackEvent } from "@repo/logger";
-import { useState } from "react";
-import { GuideBar } from "../components/shared/GuideBar";
+import { useRef, useState } from "react";
+import { AuthFrame, useAuthLayout } from "../components/auth/AuthFrame";
 import { LoginButton } from "../components/shared/LoginButton";
-import { Modal } from "../components/shared/Modal";
+import { wrapText } from "../components/ui/DialogConfirm";
+import { Logo, MARK, MARK_LARGE } from "../components/ui/Logo";
+import { clip } from "../components/ui/segments";
 import { type DeviceAuthStatus, useDeviceAuth } from "../convex/hooks/useDeviceAuth";
-import { KEY_SYMBOLS, THEME_COLORS } from "../utils/constants";
+import { type DotState, useDots } from "../hooks/useDots";
+import { useTheme } from "../theme/context";
+import { DOT_CROSS } from "../utils/dots";
 import { openUrl } from "../utils/ui";
 
 const logger = createLogger("tui");
 
-const SHORTCUT_GROUPS = {
-  primary: [{ shortcuts: [{ key: "q", description: "quit" }] }],
-  secondary: [],
-};
+const TAGLINE = "Secrets for your code, not your prompts.";
+// The drawing in front of the state and the space after it.
+const STATE_INDENT = 4;
+// A gap, the sentence, the code, the address, a gap, the state and its reason.
+// They are kept free from the start, so the login fills them in without moving anything.
+const ADDRESS_ROWS = 2;
+const REASON_ROWS = 2;
+const LOGIN_ROWS = 5 + ADDRESS_ROWS + REASON_ROWS;
+// The dots of every state are the ones for waiting on an answer.
+const DOT_MESSAGE = "waiting for the server";
 
 interface LoginPageProps {
   onLogin: () => Promise<void>;
 }
 
-function getStatusMessage(
-  status: DeviceAuthStatus | "idle",
-  hasCode: boolean,
-  isLoading: boolean,
-): string {
-  if (isLoading && !hasCode) {
-    return "Requesting code from server...";
-  }
-  if (hasCode && status === "pending") {
-    return "Code received! Waiting for authorization...";
-  }
-  switch (status) {
-    case "pending":
-      return "Waiting for authorization...";
-    case "approved":
-      return "Authorization successful!";
-    case "denied":
-      return "Authorization denied.";
-    case "expired":
-      return "Code expired. Press esc and sign in again.";
-    case "error":
-      return "Something went wrong. Press esc and sign in again.";
-    default:
-      return "";
-  }
+interface LoginState {
+  kind: "idle" | "waiting" | "done" | "failed";
+  text: string;
+  /** What the server or the network said, when the state alone does not tell. */
+  reason?: string;
 }
 
-function getStatusColor(
+/**
+ * A login has failed when its status says so. An error alone does not: a login stopped with esc
+ * ends with an error of its own, and that one can arrive after the next login has started.
+ */
+function loginState(
+  started: boolean,
   status: DeviceAuthStatus | "idle",
   hasCode: boolean,
-  isLoading: boolean,
-): string {
-  if (hasCode && status === "pending") {
-    return THEME_COLORS.success;
-  }
+  error: Error | null,
+): LoginState {
+  if (!started) return { kind: "idle", text: "" };
   switch (status) {
     case "approved":
-      return THEME_COLORS.success;
+      return { kind: "done", text: "Logged in" };
     case "denied":
+      return { kind: "failed", text: "The request was denied" };
     case "expired":
+      return { kind: "failed", text: "The code expired" };
     case "error":
-      return THEME_COLORS.error;
-    default:
-      return isLoading ? THEME_COLORS.primary : THEME_COLORS.textMuted;
+      return {
+        kind: "failed",
+        text: "Something went wrong",
+        reason: error?.message,
+      };
   }
+  if (!hasCode) return { kind: "waiting", text: "Asking the server for a code" };
+  return { kind: "waiting", text: "Waiting for you to approve it in the browser" };
+}
+
+const DOT_STATES: Record<LoginState["kind"], DotState> = {
+  idle: "off",
+  waiting: "running",
+  done: "done",
+  failed: "off",
+};
+
+function formatCode(code: string): string {
+  return code.length === 8 && !code.includes("-") ? `${code.slice(0, 4)}-${code.slice(4)}` : code;
 }
 
 export function LoginPage({ onLogin }: LoginPageProps) {
-  const { width, height } = useTerminalDimensions();
+  const theme = useTheme();
   const renderer = useRenderer();
-  const [isModalOpen, setIsModalOpen] = useState(false);
+  const layout = useAuthLayout();
+  const { width, bodyHeight } = layout;
+  const [started, setStarted] = useState(false);
 
-  const { status, userCode, verificationUri, isLoading, error, startAuth, cancel } = useDeviceAuth({
+  const { status, userCode, verificationUri, error, startAuth, cancel } = useDeviceAuth({
     onSuccess: () => {
       trackEvent("tui_login_completed", { success: true });
       setTimeout(() => {
@@ -87,140 +99,148 @@ export function LoginPage({ onLogin }: LoginPageProps) {
     },
   });
 
-  const closeModal = () => {
+  const state = loginState(started, status, userCode !== null, error);
+  const failed = state.kind === "failed";
+
+  // One login at a time: a second enter must not ask for a second code.
+  const attempt = useRef(0);
+  const asking = useRef(false);
+
+  const cancelLogin = () => {
+    attempt.current += 1;
+    asking.current = false;
     cancel();
-    setIsModalOpen(false);
+    setStarted(false);
   };
 
-  const handleLogin = async () => {
-    if (isModalOpen) return;
-    setIsModalOpen(true);
+  const startLogin = async () => {
+    if (asking.current) return;
+    asking.current = true;
+    attempt.current += 1;
+    const mine = attempt.current;
+    setStarted(true);
     trackEvent("tui_login_started");
     try {
       await startAuth();
     } catch (err) {
       logger.error("Failed to start auth:", err);
       trackEvent("tui_login_completed", { success: false });
+    } finally {
+      if (attempt.current === mine) asking.current = false;
     }
   };
 
   useKeyboard((key) => {
-    if (isModalOpen) {
-      if (key.name === "escape") {
-        closeModal();
-      } else if (key.name === "return" && verificationUri) {
-        void openUrl(verificationUri);
-      }
+    if (!started) {
+      if (key.name === "return") void startLogin();
+      else if (key.name === "q") renderer.destroy();
       return;
     }
-
-    if (key.name === "return") {
-      void handleLogin();
-    } else if (key.name === "q") {
-      renderer.destroy();
+    if (key.name === "escape") {
+      cancelLogin();
+    } else if (key.name === "return" && failed) {
+      // The code of a failed login is dead, so enter asks for a new one.
+      cancel();
+      void startLogin();
+    } else if (key.name === "return" && verificationUri) {
+      void openUrl(verificationUri);
     }
   });
 
-  const formattedCode = userCode
-    ? userCode.includes("-")
-      ? userCode
-      : userCode.length === 8
-        ? `${userCode.slice(0, 4)}-${userCode.slice(4)}`
-        : userCode
-    : "...";
+  const dots = useDots(DOT_MESSAGE, DOT_STATES[state.kind]);
+  const glyph = failed ? DOT_CROSS : dots;
+  const reason = state.reason ? wrapText(state.reason, width - STATE_INDENT) : [];
+  // What a failed login leaves behind cannot be used any more.
+  const code = failed ? null : userCode;
+  const address = failed ? null : verificationUri;
+
+  // The large mark needs a tall terminal; a short one gets the small mark, then none.
+  const tall = MARK_LARGE.length + 2 + 1 + 2 + 1 + LOGIN_ROWS;
+  const short = MARK.length + 1 + 1 + 1 + 1 + LOGIN_ROWS;
+  const logo = bodyHeight >= tall ? "large" : bodyHeight >= short ? "small" : "none";
+  const gap = logo === "large" ? 2 : 1;
+  const rows = logo === "large" ? tall : logo === "small" ? short : 1 + gap + 1 + LOGIN_ROWS;
 
   return (
-    <box
-      flexDirection="column"
-      width={width}
-      height={height - 1}
-      backgroundColor={THEME_COLORS.background}
+    <AuthFrame
+      layout={layout}
+      rows={rows}
+      named={logo === "none"}
+      hints={
+        !started
+          ? [
+              { key: "enter", label: "log in" },
+              { key: "q", label: "quit" },
+            ]
+          : failed
+            ? [
+                { key: "enter", label: "log in again" },
+                { key: "esc", label: "cancel" },
+              ]
+            : [
+                { key: "enter", label: "open link", disabled: !address },
+                { key: "esc", label: "cancel" },
+              ]
+      }
     >
-      <box
-        flexDirection="column"
-        justifyContent="center"
-        alignItems="center"
-        flexGrow={1}
-        backgroundColor={THEME_COLORS.background}
-      >
-        <box
-          flexDirection="column"
-          backgroundColor={THEME_COLORS.header}
-          width={56}
-          paddingTop={1}
-          paddingBottom={1}
-          paddingLeft={2}
-          paddingRight={2}
-        >
-          <box height={7} justifyContent="center" alignItems="center">
-            <ascii-font text="relic" font="block" />
-          </box>
-
-          <box height={1} marginBottom={0} justifyContent="center" alignItems="center">
-            <text fg={THEME_COLORS.textMuted}>Secrets for your code, not your prompts.</text>
-          </box>
-
-          <box flexDirection="column" width={52} marginTop={1} gap={0}>
-            <LoginButton label="Sign in" />
-          </box>
-
-          {!isModalOpen && (
-            <box marginTop={1}>
-              <GuideBar groups={SHORTCUT_GROUPS} customWidth={52} />
-            </box>
-          )}
-        </box>
+      {logo !== "none" && (
+        <>
+          <Logo large={logo === "large"} />
+          <box height={gap} />
+        </>
+      )}
+      <box height={1}>
+        <text fg={theme.muted} wrapMode="none">
+          {clip(TAGLINE, width)}
+        </text>
       </box>
+      <box height={gap} />
+      <LoginButton label="Log in with your browser" width={width} pressed={started && !failed} />
 
-      <Modal
-        visible={isModalOpen}
-        title="Sign in with your browser"
-        width={verificationUri ? Math.min(Math.max(verificationUri.length + 6, 50), 80) : 60}
-        shortcuts={[
-          {
-            key: KEY_SYMBOLS.enter,
-            description: "open link",
-            disabled: !verificationUri || isLoading,
-          },
-          { key: "esc", description: "cancel", disabled: isLoading },
-        ]}
-      >
-        <box flexDirection="column" gap={0}>
-          {userCode ? (
-            <>
-              <text fg={THEME_COLORS.textMuted}>
-                Visit the URL below and verify this code matches:
-              </text>
-              <box height={1} marginTop={0} justifyContent="center">
-                <text fg={THEME_COLORS.primary}>
-                  <strong>{formattedCode}</strong>
-                </text>
-              </box>
-              {verificationUri && (
-                <box marginTop={1}>
-                  <text fg={THEME_COLORS.link} wrapMode="char">
-                    {verificationUri}
-                  </text>
-                </box>
-              )}
-            </>
-          ) : (
-            <text fg={THEME_COLORS.textMuted}>Connecting to server...</text>
-          )}
-          <box height={1} marginTop={1}>
-            <text fg={getStatusColor(status, !!userCode, isLoading)}>
-              {getStatusMessage(status, !!userCode, isLoading)}
-            </text>
-          </box>
-          {error && (
-            <box marginTop={0}>
-              <text fg={THEME_COLORS.error}>
-                Error: {error.message || "Failed to connect to server"}
-              </text>
-            </box>
-          )}
-        </box>
-      </Modal>
-    </box>
+      <box height={1} />
+      <box height={1}>
+        {started && code && (
+          <text fg={theme.muted} wrapMode="none">
+            {clip("Check that your browser shows this code.", width)}
+          </text>
+        )}
+      </box>
+      <box height={1}>
+        {started && code && (
+          <text wrapMode="none">
+            <span fg={theme.muted}>Code </span>
+            <span fg={theme.text}>
+              <b>{formatCode(code)}</b>
+            </span>
+          </text>
+        )}
+      </box>
+      <box height={ADDRESS_ROWS} width={width}>
+        {started && address && (
+          <text fg={theme.info} wrapMode="char">
+            {clip(address, width * ADDRESS_ROWS)}
+          </text>
+        )}
+      </box>
+      <box height={1} />
+      <box height={1}>
+        {state.kind !== "idle" && (
+          <text wrapMode="none">
+            <span fg={failed ? theme.error : theme.accent}>{glyph}</span>
+            <span fg={theme.text}> {clip(state.text, width - STATE_INDENT)}</span>
+          </text>
+        )}
+      </box>
+      <box height={REASON_ROWS} paddingLeft={STATE_INDENT} flexDirection="column">
+        {reason.slice(0, REASON_ROWS).map((line, row) => (
+          <text key={`${row}-${line}`} fg={theme.muted} wrapMode="none">
+            {clip(
+              row === REASON_ROWS - 1 && reason.length > REASON_ROWS ? `${line} …` : line,
+              width - STATE_INDENT,
+            )}
+          </text>
+        ))}
+      </box>
+    </AuthFrame>
   );
 }
