@@ -5,6 +5,7 @@ import { collectRequiredKeys, readCheckIgnore, type RequiredKeySource } from "..
 import { findConfig } from "../lib/config";
 import { compileIgnore, type RequiredKeys } from "../lib/env-keys";
 import { getErrorMessage } from "../lib/cli";
+import { toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import {
   bindingSource,
@@ -91,10 +92,11 @@ const defaultWhereDeps: WhereDeps = {
     try {
       const { getApi } = await import("../lib/api");
       return (await getApi().getCurrentUser()).id;
-    } catch {
+    } catch (err) {
       throw new CommandError(
         "not_logged_in",
         "Could not verify your login for deployment receipts.",
+        { cause: err },
       );
     }
   },
@@ -118,8 +120,9 @@ class CommandError extends Error {
   constructor(
     readonly code: JsonErrorCode,
     message: string,
+    options?: { cause?: unknown },
   ) {
-    super(message);
+    super(message, options);
   }
 }
 
@@ -132,8 +135,9 @@ async function loadProfiles(): Promise<Profile[]> {
 async function fail(json: boolean | undefined, err: unknown): Promise<never> {
   const code = err instanceof CommandError ? err.code : "failed";
   const message = getErrorMessage(err);
-  if (json) printJsonError(code, message);
-  else ui.err.fail(message);
+  if (json) {
+    printJsonError(toJsonFailure(err, { code, message }));
+  } else ui.err.fail(message);
   return exitWithTelemetry(1);
 }
 

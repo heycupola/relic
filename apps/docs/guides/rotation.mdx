@@ -74,6 +74,24 @@ For example, with a 90-day policy a secret is due soon from day 76 and overdue f
   </Tab>
 </Tabs>
 
+With `--json`, `set` and `clear` print the policy of the secret or environment you named:
+
+```bash
+relic rotation set DATABASE_URL -e production -f database --every 180 --json
+```
+
+```json
+{
+  "projectId": "proj_abc123",
+  "environment": "production",
+  "folder": "database",
+  "key": "DATABASE_URL",
+  "rotateEveryDays": 180
+}
+```
+
+`key` is `null` for the environment's policy, and `rotateEveryDays` is `null` after `clear`.
+
 Policy changes are recorded in the [audit log](/configuration/audit-logs) as `rotation.policy_updated`.
 
 ## Check rotation status
@@ -125,6 +143,8 @@ Without `RELIC_SERVICE_TOKEN`, the command uses your `relic login` session. `rel
 | `0`       | No overdue secrets, or `--fail-on-overdue` was not passed |
 | `1`       | At least one secret is overdue                            |
 | `2`       | The status could not be loaded                            |
+
+With `--json`, a status that could not be loaded is printed as an [error](/guides/cli#json-output).
 
 ## Weekly digest
 

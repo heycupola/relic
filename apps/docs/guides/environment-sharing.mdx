@@ -44,6 +44,12 @@ relic env revoke SHARE_ID
 
 Only the owner can refresh. Either party can revoke, including after the project is archived. A refresh keeps the ID, increments the revision and creates a fresh encryption key. A revoke removes the stored copy. For credentials that must stop working immediately, rotate them at the provider.
 
+To revoke without a prompt or a terminal, pass `--yes`. With `--json`, which needs `--yes`, the command prints `{ "id": "...", "revoked": true }`:
+
+```bash
+relic env revoke SHARE_ID --yes --json
+```
+
 ## Limits
 
 An owner can have up to five environment shares per project. A copy contains 1–100 active keys, with a maximum encrypted payload of 256 KiB. Nested folders, ambiguous names and unsafe process variables aren't supported. A refresh fails if the recipient or contents change during review. Start the review again to publish the new state.

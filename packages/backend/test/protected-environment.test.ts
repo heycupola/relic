@@ -391,6 +391,50 @@ describe("Protected environments", () => {
     );
   });
 
+  test("an audited history reveal logs the grant's use and the export", async () => {
+    await protect(true);
+    const reveal = () =>
+      bob.asUser.mutation(api.secretHistory.revealSecretHistoryByKey, {
+        projectId,
+        environmentName: "production",
+        folderName: "api",
+        key: "DATABASE_URL",
+        audit: true,
+      });
+    const readLogs = async () =>
+      (await actionLogs()).filter((log) =>
+        ["access.grant_used", "secret.exported"].includes(log.action),
+      );
+
+    await expectConvexError(reveal, ErrorCode.PROTECTED_ENVIRONMENT_ACCESS_REQUIRED);
+    expect(await readLogs()).toEqual([]);
+
+    const request = await fileProtectedRead(bob);
+    await approveProtectedRead(alice, request.id);
+    const history = await reveal();
+    expect(await decryptWithAES(projectKey, history.secret.encryptedValue!)).toBe(
+      SYNTHETIC.DATABASE_URL,
+    );
+
+    const logs = await readLogs();
+    expect(logs).toHaveLength(2);
+    expect(logs.find((log) => log.action === "access.grant_used")).toMatchObject({
+      userId: bob.userId,
+      environmentId,
+      metadata: { accessRequestId: request.id, keyCount: 1 },
+    });
+    const exported = logs.find((log) => log.action === "secret.exported");
+    expect(exported).toMatchObject({ userId: bob.userId, environmentId });
+    expect(exported?.metadata).toEqual({
+      secretId: secretIds.DATABASE_URL,
+      key: "DATABASE_URL",
+      folderId,
+      folderName: "api",
+      exportCount: 1,
+    });
+    expectNoSecretMaterial(logs);
+  });
+
   test("a grant expires and stops releasing values", async () => {
     await protect(true);
     const request = await fileProtectedRead(bob, { keys: [], allKeys: true });

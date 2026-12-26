@@ -246,7 +246,7 @@ describe("buildProfileSuggestion", () => {
 async function runCli(
   files: Record<string, string>,
   args: string[],
-  fixture: { user?: string; env?: Record<string, string> } = {},
+  fixture: { user?: string; env?: Record<string, string>; session?: object } = {},
 ): Promise<{ exitCode: number; stdout: string; json: unknown }> {
   const home = await realpath(await mkdtemp(join(tmpdir(), "relic-profile-cmd-")));
   const dir = join(home, "workspace");
@@ -255,6 +255,13 @@ async function runCli(
     for (const [path, content] of Object.entries(files)) {
       await mkdir(join(dir, path, ".."), { recursive: true });
       await writeFile(join(dir, path), content);
+    }
+    if (fixture.session) {
+      // Linux and macOS read the first path, Windows the second.
+      for (const config of [join(home, ".config", "relic"), join(home, "relic")]) {
+        await mkdir(config, { recursive: true });
+        await writeFile(join(config, "session.json"), JSON.stringify(fixture.session));
+      }
     }
     if (fixture.user) {
       const scope = { userId: "alice", projectId: "proj" };
@@ -425,6 +432,20 @@ describe("registerProfileCommands", () => {
       expect(result.json).toMatchObject({ error: { code: "invalid_option" } });
       expect(result.stdout).not.toContain("fixture");
     }
+  });
+
+  test("where --deployments tells an unreachable server from a missing login", async () => {
+    // Every fetch in the child process throws.
+    const session = { sessionToken: "fixture", expiresAt: Date.now() + 3_600_000 };
+    const { exitCode, json } = await runCli(
+      PROJECT_FILES,
+      ["where", "URL", "--deployments", "--json"],
+      { session },
+    );
+    expect(exitCode).toBe(1);
+    expect(json).toEqual({
+      error: { code: "network", message: "Couldn't reach Relic (network error)." },
+    });
   });
 
   test("where exits 1 for undeclared or malformed keys", async () => {

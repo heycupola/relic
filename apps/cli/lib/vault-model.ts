@@ -1,3 +1,4 @@
+import type { JsonErrorCode } from "./json";
 import { isProfileName, isSafeOutputKey } from "./profiles";
 
 export type VaultKind =
@@ -25,6 +26,19 @@ export interface VaultInput {
   kind: VaultKind;
   name: string;
   fields: Record<string, string>;
+}
+
+/** A replacement document whose kind is known and whose name and fields are not validated yet. */
+export interface VaultDraft {
+  kind: VaultKind;
+  name: unknown;
+  fields: Record<string, unknown>;
+}
+
+/** The changes of `vault update --merge`. A null field is removed, a missing key is kept. */
+export interface VaultMerge {
+  name?: string;
+  fields: Record<string, string | null>;
 }
 
 export interface VaultLink {
@@ -180,6 +194,15 @@ export const VAULT_KIND_SPECS: Readonly<Record<VaultKind, VaultKindSpec>> = {
 /** Validation failures name properties and limits, never the submitted values. */
 export class VaultValidationError extends Error {
   override name = "VaultValidationError";
+}
+
+export class VaultItemNotFoundError extends Error {
+  override name = "VaultItemNotFoundError";
+  readonly code: JsonErrorCode = "item_not_found";
+
+  constructor() {
+    super("Vault item not found.");
+  }
 }
 
 function fail(message: string): never {
@@ -349,32 +372,83 @@ export function parseVaultFields(kind: VaultKind, value: unknown): Record<string
   return fields;
 }
 
-export function parseVaultInput(input: unknown): VaultInput {
+function parseInputShape(input: unknown): { kind: VaultKind; name: unknown; fields: unknown } {
   if (!isPlainRecord(input)) fail("Vault input must be an object with kind, name and fields.");
   assertOnlyKeys(input, ["kind", "name", "fields"], "Vault input");
 
   const kind = own(input, "kind");
   if (!isVaultKind(kind)) fail(`\`kind\` must be one of: ${VAULT_KINDS.join(", ")}.`);
+  return { kind, name: own(input, "name"), fields: own(input, "fields") };
+}
 
-  return {
-    kind,
-    name: parseVaultName(own(input, "name")),
-    fields: parseVaultFields(kind, own(input, "fields")),
-  };
+export function parseVaultInput(input: unknown): VaultInput {
+  const { kind, name, fields } = parseInputShape(input);
+  return { kind, name: parseVaultName(name), fields: parseVaultFields(kind, fields) };
+}
+
+function parseBoundedJson(text: string): unknown {
+  if (byteLength(text) > MAX_VAULT_INPUT_BYTES) {
+    fail(`Input exceeds ${MAX_VAULT_INPUT_BYTES} bytes.`);
+  }
+  try {
+    return JSON.parse(text);
+  } catch {
+    // The parser's message can quote the input.
+    fail("Input is not valid JSON.");
+  }
 }
 
 /** Parses the bounded `--stdin` protocol: one JSON VaultInput document. */
 export function parseVaultInputText(text: string): VaultInput {
-  if (byteLength(text) > MAX_VAULT_INPUT_BYTES) {
-    fail(`Input exceeds ${MAX_VAULT_INPUT_BYTES} bytes.`);
+  return parseVaultInput(parseBoundedJson(text));
+}
+
+/** The same document before validation, so that `--generate` can fill in a required field. */
+export function parseVaultDraftText(text: string): VaultDraft {
+  const { kind, name, fields } = parseInputShape(parseBoundedJson(text));
+  if (!isPlainRecord(fields)) fail("`fields` must be an object of strings.");
+  return { kind, name, fields };
+}
+
+function isKnownField(name: string): boolean {
+  return VAULT_KINDS.some((kind) => getVaultFieldSpec(kind, name) !== undefined);
+}
+
+/** Parses the `--stdin --merge` document. Its fields are checked against a kind when merged. */
+export function parseVaultMergeText(text: string): VaultMerge {
+  const input = parseBoundedJson(text);
+  if (!isPlainRecord(input)) fail("Merge input must be an object with name and fields.");
+  assertOnlyKeys(input, ["name", "fields"], "Merge input");
+
+  const fields = Object.hasOwn(input, "fields") ? input.fields : {};
+  if (!isPlainRecord(fields)) fail("`fields` must be an object of strings or null.");
+  for (const [name, value] of Object.entries(fields)) {
+    if (typeof value === "string" || value === null) continue;
+    // An unknown key can be a misplaced value, so only known names are repeated.
+    fail(
+      isKnownField(name)
+        ? `Field \`${name}\` must be a string or null.`
+        : "Every field must be a string or null.",
+    );
   }
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text);
-  } catch {
-    fail("Input is not valid JSON.");
+  return {
+    ...(Object.hasOwn(input, "name") && { name: parseVaultName(input.name) }),
+    fields: fields as Record<string, string | null>,
+  };
+}
+
+/** Applies a merge document to an item. The result still needs `parseVaultInput`. */
+export function mergeVaultInput(item: VaultInput, merge: VaultMerge): VaultInput {
+  // Checked here because removing a field the kind does not have would leave no trace.
+  const allowed = VAULT_KIND_SPECS[item.kind].fields.map((field) => field.name);
+  assertOnlyKeys(merge.fields, allowed, `A ${item.kind} item`);
+
+  const fields = { ...item.fields };
+  for (const [name, value] of Object.entries(merge.fields)) {
+    if (value === null) delete fields[name];
+    else fields[name] = value;
   }
-  return parseVaultInput(parsed);
+  return { kind: item.kind, name: merge.name ?? item.name, fields };
 }
 
 function parseResourceId(value: unknown, key: string): string {

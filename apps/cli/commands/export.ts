@@ -5,6 +5,7 @@ import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
 import type { Folder, ProtectedApi, Secret } from "../lib/api";
 import { decryptSecretValue } from "../lib/crypto";
+import { toJsonFailure } from "../lib/failure";
 import { printJson, printJsonError } from "../lib/json";
 import ora from "../lib/spinner";
 import type { SecretScope } from "../lib/types";
@@ -251,7 +252,7 @@ export async function exportCommand(
     const failure = toSecretsFailure(err);
     spinner.stop();
     if (json) {
-      printJsonError(failure.code, failure.message);
+      printJsonError(toJsonFailure(err, failure));
     } else {
       ui.err.fail(failure.message);
     }

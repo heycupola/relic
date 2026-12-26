@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as auth from "@repo/auth";
+import { ConvexError } from "convex/values";
 import * as apiModule from "../lib/api";
 import type { ProjectRotationStatus, SecretRotationEntry } from "../lib/api";
 import * as ui from "../lib/ui";
@@ -10,6 +11,7 @@ import {
   getRotationExitCode,
   parseRotationDays,
   renderRotationStatus,
+  rotationClear,
   rotationSet,
   rotationStatus,
   summarizeRotation,
@@ -168,6 +170,17 @@ describe("rotation report helpers", () => {
   });
 });
 
+describe("findEnvironment", () => {
+  test("matches the ID before a name that reads the same", () => {
+    const environments = [
+      { id: "1", name: "2", slug: "2", projectId: "p" },
+      { id: "2", name: "Staging", slug: "staging", projectId: "p" },
+    ];
+    expect(findEnvironment(environments, "2")?.name).toBe("Staging");
+    expect(findEnvironment(environments, "1")?.name).toBe("2");
+  });
+});
+
 describe("rotation commands", () => {
   const status: ProjectRotationStatus = {
     projectId: "proj_1",
@@ -300,5 +313,164 @@ describe("rotation commands", () => {
     // One status line on stderr. console.error would be painted red by Bun.
     expect(stderrText()).toContain(" --every must be a whole number of days between 1 and 3650");
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  const document = () => {
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    return JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+  };
+
+  async function failure(run: () => Promise<unknown>, exitCode: number) {
+    logSpy.mockClear();
+    exitSpy.mockClear();
+    await expect(run()).rejects.toThrow("process.exit");
+    expect(exitSpy).toHaveBeenCalledWith(exitCode);
+    expect(stderrText()).toBe("");
+    return document().error;
+  }
+
+  test("set --json prints the policy of a secret and nothing on stderr", async () => {
+    await rotationSet("DB_URL", {
+      every: "30",
+      environment: "production",
+      folder: "db",
+      json: true,
+    });
+    expect(fakeApi.setSecretRotationPolicy).toHaveBeenCalledWith("secret_db", 30);
+    expect(document()).toEqual({
+      projectId: "proj_1",
+      environment: "production",
+      folder: "db",
+      key: "DB_URL",
+      rotateEveryDays: 30,
+    });
+    expect(stderrText()).toBe("");
+  });
+
+  test("set --json takes IDs and prints the stored names", async () => {
+    await rotationSet("DB_URL", {
+      every: "30",
+      environment: "env_1",
+      folder: "folder_1",
+      json: true,
+    });
+    expect(fakeApi.setSecretRotationPolicy).toHaveBeenCalledWith("secret_db", 30);
+    expect(document()).toEqual({
+      projectId: "proj_1",
+      environment: "production",
+      folder: "db",
+      key: "DB_URL",
+      rotateEveryDays: 30,
+    });
+  });
+
+  test("a missing secret is reported with the stored names", async () => {
+    const target = { environment: "env_1", folder: "folder_1", json: true };
+    expect(await failure(() => rotationClear("MISSING", target), 1)).toEqual({
+      code: "secret_not_found",
+      message: 'Secret "MISSING" not found in "production/db".',
+    });
+  });
+
+  test("status takes an environment ID", async () => {
+    await rotationStatus({ environment: "env_1", json: true });
+    expect(fakeApi.getRotationStatus).toHaveBeenCalledWith("proj_1", "env_1");
+  });
+
+  test("clear --json prints null for the key of an environment and for the interval", async () => {
+    await rotationClear(undefined, { environment: "production", json: true });
+    expect(fakeApi.setEnvironmentRotationPolicy).toHaveBeenCalledWith("env_1", null);
+    expect(document()).toEqual({
+      projectId: "proj_1",
+      environment: "production",
+      folder: null,
+      key: null,
+      rotateEveryDays: null,
+    });
+    expect(stderrText()).toBe("");
+  });
+
+  test("set and clear --json report failures as an envelope", async () => {
+    const target = { environment: "production", json: true };
+
+    expect(await failure(() => rotationSet("DB_URL", { ...target, every: "0" }), 1)).toEqual({
+      code: "invalid_option",
+      message: "--every must be a whole number of days between 1 and 3650.",
+    });
+    const cases: Array<[() => Promise<unknown>, string]> = [
+      [() => rotationClear("DB_URL", { json: true }), "invalid_option"],
+      [() => rotationClear(undefined, { ...target, folder: "db" }), "invalid_option"],
+      [() => rotationClear("DB_URL", { ...target, environment: "dev" }), "environment_not_found"],
+      [() => rotationClear("DB_URL", { ...target, folder: "cache" }), "folder_not_found"],
+      [() => rotationClear("MISSING", target), "secret_not_found"],
+    ];
+    for (const [run, code] of cases) expect((await failure(run, 1)).code).toBe(code);
+    expect(fakeApi.setSecretRotationPolicy).not.toHaveBeenCalled();
+    expect(fakeApi.setEnvironmentRotationPolicy).not.toHaveBeenCalled();
+  });
+
+  test("status --json reports a failure as an envelope and exits 2", async () => {
+    const error = await failure(() => rotationStatus({ environment: "dev", json: true }), 2);
+    expect(error).toEqual({
+      code: "environment_not_found",
+      message: 'Environment "dev" not found. Available: production',
+    });
+
+    sessionSpy.mockResolvedValue({ isValid: false, isExpired: true } as never);
+    expect((await failure(() => rotationStatus({ json: true }), 2)).code).toBe("not_logged_in");
+  });
+
+  test("status --json names a refusal of the service token's HTTP API", async () => {
+    const upgradeUrl = "https://example.test/upgrade";
+    const serviceSpy = spyOn(apiModule, "getRotationStatusViaServiceToken");
+    process.env.RELIC_SERVICE_TOKEN = "rsk_test";
+    try {
+      serviceSpy.mockRejectedValueOnce(
+        new apiModule.ProPlanRequiredError("Service accounts require a Pro plan.", upgradeUrl),
+      );
+      expect(await failure(() => rotationStatus({ json: true }), 2)).toEqual({
+        code: "plan_required",
+        message: "Service accounts require a Pro plan.",
+        upgradeUrl,
+      });
+
+      serviceSpy.mockRejectedValueOnce(
+        new apiModule.SiteApiError("Too many requests. Please wait 7 seconds.", {
+          code: "RATE_LIMIT_EXCEEDED",
+          retryAfterSeconds: 7,
+        }),
+      );
+      expect(await failure(() => rotationStatus({ json: true }), 2)).toEqual({
+        code: "rate_limited",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      });
+      expect(sessionSpy).not.toHaveBeenCalled();
+    } finally {
+      serviceSpy.mockRestore();
+      delete process.env.RELIC_SERVICE_TOKEN;
+    }
+  });
+
+  test("status and set --json carry how long the server asks to wait", async () => {
+    const refuse = async () => {
+      throw new ConvexError({
+        code: "RATE_LIMIT_EXCEEDED",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      });
+    };
+    fakeApi.getRotationStatus = refuse;
+    fakeApi.setSecretRotationPolicy = refuse;
+    const limited = {
+      code: "rate_limited",
+      message: "Too many requests. Please wait 7 seconds.",
+      retryAfterSeconds: 7,
+    };
+    const target = { environment: "production", json: true };
+    expect(await failure(() => rotationStatus({ json: true }), 2)).toEqual(limited);
+    expect(await failure(() => rotationSet("DB_URL", { ...target, every: "30" }), 1)).toEqual(
+      limited,
+    );
   });
 });

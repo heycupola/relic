@@ -9,6 +9,9 @@ export const MAX_TIMELINE_RESTORE = 100;
 
 export class TimelineInputError extends Error {}
 
+/** The caller's role is what refuses the request, not how it was written. */
+export class TimelineAccessError extends TimelineInputError {}
+
 export type WithClient = <T>(fn: (client: ConvexHttpClient) => Promise<T>) => Promise<T>;
 
 export type TimelineStatus =
@@ -439,7 +442,7 @@ export function resolveRestoreSelection(
   requests: RestoreRequest[],
 ): TimelineSelection[] {
   if (!plan.canRestore) {
-    throw new TimelineInputError(
+    throw new TimelineAccessError(
       "Only the project owner can restore secrets. This project is shared with you as read-only.",
     );
   }

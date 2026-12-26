@@ -1,5 +1,5 @@
 import { Database } from "bun:sqlite";
-import { beforeEach, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import {
   type CachedUserKeys,
   cacheUserKeys,
@@ -71,11 +71,17 @@ class MockProjectKeyError extends Error {
 const mockGetProjectKey = mock(() => Promise.resolve("mock_crypto_key" as unknown as CryptoKey));
 const mockDecryptSecrets = mock(() => Promise.resolve(MOCK_DECRYPTED_SECRETS));
 
+const realCliCrypto = { ...(await import("../lib/crypto")) };
 mock.module("../lib/crypto", () => ({
   getProjectKey: mockGetProjectKey,
   decryptSecrets: mockDecryptSecrets,
   ProjectKeyError: MockProjectKeyError,
 }));
+
+// Bun's module overrides persist across files.
+afterAll(() => {
+  mock.module("../lib/crypto", () => realCliCrypto);
+});
 
 function createMockApi(overrides: Partial<ProtectedApi> = {}): ProtectedApi {
   return {

@@ -1,5 +1,10 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { generateAESKey } from "@repo/crypto";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import * as auth from "@repo/auth";
+import { AuthNetworkError } from "@repo/auth";
+import { encryptBoundSecret, generateAESKey } from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
 import type {
@@ -10,9 +15,11 @@ import type {
   ProtectedApi,
   Secret,
 } from "../lib/api";
-import { decryptSecretValue, encryptSecretValue } from "../lib/crypto";
+import * as apiModule from "../lib/api";
+import { NO_KEYS_MESSAGE, NO_PASSWORD_MESSAGE } from "../lib/cli";
+import { decryptSecretValue, encryptSecretValue, ProjectKeyError } from "../lib/crypto";
 import type { Profile } from "../lib/profiles";
-import { capturePrinter } from "../lib/ui.capture";
+import { capturePrinter, plain } from "../lib/ui.capture";
 import secrets, {
   listProfileSecretNames,
   listSecretNames,
@@ -23,6 +30,7 @@ import secrets, {
   type SecretsTerminal,
   secretsDelete,
   secretsGet,
+  secretsScope,
   secretsSet,
   toSecretsFailure,
 } from "./secrets";
@@ -68,6 +76,10 @@ const environmentData: EnvironmentData = {
 const fakeApi = {
   getProjectEnvironments: async () => environments,
   getEnvironmentData: async () => environmentData,
+  listSecretEditors: async (_environmentId: string) => [
+    { userId: "user_1", email: "ada@example.test" as string | null },
+    { userId: "user_2", email: null },
+  ],
 };
 
 describe("listSecretNames", () => {
@@ -128,6 +140,185 @@ describe("listSecretNames", () => {
       folder: "cache",
     }).catch((err: unknown) => err);
     expect((error as SecretNamesError).code).toBe("folder_not_found");
+  });
+
+  test("takes the ID of an environment and a folder, and returns their names", async () => {
+    const read: string[] = [];
+    const api = {
+      ...fakeApi,
+      getEnvironmentData: async (environmentId: string) => {
+        read.push(environmentId);
+        return environmentData;
+      },
+    };
+    const result = await listSecretNames(api, "proj_1", {
+      environment: "env_dev",
+      folder: "fld_db",
+    });
+
+    expect(read).toEqual(["env_dev"]);
+    expect(result).toEqual({
+      projectId: "proj_1",
+      environment: "development",
+      folder: "database",
+      folders: ["database"],
+      secrets: [{ name: "DATABASE_URL", scope: "server", folder: "database" }],
+    });
+  });
+
+  test("an ID that matches nothing is not found, as it was typed", async () => {
+    await expect(listSecretNames(fakeApi, "proj_1", { environment: "env_x" })).rejects.toThrow(
+      'Environment "env_x" not found. Available: development, production',
+    );
+    await expect(
+      listSecretNames(fakeApi, "proj_1", { environment: "env_dev", folder: "fld_x" }),
+    ).rejects.toThrow('Folder "fld_x" not found. Available: database');
+  });
+});
+
+const CHANGED_AT = Date.UTC(2026, 9, 1);
+const UPDATED_AT = Date.UTC(2026, 9, 2);
+
+const detailedData: EnvironmentData = {
+  folders: environmentData.folders,
+  secrets: [
+    {
+      ...environmentData.secrets[0]!,
+      valueType: "number",
+      valueChangedAt: CHANGED_AT,
+      updatedAt: UPDATED_AT,
+      updatedBy: "user_1",
+      rotateEveryDays: 90,
+    },
+    {
+      ...environmentData.secrets[1]!,
+      valueChangedAt: CHANGED_AT,
+      updatedAt: UPDATED_AT,
+      updatedBy: "user_2",
+    },
+  ],
+};
+
+const DETAILED_ENTRIES = [
+  {
+    name: "DATABASE_URL",
+    scope: "server",
+    folder: "database",
+    id: "s2",
+    valueType: "string",
+    valueChangedAt: "2026-10-01T00:00:00.000Z",
+    updatedAt: "2026-10-02T00:00:00.000Z",
+    updatedBy: "user_2",
+    updatedByEmail: null,
+    rotateEveryDays: null,
+  },
+  {
+    name: "STRIPE_KEY",
+    scope: "server",
+    folder: null,
+    id: "s1",
+    valueType: "number",
+    valueChangedAt: "2026-10-01T00:00:00.000Z",
+    updatedAt: "2026-10-02T00:00:00.000Z",
+    updatedBy: "user_1",
+    updatedByEmail: "ada@example.test",
+    rotateEveryDays: 90,
+  },
+];
+
+describe("listSecretNames with details", () => {
+  function editorsApi(
+    listSecretEditors: (typeof fakeApi)["listSecretEditors"],
+    data: EnvironmentData = detailedData,
+  ) {
+    const asked: string[] = [];
+    const api = {
+      ...fakeApi,
+      getEnvironmentData: async () => data,
+      listSecretEditors: async (environmentId: string) => {
+        asked.push(environmentId);
+        return await listSecretEditors(environmentId);
+      },
+    };
+    return { api, asked };
+  }
+  const options = { environment: "development", details: true };
+
+  test("maps emails by user ID with one request for all secrets", async () => {
+    const [first] = detailedData.secrets;
+    const editors = ["user_1", "user_2", undefined, "user_gone", "user_3", "user_1"];
+    const { api, asked } = editorsApi(
+      async () => [
+        { userId: "user_3", email: null },
+        { userId: "user_2", email: "grace@example.test" },
+        { userId: "user_1", email: "ada@example.test" },
+      ],
+      {
+        folders: [],
+        secrets: editors.map((updatedBy, i) => ({
+          ...first!,
+          id: `s${i}`,
+          key: `K${i}`,
+          updatedBy,
+        })),
+      },
+    );
+
+    const { secrets: entries } = await listSecretNames(api, "proj_1", options);
+
+    expect(asked).toEqual(["env_dev"]);
+    expect(entries.map((entry) => [entry.updatedBy, entry.updatedByEmail])).toEqual([
+      ["user_1", "ada@example.test"],
+      ["user_2", "grace@example.test"],
+      [null, null],
+      ["user_gone", null],
+      ["user_3", null],
+      ["user_1", "ada@example.test"],
+    ]);
+    const keys = Object.keys(entries[0]!);
+    expect(keys[keys.indexOf("updatedBy") + 1]).toBe("updatedByEmail");
+  });
+
+  test("starts the request together with the listing", async () => {
+    const { api, asked } = editorsApi(async () => []);
+    let askedDuringListing = 0;
+    api.getEnvironmentData = async () => {
+      await Promise.resolve();
+      askedDuringListing = asked.length;
+      return detailedData;
+    };
+    await listSecretNames(api, "proj_1", options);
+    expect(askedDuringListing).toBe(1);
+  });
+
+  test.each([
+    ["a plain error", new Error("Could not find public function")],
+    ["a refusal", new ConvexError({ code: "INSUFFICIENT_PERMISSION", message: "No." })],
+  ])("lists without emails after %s", async (_name, failure) => {
+    const { api } = editorsApi(async () => {
+      throw failure;
+    });
+    const { secrets: entries } = await listSecretNames(api, "proj_1", options);
+    expect(entries).toEqual(
+      DETAILED_ENTRIES.map((entry) => ({ ...entry, updatedByEmail: null })) as typeof entries,
+    );
+  });
+
+  test("does not hide an unreachable server", async () => {
+    const failure = new apiModule.NetworkError("Couldn't reach Relic.");
+    const { api } = editorsApi(async () => {
+      throw failure;
+    });
+    await expect(listSecretNames(api, "proj_1", options)).rejects.toBe(failure);
+  });
+
+  test("asks for no editors without details", async () => {
+    const { api, asked } = editorsApi(async () => []);
+    const { secrets: entries } = await listSecretNames(api, "proj_1", {
+      environment: "development",
+    });
+    expect(asked).toEqual([]);
+    expect(entries[0]).not.toHaveProperty("updatedByEmail");
   });
 });
 
@@ -194,6 +385,16 @@ describe("listProfileSecretNames", () => {
       { environmentName: "development", folderName: "database" },
       { environmentName: "development", folderName: undefined },
     ]);
+  });
+
+  test("takes the ID of the environment", async () => {
+    const { api, calls } = namesApi();
+    const result = await listProfileSecretNames(api, "proj_1", {
+      environment: environments[0]!.id,
+      profile,
+    });
+    expect(result.environment).toBe(environments[0]!.name);
+    expect(calls[0]?.environmentName).toBe(environments[0]!.name);
   });
 
   test("does not resolve a root binding from a folder", async () => {
@@ -357,6 +558,161 @@ describe("secrets command", () => {
     expect(output.error.code).toBe("invalid_option");
     expect(output.error.message).toContain("--folder");
   });
+
+  test("rejects --details with --profile", async () => {
+    await expect(
+      secrets({ environment: "development", profile: "api", details: true, json: true }),
+    ).rejects.toThrow("process.exit");
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toEqual({
+      error: { code: "invalid_option", message: "--details cannot be used with --profile" },
+    });
+  });
+
+  test("rejects --details without --json on stderr", async () => {
+    const stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
+    try {
+      await expect(secrets({ environment: "development", details: true })).rejects.toThrow(
+        "process.exit",
+      );
+      const text = stderrSpy.mock.calls.map(([chunk]) => String(chunk)).join("");
+      expect(text).toContain("--details needs --json");
+      expect(exitSpy).toHaveBeenCalledWith(1);
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      stderrSpy.mockRestore();
+    }
+  });
+
+  test.each([
+    [
+      "an unreachable server for the editors",
+      { listSecretEditors: new apiModule.NetworkError("Couldn't reach Relic.") },
+      { code: "network", message: "Couldn't reach Relic." },
+    ],
+    [
+      "a refused listing",
+      {
+        getEnvironmentData: new ConvexError({
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "Too many requests. Please wait 7 seconds.",
+          retryAfterSeconds: 7,
+        }),
+      },
+      {
+        code: "rate_limited",
+        message: "Too many requests. Please wait 7 seconds.",
+        retryAfterSeconds: 7,
+      },
+    ],
+    [
+      "a failure without a sentence",
+      { getEnvironmentData: "not an error" },
+      { code: "failed", message: "Failed to fetch secret names" },
+    ],
+  ])("--json --details prints the whole failure of %s", async (_name, failures, error) => {
+    const sessionSpy = spyOn(auth, "validateSession").mockResolvedValue({
+      isValid: true,
+      isExpired: false,
+    } as Awaited<ReturnType<typeof auth.validateSession>>);
+    const failing = Object.fromEntries(
+      Object.entries(failures).map(([name, failure]) => [name, () => Promise.reject(failure)]),
+    );
+    const apiSpy = spyOn(apiModule, "getApi").mockReturnValue({
+      ...fakeApi,
+      ...failing,
+    } as unknown as ProtectedApi);
+    try {
+      await expect(
+        secrets({ environment: "development", project: "proj_1", json: true, details: true }),
+      ).rejects.toThrow("process.exit");
+      expect(exitSpy).toHaveBeenCalledWith(1);
+      expect(logSpy).toHaveBeenCalledTimes(1);
+      expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toEqual({ error });
+    } finally {
+      sessionSpy.mockRestore();
+      apiSpy.mockRestore();
+    }
+  });
+
+  test("a refused listing shows the server's sentence on the terminal, not its data", async () => {
+    const sessionSpy = spyOn(auth, "validateSession").mockResolvedValue({
+      isValid: true,
+      isExpired: false,
+    } as Awaited<ReturnType<typeof auth.validateSession>>);
+    const apiSpy = spyOn(apiModule, "getApi").mockReturnValue({
+      ...fakeApi,
+      getEnvironmentData: () =>
+        Promise.reject(
+          new ConvexError({
+            code: "RATE_LIMIT_EXCEEDED",
+            message: "Too many requests. Please wait 7 seconds.",
+            retryAfterSeconds: 7,
+          }),
+        ),
+    } as unknown as ProtectedApi);
+    const stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
+    try {
+      await expect(secrets({ environment: "development", project: "proj_1" })).rejects.toThrow(
+        "process.exit",
+      );
+      const shown = plain(stderrSpy.mock.calls.map(([chunk]) => String(chunk)).join(""));
+      expect(shown).toContain("Too many requests. Please wait 7 seconds.");
+      expect(shown).not.toContain("RATE_LIMIT_EXCEEDED");
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      sessionSpy.mockRestore();
+      apiSpy.mockRestore();
+      stderrSpy.mockRestore();
+    }
+  });
+
+  test("--json adds the details only with --details", async () => {
+    const sessionSpy = spyOn(auth, "validateSession").mockResolvedValue({
+      isValid: true,
+      isExpired: false,
+    } as Awaited<ReturnType<typeof auth.validateSession>>);
+    const apiSpy = spyOn(apiModule, "getApi").mockReturnValue({
+      ...fakeApi,
+      getEnvironmentData: async () => detailedData,
+    } as unknown as ProtectedApi);
+    const stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
+    try {
+      const options = { environment: "development", project: "proj_1", json: true };
+      await secrets({ ...options, details: true });
+      await secrets(options);
+
+      expect(logSpy).toHaveBeenCalledTimes(2);
+      const location = {
+        projectId: "proj_1",
+        environment: "development",
+        folder: null,
+        folders: ["database"],
+      };
+      expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toEqual({
+        ...location,
+        secrets: DETAILED_ENTRIES,
+      });
+      expect(String(logSpy.mock.calls[0]?.[0])).not.toContain(CIPHERTEXT);
+      expect(String(logSpy.mock.calls[1]?.[0])).toBe(
+        JSON.stringify(
+          {
+            ...location,
+            secrets: DETAILED_ENTRIES.map(({ name, scope, folder }) => ({ name, scope, folder })),
+          },
+          null,
+          2,
+        ),
+      );
+      expect(stderrSpy).not.toHaveBeenCalled();
+    } finally {
+      sessionSpy.mockRestore();
+      apiSpy.mockRestore();
+      stderrSpy.mockRestore();
+    }
+  });
 });
 
 const VALUE = "synthetic-plaintext-123";
@@ -409,7 +765,10 @@ interface RecordedCalls {
     expectedKeyVersion?: number;
   }>;
   deleteSecret: string[];
+  exportSecrets: ExportArgs[];
 }
+
+type ExportArgs = Parameters<ProtectedApi["exportSecrets"]>[0];
 
 function createFakeApi(
   data: EnvironmentData,
@@ -417,9 +776,16 @@ function createFakeApi(
     project?: Partial<Project>;
     user?: Partial<FullUser>;
     share?: { encryptedProjectKey: string } | null;
+    /** The ordinary read then has no ciphertext, as on the server. */
+    isProtected?: boolean;
   } = {},
 ) {
-  const calls: RecordedCalls = { createSecret: [], updateSecret: [], deleteSecret: [] };
+  const calls: RecordedCalls = {
+    createSecret: [],
+    updateSecret: [],
+    deleteSecret: [],
+    exportSecrets: [],
+  };
   const project: Project = {
     id: "proj_1",
     name: "app",
@@ -440,8 +806,31 @@ function createFakeApi(
     ...options.user,
   };
   const api = {
-    getProjectEnvironments: async () => environments,
-    getEnvironmentData: async () => data,
+    getProjectEnvironments: async () =>
+      environments.map((environment) => ({ ...environment, isProtected: !!options.isProtected })),
+    getEnvironmentData: async () =>
+      options.isProtected
+        ? { ...data, secrets: data.secrets.map((secret) => ({ ...secret, encryptedValue: "" })) }
+        : data,
+    exportSecrets: async (args: ExportArgs) => {
+      calls.exportSecrets.push(args);
+      const rows = data.secrets.filter(
+        (secret) => secret.folderId === args.folderId && args.keys?.includes(secret.key),
+      );
+      return {
+        secrets: rows.map(({ id, key, encryptedValue, scope, valueType }) => ({
+          id,
+          key,
+          encryptedValue,
+          scope,
+          valueType,
+        })),
+        count: rows.length,
+        encryptedProjectKey: "export_project_key",
+        environmentId: args.environmentId,
+        folderId: args.folderId ?? null,
+      };
+    },
     getProject: async () => project,
     getFullUser: async () => user,
     getProjectShare: async () => options.share ?? null,
@@ -726,6 +1115,613 @@ describe("secrets set, get, and delete", () => {
     });
   });
 
+  describe("secrets set --create-only, --type, and IDs", () => {
+    const piped = (stdin: string) =>
+      createTerminal({ stdinIsTTY: false, stdoutIsTTY: false, stdin });
+
+    test("--create-only fails on an existing key before anything is unlocked, read, or sent", async () => {
+      const data = await seedEnvironmentData([
+        { id: "s1", key: "DATABASE_URL", value: OTHER_VALUE, folderId: "fld_db" },
+      ]);
+      const { api, calls } = createFakeApi(data);
+      const terminal = piped(VALUE);
+      let reads = 0;
+      terminal.readStdin = async () => {
+        reads++;
+        return VALUE;
+      };
+      const { deps, exits, unlocked } = createDeps(api, terminal);
+
+      await expect(
+        secretsSet(
+          "DATABASE_URL",
+          { environment: "development", folder: "database", createOnly: true, json: true },
+          deps,
+        ),
+      ).rejects.toThrow("exit 1");
+
+      expect(exits).toEqual([1]);
+      expect(JSON.parse(stdoutText())).toEqual({
+        error: {
+          code: "secret_exists",
+          message: 'Secret "DATABASE_URL" already exists in development/database.',
+        },
+      });
+      expect(stderrText()).toBe("");
+      expect(reads).toBe(0);
+      expect(unlocked).toEqual([]);
+      expect(calls.createSecret).toEqual([]);
+      expect(calls.updateSecret).toEqual([]);
+    });
+
+    test("--create-only creates a key that exists only in another location", async () => {
+      const data = await seedEnvironmentData([
+        { id: "s1", key: "DATABASE_URL", value: OTHER_VALUE, folderId: "fld_db" },
+      ]);
+      const { api, calls } = createFakeApi(data);
+      const { deps } = createDeps(api, piped(VALUE));
+
+      await secretsSet(
+        "DATABASE_URL",
+        { environment: "development", createOnly: true, json: true },
+        deps,
+      );
+
+      expect(JSON.parse(stdoutText()).status).toBe("created");
+      expect(calls.createSecret).toHaveLength(1);
+      expect(calls.updateSecret).toEqual([]);
+    });
+
+    test("a duplicate that only the server saw is secret_exists too", async () => {
+      const { api } = createFakeApi(await seedEnvironmentData([]));
+      const message = "A secret with this identifier already exists";
+      api.createSecret = async () => {
+        throw new ConvexError(JSON.stringify({ code: "RESOURCE_ALREADY_EXISTS", message }));
+      };
+      const { deps } = createDeps(api, piped(VALUE));
+
+      await expect(
+        secretsSet("NEW_KEY", { environment: "development", createOnly: true, json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(JSON.parse(stdoutText())).toEqual({ error: { code: "secret_exists", message } });
+    });
+
+    test.each([
+      ["number", "42"],
+      ["boolean", "true"],
+      ["string", "42"],
+    ])("--type %s stores that type for a new and an existing secret", async (type, value) => {
+      const data = await seedEnvironmentData([
+        {
+          id: "s1",
+          key: "OLD_KEY",
+          value: OTHER_VALUE,
+          valueType: type === "string" ? "number" : "string",
+        },
+      ]);
+      const { api, calls } = createFakeApi(data);
+      const { deps } = createDeps(api, piped(`${value}\n`));
+
+      await secretsSet("NEW_KEY", { environment: "development", type, json: true }, deps);
+      expect(stdoutText()).toBe(
+        JSON.stringify(
+          {
+            status: "created",
+            projectId: "proj_1",
+            environment: "development",
+            folder: null,
+            key: "NEW_KEY",
+            scope: "shared",
+            valueType: type,
+          },
+          null,
+          2,
+        ),
+      );
+      logSpy.mockClear();
+      await secretsSet("OLD_KEY", { environment: "development", type, json: true }, deps);
+      expect(JSON.parse(stdoutText())).toMatchObject({ status: "updated", valueType: type });
+
+      expect(calls.createSecret[0]?.valueType).toBe(type);
+      expect(calls.updateSecret[0]?.valueType).toBe(type);
+    });
+
+    test("without --type the document has the type that today's rule picks", async () => {
+      const data = await seedEnvironmentData([
+        { id: "s1", key: "OLD_KEY", value: "1", valueType: "number" },
+      ]);
+      const { api } = createFakeApi(data);
+      const { deps } = createDeps(api, piped("42"));
+
+      await secretsSet("NEW_KEY", { environment: "development", json: true }, deps);
+      expect(JSON.parse(stdoutText()).valueType).toBe("string");
+      logSpy.mockClear();
+      await secretsSet("OLD_KEY", { environment: "development", json: true }, deps);
+      expect(JSON.parse(stdoutText()).valueType).toBe("number");
+    });
+
+    test.each(["number", "boolean"])(
+      "--type %s refuses another value without repeating it",
+      async (type) => {
+        const { api, calls } = createFakeApi(await seedEnvironmentData([]));
+        const { deps } = createDeps(api, piped("abc"));
+
+        await expect(
+          secretsSet("NEW_KEY", { environment: "development", type, json: true }, deps),
+        ).rejects.toThrow("exit 1");
+
+        expect(JSON.parse(stdoutText())).toEqual({
+          error: { code: "invalid_option", message: `The value is not a ${type}.` },
+        });
+        expect(output()).not.toContain("abc");
+        expect(calls.createSecret).toEqual([]);
+      },
+    );
+
+    test("refuses an unknown --type", async () => {
+      const { api, calls } = createFakeApi(await seedEnvironmentData([]));
+      const { deps } = createDeps(api, piped(VALUE));
+      await expect(
+        secretsSet("NEW_KEY", { environment: "development", type: "json", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(JSON.parse(stdoutText())).toEqual({
+        error: { code: "invalid_option", message: "--type must be: string, number, or boolean" },
+      });
+      expect(calls.createSecret).toEqual([]);
+    });
+
+    test("takes the ID of the environment and the folder and prints their names", async () => {
+      const { api, calls } = createFakeApi(await seedEnvironmentData([]));
+      const { deps } = createDeps(api, piped(VALUE));
+
+      await secretsSet("NEW_KEY", { environment: "env_dev", folder: "fld_db", json: true }, deps);
+
+      expect(JSON.parse(stdoutText())).toMatchObject({
+        environment: "development",
+        folder: "database",
+      });
+      expect(calls.createSecret[0]).toMatchObject({ environmentId: "env_dev", folderId: "fld_db" });
+    });
+
+    test.each([
+      [{ environment: "env_x" }, "environment_not_found", 'Environment "env_x" not found.'],
+      [
+        { environment: "env_dev", folder: "fld_x" },
+        "folder_not_found",
+        'Folder "fld_x" not found.',
+      ],
+    ])("reports an ID that matches nothing: %j", async (location, code, message) => {
+      const { api } = createFakeApi(await seedEnvironmentData([]));
+      const { deps } = createDeps(api, piped(VALUE));
+      await expect(secretsSet("NEW_KEY", { ...location, json: true }, deps)).rejects.toThrow(
+        "exit 1",
+      );
+      const { error } = JSON.parse(stdoutText());
+      expect(error.code).toBe(code);
+      expect(error.message).toStartWith(message);
+    });
+  });
+
+  describe("secrets set --json refusals", () => {
+    const piped = () => createTerminal({ stdinIsTTY: false, stdoutIsTTY: false, stdin: VALUE });
+
+    test.each([
+      [
+        {
+          code: "RATE_LIMIT_EXCEEDED",
+          message: "Too many requests. Please wait 7 seconds.",
+          retryAfterSeconds: 7,
+        },
+        {
+          code: "rate_limited",
+          message: "Too many requests. Please wait 7 seconds.",
+          retryAfterSeconds: 7,
+        },
+      ],
+      [
+        {
+          code: "PRO_PLAN_REQUIRED",
+          message: "This needs Pro.",
+          upgradeUrl: "https://relic.example.test/upgrade",
+        },
+        {
+          code: "plan_required",
+          message: "This needs Pro.",
+          upgradeUrl: "https://relic.example.test/upgrade",
+        },
+      ],
+      [
+        { code: "PROJECT_INACCESSIBLE", message: "This project is archived." },
+        { code: "project_inaccessible", message: "This project is archived." },
+      ],
+    ])("reports %j", async (refusal, error) => {
+      const { api } = createFakeApi(await seedEnvironmentData([]));
+      api.createSecret = async () => {
+        throw new ConvexError(refusal);
+      };
+      const { deps, exits } = createDeps(api, piped());
+
+      await expect(
+        secretsSet("NEW_KEY", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(exits).toEqual([1]);
+      expect(JSON.parse(stdoutText())).toEqual({ error });
+      expect(output()).not.toContain(VALUE);
+    });
+
+    test("an archived project is project_inaccessible", async () => {
+      const { api, calls } = createFakeApi(await seedEnvironmentData([]), {
+        project: { isArchived: true },
+      });
+      const { deps } = createDeps(api, piped());
+
+      await expect(
+        secretsSet("NEW_KEY", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(JSON.parse(stdoutText())).toEqual({
+        error: { code: "project_inaccessible", message: 'Project "app" is archived.' },
+      });
+      expect(calls.createSecret).toEqual([]);
+    });
+  });
+
+  describe("secrets scope", () => {
+    async function setup(entries: Parameters<typeof seedEnvironmentData>[0]) {
+      const { api, calls } = createFakeApi(await seedEnvironmentData(entries));
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
+      return { api, calls, terminal, ...createDeps(api, terminal) };
+    }
+    const entry = { id: "s1", key: "STRIPE_KEY", value: VALUE };
+
+    test.each(["string", "number", "boolean"] as const)(
+      "sends only the new scope and the stored type of a %s",
+      async (valueType) => {
+        const { calls, deps, exits, terminal, unlocked } = await setup([{ ...entry, valueType }]);
+
+        await secretsScope(
+          "STRIPE_KEY",
+          "server",
+          { environment: "development", json: true },
+          deps,
+        );
+
+        expect(calls.updateSecret).toStrictEqual([{ secretId: "s1", scope: "server", valueType }]);
+        expect(stdoutText()).toBe(
+          JSON.stringify(
+            {
+              status: "updated",
+              projectId: "proj_1",
+              environment: "development",
+              folder: null,
+              key: "STRIPE_KEY",
+              scope: "server",
+            },
+            null,
+            2,
+          ),
+        );
+        expect(stderrText()).toBe("");
+        expect(exits).toEqual([]);
+        expect(unlocked).toEqual([]);
+        expect(terminal.prompts).toEqual([]);
+      },
+    );
+
+    test("writes nothing when the secret already has the scope", async () => {
+      const { calls, deps, exits } = await setup([{ ...entry, scope: "server" }]);
+
+      await secretsScope("STRIPE_KEY", "server", { environment: "development", json: true }, deps);
+
+      expect(JSON.parse(stdoutText())).toEqual({
+        status: "unchanged",
+        projectId: "proj_1",
+        environment: "development",
+        folder: null,
+        key: "STRIPE_KEY",
+        scope: "server",
+      });
+      expect(calls.updateSecret).toEqual([]);
+      expect(exits).toEqual([]);
+    });
+
+    test.each([
+      { environment: "DEVELOPMENT", folder: "Database" },
+      { environment: "env_dev", folder: "fld_db" },
+    ])("changes the secret of the folder and prints stored names: %j", async (location) => {
+      const { calls, deps } = await setup([
+        { ...entry, id: "s_root" },
+        { ...entry, id: "s_folder", folderId: "fld_db" },
+      ]);
+
+      await secretsScope("STRIPE_KEY", "client", { ...location, json: true }, deps);
+
+      expect(calls.updateSecret).toEqual([
+        { secretId: "s_folder", scope: "client", valueType: "string" },
+      ]);
+      expect(JSON.parse(stdoutText())).toMatchObject({
+        environment: "development",
+        folder: "database",
+      });
+    });
+
+    test("reads the scope in any letter case, as --scope does", async () => {
+      const { calls, deps } = await setup([entry]);
+
+      await secretsScope("STRIPE_KEY", "Server", { environment: "development", json: true }, deps);
+
+      expect(calls.updateSecret).toEqual([
+        { secretId: "s1", scope: "server", valueType: "string" },
+      ]);
+      expect(JSON.parse(stdoutText())).toMatchObject({ status: "updated", scope: "server" });
+    });
+
+    test("refuses another scope before any request", async () => {
+      const { calls, deps, exits } = await setup([entry]);
+      const requests: string[] = [];
+      deps.hasSession = async () => {
+        requests.push("session");
+        return true;
+      };
+      deps.api = () => {
+        throw new Error("no request expected");
+      };
+
+      await expect(
+        secretsScope("STRIPE_KEY", "public", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+
+      expect(exits).toEqual([1]);
+      expect(requests).toEqual([]);
+      expect(JSON.parse(stdoutText())).toEqual({
+        error: { code: "invalid_option", message: "Scope must be: client, server, or shared" },
+      });
+      expect(calls.updateSecret).toEqual([]);
+    });
+
+    test("reports a missing secret", async () => {
+      const { calls, deps } = await setup([{ ...entry, folderId: "fld_db" }]);
+      await expect(
+        secretsScope("STRIPE_KEY", "server", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(JSON.parse(stdoutText())).toEqual({
+        error: {
+          code: "secret_not_found",
+          message: 'Secret "STRIPE_KEY" not found in development.',
+        },
+      });
+      expect(calls.updateSecret).toEqual([]);
+    });
+
+    test("a viewer is permission_denied with the server's message", async () => {
+      const { api, deps, exits } = await setup([entry]);
+      const message = "You have read-only access to this project";
+      api.updateSecret = async () => {
+        throw new ConvexError({ code: "INSUFFICIENT_PERMISSION", message });
+      };
+      await expect(
+        secretsScope("STRIPE_KEY", "server", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(exits).toEqual([1]);
+      expect(JSON.parse(stdoutText())).toEqual({ error: { code: "permission_denied", message } });
+    });
+
+    test("says in text what changed, what did not, and what failed", async () => {
+      const { deps } = await setup([{ ...entry, folderId: "fld_db" }]);
+      const options = { environment: "development", folder: "database" };
+
+      await secretsScope("STRIPE_KEY", "server", options, deps);
+      expect(stderrText()).toContain(
+        'Changed the scope of STRIPE_KEY to server in "development/database"\n',
+      );
+
+      stderrSpy.mockClear();
+      await secretsScope("STRIPE_KEY", "shared", options, deps);
+      expect(stderrText()).toContain("STRIPE_KEY already has the scope shared\n");
+
+      stderrSpy.mockClear();
+      await expect(secretsScope("OTHER_KEY", "shared", options, deps)).rejects.toThrow("exit 1");
+      expect(stderrText()).toContain('Secret "OTHER_KEY" not found in development/database.\n');
+      expect(stdoutText()).toBe("");
+    });
+  });
+
+  describe("secrets get through the audited read", () => {
+    const entry = { id: "s1", key: "STRIPE_KEY", value: VALUE, scope: "server" as const };
+    const piped = () => createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
+
+    test("reads a protected environment without --grant", async () => {
+      const { api, calls } = createFakeApi(await seedEnvironmentData([entry]), {
+        isProtected: true,
+      });
+      const { deps, unlocked } = createDeps(api, piped());
+
+      await secretsGet("STRIPE_KEY", { environment: "development", json: true }, deps);
+
+      expect(calls.exportSecrets).toHaveLength(1);
+      expect(calls.exportSecrets[0]).toEqual({
+        projectId: "proj_1",
+        environmentId: "env_dev",
+        folderId: undefined,
+        keys: ["STRIPE_KEY"],
+      });
+      expect(calls.exportSecrets[0]).not.toHaveProperty("authorizationId");
+      expect(unlocked).toEqual(["export_project_key"]);
+      expect(stdoutText()).toBe(
+        JSON.stringify(
+          {
+            projectId: "proj_1",
+            environment: "development",
+            folder: null,
+            key: "STRIPE_KEY",
+            value: VALUE,
+            scope: "server",
+            valueType: "string",
+          },
+          null,
+          2,
+        ),
+      );
+      expect(stderrText()).toBe("");
+    });
+
+    test.each([true, false])("passes --grant on when isProtected is %p", async (isProtected) => {
+      const data = await seedEnvironmentData([
+        { ...entry, id: "s_root", value: OTHER_VALUE },
+        { ...entry, folderId: "fld_db" },
+      ]);
+      const { api, calls } = createFakeApi(data, { isProtected });
+      const terminal = piped();
+      const { deps } = createDeps(api, terminal);
+
+      await secretsGet(
+        "STRIPE_KEY",
+        { environment: "env_dev", folder: "fld_db", grant: "grant_1" },
+        deps,
+      );
+
+      expect(calls.exportSecrets).toEqual([
+        {
+          projectId: "proj_1",
+          environmentId: "env_dev",
+          folderId: "fld_db",
+          keys: ["STRIPE_KEY"],
+          authorizationId: "grant_1",
+        },
+      ]);
+      expect(terminal.written).toEqual([VALUE]);
+      expect(output()).not.toContain(VALUE);
+    });
+
+    test("is not used without a grant in an environment that is not protected", async () => {
+      const { api, calls } = createFakeApi(await seedEnvironmentData([entry]));
+      const terminal = piped();
+      const { deps, unlocked } = createDeps(api, terminal);
+
+      await secretsGet("STRIPE_KEY", { environment: "development" }, deps);
+
+      expect(calls.exportSecrets).toEqual([]);
+      expect(unlocked).toEqual(["enc_project_key"]);
+      expect(terminal.written).toEqual([VALUE]);
+    });
+
+    test.each([undefined, "grant_1"])(
+      "--audit uses it in an environment that is not protected, with grant %p",
+      async (grant) => {
+        const data = await seedEnvironmentData([{ ...entry, folderId: "fld_db" }]);
+        const { api, calls } = createFakeApi(data);
+        const { deps, unlocked } = createDeps(api, piped());
+
+        await secretsGet(
+          "STRIPE_KEY",
+          { environment: "development", folder: "database", audit: true, grant, json: true },
+          deps,
+        );
+
+        expect(calls.exportSecrets).toHaveLength(1);
+        expect(calls.exportSecrets[0]).toStrictEqual({
+          projectId: "proj_1",
+          environmentId: "env_dev",
+          folderId: "fld_db",
+          keys: ["STRIPE_KEY"],
+          ...(grant ? { authorizationId: grant } : {}),
+        });
+        expect(unlocked).toEqual(["export_project_key"]);
+        expect(JSON.parse(stdoutText())).toEqual({
+          projectId: "proj_1",
+          environment: "development",
+          folder: "database",
+          key: "STRIPE_KEY",
+          value: VALUE,
+          scope: "server",
+          valueType: "string",
+        });
+      },
+    );
+
+    test("a protected environment without a grant is grant_required", async () => {
+      const { api } = createFakeApi(await seedEnvironmentData([entry]), { isProtected: true });
+      const message = "This environment is protected. Request access first.";
+      api.exportSecrets = async () => {
+        throw new ConvexError({ code: "PROTECTED_ENVIRONMENT_ACCESS_REQUIRED", message });
+      };
+      const { deps, exits } = createDeps(api, piped());
+
+      await expect(
+        secretsGet("STRIPE_KEY", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+      expect(exits).toEqual([1]);
+      expect(JSON.parse(stdoutText())).toEqual({ error: { code: "grant_required", message } });
+    });
+
+    test("decrypts a value that is bound to its location, and only there", async () => {
+      const data = await seedEnvironmentData([{ ...entry, folderId: "fld_db" }]);
+      const stored = data.secrets[0]!;
+      const location = { key: stored.key, environmentId: "env_dev" };
+      stored.encryptedValue = await encryptBoundSecret(projectKey, VALUE, {
+        ...location,
+        folderId: "fld_db",
+      });
+      const { api } = createFakeApi(data, { isProtected: true });
+      const options = { environment: "development", folder: "database", json: true };
+
+      await secretsGet("STRIPE_KEY", options, createDeps(api, piped()).deps);
+      expect(JSON.parse(stdoutText())).toMatchObject({ key: "STRIPE_KEY", value: VALUE });
+
+      // The same ciphertext served from another place does not decrypt.
+      stored.encryptedValue = await encryptBoundSecret(projectKey, VALUE, location);
+      logSpy.mockClear();
+      await expect(
+        secretsGet("STRIPE_KEY", options, createDeps(api, piped()).deps),
+      ).rejects.toThrow("exit 1");
+      expect(JSON.parse(stdoutText()).error.code).toBe("failed");
+      expect(output()).not.toContain(VALUE);
+    });
+
+    test("reports a refusal with the server's message", async () => {
+      const { api } = createFakeApi(await seedEnvironmentData([entry]), { isProtected: true });
+      const message = "This access grant has expired";
+      api.exportSecrets = async () => {
+        throw new ConvexError(JSON.stringify({ code: "FORBIDDEN", message }));
+      };
+      const { deps, exits } = createDeps(api, piped());
+
+      await expect(
+        secretsGet(
+          "STRIPE_KEY",
+          { environment: "development", grant: "grant_1", json: true },
+          deps,
+        ),
+      ).rejects.toThrow("exit 1");
+
+      expect(exits).toEqual([1]);
+      expect(JSON.parse(stdoutText())).toEqual({ error: { code: "failed", message } });
+    });
+
+    test.each(["another row", "no row"])(
+      "is secret_not_found when the read returns %s",
+      async (answer) => {
+        const { api } = createFakeApi(await seedEnvironmentData([entry]), { isProtected: true });
+        const read = api.exportSecrets.bind(api);
+        api.exportSecrets = async (args) => {
+          if (answer === "no row") throw new apiModule.MissingSelectedSecretsError(["STRIPE_KEY"]);
+          const result = await read(args);
+          return { ...result, secrets: result.secrets.map((row) => ({ ...row, id: "s_other" })) };
+        };
+        const { deps } = createDeps(api, piped());
+
+        await expect(
+          secretsGet("STRIPE_KEY", { environment: "development", json: true }, deps),
+        ).rejects.toThrow("exit 1");
+        expect(JSON.parse(stdoutText())).toEqual({
+          error: {
+            code: "secret_not_found",
+            message: 'Secret "STRIPE_KEY" not found in development.',
+          },
+        });
+      },
+    );
+  });
+
   describe("secrets get", () => {
     test("decrypts locally and writes the raw value when stdout is not a terminal", async () => {
       const data = await seedEnvironmentData([
@@ -894,6 +1890,31 @@ describe("secrets set, get, and delete", () => {
       });
       expect(terminal.written).toEqual([]);
     });
+
+    test.each([
+      ["no_keys", NO_KEYS_MESSAGE, new Error(NO_KEYS_MESSAGE)],
+      [
+        "password_required",
+        NO_PASSWORD_MESSAGE,
+        new ProjectKeyError(NO_PASSWORD_MESSAGE, "NO_PASSWORD"),
+      ],
+      ["password_incorrect", "Wrong.", new ProjectKeyError("Wrong.", "DECRYPTION_FAILED")],
+      ["network", "Couldn't reach Relic (network error).", new AuthNetworkError()],
+    ])("reports %s as a JSON error", async (code, message, failure) => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
+      const { deps } = createDeps(api, terminal);
+      deps.unlockProjectKey = async () => {
+        throw failure;
+      };
+
+      await expect(
+        secretsGet("STRIPE_KEY", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+
+      expect(JSON.parse(stdoutText())).toEqual({ error: { code, message } });
+    });
   });
 
   describe("secrets delete", () => {
@@ -1026,12 +2047,17 @@ describe("secrets set, get, and delete", () => {
 });
 
 describe("registerSecretsCommands", () => {
-  test("registers set, get, and delete without value flags", () => {
+  test("registers set, get, delete, and scope without value flags", () => {
     const program = new Command();
     registerSecretsCommands(program);
     const secretsCmd = program.commands.find((command) => command.name() === "secrets")!;
 
-    expect(secretsCmd.commands.map((command) => command.name())).toEqual(["set", "get", "delete"]);
+    expect(secretsCmd.commands.map((command) => command.name())).toEqual([
+      "set",
+      "get",
+      "delete",
+      "scope",
+    ]);
     expect(secretsCmd.options.map((option) => option.long)).toEqual(
       expect.arrayContaining([
         "--environment",
@@ -1133,6 +2159,13 @@ describe("registerSecretsCommands", () => {
 });
 
 describe("toSecretsFailure", () => {
+  test("a failed token refresh says that the server was not reached, not to log in", () => {
+    expect(toSecretsFailure(new AuthNetworkError())).toEqual({
+      code: "failed",
+      message: "Couldn't reach Relic (network error).",
+    });
+  });
+
   test("maps backend errors to JSON error codes", () => {
     expect(
       toSecretsFailure(
@@ -1153,4 +2186,48 @@ describe("toSecretsFailure", () => {
       toSecretsFailure(new ConvexError(JSON.stringify({ code: "UNAUTHORIZED", message: "nope" }))),
     ).toMatchObject({ code: "not_logged_in" });
   });
+});
+
+describe("through the real parser", () => {
+  async function runCli(args: string[], stdin: string) {
+    const home = await mkdtemp(join(tmpdir(), "relic-secrets-cmd-"));
+    try {
+      const child = Bun.spawnSync(
+        [process.execPath, "--no-env-file", join(import.meta.dir, "..", "index.ts"), ...args],
+        {
+          cwd: home,
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            APPDATA: home,
+            USERPROFILE: home,
+            RELIC_TELEMETRY: "false",
+          },
+          stdin: Buffer.from(stdin),
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      return { exitCode: child.exitCode, json: JSON.parse(child.stdout.toString()) };
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+
+  test.each([
+    ["secrets get KEY -e dev --project p --grant g --json", "not_logged_in"],
+    ["secrets set KEY -e dev --project p --create-only --type number --json", "not_logged_in"],
+    ["secrets set KEY -e dev --project p --type nope --json", "invalid_option"],
+    ["secrets get KEY -e dev --project p --audit --json", "not_logged_in"],
+    ["secrets scope KEY server -e dev --project p --json", "not_logged_in"],
+    ["secrets scope KEY public -e dev --project p --json", "invalid_option"],
+  ])(
+    "relic %s fails with %s",
+    async (line, code) => {
+      const { exitCode, json } = await runCli(line.split(" "), "42");
+      expect(exitCode).toBe(1);
+      expect(json).toEqual({ error: { code, message: expect.any(String) } });
+    },
+    30_000,
+  );
 });

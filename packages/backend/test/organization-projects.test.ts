@@ -393,6 +393,43 @@ describe("organization projects", () => {
     );
   });
 
+  test("lists each person who last changed a live secret once", async () => {
+    const owner = await createAccount("owner@acme.test", ownerKeys);
+    const member = await createAccount("member@acme.test");
+    const organizationId = await createOrganization(owner);
+    await join(organizationId, member);
+    const { projectId, projectKey } = await createProject(owner, organizationId);
+    const { environmentId } = await addSecret(owner, projectId, projectKey);
+    await share(owner, member, projectId, projectKey, "editor");
+
+    const write = async (account: Account, key: string) =>
+      (
+        await account.asUser.mutation(api.secret.createSecret, {
+          environmentId,
+          key,
+          encryptedValue: "ciphertext",
+          valueType: "string",
+        })
+      ).id;
+    const editors = async (account: Account) => {
+      const list = await account.asUser.query(api.environment.listSecretEditors, { environmentId });
+      return list.sort((a, b) => (a.email ?? "").localeCompare(b.email ?? ""));
+    };
+    const ownerEntry = { userId: owner.id, email: "owner@acme.test" };
+    const memberEntry = { userId: member.id, email: "member@acme.test" };
+
+    await write(owner, "A");
+    const secretId = await write(member, "B");
+    expect(await editors(owner)).toEqual([memberEntry, ownerEntry]);
+    expect(await editors(member)).toEqual([memberEntry, ownerEntry]);
+
+    await member.asUser.mutation(api.secret.deleteSecret, { secretId });
+    expect(await editors(owner)).toEqual([ownerEntry]);
+
+    await write(member, "C");
+    expect(await editors(owner)).toEqual([memberEntry, ownerEntry]);
+  });
+
   test("personal projects stay read-only for the people they are shared with", async () => {
     const owner = await createAccount("owner@acme.test", ownerKeys, { hasPro: true });
     const friend = await createAccount("friend@else.test");

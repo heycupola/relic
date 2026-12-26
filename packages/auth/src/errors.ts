@@ -33,3 +33,16 @@ export class InvalidJwtError extends AuthenticationError {
     Object.setPrototypeOf(this, InvalidJwtError.prototype);
   }
 }
+
+/**
+ * Thrown when the session could not be refreshed because the server could not be reached.
+ * The session on this device may still be valid.
+ */
+export class AuthNetworkError extends InvalidJwtError {
+  override name = "AuthNetworkError";
+
+  constructor(message = "Couldn't reach Relic (network error).") {
+    super(message);
+    Object.setPrototypeOf(this, AuthNetworkError.prototype);
+  }
+}

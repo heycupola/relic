@@ -20,6 +20,8 @@ import {
   submitAccessRequest,
   submitOverride,
   toTerminalText,
+  validateOverrideInput,
+  validateRequestInput,
   type VerifiedReview,
 } from "../lib/access-request";
 import { getApi, UPGRADE_URL } from "../lib/api";
@@ -34,6 +36,8 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { buildChildEnv } from "../lib/env";
+import { type Failure, sharedFailure, toFailure } from "../lib/failure";
+import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
@@ -71,6 +75,11 @@ export interface AccessRunOptions {
 export interface AccessProtectOptions {
   environment: string;
   project?: string;
+  json?: boolean;
+}
+
+export interface AccessDecisionOptions {
+  json?: boolean;
 }
 
 export interface AccessOverrideOptions {
@@ -84,16 +93,44 @@ export interface AccessOverrideOptions {
   json?: boolean;
 }
 
-class AccessCommandError extends Error {}
+class AccessCommandError extends Error {
+  constructor(
+    message: string,
+    readonly code: JsonErrorCode = "failed",
+  ) {
+    super(message);
+  }
+}
+
+/** Runs a check of the flags. What it rejects is an option of the user, not a failed request. */
+function checkOptions<T>(check: () => T): T {
+  try {
+    return check();
+  } catch (err) {
+    if (err instanceof AccessRequestError) {
+      throw new AccessCommandError(err.message, "invalid_option");
+    }
+    throw err;
+  }
+}
 
 /** Grants belong to a person's own login: never to API keys, service tokens or CI. */
 async function requireSession(): Promise<void> {
   if (getAuthMode() !== "session") {
     throw new AccessCommandError(
       "Access requests use your own Relic login. Unset RELIC_API_KEY and RELIC_SERVICE_TOKEN, then run `relic login`.",
+      "invalid_option",
     );
   }
-  if (!(await hasActiveSession())) throw new AccessCommandError(NOT_LOGGED_IN_MESSAGE);
+  if (!(await hasActiveSession())) {
+    throw new AccessCommandError(NOT_LOGGED_IN_MESSAGE, "not_logged_in");
+  }
+}
+
+async function requireProjectId(projectOption?: string): Promise<string> {
+  const projectId = await resolveProjectIdWithConfig(projectOption);
+  if (!projectId) throw new AccessCommandError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
+  return projectId;
 }
 
 function sessionDeps(): AccessDeps {
@@ -104,7 +141,7 @@ function sessionDeps(): AccessDeps {
     async identity() {
       const user = await protectedApi.getFullUser();
       if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
-        throw new AccessCommandError(NO_KEYS_MESSAGE);
+        throw new AccessCommandError(NO_KEYS_MESSAGE, "no_keys");
       }
       return {
         userId: user.id,
@@ -115,7 +152,7 @@ function sessionDeps(): AccessDeps {
     },
     async unlockPrivateKey(identity) {
       const password = await getPasswordFromStorage();
-      if (!password) throw new AccessCommandError(NO_PASSWORD_MESSAGE);
+      if (!password) throw new AccessCommandError(NO_PASSWORD_MESSAGE, "password_required");
       return await decryptPrivateKeyWithPassword(
         identity.encryptedPrivateKey,
         password,
@@ -133,16 +170,52 @@ export function isProPlanErrorCode(code?: string): boolean {
   return code === "PRO_PLAN_REQUIRED" || code === "PROTECTED_ENVIRONMENT_PRO_REQUIRED";
 }
 
+function parseAccessError(err: unknown): { code?: string; message: string } {
+  const parsed = parseConvexError(err);
+  return {
+    code: parsed.code ?? (err instanceof AccessRequestError ? err.code : undefined),
+    message: toTerminalText(parsed.message),
+  };
+}
+
+function toAccessFailure(err: unknown): Failure {
+  const shared = sharedFailure(err);
+  if (shared) return shared;
+  const { code, message } = parseAccessError(err);
+  if (isProPlanErrorCode(code)) {
+    return {
+      code: "plan_required",
+      message: `${message} Upgrade at ${UPGRADE_URL}`,
+      upgradeUrl: UPGRADE_URL,
+    };
+  }
+  return { ...toFailure(err), message };
+}
+
+function printFailure(err: unknown): void {
+  printJsonError(toAccessFailure(err));
+}
+
+/** For the commands whose `--json` failure is the envelope alone, without text on stderr. */
+async function failWithJson(err: unknown): Promise<never> {
+  log.error("Access command failed", err);
+  printFailure(err);
+  return exitWithTelemetry(1);
+}
+
+/** No spinner means `--json`: the text stays on stderr and the envelope goes to stdout. */
 async function fail(spinner: Ora | null, err: unknown): Promise<never> {
   log.error("Access command failed", err);
-  const parsed = parseConvexError(err);
-  const code = parsed.code ?? (err instanceof AccessRequestError ? err.code : undefined);
-  const message = toTerminalText(parsed.message);
+  const { code, message } = parseAccessError(err);
   if (isProPlanErrorCode(code) && spinner) {
     await failWithUpgradePrompt(spinner, message, UPGRADE_URL);
   }
-  if (spinner) spinner.fail(message);
-  else ui.err.fail(message);
+  if (spinner) {
+    spinner.fail(message);
+  } else {
+    ui.err.fail(message);
+    printFailure(err);
+  }
   return exitWithTelemetry(1);
 }
 
@@ -178,6 +251,9 @@ function toRequestJson(request: AccessRequestSummary) {
     allKeys: request.allKeys === true,
     approvedBy: request.approvedBy ?? null,
     via: request.via ?? null,
+    reason: request.reason ?? null,
+    endReason: request.endReason ?? null,
+    createdAt: request.createdAt,
     requestedDurationMs: request.requestedDurationMs,
     pendingUntil: request.pendingUntil,
     expiresAt: request.expiresAt,
@@ -195,14 +271,14 @@ function parseSelection(options: { keys?: string; all?: boolean }): {
 } {
   if (options.all) {
     if (options.keys !== undefined) {
-      throw new AccessCommandError("Use either --keys or --all, not both.");
+      throw new AccessCommandError("Use either --keys or --all, not both.", "invalid_option");
     }
     return { keys: [], allKeys: true };
   }
   if (options.keys === undefined) {
-    throw new AccessCommandError("Provide --keys <names> or --all.");
+    throw new AccessCommandError("Provide --keys <names> or --all.", "invalid_option");
   }
-  return { keys: parseKeyList(options.keys), allKeys: false };
+  return { keys: checkOptions(() => parseKeyList(options.keys!)), allKeys: false };
 }
 
 async function resolveEnvironmentByName(
@@ -216,6 +292,7 @@ async function resolveEnvironmentByName(
     const available = environments.map((e) => e.name).join(", ");
     throw new AccessCommandError(
       `Environment "${name}" not found.${available ? ` Available: ${available}` : ""}`,
+      "environment_not_found",
     );
   }
   return match;
@@ -255,14 +332,12 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
     const { keys, allKeys } = parseSelection(options);
-    const durationMs = parseDuration(options.duration);
+    const durationMs = checkOptions(() => parseDuration(options.duration));
     await requireSession();
 
-    const projectId = await resolveProjectIdWithConfig(options.project);
-    if (!projectId) throw new AccessCommandError(PROJECT_ID_REQUIRED_MESSAGE);
+    const projectId = await requireProjectId(options.project);
 
-    if (spinner) spinner.text = "Sending access request...";
-    const request = await submitAccessRequest(accessApi(), {
+    const input = {
       projectId,
       environment: options.environment,
       folder: options.folder,
@@ -270,7 +345,11 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
       allKeys,
       durationMs,
       reason: options.reason,
-    });
+    };
+    checkOptions(() => validateRequestInput(input));
+
+    if (spinner) spinner.text = "Sending access request...";
+    const request = await submitAccessRequest(accessApi(), input);
     trackEvent("cli_access_requested", {
       key_count: keys.length,
       all_keys: allKeys,
@@ -278,7 +357,7 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
     });
 
     if (options.json) {
-      console.log(JSON.stringify(toRequestJson(request), null, 2));
+      printJson(toRequestJson(request));
       return;
     }
 
@@ -293,26 +372,35 @@ export async function accessProtect(
   options: AccessProtectOptions,
   isProtected = true,
 ): Promise<void> {
-  const spinner = ora("Checking authentication...").start();
+  const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
     await requireSession();
-    const projectId = await resolveProjectIdWithConfig(options.project);
-    if (!projectId) throw new AccessCommandError(PROJECT_ID_REQUIRED_MESSAGE);
+    const projectId = await requireProjectId(options.project);
     const api = getApi();
-    spinner.text = isProtected ? "Protecting environment..." : "Removing protection...";
+    if (spinner) {
+      spinner.text = isProtected ? "Protecting environment..." : "Removing protection...";
+    }
     const environment = await resolveEnvironmentByName(api, projectId, options.environment);
-    await api.setEnvironmentProtection(environment.id, isProtected);
+    const result = await api.setEnvironmentProtection(environment.id, isProtected);
     trackEvent("cli_environment_protection_updated", {
       protected: isProtected,
       environment_id: environment.id,
     });
-    spinner.succeed(
+    if (options.json) {
+      printJson({
+        projectId,
+        environment: environment.name,
+        isProtected: result.isProtected,
+      });
+      return;
+    }
+    spinner?.succeed(
       isProtected
         ? `"${toTerminalText(environment.name)}" is now protected. Reads need an approved grant or break-glass override.`
         : `"${toTerminalText(environment.name)}" is no longer protected`,
     );
   } catch (err) {
-    await fail(spinner, err);
+    await (options.json ? failWithJson(err) : fail(spinner, err));
   }
 }
 
@@ -324,13 +412,11 @@ export async function accessOverride(options: AccessOverrideOptions): Promise<vo
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
     const { keys, allKeys } = parseSelection(options);
-    const durationMs = parseOverrideDuration(options.duration);
+    const durationMs = checkOptions(() => parseOverrideDuration(options.duration));
     await requireSession();
-    const projectId = await resolveProjectIdWithConfig(options.project);
-    if (!projectId) throw new AccessCommandError(PROJECT_ID_REQUIRED_MESSAGE);
+    const projectId = await requireProjectId(options.project);
 
-    if (spinner) spinner.text = "Recording break-glass override...";
-    const request = await submitOverride(accessApi(), {
+    const input = {
       projectId,
       environment: options.environment,
       folder: options.folder,
@@ -338,11 +424,15 @@ export async function accessOverride(options: AccessOverrideOptions): Promise<vo
       allKeys,
       durationMs,
       reason: options.reason,
-    });
+    };
+    checkOptions(() => validateOverrideInput(input));
+
+    if (spinner) spinner.text = "Recording break-glass override...";
+    const request = await submitOverride(accessApi(), input);
     trackEvent("cli_access_override", { key_count: keys.length, all_keys: allKeys });
 
     if (options.json) {
-      console.log(JSON.stringify(toRequestJson(request), null, 2));
+      printJson(toRequestJson(request));
       return;
     }
 
@@ -437,7 +527,7 @@ export async function accessList(options: AccessListOptions): Promise<void> {
     spinner?.stop();
 
     if (options.json) {
-      console.log(JSON.stringify({ incoming, outgoing: own.map(toRequestJson) }, null, 2));
+      printJson({ incoming, outgoing: own.map(toRequestJson) });
       return;
     }
 
@@ -537,34 +627,42 @@ export async function accessApprove(id: string, options: AccessApproveOptions): 
   }
 }
 
-export async function accessDeny(id: string): Promise<void> {
-  const spinner = ora("Checking authentication...").start();
+export async function accessDeny(id: string, options: AccessDecisionOptions = {}): Promise<void> {
+  const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
     await requireSession();
-    spinner.text = "Denying request...";
-    await accessApi().deny(id);
+    if (spinner) spinner.text = "Denying request...";
+    const { status } = await accessApi().deny(id);
     trackEvent("cli_access_denied", {});
-    spinner.succeed("Request denied");
+    if (options.json) {
+      printJson({ id, status });
+      return;
+    }
+    spinner?.succeed("Request denied");
   } catch (err) {
-    await fail(spinner, err);
+    await (options.json ? failWithJson(err) : fail(spinner, err));
   }
 }
 
-export async function accessRevoke(id: string): Promise<void> {
-  const spinner = ora("Checking authentication...").start();
+export async function accessRevoke(id: string, options: AccessDecisionOptions = {}): Promise<void> {
+  const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
     await requireSession();
-    spinner.text = "Revoking...";
+    if (spinner) spinner.text = "Revoking...";
     const { status } = await accessApi().revoke(id);
     trackEvent("cli_access_revoked", { status });
+    if (options.json) {
+      printJson({ id, status });
+      return;
+    }
     const messages = {
       revoked: "Grant revoked. Values already read can't be recalled; rotate them if needed.",
       denied: "Request denied",
       cancelled: "Request withdrawn",
     };
-    spinner.succeed(messages[status]);
+    spinner?.succeed(messages[status]);
   } catch (err) {
-    await fail(spinner, err);
+    await (options.json ? failWithJson(err) : fail(spinner, err));
   }
 }
 
@@ -607,8 +705,8 @@ export interface AccessHandlers {
   request(options: AccessRequestOptions): Promise<void>;
   list(options: AccessListOptions): Promise<void>;
   approve(id: string, options: AccessApproveOptions): Promise<void>;
-  deny(id: string): Promise<void>;
-  revoke(id: string): Promise<void>;
+  deny(id: string, options: AccessDecisionOptions): Promise<void>;
+  revoke(id: string, options: AccessDecisionOptions): Promise<void>;
   run(id: string, command: string[], options: AccessRunOptions): Promise<void>;
   protect(options: AccessProtectOptions): Promise<void>;
   unprotect(options: AccessProtectOptions): Promise<void>;
@@ -684,6 +782,7 @@ export function registerAccessCommands(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
     )
+    .option("--json", "Output machine-readable JSON")
     .action((options: AccessProtectOptions) => handlers.protect(options));
 
   access
@@ -694,6 +793,7 @@ export function registerAccessCommands(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
     )
+    .option("--json", "Output machine-readable JSON")
     .action((options: AccessProtectOptions) => handlers.unprotect(options));
 
   access
@@ -736,13 +836,15 @@ export function registerAccessCommands(
     .command("deny")
     .description("Deny a pending request (owner, or an eligible project member)")
     .argument("<id>", "Access request ID")
-    .action((id: string) => handlers.deny(id));
+    .option("--json", "Output machine-readable JSON")
+    .action((id: string, options: AccessDecisionOptions) => handlers.deny(id, options));
 
   access
     .command("revoke")
     .description("Revoke a grant (owner) or withdraw your own request")
     .argument("<id>", "Access request ID")
-    .action((id: string) => handlers.revoke(id));
+    .option("--json", "Output machine-readable JSON")
+    .action((id: string, options: AccessDecisionOptions) => handlers.revoke(id, options));
 
   access
     .command("run")

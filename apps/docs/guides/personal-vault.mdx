@@ -43,6 +43,27 @@ relic vault update ITEM_ID
 
 Updating an item keeps its ID and links. A full replacement with `--stdin` must preserve linked fields. An edit based on an old revision fails; reload the item before trying again. `relic vault delete ITEM_ID` removes the item and its links after confirmation. This doesn't revoke the credential at its provider.
 
+### Update or delete from a script
+
+To change part of an item, pipe the changes as JSON to `--stdin --merge`:
+
+```bash
+your-script | relic vault update ITEM_ID --stdin --merge --if-revision 3 --json
+```
+
+```json
+{
+  "name": "Example login",
+  "fields": { "username": "<new-username>", "url": null }
+}
+```
+
+The piped document can contain `name`, `fields`, or both. `null` removes a field, and everything you leave out stays the same. A linked or required field can't be removed.
+
+`--if-revision` makes the update fail when the item is no longer at that revision. `relic vault list --json` shows the current `revision`.
+
+`relic vault delete ITEM_ID --yes --json` prints `{ "id": "...", "deleted": true }`. `--json` needs `--yes`.
+
 ## Check expiration dates
 
 ```bash
@@ -103,6 +124,8 @@ relic vault link ITEM_ID -e development --profile api --field value --as STRIPE_
 relic shell --profile api --personal
 relic vault unlink ITEM_ID -e development --profile api --as STRIPE_SECRET_KEY
 ```
+
+`vault unlink --json` prints the item's metadata and the removed links in `removed`.
 
 Links are private. Each one targets a project and environment ID, plus a profile, folder or the environment root. A root link doesn't follow you into a profile. Use `--override` only when the exact output already exists. A conflicting, stale or empty selection fails instead of silently choosing another value.
 

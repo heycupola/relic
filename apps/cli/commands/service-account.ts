@@ -1,6 +1,6 @@
 import { getPasswordFromStorage } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
-import { getApi, type ServiceAccount, UPGRADE_URL } from "../lib/api";
+import { getApi, type ProtectedApi, type ServiceAccount, UPGRADE_URL } from "../lib/api";
 import {
   failWithUpgradePrompt,
   hasActiveSession,
@@ -11,6 +11,8 @@ import {
   parseConvexError,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
+import { type Failure, toFailure } from "../lib/failure";
+import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
@@ -31,6 +33,12 @@ export interface ServiceAccountCreateOptions extends OidcOptions {
   project?: string;
   name: string;
   expiresIn?: string;
+  json?: boolean;
+}
+
+export interface ServiceAccountListOptions {
+  project?: string;
+  json?: boolean;
 }
 
 interface OidcArgs {
@@ -39,25 +47,86 @@ interface OidcArgs {
   oidcAudience?: string;
 }
 
-async function handleError(spinner: Ora, err: unknown): Promise<never> {
+export interface ServiceAccountDeps {
+  hasSession(): Promise<boolean>;
+  resolveProjectId(projectId?: string): Promise<string | null>;
+  getApi(): Pick<
+    ProtectedApi,
+    | "getFullUser"
+    | "getProject"
+    | "createServiceAccount"
+    | "listServiceAccounts"
+    | "revokeServiceAccount"
+  >;
+  getPassword(): Promise<string | null>;
+  exit(code: number): Promise<never>;
+}
+
+const defaultDeps: ServiceAccountDeps = {
+  hasSession: hasActiveSession,
+  resolveProjectId: resolveProjectIdWithConfig,
+  getApi,
+  getPassword: getPasswordFromStorage,
+  exit: exitWithTelemetry,
+};
+
+export class ServiceAccountCommandError extends Error {
+  constructor(
+    message: string,
+    readonly code: JsonErrorCode = "failed",
+  ) {
+    super(message);
+  }
+}
+
+function invalidOption(message: string): ServiceAccountCommandError {
+  return new ServiceAccountCommandError(message, "invalid_option");
+}
+
+function toServiceAccountFailure(err: unknown): Failure {
+  const { code, message } = parseConvexError(err);
+  // The upgrade prompt of the text output can wait for Enter, so JSON names the page instead.
+  return code === "PRO_PLAN_REQUIRED"
+    ? {
+        code: "plan_required",
+        message: `${message} Upgrade at ${UPGRADE_URL}`,
+        upgradeUrl: UPGRADE_URL,
+      }
+    : toFailure(err);
+}
+
+async function handleError(
+  spinner: Ora | null,
+  err: unknown,
+  deps: ServiceAccountDeps,
+): Promise<never> {
+  if (!spinner) {
+    printJsonError(toServiceAccountFailure(err));
+    return deps.exit(1);
+  }
   const parsed = parseConvexError(err);
   if (parsed.code === "PRO_PLAN_REQUIRED") {
     await failWithUpgradePrompt(spinner, parsed.message, UPGRADE_URL);
   }
   spinner.fail(parsed.message);
-  return exitWithTelemetry(1);
+  return deps.exit(1);
 }
 
-async function requireSession(): Promise<void> {
-  if (!(await hasActiveSession())) {
-    throw new Error(NOT_LOGGED_IN_MESSAGE);
+/** Null with `--json`, where nothing may reach stderr. */
+function startSpinner(json: boolean | undefined): Ora | null {
+  return json ? null : ora("Checking authentication...").start();
+}
+
+async function requireSession(deps: ServiceAccountDeps): Promise<void> {
+  if (!(await deps.hasSession())) {
+    throw new ServiceAccountCommandError(NOT_LOGGED_IN_MESSAGE, "not_logged_in");
   }
 }
 
-async function requireProjectId(projectOption?: string): Promise<string> {
-  const projectId = await resolveProjectIdWithConfig(projectOption);
+async function requireProjectId(deps: ServiceAccountDeps, projectOption?: string): Promise<string> {
+  const projectId = await deps.resolveProjectId(projectOption);
   if (!projectId) {
-    throw new Error(PROJECT_ID_REQUIRED_MESSAGE);
+    throw new ServiceAccountCommandError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
   }
   return projectId;
 }
@@ -77,16 +146,16 @@ const DEFAULT_OIDC_AUDIENCE = "relic";
 
 export function resolveOidcArgs(options: OidcOptions): OidcArgs {
   if (options.github && options.gitlab) {
-    throw new Error("Cannot use both --github and --gitlab.");
+    throw invalidOption("Cannot use both --github and --gitlab.");
   }
 
   if (options.branch !== undefined && !options.github && !options.gitlab) {
-    throw new Error("--branch requires --github or --gitlab.");
+    throw invalidOption("--branch requires --github or --gitlab.");
   }
 
   if (options.github) {
     if (!isValidPath(options.github, 2, 2)) {
-      throw new Error("--github must be in the format org/repo (e.g. myorg/myrepo).");
+      throw invalidOption("--github must be in the format org/repo (e.g. myorg/myrepo).");
     }
     const branch = options.branch ?? "*";
     const ref = branch === "*" ? "*" : `ref:refs/heads/${branch}`;
@@ -100,7 +169,9 @@ export function resolveOidcArgs(options: OidcOptions): OidcArgs {
   if (options.gitlab) {
     // GitLab project paths may include nested subgroups: group/subgroup/.../project.
     if (!isValidPath(options.gitlab, 2, 21)) {
-      throw new Error("--gitlab must be in the format group/project or group/subgroup/project.");
+      throw invalidOption(
+        "--gitlab must be in the format group/project or group/subgroup/project.",
+      );
     }
     const branch = options.branch ?? "*";
     const ref = branch === "*" ? "*" : `ref_type:branch:ref:${branch}`;
@@ -126,7 +197,7 @@ export function resolveExpiresAt(expiresIn?: string, now = Date.now()): number |
   const trimmed = expiresIn.trim();
   const days = /^\d+$/.test(trimmed) ? Number(trimmed) : Number.NaN;
   if (!Number.isInteger(days) || days < 1 || days > MAX_EXPIRES_IN_DAYS) {
-    throw new Error(
+    throw invalidOption(
       `--expires-in must be a whole number of days between 1 and ${MAX_EXPIRES_IN_DAYS}.`,
     );
   }
@@ -137,6 +208,7 @@ export interface ServiceAccountRevokeOptions {
   project?: string;
   name?: string;
   id?: string;
+  json?: boolean;
 }
 
 /** Picks the account to revoke by id or name, preferring active ones and refusing to guess. */
@@ -146,28 +218,32 @@ export function selectServiceAccountToRevoke(
 ): ServiceAccount {
   if (options.id) {
     const byId = accounts.find((sa) => sa.id === options.id);
-    if (!byId) throw new Error(`Service account with id "${options.id}" not found.`);
-    if (byId.revokedAt) throw new Error(`Service account "${byId.name}" is already revoked.`);
+    if (!byId) {
+      throw new ServiceAccountCommandError(`Service account with id "${options.id}" not found.`);
+    }
+    if (byId.revokedAt) {
+      throw new ServiceAccountCommandError(`Service account "${byId.name}" is already revoked.`);
+    }
     return byId;
   }
 
   const name = options.name;
   if (!name) {
-    throw new Error("Specify the service account with --name <name> or --id <id>.");
+    throw invalidOption("Specify the service account with --name <name> or --id <id>.");
   }
 
   const matches = accounts.filter((sa) => sa.name === name);
   if (matches.length === 0) {
-    throw new Error(`Service account "${name}" not found.`);
+    throw new ServiceAccountCommandError(`Service account "${name}" not found.`);
   }
 
   const active = matches.filter((sa) => !sa.revokedAt);
   if (active.length === 0) {
-    throw new Error(`Service account "${name}" is already revoked.`);
+    throw new ServiceAccountCommandError(`Service account "${name}" is already revoked.`);
   }
   if (active.length > 1) {
     const ids = active.map((sa) => `${sa.id} (${sa.tokenPrefix}...)`).join(", ");
-    throw new Error(
+    throw new ServiceAccountCommandError(
       `Multiple active service accounts are named "${name}": ${ids}. Use --id <id> to choose one.`,
     );
   }
@@ -215,35 +291,58 @@ function renderOidcInstructions(options: OidcOptions, oidcArgs: OidcArgs, to: ui
   }
 }
 
-export async function serviceAccountCreate(options: ServiceAccountCreateOptions) {
-  const spinner = ora("Checking authentication...").start();
+function toIso(timestamp?: number): string | null {
+  return timestamp === undefined ? null : new Date(timestamp).toISOString();
+}
+
+function toServiceAccountJson(account: ServiceAccount) {
+  return {
+    id: account.id,
+    name: account.name,
+    publicKey: account.publicKey,
+    tokenPrefix: account.tokenPrefix,
+    oidcIssuer: account.oidcIssuer ?? null,
+    oidcSubjectPattern: account.oidcSubjectPattern ?? null,
+    oidcAudience: account.oidcAudience ?? null,
+    expiresAt: toIso(account.expiresAt),
+    revokedAt: toIso(account.revokedAt),
+    lastUsedAt: toIso(account.lastUsedAt),
+    createdAt: new Date(account.createdAt).toISOString(),
+  };
+}
+
+export async function serviceAccountCreate(
+  options: ServiceAccountCreateOptions,
+  deps: ServiceAccountDeps = defaultDeps,
+) {
+  const spinner = startSpinner(options.json);
 
   try {
     const oidcArgs = resolveOidcArgs(options);
     const expiresAt = resolveExpiresAt(options.expiresIn);
 
-    await requireSession();
+    await requireSession(deps);
 
-    spinner.text = "Verifying password...";
-    const password = await getPasswordFromStorage();
+    if (spinner) spinner.text = "Verifying password...";
+    const password = await deps.getPassword();
     if (!password) {
-      throw new Error(NO_PASSWORD_MESSAGE);
+      throw new ServiceAccountCommandError(NO_PASSWORD_MESSAGE, "password_required");
     }
 
-    spinner.text = "Loading configuration...";
-    const projectId = await requireProjectId(options.project);
+    if (spinner) spinner.text = "Loading configuration...";
+    const projectId = await requireProjectId(deps, options.project);
 
-    spinner.text = "Fetching project details...";
-    const api = getApi();
+    if (spinner) spinner.text = "Fetching project details...";
+    const api = deps.getApi();
     const user = await api.getFullUser();
 
     if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
-      throw new Error(NO_KEYS_MESSAGE);
+      throw new ServiceAccountCommandError(NO_KEYS_MESSAGE, "no_keys");
     }
 
     const project = await api.getProject(projectId);
 
-    spinner.text = "Generating service account keys...";
+    if (spinner) spinner.text = "Generating service account keys...";
     const { createServiceAccountKeys, unwrapProjectKey, wrapAESKeyWithRSA, importPublicKey } =
       await import("@repo/crypto");
     const { generateServiceToken, extractServiceTokenPrefix, hashKey } =
@@ -265,8 +364,8 @@ export async function serviceAccountCreate(options: ServiceAccountCreateOptions)
     const saPublicKey = await importPublicKey(saKeys.publicKey);
     const encryptedProjectKey = await wrapAESKeyWithRSA(projectKey, saPublicKey);
 
-    spinner.text = "Creating service account...";
-    await api.createServiceAccount({
+    if (spinner) spinner.text = "Creating service account...";
+    const created = await api.createServiceAccount({
       projectId,
       name: options.name,
       publicKey: saKeys.publicKey,
@@ -279,13 +378,26 @@ export async function serviceAccountCreate(options: ServiceAccountCreateOptions)
       ...oidcArgs,
     });
 
-    spinner.succeed("Service account created");
-
-    renderServiceToken(rawToken, options, oidcArgs);
+    if (spinner) {
+      spinner.succeed("Service account created");
+      renderServiceToken(rawToken, options, oidcArgs);
+    } else {
+      printJson({
+        id: created.id,
+        // The server stores the name trimmed.
+        name: options.name.trim(),
+        tokenPrefix: created.tokenPrefix,
+        token: rawToken,
+        expiresAt: toIso(expiresAt),
+        oidcIssuer: oidcArgs.oidcIssuer ?? null,
+        oidcSubjectPattern: oidcArgs.oidcSubjectPattern ?? null,
+        oidcAudience: oidcArgs.oidcAudience ?? null,
+      });
+    }
 
     trackEvent("service_account_created", { hasOidc: !!oidcArgs.oidcIssuer });
   } catch (err) {
-    await handleError(spinner, err);
+    await handleError(spinner, err, deps);
   }
 }
 
@@ -345,43 +457,54 @@ export function renderServiceAccounts(
   }
 }
 
-export async function serviceAccountList(options: { project?: string }) {
-  const spinner = ora("Checking authentication...").start();
+export async function serviceAccountList(
+  options: ServiceAccountListOptions,
+  deps: ServiceAccountDeps = defaultDeps,
+) {
+  const spinner = startSpinner(options.json);
 
   try {
-    await requireSession();
-    const projectId = await requireProjectId(options.project);
+    await requireSession(deps);
+    const projectId = await requireProjectId(deps, options.project);
 
-    spinner.text = "Fetching service accounts...";
-    const accounts = await getApi().listServiceAccounts(projectId);
+    if (spinner) spinner.text = "Fetching service accounts...";
+    const accounts = await deps.getApi().listServiceAccounts(projectId);
 
+    if (!spinner) {
+      printJson(accounts.map(toServiceAccountJson));
+      return;
+    }
     spinner.stop();
 
     renderServiceAccounts(accounts);
   } catch (err) {
-    await handleError(spinner, err);
+    await handleError(spinner, err, deps);
   }
 }
 
-export async function serviceAccountRevoke(options: ServiceAccountRevokeOptions) {
-  const spinner = ora("Checking authentication...").start();
+export async function serviceAccountRevoke(
+  options: ServiceAccountRevokeOptions,
+  deps: ServiceAccountDeps = defaultDeps,
+) {
+  const spinner = startSpinner(options.json);
 
   try {
-    await requireSession();
-    const projectId = await requireProjectId(options.project);
+    await requireSession(deps);
+    const projectId = await requireProjectId(deps, options.project);
 
-    spinner.text = "Fetching service accounts...";
-    const api = getApi();
+    if (spinner) spinner.text = "Fetching service accounts...";
+    const api = deps.getApi();
     const accounts = await api.listServiceAccounts(projectId);
     const target = selectServiceAccountToRevoke(accounts, options);
 
-    spinner.text = "Revoking service account...";
+    if (spinner) spinner.text = "Revoking service account...";
     await api.revokeServiceAccount(target.id);
 
-    spinner.succeed(`Revoked service account "${target.name}"`);
+    if (spinner) spinner.succeed(`Revoked service account "${target.name}"`);
+    else printJson({ id: target.id, name: target.name, revoked: true });
 
     trackEvent("service_account_revoked", {});
   } catch (err) {
-    await handleError(spinner, err);
+    await handleError(spinner, err, deps);
   }
 }

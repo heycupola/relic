@@ -74,10 +74,20 @@ function cutValue(value: string): string {
   return line.length > MAX_VALUE_LENGTH ? `${line.slice(0, MAX_VALUE_LENGTH - 1)}…` : line;
 }
 
+/** With `only`, a reveal covers that one version and the others stay as they are without it. */
+function isRevealed(
+  row: HistoryRow,
+  values: Map<number, string> | null,
+  only: number | undefined,
+): row is HistoryRow & { version: number } {
+  return values !== null && row.version !== null && (only === undefined || row.version === only);
+}
+
 export function renderHistoryTable(
   rows: HistoryRow[],
   values: Map<number, string> | null,
   now = Date.now(),
+  only?: number,
 ): string[] {
   return formatTable(
     [
@@ -93,8 +103,8 @@ export function renderHistoryTable(
       row.changeType,
       formatRelativeTime(row.changedAt, now),
       truncate(row.changedBy, 32),
-      values && row.version !== null
-        ? cutValue(values.get(row.version) ?? "")
+      isRevealed(row, values, only)
+        ? cutValue(values?.get(row.version) ?? "")
         : row.encryptedValue
           ? MASKED_VALUE
           : "-",
@@ -107,6 +117,7 @@ export function toHistoryJson(
   rows: HistoryRow[],
   values: Map<number, string> | null,
   location: { environment: string; folder?: string },
+  only?: number,
 ) {
   return {
     key: history.secret.key,
@@ -120,7 +131,7 @@ export function toHistoryJson(
       changeType: row.changeType,
       changedAt: new Date(row.changedAt).toISOString(),
       changedBy: row.changedBy,
-      ...(values && row.version !== null ? { value: values.get(row.version) ?? null } : {}),
+      ...(isRevealed(row, values, only) ? { value: values?.get(row.version) ?? null } : {}),
     })),
   };
 }

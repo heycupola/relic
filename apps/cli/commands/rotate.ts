@@ -16,6 +16,7 @@ import {
 } from "../lib/cli";
 import { findConfig, type RelicConfig } from "../lib/config";
 import { decryptSecretValue, encryptSecretValue } from "../lib/crypto";
+import { findByIdOrName } from "../lib/location";
 import { createDefaultDeps } from "../lib/push/deps";
 import { executeRotation } from "../lib/rotate/execute";
 import { findRotationAdapterFactory, supportedRotationProviders } from "../lib/rotate/index";
@@ -161,8 +162,11 @@ export default async function rotate(key: string, options: RotateCommandOptions)
     const envData = await api.getEnvironmentData(environment.id);
     let folder: (typeof envData.folders)[number] | undefined;
     if (options.folder) {
-      folder = envData.folders.find(
-        (entry) => entry.name.toLowerCase() === options.folder!.toLowerCase(),
+      const typed = options.folder.toLowerCase();
+      folder = findByIdOrName(
+        envData.folders,
+        options.folder,
+        (entry) => entry.name.toLowerCase() === typed,
       );
       if (!folder) {
         const available = envData.folders.map((entry) => entry.name).join(", ");

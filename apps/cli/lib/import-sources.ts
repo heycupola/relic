@@ -80,8 +80,10 @@ export class ImportSourceError extends Error {
   }
 }
 
-async function defaultExec(cmd: string[]): Promise<ExecResult> {
-  const proc = Bun.spawn(cmd, { stdin: "inherit", stdout: "pipe", stderr: "pipe" });
+type ChildStdin = "inherit" | "ignore";
+
+async function defaultExec(cmd: string[], stdin: ChildStdin): Promise<ExecResult> {
+  const proc = Bun.spawn(cmd, { stdin, stdout: "pipe", stderr: "pipe" });
   const [stdout, stderr, exitCode] = await Promise.all([
     new Response(proc.stdout).text(),
     new Response(proc.stderr).text(),
@@ -96,9 +98,12 @@ async function defaultReadFile(path: string): Promise<string | null> {
   return await file.text();
 }
 
-export function createDefaultSourceDeps(): SourceDeps {
+/** `childStdin: "ignore"` keeps a provider's CLI from waiting for input that nobody can give. */
+export function createDefaultSourceDeps({
+  childStdin = "inherit",
+}: { childStdin?: ChildStdin } = {}): SourceDeps {
   return {
-    exec: defaultExec,
+    exec: (cmd) => defaultExec(cmd, childStdin),
     fetch: (url, init) => fetch(url, init),
     readFile: defaultReadFile,
     readStdin: () => Bun.stdin.text(),
