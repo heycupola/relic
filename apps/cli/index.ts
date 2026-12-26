@@ -69,6 +69,7 @@ import {
   wantsJson,
 } from "./lib/help";
 import { printJsonError } from "./lib/json";
+import { registerPasswordPrompt } from "./lib/password-prompt";
 import { ProfileError } from "./lib/profiles";
 import type { PushOptions } from "./lib/push/types";
 import * as ui from "./lib/ui";
@@ -730,6 +731,8 @@ program
   });
 
 program.command("upgrade").description("Upgrade Relic to the latest version").action(upgrade);
+
+registerPasswordPrompt(program);
 
 try {
   await program.parseAsync();

@@ -8,7 +8,6 @@ import {
   getCachedUserKeys,
   getPasswordFromStorage,
   getUserKeyCacheDb,
-  hasPassword,
   validateSession,
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
@@ -623,12 +622,8 @@ async function prepareWithSession(
   }
 
   spinner.text = "Verifying password...";
-  if (!(await hasPassword())) {
-    throw new Error(NO_PASSWORD_MESSAGE);
-  }
-
   if (!(await getPasswordFromStorage())) {
-    throw new Error("Could not retrieve password. Run `relic login` to re-authenticate.");
+    throw new Error(NO_PASSWORD_MESSAGE);
   }
 
   spinner.text = "Loading configuration...";

@@ -36,17 +36,22 @@ Authentication and session management for Relic. Handles device code OAuth, JWT 
 
 ### Password
 
-| Export                                                                | Description                           |
-| --------------------------------------------------------------------- | ------------------------------------- |
-| `getPasswordFromStorage()`                                            | Read password (env > keychain > file) |
-| `savePassword(password, account?)`                                    | Save to keychain, fallback to file    |
-| `clearPassword()`                                                     | Remove from keychain and file         |
-| `hasPassword()`                                                       | Check if password exists              |
-| `isPasswordFromEnv()`                                                 | Whether `RELIC_PASSWORD` is set       |
-| `verifyPassword(password)`                                            | Compare with stored password          |
-| `verifyPasswordWithExistingKeys(password, encryptedPrivateKey, salt)` | Decrypt private key to verify         |
-| `validatePassword(password)`                                          | Validation result                     |
-| `checkPasswordRequirements(password)`                                 | Requirement checklist                 |
+| Export                                                                | Description                                                                    |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------ |
+| `getStoredPassword()`                                                 | Read password (env > process memory > keychain), never asks                    |
+| `getPasswordFromStorage()`                                            | The same, then the registered prompt where there is no keychain                |
+| `setPasswordPrompt(prompt)`                                           | Register how to ask a person, or `null` for nobody                             |
+| `savePassword(password, account?)`                                    | Hold in memory and save to keychain. `false` when the keychain did not take it |
+| `isKeychainAvailable()`                                               | Whether the keychain could be read                                             |
+| `wasPasswordTyped()`                                                  | Whether the password came from the prompt                                      |
+| `clearPassword()`                                                     | Remove from memory, the keychain, and the old file                             |
+| `createPasswordStore(options?)`                                       | A store with its own state, for tests                                          |
+| `hasPassword()`                                                       | Check if password exists                                                       |
+| `isPasswordFromEnv()`                                                 | Whether `RELIC_PASSWORD` is set                                                |
+| `verifyPassword(password)`                                            | Compare with stored password                                                   |
+| `verifyPasswordWithExistingKeys(password, encryptedPrivateKey, salt)` | Decrypt private key to verify                                                  |
+| `validatePassword(password)`                                          | Validation result                                                              |
+| `checkPasswordRequirements(password)`                                 | Requirement checklist                                                          |
 
 ### User Key Cache
 
@@ -61,11 +66,12 @@ Pass the database returned by `await getUserKeyCacheDb()` to the cache helpers. 
 
 ### Errors
 
-| Export                | Description     |
-| --------------------- | --------------- |
-| `AuthenticationError` | Base auth error |
-| `SessionExpiredError` | Session expired |
-| `InvalidJwtError`     | No valid JWT    |
+| Export                         | Description                    |
+| ------------------------------ | ------------------------------ |
+| `AuthenticationError`          | Base auth error                |
+| `SessionExpiredError`          | Session expired                |
+| `InvalidJwtError`              | No valid JWT                   |
+| `PasswordPromptCancelledError` | The person entered no password |
 
 ### Helpers
 
@@ -88,20 +94,20 @@ Pass the database returned by `await getUserKeyCacheDb()` to the cache helpers. 
 
 1. `RELIC_PASSWORD` environment variable
 2. System keychain (`com.relic.tui`): macOS Keychain, libsecret, or Windows Credential Manager
-3. `password` file in the config directory
+
+A password that the process already holds comes before the keychain. Where the keychain can't be read, `getPasswordFromStorage()` asks through the prompt of `setPasswordPrompt()`, once per process, and throws `PasswordPromptCancelledError` when the person cancels. The password is never written to a file.
 
 ## Storage
 
 | File                 | Location           | Format                                                                        |
 | -------------------- | ------------------ | ----------------------------------------------------------------------------- |
 | `session.json`       | `~/.config/relic/` | JSON (`sessionToken`, `tokenType`, `expiresAt`, `jwtToken?`, `jwtExpiresAt?`) |
-| `password`           | `~/.config/relic/` | Plaintext                                                                     |
 | `password-meta.json` | `~/.config/relic/` | Account ID, optional email, and save timestamp when an account is supplied    |
 | `relic.db`           | `~/.config/relic/` | SQLite with `user_keys` table                                                 |
 
 On Windows, `~/.config/relic/` is replaced with `%APPDATA%/relic/`.
 
-The `password` fallback is written with mode `0600` on Unix. On Windows, `restrictToCurrentUser` removes inherited ACEs and grants access only to the current user's SID via `icacls` (best-effort).
+Older versions wrote a plaintext `password` file where the keychain failed. It is moved into a keychain that works and is empty, and deleted when the keychain holds the same password. Without a keychain it is not read as a password, and it is deleted only once the same password was typed. `savePassword()` and `clearPassword()` delete it too.
 
 `session.json` and `password-meta.json` are replaced in one step (`replaceFile` writes a `0600` temporary file beside the target and renames it over), and read in one step. Commands run side by side, and one that reads half a file takes it for no session. `clearSession` and `clearPassword` also remove a temporary file that a stopped write left behind.
 

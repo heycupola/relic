@@ -1,4 +1,4 @@
-import { getPasswordFromStorage } from "@repo/auth";
+import { getPasswordFromStorage, wasPasswordTyped } from "@repo/auth";
 import {
   decryptSecret,
   type EncryptedSecret,
@@ -40,7 +40,9 @@ export async function getProjectKey(
 
     if (errorMessage.includes("DECRYPTION_FAILED") || errorMessage.includes("incorrect password")) {
       throw new ProjectKeyError(
-        "Failed to decrypt project key. Your stored password may be incorrect.",
+        wasPasswordTyped()
+          ? "Incorrect master password."
+          : "Failed to decrypt project key. Your stored password may be incorrect.",
         "DECRYPTION_FAILED",
         error instanceof Error ? error : new Error(String(error)),
       );

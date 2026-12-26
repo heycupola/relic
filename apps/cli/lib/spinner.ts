@@ -8,6 +8,20 @@ export type { Ora } from "ora";
 
 const LANDING_MS = 30;
 
+const spinners = new Set<Ora>();
+
+/**
+ * Stops the spinners that are spinning, so that a prompt has the terminal to itself. The
+ * returned function starts them again.
+ */
+export function pauseSpinners(): () => void {
+  const paused = [...spinners].filter((spinner) => spinner.isSpinning);
+  for (const spinner of paused) spinner.stop();
+  return () => {
+    for (const spinner of paused) spinner.start();
+  };
+}
+
 interface DotOptions {
   /** Lets the dots land as a tick, which takes 180 ms. Off where a command waits to start. */
   landing?: boolean;
@@ -24,6 +38,7 @@ export default function dots(options?: string | Options, { landing = true }: Dot
   // ora divides by the width to know how many lines to clear, and with 0 it clears without end.
   const hasNoWidth = () => stream.columns === 0;
   const spinner = ora(hasNoWidth() ? { ...settings, isEnabled: false } : settings);
+  spinners.add(spinner);
   // Only a spinner that animates draws again, and its terminal can lose its width later.
   if (spinner.isEnabled) {
     const render = spinner.render.bind(spinner);

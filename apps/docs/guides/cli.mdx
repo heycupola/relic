@@ -34,9 +34,9 @@ Use `code` in scripts. The text of `message` can change.
 | `not_logged_in`         | There is no valid session. Run `relic login`                                                                                        |
 | `login_denied`          | The sign-in was denied in the browser, from [`relic login --json`](#relic-login)                                                    |
 | `login_expired`         | The sign-in code expired before it was approved, from `relic login --json`                                                          |
-| `password_required`     | No master password is stored on this device. Run [`relic password unlock`](#relic-password-unlock)                                  |
+| `password_required`     | No master password is stored on this device, or nobody could be asked for it. Run [`relic password unlock`](#relic-password-unlock) |
 | `password_incorrect`    | The stored master password, or the one you entered, doesn't decrypt the account's private key                                       |
-| `password_not_saved`    | The password was created or changed, but couldn't be stored on this device. Run `relic password unlock`                             |
+| `password_not_saved`    | This device couldn't store the password, from `relic password set`, `change` and [`unlock`](#relic-password-unlock)                 |
 | `no_keys`               | The account has no encryption keys yet. Run [`relic password set`](#relic-password-set)                                             |
 | `keys_exist`            | The account already has encryption keys, from `relic password set`. Run `relic password unlock`                                     |
 | `network`               | The server couldn't be reached, timed out, or answered with a server error. Your session is not affected                            |
@@ -251,7 +251,7 @@ printf '{"currentPassword":"...","newPassword":"..."}' | relic password change -
 | `--stdin` | Read current and new passwords from stdin as JSON or two lines |
 | `--json`  | Print `{"status":"changed"}` as JSON (requires stdin input)    |
 
-The new password must meet the same requirements as password setup. Changing your password re-encrypts your private key with a fresh salt; project keys and secrets are unchanged. The new password is saved in your local keychain or password file when possible. If it cannot be saved locally, Relic clears the stale stored password and fails with `password_not_saved`. The password was changed by then, so run `relic password unlock` with the new one.
+The new password must meet the same requirements as password setup. Changing your password re-encrypts your private key with a fresh salt; project keys and secrets are unchanged. The new password is saved in your system keychain. [Without a keychain](/configuration/security#where-it-is-stored) the command succeeds and saves nothing. With `password_not_saved`, the password was changed but the stale stored password had to be cleared, so run `relic password unlock` with the new one.
 
 ### `relic password unlock`
 
@@ -269,6 +269,8 @@ printf '{"password":"..."}' | relic password unlock --stdin --json
 
 In a terminal Relic prompts for the password with hidden input. Piped input can be up to 16 KiB. A password that starts with `{` needs the JSON form.
 
+The password is saved only in the system keychain. On a device [without a keychain](/configuration/security#where-it-is-stored), or when the keychain refuses the password, the command fails with `password_not_saved`.
+
 ### `relic password set`
 
 Create the encryption keys of an account that has none yet, and store the new master password on this device. The keys are made on your device, as in the TUI's setup. The private key leaves it only encrypted with the password.
@@ -285,7 +287,7 @@ printf '{"password":"..."}' | relic password set --stdin --json
 
 In a terminal Relic prompts for the password twice with hidden input. Piped input follows the rules of `relic password unlock`. A password that doesn't meet the requirements of password setup fails with `invalid_option`.
 
-An account that already has keys fails with `keys_exist`, and nothing is created: use `relic password unlock` there. The command also stops, with nothing created, when another account was signed in on this device while it waited for the password. With `password_not_saved`, the keys were created but the password couldn't be stored on this device. Run `relic password unlock` next, not `set` again.
+An account that already has keys fails with `keys_exist`, and nothing is created: use `relic password unlock` there. The command also stops, with nothing created, when another account was signed in on this device while it waited for the password. Without a keychain the command creates the keys and saves no password. With `password_not_saved`, the keys were created but the password couldn't be stored on this device. Run `relic password unlock` next, not `set` again.
 
 ### `relic projects`
 
