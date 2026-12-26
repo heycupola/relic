@@ -21,7 +21,7 @@
     },
     "apps/cli": {
       "name": "@repo/cli",
-      "version": "0.17.0",
+      "version": "0.18.0",
       "bin": {
         "relic": "dist/cli.js",
       },
@@ -146,7 +146,7 @@
     },
     "packages/auth": {
       "name": "@repo/auth",
-      "version": "0.0.3",
+      "version": "0.0.4",
       "dependencies": {
         "@repo/backend": "*",
         "@repo/crypto": "*",
@@ -163,7 +163,7 @@
     },
     "packages/backend": {
       "name": "@repo/backend",
-      "version": "0.4.0",
+      "version": "0.4.1",
       "dependencies": {
         "@better-auth/passkey": "catalog:",
         "@better-auth/scim": "1.6.33",
@@ -227,7 +227,7 @@
     },
     "packages/logger": {
       "name": "@repo/logger",
-      "version": "0.0.2",
+      "version": "0.0.3",
       "dependencies": {
         "consola": "^3.4.2",
         "posthog-node": "^5.55.1",
@@ -246,7 +246,7 @@
     },
     "packages/tui": {
       "name": "@repo/tui",
-      "version": "0.5.0",
+      "version": "0.5.1",
       "dependencies": {
         "@opentui/core": "^0.5.17",
         "@opentui/react": "^0.5.17",
