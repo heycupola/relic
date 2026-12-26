@@ -1,10 +1,11 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { ArrowRight, LoaderCircle } from "lucide-react";
+import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { ContainerLines } from "@/components/container-lines";
+import { DotSpinner } from "@/components/dot-spinner";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { LocaleLink } from "@/components/locale-link";
 import { Logo } from "@/components/logo";
@@ -69,10 +70,7 @@ export function AccountHeading({ id, title, description }: AccountHeadingProps) 
 export function AccountLoading({ children }: { children: ReactNode }) {
   return (
     <p role="status" className="flex items-center gap-2.5 text-sm text-foreground/70">
-      <LoaderCircle
-        className="size-4 shrink-0 text-ink motion-safe:animate-spin"
-        aria-hidden="true"
-      />
+      <DotSpinner className="text-ink" />
       {children}
     </p>
   );

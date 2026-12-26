@@ -296,7 +296,7 @@ struct ApprovalView: View {
                     .keyboardShortcut(.cancelAction)
                 Spacer()
                 if presentation.isAuthenticating {
-                    ProgressView().controlSize(.small)
+                    DotSpinner(shape: .atom)
                     Text("Waiting for Touch ID or your login password…")
                         .font(RelicTheme.bodyFont)
                         .foregroundStyle(.secondary)

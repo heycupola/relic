@@ -1,16 +1,7 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import {
-  Building2,
-  KeyRound,
-  LoaderCircle,
-  Plus,
-  RefreshCw,
-  ShieldCheck,
-  X,
-  Trash2,
-} from "lucide-react";
+import { Building2, KeyRound, Plus, RefreshCw, ShieldCheck, X, Trash2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 import { Dialog } from "@/components/dialog";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -43,6 +34,7 @@ import {
   inputClass,
   RoleName,
 } from "@/components/dashboard/organization-shared";
+import { DotSpinner } from "@/components/dot-spinner";
 import { useFormat } from "@/lib/format";
 import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
 import {
@@ -605,6 +597,7 @@ function ProviderFormDialog({
             aria-busy={busy}
             className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
+            {busy && <DotSpinner inline />}
             {t(busy ? "settings.saving" : editing ? "vault.saveChanges" : "org.addProvider")}
           </button>
         </div>
@@ -715,6 +708,7 @@ function ScimTokenDialog({
                 aria-busy={busy}
                 className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
               >
+                {busy && <DotSpinner inline />}
                 {t(busy ? "org.generating" : "org.generateToken")}
               </button>
             </div>
@@ -812,6 +806,7 @@ function CreateOrganizationDialog({
             aria-busy={busy}
             className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
+            {busy && <DotSpinner inline />}
             {t(busy ? "settings.apiKeys.creating" : "org.create")}
           </button>
         </div>
@@ -1068,7 +1063,11 @@ export function OrganizationSettings({
                             aria-busy={deleteBusy}
                             className={rowDangerButton}
                           >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
+                            {deleteBusy ? (
+                              <DotSpinner className="size-4" />
+                            ) : (
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                            )}
                             {t(deleteBusy ? "settings.passkeys.removing" : "settings.remove")}
                           </button>
                         </div>
@@ -1149,10 +1148,7 @@ export function OrganizationSettings({
                               className={rowActionButton}
                             >
                               {verifyBusy ? (
-                                <LoaderCircle
-                                  className="size-3.5 motion-safe:animate-spin"
-                                  aria-hidden="true"
-                                />
+                                <DotSpinner shape="atom" className="size-4" />
                               ) : (
                                 <RefreshCw className="size-3.5" aria-hidden="true" />
                               )}
@@ -1171,6 +1167,7 @@ export function OrganizationSettings({
                               aria-busy={tokenBusy}
                               className={rowActionButton}
                             >
+                              {tokenBusy && <DotSpinner className="size-4" />}
                               {t(tokenBusy ? "org.requesting" : "org.newToken")}
                             </button>
                           </div>
@@ -1233,7 +1230,11 @@ export function OrganizationSettings({
                             aria-busy={revokeBusy}
                             className={rowDangerButton}
                           >
-                            <Trash2 className="size-3.5" aria-hidden="true" />
+                            {revokeBusy ? (
+                              <DotSpinner className="size-4" />
+                            ) : (
+                              <Trash2 className="size-3.5" aria-hidden="true" />
+                            )}
                             {t(revokeBusy ? "settings.credentials.revoking" : "org.revokeToken")}
                           </button>
                         </div>

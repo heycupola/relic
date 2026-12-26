@@ -5,6 +5,7 @@ import { useAction } from "convex/react";
 import { ArrowRight, Check, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { BillingIntervalPicker } from "@/components/billing-interval";
+import { DotSpinner } from "@/components/dot-spinner";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { useProOffer } from "@/hooks/useProOffer";
 import { useFormat } from "@/lib/format";
@@ -106,7 +107,11 @@ export function PlanCard({
               {portal.isPending
                 ? t("settings.plan.openingPortal")
                 : t("settings.plan.manageBilling")}
-              <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              {portal.isPending ? (
+                <DotSpinner shape="atom" className="size-4" />
+              ) : (
+                <ExternalLink className="size-3.5 text-muted-foreground" aria-hidden="true" />
+              )}
             </button>
             <p className="text-xs leading-5 text-muted-foreground tabular-nums">
               {t("settings.plan.addOns", { items: addOns.join(" · ") })}
@@ -144,6 +149,7 @@ export function PlanCard({
               aria-busy={checkout.isPending}
               className={`group flex w-full items-center justify-center gap-2 px-3 py-2.5 text-sm tabular-nums ${primaryButton}`}
             >
+              {checkout.isPending && <DotSpinner shape="atom" />}
               {checkout.isPending ? t("settings.checkout.redirectingToCheckout") : offer.action}
               {!checkout.isPending && (
                 <ArrowRight

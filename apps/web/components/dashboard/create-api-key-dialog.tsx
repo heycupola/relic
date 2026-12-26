@@ -6,6 +6,7 @@ import { useMutation, useQuery } from "convex/react";
 import { Check, Copy } from "lucide-react";
 import { useId, useState } from "react";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { Select } from "@/components/select";
 import { useI18n } from "@/lib/i18n";
 import { MAX_API_KEYS } from "@/lib/plans";
@@ -268,6 +269,7 @@ export function CreateApiKeyDialog({ open, onClose, activeKeyCount }: CreateApiK
                 aria-busy={isCreating}
                 className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
               >
+                {isCreating && <DotSpinner inline />}
                 {isCreating ? t("settings.apiKeys.creating") : t("settings.apiKeys.create")}
               </button>
             </div>

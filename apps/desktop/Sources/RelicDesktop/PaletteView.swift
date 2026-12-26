@@ -106,7 +106,7 @@ struct PaletteView: View {
                     .accessibilityLabel("Search credentials by name or kind")
                     .onChange(of: query) { selectionID = nil }
                 if store.isRefreshing, store.phase == .ready {
-                    ProgressView().controlSize(.small).accessibilityLabel("Refreshing")
+                    DotSpinner(shape: .bits, label: "Refreshing")
                 }
             }
             .padding(.horizontal, 10)
@@ -174,9 +174,9 @@ struct PaletteView: View {
                 primary: ("Unlock", "↩", { unlock() })
             )
         case .authenticating:
-            LoadingView(label: "Waiting for authentication…")
+            LoadingView(shape: .atom, label: "Waiting for authentication…")
         case .loading:
-            LoadingView(label: "Loading vault…")
+            LoadingView(shape: .lock, label: "Loading vault…")
         case .failed(let error):
             StateMessageView(
                 symbol: "exclamationmark.triangle",

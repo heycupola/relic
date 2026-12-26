@@ -337,6 +337,7 @@ struct StateMessageView: View {
 }
 
 struct LoadingView: View {
+    let shape: DotShape
     let label: String
 
     var body: some View {
@@ -348,7 +349,7 @@ struct LoadingView: View {
                     .tracking(RelicTheme.titleTracking)
             }
             .accessibilityHidden(true)
-            ProgressView().controlSize(.regular)
+            DotSpinner(shape: shape, size: 32)
             Text(label).font(RelicTheme.bodyFont).foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
