@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
 - The app has a main window with a sidebar, the item list and the details of the selected item. It opens when you start the app.
 - An item's details show its reference, expiration, modified date, links to project environments and field names.
@@ -19,9 +19,9 @@
 - Create, rename and delete environments and folders.
 - Create, rename, archive, unarchive and move projects, and set what every member of an organization can do in one.
 - Set a rotation policy for an environment or a secret, and see on the project's page what is overdue or due soon.
-- With a CLI newer than 0.16.1, showing or copying a value is recorded in the project's activity log.
-- With a CLI newer than 0.16.1, the bottom of the sidebar shows who is signed in and on which plan.
-- Restoring a version, undoing a delete, rotation policies, unarchiving, and changing a scope without the value need a CLI newer than 0.16.1.
+- With CLI 0.17.0 or newer, showing or copying a value is recorded in the project's activity log.
+- With CLI 0.17.0 or newer, the bottom of the sidebar shows who is signed in and on which plan.
+- Restoring a version, undoing a delete, rotation policies, unarchiving, and changing a scope without the value need CLI 0.17.0 or newer.
 - The app opens at the place you used last.
 - Clearing the clipboard after you save a pasted value no longer reads the clipboard.
 
