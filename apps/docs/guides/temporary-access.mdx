@@ -31,6 +31,8 @@ relic access approve REQUEST_ID --duration 30m
 
 Review the recipient, project, environment, folder, names and duration. Verify the recipient's key fingerprint with them over a trusted channel. Type their email to confirm. To decline instead, run `relic access deny REQUEST_ID`.
 
+`--review` and `--desktop` are for [Relic Desktop](/guides/desktop-app), which asks for this confirmation in the app. See [Confirming in Relic Desktop](/guides/cli#confirming-in-relic-desktop).
+
 After confirmation, the CLI decrypts the selected values on the owner's device and encrypts a snapshot for the requester. It doesn't send the requester the project key, a directory listing or access to secret history.
 
 ## Use or revoke a grant

@@ -39,7 +39,7 @@ relic vault links ITEM_ID
 relic vault update ITEM_ID
 ```
 
-`list` and `show` don't print field values. `show` lists field names and links. To print one field, use `relic vault reveal ITEM_ID value` and confirm in an interactive terminal. Avoid revealing values in a recorded session.
+`list` and `show` don't print field values. `show` lists field names and links. To print one field, use `relic vault reveal ITEM_ID value` and confirm in an interactive terminal. Avoid revealing values in a recorded session. `--desktop` is for [Relic Desktop](/guides/desktop-app), which asks for this confirmation in the app. See [Confirming in Relic Desktop](/guides/cli#confirming-in-relic-desktop).
 
 Updating an item keeps its ID and links. A full replacement with `--stdin` must preserve linked fields. An edit based on an old revision fails; reload the item before trying again. `relic vault delete ITEM_ID` removes the item and its links after confirmation. This doesn't revoke the credential at its provider.
 
