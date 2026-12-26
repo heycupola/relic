@@ -80,12 +80,30 @@ function invalidArguments(message: string): never {
   createError({ code: ErrorCode.INVALID_ARGUMENTS, message, severity: ErrorSeverity.Low });
 }
 
-function invalidOperation(message: string): never {
-  createError({ code: ErrorCode.INVALID_OPERATION, message, severity: ErrorSeverity.Low });
+/** Markers for a client, beside a code that several refusals share and whatever the sentence says. */
+interface RefusalMarkers {
+  /** The request was already decided, withdrawn or has expired. */
+  requestClosed?: true;
+  /** The caller's own account has no encryption keys yet. */
+  noKeys?: true;
 }
 
-function invalidState(message: string): never {
-  createError({ code: ErrorCode.INVALID_RESOURCE_STATE, message, severity: ErrorSeverity.Medium });
+function invalidOperation(message: string, markers: RefusalMarkers = {}): never {
+  createError({
+    code: ErrorCode.INVALID_OPERATION,
+    message,
+    severity: ErrorSeverity.Low,
+    metadata: { ...markers },
+  });
+}
+
+function invalidState(message: string, markers: RefusalMarkers = {}): never {
+  createError({
+    code: ErrorCode.INVALID_RESOURCE_STATE,
+    message,
+    severity: ErrorSeverity.Medium,
+    metadata: { ...markers },
+  });
 }
 
 /** The marker tells a client to show the review again, whatever it does with the sentence. */
@@ -464,9 +482,12 @@ async function assertApprovable(
 ): Promise<User> {
   const status = effectiveStatus(request, now);
   if (status === "expired" && request.status === "pending") {
-    invalidState("This request expired before it was approved. Ask for a new request.");
+    invalidState("This request expired before it was approved. Ask for a new request.", {
+      requestClosed: true,
+    });
   }
-  if (status !== "pending") invalidOperation(`This request is already ${status}`);
+  if (status !== "pending")
+    invalidOperation(`This request is already ${status}`, { requestClosed: true });
   if (project.isArchived) {
     createError({
       code: ErrorCode.PROJECT_INACCESSIBLE,
@@ -538,6 +559,9 @@ const summaryFields = {
   projectId: v.id("project"),
   environment: v.string(),
   folder: v.union(v.string(), v.null()),
+  // Null while the names of a `secrets` request aren't resolved, which its approval does.
+  environmentId: v.union(v.id("environment"), v.null()),
+  folderId: v.union(v.id("folder"), v.null()),
   keys: v.array(v.string()),
   kind: v.union(v.literal("secrets"), v.literal("protected_read")),
   allKeys: v.boolean(),
@@ -575,6 +599,8 @@ function toSummary(request: AccessRequest, now: number) {
     projectId: request.projectId,
     environment: request.environmentName,
     folder: request.folderName ?? null,
+    environmentId: request.environmentId ?? null,
+    folderId: request.folderId ?? null,
     keys: request.keys,
     kind: requestKind(request),
     allKeys: request.allKeys === true,
@@ -694,7 +720,9 @@ export const create = protectedMutation({
       });
     }
     if (!requester.publicKey) {
-      invalidState("Set up your encryption keys before requesting access. Run `relic` first.");
+      invalidState("Set up your encryption keys before requesting access. Run `relic` first.", {
+        noKeys: true,
+      });
     }
 
     const projectId = ctx.db.normalizeId("project", args.projectId);
@@ -779,6 +807,7 @@ export const create = protectedMutation({
         code: ErrorCode.RESOURCE_ALREADY_EXISTS,
         message: `An identical request is already pending (${duplicate._id})`,
         severity: ErrorSeverity.Low,
+        metadata: { requestId: duplicate._id },
       });
     }
 
@@ -836,6 +865,9 @@ export const createOverride = protectedMutation({
     allKeys: v.optional(v.boolean()),
     durationMs: v.optional(v.number()),
     reason: v.string(),
+    // The location that was confirmed, from a client that was given IDs.
+    environmentId: v.optional(v.id("environment")),
+    folderId: v.optional(v.id("folder")),
   },
   returns: requesterSummaryValidator,
   handler: async (
@@ -848,6 +880,8 @@ export const createOverride = protectedMutation({
       allKeys?: boolean;
       durationMs?: number;
       reason: string;
+      environmentId?: Id<"environment">;
+      folderId?: Id<"folder">;
     },
   ) => {
     const environmentError = validateLocationName(args.environment, "Environment");
@@ -881,6 +915,7 @@ export const createOverride = protectedMutation({
     if (!requester.publicKey) {
       invalidState(
         "Set up your encryption keys before overriding a protected environment. Run `relic` first.",
+        { noKeys: true },
       );
     }
 
@@ -903,6 +938,13 @@ export const createOverride = protectedMutation({
         message: "Environment or folder not found",
         severity: ErrorSeverity.Low,
       });
+    }
+    // The names can point at another location by the time that a person has confirmed.
+    if (
+      (args.environmentId !== undefined && location.environment._id !== args.environmentId) ||
+      (args.folderId !== undefined && location.folder?._id !== args.folderId)
+    ) {
+      changedDuringReview("The environment or folder changed during review. Try again.");
     }
     if (!isEnvironmentProtected(location.environment)) {
       invalidOperation("This environment is not protected");
@@ -1393,9 +1435,12 @@ export const approveProtectedRead = protectedMutation({
 
     const status = effectiveStatus(request, now);
     if (status === "expired" && request.status === "pending") {
-      invalidState("This request expired before it was approved. Ask for a new request.");
+      invalidState("This request expired before it was approved. Ask for a new request.", {
+        requestClosed: true,
+      });
     }
-    if (status !== "pending") invalidOperation(`This request is already ${status}`);
+    if (status !== "pending")
+      invalidOperation(`This request is already ${status}`, { requestClosed: true });
     if (project.isArchived) {
       createError({
         code: ErrorCode.PROJECT_INACCESSIBLE,
@@ -1470,7 +1515,8 @@ export const deny = protectedMutation({
       "deny this request",
     );
     await checkRateLimit(ctx, "write");
-    if (request.status !== "pending") invalidOperation(`This request is already ${request.status}`);
+    if (request.status !== "pending")
+      invalidOperation(`This request is already ${request.status}`, { requestClosed: true });
 
     const now = Date.now();
     await ctx.db.patch(request._id, {
@@ -1514,7 +1560,7 @@ export const revoke = protectedMutation({
     await checkRateLimit(ctx, "write");
 
     if (request.status !== "pending" && request.status !== "approved") {
-      invalidOperation(`This request is already ${request.status}`);
+      invalidOperation(`This request is already ${request.status}`, { requestClosed: true });
     }
 
     const now = Date.now();
@@ -1570,7 +1616,6 @@ const grantValidator = v.object({
 });
 
 const CLOSED_MESSAGES: Record<string, string> = {
-  pending: "This request has not been approved yet",
   denied: "This request was denied",
   revoked: "This grant was revoked by the project owner",
   cancelled: "This request was withdrawn",
@@ -1584,8 +1629,16 @@ const INVALIDATED_MESSAGES: Record<AccessRequestEndReason, string> = {
   source_changed: "The granted secrets changed after approval. Request access again.",
 };
 
-function closed(message: string): CredentialFailure {
-  return credentialFailure(ErrorCode.INVALID_RESOURCE_STATE, message);
+const grantFailureValidator = v.object({
+  ...credentialFailureValidator.fields,
+  requestClosed: v.optional(v.literal(true)),
+});
+
+function closed(message: string): CredentialFailure & { requestClosed: true } {
+  return {
+    ...credentialFailure(ErrorCode.INVALID_RESOURCE_STATE, message),
+    requestClosed: true,
+  };
 }
 
 /**
@@ -1595,10 +1648,7 @@ function closed(message: string): CredentialFailure {
  */
 export const fetchGrant = protectedMutation({
   args: { requestId: v.string() },
-  returns: v.union(
-    v.object({ ok: v.literal(true), grant: grantValidator }),
-    credentialFailureValidator,
-  ),
+  returns: v.union(v.object({ ok: v.literal(true), grant: grantValidator }), grantFailureValidator),
   handler: async (ctx: ProtectedMutationCtx, args: { requestId: string }) => {
     const request = await loadRequest(ctx, args.requestId);
     if (request.requesterId !== ctx.userId) requestNotFound();
@@ -1612,6 +1662,12 @@ export const fetchGrant = protectedMutation({
 
     if (request.status === "invalidated") {
       return closed(INVALIDATED_MESSAGES[request.endReason ?? "source_changed"]);
+    }
+    if (request.status === "pending") {
+      return credentialFailure(
+        ErrorCode.INVALID_RESOURCE_STATE,
+        "This request has not been approved yet",
+      );
     }
     if (request.status !== "approved") {
       return closed(CLOSED_MESSAGES[request.status] ?? "This grant is not available");

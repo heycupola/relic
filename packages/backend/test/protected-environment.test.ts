@@ -266,6 +266,13 @@ describe("Protected environments", () => {
       status: "pending",
       environment: "production",
       folder: "api",
+      environmentId,
+      folderId,
+    });
+    expect(await fileProtectedRead(alice, { folder: undefined })).toMatchObject({
+      folder: null,
+      environmentId,
+      folderId: null,
     });
 
     await expectConvexError(
@@ -704,6 +711,57 @@ describe("Protected environments", () => {
     expect(
       (await actionLogs()).filter((log) => log.action === "access.grant_used").length,
     ).toBeGreaterThanOrEqual(2);
+  });
+
+  test("an override that names the confirmed location is refused for any other", async () => {
+    await protect(true);
+    const override = (more: {
+      folder?: string;
+      environmentId?: Id<"environment">;
+      folderId?: Id<"folder">;
+    }) =>
+      bob.asUser.mutation(api.accessRequest.createOverride, {
+        projectId,
+        environment: "production",
+        keys: [],
+        allKeys: true,
+        reason: "INC-1",
+        ...more,
+      });
+    const refused = (more: Parameters<typeof override>[0]) =>
+      expectConvexError(
+        () => override(more),
+        ErrorCode.INVALID_RESOURCE_STATE,
+        "changed during review",
+        { reviewChanged: true },
+      );
+
+    expect(await override({ folder: "api", environmentId, folderId })).toMatchObject({
+      environmentId,
+      folderId,
+    });
+    expect(await override({ environmentId })).toMatchObject({ environmentId, folderId: null });
+    await refused({ environmentId, folderId });
+
+    // After the confirmation, the names move to another protected environment.
+    await alice.asUser.mutation(api.environment.updateEnvironment, {
+      environmentId,
+      name: "archive",
+    });
+    const other = (
+      await alice.asUser.mutation(api.environment.createEnvironment, {
+        projectId,
+        name: "production",
+      })
+    ).id;
+    await alice.asUser.mutation(api.folder.createFolder, { environmentId: other, name: "api" });
+    await alice.asUser.mutation(api.environment.setEnvironmentProtection, {
+      environmentId: other,
+      isProtected: true,
+    });
+    await refused({ folder: "api", environmentId, folderId });
+    await refused({ folder: "api", folderId });
+    expect((await loadRows()).requests).toHaveLength(2);
   });
 
   test("service accounts cannot read a protected environment", async () => {

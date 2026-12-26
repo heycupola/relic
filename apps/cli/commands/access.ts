@@ -27,8 +27,9 @@ import {
   validateRequestInput,
   type VerifiedReview,
 } from "../lib/access-request";
-import { type Environment, getApi, type Project, UPGRADE_URL } from "../lib/api";
+import { type Environment, type Folder, getApi, type Project, UPGRADE_URL } from "../lib/api";
 import {
+  convexErrorData,
   failWithUpgradePrompt,
   hasActiveSession,
   NO_KEYS_MESSAGE,
@@ -60,9 +61,15 @@ const log = createLogger("cli");
 
 const COMMAND_NOT_FOUND_EXIT_CODE = 127;
 
-export interface AccessRequestOptions {
-  environment: string;
+/** Where a command acts: an environment by name or ID, and for some a folder by name or ID. */
+interface LocationOptions {
+  environment?: string;
+  environmentId?: string;
   folder?: string;
+  folderId?: string;
+}
+
+export interface AccessRequestOptions extends LocationOptions {
   project?: string;
   keys?: string;
   all?: boolean;
@@ -85,14 +92,16 @@ export interface AccessRunOptions {
   inheritEnv?: boolean;
 }
 
-export interface AccessProtectOptions {
-  environment: string;
+export interface AccessProtectOptions extends Pick<
+  LocationOptions,
+  "environment" | "environmentId"
+> {
   project?: string;
   json?: boolean;
 }
 
-export interface AccessUnprotectOptions extends DesktopFlags {
-  environment: string;
+export interface AccessUnprotectOptions
+  extends DesktopFlags, Pick<LocationOptions, "environment" | "environmentId"> {
   project?: string;
 }
 
@@ -100,9 +109,7 @@ export interface AccessDecisionOptions {
   json?: boolean;
 }
 
-export interface AccessOverrideOptions extends DesktopFlags {
-  environment: string;
-  folder?: string;
+export interface AccessOverrideOptions extends DesktopFlags, LocationOptions {
   project?: string;
   keys?: string;
   all?: boolean;
@@ -155,6 +162,7 @@ function sessionDeps(): AccessDeps {
   return {
     api: createAccessRequestApi(protectedApi),
     now: () => Date.now(),
+    accountId: async () => (await protectedApi.getFullUser()).id,
     async identity() {
       const user = await protectedApi.getFullUser();
       if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
@@ -208,6 +216,15 @@ function toAccessFailure(err: unknown): Failure {
   }
   if (code === "REVIEW_MISMATCH" || changedSinceReview(err)) {
     return { code: "review_changed", message };
+  }
+  // The server uses this code for other things too, so only these commands can name it.
+  if (code === "REQUEST_NOT_FOUND") return { code: "request_not_found", message };
+  const data = convexErrorData(err);
+  if (data?.requestClosed === true) return { code: "request_closed", message };
+  // The server's sentence sends people to the terminal UI, which the standalone binary lacks.
+  if (data?.noKeys === true) return { code: "no_keys", message: NO_KEYS_MESSAGE };
+  if (code === "RESOURCE_ALREADY_EXISTS" && typeof data?.requestId === "string") {
+    return { code: "request_exists", message, requestId: data.requestId };
   }
   return { ...toFailure(err), message };
 }
@@ -278,6 +295,15 @@ function toRequestJson(request: AccessRequestSummary) {
     pendingUntil: request.pendingUntil,
     expiresAt: request.expiresAt,
     recipientKeyFingerprint: request.recipientKeyFingerprint,
+    ...locationIds(request),
+  };
+}
+
+/** Null for the root, for names that nobody resolved yet, and from an older server. */
+function locationIds(request: AccessRequestSummary) {
+  return {
+    environmentId: request.environmentId ?? null,
+    folderId: request.folderId ?? null,
   };
 }
 
@@ -301,16 +327,40 @@ function parseSelection(options: { keys?: string; all?: boolean }): {
   return { keys: checkOptions(() => parseKeyList(options.keys!)), allKeys: false };
 }
 
-async function resolveEnvironmentByName(
+/** What was given for the environment and the folder: a name or an ID, never both. */
+function givenLocation(options: LocationOptions): { environment: string; folder?: string } {
+  if (options.environment !== undefined && options.environmentId !== undefined) {
+    throw new AccessCommandError(
+      "Use either --environment or --environment-id, not both.",
+      "invalid_option",
+    );
+  }
+  if (options.folder !== undefined && options.folderId !== undefined) {
+    throw new AccessCommandError("Use either --folder or --folder-id, not both.", "invalid_option");
+  }
+  const environment = options.environment ?? options.environmentId;
+  if (environment === undefined) {
+    throw new AccessCommandError(
+      "Provide --environment <name> or --environment-id <id>.",
+      "invalid_option",
+    );
+  }
+  return { environment, folder: options.folder ?? options.folderId };
+}
+
+async function resolveEnvironment(
   api: ReturnType<typeof getApi>,
   projectId: string,
-  name: string,
+  options: LocationOptions,
   { matchSlug = false } = {},
-) {
+): Promise<Environment> {
+  const { environment: name } = givenLocation(options);
   const environments = await api.getProjectEnvironments(projectId);
   const typed = name.trim().toLowerCase();
-  const match = environments.find(
-    (e) => e.name.toLowerCase() === typed || (matchSlug && e.slug === typed),
+  const match = environments.find((e) =>
+    options.environmentId === undefined
+      ? e.name.toLowerCase() === typed || (matchSlug && e.slug === typed)
+      : e.id === options.environmentId,
   );
   if (!match) {
     const available = environments.map((e) => e.name).join(", ");
@@ -320,6 +370,23 @@ async function resolveEnvironmentByName(
     );
   }
   return match;
+}
+
+async function resolveFolderById(
+  api: ReturnType<typeof getApi>,
+  environment: Environment,
+  folderId: string,
+): Promise<Folder> {
+  const { folders } = await api.getEnvironmentData(environment.id);
+  const folder = folders.find((f) => f.id === folderId);
+  if (!folder) {
+    const available = folders.map((f) => f.name).join(", ");
+    throw new AccessCommandError(
+      `Folder "${folderId}" not found in environment "${environment.name}".${available ? ` Available: ${available}` : ""}`,
+      "folder_not_found",
+    );
+  }
+  return folder;
 }
 
 export function renderSentRequest(request: AccessRequestSummary, to: ui.Printer = ui.out): void {
@@ -356,6 +423,7 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
     const { keys, allKeys } = parseSelection(options);
+    const given = givenLocation(options);
     const durationMs = checkOptions(() => parseDuration(options.duration));
     await requireSession();
 
@@ -363,8 +431,7 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
 
     const input = {
       projectId,
-      environment: options.environment,
-      folder: options.folder,
+      ...given,
       keys,
       allKeys,
       durationMs,
@@ -372,12 +439,22 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
     };
     checkOptions(() => validateRequestInput(input));
 
+    // Names go to the server as they were typed: someone outside the project can't look them up.
+    if (options.environmentId !== undefined || options.folderId !== undefined) {
+      const api = getApi();
+      const environment = await resolveEnvironment(api, projectId, options, { matchSlug: true });
+      input.environment = environment.name;
+      if (options.folderId !== undefined) {
+        input.folder = (await resolveFolderById(api, environment, options.folderId)).name;
+      }
+    }
+
     if (spinner) spinner.text = "Sending access request...";
     const request = await submitAccessRequest(accessApi(), input);
     trackEvent("cli_access_requested", {
       key_count: keys.length,
       all_keys: allKeys,
-      has_folder: !!options.folder,
+      has_folder: !!input.folder,
     });
 
     if (options.json) {
@@ -449,11 +526,12 @@ async function setProtection(
 export async function accessProtect(options: AccessProtectOptions): Promise<void> {
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
+    givenLocation(options);
     await requireSession();
     const projectId = await requireProjectId(options.project);
     const api = getApi();
     if (spinner) spinner.text = "Protecting environment...";
-    const environment = await resolveEnvironmentByName(api, projectId, options.environment);
+    const environment = await resolveEnvironment(api, projectId, options);
     const result = await setProtection(api, environment, true);
     if (options.json) {
       printJson({ projectId, environment: environment.name, isProtected: result.isProtected });
@@ -502,6 +580,7 @@ function assertCanChangeProtection(project: Project): void {
 export async function accessUnprotect(options: AccessUnprotectOptions): Promise<void> {
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
+    givenLocation(options);
     const guard = await openGuard(options, "Removing protection");
     await requireSession();
     const projectId = await requireProjectId(options.project);
@@ -509,7 +588,7 @@ export async function accessUnprotect(options: AccessUnprotectOptions): Promise<
     if (spinner) spinner.text = "Loading environment...";
     const project = await api.getProject(projectId);
     assertCanChangeProtection(project);
-    const environment = await resolveEnvironmentByName(api, projectId, options.environment);
+    const environment = await resolveEnvironment(api, projectId, options);
 
     const action = toUnprotectAction(project, environment);
     const confirmed = await passGuard(guard, action, {
@@ -577,6 +656,7 @@ export function renderOverrideReview(
 export async function accessOverride(options: AccessOverrideOptions): Promise<void> {
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
+    const given = givenLocation(options);
     const guard = await openGuard(options, "A break-glass override");
     const { keys, allKeys } = parseSelection(options);
     // The server's default, sent as a number so that it is the duration that was confirmed.
@@ -588,8 +668,8 @@ export async function accessOverride(options: AccessOverrideOptions): Promise<vo
 
     const input = {
       projectId,
-      environment: options.environment,
-      folder: options.folder?.trim(),
+      environment: given.environment,
+      folder: given.folder?.trim(),
       keys,
       allKeys,
       durationMs,
@@ -601,12 +681,20 @@ export async function accessOverride(options: AccessOverrideOptions): Promise<vo
     if (spinner) spinner.text = "Loading environment...";
     const project = await api.getProject(projectId);
     // The server takes a slug here too.
-    const environment = await resolveEnvironmentByName(api, projectId, input.environment, {
-      matchSlug: true,
-    });
+    const environment = await resolveEnvironment(api, projectId, options, { matchSlug: true });
     if (!environment.isProtected) {
       throw new AccessCommandError("This environment is not protected");
     }
+    input.environment = environment.name;
+    // Only for a location given by ID: an older server refuses the fields.
+    let reviewedIds: { environmentId?: string; folderId?: string } = {};
+    if (options.environmentId !== undefined || options.folderId !== undefined) {
+      reviewedIds = { environmentId: environment.id, folderId: options.folderId };
+    }
+    if (options.folderId !== undefined) {
+      input.folder = (await resolveFolderById(api, environment, options.folderId)).name;
+    }
+    checkOptions(() => validateOverrideInput(input));
 
     const action = toOverrideAction(project, environment, input);
     const confirmed = await passGuard(guard, action, {
@@ -618,7 +706,7 @@ export async function accessOverride(options: AccessOverrideOptions): Promise<vo
     if (!confirmed) return;
 
     spinner?.start("Recording break-glass override...");
-    const request = await submitOverride(accessApi(), { ...input, environment: environment.name });
+    const request = await submitOverride(accessApi(), { ...input, ...reviewedIds });
     trackEvent("cli_access_override", { key_count: keys.length, all_keys: allKeys });
 
     if (options.json) {
@@ -700,24 +788,31 @@ export async function accessList(options: AccessListOptions): Promise<void> {
     if (spinner) spinner.text = "Fetching access requests...";
     const includeClosed = !!options.all;
     const api = accessApi();
+    const listed = api.listMine(includeClosed);
     const [mine, incoming] = await Promise.all([
-      api.listMine(includeClosed),
-      api.listForOwner({ projectId: options.project, includeClosed }).catch((err: unknown) => {
-        const { code } = parseConvexError(err);
-        if (
-          options.project &&
-          (code === "PROJECT_NOT_FOUND" || code === "INSUFFICIENT_PERMISSION")
-        ) {
-          return [];
-        }
-        throw err;
-      }),
+      listed,
+      api
+        .listForOwner({ projectId: options.project, includeClosed })
+        .catch(async (err: unknown) => {
+          const { code } = parseConvexError(err);
+          if (options.project && code === "INSUFFICIENT_PERMISSION") return [];
+          if (options.project && code === "PROJECT_NOT_FOUND") {
+            // Someone outside the project who asked for its secrets knows it, also when all of
+            // their requests are closed.
+            const asked = [...(await listed), ...(includeClosed ? [] : await api.listMine(true))];
+            if (asked.some((r) => r.projectId === options.project)) return [];
+          }
+          throw err;
+        }),
     ]);
     const own = options.project ? mine.filter((r) => r.projectId === options.project) : mine;
     spinner?.stop();
 
     if (options.json) {
-      printJson({ incoming, outgoing: own.map(toRequestJson) });
+      printJson({
+        incoming: incoming.map((request) => ({ ...request, ...locationIds(request) })),
+        outgoing: own.map(toRequestJson),
+      });
       return;
     }
 
@@ -1002,8 +1097,10 @@ export function registerAccessCommands(
   access
     .command("request")
     .description("Ask for selected secrets or a protected environment for a limited time")
-    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-e, --environment <name>", "Environment name (required unless --environment-id)")
+    .option("--environment-id <id>", "Environment ID, instead of the name")
     .option("-f, --folder <name>", "Folder name (optional)")
+    .option("--folder-id <id>", "Folder ID, instead of the name")
     .option(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
@@ -1021,7 +1118,8 @@ export function registerAccessCommands(
   access
     .command("protect")
     .description("Mark an environment as protected (owner only)")
-    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-e, --environment <name>", "Environment name (required unless --environment-id)")
+    .option("--environment-id <id>", "Environment ID, instead of the name")
     .option(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
@@ -1032,7 +1130,8 @@ export function registerAccessCommands(
   access
     .command("unprotect")
     .description("Remove protection from an environment (owner only)")
-    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-e, --environment <name>", "Environment name (required unless --environment-id)")
+    .option("--environment-id <id>", "Environment ID, instead of the name")
     .option(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
@@ -1052,8 +1151,10 @@ export function registerAccessCommands(
   access
     .command("override")
     .description("Record a break-glass override for a protected environment")
-    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-e, --environment <name>", "Environment name (required unless --environment-id)")
+    .option("--environment-id <id>", "Environment ID, instead of the name")
     .option("-f, --folder <name>", "Folder name (optional)")
+    .option("--folder-id <id>", "Folder ID, instead of the name")
     .option(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",

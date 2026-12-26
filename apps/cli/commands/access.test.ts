@@ -25,7 +25,7 @@ import {
   type IncomingAccessRequest,
 } from "../lib/access-request";
 import * as apiModule from "../lib/api";
-import { NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
+import { NO_KEYS_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
 import * as config from "../lib/config";
 import * as consent from "../lib/desktop-consent";
 import type { JsonErrorCode } from "../lib/json";
@@ -203,8 +203,8 @@ describe("registerAccessCommands", () => {
   });
 
   test.each([
-    [["access", "request", "--keys", "A"], "commander.missingMandatoryOptionValue"],
-    [["access", "protect"], "commander.missingMandatoryOptionValue"],
+    [["access", "protect", "--folder-id", "f"], "commander.unknownOption"],
+    [["access", "unprotect", "--folder-id", "f"], "commander.unknownOption"],
     [["access", "override", "-e", "production", "--all"], "commander.missingMandatoryOptionValue"],
     [["access", "approve"], "commander.missingArgument"],
     [["access", "run", "req_1"], "commander.missingArgument"],
@@ -214,6 +214,22 @@ describe("registerAccessCommands", () => {
     expect(error).toBeInstanceOf(CommanderError);
     expect((error as CommanderError).code).toBe(code);
     expect(calls).toHaveLength(0);
+  });
+
+  test("takes an environment and a folder by ID", async () => {
+    const { calls, parse } = setup();
+    await parse("access", "request", "--environment-id=env_1", "--folder-id=folder_1", "--all");
+    await parse("access", "protect", "--environment-id=env_1");
+    await parse("access", "unprotect", "--environment-id=env_1");
+    const more = ["--all", "--reason", "why"];
+    await parse("access", "override", "--environment-id=env_1", "--folder-id=folder_1", ...more);
+    const ids = { environmentId: "env_1", folderId: "folder_1" };
+    expect(plain(calls)).toEqual([
+      ["request", { ...ids, all: true }],
+      ["protect", { environmentId: "env_1" }],
+      ["unprotect", { environmentId: "env_1" }],
+      ["override", { ...ids, all: true, reason: "why" }],
+    ]);
   });
 
   test("passes the command and its options through untouched", async () => {
@@ -516,6 +532,8 @@ describe("--json", () => {
     pendingUntil: 1_700_000_100_000,
     expiresAt: null,
     recipientKeyFingerprint: "ab12",
+    environmentId: null,
+    folderId: null,
   };
 
   beforeEach(() => {
@@ -547,8 +565,13 @@ describe("--json", () => {
         withClient: (run: (client: unknown) => unknown) => run({ query: call, mutation: call }),
         getProject: async () => ({ id: "proj_1", name: "Shop", canManage: true }),
         getProjectEnvironments: async () => [
-          { id: "env_1", name: "Production", isProtected: true },
+          { id: "env_1", name: "Production", slug: "production", isProtected: true },
+          { id: "env_2", name: "env_1", slug: "env_1", isProtected: true },
         ],
+        getEnvironmentData: async (id: string) => ({
+          secrets: [],
+          folders: id === "env_1" ? [{ id: "folder_1", name: "API" }] : [],
+        }),
         setEnvironmentProtection: async (id: string, isProtected: boolean) =>
           protect(id, isProtected),
       } as unknown as apiModule.ProtectedApi),
@@ -592,9 +615,9 @@ describe("--json", () => {
     return { ...error, text };
   }
 
-  function reject(code: string, message: string) {
+  function reject(code: string, message: string, more: Record<string, string | boolean> = {}) {
     respond = () => {
-      throw new ConvexError({ code, message });
+      throw new ConvexError({ code, message, ...more });
     };
   }
 
@@ -638,7 +661,7 @@ describe("--json", () => {
     await accessProtect({ ...protectOptions, environment: "nope" });
     expect(failure()).toEqual({
       code: "environment_not_found",
-      message: 'Environment "nope" not found. Available: Production',
+      message: 'Environment "nope" not found. Available: Production, env_1',
       text: "",
     });
     await accessUnprotect({ environment: "production", review: true, json: true });
@@ -658,7 +681,11 @@ describe("--json", () => {
     });
     reject("REQUEST_NOT_FOUND", "Access request not found");
     await accessDeny("req_1", { json: true });
-    expect(failure()).toEqual({ code: "failed", message: "Access request not found", text: "" });
+    expect(failure()).toEqual({
+      code: "request_not_found",
+      message: "Access request not found",
+      text: "",
+    });
     session = false;
     await accessRevoke("req_1", { json: true });
     expect(failure()).toEqual({
@@ -684,6 +711,164 @@ describe("--json", () => {
       outgoing: [rowJson, { ...rowJson, id: "req_2", reason: null, endReason: null }],
     });
     expect(stderr).toBe("");
+  });
+
+  test("the rows of both lists carry the IDs of the server, and null from an older one", async () => {
+    const incoming = { ...row, projectName: "Shop", requester: { id: "user_1" } };
+    const ids = { environmentId: "env_1", folderId: "folder_1" };
+    const list = async (more: object) => {
+      respond = (args) => [{ ...("projectId" in (args as object) ? incoming : row), ...more }];
+      await accessList({ project: "proj_1", json: true });
+      return document();
+    };
+    expect(await list(ids)).toEqual({
+      incoming: [{ ...incoming, ...ids }],
+      outgoing: [{ ...rowJson, ...ids }],
+    });
+    expect(await list({})).toEqual({
+      incoming: [{ ...incoming, environmentId: null, folderId: null }],
+      outgoing: [rowJson],
+    });
+  });
+
+  test("list refuses a project that is unknown, but not one that the person asked for", async () => {
+    let open: unknown[] = [];
+    let all: unknown[] = [{ ...row, projectId: "proj_2" }];
+    respond = (args) => {
+      if ("projectId" in (args as object)) {
+        throw new ConvexError({ code: "PROJECT_NOT_FOUND", message: "Project not found" });
+      }
+      return (args as { includeClosed: boolean }).includeClosed ? all : open;
+    };
+    for (const flags of [{}, { all: true }]) {
+      await accessList({ project: "Shop", json: true, ...flags });
+      expect(failure()).toEqual({
+        code: "project_not_found",
+        message: "Project not found",
+        text: "Project not found",
+      });
+    }
+    all = [row];
+    await accessList({ project: "proj_1", json: true });
+    expect(document()).toEqual({ incoming: [], outgoing: [] });
+    all = [];
+    open = [row];
+    await accessList({ project: "proj_1", json: true });
+    expect(document()).toEqual({ incoming: [], outgoing: [rowJson] });
+    expect(exits).toEqual([]);
+  });
+
+  test("an identical request names the one that waits", async () => {
+    const message = "An identical request is already pending (req_7)";
+    reject("RESOURCE_ALREADY_EXISTS", message, { requestId: "req_7" });
+    await accessRequest(requestOptions);
+    expect(failure()).toEqual({
+      code: "request_exists",
+      message,
+      requestId: "req_7",
+      text: message,
+    });
+    // An older server puts the ID into the sentence alone.
+    reject("RESOURCE_ALREADY_EXISTS", message);
+    await accessRequest(requestOptions);
+    expect(failure()).toEqual({ code: "failed", message, text: message });
+  });
+
+  test("an account without keys is no_keys, with the command that creates them", async () => {
+    // The server's sentence names the terminal UI, which the standalone binary does not have.
+    reject("INVALID_RESOURCE_STATE", "Set up your encryption keys. Run `relic` first.", {
+      noKeys: true,
+    });
+    for (const run of [
+      () => accessRequest(requestOptions),
+      () => accessOverride(overrideOptions),
+    ]) {
+      await run();
+      expect(failure()).toMatchObject({ code: "no_keys", message: NO_KEYS_MESSAGE });
+    }
+    expect(NO_KEYS_MESSAGE).toContain("relic password set");
+  });
+
+  test("deny and revoke tell a missing request from a closed one", async () => {
+    for (const run of [accessDeny, accessRevoke]) {
+      reject("REQUEST_NOT_FOUND", "Access request not found");
+      await run("req_1", { json: true });
+      expect(failure().code).toBe("request_not_found");
+      const message = "This request is already denied";
+      reject("INVALID_OPERATION", message, { requestClosed: true });
+      await run("req_1", { json: true });
+      expect(failure()).toEqual({ code: "request_closed", message, text: "" });
+      reject("INVALID_OPERATION", "Another refusal");
+      await run("req_1", { json: true });
+      expect(failure().code).toBe("failed");
+    }
+  });
+
+  test("an ID is matched as an ID and never as a name", async () => {
+    const written: string[] = [];
+    protect = (id, isProtected) => {
+      written.push(id);
+      return { success: true, isProtected };
+    };
+    const base = { project: "proj_1", json: true };
+    await accessProtect({ ...base, environmentId: "env_1" });
+    expect(document()).toMatchObject({ environment: "Production" });
+    expect(written).toEqual(["env_1"]);
+    await accessProtect({ ...base, environmentId: "Production" });
+    expect(failure().code).toBe("environment_not_found");
+
+    const selection = { ...base, keys: "A" };
+    await accessRequest({ ...selection, environmentId: "env_1", folderId: "folder_1" });
+    document();
+    await accessRequest({ ...selection, environment: "PRODUCTION", folderId: "folder_1" });
+    document();
+    await accessRequest({ ...selection, environmentId: "env_1", folder: "api" });
+    document();
+    expect(sent).toEqual(
+      ["API", "API", "api"].map((folder) => ({
+        projectId: "proj_1",
+        environment: "Production",
+        folder,
+        keys: ["A"],
+        allKeys: false,
+        durationMs: undefined,
+        reason: undefined,
+      })),
+    );
+    await accessRequest({ ...selection, environmentId: "env_2", folderId: "folder_1" });
+    expect(failure()).toMatchObject({
+      code: "folder_not_found",
+      message: 'Folder "folder_1" not found in environment "env_1".',
+    });
+    expect(sent).toHaveLength(3);
+  });
+
+  test("a name and an ID for the same thing, or neither, is invalid_option", async () => {
+    const base = { project: "proj_1", json: true };
+    const both = { environment: "production", environmentId: "env_1" };
+    const folders = { environment: "production", folder: "api", folderId: "folder_1" };
+    const environmentText = "Use either --environment or --environment-id, not both.";
+    const folderText = "Use either --folder or --folder-id, not both.";
+    const missingText = "Provide --environment <name> or --environment-id <id>.";
+    const review = { ...base, review: true };
+    const more = { keys: "A", reason: "why" };
+    const runs: Array<[() => Promise<void>, string]> = [
+      [() => accessProtect({ ...base, ...both }), environmentText],
+      [() => accessProtect(base), missingText],
+      [() => accessUnprotect({ ...review, ...both }), environmentText],
+      [() => accessUnprotect(review), missingText],
+      [() => accessRequest({ ...base, ...more, ...both }), environmentText],
+      [() => accessRequest({ ...base, ...more, ...folders }), folderText],
+      [() => accessRequest({ ...base, ...more }), missingText],
+      [() => accessOverride({ ...review, ...more, ...both }), environmentText],
+      [() => accessOverride({ ...review, ...more, ...folders }), folderText],
+      [() => accessOverride({ ...review, ...more }), missingText],
+    ];
+    for (const [run, message] of runs) {
+      await run();
+      expect(failure()).toMatchObject({ code: "invalid_option", message });
+    }
+    expect(sent).toEqual([]);
   });
 
   const commands: Array<[string, (project?: string) => Promise<void>]> = [
@@ -1042,6 +1227,7 @@ describe("access approve for Relic Desktop", () => {
         durationMs: HOUR_MS,
         reason: "INC-123",
         projectKeyVersion: 1,
+        approverId: "user_owner",
       },
     });
     expect(steps).toEqual(["session", "getForReview"]);
@@ -1168,14 +1354,52 @@ describe("access approve for Relic Desktop", () => {
     expect(await failure(DESKTOP)).toEqual({ code: "failed", message: "No longer protected." });
   });
 
+  test("a request that was decided during the review is request_closed", async () => {
+    answers.approve = () => {
+      throw new ConvexError({
+        code: "INVALID_OPERATION",
+        message: "This request is already denied",
+        requestClosed: true,
+      });
+    };
+    expect(await failure(DESKTOP)).toEqual({
+      code: "request_closed",
+      message: "This request is already denied",
+    });
+  });
+
+  test("a login that changed after consent approves nothing", async () => {
+    const reviewer = account;
+    spies.push(
+      spyOn(consent, "requestDesktopConsent").mockImplementation(async (action) => {
+        expect(action).toMatchObject({ approverId: "user_owner" });
+        account = { ...reviewer, id: "user_other" };
+      }),
+    );
+    try {
+      for (const prepare of [() => {}, useProtectedRead]) {
+        account = reviewer;
+        prepare();
+        expect((await failure(DESKTOP)).code).toBe("review_changed");
+        expect(steps).toEqual(["ticket", "session", "getForReview"]);
+      }
+    } finally {
+      account = reviewer;
+    }
+  });
+
   test("a request that can't be approved is refused before consent", async () => {
     review.request.status = "denied";
     for (const options of [REVIEW, DESKTOP]) {
       expect(await failure(options)).toEqual({
-        code: "failed",
+        code: "request_closed",
         message: "This request is denied; only pending requests can be approved",
       });
     }
+    answers.getForReview = () => {
+      throw new ConvexError({ code: "REQUEST_NOT_FOUND", message: "Access request not found" });
+    };
+    expect((await failure(REVIEW)).code).toBe("request_not_found");
     expect(asked).toEqual([]);
   });
 
@@ -1294,6 +1518,7 @@ describe("access unprotect and access override need a person", () => {
   let written: unknown[];
   let project: Partial<apiModule.Project>;
   let environment: Partial<apiModule.Environment>;
+  let folderName: string;
 
   function setTerminal(stdin: boolean, output: boolean) {
     [stdin, output].forEach((value, index) => {
@@ -1317,6 +1542,7 @@ describe("access unprotect and access override need a person", () => {
     written = [];
     project = { id: "proj_1", name: "Shop", canManage: true };
     environment = { id: "env_1", name: "Production", slug: "production", isProtected: true };
+    folderName = "API";
     spies.push(
       spyOn(auth, "validateSession").mockImplementation(async () => {
         steps.push("session");
@@ -1342,6 +1568,10 @@ describe("access unprotect and access override need a person", () => {
           steps.push("getProjectEnvironments");
           return [environment];
         },
+        getEnvironmentData: async () => ({
+          secrets: [],
+          folders: [{ id: "folder_1", name: folderName }],
+        }),
         setEnvironmentProtection: async (id: string, isProtected: boolean) => {
           steps.push("setEnvironmentProtection");
           written.push([id, isProtected]);
@@ -1476,6 +1706,8 @@ describe("access unprotect and access override need a person", () => {
         pendingUntil: 1_700_000_000_000,
         expiresAt: 1_700_001_800_000,
         recipientKeyFingerprint: "ab12",
+        environmentId: null,
+        folderId: null,
       } as object,
       question: "Type Production to record the override (anything else cancels)",
       review: [
@@ -1723,6 +1955,61 @@ describe("access unprotect and access override need a person", () => {
     document();
     expect(asked[0]![0]).toMatchObject({ environment: "St. Mary" });
     expect(written).toEqual([expect.objectContaining({ environment: "St. Mary" })]);
+  });
+
+  test("an ID is reviewed under the stored names, and unprotects that environment", async () => {
+    const byId = { environment: undefined, environmentId: "env_1" };
+    await unprotect(REVIEW, byId);
+    expect(JSON.parse(document())).toEqual({ action: unprotectAction });
+    await unprotect(DESKTOP, byId);
+    document();
+    answer = "production";
+    await unprotect({}, byId);
+    expect(stdout.splice(0).slice(0, 2)).toEqual(["Project      Shop", "Environment  Production"]);
+    expect(asked[0]![0]).toEqual(unprotectAction);
+    expect(written).toEqual([
+      ["env_1", false],
+      ["env_1", false],
+    ]);
+    await unprotect(DESKTOP, { ...byId, environmentId: "production" });
+    expect(failure().code).toBe("environment_not_found");
+    expect(asked).toHaveLength(1);
+  });
+
+  test("an override by ID is reviewed under the stored names and bound to the IDs", async () => {
+    const byId = {
+      environment: undefined,
+      environmentId: "env_1",
+      folder: undefined,
+      folderId: "folder_1",
+    };
+    const action = { ...overrideAction, folder: "API" };
+    await override(REVIEW, byId);
+    expect(JSON.parse(document())).toEqual({ action });
+    await override(DESKTOP, byId);
+    document();
+    expect(asked[0]![0]).toEqual(action);
+    expect(written).toEqual([
+      expect.objectContaining({
+        environment: "Production",
+        folder: "API",
+        environmentId: "env_1",
+        folderId: "folder_1",
+      }),
+    ]);
+    for (const flags of [REVIEW, DESKTOP]) {
+      await override(flags, { ...byId, folderId: "API" });
+      expect(failure()).toEqual({
+        code: "folder_not_found",
+        message: 'Folder "API" not found in environment "Production". Available: API',
+      });
+    }
+    // The server would refuse this name, so nobody is asked about it.
+    folderName = "x".repeat(65);
+    await override(DESKTOP, byId);
+    expect(failure().code).toBe("invalid_option");
+    expect(asked).toHaveLength(1);
+    expect(written).toHaveLength(1);
   });
 
   test("a wrong option of an override never reaches a person", async () => {
