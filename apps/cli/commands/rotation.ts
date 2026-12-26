@@ -10,6 +10,7 @@ import { trackEvent } from "@repo/logger";
 import pc from "picocolors";
 import {
   type Environment,
+  type Folder,
   getApi,
   getRotationStatusViaServiceToken,
   type ProjectRotationStatus,
@@ -22,6 +23,8 @@ import {
   parseConvexError,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
+import { toFailure } from "../lib/failure";
+import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { resolveOidcToken } from "../lib/oidc";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -38,6 +41,7 @@ export interface RotationTargetOptions {
   environment?: string;
   folder?: string;
   project?: string;
+  json?: boolean;
 }
 
 export interface RotationSummary {
@@ -48,7 +52,14 @@ export interface RotationSummary {
   noPolicy: number;
 }
 
-export class RotationCommandError extends Error {}
+export class RotationCommandError extends Error {
+  constructor(
+    message: string,
+    readonly code: JsonErrorCode = "failed",
+  ) {
+    super(message);
+  }
+}
 
 export function parseRotationDays(input: string): number {
   const trimmed = input.trim();
@@ -56,6 +67,7 @@ export function parseRotationDays(input: string): number {
   if (!isValidRotationDays(days)) {
     throw new RotationCommandError(
       `--every must be a whole number of days between ${MIN_ROTATION_DAYS} and ${MAX_ROTATION_DAYS}.`,
+      "invalid_option",
     );
   }
   return days;
@@ -172,14 +184,21 @@ function errorMessage(err: unknown): string {
   return parseConvexError(err).message;
 }
 
+function printFailure(err: unknown): void {
+  const { code, message } = toFailure(err);
+  printJsonError(code, message);
+}
+
 async function ensureSession(spinner: ReturnType<typeof ora>) {
-  if (!(await hasActiveSession())) throw new RotationCommandError(NOT_LOGGED_IN_MESSAGE);
+  if (!(await hasActiveSession())) {
+    throw new RotationCommandError(NOT_LOGGED_IN_MESSAGE, "not_logged_in");
+  }
   spinner.text = "Loading configuration...";
 }
 
 async function resolveProjectId(projectId?: string): Promise<string> {
   const resolved = await resolveProjectIdWithConfig(projectId);
-  if (!resolved) throw new RotationCommandError(PROJECT_ID_REQUIRED_MESSAGE);
+  if (!resolved) throw new RotationCommandError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
   return resolved;
 }
 
@@ -190,35 +209,39 @@ async function resolveEnvironment(projectId: string, name: string): Promise<Envi
     const available = environments.map((e) => e.name).join(", ");
     throw new RotationCommandError(
       `Environment "${name}" not found. Available: ${available || "none"}`,
+      "environment_not_found",
     );
   }
   return environment;
 }
 
-async function resolveSecretId(
+async function resolveSecret(
   environment: Environment,
   key: string,
   folderName?: string,
-): Promise<string> {
+): Promise<{ id: string; folder: string | null }> {
   const data = await getApi().getEnvironmentData(environment.id);
 
-  let folderId: string | undefined;
+  let folder: Folder | undefined;
   if (folderName) {
-    const folder = data.folders.find((f) => f.name.toLowerCase() === folderName.toLowerCase());
+    folder = data.folders.find((f) => f.name.toLowerCase() === folderName.toLowerCase());
     if (!folder) {
       throw new RotationCommandError(
         `Folder "${folderName}" not found in environment "${environment.name}".`,
+        "folder_not_found",
       );
     }
-    folderId = folder.id;
   }
 
-  const secret = data.secrets.find((s) => s.key === key && s.folderId === folderId);
+  const secret = data.secrets.find((s) => s.key === key && s.folderId === folder?.id);
   if (!secret) {
     const location = folderName ? `${environment.name}/${folderName}` : environment.name;
-    throw new RotationCommandError(`Secret "${key}" not found in "${location}".`);
+    throw new RotationCommandError(
+      `Secret "${key}" not found in "${location}".`,
+      "secret_not_found",
+    );
   }
-  return secret.id;
+  return { id: secret.id, folder: folder?.name ?? null };
 }
 
 async function loadRotationStatus(
@@ -276,7 +299,11 @@ export async function rotationStatus(options: RotationStatusOptions) {
 
     renderRotationStatus(status.secrets);
   } catch (err) {
-    spinner.fail(errorMessage(err));
+    if (options.json) {
+      printFailure(err);
+    } else {
+      spinner.fail(errorMessage(err));
+    }
     await exitWithTelemetry(2);
   }
 }
@@ -286,16 +313,21 @@ async function applyRotationPolicy(
   options: RotationTargetOptions,
   rotateEveryDays: number | null,
 ) {
-  const spinner = ora("Checking authentication...").start();
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
 
   try {
     if (!options.environment) {
       throw new RotationCommandError(
         "Environment is required. Use -e <environment> with a KEY, or -e <environment> alone for the whole environment.",
+        "invalid_option",
       );
     }
     if (!key && options.folder) {
-      throw new RotationCommandError("--folder can only be used together with a secret KEY.");
+      throw new RotationCommandError(
+        "--folder can only be used together with a secret KEY.",
+        "invalid_option",
+      );
     }
 
     await ensureSession(spinner);
@@ -305,33 +337,47 @@ async function applyRotationPolicy(
     const environment = await resolveEnvironment(projectId, options.environment);
     const api = getApi();
     const policy = rotateEveryDays === null ? null : `every ${rotateEveryDays} days`;
+    let folder: string | null = null;
+    let done: string;
 
     if (key) {
       spinner.text = "Resolving secret...";
-      const secretId = await resolveSecretId(environment, key, options.folder);
+      const secret = await resolveSecret(environment, key, options.folder);
+      folder = secret.folder;
       spinner.text = "Updating rotation policy...";
-      await api.setSecretRotationPolicy(secretId, rotateEveryDays);
-      spinner.succeed(
-        policy
-          ? `${key} in "${environment.name}" now rotates ${policy}`
-          : `Cleared rotation policy for ${key} in "${environment.name}"`,
-      );
+      await api.setSecretRotationPolicy(secret.id, rotateEveryDays);
+      done = policy
+        ? `${key} in "${environment.name}" now rotates ${policy}`
+        : `Cleared rotation policy for ${key} in "${environment.name}"`;
     } else {
       spinner.text = "Updating rotation policy...";
       await api.setEnvironmentRotationPolicy(environment.id, rotateEveryDays);
-      spinner.succeed(
-        policy
-          ? `Secrets in "${environment.name}" now rotate ${policy}`
-          : `Cleared rotation policy for "${environment.name}"`,
-      );
+      done = policy
+        ? `Secrets in "${environment.name}" now rotate ${policy}`
+        : `Cleared rotation policy for "${environment.name}"`;
     }
+    if (!json) spinner.succeed(done);
 
     trackEvent(rotateEveryDays === null ? "rotation_policy_cleared" : "rotation_policy_set", {
       target: key ? "secret" : "environment",
       rotateEveryDays,
     });
+
+    if (json) {
+      printJson({
+        projectId,
+        environment: environment.name,
+        folder,
+        key: key ?? null,
+        rotateEveryDays,
+      });
+    }
   } catch (err) {
-    spinner.fail(errorMessage(err));
+    if (json) {
+      printFailure(err);
+    } else {
+      spinner.fail(errorMessage(err));
+    }
     await exitWithTelemetry(1);
   }
 }
@@ -344,7 +390,11 @@ export async function rotationSet(
   try {
     rotateEveryDays = parseRotationDays(options.every);
   } catch (err) {
-    ui.err.fail(errorMessage(err));
+    if (options.json) {
+      printFailure(err);
+    } else {
+      ui.err.fail(errorMessage(err));
+    }
     return exitWithTelemetry(1);
   }
   await applyRotationPolicy(key, options, rotateEveryDays);

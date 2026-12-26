@@ -11,6 +11,7 @@ import {
   type PlannedSecret,
   renderImportPlan,
   selectWrites,
+  toImportJson,
 } from "./import-plan";
 import { capturePrinter } from "./ui.capture";
 
@@ -337,5 +338,52 @@ describe("renderImportPlan", () => {
     const { lines, to } = capturePrinter();
     renderImportPlan(emptyPlan(), { source: ".env", destination: "shop / dev" }, to);
     expect(lines).toEqual([expect.stringMatching(/^\S No secrets in "\.env"$/)]);
+  });
+});
+
+describe("toImportJson", () => {
+  const context = {
+    status: "planned" as const,
+    projectId: "p1",
+    environment: "dev",
+    folder: null,
+    warnings: ["Vercel hid 2 production variable(s) from this token."],
+  };
+  const plan = emptyPlan({
+    create: [planned("NEW_KEY")],
+    overwrite: [planned("CHANGED", "s2")],
+    unchanged: [planned("SAME", "s1")],
+    skipped: [{ key: "SENSITIVE", reason: "Vercel sensitive value (not readable)" }],
+    invalid: [{ label: "line 3", message: "Expected KEY=value" }],
+  });
+
+  test("puts a name with another value where the mode says", () => {
+    const place = (mode?: "overwrite" | "skip") => {
+      const { updated, skipped, conflicts } = toImportJson(plan, { ...context, mode });
+      return { updated, skipped, conflicts };
+    };
+    expect(place()).toEqual({ updated: [], skipped: ["SENSITIVE"], conflicts: ["CHANGED"] });
+    expect(place("overwrite")).toEqual({
+      updated: ["CHANGED"],
+      skipped: ["SENSITIVE"],
+      conflicts: [],
+    });
+    expect(place("skip")).toEqual({
+      updated: [],
+      skipped: ["CHANGED", "SENSITIVE"],
+      conflicts: [],
+    });
+  });
+
+  test("carries names, reasons and warnings, never values", () => {
+    const json = toImportJson(plan, context);
+    expect(json).toMatchObject({
+      created: ["NEW_KEY"],
+      unchanged: ["SAME"],
+      invalid: [{ key: "line 3", reason: "Expected KEY=value" }],
+      warnings: context.warnings,
+    });
+    expect(json).not.toHaveProperty("sourceDeleted");
+    expect(JSON.stringify(json)).not.toContain("-value");
   });
 });

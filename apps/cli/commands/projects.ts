@@ -8,6 +8,7 @@ import {
   NOT_LOGGED_IN_MESSAGE,
   printNotLoggedIn,
 } from "../lib/cli";
+import { type Failure, toJsonFailure } from "../lib/failure";
 import { printJson, printJsonError } from "../lib/json";
 import { loadProjectTree, type ProjectWithDetails } from "../lib/projects";
 import ora from "../lib/spinner";
@@ -59,10 +60,16 @@ export function toProjectsJson(projects: ProjectWithDetails[]) {
       ? { id: project.organizationId, name: project.organizationName ?? null }
       : null,
     canEdit: project.canEdit ?? !project.isShared,
+    canManage: project.canManage ?? !project.isShared,
+    isRestricted: project.isRestricted,
+    organizationAccess: project.organizationAccess ?? null,
+    ...(project.loadError === undefined ? {} : { loadError: project.loadError }),
     environments: project.environments.map((env) => ({
       id: env.id,
       name: env.name,
       color: env.color ?? null,
+      isProtected: env.isProtected ?? false,
+      rotateEveryDays: env.rotateEveryDays ?? null,
       folders: env.folders.map((folder) => ({ id: folder.id, name: folder.name })),
     })),
   }));
@@ -112,12 +119,15 @@ export default async function projects(options: ProjectsOptions = {}) {
     }
     renderProjectTree(projectTree);
   } catch (err) {
-    if (isAuthError(err)) {
-      return notLoggedIn();
-    }
     const message = getErrorMessage(err, "Failed to fetch projects");
     if (json) {
-      printJsonError("failed", message);
+      const own: Failure = isAuthError(err)
+        ? { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE }
+        : { code: "failed", message };
+      const failure = toJsonFailure(err, own);
+      printJsonError(failure.code, failure.message);
+    } else if (isAuthError(err)) {
+      return notLoggedIn();
     } else {
       spinner?.fail(message);
     }

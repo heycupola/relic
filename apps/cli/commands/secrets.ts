@@ -35,6 +35,7 @@ import {
   getProjectKey,
   ProjectKeyError,
 } from "../lib/crypto";
+import { type Failure, toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { type Profile, projectProfile, readProfile } from "../lib/profiles";
 import ora from "../lib/spinner";
@@ -51,9 +52,20 @@ export interface SecretsOptions {
   project?: string;
   profile?: string;
   json?: boolean;
+  details?: boolean;
 }
 
-export interface SecretNameEntry {
+/** What `--details` adds to an entry. */
+export interface SecretDetails {
+  id: string;
+  valueType: Secret["valueType"];
+  valueChangedAt: string | null;
+  updatedAt: string | null;
+  updatedBy: string | null;
+  rotateEveryDays: number | null;
+}
+
+export interface SecretNameEntry extends Partial<SecretDetails> {
   name: string;
   scope: SecretScope;
   folder: string | null;
@@ -81,10 +93,25 @@ export class SecretNamesError extends Error {
 
 type SecretNamesApi = Pick<ProtectedApi, "getProjectEnvironments" | "getEnvironmentData">;
 
+function isoTime(ms: number | undefined): string | null {
+  return ms === undefined ? null : new Date(ms).toISOString();
+}
+
+function secretDetails(secret: Secret): SecretDetails {
+  return {
+    id: secret.id,
+    valueType: secret.valueType,
+    valueChangedAt: isoTime(secret.valueChangedAt),
+    updatedAt: isoTime(secret.updatedAt),
+    updatedBy: secret.updatedBy ?? null,
+    rotateEveryDays: secret.rotateEveryDays ?? null,
+  };
+}
+
 export async function listSecretNames(
   api: SecretNamesApi,
   projectId: string,
-  options: { environment: string; folder?: string; scope?: SecretScope },
+  options: { environment: string; folder?: string; scope?: SecretScope; details?: boolean },
 ): Promise<SecretNamesResult> {
   const environments = await api.getProjectEnvironments(projectId);
   const env = environments.find((e) => e.name.toLowerCase() === options.environment.toLowerCase());
@@ -127,6 +154,7 @@ export async function listSecretNames(
         name: s.key,
         scope: s.scope,
         folder: s.folderId ? (folderNames.get(s.folderId) ?? null) : null,
+        ...(options.details ? secretDetails(s) : {}),
       }))
       .sort((a, b) => a.name.localeCompare(b.name)),
   };
@@ -228,6 +256,13 @@ export default async function secrets(options: SecretsOptions) {
     await fail("invalid_option", "--scope must be: client, server, or shared");
   }
 
+  if (options.details && !json) {
+    await fail("invalid_option", "--details needs --json");
+  }
+  if (options.details && options.profile !== undefined) {
+    await fail("invalid_option", "--details cannot be used with --profile");
+  }
+
   const profile =
     options.profile === undefined
       ? undefined
@@ -261,6 +296,7 @@ export default async function secrets(options: SecretsOptions) {
           environment: options.environment,
           folder: options.folder,
           scope,
+          details: options.details,
         });
 
     trackEvent("cli_command_executed", {
@@ -277,14 +313,19 @@ export default async function secrets(options: SecretsOptions) {
       renderSecretNames(result);
     }
   } catch (err) {
-    if (err instanceof SecretNamesError) {
-      return fail(err.code, err.message);
-    }
-    if (isAuthError(err)) {
-      return fail("not_logged_in", NOT_LOGGED_IN_MESSAGE);
-    }
-    return fail("failed", `Error: ${getErrorMessage(err, "Failed to fetch secret names")}`);
+    const own = toSecretNamesFailure(err);
+    const failure = json ? toJsonFailure(err, own) : own;
+    return fail(failure.code, failure.message);
   }
+}
+
+function toSecretNamesFailure(err: unknown): Failure {
+  if (err instanceof SecretNamesError) return { code: err.code, message: err.message };
+  if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
+  return {
+    code: "failed",
+    message: `Error: ${getErrorMessage(err, "Failed to fetch secret names")}`,
+  };
 }
 
 export interface SecretsTerminal {
@@ -643,7 +684,8 @@ export async function secretsSet(
     const failure = toSecretsFailure(err);
     if (json) {
       spinner.stop();
-      printJsonError(failure.code, failure.message);
+      const { code, message } = toJsonFailure(err, failure);
+      printJsonError(code, message);
     } else {
       spinner.fail(failure.message);
     }
@@ -709,7 +751,8 @@ export async function secretsGet(
     const failure = toSecretsFailure(err);
     spinner.stop();
     if (json) {
-      printJsonError(failure.code, failure.message);
+      const { code, message } = toJsonFailure(err, failure);
+      printJsonError(code, message);
     } else {
       ui.err.fail(failure.message);
     }
@@ -772,7 +815,8 @@ export async function secretsDelete(
     const failure = toSecretsFailure(err);
     if (json) {
       spinner.stop();
-      printJsonError(failure.code, failure.message);
+      const { code, message } = toJsonFailure(err, failure);
+      printJsonError(code, message);
     } else {
       spinner.fail(failure.message);
     }
@@ -793,11 +837,13 @@ export function registerSecretsCommands(program: Command): void {
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
     )
     .option("--json", "Output machine-readable JSON")
+    .option("--details", "Add IDs, value types, dates, and rotation policies (needs --json)")
     .action(async (options: SecretsOptions) => {
       if (!options.environment) {
-        ui.err.fail(
-          "Missing option -e, --environment <name>. Run `relic secrets --help` for usage.",
-        );
+        const message =
+          "Missing option -e, --environment <name>. Run `relic secrets --help` for usage.";
+        ui.err.fail(message);
+        if (options.json) printJsonError("invalid_option", message);
         await exitWithTelemetry(1);
       }
       await secrets(options);

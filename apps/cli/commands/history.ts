@@ -3,12 +3,14 @@ import { createLogger, trackEvent } from "@repo/logger";
 import { getApi, type ProtectedApi, type SecretHistory } from "../lib/api";
 import {
   hasActiveSession,
+  NO_KEYS_HISTORY_MESSAGE,
   NOT_LOGGED_IN_MESSAGE,
   PROJECT_ID_REQUIRED_MESSAGE,
   parseConvexError,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { decryptSecretValue, getProjectKey } from "../lib/crypto";
+import { toFailure } from "../lib/failure";
 import {
   buildHistoryRows,
   type HistoryRow,
@@ -16,6 +18,7 @@ import {
   renderHistoryTable,
   toHistoryJson,
 } from "../lib/history";
+import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
@@ -27,6 +30,7 @@ export interface HistoryOptions {
   folder?: string;
   project?: string;
   reveal?: boolean;
+  version?: string;
   json?: boolean;
   yes?: boolean;
   grant?: string;
@@ -37,26 +41,40 @@ export interface RollbackOptions {
   folder?: string;
   project?: string;
   to: string;
+  json?: boolean;
   yes?: boolean;
 }
 
-class CommandError extends Error {}
+class CommandError extends Error {
+  constructor(
+    message: string,
+    readonly code: JsonErrorCode = "failed",
+  ) {
+    super(message);
+  }
+}
+
+const JSON_NEEDS_YES_MESSAGE =
+  "Confirmation required. Re-run with --yes (--json cannot show the confirmation prompt).";
 
 async function resolveProjectId(options: { project?: string }): Promise<string> {
   const projectId = await resolveProjectIdWithConfig(options.project);
-  if (!projectId) throw new CommandError(PROJECT_ID_REQUIRED_MESSAGE);
+  if (!projectId) throw new CommandError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
   return projectId;
 }
 
 async function ensureSession(): Promise<void> {
-  if (!(await hasActiveSession())) throw new CommandError(NOT_LOGGED_IN_MESSAGE);
+  if (!(await hasActiveSession())) throw new CommandError(NOT_LOGGED_IN_MESSAGE, "not_logged_in");
 }
 
 async function confirmOrExit(message: string, yes: boolean | undefined): Promise<void> {
   if (yes) return;
 
   if (!process.stdin.isTTY) {
-    throw new CommandError("Confirmation required. Re-run with --yes in non-interactive shells.");
+    throw new CommandError(
+      "Confirmation required. Re-run with --yes in non-interactive shells.",
+      "invalid_option",
+    );
   }
 
   const confirmed = await p.confirm({ message, initialValue: false });
@@ -73,7 +91,7 @@ async function decryptRows(
 ): Promise<Map<number, string>> {
   const user = await api.getFullUser();
   if (!user.encryptedPrivateKey || !user.salt) {
-    throw new CommandError("No encryption keys found. Run 'relic' to set up your keys first.");
+    throw new CommandError(NO_KEYS_HISTORY_MESSAGE);
   }
 
   const projectKey = await getProjectKey(
@@ -99,10 +117,44 @@ function locationLabel(options: { environment: string; folder?: string }): strin
   return options.folder ? `${options.environment}/${options.folder}` : options.environment;
 }
 
+/** The version that `--version` names, or undefined without the flag. */
+function parseRevealOptions(options: HistoryOptions): number | undefined {
+  let version: number | undefined;
+  if (options.version !== undefined) {
+    if (!options.reveal) throw new CommandError("--version needs --reveal", "invalid_option");
+    const parsed = parseVersion(options.version);
+    if (parsed === null) {
+      throw new CommandError(
+        "--version must be a version number, e.g. --version 3",
+        "invalid_option",
+      );
+    }
+    version = parsed;
+  }
+  if (options.json && options.reveal && !options.yes) {
+    throw new CommandError(JSON_NEEDS_YES_MESSAGE, "invalid_option");
+  }
+  return version;
+}
+
+function requireVersion(rows: HistoryRow[], version: number): void {
+  const versions = rows.flatMap((row) => (row.version === null ? [] : [row.version]));
+  if (versions.includes(version)) return;
+  const available = versions
+    .sort((a, b) => a - b)
+    .map((entry) => `v${entry}`)
+    .join(", ");
+  throw new CommandError(
+    `Version ${version} not found. Available versions: ${available || "none"}`,
+    "invalid_option",
+  );
+}
+
 export async function history(key: string, options: HistoryOptions): Promise<void> {
   const spinner = options.json ? null : ora("Checking authentication...").start();
 
   try {
+    const only = parseRevealOptions(options);
     await ensureSession();
     const projectId = await resolveProjectId(options);
     const api = getApi();
@@ -115,12 +167,14 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
       key,
     });
     const rows = buildHistoryRows(result);
+    if (only !== undefined) requireVersion(rows, only);
     spinner?.stop();
 
     let values: Map<number, string> | null = null;
     if (options.reveal) {
+      const count = only === undefined ? rows.length : 1;
       await confirmOrExit(
-        `Decrypt and print ${rows.length} value${rows.length !== 1 ? "s" : ""} of ${key} to this terminal?`,
+        `Decrypt and print ${count} value${count !== 1 ? "s" : ""} of ${key} to this terminal?`,
         options.yes,
       );
       // Revealing goes through the audited mutation, which also enforces protected environments.
@@ -131,7 +185,13 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
         key,
         authorizationId: options.grant,
       });
-      values = await decryptRows(api, revealed, buildHistoryRows(revealed));
+      const revealedRows = buildHistoryRows(revealed);
+      if (only !== undefined) requireVersion(revealedRows, only);
+      values = await decryptRows(
+        api,
+        revealed,
+        only === undefined ? revealedRows : revealedRows.filter((row) => row.version === only),
+      );
     }
 
     trackEvent("cli_command_executed", {
@@ -141,11 +201,11 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
     });
 
     if (options.json) {
-      console.log(JSON.stringify(toHistoryJson(result, rows, values, options), null, 2));
+      printJson(toHistoryJson(result, rows, values, options, only));
       return;
     }
 
-    for (const line of renderHistoryTable(rows, values)) {
+    for (const line of renderHistoryTable(rows, values, undefined, only)) {
       ui.out.line(line);
     }
     ui.out.blank();
@@ -170,19 +230,43 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
       spinner.fail(parseConvexError(err).message);
     } else {
       ui.err.fail(parseConvexError(err).message);
+      const { code, message } = toFailure(err);
+      printJsonError(code, message);
     }
     await exitWithTelemetry(1);
   }
 }
 
 export async function rollback(key: string, options: RollbackOptions): Promise<void> {
+  const json = !!options.json;
   const version = parseVersion(options.to);
   if (version === null) {
-    ui.err.fail("--to must be a version number, e.g. --to 3");
+    const message = "--to must be a version number, e.g. --to 3";
+    if (json) printJsonError("invalid_option", message);
+    else ui.err.fail(message);
+    return exitWithTelemetry(1);
+  }
+  if (json && !options.yes) {
+    printJsonError("invalid_option", JSON_NEEDS_YES_MESSAGE);
     return exitWithTelemetry(1);
   }
 
-  const spinner = ora("Checking authentication...").start();
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
+  const printResult = (
+    status: "restored" | "unchanged",
+    projectId: string,
+    restoredVersion: number,
+    wasDeleted: boolean,
+  ) =>
+    printJson({
+      status,
+      projectId,
+      environment: options.environment,
+      folder: options.folder ?? null,
+      key,
+      version: restoredVersion,
+      wasDeleted,
+    });
 
   try {
     await ensureSession();
@@ -198,6 +282,10 @@ export async function rollback(key: string, options: RollbackOptions): Promise<v
     });
 
     if (!result.secret.isDeleted && result.secret.currentVersion === version) {
+      if (json) {
+        printResult("unchanged", projectId, version, false);
+        return;
+      }
       spinner.info(`v${version} is already the current value of ${key}`);
       return;
     }
@@ -209,6 +297,7 @@ export async function rollback(key: string, options: RollbackOptions): Promise<v
         available
           ? `Version ${version} not found. Available versions: ${available}`
           : `${key} has no previous versions to roll back to`,
+        "invalid_option",
       );
     }
     spinner.stop();
@@ -227,6 +316,10 @@ export async function rollback(key: string, options: RollbackOptions): Promise<v
       was_deleted: restored.wasDeleted,
     });
 
+    if (json) {
+      printResult("restored", projectId, restored.restoredVersion, restored.wasDeleted);
+      return;
+    }
     spinner.succeed(
       restored.wasDeleted
         ? `Restored deleted secret ${key} from v${version}`
@@ -234,7 +327,12 @@ export async function rollback(key: string, options: RollbackOptions): Promise<v
     );
   } catch (err) {
     log.error("Rollback failed", err);
-    spinner.fail(parseConvexError(err).message);
+    if (json) {
+      const { code, message } = toFailure(err);
+      printJsonError(code, message);
+    } else {
+      spinner.fail(parseConvexError(err).message);
+    }
     await exitWithTelemetry(1);
   }
 }

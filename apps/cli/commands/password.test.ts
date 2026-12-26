@@ -1,4 +1,8 @@
 import { beforeAll, describe, expect, spyOn, test } from "bun:test";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { AuthNetworkError } from "@repo/auth";
 import {
   createProjectKey,
   createUserKeys,
@@ -6,12 +10,15 @@ import {
   type SerializedKeyPair,
 } from "@repo/crypto";
 import { Command, CommanderError } from "commander";
+import { NO_KEYS_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
 import {
   changePasswordWithInput,
   parsePasswordChangeInput,
+  parsePasswordUnlockInput,
   type PasswordCommandDeps,
   type PasswordHandlers,
   passwordChange,
+  passwordUnlock,
   registerPasswordCommands,
 } from "./password";
 
@@ -73,6 +80,10 @@ function makeDeps(overrides: Partial<PasswordCommandDeps> = {}) {
     promptInput: async () => {
       events.push("prompt");
       return { currentPassword: CURRENT_PASSWORD, newPassword: NEW_PASSWORD };
+    },
+    promptPassword: async () => {
+      events.push("prompt");
+      return CURRENT_PASSWORD;
     },
     stdinIsTTY: () => false,
     readStdin: async () => "",
@@ -137,6 +148,9 @@ function setupCli() {
     change: async (options) => {
       calls.push(["change", options]);
     },
+    unlock: async (options) => {
+      calls.push(["unlock", options]);
+    },
   };
   const program = new Command()
     .name("relic")
@@ -156,9 +170,22 @@ describe("password command parsing", () => {
   test("registers password change without any password flag", () => {
     const { program } = setupCli();
     const password = program.commands.find((cmd) => cmd.name() === "password");
-    expect(password?.commands.map((cmd) => cmd.name())).toEqual(["change"]);
+    expect(password?.commands.map((cmd) => cmd.name())).toEqual(["change", "unlock"]);
     const change = password?.commands[0];
     expect(change?.options.map((option) => option.long)).toEqual(["--stdin", "--json"]);
+    const unlock = password?.commands[1];
+    expect(unlock?.options.map((option) => option.long)).toEqual(["--stdin", "--json"]);
+  });
+
+  test("parses password unlock and rejects a password argument", async () => {
+    const { calls, parse } = setupCli();
+    await parse("password", "unlock", "--stdin", "--json");
+    expect(plain(calls)).toEqual([["unlock", { stdin: true, json: true }]]);
+    for (const extra of [["secret"], ["--password", "secret"]]) {
+      const error = await parse("password", "unlock", ...extra).catch((err: unknown) => err);
+      expect(error).toBeInstanceOf(CommanderError);
+    }
+    expect(calls).toHaveLength(1);
   });
 
   test("parses --stdin and --json", async () => {
@@ -369,5 +396,313 @@ describe("password change command", () => {
     expect(second.code).toBe(1);
     expect(second.payload.error.code).toBe("failed");
     expect(second.payload.error.message).toContain("server unavailable");
+  });
+
+  test("tells a wrong password, missing keys and an unreachable server apart", async () => {
+    const change = async (currentPassword: string, overrides: Partial<PasswordCommandDeps>) => {
+      const { deps } = makeDeps({
+        readStdin: async () => JSON.stringify({ currentPassword, newPassword: NEW_PASSWORD }),
+        ...overrides,
+      });
+      const { payload } = await captureJsonFailure(() =>
+        passwordChange({ stdin: true, json: true }, deps),
+      );
+      return payload.error;
+    };
+
+    expect(await change("wrong password", {})).toEqual({
+      code: "password_incorrect",
+      message: "Incorrect password.",
+    });
+    expect(
+      await change(CURRENT_PASSWORD, {
+        getFullUser: async () => ({ ...fullUser(), salt: "not base64!" }),
+      }),
+    ).toEqual({ code: "failed", message: "Could not read the keys of this account." });
+    expect(
+      await change(CURRENT_PASSWORD, {
+        getFullUser: async () => ({ ...fullUser(), encryptedPrivateKey: undefined }),
+      }),
+    ).toMatchObject({ code: "no_keys" });
+    expect(
+      await change(CURRENT_PASSWORD, {
+        getFullUser: async () => {
+          throw new AuthNetworkError();
+        },
+      }),
+    ).toMatchObject({ code: "network" });
+  });
+});
+
+const SPACED_PASSWORD = "  Synthetic spaced 123!  ";
+const QUOTED_PASSWORD = 'Synthetic "quote" \\ slash 123!';
+
+/** Runs an unlock and keeps everything it prints. `code` is null when it did not exit. */
+async function captureUnlock(
+  options: { stdin?: boolean; json?: boolean },
+  deps: PasswordCommandDeps,
+): Promise<{ code: number | null; stdout: string; stderr: string }> {
+  let stdout = "";
+  let stderr = "";
+  const log = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
+    stdout += `${args.map(String).join(" ")}\n`;
+  });
+  const write = spyOn(process.stderr, "write").mockImplementation((chunk) => {
+    stderr += String(chunk);
+    return true;
+  });
+  let code: number | null = null;
+  try {
+    await passwordUnlock(options, deps);
+  } catch (err) {
+    if (!(err instanceof ExitError)) throw err;
+    code = err.code;
+  } finally {
+    log.mockRestore();
+    write.mockRestore();
+  }
+  return { code, stdout, stderr };
+}
+
+async function expectUnlockFailure(
+  overrides: Partial<PasswordCommandDeps>,
+  error: { code: string; message?: string },
+  { options = { json: true }, password = CURRENT_PASSWORD } = {},
+) {
+  const made = makeDeps({ readStdin: async () => JSON.stringify({ password }), ...overrides });
+  const { code, stdout, stderr } = await captureUnlock(options, made.deps);
+  expect(code).toBe(1);
+  expect(JSON.parse(stdout)).toEqual({
+    error: { code: error.code, message: error.message ?? expect.any(String) },
+  });
+  expect(stderr).toBe("");
+  expect(stdout).not.toContain(password);
+  expect(made.saved).toEqual([]);
+  expect(made.cleared()).toBe(0);
+}
+
+describe("parsePasswordUnlockInput", () => {
+  test("keeps the password unchanged in both forms", () => {
+    for (const password of [SPACED_PASSWORD, QUOTED_PASSWORD, "tab\t", "weak"]) {
+      expect(parsePasswordUnlockInput(JSON.stringify({ password }))).toBe(password);
+      for (const end of ["", "\n", "\r\n"]) {
+        expect(parsePasswordUnlockInput(`${password}${end}`)).toBe(password);
+      }
+    }
+    expect(parsePasswordUnlockInput(JSON.stringify({ password: "{brace\n" }))).toBe("{brace\n");
+  });
+
+  test("names empty input and never repeats the input it rejects", () => {
+    for (const text of ["", "\n", "\r\n", '{"password":""}']) {
+      expect(() => parsePasswordUnlockInput(text)).toThrow("No password on stdin.");
+    }
+    for (const text of [
+      "hunter2\nhunter2\n",
+      "hunter2\n\n",
+      "{hunter2",
+      '{"password":"hunter2"',
+      '{"password":["hunter2"]}',
+      '{"pass":"hunter2"}',
+    ]) {
+      let error: unknown;
+      try {
+        parsePasswordUnlockInput(text);
+      } catch (err) {
+        error = err;
+      }
+      expect(error).toMatchObject({ code: "invalid_option" });
+      expect(String(error)).not.toContain("hunter2");
+      expect((error as Error).cause).toBeUndefined();
+    }
+  });
+});
+
+describe("password unlock command", () => {
+  test("stores the exact password for the account, with real keys", async () => {
+    for (const password of [SPACED_PASSWORD, QUOTED_PASSWORD]) {
+      const keys = await createUserKeys(password);
+      for (const input of [JSON.stringify({ password }), `${password}\n`]) {
+        const { deps, events, saved } = makeDeps({
+          getFullUser: async () => ({ ...fullUser(), ...keys }),
+          readStdin: async (maxBytes) => {
+            expect(maxBytes).toBe(16 * 1024);
+            return input;
+          },
+        });
+        const result = await captureUnlock({ json: true }, deps);
+        expect(result).toEqual({
+          code: null,
+          stdout: '{\n  "status": "unlocked"\n}\n',
+          stderr: "",
+        });
+        expect(saved).toEqual([
+          { password, account: { userId: "user_1", email: "owner@example.com" } },
+        ]);
+        expect(events).toEqual(["save"]);
+      }
+      await expectUnlockFailure(
+        { getFullUser: async () => ({ ...fullUser(), ...keys }) },
+        { code: "password_incorrect", message: "Incorrect password." },
+        { password: password.trim() + "x" },
+      );
+    }
+  });
+
+  test("stores nothing for a wrong password, and spaces count", async () => {
+    for (const password of ["Synthetic wrong password 1!", ` ${CURRENT_PASSWORD}`]) {
+      await expectUnlockFailure(
+        {},
+        { code: "password_incorrect", message: "Incorrect password." },
+        { password },
+      );
+    }
+  });
+
+  test("does not call the right password wrong when the key data is damaged", async () => {
+    await expectUnlockFailure(
+      { getFullUser: async () => ({ ...fullUser(), salt: "not base64!" }) },
+      { code: "failed", message: "Could not read the keys of this account." },
+    );
+  });
+
+  test("asks once in a terminal and prints one line", async () => {
+    const { deps, events, saved } = makeDeps({ stdinIsTTY: () => true });
+    const { code, stdout, stderr } = await captureUnlock({}, deps);
+    expect(code).toBeNull();
+    expect(events).toEqual(["prompt", "save"]);
+    expect(saved).toHaveLength(1);
+    expect(stdout).toBe("");
+    expect(stderr).toContain("Password saved on this device");
+    expect(stderr).not.toContain(CURRENT_PASSWORD);
+  });
+
+  test("text failures go to stderr without the password", async () => {
+    const { deps, saved } = makeDeps({
+      stdinIsTTY: () => true,
+      promptPassword: async () => "Synthetic wrong password 1!",
+    });
+    const { code, stdout, stderr } = await captureUnlock({}, deps);
+    expect(code).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).toContain("Incorrect password.");
+    expect(stderr).not.toContain("Synthetic wrong password 1!");
+    expect(saved).toEqual([]);
+  });
+
+  test("checks the session before it reads the password", async () => {
+    await expectUnlockFailure(
+      {
+        hasSession: async () => false,
+        readStdin: async () => {
+          throw new Error("stdin was read");
+        },
+      },
+      { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE },
+    );
+  });
+
+  test("reports an account without keys", async () => {
+    for (const missing of ["publicKey", "encryptedPrivateKey", "salt"]) {
+      await expectUnlockFailure(
+        { getFullUser: async () => ({ ...fullUser(), [missing]: undefined }) },
+        { code: "no_keys", message: NO_KEYS_MESSAGE },
+      );
+    }
+  });
+
+  test("reports an unreachable server", async () => {
+    await expectUnlockFailure(
+      {
+        getFullUser: async () => {
+          throw new AuthNetworkError();
+        },
+      },
+      { code: "network" },
+    );
+  });
+
+  test("rejects --json and --stdin in a terminal", async () => {
+    for (const options of [{ json: true }, { json: true, stdin: true }]) {
+      await expectUnlockFailure(
+        { stdinIsTTY: () => true },
+        { code: "invalid_option" },
+        { options },
+      );
+    }
+  });
+
+  test("hides what the storage says when it fails", async () => {
+    await expectUnlockFailure(
+      {
+        savePassword: async (password) => {
+          throw new Error(`cannot write ${password}`);
+        },
+      },
+      { code: "failed", message: "Could not save the password on this device." },
+    );
+  });
+
+  test("reads real stdin through the parser and bounds it", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "relic-password-cmd-"));
+    const savedFile = join(dir, "saved");
+    const commander = JSON.stringify(Bun.resolveSync("commander", import.meta.dir));
+    const module = JSON.stringify(join(import.meta.dir, "password.ts"));
+    // The storage is replaced here too, because a temporary HOME does not move the keychain.
+    const script = `
+      globalThis.fetch = async () => { throw new Error("No network in command tests"); };
+      const { Command } = await import(${commander});
+      const { defaultPasswordDeps, passwordUnlock, registerPasswordCommands } = await import(${module});
+      const program = new Command();
+      registerPasswordCommands(program, {
+        unlock: (options) => passwordUnlock(options, {
+          ...defaultPasswordDeps,
+          hasSession: async () => true,
+          getFullUser: async () => JSON.parse(process.env.FIXTURE_USER),
+          savePassword: async (password) => { await Bun.write(process.env.SAVED_FILE, password); },
+          clearPassword: async () => { throw new Error("must not clear"); },
+        }),
+      });
+      await program.parseAsync(["password", "unlock", "--stdin", "--json"], { from: "user" });
+    `;
+    const run = (input: string, user: object) => {
+      const child = Bun.spawnSync(
+        [process.execPath, "--no-install", "--no-env-file", "-e", script],
+        {
+          cwd: dir,
+          env: {
+            HOME: dir,
+            APPDATA: dir,
+            USERPROFILE: dir,
+            RELIC_TELEMETRY: "false",
+            FIXTURE_USER: JSON.stringify(user),
+            SAVED_FILE: savedFile,
+          },
+          stdin: Buffer.from(input),
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      return {
+        code: child.exitCode,
+        stdout: child.stdout.toString(),
+        stderr: child.stderr.toString(),
+      };
+    };
+    try {
+      const large = run("p".repeat(16 * 1024 + 1), fullUser());
+      expect(large.code).toBe(1);
+      expect(large.stderr).toBe("");
+      expect(JSON.parse(large.stdout)).toEqual({
+        error: { code: "invalid_option", message: "Input exceeds 16384 bytes." },
+      });
+      expect(await Bun.file(savedFile).exists()).toBe(false);
+
+      const keys = await createUserKeys(SPACED_PASSWORD);
+      const ok = run(`${SPACED_PASSWORD}\n`, { ...fullUser(), ...keys });
+      expect(ok).toEqual({ code: 0, stdout: '{\n  "status": "unlocked"\n}\n', stderr: "" });
+      expect(await readFile(savedFile, "utf8")).toBe(SPACED_PASSWORD);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   });
 });

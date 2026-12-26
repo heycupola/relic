@@ -423,6 +423,71 @@ describe("relic", () => {
     expect(result.stderr).toEndWith(' Unknown command "sercets". Did you mean `relic secrets`?\n');
   });
 
+  test.each([
+    ["Missing option -e, --environment <name>.", ["history", "K", "--json"]],
+    ["Missing option --to <version>.", ["rollback", "K", "-e", "dev", "--json", "--yes"]],
+    ["Missing option --every <days>.", ["rotation", "set", "K", "--json"]],
+    ["Missing option -e, --environment <name>.", ["import", "--json"]],
+    ["Missing option -e, --environment <name>.", ["secrets", "--json", "--details"]],
+    ["Missing argument <key>.", ["history", "-e", "dev", "--json"]],
+    ["Unknown option --nope.", ["password", "unlock", "--json", "--nope"]],
+  ])("prints a usage error as JSON too: %s %p", async (start, args) => {
+    const { stdout, stderr, exitCode } = await relic(args);
+    expect(exitCode).toBe(1);
+    const { error } = JSON.parse(stdout);
+    expect(error).toEqual({ code: "invalid_option", message: expect.stringContaining(start) });
+    expect(stderr).toContain(start);
+  });
+
+  test.each([
+    [["run", "--nope", "--json"]],
+    [["run", "--nope", "--", "tool", "--json"]],
+    [["history", "K", "--", "--json"]],
+    [["history", "K"]],
+    [["secrets"]],
+    [["sercets", "--json"]],
+  ])("prints a usage error only as text: %p", async (args) => {
+    const { stdout, stderr, exitCode } = await relic(args);
+    expect(exitCode).toBe(1);
+    expect(stdout).toBe("");
+    expect(stderr).not.toBe("");
+  });
+
+  const ADVICE = "A password is never taken as an argument: use the prompt or stdin.";
+  test.each([
+    ["Unexpected argument.", "password unlock", ["password", "unlock", "hunter2"]],
+    ["Unexpected argument.", "password change", ["password", "change", "hunter2", "hunter2b"]],
+    ["Unexpected argument.", "password", ["password", "hunter2"]],
+    ["Unknown option --password.", "password unlock", ["password", "unlock", "--password=hunter2"]],
+    [
+      "Unknown option --password.",
+      "password unlock",
+      ["password", "unlock", "--password", "hunter2"],
+    ],
+    ["Unknown option -p.", "password unlock", ["password", "unlock", "-phunter2"]],
+  ])("never repeats a password typed as an argument: %s %s %p", async (start, path, args) => {
+    const message = `${start} ${ADVICE} Run \`relic ${path} --help\` for usage.`;
+    const text = await relic(args);
+    expect(text.exitCode).toBe(1);
+    expect(text.stdout).toBe("");
+    expect(text.stderr).toContain(start);
+    expect(text.stderr).toContain(ADVICE);
+
+    const json = await relic([...args, "--json"]);
+    expect(json.exitCode).toBe(1);
+    if (path !== "password") {
+      expect(JSON.parse(json.stdout)).toEqual({ error: { code: "invalid_option", message } });
+    }
+    for (const output of [text.stderr, json.stdout, json.stderr]) {
+      expect(output).not.toContain("hunter2");
+    }
+  });
+
+  test("still suggests the password command that was meant", async () => {
+    const { stderr } = await relic(["password", "unlok"]);
+    expect(stderr).toContain("Unknown command. Did you mean `relic password unlock`?");
+  });
+
   test("styles the help of a command where there is color", async () => {
     const { stdout, exitCode } = await relic(["telemetry", "--help"], { FORCE_COLOR: "1" });
     expect(exitCode).toBe(0);

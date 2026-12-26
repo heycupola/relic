@@ -251,6 +251,20 @@ function pathOf(command: Command): string {
   return command.parent ? `${pathOf(command.parent)} ${command.name()}` : command.name();
 }
 
+/** Whether the arguments ask for JSON from a command that can print it. */
+export function wantsJson(root: Command, argv: string[]): boolean {
+  const end = argv.indexOf("--");
+  const own = end === -1 ? argv : argv.slice(0, end);
+  return (
+    own.includes("--json") && reached(root, own).options.some((option) => option.long === "--json")
+  );
+}
+
+function isUnderPassword(command: Command): boolean {
+  if (command.name() === "password") return true;
+  return command.parent ? isUnderPassword(command.parent) : false;
+}
+
 /**
  * A parse error of commander as one message: what is wrong, then the one next step. `ui` puts the
  * first sentence on the status line and the rest under it.
@@ -263,11 +277,33 @@ export function parseErrorMessage(error: CommanderError, root: Command, argv: st
   const path = pathOf(command);
   const usage = `Run \`${path} --help\` for usage.`;
 
-  const unknownCommand = (name: string) => {
-    const similar = closest(
+  const similarCommand = (name: string) =>
+    closest(
       name,
       command.commands.map((sub) => sub.name()),
     );
+
+  // What was typed here can be a password, so it is not repeated.
+  if (isUnderPassword(command)) {
+    const advice = `A password is never taken as an argument: use the prompt or stdin. ${usage}`;
+    switch (error.code) {
+      case "commander.unknownCommand": {
+        const similar = similarCommand(quoted);
+        if (similar) return `Unknown command. Did you mean \`${path} ${similar}\`?`;
+        return `Unexpected argument. ${advice}`;
+      }
+      case "commander.excessArguments":
+        return `Unexpected argument. ${advice}`;
+      case "commander.unknownOption": {
+        // `-psecret` holds its value without a `=`.
+        const name = quoted.startsWith("--") ? quoted.split("=")[0]! : quoted.slice(0, 2);
+        return `Unknown option ${name}. ${advice}`;
+      }
+    }
+  }
+
+  const unknownCommand = (name: string) => {
+    const similar = similarCommand(name);
     // One next step: the command that was probably meant, or else where the commands are listed.
     const next = similar
       ? `Did you mean \`${path} ${similar}\`?`

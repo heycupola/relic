@@ -10,6 +10,7 @@ import {
   getRotationExitCode,
   parseRotationDays,
   renderRotationStatus,
+  rotationClear,
   rotationSet,
   rotationStatus,
   summarizeRotation,
@@ -300,5 +301,80 @@ describe("rotation commands", () => {
     // One status line on stderr. console.error would be painted red by Bun.
     expect(stderrText()).toContain(" --every must be a whole number of days between 1 and 3650");
     expect(errorSpy).not.toHaveBeenCalled();
+  });
+
+  const document = () => {
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    return JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+  };
+
+  async function failure(run: () => Promise<unknown>, exitCode: number) {
+    logSpy.mockClear();
+    exitSpy.mockClear();
+    await expect(run()).rejects.toThrow("process.exit");
+    expect(exitSpy).toHaveBeenCalledWith(exitCode);
+    expect(stderrText()).toBe("");
+    return document().error;
+  }
+
+  test("set --json prints the policy of a secret and nothing on stderr", async () => {
+    await rotationSet("DB_URL", {
+      every: "30",
+      environment: "production",
+      folder: "db",
+      json: true,
+    });
+    expect(fakeApi.setSecretRotationPolicy).toHaveBeenCalledWith("secret_db", 30);
+    expect(document()).toEqual({
+      projectId: "proj_1",
+      environment: "production",
+      folder: "db",
+      key: "DB_URL",
+      rotateEveryDays: 30,
+    });
+    expect(stderrText()).toBe("");
+  });
+
+  test("clear --json prints null for the key of an environment and for the interval", async () => {
+    await rotationClear(undefined, { environment: "production", json: true });
+    expect(fakeApi.setEnvironmentRotationPolicy).toHaveBeenCalledWith("env_1", null);
+    expect(document()).toEqual({
+      projectId: "proj_1",
+      environment: "production",
+      folder: null,
+      key: null,
+      rotateEveryDays: null,
+    });
+    expect(stderrText()).toBe("");
+  });
+
+  test("set and clear --json report failures as an envelope", async () => {
+    const target = { environment: "production", json: true };
+
+    expect(await failure(() => rotationSet("DB_URL", { ...target, every: "0" }), 1)).toEqual({
+      code: "invalid_option",
+      message: "--every must be a whole number of days between 1 and 3650.",
+    });
+    const cases: Array<[() => Promise<unknown>, string]> = [
+      [() => rotationClear("DB_URL", { json: true }), "invalid_option"],
+      [() => rotationClear(undefined, { ...target, folder: "db" }), "invalid_option"],
+      [() => rotationClear("DB_URL", { ...target, environment: "dev" }), "environment_not_found"],
+      [() => rotationClear("DB_URL", { ...target, folder: "cache" }), "folder_not_found"],
+      [() => rotationClear("MISSING", target), "secret_not_found"],
+    ];
+    for (const [run, code] of cases) expect((await failure(run, 1)).code).toBe(code);
+    expect(fakeApi.setSecretRotationPolicy).not.toHaveBeenCalled();
+    expect(fakeApi.setEnvironmentRotationPolicy).not.toHaveBeenCalled();
+  });
+
+  test("status --json reports a failure as an envelope and exits 2", async () => {
+    const error = await failure(() => rotationStatus({ environment: "dev", json: true }), 2);
+    expect(error).toEqual({
+      code: "environment_not_found",
+      message: 'Environment "dev" not found. Available: production',
+    });
+
+    sessionSpy.mockResolvedValue({ isValid: false, isExpired: true } as never);
+    expect((await failure(() => rotationStatus({ json: true }), 2)).code).toBe("not_logged_in");
   });
 });

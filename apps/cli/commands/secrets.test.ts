@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as auth from "@repo/auth";
+import { AuthNetworkError } from "@repo/auth";
 import { generateAESKey } from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
@@ -10,7 +12,9 @@ import type {
   ProtectedApi,
   Secret,
 } from "../lib/api";
-import { decryptSecretValue, encryptSecretValue } from "../lib/crypto";
+import * as apiModule from "../lib/api";
+import { NO_KEYS_MESSAGE, NO_PASSWORD_MESSAGE } from "../lib/cli";
+import { decryptSecretValue, encryptSecretValue, ProjectKeyError } from "../lib/crypto";
 import type { Profile } from "../lib/profiles";
 import { capturePrinter } from "../lib/ui.capture";
 import secrets, {
@@ -130,6 +134,54 @@ describe("listSecretNames", () => {
     expect((error as SecretNamesError).code).toBe("folder_not_found");
   });
 });
+
+const CHANGED_AT = Date.UTC(2026, 9, 1);
+const UPDATED_AT = Date.UTC(2026, 9, 2);
+
+const detailedData: EnvironmentData = {
+  folders: environmentData.folders,
+  secrets: [
+    {
+      ...environmentData.secrets[0]!,
+      valueType: "number",
+      valueChangedAt: CHANGED_AT,
+      updatedAt: UPDATED_AT,
+      updatedBy: "user_1",
+      rotateEveryDays: 90,
+    },
+    {
+      ...environmentData.secrets[1]!,
+      valueChangedAt: CHANGED_AT,
+      updatedAt: UPDATED_AT,
+      updatedBy: "user_2",
+    },
+  ],
+};
+
+const DETAILED_ENTRIES = [
+  {
+    name: "DATABASE_URL",
+    scope: "server",
+    folder: "database",
+    id: "s2",
+    valueType: "string",
+    valueChangedAt: "2026-10-01T00:00:00.000Z",
+    updatedAt: "2026-10-02T00:00:00.000Z",
+    updatedBy: "user_2",
+    rotateEveryDays: null,
+  },
+  {
+    name: "STRIPE_KEY",
+    scope: "server",
+    folder: null,
+    id: "s1",
+    valueType: "number",
+    valueChangedAt: "2026-10-01T00:00:00.000Z",
+    updatedAt: "2026-10-02T00:00:00.000Z",
+    updatedBy: "user_1",
+    rotateEveryDays: 90,
+  },
+];
 
 describe("listProfileSecretNames", () => {
   const profile: Profile = {
@@ -356,6 +408,78 @@ describe("secrets command", () => {
     const output = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
     expect(output.error.code).toBe("invalid_option");
     expect(output.error.message).toContain("--folder");
+  });
+
+  test("rejects --details with --profile", async () => {
+    await expect(
+      secrets({ environment: "development", profile: "api", details: true, json: true }),
+    ).rejects.toThrow("process.exit");
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toEqual({
+      error: { code: "invalid_option", message: "--details cannot be used with --profile" },
+    });
+  });
+
+  test("rejects --details without --json on stderr", async () => {
+    const stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
+    try {
+      await expect(secrets({ environment: "development", details: true })).rejects.toThrow(
+        "process.exit",
+      );
+      const text = stderrSpy.mock.calls.map(([chunk]) => String(chunk)).join("");
+      expect(text).toContain("--details needs --json");
+      expect(exitSpy).toHaveBeenCalledWith(1);
+      expect(logSpy).not.toHaveBeenCalled();
+    } finally {
+      stderrSpy.mockRestore();
+    }
+  });
+
+  test("--json adds the details only with --details", async () => {
+    const sessionSpy = spyOn(auth, "validateSession").mockResolvedValue({
+      isValid: true,
+      isExpired: false,
+    } as Awaited<ReturnType<typeof auth.validateSession>>);
+    const apiSpy = spyOn(apiModule, "getApi").mockReturnValue({
+      ...fakeApi,
+      getEnvironmentData: async () => detailedData,
+    } as unknown as ProtectedApi);
+    const stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
+    try {
+      const options = { environment: "development", project: "proj_1", json: true };
+      await secrets({ ...options, details: true });
+      await secrets(options);
+
+      expect(logSpy).toHaveBeenCalledTimes(2);
+      const location = {
+        projectId: "proj_1",
+        environment: "development",
+        folder: null,
+        folders: ["database"],
+      };
+      expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toEqual({
+        ...location,
+        secrets: DETAILED_ENTRIES,
+      });
+      expect(String(logSpy.mock.calls[0]?.[0])).not.toContain(CIPHERTEXT);
+      expect(String(logSpy.mock.calls[1]?.[0])).toBe(
+        JSON.stringify(
+          {
+            ...location,
+            secrets: DETAILED_ENTRIES.map(({ name, scope, folder }) => ({ name, scope, folder })),
+          },
+          null,
+          2,
+        ),
+      );
+      expect(stderrSpy).not.toHaveBeenCalled();
+    } finally {
+      sessionSpy.mockRestore();
+      apiSpy.mockRestore();
+      stderrSpy.mockRestore();
+    }
   });
 });
 
@@ -894,6 +1018,31 @@ describe("secrets set, get, and delete", () => {
       });
       expect(terminal.written).toEqual([]);
     });
+
+    test.each([
+      ["no_keys", NO_KEYS_MESSAGE, new Error(NO_KEYS_MESSAGE)],
+      [
+        "password_required",
+        NO_PASSWORD_MESSAGE,
+        new ProjectKeyError(NO_PASSWORD_MESSAGE, "NO_PASSWORD"),
+      ],
+      ["password_incorrect", "Wrong.", new ProjectKeyError("Wrong.", "DECRYPTION_FAILED")],
+      ["network", "Couldn't reach Relic (network error).", new AuthNetworkError()],
+    ])("reports %s as a JSON error", async (code, message, failure) => {
+      const data = await seedEnvironmentData([{ id: "s1", key: "STRIPE_KEY", value: VALUE }]);
+      const { api } = createFakeApi(data);
+      const terminal = createTerminal({ stdinIsTTY: false, stdoutIsTTY: false });
+      const { deps } = createDeps(api, terminal);
+      deps.unlockProjectKey = async () => {
+        throw failure;
+      };
+
+      await expect(
+        secretsGet("STRIPE_KEY", { environment: "development", json: true }, deps),
+      ).rejects.toThrow("exit 1");
+
+      expect(JSON.parse(stdoutText())).toEqual({ error: { code, message } });
+    });
   });
 
   describe("secrets delete", () => {
@@ -1133,6 +1282,13 @@ describe("registerSecretsCommands", () => {
 });
 
 describe("toSecretsFailure", () => {
+  test("a failed token refresh says that the server was not reached, not to log in", () => {
+    expect(toSecretsFailure(new AuthNetworkError())).toEqual({
+      code: "failed",
+      message: "Couldn't reach Relic (network error).",
+    });
+  });
+
   test("maps backend errors to JSON error codes", () => {
     expect(
       toSecretsFailure(

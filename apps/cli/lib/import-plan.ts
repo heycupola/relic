@@ -170,6 +170,48 @@ export function canDeleteSource(plan: ImportPlan, mode: ConflictMode): boolean {
   );
 }
 
+export interface ImportJson {
+  status: "planned" | "imported";
+  projectId: string;
+  environment: string;
+  folder: string | null;
+  created: string[];
+  updated: string[];
+  unchanged: string[];
+  skipped: string[];
+  conflicts: string[];
+  invalid: Array<{ key: string; reason: string }>;
+  warnings: string[];
+  sourceDeleted?: boolean;
+}
+
+/** The `--json` document of a plan or a finished import. Names only, never values. */
+export function toImportJson(
+  plan: ImportPlan,
+  context: Pick<ImportJson, "status" | "projectId" | "environment" | "folder" | "warnings"> & {
+    mode?: ConflictMode;
+    sourceDeleted?: boolean;
+  },
+): ImportJson {
+  const names = (entries: Array<{ key: string }>) => entries.map((entry) => entry.key);
+  const different = names(plan.overwrite);
+  const { mode, sourceDeleted } = context;
+  return {
+    status: context.status,
+    projectId: context.projectId,
+    environment: context.environment,
+    folder: context.folder,
+    created: names(plan.create),
+    updated: mode === "overwrite" ? different : [],
+    unchanged: names(plan.unchanged),
+    skipped: [...(mode === "skip" ? different : []), ...names(plan.skipped)],
+    conflicts: mode === undefined ? different : [],
+    invalid: plan.invalid.map(({ label, message }) => ({ key: label, reason: message })),
+    warnings: context.warnings,
+    ...(sourceDeleted === undefined ? {} : { sourceDeleted }),
+  };
+}
+
 export class ImportBatchError extends Error {
   override cause?: unknown;
 

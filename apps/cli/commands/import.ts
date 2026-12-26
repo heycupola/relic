@@ -9,9 +9,10 @@ import {
 import { createLogger, trackEvent } from "@repo/logger";
 import type { SecretScope } from "../lib/types";
 import { getApi, type ProtectedApi } from "../lib/api";
-import { NOT_LOGGED_IN_MESSAGE, parseConvexError } from "../lib/cli";
+import { NO_PASSWORD_AVAILABLE_MESSAGE, NOT_LOGGED_IN_MESSAGE, parseConvexError } from "../lib/cli";
 import { findConfig } from "../lib/config";
 import { decryptSecretValue, encryptSecretValue } from "../lib/crypto";
+import { type Failure, toFailure } from "../lib/failure";
 import {
   applyImportPlan,
   buildImportPlan,
@@ -20,11 +21,14 @@ import {
   decideImport,
   type ExistingSecret,
   ImportBatchError,
+  type ImportJson,
   type ImportPlan,
   renderImportPlan,
   selectWrites,
+  toImportJson,
 } from "../lib/import-plan";
 import {
+  createDefaultSourceDeps,
   type ImportFormat,
   ImportSourceError,
   readImportSource,
@@ -32,6 +36,7 @@ import {
   type SourceOptions,
   type SourceResult,
 } from "../lib/import-sources";
+import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
@@ -51,11 +56,13 @@ export interface ImportOptions extends Omit<SourceOptions, "format"> {
   dryRun?: boolean;
   yes?: boolean;
   deleteSource?: boolean;
+  json?: boolean;
 }
 
 class ImportAbort extends Error {
   constructor(
     message: string,
+    public readonly code: JsonErrorCode = "failed",
     public readonly exitCode = 1,
   ) {
     super(message);
@@ -68,17 +75,23 @@ function isInteractive(): boolean {
 }
 
 function validateOptions(source: string | undefined, options: ImportOptions) {
+  if (options.json && !options.dryRun && !options.yes) {
+    throw new ImportAbort("--json needs --dry-run or --yes.", "invalid_option");
+  }
   if (options.scope && !VALID_SCOPES.includes(options.scope.toLowerCase())) {
-    throw new ImportAbort("--scope must be: client, server, or shared");
+    throw new ImportAbort("--scope must be: client, server, or shared", "invalid_option");
   }
   if (options.format && !["env", "json"].includes(options.format.toLowerCase())) {
-    throw new ImportAbort("--format must be: env or json");
+    throw new ImportAbort("--format must be: env or json", "invalid_option");
   }
   if (options.overwrite && options.skipExisting) {
-    throw new ImportAbort("Use either --overwrite or --skip-existing, not both.");
+    throw new ImportAbort("Use either --overwrite or --skip-existing, not both.", "invalid_option");
   }
   if (options.deleteSource && resolveSourceKind(source) !== "file") {
-    throw new ImportAbort("--delete-source only works when importing from a file.");
+    throw new ImportAbort(
+      "--delete-source only works when importing from a file.",
+      "invalid_option",
+    );
   }
 }
 
@@ -89,6 +102,7 @@ async function resolveProjectId(options: ImportOptions): Promise<string> {
   if (configResult) return configResult.config.project_id;
   throw new ImportAbort(
     "No project selected. Run `relic init`, pass --project <id>, or set RELIC_PROJECT_ID.",
+    "no_config",
   );
 }
 
@@ -130,6 +144,7 @@ async function loadTarget(
     const available = environments.map((e) => e.name).join(", ") || "none";
     throw new ImportAbort(
       `Environment "${options.environment}" not found in "${project.name}". Available: ${available}`,
+      "environment_not_found",
     );
   }
 
@@ -141,6 +156,7 @@ async function loadTarget(
     const available = envData.folders.map((f) => f.name).join(", ") || "none";
     throw new ImportAbort(
       `Folder "${options.folder}" not found in "${environment.name}". Create it in the TUI first. Available: ${available}`,
+      "folder_not_found",
     );
   }
 
@@ -196,7 +212,7 @@ async function promptConflictMode(conflicts: number): Promise<ConflictMode> {
     ],
   });
   if (p.isCancel(choice) || choice === "cancel") {
-    throw new ImportAbort("Cancelled. Nothing was imported.", 0);
+    throw new ImportAbort("Cancelled. Nothing was imported.", "failed", 0);
   }
   return choice as ConflictMode;
 }
@@ -231,6 +247,17 @@ async function maybeDeleteSource(
   ui.out.ok(`Deleted "${source.label}"`);
 }
 
+/** The secrets are stored by now, so a file that cannot be deleted is not a failed import. */
+async function deleteSourceSilently(source: SourceResult): Promise<boolean> {
+  if (!source.filePath) return false;
+  try {
+    await unlink(source.filePath);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 function printNextSteps(source: SourceResult, options: ImportOptions) {
   const runCommand = `relic run -e ${options.environment}${options.folder ? ` -f ${options.folder}` : ""} -- <command>`;
   ui.out.blank();
@@ -245,10 +272,12 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
   const defaultScope = options.scope?.toLowerCase() as SecretScope | undefined;
   const format = options.format?.toLowerCase() as ImportFormat | undefined;
 
-  const spinner = ora("Checking authentication...").start();
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
   const api = getApi();
   let sourceResult: SourceResult;
   let target: ImportTarget;
+  let projectId: string;
 
   try {
     const sessionValidation = await validateSession();
@@ -256,15 +285,17 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
       throw new ImportAbort(NOT_LOGGED_IN_MESSAGE);
     }
     if (!(await hasPassword()) || !(await getPasswordFromStorage())) {
-      throw new ImportAbort(
-        "No password available. Run `relic` to set up or unlock your password.",
-      );
+      throw new ImportAbort(NO_PASSWORD_AVAILABLE_MESSAGE);
     }
 
-    const projectId = await resolveProjectId(options);
+    projectId = await resolveProjectId(options);
 
     spinner.text = "Reading source...";
-    sourceResult = await readImportSource(source, { ...options, format });
+    sourceResult = await readImportSource(
+      source,
+      { ...options, format },
+      createDefaultSourceDeps({ childStdin: json ? "ignore" : "inherit" }),
+    );
 
     spinner.text = "Loading target environment...";
     target = await loadTarget(api, projectId, options);
@@ -274,10 +305,23 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
 
   const plan = buildImportPlan(sourceResult, target.existing, defaultScope);
   const explicitMode = options.overwrite ? "overwrite" : options.skipExisting ? "skip" : undefined;
-  printPlan(sourceResult, target, plan, explicitMode);
+  const printResult = (status: ImportJson["status"], sourceDeleted = false) =>
+    printJson(
+      toImportJson(plan, {
+        status,
+        projectId,
+        environment: target.environmentName,
+        folder: target.folderName ?? null,
+        mode: explicitMode,
+        warnings: sourceResult.warnings,
+        sourceDeleted: options.deleteSource ? sourceDeleted : undefined,
+      }),
+    );
+  if (!json) printPlan(sourceResult, target, plan, explicitMode);
 
   if (options.dryRun) {
-    ui.out.note("Dry run. Nothing was imported.");
+    if (json) printResult("planned");
+    else ui.out.note("Dry run. Nothing was imported.");
     trackEvent("cli_import_completed", {
       source: sourceResult.kind,
       dry_run: true,
@@ -289,12 +333,13 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
   }
 
   let mode: ConflictMode;
-  const decision = decideImport(plan, { ...options, interactive: isInteractive() });
+  const decision = decideImport(plan, { ...options, interactive: !json && isInteractive() });
   switch (decision.action) {
     case "error":
-      throw new ImportAbort(decision.message);
+      throw new ImportAbort(decision.message, "invalid_option");
     case "nothing":
-      ui.out.note("Nothing to import");
+      if (json) printResult("imported");
+      else ui.out.note("Nothing to import");
       return;
     case "prompt-conflicts":
       mode = await promptConflictMode(plan.overwrite.length);
@@ -305,7 +350,7 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
         ? `${target.environmentName}/${target.folderName}`
         : target.environmentName;
       if (!(await promptConfirm(`Import ${ui.plural(writes, "secret")} into ${where}?`))) {
-        throw new ImportAbort("Cancelled. Nothing was imported.", 0);
+        throw new ImportAbort("Cancelled. Nothing was imported.", "failed", 0);
       }
       mode = "skip";
       break;
@@ -315,9 +360,10 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
   }
 
   const writes = selectWrites(plan, mode);
-  const uploadSpinner = ora(
-    `Encrypting and uploading ${ui.plural(writes.length, "secret")}...`,
-  ).start();
+  const uploadSpinner = ora({
+    text: `Encrypting and uploading ${ui.plural(writes.length, "secret")}...`,
+    isSilent: json,
+  }).start();
   const result = await applyImportPlan(writes, {
     environmentId: target.environmentId,
     folderId: target.folderId,
@@ -340,7 +386,7 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
   ]
     .filter(Boolean)
     .join(", ");
-  uploadSpinner.succeed(`Imported ${ui.plural(writes.length, "secret")} (${summary})`);
+  if (!json) uploadSpinner.succeed(`Imported ${ui.plural(writes.length, "secret")} (${summary})`);
 
   trackEvent("cli_import_completed", {
     source: sourceResult.kind,
@@ -354,8 +400,29 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
     duration_ms: Date.now() - startTime,
   });
 
+  if (json) {
+    const deleted =
+      !!options.deleteSource &&
+      canDeleteSource(plan, mode) &&
+      (await deleteSourceSilently(sourceResult));
+    printResult("imported", deleted);
+    return;
+  }
+
   await maybeDeleteSource(sourceResult, plan, mode, options);
   printNextSteps(sourceResult, options);
+}
+
+function batchErrorMessage(err: ImportBatchError): string {
+  return `${err.message}: ${parseConvexError(err.cause).message}`;
+}
+
+function toImportFailure(err: unknown): Failure {
+  if (!(err instanceof ImportBatchError)) return toFailure(err);
+  return {
+    code: err.written > 0 ? "failed" : toFailure(err.cause).code,
+    message: batchErrorMessage(err),
+  };
 }
 
 export default async function importSecrets(source: string | undefined, options: ImportOptions) {
@@ -370,8 +437,11 @@ export default async function importSecrets(source: string | undefined, options:
   try {
     await runImport(source, options, startTime);
   } catch (err) {
+    const failure = options.json ? toImportFailure(err) : null;
+    if (failure) printJsonError(failure.code, failure.message);
+
     if (err instanceof ImportAbort) {
-      if (err.message) {
+      if (err.message && !failure) {
         ui.err[err.exitCode === 0 ? "note" : "fail"](err.message);
       }
       if (err.exitCode !== 0) {
@@ -387,9 +457,9 @@ export default async function importSecrets(source: string | undefined, options:
       err instanceof ImportSourceError
         ? err.message
         : err instanceof ImportBatchError
-          ? `${err.message}: ${parseConvexError(err.cause).message}`
+          ? batchErrorMessage(err)
           : parseConvexError(err).message;
-    ui.err.fail(message);
+    if (!failure) ui.err.fail(message);
     await exitWithTelemetry(1);
   }
 }
