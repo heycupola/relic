@@ -1,29 +1,29 @@
 import { site } from "./fill.js";
+import { needsSetup, SAVE_HOST, showSetup } from "./host.js";
+import { generatePassword } from "./password.js";
 
-// Must match the `name` in the installed native messaging host manifests.
-const SAVE_HOST = "com.withrelic.browser_host";
-const SAVE_METHOD = "vault.save";
 const RESPONSE_TIMEOUT_MS = 30000;
-const FILL_UNSUPPORTED = "Open an HTTPS page to fill a login.";
+const UNEXPECTED = "Relic returned an unexpected response. Update the CLI and try again.";
+const UNREACHABLE = "Could not reach the Relic CLI. Try again.";
 
 const LIMITS = { name: 128, value: 8192, username: 512, password: 4096, url: 2048 };
 // oxlint-disable-next-line no-control-regex
 const CONTROL_CHARS = /[\u0000-\u001f\u007f]/;
 
 const HOST_ERRORS = {
-  origin_not_allowed:
-    "Relic did not accept this extension. Check the extension ID in your host wrapper.",
   invalid_frame: "Relic could not read the request. Try again.",
-  message_too_large: "That entry is too large to save.",
-  invalid_message: "Relic rejected the entry. Check the fields and try again.",
-  timeout: "Relic timed out. Try again.",
-  save_failed: "Could not save. Check the Relic CLI and try again.",
-  locked: "Vault locked. Unlock Relic, then try again.",
+  message_too_large: "This item is too large to save.",
+  invalid_message: "Relic rejected this item. Check the fields and try again.",
+  timeout: "Relic did not answer in time. Try again.",
+  save_failed: "Could not save. Run relic in a terminal to check that you can open your vault.",
+  locked: "Your vault is locked. Unlock it with the Relic CLI, then try again.",
 };
 
-const tabButtons = Array.from(document.querySelectorAll(".tab"));
+const main = document.getElementById("main");
+const tabs = Array.from(document.querySelectorAll(".tab"));
+const savePanel = document.getElementById("save-panel");
+const fillPanel = document.getElementById("fill-panel");
 const form = document.getElementById("save-form");
-const kindGroup = document.getElementById("kind-group");
 const commonFields = document.getElementById("common-fields");
 const apiFields = document.getElementById("api-fields");
 const loginFields = document.getElementById("login-fields");
@@ -32,24 +32,26 @@ const valueInput = document.getElementById("api-value");
 const usernameInput = document.getElementById("username");
 const passwordInput = document.getElementById("password");
 const urlInput = document.getElementById("url");
-const urlHint = document.getElementById("url-hint");
+const useSite = document.getElementById("use-site");
+const generate = document.getElementById("generate");
 const submitButton = document.getElementById("submit");
 const submitLabel = document.getElementById("submit-label");
-const idleLabel = submitLabel.textContent;
-const statusRegion = document.getElementById("status");
-const errorRegion = document.getElementById("error");
+const saveLabel = submitLabel.textContent;
+const result = document.getElementById("result");
 const fillOrigin = document.getElementById("fill-origin");
-const fillHint = document.getElementById("fill-hint");
 const fillOpen = document.getElementById("fill-open");
-const fillOpenLabel = document.getElementById("fill-open-label");
+const fillResult = document.getElementById("fill-result");
 
-const URL_HINT = urlHint.textContent;
+const SAVE_NOTE = "The Relic CLI encrypts this on your device.";
+const FILL_NOTE = "Your Mac asks you to approve. The site can read both fields.";
+
+let kind = "api";
 let busy = false;
-let fillOpening = false;
 let fillTab = null;
 
-function currentKind() {
-  return form.elements.kind.value === "login" ? "login" : "api";
+function setResult(element, message, state = "") {
+  element.className = state ? `result is-${state}` : "result";
+  element.textContent = message;
 }
 
 function isCleanText(value, max) {
@@ -60,18 +62,19 @@ function isSecret(value, max) {
   return value.trim().length > 0 && value.length <= max && !value.includes("\u0000");
 }
 
-function urlIsValid(value) {
-  if (value === "") return true;
-  if (value.length > LIMITS.url || CONTROL_CHARS.test(value)) return false;
+/** Returns the website with a scheme, "" if there is none, or null if it is not a web address. */
+function website() {
+  const text = urlInput.value.trim();
+  if (text === "") return "";
+  if (/\s/.test(text)) return null;
+  const value = /^[a-z][a-z\d+.-]*:\/\//i.test(text) ? text : `https://${text}`;
+  if (value.length > LIMITS.url || CONTROL_CHARS.test(value)) return null;
   try {
-    const parsed = new URL(value);
-    return (
-      (parsed.protocol === "https:" || parsed.protocol === "http:") &&
-      !parsed.username &&
-      !parsed.password
-    );
+    const url = new URL(value);
+    const web = url.protocol === "https:" || url.protocol === "http:";
+    return web && !url.username && !url.password ? value : null;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -80,92 +83,35 @@ function buildRequest() {
   const name = nameInput.value.trim();
   if (!isCleanText(name, LIMITS.name)) return null;
 
-  if (currentKind() === "api") {
+  if (kind === "api") {
     const value = valueInput.value.trim();
     if (!isSecret(value, LIMITS.value)) return null;
-    return { method: SAVE_METHOD, item: { kind: "api", name, fields: { value } } };
+    return { method: "vault.save", item: { kind, name, fields: { value } } };
   }
 
   const username = usernameInput.value.trim();
   const password = passwordInput.value;
-  const url = urlInput.value.trim();
+  const url = website();
   if (!isCleanText(username, LIMITS.username)) return null;
   if (!isSecret(password, LIMITS.password)) return null;
-  if (!urlIsValid(url)) return null;
+  if (url === null) return null;
 
   const fields = url === "" ? { username, password } : { username, password, url };
-  return { method: SAVE_METHOD, item: { kind: "login", name, fields } };
+  return { method: "vault.save", item: { kind, name, fields } };
 }
 
 function refresh() {
-  const url = urlInput.value.trim();
-  const urlBad = currentKind() === "login" && !urlIsValid(url);
-  urlInput.setAttribute("aria-invalid", String(urlBad));
-  urlHint.classList.toggle("is-error", urlBad);
-  urlHint.textContent = urlBad
-    ? "Enter a full https:// or http:// address, or leave it empty."
-    : URL_HINT;
   if (!busy) submitButton.disabled = buildRequest() === null;
-}
-
-function clearMessages() {
-  statusRegion.textContent = "";
-  errorRegion.textContent = "";
-}
-
-function showSuccess(message) {
-  errorRegion.textContent = "";
-  statusRegion.className = "status status-success";
-  statusRegion.textContent = message;
-}
-
-function showError(message, warning = false) {
-  statusRegion.textContent = "";
-  errorRegion.className = `status ${warning ? "status-warning" : "status-error"}`;
-  errorRegion.textContent = message;
-}
-
-function setKind(kind) {
-  const login = kind === "login";
-  hideSecrets();
-  if (login) valueInput.value = "";
-  else {
-    usernameInput.value = "";
-    passwordInput.value = "";
-    urlInput.value = "";
-  }
-  nameInput.placeholder = login ? "Work account" : "Stripe sandbox";
-  apiFields.hidden = login;
-  apiFields.disabled = login;
-  loginFields.hidden = !login;
-  loginFields.disabled = !login;
-  clearMessages();
-  refresh();
-}
-
-function setBusy(next) {
-  busy = next;
-  form.setAttribute("aria-busy", String(next));
-  submitButton.setAttribute("aria-busy", String(next));
-  submitButton.setAttribute("aria-disabled", String(next));
-  submitLabel.textContent = next ? "Saving…" : idleLabel;
-  if (next) hideSecrets();
-  kindGroup.disabled = next;
-  commonFields.disabled = next;
-  for (const tab of tabButtons) tab.disabled = next;
-  const active = currentKind() === "login" ? loginFields : apiFields;
-  active.disabled = next;
-  submitButton.disabled = next ? false : buildRequest() === null;
 }
 
 function setReveal(button, revealed) {
   const input = document.getElementById(button.dataset.target);
-  const label = input.labels[0]?.textContent ?? "value";
   input.type = revealed ? "text" : "password";
   button.setAttribute("aria-pressed", String(revealed));
-  button.setAttribute("aria-label", `${revealed ? "Hide" : "Show"} ${label}`);
-  const text = button.querySelector(".reveal-label");
-  if (text) text.textContent = revealed ? "Hide" : "Show";
+  button.setAttribute(
+    "aria-label",
+    `${revealed ? "Hide" : "Show"} ${input.labels[0]?.textContent ?? "value"}`,
+  );
 }
 
 function hideSecrets() {
@@ -173,223 +119,224 @@ function hideSecrets() {
 }
 
 function resetFields() {
-  nameInput.value = "";
-  valueInput.value = "";
-  usernameInput.value = "";
-  passwordInput.value = "";
-  urlInput.value = "";
+  for (const input of [nameInput, valueInput, usernameInput, passwordInput, urlInput]) {
+    input.value = "";
+  }
+  urlInput.setAttribute("aria-invalid", "false");
   hideSecrets();
 }
 
-function describeLastError(message) {
-  const text = String(message || "").toLowerCase();
-  if (text.includes("not found")) {
-    return "Relic browser host is not installed. Follow the extension README to set it up.";
-  }
-  if (text.includes("forbidden")) {
-    return "This extension is not allowed by the Relic host manifest. Check allowed_origins.";
-  }
-  return "Could not reach the Relic CLI. Try again.";
+function setBusy(next) {
+  busy = next;
+  form.setAttribute("aria-busy", String(next));
+  submitButton.setAttribute("aria-busy", String(next));
+  submitButton.setAttribute("aria-disabled", String(next));
+  submitLabel.textContent = next ? "Saving…" : saveLabel;
+  if (next) hideSecrets();
+  commonFields.disabled = next;
+  apiFields.disabled = next || kind !== "api";
+  loginFields.disabled = next || kind !== "login";
+  for (const tab of tabs) tab.disabled = next;
+  submitButton.disabled = next ? false : buildRequest() === null;
 }
 
 function interpretResponse(response) {
   if (response === null || typeof response !== "object" || Array.isArray(response)) {
-    return { ok: false, message: "Relic returned an unexpected response." };
+    return { ok: false, message: UNEXPECTED };
   }
   const keys = Object.keys(response);
   if (response.ok === true && keys.length === 1) return { ok: true };
-  if (
-    response.ok === false &&
-    keys.length === 2 &&
-    typeof response.error === "string" &&
-    Object.hasOwn(HOST_ERRORS, response.error)
-  ) {
-    return {
-      ok: false,
-      message: HOST_ERRORS[response.error],
-      warning: response.error === "locked",
-    };
+  if (response.ok === false && keys.length === 2) {
+    if (response.error === "origin_not_allowed") return { ok: false, setup: true };
+    if (Object.hasOwn(HOST_ERRORS, response.error)) {
+      return { ok: false, message: HOST_ERRORS[response.error] };
+    }
   }
-  return { ok: false, message: "Relic returned an unexpected response." };
+  return { ok: false, message: UNEXPECTED };
 }
 
-function sendOnce(request) {
-  return new Promise((resolve) => {
-    let settled = false;
-    const finish = (result) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      resolve(result);
-    };
-    const timer = setTimeout(
-      () => finish({ ok: false, message: HOST_ERRORS.timeout }),
+async function send(request) {
+  let timer;
+  const timeout = new Promise((resolve) => {
+    timer = setTimeout(
+      () => resolve({ ok: false, message: HOST_ERRORS.timeout }),
       RESPONSE_TIMEOUT_MS,
     );
-    try {
-      chrome.runtime.sendNativeMessage(SAVE_HOST, request, (response) => {
-        const lastError = chrome.runtime.lastError;
-        if (lastError) finish({ ok: false, message: describeLastError(lastError.message) });
-        else finish(interpretResponse(response));
-      });
-    } catch {
-      finish({ ok: false, message: "Could not reach the Relic CLI. Try again." });
-    }
   });
+  const reply = chrome.runtime
+    .sendNativeMessage(SAVE_HOST, request)
+    .then(interpretResponse, (error) =>
+      needsSetup(error) ? { ok: false, setup: true } : { ok: false, message: UNREACHABLE },
+    );
+  return Promise.race([reply, timeout]).finally(() => clearTimeout(timer));
 }
 
-function setFillUnavailable(message) {
-  fillTab = null;
-  fillOrigin.hidden = false;
-  fillOrigin.className = "status status-warning";
-  fillOrigin.textContent = message;
-  fillHint.className = "status";
-  fillHint.textContent = "";
-  fillOpen.disabled = true;
-  fillOpen.setAttribute("aria-busy", "false");
-  fillOpen.setAttribute("aria-disabled", "false");
-  fillOpenLabel.textContent = "Open Fill window";
+async function save() {
+  const request = buildRequest();
+  if (busy || !request) return;
+  setResult(result, "");
+  setBusy(true);
+  const answer = await send(request);
+  setBusy(false);
+
+  if (answer.ok) {
+    resetFields();
+    refresh();
+    setResult(result, `Saved “${request.item.name}”.`, "success");
+    nameInput.focus();
+  } else if (answer.setup) {
+    setResult(result, SAVE_NOTE);
+    showSetup(main, save);
+  } else {
+    setResult(result, answer.message, "error");
+    submitButton.focus();
+  }
+}
+
+async function activeTab() {
+  const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+  return tab;
 }
 
 async function refreshFillSite() {
+  let origin = null;
   fillTab = null;
-  fillOrigin.hidden = false;
-  fillOrigin.className = "origin is-checking";
-  fillOrigin.textContent = "Checking active site…";
-  fillHint.className = "status";
-  fillHint.textContent = "";
   fillOpen.disabled = true;
-  fillOpen.setAttribute("aria-busy", "false");
-  fillOpen.setAttribute("aria-disabled", "false");
-  fillOpenLabel.textContent = "Open Fill window";
-  if (typeof chrome === "undefined" || !chrome.tabs || !chrome.tabs.query) {
-    setFillUnavailable(FILL_UNSUPPORTED);
-    return;
-  }
   try {
-    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
-    const origin = site(tab);
-    if (!origin) {
-      setFillUnavailable(FILL_UNSUPPORTED);
-      return;
-    }
-    fillTab = tab;
-    fillOrigin.className = "origin";
-    fillOrigin.textContent = origin;
-    fillHint.className = "status";
-    fillHint.textContent = "";
-    fillOpen.disabled = false;
+    const tab = await activeTab();
+    origin = site(tab);
+    if (origin) fillTab = tab;
   } catch {
-    setFillUnavailable(FILL_UNSUPPORTED);
+    // Without a readable tab there is nothing to fill.
   }
+  fillOrigin.textContent = origin ?? "No website";
+  fillOrigin.classList.toggle("is-empty", !origin);
+  fillOpen.disabled = !origin;
+  setResult(fillResult, origin ? FILL_NOTE : "Open a sign-in page that uses HTTPS.");
 }
 
-function selectMode(mode) {
-  for (const tab of tabButtons) {
+async function selectMode(mode) {
+  for (const tab of tabs) {
     const selected = tab.dataset.mode === mode;
     tab.setAttribute("aria-selected", String(selected));
     tab.tabIndex = selected ? 0 : -1;
-    const panel = document.getElementById(`${tab.dataset.mode}-panel`);
-    if (panel) panel.hidden = !selected;
   }
-  if (mode === "save") nameInput.focus();
-  else refreshFillSite();
+  hideSecrets();
+  if (mode === "fill") {
+    await refreshFillSite();
+    savePanel.hidden = true;
+    fillPanel.hidden = false;
+    return;
+  }
+
+  if (mode !== kind) {
+    // A secret does not stay in a field that is out of view.
+    valueInput.value = "";
+    passwordInput.value = "";
+  }
+  kind = mode;
+  const login = kind === "login";
+  savePanel.setAttribute("aria-labelledby", `tab-${mode}`);
+  nameInput.placeholder = login ? "Work account" : "Stripe sandbox";
+  apiFields.hidden = login;
+  apiFields.disabled = login;
+  loginFields.hidden = !login;
+  loginFields.disabled = !login;
+  setResult(result, SAVE_NOTE);
+  fillPanel.hidden = true;
+  savePanel.hidden = false;
+  refresh();
 }
 
-for (const tab of tabButtons) {
-  tab.addEventListener("click", () => {
-    if (!tab.disabled) selectMode(tab.dataset.mode);
+for (const [index, tab] of tabs.entries()) {
+  tab.addEventListener("click", async () => {
+    await selectMode(tab.dataset.mode);
+    if (tab.dataset.mode !== "fill") nameInput.focus();
   });
   tab.addEventListener("keydown", (event) => {
-    if (tab.disabled) return;
-    const index = tabButtons.indexOf(tab);
-    let nextIndex;
-    if (event.key === "ArrowLeft") nextIndex = (index - 1 + tabButtons.length) % tabButtons.length;
-    else if (event.key === "ArrowRight") nextIndex = (index + 1) % tabButtons.length;
-    else if (event.key === "Home") nextIndex = 0;
-    else if (event.key === "End") nextIndex = tabButtons.length - 1;
-    else return;
+    const visible = tabs.filter((item) => !item.hidden);
+    const next = {
+      ArrowLeft: visible.at(index - 1),
+      ArrowRight: visible[(index + 1) % visible.length],
+      Home: visible[0],
+      End: visible.at(-1),
+    }[event.key];
+    if (!next) return;
     event.preventDefault();
-    const next = tabButtons[nextIndex];
     next.focus();
     selectMode(next.dataset.mode);
   });
 }
 
+useSite.addEventListener("click", async () => {
+  try {
+    const url = new URL((await activeTab()).url);
+    if (url.protocol !== "https:" && url.protocol !== "http:") throw new Error("not a website");
+    urlInput.value = url.origin;
+    urlInput.setAttribute("aria-invalid", "false");
+    if (nameInput.value.trim() === "") nameInput.value = url.hostname.replace(/^www\./, "");
+    setResult(result, SAVE_NOTE);
+    refresh();
+    usernameInput.focus();
+  } catch {
+    setResult(result, "This tab is not a website.", "error");
+  }
+});
+
+generate.addEventListener("click", () => {
+  passwordInput.value = generatePassword();
+  setReveal(document.querySelector('.reveal[data-target="password"]'), true);
+  passwordInput.focus();
+  passwordInput.select();
+  setResult(result, SAVE_NOTE);
+  refresh();
+});
+
+urlInput.addEventListener("change", () => {
+  const url = website();
+  urlInput.setAttribute("aria-invalid", String(url === null));
+  if (url === null) setResult(result, "Enter a website such as example.com.", "error");
+  else urlInput.value = url;
+});
+
 fillOpen.addEventListener("click", async (event) => {
-  if (!event.isTrusted || fillOpening || fillOpen.disabled || !fillTab) return;
-  const tabId = fillTab.id;
-  fillOpening = true;
-  fillOpen.setAttribute("aria-disabled", "true");
-  fillOpen.setAttribute("aria-busy", "true");
-  fillOpenLabel.textContent = "Opening…";
+  if (!event.isTrusted || fillOpen.disabled || !fillTab) return;
+  fillOpen.disabled = true;
   try {
     await chrome.windows.create({
-      url: chrome.runtime.getURL(`fill.html#${tabId}`),
+      url: chrome.runtime.getURL(`fill.html#${fillTab.id}`),
       type: "popup",
       width: 380,
-      height: 360,
+      height: 260,
       focused: true,
     });
     window.close();
   } catch {
-    fillOpening = false;
     fillOpen.disabled = false;
-    fillOpen.setAttribute("aria-disabled", "false");
-    fillOpen.setAttribute("aria-busy", "false");
-    fillOpenLabel.textContent = "Open Fill window";
-    fillHint.className = "status status-error";
-    fillHint.textContent = "Could not open the Fill window. Try again.";
+    setResult(fillResult, "Could not open the Fill window. Try again.", "error");
   }
 });
 
-form.addEventListener("submit", async (event) => {
+form.addEventListener("submit", (event) => {
   event.preventDefault();
-  if (busy) return;
-  const request = buildRequest();
-  if (!request) {
-    refresh();
-    return;
-  }
-
-  const savedName = request.item.name;
-  clearMessages();
-  setBusy(true);
-  const result = await sendOnce(request);
-  setBusy(false);
-
-  if (result.ok) {
-    resetFields();
-    refresh();
-    showSuccess(`✓ Saved “${savedName}” to Relic.`);
-    nameInput.focus();
-  } else {
-    showError(result.message, result.warning);
-    submitButton.focus();
-  }
+  save();
 });
 
 form.addEventListener("input", (event) => {
-  if (event.target instanceof HTMLInputElement && event.target.name !== "kind") {
-    clearMessages();
-    refresh();
-  }
-});
-
-form.addEventListener("change", (event) => {
-  if (event.target instanceof HTMLInputElement && event.target.name === "kind") {
-    setKind(currentKind());
-  }
+  if (event.target === urlInput) urlInput.setAttribute("aria-invalid", "false");
+  setResult(result, SAVE_NOTE);
+  refresh();
 });
 
 for (const button of document.querySelectorAll(".reveal")) {
   button.addEventListener("click", () => {
-    const input = document.getElementById(button.dataset.target);
-    setReveal(button, input.type === "password");
+    setReveal(button, button.getAttribute("aria-pressed") !== "true");
   });
 }
 
 window.addEventListener("pagehide", resetFields);
 
-setKind(currentKind());
+// The fill host runs on macOS only, so other systems do not get the tab.
+document.getElementById("tab-fill").hidden = !/^mac/i.test(navigator.platform);
+selectMode("api");
 nameInput.focus();

@@ -1,5 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { fillLogin } from "./fill.js";
+import { needsSetup, setupCommand } from "./host.js";
+import { generatePassword } from "./password.js";
 
 const origin = "https://account.example.test:8443";
 const pair = { username: "synthetic-user", password: "synthetic-password" };
@@ -101,7 +103,7 @@ function fixture() {
 
 test("only the last isolated, document-pinned injection gets the selected pair", async () => {
   const f = fixture();
-  expect(await f.run()).toBe(true);
+  expect(await f.run()).toBe("filled");
   expect(f.messages).toEqual([
     {
       host: "com.withrelic.browser_fill",
@@ -144,7 +146,7 @@ test("unsupported or ambiguous forms never request a login", async () => {
   ]) {
     const f = fixture();
     change(f);
-    expect(await f.run()).toBe(false);
+    expect(["form", "changed"]).toContain(await f.run());
     expect(f.messages).toEqual([]);
     expect(f.writes).toEqual([]);
   }
@@ -170,7 +172,7 @@ test("no credential injection after denial, unexpected response or target change
   ]) {
     const f = fixture();
     f.onApprove = () => change(f);
-    expect(await f.run()).toBe(false);
+    expect(["refused", "failed", "changed"]).toContain(await f.run());
     expect(f.injections.every(({ login }) => login === null)).toBe(true);
     expect(f.writes).toEqual([]);
   }
@@ -181,6 +183,46 @@ test("recheck emptiness synchronously at delivery before writing either field", 
   f.onFill = () => {
     f.pass.validity.valueMissing = false;
   };
-  expect(await f.run()).toBe(false);
+  expect(await f.run()).toBe("changed");
   expect(f.writes).toEqual([]);
+});
+
+test("each failure names its reason", async () => {
+  for (const [reason, change] of [
+    ["form", (f) => (f.page.querySelectorAll = () => [])],
+    ["refused", (f) => (f.reply = { ok: false })],
+    ["failed", (f) => (f.reply = null)],
+    ["failed", (f) => (f.reply = Promise.reject(new Error("Native host has exited.")))],
+    [
+      "setup",
+      (f) => (f.reply = Promise.reject(new Error("Specified native messaging host not found."))),
+    ],
+    ["changed", (f) => (f.onApprove = () => (f.tab.url = `${origin}/other`))],
+  ]) {
+    const f = fixture();
+    change(f);
+    expect(await f.run()).toBe(reason);
+    expect(f.writes).toEqual([]);
+  }
+});
+
+test("setup command names the extension ID only for a build outside the store", () => {
+  expect(setupCommand("mbofjldndffjneofkdkelbgbcneijleb")).toBe("relic browser install");
+  expect(setupCommand("a".repeat(32))).toBe(
+    `relic browser install --extension-id ${"a".repeat(32)}`,
+  );
+  expect(
+    needsSetup({ message: "Access to the specified native messaging host is forbidden." }),
+  ).toBe(true);
+  expect(needsSetup({ message: "Native host has exited." })).toBe(false);
+});
+
+test("generated passwords have 24 characters from every set and do not repeat", () => {
+  const passwords = Array.from({ length: 200 }, generatePassword);
+  expect(new Set(passwords).size).toBe(200);
+  for (const password of passwords) {
+    expect(password).toMatch(/^[!-~]{24}$/);
+    expect(password).not.toMatch(/["'`$|\\]/);
+    for (const set of [/[a-z]/, /[A-Z]/, /\d/, /[^a-zA-Z\d]/]) expect(password).toMatch(set);
+  }
 });

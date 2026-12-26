@@ -11,9 +11,12 @@ Both work only through the Relic CLI on the same device over Chrome native messa
 
 ### Save
 
-Open the popup, enter an API key or login, and press **Save to vault**. The popup sends one native message to the save-only host (`com.withrelic.browser_host`). The CLI answers only with success or an error code.
+Open the popup, choose **Save key** or **Save login**, fill in the fields, and press **Save to vault**. The popup sends one native message to the save-only host (`com.withrelic.browser_host`). The CLI answers only with success or an error code.
 
-- Saving does not read web pages, tabs, the clipboard, cookies, or saved browser passwords.
+- Saving does not read web pages, the clipboard, cookies, or saved browser passwords.
+- **Use this site** puts the origin of the active tab in the Website field. The extension reads the tab's address only when you press it.
+- **Generate** makes a 24-character password with the browser's `crypto.getRandomValues`, with the same rules as the Mac app.
+- If Chrome cannot start the host, the popup keeps what you typed and shows the `relic browser install` command for its own extension ID.
 - The save host has no read, list, or export method, so this path cannot get data back from the vault.
 - The Relic CLI encrypts the item on your device before it syncs anywhere.
 
@@ -22,11 +25,10 @@ Open the popup, enter an API key or login, and press **Save to vault**. The popu
 Fill one personal login on its saved HTTPS site. **The site and its scripts can read both fields immediately.** Use this only on a site you trust. Relic does not submit the form.
 
 1. Open the login page.
-2. Click **Relic** in the toolbar and open the **Fill** tab.
-3. Select **Open Fill window…**. A separate window stays open while macOS has focus.
-4. Check the origin and select **Choose login…**.
-5. Select one username and title in the macOS list. Check the full origin and login again, then select **Fill once**. Cancel any unexpected request.
-6. Review the form yourself before you sign in.
+2. Click **Relic** in the toolbar and open the **Fill login** tab. Only macOS shows it.
+3. Check the origin and select **Choose login…**. A separate window opens, stays open while macOS has focus, and sends the request.
+4. Select one username and title in the macOS list. Check the full origin and login again, then select **Fill once**. Cancel any unexpected request.
+5. Review the form yourself before you sign in.
 
 Fill rules:
 
@@ -37,10 +39,10 @@ Fill rules:
 
 ## Security properties
 
-- **Minimal permissions.** The manifest requests only `nativeMessaging`, `activeTab`, and `scripting`. There is no `storage`, `tabs`, `cookies`, `clipboardRead`, or `clipboardWrite` permission, no host permissions, no optional permissions, no background worker, and no persistent content scripts. `activeTab` and `scripting` are used only after you open Fill and choose a login.
+- **Minimal permissions.** The manifest requests only `nativeMessaging`, `activeTab`, and `scripting`. There is no `storage`, `tabs`, `cookies`, `clipboardRead`, or `clipboardWrite` permission, no host permissions, no optional permissions, no background worker, and no persistent content scripts. `activeTab` and `scripting` are used only after you press **Use this site** (`activeTab` alone) or open Fill and choose a login.
 - **No remote code.** All HTML, CSS, and JavaScript ships in the extension. The extension-page CSP is `default-src 'none'` with `script-src 'self'`, `style-src 'self'`, `img-src 'self'`, `connect-src 'none'`, and no `unsafe-inline` or `unsafe-eval`. There are no remote scripts, styles, fonts, images, or telemetry.
 - **No browser storage of values.** The extension never calls browser storage APIs. Save values live only in the popup's memory and are cleared on success or when the popup closes. Fill passes the selected username and password in memory to the checked document in an isolated world; it never displays or saves the pair.
-- **User-initiated fill only.** Fill runs only after you click the extension, open the Fill window, click **Choose login…** (checked with `event.isTrusted`), and approve a specific login on your Mac. Nothing auto-fills on page load or navigation. Each attempt pins one document, history entry, and pair of form controls, then revokes the pin before writing.
+- **User-initiated fill only.** Fill runs only after you click the extension, click **Choose login…** (checked with `event.isTrusted`), and approve a specific login on your Mac. Nothing auto-fills on page load or navigation. Each attempt pins one document, history entry, and pair of form controls, then revokes the pin before writing.
 - **Two separate native hosts keep least privilege.** The save-only host cannot read the vault. The fill host is macOS-only, accepts one bounded request, and returns a matching login only after the macOS chooser and confirmation dialog. Both host manifests allowlist the same merged extension ID, but each wrapper sets its own variable (`RELIC_BROWSER_EXTENSION_ID` for save, `RELIC_BROWSER_FILL_EXTENSION_ID` for fill). Remove a host to disable that capability. Do not reuse this extension ID for another extension.
 
 ## Install
@@ -142,7 +144,7 @@ The extension loads unpacked without a build step. To create the upload archive:
 sh scripts/build-zip.sh
 ```
 
-This writes `dist/relic-chrome-extension-<version>.zip` with `manifest.json` at the root and only the runtime files: `manifest.json`, `popup.html`, `popup.css`, `popup.js`, `fill.html`, `fill-window.js`, `fill.js`, and the icons and loading animations in `icons/`. The script validates the manifest, permissions, CSP, and required files before zipping, and leaves out tests, documentation, store listing text, and native host templates.
+This writes `dist/relic-chrome-extension-<version>.zip` with `manifest.json` at the root and only the runtime files: `manifest.json`, `popup.html`, `popup.css`, `popup.js`, `fill.html`, `fill-window.js`, `fill.js`, `host.js`, `password.js`, and the icons and loading animations in `icons/`. The script validates the manifest, permissions, CSP, and required files before zipping, and leaves out tests, documentation, store listing text, and native host templates.
 
 Run the fill tests with:
 
