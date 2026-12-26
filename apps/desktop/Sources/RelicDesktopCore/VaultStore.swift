@@ -20,6 +20,14 @@ public final class VaultStore {
         case failed(VaultError)
     }
 
+    public enum SignInState: Equatable, Sendable {
+        case idle
+        case starting
+        /// The page is open in the browser, and the person compares the code.
+        case waiting(SignInCode)
+        case failed(VaultError)
+    }
+
     public private(set) var phase: Phase
     public private(set) var items: [VaultItem] = []
     /// Items of the vault list that the app couldn't read.
@@ -33,6 +41,11 @@ public final class VaultStore {
     public private(set) var isSaving = false
     public private(set) var isUnlockingCLI = false
     public private(set) var isSigningOut = false
+    /// Not `.idle` only while the phase is `.failed(.signedOut)`.
+    public private(set) var signIn = SignInState.idle
+    public private(set) var isCreatingPassword = false
+    /// Opens the sign-in page. Set by the app. Called once per sign-in, when the code arrives.
+    @ObservationIgnored public var openPage: @MainActor (URL) -> Void = { _ in }
     /// Where `link` is. Nil when it doesn't run.
     public private(set) var guarded: GuardedStep?
     public private(set) var lastRefreshed: Date?
@@ -44,6 +57,9 @@ public final class VaultStore {
     /// A sign-out or a new master password is under way. Commands that need the session wait for it.
     private(set) var isChangingSession = false
 
+    @ObservationIgnored private var signInTask: Task<Void, Never>?
+    /// Counts the locks alone. `generation` also moves when a reload finds the session as it was.
+    @ObservationIgnored private var locks = 0
     @ObservationIgnored private var generation = 0
     /// Only the newest load of the list, and of one item's detail, may store its result.
     @ObservationIgnored private var lastTicket = 0
@@ -77,6 +93,8 @@ public final class VaultStore {
         self.phase = makeClient() == nil ? .needsSetup(nil) : .locked(nil)
     }
 
+    deinit { signInTask?.cancel() }
+
     public var isConfigured: Bool { makeClient() != nil }
 
     public func unlock() async {
@@ -108,6 +126,8 @@ public final class VaultStore {
 
     public func reload() async {
         guard !isRefreshing else { return }
+        // The list is loaded when the keys are there. Until then it can only fail again.
+        if isCreatingPassword, case .failed(.noKeys) = phase { return }
         await loadList()
     }
 
@@ -120,7 +140,8 @@ public final class VaultStore {
         }
         let ticket = takeTicket()
         listTicket = ticket
-        if phase != .ready { phase = .loading }
+        // The code of a sign-in stays on screen while the list is asked.
+        if phase != .ready, signInTask == nil { phase = .loading }
         isRefreshing = true
         do {
             let list = try await client.listItems()
@@ -130,6 +151,7 @@ public final class VaultStore {
             dropStaleDetails()
             lastRefreshed = now()
             phase = .ready
+            cancelSignIn()
         } catch {
             guard ticket == listTicket else { return }
             let error = Self.vaultError(from: error)
@@ -142,6 +164,7 @@ public final class VaultStore {
             details = [:]
             detailTickets = [:]
             phase = .failed(error)
+            cancelSignIn()
         }
         listTicket = nil
         isRefreshing = false
@@ -381,6 +404,93 @@ public final class VaultStore {
         return makeClient()?.canOffer(step) ?? false
     }
 
+    /// Only from `.failed(.signedOut)`, and only when the CLI can do it. Loads the list when the CLI is
+    /// signed in.
+    public func startSignIn() {
+        guard isUnlocked, case .failed(.signedOut) = phase, signInTask == nil,
+              let client = makeClient(), client.canOffer(.signIn) else { return }
+        noteActivity()
+        signIn = .starting
+        let codes = client.signIn()
+        signInTask = Task { [weak self] in
+            var failure: VaultError?
+            do {
+                for try await code in codes { self?.showSignInCode(code) }
+            } catch {
+                failure = Self.vaultError(from: error)
+            }
+            await self?.finishSignIn(failure)
+        }
+    }
+
+    /// Ends the CLI's process, and forgets the last failure.
+    public func cancelSignIn() {
+        signInTask?.cancel()
+        signInTask = nil
+        signIn = .idle
+    }
+
+    private func showSignInCode(_ code: SignInCode) {
+        guard !Task.isCancelled, signIn == .starting else { return }
+        signIn = .waiting(code)
+        // The person is in the browser from here on.
+        noteActivity()
+        openPage(code.page)
+    }
+
+    private func finishSignIn(_ failure: VaultError?) async {
+        // A cancelled task reads the end of the codes as well.
+        guard !Task.isCancelled else { return }
+        signInTask = nil
+        if let failure {
+            signIn = .failed(failure)
+            if failure == .unsupportedCLI { refusals += 1 }
+            return
+        }
+        signIn = .idle
+        noteActivity()
+        // Also when a load is on its way: that one can be from before the sign-in.
+        await loadList()
+    }
+
+    /// Creates the account's keys with its first master password. Only from `.failed(.noKeys)`. Load
+    /// everything again when it returns. `.invalidInput` is the CLI's sentence about the password and leaves
+    /// the app as it is.
+    public func createMasterPassword(_ password: SecretValue) async throws {
+        guard isUnlocked else { throw VaultError.locked }
+        guard let client = makeClient() else { throw VaultError.notConfigured }
+        guard case .failed(.noKeys) = phase, !isUnlockingCLI, !isSaving, !isChangingSession, !isBusyElsewhere()
+        else { throw VaultError.busy }
+        let token = locks
+        isCreatingPassword = true
+        isChangingSession = true
+        defer {
+            isCreatingPassword = false
+            isChangingSession = false
+        }
+        noteActivity()
+        var failure: VaultError?
+        do {
+            try await client.createPassword(password)
+        } catch {
+            failure = Self.vaultError(from: error)
+        }
+        if failure == .unsupportedCLI { refusals += 1 }
+        guard token == locks else {
+            // The list that was loaded since the lock found no keys.
+            await loadList()
+            throw VaultError.locked
+        }
+        switch failure {
+        case .invalidInput, .unsupportedCLI: break
+        case let error? where error.isAboutSession: endSession(error)
+        // Also after another failure: the keys may exist by now.
+        default: await loadList()
+        }
+        guard token == locks else { throw VaultError.locked }
+        if let failure { throw failure }
+    }
+
     /// Gives the CLI the master password. Load everything again when it returns. A wrong password throws
     /// `.typedPasswordIncorrect` and leaves the app as it is.
     public func unlockCLI(with password: SecretValue) async throws {
@@ -474,6 +584,7 @@ public final class VaultStore {
 
     public func lock() {
         isUnlocked = false
+        locks += 1
         clear(phase: makeClient() == nil ? .needsSetup(nil) : .locked(nil))
     }
 
@@ -489,6 +600,8 @@ public final class VaultStore {
     }
 
     private func clear(phase: Phase) {
+        // A reload that still finds no session leaves a sign-in running.
+        if case .failed(.signedOut) = phase {} else { cancelSignIn() }
         generation += 1
         listTicket = nil
         detailTickets = [:]

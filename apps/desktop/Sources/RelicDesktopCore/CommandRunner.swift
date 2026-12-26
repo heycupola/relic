@@ -51,6 +51,23 @@ public protocol CommandRunning: Sendable {
     func run(_ request: CommandRequest, lateInput: @escaping @Sendable (Int32) -> Data?) async throws -> CommandResult
 }
 
+/// For a command that prints while it waits for something, so that its lines are needed before it ends.
+public protocol CommandStreaming: Sendable {
+    /// stdin is /dev/null. The request's own `standardInput` isn't used.
+    func start(_ request: CommandRequest) throws -> any RunningCommand
+}
+
+public protocol RunningCommand: Sendable {
+    var processIdentifier: Int32 { get }
+    /// stdout, one element a line, without the line's end. For one reader. Throws `CommandRunnerError`.
+    /// A reader that is cancelled, or that goes away together with this command, ends the child.
+    var lines: AsyncThrowingStream<Data, any Error> { get }
+    /// Status and stderr, once the child has ended. stdout is empty.
+    func result() async throws -> CommandResult
+    /// SIGTERM before it returns, then SIGKILL after 2 seconds.
+    func cancel()
+}
+
 /// Runs an executable directly (no shell) with an explicit argument array and environment,
 /// bounded output and a hard deadline. stdin is a pipe when there is input, otherwise /dev/null.
 public struct ProcessCommandRunner: CommandRunning {
@@ -61,16 +78,16 @@ public struct ProcessCommandRunner: CommandRunning {
     }
 
     public func run(_ request: CommandRequest) async throws -> CommandResult {
-        try await start(request, lateInput: nil)
+        try await runInBackground(request, lateInput: nil)
     }
 
     public func run(_ request: CommandRequest,
                     lateInput: @escaping @Sendable (Int32) -> Data?) async throws -> CommandResult {
-        try await start(request, lateInput: lateInput)
+        try await runInBackground(request, lateInput: lateInput)
     }
 
-    private func start(_ request: CommandRequest,
-                       lateInput: (@Sendable (Int32) -> Data?)?) async throws -> CommandResult {
+    private func runInBackground(_ request: CommandRequest,
+                                 lateInput: (@Sendable (Int32) -> Data?)?) async throws -> CommandResult {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
                 continuation.resume(with: Result { try Self.runBlocking(request, lateInput: lateInput) })
@@ -197,11 +214,12 @@ final class BoundedBuffer: @unchecked Sendable {
     }
 }
 
-private final class ProcessState: @unchecked Sendable {
+final class ProcessState: @unchecked Sendable {
     private let lock = NSLock()
     private var pid: pid_t = 0
     private var exited = false
     private var overflow = false
+    private var stopping = false
 
     func setPID(_ value: pid_t) { lock.lock(); pid = value; lock.unlock() }
     func markExited() { lock.lock(); exited = true; lock.unlock() }
@@ -209,6 +227,13 @@ private final class ProcessState: @unchecked Sendable {
 
     var hasExited: Bool { lock.lock(); defer { lock.unlock() }; return exited }
     var overflowed: Bool { lock.lock(); defer { lock.unlock() }; return overflow }
+
+    /// True for the first call only.
+    func beginStopping() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        defer { stopping = true }
+        return !stopping
+    }
 
     /// Signals the child only while it is known to be running, so a recycled PID is never hit.
     func signal(_ signal: Int32) {

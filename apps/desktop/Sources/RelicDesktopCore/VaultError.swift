@@ -61,6 +61,9 @@ public enum VaultError: Error, Equatable, Sendable {
     case confirmationFailed
     /// What the person looked at isn't what the CLI found. Nothing happened. Load it again.
     case reviewChanged
+    case signInDenied
+    /// Nobody approved the sign-in while its code was valid.
+    case signInExpired
 
     public var title: String {
         switch self {
@@ -97,6 +100,8 @@ public enum VaultError: Error, Equatable, Sendable {
         case .linkWouldReplace: "The variable exists"
         case .confirmationFailed: "Not confirmed"
         case .reviewChanged: "Changed since you looked"
+        case .signInDenied: "Sign-in denied"
+        case .signInExpired: "Code expired"
         }
     }
 
@@ -168,6 +173,10 @@ public enum VaultError: Error, Equatable, Sendable {
             "Relic Desktop and the Relic CLI couldn’t confirm this with each other. Nothing was done. Try again."
         case .reviewChanged:
             "This changed while you looked at it. Nothing was done."
+        case .signInDenied:
+            "The sign-in was denied in the browser."
+        case .signInExpired:
+            "The code expired. Sign in again."
         }
     }
 
@@ -216,7 +225,7 @@ extension VaultError {
              .notFound, .protectedEnvironment, .readOnly, .rateLimited, .planRequired, .outcomeUnknown,
              .replacementNotConfirmed, .busy, .commandFailed, .authenticationCancelled, .authenticationFailed,
              .authenticationUnavailable, .invalidInput, .locked, .typedPasswordIncorrect, .itemChanged,
-             .linkWouldReplace, .confirmationFailed, .reviewChanged:
+             .linkWouldReplace, .confirmationFailed, .reviewChanged, .signInDenied, .signInExpired:
             false
         }
     }

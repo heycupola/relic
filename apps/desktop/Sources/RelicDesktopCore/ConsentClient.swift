@@ -208,8 +208,11 @@ extension RelicCLIClient {
         let sent = try ProjectArguments.email(email)
         guard let action = try await review(arguments, timeout: limits.timeout(requests: 6), formCodes: Self.memberFormCodes)
         else { return nil }
+        // The CLI looks the address up as it was typed, and in lowercase when that finds nobody. The action
+        // has the form that found the account.
         guard case .memberAdd(let member) = action, Self.isSameText(member.projectId, id),
-              Self.isSameText(member.email, sent), member.role.rawValue == (role ?? .viewer).rawValue
+              Self.isSameText(member.email, sent) || Self.isSameText(member.email, sent.lowercased()),
+              member.role.rawValue == (role ?? .viewer).rawValue
         else { throw VaultError.invalidOutput }
         return member
     }

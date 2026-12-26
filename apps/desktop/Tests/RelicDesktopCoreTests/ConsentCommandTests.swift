@@ -36,8 +36,8 @@ struct ConsentCommandTests {
             },
             words: ["member", "add"], rest: ["--project=prj_1", "--", "Jos\u{E9}@example.test"], timeout: 195,
             action: F.changing(F.texts[5], ["email": "Jos\u{E9}@example.test"]),
-            others: [("projectId", #""prj_2""#), ("email", #""Jose\u0301@example.test""#), ("email", #""jos\u00e9@example.test""#),
-                     ("role", #""editor""#)],
+            others: [("projectId", #""prj_2""#), ("email", #""Jose\u0301@example.test""#), ("email", #""JOS\u00c9@example.test""#),
+                     ("email", #""jose@example.test""#), ("role", #""editor""#)],
             answer: #"{"status":"added","projectId":"prj_1","email":"jos\u00e9@example.test"}"#),
         Command(
             name: "access unprotect",
@@ -150,6 +150,11 @@ struct ConsentCommandTests {
         #expect(try await Self.client(member).reviewCollaborator("alice@example.test", role: .editor, inProject: "prj_1")?.role == .editor)
         #expect(member.requests[0].arguments
             == ["member", "add", "--json", "--review", "--role=editor", "--project=prj_1", "--", "alice@example.test"])
+
+        // The CLI finds an account by the address as typed, or else in lowercase, and names the form that it found.
+        let lower = MockRunner { _ in Self.review(F.changing(F.texts[5], ["email": "jos\u{E9}@example.test"])) }
+        #expect(try await Self.client(lower).reviewCollaborator(" Jos\u{C9}@Example.test ", role: nil, inProject: "prj_1")?.email
+            == "jos\u{E9}@example.test")
 
         let all = MockRunner { _ in
             Self.review(F.changing(F.texts[7], ["folderId": NSNull(), "folder": NSNull(), "keys": [String](), "allKeys": true, "reason": "x"]))

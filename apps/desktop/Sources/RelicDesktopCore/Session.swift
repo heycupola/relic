@@ -4,6 +4,8 @@ import Foundation
 public enum SessionStep: String, Sendable {
     case signIn
     case unlock
+    /// The first master password of an account.
+    case createPassword
 }
 
 /// Where an action is that asks for Touch ID or the login password first.
@@ -20,6 +22,13 @@ public protocol SessionClient: Sendable {
     /// Whether the trusted CLI can do the step for the app. False until the CLI showed which one it is,
     /// which it does before an error about the session is thrown.
     func canOffer(_ step: SessionStep) -> Bool
+    /// Starts a sign-in in the browser. Yields the code once, or never when the CLI has a session that the
+    /// server accepts, and finishes when the CLI is signed in. Ending the task that reads the stream ends
+    /// the child, and then the stream finishes without an error too.
+    func signIn() -> AsyncThrowingStream<SignInCode, any Error>
+    /// Creates the account's keys with this master password and has the CLI store it. Throws `.invalidInput`
+    /// with the CLI's sentence when it refuses the password.
+    func createPassword(_ password: SecretValue) async throws
     /// Throws `.typedPasswordIncorrect` for a wrong password.
     func unlock(with password: SecretValue) async throws
     func signOut() async throws
@@ -63,7 +72,11 @@ enum SessionArguments {
     static let jsonOption = "--json"
     static let unlock = ["password", "unlock", "--stdin", "--json"]
     static let changePassword = ["password", "change", "--stdin", "--json"]
+    static let createPassword = ["password", "set", "--stdin", "--json"]
+    static let signIn = ["login", "--json"]
     static let changedButNotSaved = "Your master password is changed, but this Mac couldn't save it. Unlock with the new password."
+    static let createdButNotSaved = "Your master password is set, but this Mac couldn't save it. Enter it to unlock."
+    static let keysExist = "This account has a master password already. Enter it to unlock."
 
     /// CLI 0.16.1 has no `--json` here. `--clear-receipts` is never sent: it can fail after the person
     /// was signed out.
@@ -89,25 +102,46 @@ extension RelicCLIClient: SessionClient {
     }
 
     public func changePassword(from current: SecretValue, to new: SecretValue) async throws {
-        do {
+        try await saving(new, orSaying: SessionArguments.changedButNotSaved) { naming in
             let report = try await sendPasswords(["currentPassword": current, "newPassword": new],
                                                  to: SessionArguments.changePassword, requests: 2,
-                                                 formCodes: ["invalid_option"], naming: Self.passwordNotSaved)
+                                                 formCodes: ["invalid_option"], naming: naming)
             guard report.status == "changed" else { throw VaultError.outcomeUnknown }
-        } catch let VaultError.cliLocked(detail) where detail == SessionArguments.changedButNotSaved {
-            // The password is changed, and only this Mac lacks it. The CLI saves it when it unlocks.
-            do {
-                try await unlock(with: new)
-            } catch {
-                throw VaultError.cliLocked(detail: SessionArguments.changedButNotSaved)
-            }
         }
     }
 
-    /// The CLI did what it was asked and couldn't keep the password. Its sentence names a command for a
-    /// terminal, so the app says it in its own words.
-    static func passwordNotSaved(_ error: ErrorBody) -> VaultError? {
-        error.code == "password_not_saved" ? .cliLocked(detail: SessionArguments.changedButNotSaved) : nil
+    public func createPassword(_ password: SecretValue) async throws {
+        do {
+            try await saving(password, orSaying: SessionArguments.createdButNotSaved) { naming in
+                // The account twice, around the wait for the password, and the new keys.
+                let report = try await sendPasswords(
+                    ["password": password], to: SessionArguments.createPassword, requests: 3,
+                    formCodes: ["invalid_option"]
+                ) { error in
+                    error.code == "keys_exist" ? .cliLocked(detail: SessionArguments.keysExist) : naming(error)
+                }
+                guard report.status == "created" else { throw VaultError.outcomeUnknown }
+            }
+        } catch VaultError.unsupportedCLI {
+            sessionSupport.refuse(.createPassword, trusted)
+            throw VaultError.unsupportedCLI
+        }
+    }
+
+    /// `send` gives the account a new password. When the CLI did that and only couldn't keep the password on
+    /// this Mac, unlocking with it makes up for that. If that fails too, the window asks for the password.
+    /// The CLI's sentence names a command for a terminal, so the app says it in its own words.
+    private func saving(_ password: SecretValue, orSaying sentence: String,
+                        _ send: (_ naming: (ErrorBody) -> VaultError?) async throws -> Void) async throws {
+        do {
+            try await send { $0.code == "password_not_saved" ? .cliLocked(detail: sentence) : nil }
+        } catch let VaultError.cliLocked(detail) where detail == sentence {
+            do {
+                try await unlock(with: password)
+            } catch {
+                throw VaultError.cliLocked(detail: sentence)
+            }
+        }
     }
 
     public func signOut() async throws {
@@ -142,14 +176,21 @@ extension RelicCLIClient: SessionClient {
         guard var payload = try? JSONEncoder().encode(passwords.mapValues { $0.reveal() }) else {
             throw VaultError.invalidInput("The password couldn't be encoded.")
         }
-        defer { payload.resetBytes(in: 0..<payload.count) }
-        return try await report(redacting: passwords.values.map { $0.reveal() }, formCodes: formCodes, naming: { error in
-            // CLI 0.16.1 has no code for it, only this sentence.
-            error.code == "password_incorrect" || (error.code == "failed" && error.message == "Incorrect password.")
-                ? .typedPasswordIncorrect : naming(error)
-        }) {
-            try await execute(arguments: arguments, input: payload, timeout: limits.timeout(requests: requests),
-                              outputLimit: limits.changeOutputLimit)
+        return try await Self.overwriting(&payload) { input in
+            try await report(redacting: passwords.values.map { $0.reveal() }, formCodes: formCodes, naming: { error in
+                // CLI 0.16.1 has no code for it, only this sentence.
+                error.code == "password_incorrect" || (error.code == "failed" && error.message == "Incorrect password.")
+                    ? .typedPasswordIncorrect : naming(error)
+            }) {
+                try await execute(arguments: arguments, input: input, timeout: limits.timeout(requests: requests),
+                                  outputLimit: limits.changeOutputLimit)
+            }
         }
+    }
+
+    /// Fills the buffer with zeros when `body` returns or throws.
+    static func overwriting<Value>(_ buffer: inout Data, _ body: (Data) async throws -> Value) async rethrows -> Value {
+        defer { buffer.resetBytes(in: 0..<buffer.count) }
+        return try await body(buffer)
     }
 }

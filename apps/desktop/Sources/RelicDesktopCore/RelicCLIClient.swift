@@ -57,6 +57,11 @@ public struct RelicCLIClient: VaultClient {
         public var peopleOutputLimit = 1024 * 1024
         /// A new project key encrypts every secret and its history again. Not to be stopped early.
         public var keyRotationTimeout: TimeInterval = 600
+        /// Longer than any sign-in code lives. The server gives one 30 minutes.
+        public var signInTimeout: TimeInterval = 45 * 60
+        /// How long after its code expired a sign-in may still answer.
+        public var signInGrace: TimeInterval = 15
+        public var signInOutputLimit = 16 * 1024
         public init() {}
 
         /// Long enough for every request of a command to use its full time, so a command that is
@@ -72,6 +77,9 @@ public struct RelicCLIClient: VaultClient {
     let trusted: ValidatedExecutable
     private let verify: @Sendable (ValidatedExecutable) throws(ExecutableTrustError) -> ValidatedExecutable
     private let runner: any CommandRunning
+    let streamer: any CommandStreaming
+    /// The page to open for an address that `login` printed. Nil when it isn't Relic's.
+    let signInPage: @Sendable (String) -> URL?
     private let environment: @Sendable (ValidatedExecutable) -> [String: String]
     let limits: Limits
     let support: CLIOptionSupport
@@ -86,6 +94,8 @@ public struct RelicCLIClient: VaultClient {
             try ExecutableValidator().verify(trusted)
         },
         runner: any CommandRunning = ProcessCommandRunner(),
+        streamer: any CommandStreaming = ProcessCommandRunner(),
+        signInPage: (@Sendable (String) -> URL?)? = nil,
         environment: @escaping @Sendable (ValidatedExecutable) -> [String: String] = SanitizedEnvironment.current(for:),
         limits: Limits = Limits(),
         support: CLIOptionSupport = .shared,
@@ -95,6 +105,8 @@ public struct RelicCLIClient: VaultClient {
         self.trusted = trusted
         self.verify = verify
         self.runner = runner
+        self.streamer = streamer
+        self.signInPage = signInPage ?? { DashboardLink.trusted($0) }
         self.environment = environment
         self.limits = limits
         self.support = support
@@ -232,21 +244,7 @@ public struct RelicCLIClient: VaultClient {
 
     private func run(arguments: [String], input: Data?, timeout: TimeInterval, outputLimit: Int,
                      lateInput: (@Sendable (Int32) -> Data?)? = nil) async throws -> CommandResult {
-        let executable: ValidatedExecutable
-        do {
-            executable = try verify(trusted)
-        } catch {
-            throw VaultError.untrustedExecutable(error)
-        }
-        let request = CommandRequest(
-            executableURL: URL(fileURLWithPath: executable.resolvedPath),
-            arguments: arguments,
-            environment: environment(executable),
-            standardInput: input,
-            timeout: timeout,
-            stdoutLimit: outputLimit,
-            stderrLimit: limits.stderrLimit
-        )
+        let request = try request(arguments, input: input, timeout: timeout, outputLimit: outputLimit)
         do {
             if let lateInput { return try await runner.run(request, lateInput: lateInput) }
             return try await runner.run(request)
@@ -257,6 +255,26 @@ public struct RelicCLIClient: VaultClient {
             case .outputLimitExceeded: throw VaultError.outputTooLarge
             }
         }
+    }
+
+    /// Looks at the executable again, so call it right before the start.
+    func request(_ arguments: [String], input: Data? = nil, timeout: TimeInterval,
+                 outputLimit: Int) throws(VaultError) -> CommandRequest {
+        let executable: ValidatedExecutable
+        do {
+            executable = try verify(trusted)
+        } catch {
+            throw .untrustedExecutable(error)
+        }
+        return CommandRequest(
+            executableURL: URL(fileURLWithPath: executable.resolvedPath),
+            arguments: arguments,
+            environment: environment(executable),
+            standardInput: input,
+            timeout: timeout,
+            stdoutLimit: outputLimit,
+            stderrLimit: limits.stderrLimit
+        )
     }
 
     /// With `--json` the CLI reports failures on stdout as `{"error":{"code","message", …}}`;
