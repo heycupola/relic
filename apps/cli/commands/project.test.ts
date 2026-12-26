@@ -526,7 +526,9 @@ describe("projectRename", () => {
         project("proj_1", "Api"),
         project("proj_2", "api", { slug: "api-2", isArchived: true }),
       ],
-      listSharedProjects: async () => [project("proj_shared", "Shared", { status: "shared" })],
+      listSharedProjects: async () => [
+        project("proj_shared", "Shared", { status: "shared", canManage: false }),
+      ],
     });
     let updateCalls = 0;
     api.updateProject = async () => {
@@ -549,7 +551,11 @@ describe("projectRename", () => {
     await projectRename("Shared", "New", { json: true }, shared.deps);
     expect(shared.exits).toEqual([1]);
     expect(jsonOutput()).toMatchObject({
-      error: { code: "invalid_option", message: expect.stringContaining("shared") },
+      error: {
+        code: "permission_denied",
+        message:
+          'Project "Shared" is shared with you. Only the project owner or an organization admin can change it.',
+      },
     });
     expect(updateCalls).toBe(0);
   });

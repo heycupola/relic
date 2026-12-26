@@ -29,27 +29,27 @@ When a command fails, the document is an error and the exit code is `1`, or `2` 
 
 Use `code` in scripts. The text of `message` can change.
 
-| Code                    | Meaning                                                                                                       |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `not_logged_in`         | There is no valid session. Run `relic login`                                                                  |
-| `password_required`     | No master password is stored on this device. Run [`relic password unlock`](#relic-password-unlock)            |
-| `password_incorrect`    | The stored master password, or the one you entered, doesn't decrypt the account's private key                 |
-| `no_keys`               | The account has no encryption keys yet. Run `relic` to set them up                                            |
-| `network`               | The server couldn't be reached, timed out, or answered with a server error. Your session is not affected      |
-| `rate_limited`          | Too many requests. Wait `retryAfterSeconds`, then try again                                                   |
-| `no_config`             | No project is selected. Pass `--project`, set `RELIC_PROJECT_ID`, or run `relic init`                         |
-| `project_not_found`     | The project doesn't exist, or you have no access to it                                                        |
-| `project_inaccessible`  | The project is archived, or the owner's plan no longer covers it                                              |
-| `environment_not_found` | The project has no environment with this name or ID                                                           |
-| `folder_not_found`      | The environment has no folder with this name or ID                                                            |
-| `secret_not_found`      | There is no secret with this name in that location                                                            |
-| `secret_exists`         | A secret with this name is already in that location, from `relic secrets set --create-only`                   |
-| `item_not_found`        | There is no [vault](/guides/personal-vault) item with this ID                                                 |
-| `permission_denied`     | Your role doesn't allow the action, for example with read-only access, or the project isn't open to you       |
-| `plan_required`         | The plan doesn't cover the action, a plan limit is reached, or there is no active plan                        |
-| `grant_required`        | The environment is [protected](/guides/protected-environments) and you have no approved access grant for this |
-| `invalid_option`        | An option or argument is missing, unknown, or not valid, or the command needs `--yes` (see `confirmation`)    |
-| `failed`                | Any other error                                                                                               |
+| Code                    | Meaning                                                                                                             |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------- |
+| `not_logged_in`         | There is no valid session. Run `relic login`                                                                        |
+| `password_required`     | No master password is stored on this device. Run [`relic password unlock`](#relic-password-unlock)                  |
+| `password_incorrect`    | The stored master password, or the one you entered, doesn't decrypt the account's private key                       |
+| `no_keys`               | The account has no encryption keys yet. Run `relic` to set them up                                                  |
+| `network`               | The server couldn't be reached, timed out, or answered with a server error. Your session is not affected            |
+| `rate_limited`          | Too many requests. Wait `retryAfterSeconds`, then try again                                                         |
+| `no_config`             | No project is selected. Pass `--project`, set `RELIC_PROJECT_ID`, or run `relic init`                               |
+| `project_not_found`     | The project doesn't exist, or you have no access to it                                                              |
+| `project_inaccessible`  | The project is archived, or the owner's plan no longer covers it                                                    |
+| `environment_not_found` | The project has no environment with this name or ID                                                                 |
+| `folder_not_found`      | The environment has no folder with this name or ID                                                                  |
+| `secret_not_found`      | There is no secret with this name in that location                                                                  |
+| `secret_exists`         | A secret with this name is already in that location, from `relic secrets set --create-only`                         |
+| `item_not_found`        | There is no [vault](/guides/personal-vault) item with this ID                                                       |
+| `permission_denied`     | Your role doesn't allow the action, for example with read-only access, or the project isn't open to you             |
+| `plan_required`         | The plan doesn't cover the action, a plan limit is reached, or there is no active plan                              |
+| `grant_required`        | The environment is [protected](/guides/protected-environments) and you have no approved access grant for this       |
+| `invalid_option`        | A command, option, or argument is missing, unknown, or not valid, or the command needs `--yes` (see `confirmation`) |
+| `failed`                | Any other error                                                                                                     |
 
 Some errors have more fields beside `code` and `message`:
 
@@ -73,7 +73,11 @@ A paid action without `--yes` keeps the code `invalid_option`:
 }
 ```
 
-`relic check`, `relic dev`, `relic guard`, and `relic scan` print a failed run as an object with a text `error` and no code. `relic access request`, `relic access override`, and `relic access list` print the error document on stdout and the same failure as text on stderr.
+`relic check`, `relic dev`, `relic guard`, and `relic scan` print a failed run as an object with a text `error` and no code.
+
+A command line that is wrong fails with `invalid_option`. That includes a command that doesn't exist: `relic member invite --json` prints the document, because other `relic member` commands offer `--json`. A command that has no `--json` option prints its usage error as text only.
+
+`relic history`, `relic access request`, `relic access override`, and `relic access list` print the error document on stdout and the same failure as text on stderr. So does any command for a wrong command line. Text on stderr is for people. Read the document from stdout.
 
 ## Commands
 
@@ -942,7 +946,7 @@ relic secrets delete OLD_TOKEN -e staging --yes
 relic secrets scope <KEY> <scope> -e <environment> [options]
 ```
 
-Changes the scope of an existing secret to `client`, `server`, or `shared`. The value is not decrypted or sent, so no master password is needed.
+Changes the scope of an existing secret to `client`, `server`, or `shared`. The value is not decrypted or sent, so no master password is needed. For the same reason it needs no access grant in a [protected environment](/guides/protected-environments).
 
 | Flag                | Description                                              |
 | ------------------- | -------------------------------------------------------- |

@@ -284,7 +284,7 @@ export default async function secrets(options: SecretsOptions) {
       printJsonError(failure);
     } else {
       spinner?.stop();
-      ui.err.fail(failure.message.replace(/^Error: /, ""));
+      ui.err.fail(failure.message);
     }
     return exitWithTelemetry(1);
   };
@@ -362,7 +362,7 @@ function toSecretNamesFailure(err: unknown): Failure {
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
   // A server error's own text is its data as JSON, so the sentence inside it is read out.
   const message = err instanceof Error ? parseConvexError(err).message : null;
-  return { code: "failed", message: `Error: ${message ?? "Failed to fetch secret names"}` };
+  return { code: "failed", message: message ?? "Failed to fetch secret names" };
 }
 
 export interface SecretsTerminal {

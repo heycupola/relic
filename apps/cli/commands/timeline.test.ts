@@ -224,6 +224,20 @@ describe("relic timeline", () => {
     expect(fakeApi.restore).not.toHaveBeenCalled();
   });
 
+  test("refuses to restore in a project shared as read-only", async () => {
+    const message =
+      "Only the project owner can restore secrets. This project is shared with you as read-only.";
+    const options = { environment: "production", at: AT_ISO, restore: "API_URL", yes: true };
+    fakeApi.plan.mockImplementation(async () => ({ ...PLAN, canRestore: false }));
+
+    await expect(timeline({ ...options, json: true }, deps)).rejects.toThrow("exit 1");
+    expect(JSON.parse(logged())).toEqual({ error: { code: "permission_denied", message } });
+
+    await expect(timeline(options, deps)).rejects.toThrow("exit 1");
+    expect(stderr()).toContain(message);
+    expect(fakeApi.restore).not.toHaveBeenCalled();
+  });
+
   test("validates --at before any network call", async () => {
     await expect(
       timeline({ environment: "production", at: "2026-12-01 09:30", json: true }, deps),

@@ -10,6 +10,7 @@ import {
   renderTimelinePlan,
   resolveRestoreSelection,
   summarizeTimeline,
+  TimelineAccessError,
   type TimelineItem,
   type TimelinePlan,
   type TimelineVersion,
@@ -216,11 +217,12 @@ describe("resolveRestoreSelection", () => {
   });
 
   test("refuses read-only plans before matching anything", () => {
-    expect(() =>
+    const restore = () =>
       resolveRestoreSelection(plan(ITEMS, { canRestore: false }), [
         { key: "API_URL", version: null },
-      ]),
-    ).toThrow("Only the project owner");
+      ]);
+    expect(restore).toThrow("Only the project owner");
+    expect(restore).toThrow(TimelineAccessError);
   });
 });
 

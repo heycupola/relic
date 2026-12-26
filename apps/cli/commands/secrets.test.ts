@@ -603,9 +603,14 @@ describe("secrets command", () => {
       },
       {
         code: "rate_limited",
-        message: "Error: Too many requests. Please wait 7 seconds.",
+        message: "Too many requests. Please wait 7 seconds.",
         retryAfterSeconds: 7,
       },
+    ],
+    [
+      "a failure without a sentence",
+      { getEnvironmentData: "not an error" },
+      { code: "failed", message: "Failed to fetch secret names" },
     ],
   ])("--json --details prints the whole failure of %s", async (_name, failures, error) => {
     const sessionSpy = spyOn(auth, "validateSession").mockResolvedValue({

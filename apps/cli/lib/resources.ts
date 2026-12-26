@@ -189,7 +189,7 @@ export async function resolveManagedProject(
   if (shared.some((project) => projectMatches(project, ref))) {
     throw new ResourceCommandError(
       `Project "${ref}" is shared with you. Only the project owner or an organization admin can change it.`,
-      "invalid_option",
+      "permission_denied",
     );
   }
 

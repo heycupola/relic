@@ -1,6 +1,6 @@
 /** Help, the first-run text and parse errors: one layout for the root and every subcommand. */
 import type { EventEmitter } from "node:events";
-import type { Command, CommanderError, Help } from "commander";
+import type { Command, CommanderError, Help, Option } from "commander";
 import pc from "picocolors";
 import { GUTTER, mark, primary, secondary, width, wrap } from "./ui";
 
@@ -235,29 +235,73 @@ function closest(word: string, candidates: string[]): string | undefined {
   return best?.candidate;
 }
 
-/** The command the arguments reach, such as `relic secrets set`. */
-function reached(root: Command, argv: string[]): Command {
+/** The option of the command that a token such as `-e`, `-edev` or `--environment=dev` names. */
+function optionOf(command: Command, token: string): Option | undefined {
+  const name = token.startsWith("--") ? token.split("=")[0]! : token.slice(0, 2);
+  return command.options.find((option) => option.long === name || option.short === name);
+}
+
+/** Whether the token is an option of the command whose value is the next token. */
+function takesNext(command: Command, token: string, next: string | undefined): boolean {
+  const option = optionOf(command, token);
+  if (!option || next === undefined || (token !== option.long && token !== option.short)) {
+    return false;
+  }
+  return option.required || (option.optional && !next.startsWith("-"));
+}
+
+/** The command the arguments reach, such as `relic secrets set`, and the arguments after it. */
+function reach(root: Command, argv: string[]): { command: Command; rest: string[] } {
   let command = root;
-  for (const token of argv) {
-    if (token.startsWith("-")) continue;
+  let start = 0;
+  for (let index = 0; index < argv.length; index++) {
+    const token = argv[index]!;
+    if (token.startsWith("-")) {
+      if (takesNext(command, token, argv[index + 1])) index++;
+      continue;
+    }
     const next = command.commands.find((sub) => sub.name() === token);
     if (!next) break;
     command = next;
+    start = index + 1;
   }
-  return command;
+  return { command, rest: argv.slice(start) };
+}
+
+/**
+ * The word that was meant as a command of the group. The search ends at an option the group does
+ * not have: the word after it can be its value, even a secret one, so it is not repeated. Only
+ * `--json` is known to take no value anywhere.
+ */
+function commandWord(command: Command, rest: string[]): string | undefined {
+  for (let index = 0; index < rest.length; index++) {
+    const token = rest[index]!;
+    if (token === "--") return undefined;
+    if (!token.startsWith("-")) return token;
+    if (token !== "--json" && !optionOf(command, token)) return undefined;
+    if (takesNext(command, token, rest[index + 1])) index++;
+  }
+  return undefined;
 }
 
 function pathOf(command: Command): string {
   return command.parent ? `${pathOf(command.parent)} ${command.name()}` : command.name();
 }
 
-/** Whether the arguments ask for JSON from a command that can print it. */
+function printsJson(command: Command): boolean {
+  return (
+    command.options.some((option) => option.long === "--json") || command.commands.some(printsJson)
+  );
+}
+
+/**
+ * Whether the arguments before `--` ask for JSON from a command that can print it, or from a group
+ * with such a command at any depth: a mistyped command reaches only its group.
+ */
 export function wantsJson(root: Command, argv: string[]): boolean {
   const end = argv.indexOf("--");
   const own = end === -1 ? argv : argv.slice(0, end);
-  return (
-    own.includes("--json") && reached(root, own).options.some((option) => option.long === "--json")
-  );
+  return own.includes("--json") && printsJson(reach(root, own).command);
 }
 
 function isUnderPassword(command: Command): boolean {
@@ -273,7 +317,7 @@ export function parseErrorMessage(error: CommanderError, root: Command, argv: st
   const text = error.message.replace(/^error:\s*/i, "");
   const [first = ""] = text.split("\n");
   const quoted = /'(.+?)'/.exec(first)?.[1] ?? "";
-  const command = reached(root, argv);
+  const { command, rest } = reach(root, argv);
   const path = pathOf(command);
   const usage = `Run \`${path} --help\` for usage.`;
 
@@ -330,6 +374,11 @@ export function parseErrorMessage(error: CommanderError, root: Command, argv: st
     case "commander.optionMissingArgument":
       return `Option ${quoted} needs a value. ${usage}`;
     case "commander.unknownOption": {
+      // Commander checks the options first, also when the mistake is the name of the command.
+      if (command.commands.length > 0 && command.registeredArguments.length === 0) {
+        const word = commandWord(command, rest);
+        if (word !== undefined) return unknownCommand(word);
+      }
       if (argv.includes("run")) {
         return `Unknown option ${quoted}. If it is for your command, put it after \`--\`: \`relic run -e <environment> -- <command> ${quoted}\``;
       }

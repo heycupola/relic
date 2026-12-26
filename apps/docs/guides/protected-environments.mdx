@@ -172,6 +172,10 @@ In other environments, pass `--audit` to `relic secrets get` or
 
 ## Limits
 
+Protection covers reading. Setting or deleting a secret, rolling one back, or
+changing its scope releases no value, so it needs write access to the project
+and no grant. Each of these changes is in the project audit log.
+
 Protection cannot recall values already read, invalidate a credential at its
 provider, or stop a process that is already running. Use provider-issued
 temporary credentials or an operation-specific broker when those guarantees

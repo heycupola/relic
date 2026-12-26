@@ -349,6 +349,44 @@ describe("parseErrorMessage", () => {
     );
   });
 
+  test("names the unknown command before an option it was given", async () => {
+    expect(await message("sercets", "--json")).toBe(
+      'Unknown command "sercets". Did you mean `relic secrets`?',
+    );
+    expect(await message("--json", "sercets")).toBe(
+      'Unknown command "sercets". Did you mean `relic secrets`?',
+    );
+    expect(await message("secrets", "gett", "--nope")).toBe(
+      'Unknown command "gett". Did you mean `relic secrets get`?',
+    );
+    expect(await message("secrets", "-e", "dev", "publish", "--nope")).toBe(
+      'Unknown command "publish". Run `relic secrets --help` to see the commands.',
+    );
+  });
+
+  test("does not take the value of an option for a command", async () => {
+    for (const option of [["-e", "dev"], ["--environment", "dev"], ["--environment=dev"]]) {
+      expect(await message("secrets", ...option, "--nope")).toBe(
+        "Unknown option --nope. Run `relic secrets --help` for usage.",
+      );
+    }
+    expect(await message("secrets", "-e", "dev", "get", "API_KEY", "--nope")).toBe(
+      "Unknown option --nope. Run `relic secrets get --help` for usage.",
+    );
+    expect(await message("login", "now", "--nope")).toBe(
+      "Unknown option --nope. Run `relic login --help` for usage.",
+    );
+  });
+
+  test("does not repeat what follows an unknown option, which can be its value", async () => {
+    expect(await message("--token", "hunter2", "login")).toBe(
+      "Unknown option --token. Run `relic --help` for usage.",
+    );
+    expect(await message("secrets", "--value", "hunter2")).toBe(
+      "Unknown option --value. Run `relic secrets --help` for usage.",
+    );
+  });
+
   test("says where the options of the command behind run go", async () => {
     expect(await message("run", "--watch")).toBe(
       "Unknown option --watch. If it is for your command, put it after `--`: `relic run -e <environment> -- <command> --watch`",
@@ -431,6 +469,10 @@ describe("relic", () => {
     ["Missing option -e, --environment <name>.", ["secrets", "--json", "--details"]],
     ["Missing argument <key>.", ["history", "-e", "dev", "--json"]],
     ["Unknown option --nope.", ["password", "unlock", "--json", "--nope"]],
+    ['Unknown command "sercets".', ["sercets", "--json"]],
+    ['Unknown command "invite".', ["member", "invite", "--json", "x@example.test"]],
+    ['Unknown command "nope".', ["service-account", "nope", "--json"]],
+    ["Unknown option --json.", ["member", "--json"]],
   ])("prints a usage error as JSON too: %s %p", async (start, args) => {
     const { stdout, stderr, exitCode } = await relic(args);
     expect(exitCode).toBe(1);
@@ -445,7 +487,7 @@ describe("relic", () => {
     [["history", "K", "--", "--json"]],
     [["history", "K"]],
     [["secrets"]],
-    [["sercets", "--json"]],
+    [["init", "--json"]],
   ])("prints a usage error only as text: %p", async (args) => {
     const { stdout, stderr, exitCode } = await relic(args);
     expect(exitCode).toBe(1);
@@ -475,9 +517,7 @@ describe("relic", () => {
 
     const json = await relic([...args, "--json"]);
     expect(json.exitCode).toBe(1);
-    if (path !== "password") {
-      expect(JSON.parse(json.stdout)).toEqual({ error: { code: "invalid_option", message } });
-    }
+    expect(JSON.parse(json.stdout)).toEqual({ error: { code: "invalid_option", message } });
     for (const output of [text.stderr, json.stdout, json.stderr]) {
       expect(output).not.toContain("hunter2");
     }

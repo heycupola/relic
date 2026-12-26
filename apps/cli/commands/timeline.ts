@@ -25,6 +25,7 @@ import {
   renderTimelinePlan,
   resolveRestoreSelection,
   summarizeTimeline,
+  TimelineAccessError,
   type TimelineApi,
   TimelineInputError,
 } from "../lib/timeline";
@@ -84,6 +85,8 @@ const CODE_BY_CONVEX: Record<string, JsonErrorCode> = {
 };
 
 function toTimelineFailure(err: unknown): Failure {
+  if (err instanceof TimelineAccessError)
+    return { code: "permission_denied", message: err.message };
   if (err instanceof TimelineInputError) return { code: "invalid_option", message: err.message };
   if (err instanceof TimelineCommandError) return { code: err.code, message: err.message };
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
