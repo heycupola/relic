@@ -16,6 +16,13 @@ export const JSON_ERROR_CODES = [
   "permission_denied",
   "plan_required",
   "grant_required",
+  "desktop_unavailable",
+  "desktop_unsupported",
+  "approval_required",
+  "approval_busy",
+  "approval_failed",
+  "ticket_rejected",
+  "review_changed",
   "invalid_option",
   "failed",
 ] as const;

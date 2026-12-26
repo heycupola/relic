@@ -1,8 +1,14 @@
 import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { lstatSync, readFileSync } from "node:fs";
-import { createConnection, type Socket } from "node:net";
-import { join } from "node:path";
-import { getConfigDir } from "@repo/auth";
+import type { Socket } from "node:net";
+import {
+  connectUnix,
+  DESKTOP_CONNECT_TIMEOUT_MS,
+  desktopApprovalDirectory,
+  inspectDesktopApprovalEndpoint,
+  isDesktopApprovalAvailable,
+  MAX_DESKTOP_RESPONSE_BYTES,
+  readResponseLine,
+} from "../lib/desktop-socket";
 import type { ApprovalPrompt, PromptAnswer, PromptInput } from "./approval";
 import { PromptBusyError, PromptUnavailableError } from "./approval-errors";
 
@@ -16,145 +22,14 @@ import { PromptBusyError, PromptUnavailableError } from "./approval-errors";
  * socket is missing or unsafe), the prompt falls back to the previous local prompt.
  */
 export const DESKTOP_APPROVAL_PROTOCOL_VERSION = 1;
-export const DESKTOP_APPROVAL_DIR_NAME = "desktop";
-export const DESKTOP_APPROVAL_SOCKET_NAME = "approval.sock";
-export const DESKTOP_APPROVAL_TOKEN_NAME = "token";
 export const MAX_DESKTOP_MESSAGE_BYTES = 64 * 1024;
-export const MAX_DESKTOP_RESPONSE_BYTES = 4 * 1024;
-export const DESKTOP_CONNECT_TIMEOUT_MS = 1_500;
 export const DESKTOP_RESPONSE_GRACE_MS = 2_000;
-
-export interface DesktopApprovalEndpoint {
-  directory: string;
-  socketPath: string;
-  token: string;
-}
 
 /** MAC input must match ApprovalProtocol.swift exactly. */
 export function desktopApprovalMac(token: string, id: string, decision: string): string {
   return createHmac("sha256", token)
     .update(`relic-desktop-approval-v1\n${id}\n${decision}`)
     .digest("hex");
-}
-
-/** Directory shared with the desktop app: ~/.config/relic/desktop (or RELIC_DESKTOP_APPROVAL_DIR). */
-export function desktopApprovalDirectory(env: NodeJS.ProcessEnv = process.env): string {
-  const override = env.RELIC_DESKTOP_APPROVAL_DIR;
-  if (override) return override;
-  return join(getConfigDir(), DESKTOP_APPROVAL_DIR_NAME);
-}
-
-function currentUid(): number | null {
-  return typeof process.getuid === "function" ? process.getuid() : null;
-}
-
-function isOwnedPrivate(info: { uid: number; mode: number }, kind: "dir" | "file"): boolean {
-  const uid = currentUid();
-  if (uid !== null && info.uid !== uid) return false;
-  if ((info.mode & 0o077) !== 0) return false;
-  return kind === "dir" ? (info.mode & 0o170000) === 0o040000 : (info.mode & 0o170000) === 0o100000;
-}
-
-/**
- * Returns the live endpoint only when the directory, socket and token have the expected
- * ownership, type and permissions. Any mismatch means the desktop app is unavailable and
- * the caller falls back to the normal local prompt.
- */
-export function inspectDesktopApprovalEndpoint(
-  directory: string = desktopApprovalDirectory(),
-): DesktopApprovalEndpoint | null {
-  const socketPath = join(directory, DESKTOP_APPROVAL_SOCKET_NAME);
-  const tokenPath = join(directory, DESKTOP_APPROVAL_TOKEN_NAME);
-  try {
-    const dir = lstatSync(directory);
-    if (!isOwnedPrivate(dir, "dir")) return null;
-    const socket = lstatSync(socketPath);
-    if ((socket.mode & 0o170000) !== 0o140000) return null;
-    if (currentUid() !== null && socket.uid !== currentUid()) return null;
-    const tokenFile = lstatSync(tokenPath);
-    if (!isOwnedPrivate(tokenFile, "file")) return null;
-    if (tokenFile.size > 256) return null;
-    const token = readFileSync(tokenPath, "utf8").trim();
-    if (!/^[0-9a-f]{64}$/.test(token)) return null;
-    return { directory, socketPath, token };
-  } catch {
-    return null;
-  }
-}
-
-export function isDesktopApprovalAvailable(directory?: string): boolean {
-  return inspectDesktopApprovalEndpoint(directory) !== null;
-}
-
-function connectUnix(socketPath: string, timeoutMs: number): Promise<Socket> {
-  return new Promise((resolve, reject) => {
-    const socket = createConnection({ path: socketPath });
-    let settled = false;
-    const finish = (err?: Error) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      socket.off("connect", onConnect);
-      socket.off("error", onError);
-      if (err) {
-        socket.on("error", () => undefined);
-        socket.destroy();
-        reject(err);
-      } else {
-        resolve(socket);
-      }
-    };
-    const onConnect = () => finish();
-    const onError = (err: Error) => finish(err);
-    const timer = setTimeout(
-      () => finish(new Error("timed out connecting to Relic Desktop")),
-      timeoutMs,
-    );
-    socket.once("connect", onConnect);
-    socket.once("error", onError);
-  });
-}
-
-function readResponseLine(
-  socket: Socket,
-  maxBytes: number,
-  timeoutMs: number,
-  signal: AbortSignal | undefined,
-): Promise<string> {
-  return new Promise((resolve, reject) => {
-    let buffer: Buffer = Buffer.alloc(0);
-    let settled = false;
-    const finish = (err: Error | null, line?: string) => {
-      if (settled) return;
-      settled = true;
-      clearTimeout(timer);
-      socket.off("data", onData);
-      socket.off("error", onError);
-      socket.off("close", onClose);
-      signal?.removeEventListener("abort", onAbort);
-      if (err) reject(err);
-      else resolve(line!);
-    };
-    const timer = setTimeout(
-      () => finish(new Error("Relic Desktop did not answer in time")),
-      Math.max(1, timeoutMs),
-    );
-    const onData = (chunk: Buffer) => {
-      buffer = buffer.length === 0 ? chunk : Buffer.concat([buffer, chunk]);
-      if (buffer.length > maxBytes)
-        return finish(new Error("Relic Desktop response was too large"));
-      const newline = buffer.indexOf(0x0a);
-      if (newline !== -1) finish(null, buffer.subarray(0, newline).toString("utf8"));
-    };
-    const onError = (err: Error) => finish(err);
-    const onClose = () => finish(new Error("Relic Desktop closed the connection"));
-    const onAbort = () => finish(new Error("approval request was cancelled"));
-    socket.on("data", onData);
-    socket.once("error", onError);
-    socket.once("close", onClose);
-    signal?.addEventListener("abort", onAbort, { once: true });
-    if (signal?.aborted) onAbort();
-  });
 }
 
 const DECISIONS: Record<string, PromptAnswer> = {
@@ -182,6 +57,8 @@ function desktopRequestPayload(input: PromptInput, id: string, token: string) {
       allowDangerousEnvDump: request.allowDangerousEnvDump,
       timeoutSeconds: request.timeoutSeconds,
       keyNames: request.keyNames ?? null,
+      // Set only for reviewed, status-only runs. The app needs it to show the same facts.
+      ...(request.keys && { keys: [...request.keys] }),
       allowSession: input.allowSession,
       sessionTtlMs: input.sessionTtlMs ?? 0,
       timeoutMs: input.timeoutMs,
