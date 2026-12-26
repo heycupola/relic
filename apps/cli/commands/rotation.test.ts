@@ -169,6 +169,17 @@ describe("rotation report helpers", () => {
   });
 });
 
+describe("findEnvironment", () => {
+  test("matches the ID before a name that reads the same", () => {
+    const environments = [
+      { id: "1", name: "2", slug: "2", projectId: "p" },
+      { id: "2", name: "Staging", slug: "staging", projectId: "p" },
+    ];
+    expect(findEnvironment(environments, "2")?.name).toBe("Staging");
+    expect(findEnvironment(environments, "1")?.name).toBe("2");
+  });
+});
+
 describe("rotation commands", () => {
   const status: ProjectRotationStatus = {
     projectId: "proj_1",
@@ -333,6 +344,36 @@ describe("rotation commands", () => {
       rotateEveryDays: 30,
     });
     expect(stderrText()).toBe("");
+  });
+
+  test("set --json takes IDs and prints the stored names", async () => {
+    await rotationSet("DB_URL", {
+      every: "30",
+      environment: "env_1",
+      folder: "folder_1",
+      json: true,
+    });
+    expect(fakeApi.setSecretRotationPolicy).toHaveBeenCalledWith("secret_db", 30);
+    expect(document()).toEqual({
+      projectId: "proj_1",
+      environment: "production",
+      folder: "db",
+      key: "DB_URL",
+      rotateEveryDays: 30,
+    });
+  });
+
+  test("a missing secret is reported with the stored names", async () => {
+    const target = { environment: "env_1", folder: "folder_1", json: true };
+    expect(await failure(() => rotationClear("MISSING", target), 1)).toEqual({
+      code: "secret_not_found",
+      message: 'Secret "MISSING" not found in "production/db".',
+    });
+  });
+
+  test("status takes an environment ID", async () => {
+    await rotationStatus({ environment: "env_1", json: true });
+    expect(fakeApi.getRotationStatus).toHaveBeenCalledWith("proj_1", "env_1");
   });
 
   test("clear --json prints null for the key of an environment and for the interval", async () => {

@@ -30,6 +30,7 @@ export type ResourceApi = Pick<
   | "createProject"
   | "updateProject"
   | "archiveProject"
+  | "unarchiveProject"
   | "listOrganizations"
   | "moveProjectToOrganization"
   | "getProjectEnvironments"

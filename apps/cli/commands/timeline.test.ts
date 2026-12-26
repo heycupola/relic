@@ -2,12 +2,15 @@ import { afterEach, beforeEach, describe, expect, mock, spyOn, test } from "bun:
 import { AuthNetworkError } from "@repo/auth";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
+import type { Environment, EnvironmentData } from "../lib/api";
 import type { TimelineApi, TimelineItem, TimelinePlan } from "../lib/timeline";
 import { registerTimelineCommands, type TimelineCommandDeps, timeline } from "./timeline";
 
 const AT = Date.UTC(2026, 11, 1, 9, 30);
 const NOW = AT + 60 * 60 * 1000;
 const AT_ISO = "2026-12-01T09:30:00Z";
+const ENV_ID = "k17dhc0gzsnm3xa3bngkkyeg9s6y8dxr";
+const FOLDER_ID = "j97a5hgrbk9s4y2yh9fmd7p9qx6z0wyh";
 
 function item(overrides: Partial<TimelineItem>): TimelineItem {
   return {
@@ -63,6 +66,7 @@ const PLAN: TimelinePlan = {
 describe("relic timeline", () => {
   let deps: TimelineCommandDeps;
   let fakeApi: { plan: ReturnType<typeof mock>; restore: ReturnType<typeof mock> };
+  let lookups: string[];
   let confirm: ReturnType<typeof mock>;
   let logSpy: ReturnType<typeof spyOn>;
   let errorSpy: ReturnType<typeof spyOn>;
@@ -82,9 +86,23 @@ describe("relic timeline", () => {
         },
       ]),
     };
+    lookups = [];
     confirm = mock(async () => true);
     deps = {
       timeline: () => fakeApi as unknown as TimelineApi,
+      locationApi: () => ({
+        getProjectEnvironments: async (projectId) => {
+          lookups.push(projectId);
+          return [{ id: ENV_ID, name: "production", projectId }] as Environment[];
+        },
+        getEnvironmentData: async (environmentId) => {
+          lookups.push(environmentId);
+          return {
+            folders: [{ id: FOLDER_ID, name: "db", environmentId }],
+            secrets: [],
+          } as unknown as EnvironmentData;
+        },
+      }),
       hasActiveSession: async () => true,
       resolveProjectId: async (project) => project ?? "proj_1",
       confirm,
@@ -245,6 +263,70 @@ describe("relic timeline", () => {
       code: "network",
       message: "Couldn't reach Relic (network error).",
     });
+  });
+
+  test("--json with IDs plans with the stored names", async () => {
+    fakeApi.plan.mockImplementation(
+      async (args: { environmentName: string; folderName: string }) => ({
+        ...PLAN,
+        environmentName: args.environmentName,
+        folderName: args.folderName,
+      }),
+    );
+    await timeline({ environment: ENV_ID, folder: FOLDER_ID, at: AT_ISO, json: true }, deps);
+
+    expect(lookups).toEqual(["proj_1", ENV_ID]);
+    expect(fakeApi.plan).toHaveBeenCalledWith({
+      projectId: "proj_1",
+      environmentName: "production",
+      folderName: "db",
+      at: AT,
+    });
+    expect(JSON.parse(logged())).toMatchObject({ environment: "production", folder: "db" });
+  });
+
+  test("--json with names makes no lookup", async () => {
+    await timeline({ environment: "PRODUCTION", folder: "Db", at: AT_ISO, json: true }, deps);
+
+    expect(lookups).toEqual([]);
+    expect(fakeApi.plan).toHaveBeenCalledWith({
+      projectId: "proj_1",
+      environmentName: "PRODUCTION",
+      folderName: "Db",
+      at: AT,
+    });
+  });
+
+  test("--json leaves an unknown ID to the server", async () => {
+    const unknown = "k17zzzzzzzzzzzzzzzzzzzzzzzzzzzzz";
+    fakeApi.plan.mockImplementation(async () => {
+      throw new ConvexError({ code: "ENVIRONMENT_NOT_FOUND", message: "Environment not found" });
+    });
+    await expect(timeline({ environment: unknown, at: AT_ISO, json: true }, deps)).rejects.toThrow(
+      "exit 1",
+    );
+
+    expect(fakeApi.plan.mock.calls[0]?.[0]).toMatchObject({ environmentName: unknown });
+    expect(JSON.parse(logged())).toEqual({
+      error: { code: "environment_not_found", message: "Environment not found" },
+    });
+  });
+
+  test("--json reports a failed lookup as an envelope", async () => {
+    deps.locationApi = () => ({
+      getProjectEnvironments: async () => {
+        throw new AuthNetworkError();
+      },
+      getEnvironmentData: async () => {
+        throw new AuthNetworkError();
+      },
+    });
+    await expect(timeline({ environment: ENV_ID, at: AT_ISO, json: true }, deps)).rejects.toThrow(
+      "exit 1",
+    );
+
+    expect(fakeApi.plan).not.toHaveBeenCalled();
+    expect(JSON.parse(logged()).error.code).toBe("network");
   });
 
   test("registers the command and its options", () => {

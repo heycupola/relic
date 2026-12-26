@@ -143,6 +143,13 @@ describe("relic import", () => {
     ]);
   });
 
+  test("the next step names the stored location when IDs were given", async () => {
+    await run({ environment: "env_1", folder: "folder_1", yes: true });
+    expect(stdout().at(-1)).toBe(
+      "Load secrets from Relic instead with relic run -e staging -f database -- <command>",
+    );
+  });
+
   test("keeps the source when an entry was not imported, and deletes it otherwise", async () => {
     await run({ skipExisting: true, deleteSource: true, yes: true });
     expect(existsSync(file)).toBe(true);
@@ -196,6 +203,16 @@ describe("relic import", () => {
           { key: "line 4", reason: "Expected KEY=value" },
           { key: "bad-key", reason: expect.stringContaining("Invalid key") },
         ],
+      });
+    });
+
+    test("a dry run takes IDs and prints the stored names", async () => {
+      await run({ json: true, dryRun: true, environment: "env_1", folder: "folder_1" });
+      expect(document()).toEqual({
+        ...base,
+        status: "planned",
+        folder: "database",
+        created: ["NEW_KEY", "CHANGED"],
       });
     });
 

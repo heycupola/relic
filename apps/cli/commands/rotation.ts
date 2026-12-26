@@ -25,6 +25,7 @@ import {
 } from "../lib/cli";
 import { toFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { findByIdOrName } from "../lib/location";
 import { resolveOidcToken } from "../lib/oidc";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -174,10 +175,14 @@ export function renderRotationStatus(
 
 export function findEnvironment(
   environments: Environment[],
-  name: string,
+  reference: string,
 ): Environment | undefined {
-  const needle = name.toLowerCase();
-  return environments.find((e) => e.name.toLowerCase() === needle || e.slug === needle);
+  const needle = reference.toLowerCase();
+  return findByIdOrName(
+    environments,
+    reference,
+    (e) => e.name.toLowerCase() === needle || e.slug === needle,
+  );
 }
 
 function errorMessage(err: unknown): string {
@@ -218,16 +223,20 @@ async function resolveEnvironment(projectId: string, name: string): Promise<Envi
 async function resolveSecret(
   environment: Environment,
   key: string,
-  folderName?: string,
+  folderReference?: string,
 ): Promise<{ id: string; folder: string | null }> {
   const data = await getApi().getEnvironmentData(environment.id);
 
   let folder: Folder | undefined;
-  if (folderName) {
-    folder = data.folders.find((f) => f.name.toLowerCase() === folderName.toLowerCase());
+  if (folderReference) {
+    folder = findByIdOrName(
+      data.folders,
+      folderReference,
+      (f) => f.name.toLowerCase() === folderReference.toLowerCase(),
+    );
     if (!folder) {
       throw new RotationCommandError(
-        `Folder "${folderName}" not found in environment "${environment.name}".`,
+        `Folder "${folderReference}" not found in environment "${environment.name}".`,
         "folder_not_found",
       );
     }
@@ -235,7 +244,7 @@ async function resolveSecret(
 
   const secret = data.secrets.find((s) => s.key === key && s.folderId === folder?.id);
   if (!secret) {
-    const location = folderName ? `${environment.name}/${folderName}` : environment.name;
+    const location = folder ? `${environment.name}/${folder.name}` : environment.name;
     throw new RotationCommandError(
       `Secret "${key}" not found in "${location}".`,
       "secret_not_found",

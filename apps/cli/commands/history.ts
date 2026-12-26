@@ -19,6 +19,7 @@ import {
   toHistoryJson,
 } from "../lib/history";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { type LocationReference, resolveLocationNames } from "../lib/location";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
@@ -61,6 +62,16 @@ async function resolveProjectId(options: { project?: string }): Promise<string> 
   const projectId = await resolveProjectIdWithConfig(options.project);
   if (!projectId) throw new CommandError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
   return projectId;
+}
+
+/** The names to send to the server, because `--environment` and `--folder` also take an ID. */
+function resolveLocation(
+  api: ProtectedApi,
+  projectId: string,
+  options: LocationReference,
+): Promise<LocationReference> {
+  const { environment, folder } = options;
+  return resolveLocationNames(api, projectId, { environment, folder });
 }
 
 async function ensureSession(): Promise<void> {
@@ -113,8 +124,8 @@ async function decryptRows(
   return values;
 }
 
-function locationLabel(options: { environment: string; folder?: string }): string {
-  return options.folder ? `${options.environment}/${options.folder}` : options.environment;
+function locationLabel({ environment, folder }: LocationReference): string {
+  return folder ? `${environment}/${folder}` : environment;
 }
 
 /** The version that `--version` names, or undefined without the flag. */
@@ -160,10 +171,11 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
     const api = getApi();
 
     if (spinner) spinner.text = "Fetching history...";
+    const location = await resolveLocation(api, projectId, options);
     const result = await api.getSecretHistory({
       projectId,
-      environmentName: options.environment,
-      folderName: options.folder,
+      environmentName: location.environment,
+      folderName: location.folder,
       key,
     });
     const rows = buildHistoryRows(result);
@@ -180,8 +192,8 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
       // Revealing goes through the audited mutation, which also enforces protected environments.
       const revealed = await api.revealSecretHistory({
         projectId,
-        environmentName: options.environment,
-        folderName: options.folder,
+        environmentName: location.environment,
+        folderName: location.folder,
         key,
         authorizationId: options.grant,
       });
@@ -201,7 +213,7 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
     });
 
     if (options.json) {
-      printJson(toHistoryJson(result, rows, values, options, only));
+      printJson(toHistoryJson(result, rows, values, location, only));
       return;
     }
 
@@ -210,8 +222,8 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
     }
     ui.out.blank();
 
-    const folderFlag = options.folder ? ` -f ${options.folder}` : "";
-    const restore = `relic rollback ${key} -e ${options.environment}${folderFlag} --to <version>`;
+    const folderFlag = location.folder ? ` -f ${location.folder}` : "";
+    const restore = `relic rollback ${key} -e ${location.environment}${folderFlag} --to <version>`;
     if (result.versions.length === 0) {
       ui.out.hint("No previous versions yet. History starts with the next change.");
     } else if (result.secret.isDeleted) {
@@ -255,14 +267,15 @@ export async function rollback(key: string, options: RollbackOptions): Promise<v
   const printResult = (
     status: "restored" | "unchanged",
     projectId: string,
+    location: LocationReference,
     restoredVersion: number,
     wasDeleted: boolean,
   ) =>
     printJson({
       status,
       projectId,
-      environment: options.environment,
-      folder: options.folder ?? null,
+      environment: location.environment,
+      folder: location.folder ?? null,
       key,
       version: restoredVersion,
       wasDeleted,
@@ -274,16 +287,17 @@ export async function rollback(key: string, options: RollbackOptions): Promise<v
     const api = getApi();
 
     spinner.text = "Fetching history...";
+    const location = await resolveLocation(api, projectId, options);
     const result = await api.getSecretHistory({
       projectId,
-      environmentName: options.environment,
-      folderName: options.folder,
+      environmentName: location.environment,
+      folderName: location.folder,
       key,
     });
 
     if (!result.secret.isDeleted && result.secret.currentVersion === version) {
       if (json) {
-        printResult("unchanged", projectId, version, false);
+        printResult("unchanged", projectId, location, version, false);
         return;
       }
       spinner.info(`v${version} is already the current value of ${key}`);
@@ -304,7 +318,7 @@ export async function rollback(key: string, options: RollbackOptions): Promise<v
 
     const action = result.secret.isDeleted ? "Restore deleted secret" : "Roll back";
     await confirmOrExit(
-      `${action} ${key} in ${locationLabel(options)} to v${version}?`,
+      `${action} ${key} in ${locationLabel(location)} to v${version}?`,
       options.yes,
     );
 
@@ -317,7 +331,7 @@ export async function rollback(key: string, options: RollbackOptions): Promise<v
     });
 
     if (json) {
-      printResult("restored", projectId, restored.restoredVersion, restored.wasDeleted);
+      printResult("restored", projectId, location, restored.restoredVersion, restored.wasDeleted);
       return;
     }
     spinner.succeed(

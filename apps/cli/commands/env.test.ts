@@ -1,7 +1,11 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createProjectKey, createUserKeys, encryptSecret } from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
+import { NetworkError } from "../lib/api";
 import type { PreviewApi, PreviewSummary, ResolvedPreview } from "../lib/preview";
 import { capturePrinter } from "../lib/ui.capture";
 import {
@@ -289,6 +293,102 @@ describe("envList and envDelete", () => {
   });
 });
 
+describe("--json", () => {
+  const CREATE = { from: "dev", keys: "API_KEY,DB_URL", expires: "1h", json: true };
+  const ROW = {
+    name: "feature-a",
+    sourceEnvironment: "development",
+    folder: null,
+    keys: ["API_KEY", "DB_URL"],
+    expiresAt: new Date(SUMMARY.expiresAt).toISOString(),
+    createdAt: new Date(SUMMARY.createdAt).toISOString(),
+  };
+
+  /** Both streams together, so this fails when anything but one document was written. */
+  function onlyDocument(): unknown {
+    const text = output.splice(0).join("\n");
+    return JSON.parse(text);
+  }
+
+  test("create prints one row of env list", async () => {
+    const { deps, exits } = makeDeps({ create: async () => SUMMARY, list: async () => [SUMMARY] });
+    await envCreate("feature-a", CREATE, deps);
+    expect(onlyDocument()).toEqual(ROW);
+    await envList({ json: true }, deps);
+    expect(onlyDocument()).toEqual({ projectId: "project_1", previews: [ROW] });
+    expect(exits).toEqual([]);
+  });
+
+  test("delete names what it deleted", async () => {
+    const { deps, exits } = makeDeps({ remove: async () => true });
+    await envDelete("feature-a", { json: true }, deps);
+    expect(onlyDocument()).toEqual({ projectId: "project_1", name: "feature-a", deleted: true });
+    expect(exits).toEqual([]);
+  });
+
+  const commands: Array<[string, (deps: EnvCommandDeps) => Promise<void>]> = [
+    ["create", (deps) => envCreate("feature-a", CREATE, deps)],
+    ["list", (deps) => envList({ json: true }, deps)],
+    ["delete", (deps) => envDelete("feature-a", { json: true }, deps)],
+  ];
+
+  test.each(commands)("%s prints an envelope and nothing on stderr", async (_, command) => {
+    const refuse = (err: Error) => {
+      const fail = async () => {
+        throw err;
+      };
+      return { create: fail, list: fail, remove: fail };
+    };
+    const notFound = new ConvexError({ code: "PROJECT_NOT_FOUND", message: "Project not found" });
+    const cases: Array<[ReturnType<typeof makeDeps>, string, string]> = [
+      [makeDeps({}, { hasActiveSession: async () => false }), "not_logged_in", "Not logged in"],
+      [makeDeps({}, { resolveProjectId: async () => null }), "no_config", "project"],
+      [makeDeps(refuse(notFound)), "project_not_found", "Project not found"],
+      [makeDeps(refuse(new NetworkError("unreachable"))), "network", "unreachable"],
+    ];
+    for (const [{ deps, exits }, code, message] of cases) {
+      await command(deps);
+      expect(onlyDocument()).toEqual({
+        error: { code, message: expect.stringMatching(new RegExp(message, "i")) },
+      });
+      expect(exits).toEqual([1]);
+    }
+  });
+
+  test.each(["RELIC_API_KEY", "RELIC_SERVICE_TOKEN"])("%s is invalid_option", async (name) => {
+    const before = process.env[name];
+    process.env[name] = "synthetic-token";
+    try {
+      const { deps, exits } = makeDeps({});
+      await envList({ json: true }, deps);
+      expect(onlyDocument()).toMatchObject({ error: { code: "invalid_option" } });
+      expect(exits).toEqual([1]);
+    } finally {
+      if (before === undefined) delete process.env[name];
+      else process.env[name] = before;
+    }
+  });
+
+  test.each([{ expires: "8d" }, { keys: "*" }, { from: "production" }])(
+    "create refuses %p as invalid_option",
+    async (bad) => {
+      const { deps, exits } = makeDeps({});
+      await envCreate("feature-a", { ...CREATE, ...bad }, deps);
+      expect(onlyDocument()).toMatchObject({ error: { code: "invalid_option" } });
+      expect(exits).toEqual([1]);
+    },
+  );
+
+  test("delete reports an unknown preview", async () => {
+    const { deps, exits } = makeDeps({ remove: async () => false });
+    await envDelete("nope", { json: true }, deps);
+    expect(onlyDocument()).toEqual({
+      error: { code: "failed", message: 'Preview "nope" not found.' },
+    });
+    expect(exits).toEqual([1]);
+  });
+});
+
 describe("renderPreviews", () => {
   test("shows the source, key count and time left, without key names", () => {
     const { lines, to } = capturePrinter();
@@ -312,4 +412,46 @@ describe("renderPreviews", () => {
     renderPreviews([], to);
     expect(lines).toEqual([expect.stringMatching(/^\S No active previews$/)]);
   });
+});
+
+describe("through the real parser", () => {
+  async function runCli(args: string[]) {
+    const home = await mkdtemp(join(tmpdir(), "relic-env-cmd-"));
+    try {
+      // The environment is built from nothing, so the CI variables of a workflow stay out of it.
+      const child = Bun.spawnSync(
+        [process.execPath, "--no-env-file", join(import.meta.dir, "..", "index.ts"), ...args],
+        {
+          cwd: home,
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            APPDATA: home,
+            USERPROFILE: home,
+            RELIC_TELEMETRY: "false",
+          },
+          stdout: "pipe",
+          stderr: "pipe",
+        },
+      );
+      return { exitCode: child.exitCode, json: JSON.parse(child.stdout.toString()) };
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+
+  test.each([
+    ["env create x --from dev --keys A --expires 1h --project p --json", "not_logged_in"],
+    ["env delete x --project p --json", "not_logged_in"],
+    ["env list --project p --json", "not_logged_in"],
+    ["env revoke x --json", "invalid_option"],
+  ])(
+    "relic %s fails with %s",
+    async (line, code) => {
+      const { exitCode, json } = await runCli(line.split(" "));
+      expect(exitCode).toBe(1);
+      expect(json).toEqual({ error: { code, message: expect.any(String) } });
+    },
+    30_000,
+  );
 });

@@ -12,6 +12,7 @@ import {
 } from "../lib/cli";
 import { type Failure, toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { type LocationApi, resolveLocationNames } from "../lib/location";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import {
@@ -41,6 +42,7 @@ export interface TimelineOptions {
 
 export interface TimelineCommandDeps {
   timeline: () => TimelineApi;
+  locationApi: () => LocationApi;
   hasActiveSession: () => Promise<boolean>;
   resolveProjectId: (project?: string) => Promise<string | null>;
   confirm: (message: string) => Promise<boolean>;
@@ -56,6 +58,7 @@ async function confirmWithPrompt(message: string): Promise<boolean> {
 
 export const defaultTimelineDeps: TimelineCommandDeps = {
   timeline: () => createTimelineApi((fn) => getApi().withClient(fn)),
+  locationApi: getApi,
   hasActiveSession,
   resolveProjectId: resolveProjectIdWithConfig,
   confirm: confirmWithPrompt,
@@ -133,11 +136,15 @@ export async function timeline(
     if (!projectId) throw new TimelineCommandError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
 
     spinner.text = "Reading retained history...";
+    const location = await resolveLocationNames(deps.locationApi(), projectId, {
+      environment: options.environment,
+      folder: options.folder,
+    });
     const api = deps.timeline();
     const plan = await api.plan({
       projectId,
-      environmentName: options.environment,
-      folderName: options.folder,
+      environmentName: location.environment,
+      folderName: location.folder,
       at,
     });
     const summary = summarizeTimeline(plan);

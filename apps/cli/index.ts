@@ -13,6 +13,7 @@ import { type GuardScanOptions, guardInstall, guardScan, guardUninstall } from "
 import { history, rollback } from "./commands/history";
 import importSecrets, { type ImportOptions } from "./commands/import";
 import init from "./commands/init";
+import { registerLimitsCommand } from "./commands/limits";
 import login from "./commands/login";
 import logout, { type LogoutOptions } from "./commands/logout";
 import { registerMemberCommands } from "./commands/member";
@@ -86,7 +87,7 @@ if (isFirstRun()) {
 const COMMAND_GROUPS = [
   {
     label: "Auth",
-    commands: ["login", "logout", "whoami", "password"],
+    commands: ["login", "logout", "whoami", "limits", "password"],
   },
   {
     label: "Projects",
@@ -221,6 +222,7 @@ registerDevCommands(program);
 registerMemberCommands(program);
 registerOrgCommands(program);
 registerPasswordCommands(program);
+registerLimitsCommand(program);
 registerThemeCommand(program);
 
 const telemetryCmd = program
@@ -244,13 +246,15 @@ saCmd
   .option("--oidc-issuer <url>", "OIDC issuer URL (advanced, prefer --github or --gitlab)")
   .option("--oidc-subject <pattern>", "OIDC subject pattern (advanced)")
   .option("--oidc-audience <aud>", "OIDC audience (default: relic)")
+  .option("--json", "Output machine-readable JSON")
   .action((options: ServiceAccountCreateOptions) => serviceAccountCreate(options));
 
 saCmd
   .command("list")
   .description("List service accounts for a project")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
-  .action((options: { project?: string }) => serviceAccountList(options));
+  .option("--json", "Output machine-readable JSON")
+  .action((options: { project?: string; json?: boolean }) => serviceAccountList(options));
 
 saCmd
   .command("revoke")
@@ -258,6 +262,7 @@ saCmd
   .option("-n, --name <name>", "Service account name to revoke")
   .option("--id <id>", "Service account ID to revoke (use when several share a name)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--json", "Output machine-readable JSON")
   .action((options: ServiceAccountRevokeOptions) => serviceAccountRevoke(options));
 
 const rotationCmd = program

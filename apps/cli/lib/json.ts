@@ -8,7 +8,9 @@ export const JSON_ERROR_CODES = [
   "environment_not_found",
   "folder_not_found",
   "secret_not_found",
+  "secret_exists",
   "project_not_found",
+  "item_not_found",
   "invalid_option",
   "failed",
 ] as const;

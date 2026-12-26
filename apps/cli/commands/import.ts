@@ -37,6 +37,7 @@ import {
   type SourceResult,
 } from "../lib/import-sources";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { findByIdOrName } from "../lib/location";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
@@ -139,7 +140,11 @@ async function loadTarget(
   const { project, encryptedProjectKey } = await resolveEncryptedProjectKey(api, projectId);
 
   const environments = await api.getProjectEnvironments(projectId);
-  const environment = environments.find((e) => e.name === options.environment);
+  const environment = findByIdOrName(
+    environments,
+    options.environment,
+    (e) => e.name === options.environment,
+  );
   if (!environment) {
     const available = environments.map((e) => e.name).join(", ") || "none";
     throw new ImportAbort(
@@ -150,7 +155,7 @@ async function loadTarget(
 
   const envData = await api.getEnvironmentData(environment.id);
   const folder = options.folder
-    ? envData.folders.find((f) => f.name === options.folder)
+    ? findByIdOrName(envData.folders, options.folder, (f) => f.name === options.folder)
     : undefined;
   if (options.folder && !folder) {
     const available = envData.folders.map((f) => f.name).join(", ") || "none";
@@ -258,8 +263,8 @@ async function deleteSourceSilently(source: SourceResult): Promise<boolean> {
   }
 }
 
-function printNextSteps(source: SourceResult, options: ImportOptions) {
-  const runCommand = `relic run -e ${options.environment}${options.folder ? ` -f ${options.folder}` : ""} -- <command>`;
+function printNextSteps(source: SourceResult, target: ImportTarget, options: ImportOptions) {
+  const runCommand = `relic run -e ${target.environmentName}${target.folderName ? ` -f ${target.folderName}` : ""} -- <command>`;
   ui.out.blank();
   if (source.kind === "file" && source.format === "env" && !options.deleteSource) {
     ui.out.hint(`Delete ${source.label} so plaintext secrets don't stay on disk`);
@@ -410,7 +415,7 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
   }
 
   await maybeDeleteSource(sourceResult, plan, mode, options);
-  printNextSteps(sourceResult, options);
+  printNextSteps(sourceResult, target, options);
 }
 
 function batchErrorMessage(err: ImportBatchError): string {

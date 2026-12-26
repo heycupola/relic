@@ -37,10 +37,19 @@ const getSecretHistory = mock();
 const revealSecretHistory = mock();
 const getFullUser = mock();
 const restoreSecretVersion = mock();
+const getProjectEnvironments = mock();
+const getEnvironmentData = mock();
 
 mock.module("../lib/api", () => ({
   ...realApi,
-  getApi: () => ({ getSecretHistory, revealSecretHistory, getFullUser, restoreSecretVersion }),
+  getApi: () => ({
+    getSecretHistory,
+    revealSecretHistory,
+    getFullUser,
+    restoreSecretVersion,
+    getProjectEnvironments,
+    getEnvironmentData,
+  }),
 }));
 
 let session = true;
@@ -409,6 +418,129 @@ describe("history and rollback --json", () => {
     const loggedOut = await failure(() => rollback("API_KEY", { ...target, to: "1", yes: true }));
     expect(loggedOut.code).toBe("not_logged_in");
     expect(restoreSecretVersion).not.toHaveBeenCalled();
+  });
+});
+
+describe("history and rollback with IDs", () => {
+  const ENV_ID = "k17dhc0gzsnm3xa3bngkkyeg9s6y8dxr";
+  const FOLDER_ID = "j97a5hgrbk9s4y2yh9fmd7p9qx6z0wyh";
+  const UNKNOWN_ID = "k17zzzzzzzzzzzzzzzzzzzzzzzzzzzzz";
+  const byId = { environment: ENV_ID, folder: FOLDER_ID };
+  const stored = { environmentName: "Production", folderName: "api" };
+
+  let logSpy: ReturnType<typeof spyOn>;
+  let stderrSpy: ReturnType<typeof spyOn>;
+  let exitSpy: ReturnType<typeof spyOn>;
+
+  beforeEach(() => {
+    for (const fn of [
+      getSecretHistory,
+      revealSecretHistory,
+      restoreSecretVersion,
+      getProjectEnvironments,
+      getEnvironmentData,
+    ]) {
+      fn.mockReset();
+    }
+    getSecretHistory.mockImplementation(async () => STRIPPED);
+    revealSecretHistory.mockImplementation(async () => REVEALED);
+    getFullUser.mockImplementation(async () => ({ encryptedPrivateKey: "enc", salt: "salt" }));
+    restoreSecretVersion.mockImplementation(async () => ({
+      restoredVersion: 1,
+      wasDeleted: false,
+    }));
+    getProjectEnvironments.mockImplementation(async () => [{ id: ENV_ID, name: "Production" }]);
+    getEnvironmentData.mockImplementation(async () => ({
+      folders: [{ id: FOLDER_ID, name: "api" }],
+      secrets: [],
+    }));
+    logSpy = spyOn(console, "log").mockImplementation(() => {});
+    stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
+    exitSpy = spyOn(process, "exit").mockImplementation((() => {
+      throw new Error("process.exit");
+    }) as never);
+  });
+
+  afterEach(() => {
+    logSpy.mockRestore();
+    stderrSpy.mockRestore();
+    exitSpy.mockRestore();
+  });
+
+  const document = () => {
+    expect(logSpy).toHaveBeenCalledTimes(1);
+    return JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+  };
+
+  const commands: Array<[string, (location: typeof byId) => Promise<void>]> = [
+    ["history", (location) => history("API_KEY", { ...location, json: true })],
+    [
+      "rollback",
+      (location) => rollback("API_KEY", { ...location, to: "1", json: true, yes: true }),
+    ],
+  ];
+
+  test.each(commands)("%s sends and prints the stored names", async (_name, run) => {
+    await run(byId);
+
+    expect(getProjectEnvironments).toHaveBeenCalledWith("proj_1");
+    expect(getEnvironmentData).toHaveBeenCalledWith(ENV_ID);
+    expect(getSecretHistory).toHaveBeenCalledWith({
+      projectId: "proj_1",
+      ...stored,
+      key: "API_KEY",
+    });
+    expect(document()).toMatchObject({ environment: "Production", folder: "api" });
+  });
+
+  test("--reveal sends the stored names too, after one lookup", async () => {
+    await history("API_KEY", { ...byId, json: true, reveal: true, yes: true });
+
+    expect(revealSecretHistory.mock.calls[0]?.[0]).toMatchObject(stored);
+    expect(getProjectEnvironments).toHaveBeenCalledTimes(1);
+  });
+
+  test("the rollback hint names the stored location", async () => {
+    await history("API_KEY", byId);
+
+    const text = logSpy.mock.calls.map(([line]: unknown[]) => plain(String(line ?? ""))).join(" ");
+    expect(text).toContain("relic rollback API_KEY -e Production -f api --to <version>");
+  });
+
+  test.each(commands)("%s with names makes no lookup", async (_name, run) => {
+    await run({ environment: "PRODUCTION", folder: "Api" });
+
+    expect(getProjectEnvironments).not.toHaveBeenCalled();
+    expect(getEnvironmentData).not.toHaveBeenCalled();
+    expect(getSecretHistory.mock.calls[0]?.[0]).toMatchObject({
+      environmentName: "PRODUCTION",
+      folderName: "Api",
+    });
+    expect(document()).toMatchObject({ environment: "PRODUCTION", folder: "Api" });
+  });
+
+  test.each(commands)("%s leaves an unknown ID to the server", async (_name, run) => {
+    getSecretHistory.mockImplementation(async () => {
+      throw new ConvexError({ code: "ENVIRONMENT_NOT_FOUND", message: "Environment not found" });
+    });
+    await expect(run({ environment: UNKNOWN_ID, folder: "api" })).rejects.toThrow("process.exit");
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(getSecretHistory.mock.calls[0]?.[0]).toMatchObject({ environmentName: UNKNOWN_ID });
+    expect(document()).toEqual({
+      error: { code: "environment_not_found", message: "Environment not found" },
+    });
+  });
+
+  test.each(commands)("%s reports a failed lookup as an envelope", async (_name, run) => {
+    getProjectEnvironments.mockImplementation(async () => {
+      throw new realApi.NetworkError("Couldn't reach Relic.");
+    });
+    await expect(run(byId)).rejects.toThrow("process.exit");
+
+    expect(exitSpy).toHaveBeenCalledWith(1);
+    expect(getSecretHistory).not.toHaveBeenCalled();
+    expect(document()).toEqual({ error: { code: "network", message: "Couldn't reach Relic." } });
   });
 });
 

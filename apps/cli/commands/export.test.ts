@@ -237,6 +237,29 @@ describe("relic export", () => {
     expect(text(stderrSpy)).toContain("SAME_KEY");
   });
 
+  test("takes the ID of the environment and the folder and prints their names", async () => {
+    const { deps, requests } = setup();
+    await exportCommand({ environment: "env_dev", folder: "fld_db", json: true }, deps);
+    expect(requests).toHaveLength(1);
+    expect(requests[0]).toMatchObject({ environmentId: "env_dev", folderId: "fld_db" });
+    expect(JSON.parse(text(logSpy))).toMatchObject([{ key: "DATABASE_URL", folder: "database" }]);
+
+    const path = join(directory, "folder.env");
+    await exportCommand({ environment: "env_dev", folder: "fld_db", output: path }, deps);
+    expect(text(stderrSpy)).toContain('Exported 1 secret from "development/database"');
+  });
+
+  test("reports a folder ID that matches nothing as JSON", async () => {
+    const { deps } = setup();
+    await expect(
+      exportCommand({ environment: "env_dev", folder: "fld_x", json: true }, deps),
+    ).rejects.toThrow("exit 1");
+    expect(JSON.parse(text(logSpy)).error).toEqual({
+      code: "folder_not_found",
+      message: 'Folder "fld_x" not found. Available: database',
+    });
+  });
+
   test("reports an unknown environment as JSON", async () => {
     const { deps, exits } = setup();
     await expect(exportCommand({ environment: "nope", json: true }, deps)).rejects.toThrow(

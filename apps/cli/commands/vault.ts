@@ -5,14 +5,13 @@ import pc from "picocolors";
 import { getApi, type ProtectedApi } from "../lib/api";
 import {
   hasActiveSession,
-  isAuthError,
   NOT_LOGGED_IN_MESSAGE,
   PROJECT_ID_REQUIRED_MESSAGE,
   parseConvexError,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { type ConfigResult, findConfig } from "../lib/config";
-import { toJsonFailure } from "../lib/failure";
+import { type Failure, sharedFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { ProfileError, resolveProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -39,20 +38,27 @@ import {
   MAX_PASSWORD_LENGTH,
   MAX_VAULT_INPUT_BYTES,
   MIN_PASSWORD_LENGTH,
+  mergeVaultInput,
+  parseVaultDraftText,
   parseVaultInput,
   parseVaultInputText,
   parseVaultLink,
+  parseVaultMergeText,
   parseVaultTimestamp,
   sameLinkDestination,
   supportsExpiry,
   VAULT_KIND_SPECS,
   VAULT_KINDS,
+  type VaultDraft,
   type VaultInput,
+  VaultItemNotFoundError,
   type VaultKind,
   type VaultLink,
   VaultValidationError,
 } from "../lib/vault-model";
 import type { VaultRecord } from "../lib/vault-store";
+
+const ITEM_CHANGED_MESSAGE = "Item changed elsewhere. Reload your vault and try again.";
 
 export interface VaultStore {
   listVaultItems(): Promise<VaultRecord[]>;
@@ -179,6 +185,18 @@ export function parseLengthOption(length?: string): number {
   return value;
 }
 
+function parseRevisionOption(revision?: string): number | undefined {
+  if (revision === undefined) return undefined;
+  const value = /^\d+$/.test(revision) ? Number(revision) : Number.NaN;
+  if (!Number.isSafeInteger(value) || value < 1) {
+    throw new VaultCommandError(
+      "--if-revision must be a whole number of 1 or more.",
+      "invalid_option",
+    );
+  }
+  return value;
+}
+
 function generatedField(kind: VaultKind): string {
   const field = VAULT_KIND_SPECS[kind].generate;
   if (!field) {
@@ -187,25 +205,32 @@ function generatedField(kind: VaultKind): string {
   return field;
 }
 
-function applyGenerated(input: VaultInput, length: number): VaultInput {
-  const field = generatedField(input.kind);
-  if (Object.hasOwn(input.fields, field)) {
+function assertNotProvided(fields: Record<string, unknown>, field: string): void {
+  if (Object.hasOwn(fields, field)) {
     throw new VaultCommandError(
       `--generate conflicts with the provided \`${field}\` field.`,
       "invalid_option",
     );
   }
+}
+
+function applyGenerated(input: VaultDraft, length: number): VaultDraft {
+  const field = generatedField(input.kind);
+  assertNotProvided(input.fields, field);
   return { ...input, fields: { ...input.fields, [field]: generatePassword(length) } };
 }
 
-async function readStdinInput(deps: VaultDeps): Promise<VaultInput> {
+async function readPipedText(deps: VaultDeps, keys: string): Promise<string> {
   if (deps.terminal.stdinIsTTY) {
-    throw new VaultCommandError(
-      '--stdin expects piped JSON: {"kind", "name", "fields"}.',
-      "invalid_option",
-    );
+    throw new VaultCommandError(`--stdin expects piped JSON: {${keys}}.`, "invalid_option");
   }
-  return parseVaultInputText(await deps.terminal.readStdin(MAX_VAULT_INPUT_BYTES));
+  return deps.terminal.readStdin(MAX_VAULT_INPUT_BYTES);
+}
+
+/** With `generate`, the caller fills in the generated field and then validates. */
+async function readStdinInput(deps: VaultDeps, generate?: boolean): Promise<VaultDraft> {
+  const text = await readPipedText(deps, '"kind", "name", "fields"');
+  return generate ? parseVaultDraftText(text) : parseVaultInputText(text);
 }
 
 async function promptFields(
@@ -330,6 +355,11 @@ export interface VaultAddOptions {
   json?: boolean;
 }
 
+function printUnchanged(item: VaultRecord, json?: boolean): void {
+  if (json) printJson(toVaultSummary(item));
+  else ui.out.note("No changes");
+}
+
 function printReceipt(verb: string, item: VaultRecord, json?: boolean): void {
   if (json) {
     printJson(toVaultSummary(item));
@@ -343,9 +373,9 @@ export async function vaultAdd(options: VaultAddOptions, deps: VaultDeps): Promi
   const length = parseLengthOption(options.length);
   await requireSession(deps);
 
-  let input: VaultInput;
+  let input: VaultDraft;
   if (options.stdin) {
-    input = await readStdinInput(deps);
+    input = await readStdinInput(deps, options.generate);
     if (kind && input.kind !== kind) {
       throw new VaultCommandError("--kind does not match the kind in the input.", "invalid_option");
     }
@@ -361,6 +391,8 @@ export async function vaultAdd(options: VaultAddOptions, deps: VaultDeps): Promi
 
 export interface VaultUpdateOptions {
   stdin?: boolean;
+  merge?: boolean;
+  ifRevision?: string;
   generate?: boolean;
   length?: string;
   json?: boolean;
@@ -377,6 +409,29 @@ function assertLinkedFieldsKept(links: VaultLink[], fields: Record<string, strin
   }
 }
 
+async function readMergedInput(
+  item: VaultRecord,
+  generated: string | undefined,
+  length: number,
+  deps: VaultDeps,
+): Promise<VaultInput> {
+  const merge = parseVaultMergeText(await readPipedText(deps, '"name", "fields"'));
+  if (generated) {
+    assertNotProvided(merge.fields, generated);
+    merge.fields = { ...merge.fields, [generated]: generatePassword(length) };
+  }
+  return mergeVaultInput(item, merge);
+}
+
+function sameContent(a: VaultInput, b: VaultInput): boolean {
+  const names = Object.keys(a.fields);
+  return (
+    a.name === b.name &&
+    names.length === Object.keys(b.fields).length &&
+    names.every((name) => Object.hasOwn(b.fields, name) && a.fields[name] === b.fields[name])
+  );
+}
+
 export async function vaultUpdate(
   id: string,
   options: VaultUpdateOptions,
@@ -384,6 +439,10 @@ export async function vaultUpdate(
 ): Promise<void> {
   requireReference(id);
   const length = parseLengthOption(options.length);
+  const revision = parseRevisionOption(options.ifRevision);
+  if (options.merge && !options.stdin) {
+    throw new VaultCommandError("--merge needs --stdin.", "invalid_option");
+  }
   await requireSession(deps);
   if (!options.stdin) {
     requireInteractive(deps, "Use `relic vault update <id> --stdin` in non-interactive shells.");
@@ -391,11 +450,16 @@ export async function vaultUpdate(
 
   const store = await deps.store();
   const item = await store.getVaultItem(id);
+  if (revision !== undefined && item.revision !== revision) {
+    throw new VaultCommandError(ITEM_CHANGED_MESSAGE);
+  }
   const skip = options.generate ? generatedField(item.kind) : undefined;
 
-  let next: VaultInput;
-  if (options.stdin) {
-    next = await readStdinInput(deps);
+  let next: VaultDraft;
+  if (options.merge) {
+    next = await readMergedInput(item, skip, length, deps);
+  } else if (options.stdin) {
+    next = await readStdinInput(deps, options.generate);
     if (next.kind !== item.kind) {
       throw new VaultCommandError(
         "An item's kind cannot change. Add a new item instead.",
@@ -411,17 +475,21 @@ export async function vaultUpdate(
     if (skip) delete kept[skip];
     const changed = await promptFields(item.kind, skip, deps, true);
     if (!name && !skip && Object.keys(changed).length === 0) {
-      if (options.json) printJson(toVaultSummary(item));
-      else ui.out.note("No changes");
+      printUnchanged(item, options.json);
       return;
     }
     next = { kind: item.kind, name: name ?? item.name, fields: { ...kept, ...changed } };
   }
-  if (skip) next = applyGenerated(next, length);
+  if (skip && !options.merge) next = applyGenerated(next, length);
 
   const parsed = parseVaultInput(next);
   assertLinkedFieldsKept(item.links, parsed.fields);
+  if (options.merge && sameContent(item, parsed)) {
+    printUnchanged(item, options.json);
+    return;
+  }
   if (
+    !options.merge &&
     Object.hasOwn(item.fields, EXPIRES_AT_FIELD) &&
     !Object.hasOwn(parsed.fields, EXPIRES_AT_FIELD)
   ) {
@@ -438,6 +506,7 @@ export async function vaultUpdate(
 
 export interface VaultDeleteOptions {
   yes?: boolean;
+  json?: boolean;
 }
 
 export async function vaultDelete(
@@ -446,6 +515,12 @@ export async function vaultDelete(
   deps: VaultDeps,
 ): Promise<void> {
   requireReference(id);
+  if (options.json && !options.yes) {
+    throw new VaultCommandError(
+      "Confirmation required. Re-run with --yes (--json cannot show the confirmation prompt).",
+      "invalid_option",
+    );
+  }
   await requireSession(deps);
   if (!options.yes) {
     requireInteractive(deps, "Confirmation required. Re-run with --yes in non-interactive shells.");
@@ -463,6 +538,10 @@ export async function vaultDelete(
   }
 
   await store.removeVaultItem(item);
+  if (options.json) {
+    printJson({ id: item.id, deleted: true });
+    return;
+  }
   ui.out.ok(`Deleted "${item.name}" (${item.id})`);
 }
 
@@ -556,6 +635,7 @@ export interface VaultLinkOptions extends VaultLinkTargetOptions {
 
 export interface VaultUnlinkOptions extends VaultLinkTargetOptions {
   field?: string;
+  json?: boolean;
 }
 
 function validateTargetOptions(options: VaultLinkTargetOptions): void {
@@ -749,7 +829,14 @@ export async function vaultUnlink(
     );
   }
 
-  await store.updateVaultItem({ ...item, links: item.links.filter((link) => !matches(link)) });
+  const updated = await store.updateVaultItem({
+    ...item,
+    links: item.links.filter((link) => !matches(link)),
+  });
+  if (options.json) {
+    printJson({ ...toVaultSummary(updated), removed });
+    return;
+  }
   const target = describeLinkTarget({
     environment: removed[0]!.environment,
     profile: options.profile,
@@ -1036,18 +1123,22 @@ export function createVaultDeps(): VaultDeps {
   };
 }
 
-export function toVaultFailure(err: unknown): { code: JsonErrorCode; message: string } {
+export function toVaultFailure(err: unknown): Failure {
   if (err instanceof VaultCommandError) return { code: err.code, message: err.message };
   if (err instanceof VaultValidationError || err instanceof ProfileError) {
     return { code: "invalid_option", message: err.message };
   }
   if (err instanceof VaultCancelledError) return { code: "failed", message: "Cancelled" };
-  if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
+  if (err instanceof VaultItemNotFoundError) return { code: err.code, message: err.message };
+  const shared = sharedFailure(err);
+  if (shared) return shared;
   // Do not forward arbitrary transport/parser errors, which can echo the request.
   const { code } = parseConvexError(err);
   if (code === "INVALID_RESOURCE_STATE") {
-    return { code: "failed", message: "Item changed elsewhere. Reload your vault and try again." };
+    return { code: "failed", message: ITEM_CHANGED_MESSAGE };
   }
+  // The backend's answer when the item was deleted between the read and the write.
+  if (code === "SECRET_NOT_FOUND") return toVaultFailure(new VaultItemNotFoundError());
   return {
     code: "failed",
     message: "Vault operation failed. Check your login, item ID and encryption keys.",
@@ -1066,10 +1157,7 @@ async function runVaultAction(
     const failure = toVaultFailure(err);
     if (!json) ui.err[err instanceof VaultCancelledError ? "note" : "fail"](failure.message);
     // A JSON health report is already on stdout with the counts; a second document breaks parsers.
-    else if (!(err instanceof VaultExpiredError)) {
-      const { code, message } = toJsonFailure(err, failure);
-      printJsonError(code, message);
-    }
+    else if (!(err instanceof VaultExpiredError)) printJsonError(failure.code, failure.message);
     await exitWithTelemetry(1);
   }
 }
@@ -1132,6 +1220,8 @@ export function registerVaultCommands(program: Command): void {
     .description("Change a credential, keeping its reference and links")
     .argument("<id>", "Vault item ID")
     .option("--stdin", "Read the full replacement item as JSON from stdin")
+    .option("--merge", "With --stdin, change only the given name and fields (null removes a field)")
+    .option("--if-revision <n>", "Only update if the item is still at this revision")
     .option("--generate", "Generate a new password (login, database) or value (secret)")
     .option("--length <n>", `Generated password length (default: ${DEFAULT_PASSWORD_LENGTH})`)
     .option("--json", "Print the updated item's metadata as JSON")
@@ -1144,8 +1234,9 @@ export function registerVaultCommands(program: Command): void {
     .description("Delete a vault item and its links")
     .argument("<id>", "Vault item ID")
     .option("-y, --yes", "Skip the confirmation prompt")
+    .option("--json", "Print machine-readable JSON (needs --yes)")
     .action((id: string, options: VaultDeleteOptions) =>
-      runVaultAction("delete", false, (deps) => vaultDelete(id, options, deps)),
+      runVaultAction("delete", options.json, (deps) => vaultDelete(id, options, deps)),
     );
 
   vault
@@ -1192,8 +1283,9 @@ export function registerVaultCommands(program: Command): void {
     .option("-p, --project <id>", PROJECT_OPTION)
     .option("--profile <name>", "Profile in relic.toml")
     .option("-f, --folder <name>", "Folder name")
+    .option("--json", "Print the item's metadata and the removed links as JSON")
     .action((id: string, options: VaultUnlinkOptions) =>
-      runVaultAction("unlink", false, (deps) => vaultUnlink(id, options, deps)),
+      runVaultAction("unlink", options.json, (deps) => vaultUnlink(id, options, deps)),
     );
 
   vault

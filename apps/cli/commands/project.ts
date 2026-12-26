@@ -46,6 +46,11 @@ export interface ProjectArchiveOptions {
   yes?: boolean;
 }
 
+export interface ProjectUnarchiveOptions {
+  json?: boolean;
+  yes?: boolean;
+}
+
 export async function projectCreate(
   name: string,
   options: ProjectCreateOptions = {},
@@ -322,10 +327,69 @@ export async function projectArchive(
   }
 }
 
+export async function projectUnarchive(
+  projectReference: string,
+  options: ProjectUnarchiveOptions = {},
+  deps: ResourceCommandDeps = defaultResourceDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = createSpinner(json, "Checking authentication...");
+
+  try {
+    await requireUserSession(deps);
+
+    const api = deps.api();
+    spinner.text = "Resolving project...";
+    const project = await resolveManagedProject(api, projectReference);
+
+    spinner.text = "Unarchiving project...";
+    let result = await api.unarchiveProject({
+      projectId: project.id,
+      ...(options.yes ? { confirmPayment: true } : {}),
+    });
+
+    if (result.status === "requiresConfirmation" && !options.yes) {
+      const message =
+        result.message ?? `Unarchiving project "${project.name}" adds a paid project. Continue?`;
+      if (json || !deps.isInteractive()) {
+        throw new ResourceCommandError(
+          `${message} Re-run with --yes to confirm.`,
+          "invalid_option",
+        );
+      }
+      spinner.stop();
+      const confirmed = await deps.confirm(message);
+      if (!confirmed) {
+        ui.out.note("Cancelled. Nothing was unarchived.");
+        return;
+      }
+      spinner.start("Unarchiving project...");
+      result = await api.unarchiveProject({ projectId: project.id, confirmPayment: true });
+    }
+
+    if (result.status === "requiresConfirmation") {
+      throw new ResourceCommandError(
+        result.message ?? "This project needs payment confirmation.",
+        "invalid_option",
+      );
+    }
+
+    trackEvent("cli_command_executed", { command: "project_unarchive", json });
+    if (json) {
+      spinner.stop();
+      printJson({ id: project.id, name: project.name, isArchived: false });
+      return;
+    }
+    spinner.succeed(`Unarchived project "${project.name}"`);
+  } catch (err) {
+    return reportResourceError(err, json, spinner, deps);
+  }
+}
+
 export function registerProjectCommands(program: Command): void {
   const project = program
     .command("project")
-    .description("Create, rename, move, and archive projects");
+    .description("Create, rename, move, archive, and unarchive projects");
 
   project
     .command("create")
@@ -377,5 +441,15 @@ export function registerProjectCommands(program: Command): void {
     .option("--json", "Output machine-readable JSON")
     .action((projectReference: string, options: ProjectArchiveOptions) =>
       projectArchive(projectReference, options),
+    );
+
+  project
+    .command("unarchive")
+    .description("Unarchive a project")
+    .argument("<project>", "Project ID, name, or slug")
+    .option("-y, --yes", "Confirm a paid project without prompting")
+    .option("--json", "Output machine-readable JSON")
+    .action((projectReference: string, options: ProjectUnarchiveOptions) =>
+      projectUnarchive(projectReference, options),
     );
 }

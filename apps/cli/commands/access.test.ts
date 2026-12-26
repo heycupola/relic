@@ -1,12 +1,24 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import * as auth from "@repo/auth";
 import { Command, CommanderError } from "commander";
+import { ConvexError } from "convex/values";
 import type { AccessRequestSummary, IncomingAccessRequest } from "../lib/access-request";
 import * as apiModule from "../lib/api";
-import { capturePrinter } from "../lib/ui.capture";
+import { NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
+import * as config from "../lib/config";
+import * as telemetry from "../lib/telemetry";
+import { capturePrinter, plain as unstyled } from "../lib/ui.capture";
 import {
   type AccessHandlers,
+  accessDeny,
+  accessList,
+  accessOverride,
   accessProtect,
+  accessRequest,
+  accessRevoke,
   accessUnprotect,
   isProPlanErrorCode,
   registerAccessCommands,
@@ -230,6 +242,31 @@ describe("registerAccessCommands", () => {
     ]);
   });
 
+  test("passes --json to protect, unprotect, deny and revoke", async () => {
+    const { calls, program, parse } = setup();
+    const decisions: unknown[] = [];
+    const access = program.commands.find((cmd) => cmd.name() === "access")!;
+    for (const name of ["deny", "revoke"]) {
+      access.commands
+        .find((cmd) => cmd.name() === name)!
+        .hook("preAction", (_, command) => {
+          decisions.push([name, command.opts()]);
+        });
+    }
+    await parse("access", "protect", "-e", "dev", "--json");
+    await parse("access", "unprotect", "-e", "dev", "--json");
+    await parse("access", "deny", "req_1", "--json");
+    await parse("access", "revoke", "req_1", "--json");
+    expect(plain(calls.slice(0, 2))).toEqual([
+      ["protect", { environment: "dev", json: true }],
+      ["unprotect", { environment: "dev", json: true }],
+    ]);
+    expect(plain(decisions)).toEqual([
+      ["deny", { json: true }],
+      ["revoke", { json: true }],
+    ]);
+  });
+
   test("recognizes Pro plan error codes for upgrade prompts", () => {
     expect(isProPlanErrorCode("PRO_PLAN_REQUIRED")).toBe(true);
     expect(isProPlanErrorCode("PROTECTED_ENVIRONMENT_PRO_REQUIRED")).toBe(true);
@@ -409,4 +446,328 @@ describe("relic access protect", () => {
     await accessUnprotect(options);
     expect(written).toContain('"St. Mary" is no longer protected');
   });
+});
+
+describe("--json", () => {
+  const spies: Array<{ mockRestore: () => void }> = [];
+  const MODE_VARIABLES = ["RELIC_API_KEY", "RELIC_SERVICE_TOKEN", "RELIC_PROJECT_ID"] as const;
+  let savedEnv: Array<string | undefined>;
+  let stdout: string[];
+  let stderr: string;
+  let exits: number[];
+  let session: boolean;
+  let sent: unknown[];
+  let respond: (args: unknown) => unknown;
+  let protect: (id: string, isProtected: boolean) => unknown;
+
+  const row = {
+    id: "req_1",
+    projectId: "proj_1",
+    environment: "production",
+    folder: null,
+    keys: ["A", "B"],
+    reason: "INC-123",
+    status: "invalidated",
+    endReason: "key_rotated",
+    requestedDurationMs: 3_600_000,
+    recipientKeyFingerprint: "ab12",
+    createdAt: 1_700_000_000_000,
+    pendingUntil: 1_700_000_100_000,
+    expiresAt: null,
+    fetchCount: 0,
+    lastFetchedAt: null,
+  } as AccessRequestSummary;
+  const rowJson = {
+    id: "req_1",
+    status: "invalidated",
+    projectId: "proj_1",
+    environment: "production",
+    folder: null,
+    keys: ["A", "B"],
+    kind: "secrets",
+    allKeys: false,
+    approvedBy: null,
+    via: null,
+    reason: "INC-123",
+    endReason: "key_rotated",
+    createdAt: 1_700_000_000_000,
+    requestedDurationMs: 3_600_000,
+    pendingUntil: 1_700_000_100_000,
+    expiresAt: null,
+    recipientKeyFingerprint: "ab12",
+  };
+
+  beforeEach(() => {
+    savedEnv = MODE_VARIABLES.map((name) => process.env[name]);
+    for (const name of MODE_VARIABLES) delete process.env[name];
+    stdout = [];
+    stderr = "";
+    exits = [];
+    session = true;
+    sent = [];
+    respond = () => row;
+    protect = (_id, isProtected) => ({ success: true, isProtected });
+    const call = async (_reference: unknown, args: unknown) => {
+      sent.push(args);
+      return respond(args);
+    };
+    spies.push(
+      spyOn(auth, "validateSession").mockImplementation(
+        async () =>
+          ({ isValid: session, isExpired: false }) as Awaited<
+            ReturnType<typeof auth.validateSession>
+          >,
+      ),
+      spyOn(config, "findConfig").mockResolvedValue(null),
+      spyOn(apiModule, "getApi").mockReturnValue({
+        withClient: (run: (client: unknown) => unknown) => run({ query: call, mutation: call }),
+        getProjectEnvironments: async () => [{ id: "env_1", name: "Production" }],
+        setEnvironmentProtection: async (id: string, isProtected: boolean) =>
+          protect(id, isProtected),
+      } as unknown as apiModule.ProtectedApi),
+      spyOn(telemetry, "exitWithTelemetry").mockImplementation(async (code) => {
+        exits.push(code);
+        return undefined as never;
+      }),
+      spyOn(console, "log").mockImplementation((text: unknown) => {
+        stdout.push(String(text));
+      }),
+      spyOn(console, "error").mockImplementation((text: unknown) => {
+        stderr += `${String(text)}\n`;
+      }),
+      spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
+        stderr += String(chunk);
+        return true;
+      }),
+    );
+  });
+
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+    MODE_VARIABLES.forEach((name, index) => {
+      const value = savedEnv[index];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    });
+  });
+
+  function document() {
+    expect(stdout).toHaveLength(1);
+    return JSON.parse(stdout.splice(0)[0]!);
+  }
+
+  /** The envelope, and the text beside it on stderr without its symbol. */
+  function failure() {
+    const { error } = document();
+    expect(exits.splice(0)).toEqual([1]);
+    const text = unstyled(stderr).trim().replace(/^\S+ /, "");
+    stderr = "";
+    return { ...error, text };
+  }
+
+  function reject(code: string, message: string) {
+    respond = () => {
+      throw new ConvexError({ code, message });
+    };
+  }
+
+  const protectOptions = { environment: "production", project: "proj_1", json: true };
+  const requestOptions = { ...protectOptions, keys: "B,A" };
+  const overrideOptions = { ...requestOptions, reason: "INC-123" };
+
+  test("protect and unprotect print the stored name and what the server returned", async () => {
+    await accessProtect(protectOptions);
+    expect(document()).toEqual({
+      projectId: "proj_1",
+      environment: "Production",
+      isProtected: true,
+    });
+    await accessUnprotect(protectOptions);
+    expect(document()).toMatchObject({ isProtected: false });
+    protect = () => ({ success: true, isProtected: true });
+    await accessUnprotect(protectOptions);
+    expect(document()).toMatchObject({ isProtected: true });
+    expect(stderr).toBe("");
+    expect(exits).toEqual([]);
+  });
+
+  test("deny and revoke print the status of the server", async () => {
+    respond = () => ({ status: "denied" });
+    await accessDeny("req_1", { json: true });
+    expect(document()).toEqual({ id: "req_1", status: "denied" });
+    for (const status of ["denied", "revoked", "cancelled"]) {
+      respond = () => ({ status });
+      await accessRevoke("req_1", { json: true });
+      expect(document()).toEqual({ id: "req_1", status });
+    }
+    expect(stderr).toBe("");
+    expect(exits).toEqual([]);
+  });
+
+  test("the new flags print a failure on stdout only", async () => {
+    await accessProtect({ ...protectOptions, environment: "nope" });
+    expect(failure()).toEqual({
+      code: "environment_not_found",
+      message: 'Environment "nope" not found. Available: Production',
+      text: "",
+    });
+    await accessUnprotect({ environment: "production", json: true });
+    expect(failure()).toMatchObject({ code: "no_config", text: "" });
+    protect = () => {
+      throw new ConvexError({
+        code: "PROTECTED_ENVIRONMENT_PRO_REQUIRED",
+        message: "Needs Pro.",
+      });
+    };
+    await accessProtect(protectOptions);
+    expect(failure()).toEqual({
+      code: "failed",
+      message: `Needs Pro. Upgrade at ${apiModule.UPGRADE_URL}`,
+      text: "",
+    });
+    reject("REQUEST_NOT_FOUND", "Access request not found");
+    await accessDeny("req_1", { json: true });
+    expect(failure()).toEqual({ code: "failed", message: "Access request not found", text: "" });
+    session = false;
+    await accessRevoke("req_1", { json: true });
+    expect(failure()).toEqual({
+      code: "not_logged_in",
+      message: NOT_LOGGED_IN_MESSAGE,
+      text: "",
+    });
+  });
+
+  test("request, override and list carry the reasons and the creation time", async () => {
+    await accessRequest(requestOptions);
+    expect(document()).toEqual(rowJson);
+    await accessOverride(overrideOptions);
+    expect(document()).toEqual(rowJson);
+
+    respond = (args) =>
+      "projectId" in (args as object)
+        ? []
+        : [row, { ...row, id: "req_2", reason: null, endReason: null }];
+    await accessList({ project: "proj_1", json: true });
+    expect(document()).toEqual({
+      incoming: [],
+      outgoing: [rowJson, { ...rowJson, id: "req_2", reason: null, endReason: null }],
+    });
+    expect(stderr).toBe("");
+  });
+
+  const commands: Array<[string, (project?: string) => Promise<void>]> = [
+    ["request", (project) => accessRequest({ ...requestOptions, project })],
+    ["override", (project) => accessOverride({ ...overrideOptions, project })],
+    ["list", (project) => accessList({ project, json: true })],
+  ];
+
+  test.each(commands)("%s prints the envelope and keeps the text", async (_name, run) => {
+    reject("PROJECT_INACCESSIBLE", "The project is archived");
+    await run("proj_1");
+    const message = "The project is archived";
+    expect(failure()).toEqual({ code: "failed", message, text: message });
+
+    reject("PRO_PLAN_REQUIRED", "Needs Pro.");
+    await run("proj_1");
+    expect(failure()).toEqual({
+      code: "failed",
+      message: `Needs Pro. Upgrade at ${apiModule.UPGRADE_URL}`,
+      text: "Needs Pro.",
+    });
+
+    sent = [];
+    session = false;
+    await run("proj_1");
+    expect(failure()).toEqual({
+      code: "not_logged_in",
+      message: NOT_LOGGED_IN_MESSAGE,
+      text: unstyled(NOT_LOGGED_IN_MESSAGE),
+    });
+    session = true;
+    for (const name of ["RELIC_API_KEY", "RELIC_SERVICE_TOKEN"]) {
+      process.env[name] = "synthetic";
+      await run("proj_1");
+      delete process.env[name];
+      const failed = failure();
+      expect(failed.code).toBe("invalid_option");
+      expect(failed.text).toStartWith("Access requests use your own Relic login.");
+    }
+    expect(sent).toEqual([]);
+  });
+
+  test("request and override check their options before any request", async () => {
+    const bad = [
+      { keys: "A", all: true },
+      { keys: undefined },
+      { keys: "" },
+      { duration: "99h" },
+      { environment: "" },
+      { folder: "" },
+      { reason: "x".repeat(5000) },
+    ];
+    for (const flags of bad) {
+      for (const run of [
+        () => accessRequest({ ...requestOptions, ...flags }),
+        () => accessOverride({ ...overrideOptions, ...flags }),
+      ]) {
+        await run();
+        const { code, message, text } = failure();
+        expect(code).toBe("invalid_option");
+        expect(text).toBe(message);
+      }
+    }
+    await accessRequest({ ...requestOptions, project: undefined });
+    expect(failure().code).toBe("no_config");
+    await accessOverride({ ...overrideOptions, project: undefined });
+    expect(failure().code).toBe("no_config");
+    expect(sent).toEqual([]);
+  });
+
+  test("a code of the backend reaches the envelope, and its text cannot drive the terminal", async () => {
+    reject("ENVIRONMENT_NOT_FOUND", "No \u001b[2Jenvironment");
+    await accessRequest(requestOptions);
+    expect(failure()).toEqual({
+      code: "environment_not_found",
+      message: "No ?[2Jenvironment",
+      text: "No ?[2Jenvironment",
+    });
+  });
+});
+
+describe("through the real parser", () => {
+  test.each(["access protect --json -e dev --project p", "access deny --json x"])(
+    "relic %s needs a login",
+    async (line) => {
+      const home = await mkdtemp(join(tmpdir(), "relic-access-cmd-"));
+      try {
+        const run = (args: string[]) =>
+          Bun.spawnSync(
+            [process.execPath, "--no-env-file", join(import.meta.dir, "..", "index.ts"), ...args],
+            {
+              cwd: home,
+              env: {
+                PATH: process.env.PATH,
+                HOME: home,
+                APPDATA: home,
+                USERPROFILE: home,
+                RELIC_TELEMETRY: "false",
+              },
+              stdout: "pipe",
+              stderr: "pipe",
+            },
+          );
+        // The first command in a new home prints the first-run screen on stderr.
+        run(["version"]);
+        const child = run(line.split(" "));
+        expect(child.exitCode).toBe(1);
+        expect(JSON.parse(child.stdout.toString())).toEqual({
+          error: { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE },
+        });
+        expect(child.stderr.toString()).toBe("");
+      } finally {
+        await rm(home, { recursive: true, force: true });
+      }
+    },
+    30_000,
+  );
 });

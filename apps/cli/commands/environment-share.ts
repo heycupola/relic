@@ -35,6 +35,24 @@ type ShareTarget =
   | { shareId: ShareId };
 const endpoints = api.environmentShare;
 
+export interface ShareCommandDeps {
+  isLocalLogin: () => boolean;
+  isTerminal: () => boolean;
+  hasActiveSession: () => Promise<boolean>;
+  confirm: (message: string) => Promise<boolean>;
+  revoke: (shareId: ShareId) => Promise<unknown>;
+  exit: (code: number) => Promise<never>;
+}
+
+const defaultShareDeps: ShareCommandDeps = {
+  isLocalLogin: () => getAuthMode() === "session" && !isCiEnvironment(),
+  isTerminal: () => !!process.stdout.isTTY && !!process.stdin.isTTY,
+  hasActiveSession,
+  confirm: async (message) => (await p.confirm({ message, initialValue: false })) === true,
+  revoke: (shareId) => getApi().withClient((c) => c.mutation(endpoints.revoke, { shareId })),
+  exit: exitWithTelemetry,
+};
+
 async function identity() {
   const user = await getApi().getFullUser();
   const { publicKey, encryptedPrivateKey, salt } = user;
@@ -61,15 +79,19 @@ export function toShareFailure(err: unknown): Failure {
   return { code: "failed", message };
 }
 
-async function localAction(action: () => Promise<void>, list = false, json = false) {
+async function localAction(
+  action: () => Promise<void>,
+  { needsTerminal = true, json = false }: { needsTerminal?: boolean; json?: boolean } = {},
+  deps: ShareCommandDeps = defaultShareDeps,
+) {
   try {
-    if (getAuthMode() !== "session" || isCiEnvironment()) {
+    if (!deps.isLocalLogin()) {
       throw new EnvironmentShareError("Environment sharing requires your own login outside CI.");
     }
-    if (!list && (!process.stdout.isTTY || !process.stdin.isTTY)) {
+    if (needsTerminal && !deps.isTerminal()) {
       throw new EnvironmentShareError("A terminal is required to review this action.");
     }
-    if (!(await hasActiveSession())) throw new EnvironmentShareError(NOT_LOGGED_IN_MESSAGE);
+    if (!(await deps.hasActiveSession())) throw new EnvironmentShareError(NOT_LOGGED_IN_MESSAGE);
     await action();
   } catch (err) {
     const own = toShareFailure(err);
@@ -79,7 +101,7 @@ async function localAction(action: () => Promise<void>, list = false, json = fal
       printJsonError(failure.code, toTerminalText(failure.message));
     } else if (message.startsWith("Cancelled")) ui.err.note(toTerminalText(message));
     else ui.err.fail(toTerminalText(message));
-    await exitWithTelemetry(1);
+    await deps.exit(1);
   }
 }
 
@@ -251,6 +273,39 @@ async function useShare(
   await exitWithTelemetry(await runWithEnv(command, secrets));
 }
 
+export interface EnvRevokeOptions {
+  yes?: boolean;
+  json?: boolean;
+}
+
+export async function envRevoke(
+  shareId: ShareId,
+  options: EnvRevokeOptions = {},
+  deps: ShareCommandDeps = defaultShareDeps,
+): Promise<void> {
+  const { yes = false, json = false } = options;
+  if (json && !yes) {
+    printJsonError(
+      "invalid_option",
+      "Confirmation required. Re-run with --yes (--json cannot show the confirmation prompt).",
+    );
+    await deps.exit(1);
+    return;
+  }
+  await localAction(
+    async () => {
+      if (!yes && !(await deps.confirm(`Remove environment share ${toTerminalText(shareId)}?`))) {
+        throw new EnvironmentShareError("Cancelled. Nothing was removed.");
+      }
+      await deps.revoke(shareId);
+      if (json) return printJson({ id: shareId, revoked: true });
+      ui.out.ok("Share removed. Rotate any credentials that must stop working at the provider.");
+    },
+    { needsTerminal: !yes, json },
+    deps,
+  );
+}
+
 export function registerEnvironmentShareCommands(env: Command) {
   env
     .command("share")
@@ -276,7 +331,9 @@ export function registerEnvironmentShareCommands(env: Command) {
     .command("shares")
     .description("List sent and received publications and your key fingerprint")
     .option("--json", "Print metadata only as JSON")
-    .action(({ json }: { json?: boolean }) => localAction(() => listShares(!!json), true, !!json));
+    .action(({ json }: { json?: boolean }) =>
+      localAction(() => listShares(!!json), { needsTerminal: false, json: !!json }),
+    );
 
   env
     .command("use")
@@ -293,15 +350,7 @@ export function registerEnvironmentShareCommands(env: Command) {
     .command("revoke")
     .description("Revoke or leave an environment share")
     .argument("<id>", "Share ID")
-    .action((shareId: ShareId) =>
-      localAction(async () => {
-        const confirmed = await p.confirm({
-          message: `Remove environment share ${toTerminalText(shareId)}?`,
-          initialValue: false,
-        });
-        if (confirmed !== true) throw new EnvironmentShareError("Cancelled. Nothing was removed.");
-        await getApi().withClient((c) => c.mutation(endpoints.revoke, { shareId }));
-        ui.out.ok("Share removed. Rotate any credentials that must stop working at the provider.");
-      }),
-    );
+    .option("-y, --yes", "Skip the confirmation prompt")
+    .option("--json", "Output machine-readable JSON")
+    .action((shareId: ShareId, options: EnvRevokeOptions) => envRevoke(shareId, options));
 }

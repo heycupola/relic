@@ -210,6 +210,10 @@ export type CreateProjectResult =
   | { status: "requiresProPlan"; checkoutUrl: string | null; message?: string }
   | { status: "requiresConfirmation"; balance: number; freeLimit: number; message?: string };
 
+export type UnarchiveProjectResult =
+  | { status: "success" }
+  | { status: "requiresConfirmation"; balance: number; freeLimit: number; message?: string };
+
 export interface BulkSecretInput {
   secretId?: string;
   key: string;
@@ -636,6 +640,39 @@ export class ProtectedApi {
         projectId: toId<"project">(projectId),
       }),
     );
+  }
+
+  async unarchiveProject(args: {
+    projectId: string;
+    confirmPayment?: boolean;
+  }): Promise<UnarchiveProjectResult> {
+    return this.withAuth(() =>
+      this.client.action(api.project.unarchiveProject, {
+        projectId: toId<"project">(args.projectId),
+        confirmPayment: args.confirmPayment,
+      }),
+    );
+  }
+
+  async getProjectLimits(): Promise<{ totalProjectsCount: number; freeLimit: number }> {
+    return this.withAuth(() => this.client.action(api.project.getProjectLimits, {}));
+  }
+
+  async getShareLimits(
+    projectId: string,
+  ): Promise<{ hasPro: boolean; totalSharesCount: number; freeShareLimit: number }> {
+    return this.withAuth(() =>
+      this.client.action(api.projectShare.getShareLimits, {
+        projectId: toId<"project">(projectId),
+      }),
+    );
+  }
+
+  async getBillingOverview(): Promise<{
+    inGracePeriod: boolean;
+    gracePeriodDaysRemaining: number;
+  }> {
+    return this.withAuth(() => this.client.query(api.billing.getBillingOverview, {}));
   }
 
   async createEnvironment(args: { projectId: string; name: string }): Promise<{ id: string }> {
