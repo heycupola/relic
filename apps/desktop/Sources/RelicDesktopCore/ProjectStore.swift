@@ -1223,6 +1223,7 @@ public final class ProjectStore {
             if case .failure = result { missed() }
             // What was loaded since the unlock may be from before the change.
             await reloadEverythingOpened()
+            loadPeopleOfUnconfirmed()
             throw VaultError.locked
         }
         switch result {
@@ -1289,6 +1290,20 @@ public final class ProjectStore {
         for id in rotations.keys { followRotation(ofProject: id) }
         if let ref = history?.ref, !known.contains(ref.environmentID) { closeHistory() }
         hideMissingValue()
+        loadPeopleOfUnconfirmed()
+    }
+
+    /// A removal or a rotation that a lock left without an answer is judged by the people of its project.
+    /// They are loaded for that also when nobody opens their page: a person who was not removed after all
+    /// must not go unnoticed.
+    private func loadPeopleOfUnconfirmed() {
+        guard state == .ready, !unconfirmed.isEmpty else { return }
+        let active = Set(projects.filter { !$0.isArchived }.map(\.id))
+        // Nothing can be said about a project that is gone.
+        unconfirmed.removeAll { !active.contains($0.project) }
+        for id in Set(unconfirmed.map(\.project)) where people[id] == nil {
+            Task { await loadPeople(ofProject: id) }
+        }
     }
 
     /// Hides a shown value whose environment or secret is gone from the lists, or whose grant has ended, and

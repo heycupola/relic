@@ -282,6 +282,55 @@ struct SharingStoreTests {
         }
     }
 
+    @Test func aRemovalThatEndedBehindALockIsJudgedWithoutItsPage() async throws {
+        // The answer comes while the app is locked, and after the unlock before the projects are back.
+        for answersLocked in [true, false] {
+            let setup = await Setup()
+            await setup.people(dana)
+            await setup.store.loadPeople(ofProject: "prj_1")
+            await setup.client.setChangeError(.outcomeUnknown)
+            await setup.client.hold("remove")
+            let removing = Task { try await setup.store.removeCollaborator("shr_1", from: "prj_1") }
+            await setup.holding("remove")
+            setup.vault.lock()
+            if answersLocked {
+                await setup.client.release("remove")
+                await #expect(throws: VaultError.locked) { _ = try await removing.value }
+                #expect(setup.store.unfinished == nil)
+                await setup.vault.unlock()
+                await setup.store.loadProjects()
+            } else {
+                await setup.vault.unlock()
+                await setup.store.loadProjects()
+                #expect(setup.store.people.isEmpty)
+                await setup.client.release("remove")
+                await #expect(throws: VaultError.locked) { _ = try await removing.value }
+            }
+            // Nobody opens the page of the project. The store looks at its people all the same.
+            for _ in 0..<100_000 where setup.store.unfinished == nil { await Task.yield() }
+            #expect(setup.store.unfinished == .removal(dana, "prj_1"))
+            #expect(setup.store.people["prj_1"]?.state == .ready)
+        }
+
+        // A project that is gone by then has nobody to name.
+        let setup = await Setup()
+        await setup.people(dana)
+        await setup.store.loadPeople(ofProject: "prj_1")
+        await setup.client.setChangeError(.outcomeUnknown)
+        await setup.client.hold("remove")
+        let removing = Task { try await setup.store.removeCollaborator("shr_1", from: "prj_1") }
+        await setup.holding("remove")
+        setup.vault.lock()
+        await setup.client.release("remove")
+        await #expect(throws: VaultError.locked) { _ = try await removing.value }
+        await setup.client.setTree(.success(ProjectTree(projects: [])))
+        await setup.vault.unlock()
+        await setup.store.loadProjects()
+        for _ in 0..<1_000 { await Task.yield() }
+        #expect(setup.store.unfinished == nil)
+        #expect(setup.store.people.isEmpty)
+    }
+
     @Test func aRotationIsCheckedInTheSameWay() async throws {
         let setup = await Setup(.shop(inOrganization: true))
         let pending = PendingRotation(projectID: "prj_1", requestedAt: start)
