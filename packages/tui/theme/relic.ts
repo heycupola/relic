@@ -36,7 +36,7 @@ export const relic: ThemeFamily = {
     selection: "#6e56cf",
     selectionText: "#ffffff",
     text: "#0a0a0a",
-    muted: "#6b6b6b",
+    muted: "#666666",
     dim: "#a3a3a3",
     accent: "#6e56cf",
     border: "#e5e5e5",

@@ -41,6 +41,7 @@ import {
 } from "./commands/service-account";
 import shell from "./commands/shell";
 import { telemetryDisable, telemetryEnable, telemetryStatus } from "./commands/telemetry";
+import { registerThemeCommand } from "./commands/theme";
 import { registerTimelineCommands } from "./commands/timeline";
 import upgrade from "./commands/upgrade";
 import { registerVaultCommands } from "./commands/vault";
@@ -121,7 +122,7 @@ const COMMAND_GROUPS = [
   },
   {
     label: "Tools",
-    commands: ["mcp", "telemetry", "version", "upgrade"],
+    commands: ["mcp", "theme", "telemetry", "version", "upgrade"],
   },
 ];
 
@@ -208,6 +209,7 @@ registerDevCommands(program);
 registerMemberCommands(program);
 registerOrgCommands(program);
 registerPasswordCommands(program);
+registerThemeCommand(program);
 
 const telemetryCmd = program
   .command("telemetry")
