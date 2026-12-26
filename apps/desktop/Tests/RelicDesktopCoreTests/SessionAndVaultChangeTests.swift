@@ -51,6 +51,38 @@ struct SessionClientTests {
         #expect(!VaultError.typedPasswordIncorrect.isAboutSession)
     }
 
+    /// The password is changed by then. The app has it, so it has the CLI save it.
+    @Test func aChangedPasswordThatWasNotSavedIsSavedByUnlocking() async throws {
+        let notSaved = refusal("password_not_saved", "Password changed, but it couldn't be saved on this device. Run `relic password unlock` to save the new password.")
+        let saves = MockRunner { request in
+            request.arguments.contains("change") ? notSaved : result(#"{"status":"unlocked"}"#)
+        }
+        try await client(saves).changePassword(from: SecretValue("old"), to: SecretValue("synthetic-new"))
+        #expect(saves.requests.map(\.arguments) == [
+            ["password", "change", "--stdin", "--json"], ["password", "unlock", "--stdin", "--json"],
+        ])
+        let unlockInput = try JSONDecoder().decode([String: String].self, from: saves.requests[1].standardInput ?? Data())
+        #expect(unlockInput == ["password": "synthetic-new"])
+
+        // The Mac can't keep it now either. The window then asks for the new password.
+        let sentence = "Your master password is changed, but this Mac couldn't save it. Unlock with the new password."
+        for second in [refusal("failed", "Couldn't save the password."), refusal("network", "Couldn't reach Relic."),
+                       refusal("password_incorrect", "Incorrect password.")] {
+            let fails = MockRunner { request in request.arguments.contains("change") ? notSaved : second }
+            await #expect(throws: VaultError.cliLocked(detail: sentence)) {
+                try await client(fails).changePassword(from: SecretValue("old"), to: SecretValue("synthetic-new"))
+            }
+            // An error about the session has the client ask the CLI what it can do, which is a third run.
+            #expect(fails.requests.prefix(2).map { $0.arguments[1] } == ["change", "unlock"])
+        }
+        #expect(VaultError.cliLocked(detail: sentence).isAboutSession)
+        // Unlocking alone has no such answer to give.
+        let odd = MockRunner { _ in notSaved }
+        await #expect(throws: VaultError.commandFailed(status: 1, detail: "Password changed, but it couldn't be saved on this device. Run `relic password unlock` to save the new password.")) {
+            try await client(odd).unlock(with: SecretValue("x"))
+        }
+    }
+
     @Test func aTypedPasswordIsInNoError() async {
         let typed = "Synthetic-Passw0rd"
         for code in ["failed", "invalid_option", "not_logged_in", "network"] {

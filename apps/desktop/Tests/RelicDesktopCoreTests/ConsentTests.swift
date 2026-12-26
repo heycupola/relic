@@ -14,20 +14,20 @@ enum ConsentFixtures {
     /// One action of each kind, as the CLI prints it.
     static let texts: [String] = [
         revealText,
-        #"{"kind":"access.approve","requestId":"acc_1","requestKind":"protected_read","projectId":"prj_1","projectName":"Shop","requesterId":"usr_1","requesterEmail":"alice@example.test","requesterName":null,"recipientKeyFingerprint":"ab12","environmentId":"env_1","environment":"Production","folderId":null,"folder":null,"requestedEnvironment":"production","requestedFolder":null,"keys":["A","B"],"allKeys":false,"durationMs":1800000,"reason":null,"projectKeyVersion":2}"#,
+        #"{"kind":"access.approve","requestId":"acc_1","requestKind":"protected_read","projectId":"prj_1","projectName":"Shop","requesterId":"usr_1","requesterEmail":"alice@example.test","requesterName":null,"recipientKeyFingerprint":"ab12","environmentId":"env_1","environment":"Production","folderId":null,"folder":null,"requestedEnvironment":"production","requestedFolder":null,"keys":["A","B"],"allKeys":false,"durationMs":1800000,"reason":null,"projectKeyVersion":2,"approverId":"usr_2"}"#,
         #"{"kind":"env.share","shareId":null,"projectId":"prj_1","projectName":"Shop","environmentId":"env_1","environment":"Production","ownerId":"usr_2","ownerEmail":"sam@example.test","recipientId":"usr_1","recipientEmail":"alice@example.test","recipientFingerprint":"ab12","revision":0,"sourceDigest":"cd34","entries":[{"folder":null,"key":"TOKEN"},{"folder":"db","key":"URL"}]}"#,
         #"{"kind":"env.refresh","shareId":"shr_1","projectId":"prj_1","projectName":"Shop","environmentId":"env_1","environment":"Production","ownerId":"usr_2","ownerEmail":"sam@example.test","recipientId":"usr_1","recipientEmail":"alice@example.test","recipientFingerprint":"ab12","revision":4,"sourceDigest":"cd34","entries":[]}"#,
-        #"{"kind":"vault.link","itemId":"itm_1","revision":3,"field":"password","as":"GITHUB_TOKEN","projectId":"prj_1","environmentId":"env_1","environment":"development","profile":null,"folder":null,"override":false}"#,
-        #"{"kind":"member.add","projectId":"prj_1","projectName":"Shop","email":"alice@example.test","role":"viewer","recipientKeyFingerprint":"ab12"}"#,
+        #"{"kind":"vault.link","itemId":"itm_1","revision":3,"field":"password","as":"GITHUB_TOKEN","projectId":"prj_1","projectName":"Shop","environmentId":"env_1","environment":"development","profile":null,"folder":null,"override":false}"#,
+        #"{"kind":"member.add","projectId":"prj_1","projectName":"Shop","email":"alice@example.test","role":"viewer","organizationAccess":null,"recipientKeyFingerprint":"ab12"}"#,
         #"{"kind":"access.unprotect","projectId":"prj_1","projectName":"Shop","environmentId":"env_1","environment":"Production"}"#,
-        #"{"kind":"access.override","projectId":"prj_1","projectName":"Shop","environmentId":"env_1","environment":"Production","folder":"api","keys":["A","B"],"allKeys":false,"durationMs":1800000,"reason":"INC-123 hotfix"}"#,
+        #"{"kind":"access.override","projectId":"prj_1","projectName":"Shop","environmentId":"env_1","environment":"Production","folderId":"fld_1","folder":"api","keys":["A","B"],"allKeys":false,"durationMs":1800000,"reason":"INC-123 hotfix"}"#,
     ]
 
     /// The fields that can be null, by kind.
     static let optional: [String: Set<String>] = [
         "access.approve": ["requesterName", "folderId", "folder", "requestedFolder", "reason"],
         "env.share": ["shareId"], "env.refresh": [],
-        "vault.link": ["profile", "folder"], "access.override": ["folder"],
+        "vault.link": ["profile", "folder"], "member.add": ["organizationAccess"],
     ]
 
     static func object(_ text: String) -> [String: Any] {
@@ -171,7 +171,8 @@ struct ConsentActionTests {
         for name in object.keys {
             var changed = object
             changed[name] = nil
-            #expect(isInvalid(changed), "\(kind) without \(name)")
+            // Only the approver may be missing: CLI 0.17.0 doesn't name one.
+            #expect(isInvalid(changed) == (name != "approverId"), "\(kind) without \(name)")
             changed[name] = ["x": 1]
             #expect(isInvalid(changed), "\(kind) with an object as \(name)")
             guard name != "kind" else { continue }
@@ -195,7 +196,9 @@ struct ConsentActionTests {
         let (approve, share, refresh, member) = (Fixtures.texts[1], Fixtures.texts[2], Fixtures.texts[3], Fixtures.texts[5])
         for text in [
             Fixtures.changing(approve, ["requestKind": "other"]), Fixtures.changing(approve, ["keys": ["A", 1]]),
-            Fixtures.changing(member, ["role": "admin"]),
+            Fixtures.changing(member, ["role": "admin"]), Fixtures.changing(member, ["organizationAccess": "admin"]),
+            // A folder has an ID and a name, the root has neither.
+            Fixtures.changing(Fixtures.texts[7], ["folderId": NSNull()]), Fixtures.changing(Fixtures.texts[7], ["folder": NSNull()]),
             Fixtures.changing(share, ["shareId": "shr_1"]), Fixtures.changing(refresh, ["shareId": NSNull()]),
             Fixtures.changing(share, ["entries": [["key": "A"]]]),
             Fixtures.changing(share, ["entries": [["folder": NSNull(), "key": "A", "later": 1]]]),
@@ -228,6 +231,7 @@ struct ConsentActionTests {
             let other: Any = switch (name, value) {
             case ("requestKind", _): "secrets"
             case ("role", _): "editor"
+            case ("organizationAccess", _): "viewer"
             case ("allKeys", _), ("override", _): true
             case ("keys", _): ["B", "A"]
             case ("entries", _): [["folder": "db", "key": "TOKEN"]]
@@ -237,6 +241,29 @@ struct ConsentActionTests {
             }
             #expect(try ConsentAction(text: Fixtures.changing(text, [name: other])) != action, "\(name)")
         }
+    }
+
+    @Test func readsWhatTheNotesAllow() throws {
+        let root = Fixtures.changing(Fixtures.texts[7], ["folderId": NSNull(), "folder": NSNull()])
+        guard case .accessOverride(let override) = try ConsentAction(text: root) else { Issue.record("not an override"); return }
+        #expect(override.folderId == nil && override.folder == nil)
+        for access in ["none", "viewer", "editor"] {
+            guard case .memberAdd(let member) = try ConsentAction(text: Fixtures.changing(Fixtures.texts[5], ["organizationAccess": access]))
+            else { Issue.record("not a member"); return }
+            #expect(member.organizationAccess?.rawValue == access)
+        }
+    }
+
+    /// CLI 0.17.0 says nothing about who approves, and what it shows is all that it checks.
+    @Test func anApprovalOfCLI0170HasNoApprover() throws {
+        var object = Fixtures.object(Fixtures.texts[1])
+        object["approverId"] = nil
+        let old = try ConsentAction(text: Fixtures.text(object)), new = try ConsentAction(text: Fixtures.texts[1])
+        guard case .accessApprove(let request) = old, case .accessApprove(let named) = new else { Issue.record("not an approval"); return }
+        #expect(request.approverId == nil)
+        #expect(named.approverId == "usr_2")
+        #expect(old != new)
+        #expect(try ConsentAction(text: Fixtures.text(object)) == old)
     }
 
     @Test func comparesTextByItsBytes() throws {

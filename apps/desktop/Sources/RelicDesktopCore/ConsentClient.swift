@@ -206,10 +206,10 @@ extension RelicCLIClient {
         let arguments = try ProjectArguments.addCollaborator(email, role: role, projectID: id, priceConfirmed: false,
                                                              mode: .review)
         let sent = try ProjectArguments.email(email)
-        guard let action = try await review(arguments, timeout: limits.timeout(requests: 6), formCodes: Self.formCodes)
+        guard let action = try await review(arguments, timeout: limits.timeout(requests: 6), formCodes: Self.memberFormCodes)
         else { return nil }
-        guard case .memberAdd(let member) = action, member.projectId == id, Self.isSameText(member.email, sent),
-              member.role.rawValue == (role ?? .viewer).rawValue
+        guard case .memberAdd(let member) = action, Self.isSameText(member.projectId, id),
+              Self.isSameText(member.email, sent), member.role.rawValue == (role ?? .viewer).rawValue
         else { throw VaultError.invalidOutput }
         return member
     }
@@ -218,26 +218,27 @@ extension RelicCLIClient {
                                    id: String) async throws -> ConsentAction.AccessUnprotect? {
         let arguments = try ProjectArguments.setProtection(false, of: environment, mode: .review)
         guard let action = try await review(arguments, timeout: limits.timeout(requests: 2)) else { return nil }
-        guard case .accessUnprotect(let removal) = action, removal.projectId == environment.projectID,
-              removal.environmentId == id, Self.isSameText(removal.environment, environment.environment)
+        guard case .accessUnprotect(let removal) = action, Self.isSameText(removal.projectId, environment.projectID),
+              Self.isSameText(removal.environmentId, id), Self.isSameText(removal.environment, environment.environment)
         else { throw VaultError.invalidOutput }
         return removal
     }
 
-    public func reviewOverride(of secret: SecretAddress, environmentID: String, allKeys: Bool,
+    public func reviewOverride(of secret: SecretAddress, environmentID: String, folderID: String?, allKeys: Bool,
                                for duration: AccessDuration, reason: String) async throws -> ConsentAction.AccessOverride? {
         let arguments = try ProjectArguments.overrideProtection(of: secret, allKeys: allKeys, duration: duration,
                                                                 reason: reason, mode: .review)
         let sentReason = try ProjectArguments.reason(reason)
         guard let action = try await review(arguments, timeout: limits.timeout(requests: 2), formCodes: Self.formCodes)
         else { return nil }
-        // The CLI removes the spaces around this folder, and around no other one.
-        let folder = secret.folder?.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard case .accessOverride(let override) = action, override.projectId == secret.projectID,
-              override.environmentId == environmentID, Self.isSameText(override.environment, secret.environment),
-              Self.isSameText(override.folder, folder), override.allKeys == allKeys,
-              override.keys == (allKeys ? [] : [secret.key]), override.durationMs == duration.milliseconds,
-              Self.isSameText(override.reason, sentReason)
+        // The CLI finds the folder itself and prints its stored name, which is the one that was sent.
+        guard case .accessOverride(let override) = action, Self.isSameText(override.projectId, secret.projectID),
+              Self.isSameText(override.environmentId, environmentID),
+              Self.isSameText(override.environment, secret.environment),
+              Self.isSameText(override.folderId, folderID), Self.isSameText(override.folder, secret.folder),
+              override.allKeys == allKeys, override.keys.count == (allKeys ? 0 : 1),
+              allKeys || Self.isSameText(override.keys.first, secret.key),
+              override.durationMs == duration.milliseconds, Self.isSameText(override.reason, sentReason)
         else { throw VaultError.invalidOutput }
         return override
     }
@@ -247,8 +248,9 @@ extension RelicCLIClient {
         guard let action = try await review(arguments, timeout: limits.timeout(requests: 8), formCodes: Self.formCodes,
                                             naming: { Self.replacement($0, by: link) })
         else { return nil }
-        guard case .vaultLink(let made) = action, made.itemId == id, made.field == link.field,
-              made.variable == link.variable, made.projectId == link.projectID,
+        guard case .vaultLink(let made) = action, Self.isSameText(made.itemId, id),
+              Self.isSameText(made.field, link.field), Self.isSameText(made.variable, link.variable),
+              Self.isSameText(made.projectId, link.projectID),
               Self.isSameText(made.environment.lowercased(), link.environment.lowercased()), made.profile == nil,
               Self.isSameText(made.folder, link.folder), made.override == link.replacesExisting
         else { throw VaultError.invalidOutput }

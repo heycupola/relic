@@ -210,8 +210,8 @@ struct SharingClientTests {
     }
 
     @Test func aSentenceForASheetIsAboutTheForm() async {
-        await #expect(throws: VaultError.invalidInput("An identical request is already pending")) {
-            _ = try await refusing("failed", "An identical request is already pending")
+        await #expect(throws: VaultError.invalidInput("Reason is too long")) {
+            _ = try await refusing("failed", "Reason is too long")
                 .requestAccess(to: Self.root, allKeys: false, for: .h1, reason: "")
         }
         await #expect(throws: VaultError.commandFailed(status: 1, detail: "That request is closed.")) {
@@ -225,6 +225,74 @@ struct SharingClientTests {
         await #expect(throws: VaultError.readOnly(detail: "Only the owner can do this.")) {
             try await refusing("permission_denied", "Only the owner can do this.").rotateKey(ofProject: "prj_1")
         }
+    }
+
+    /// The codes that came after CLI 0.17, and the sentences that CLI 0.17 has in their place.
+    @Test func aSheetShowsWhatTheCLIFoundBeforeItAsked() async {
+        let nobody = "User not found or hasn't set up their account yet."
+        let inAlready = "This person already has access to this project."
+        for (code, sentence) in [("user_not_found", nobody), ("already_member", inAlready), ("failed", nobody)] {
+            await #expect(throws: VaultError.invalidInput(sentence)) {
+                try await refusing(code, sentence).addCollaborator("a@b", role: nil, toProject: "prj_1", priceConfirmed: false)
+            }
+            await #expect(throws: VaultError.invalidInput(sentence)) {
+                _ = try await refusing(code, sentence).reviewCollaborator("a@b", role: nil, inProject: "prj_1")
+            }
+        }
+        // The CLI's sentence ends with the request's ID.
+        let waiting = VaultError.invalidInput("You asked for this already. The request waits for an answer.")
+        for (code, extra) in [("request_exists", #","requestId":"acc_9""#), ("failed", "")] {
+            await #expect(throws: waiting) {
+                _ = try await refusing(code, "An identical request is already pending (acc_9)", extra: extra)
+                    .requestAccess(to: Self.root, allKeys: false, for: .h1, reason: "")
+            }
+        }
+        let full = "Maximum 5 active service accounts per project"
+        await #expect(throws: VaultError.invalidInput(full)) {
+            _ = try await refusing("limit_reached", full, extra: #","limit":5"#)
+                .createServiceAccount(NewServiceAccount(name: "ci", expiresInDays: nil), inProject: "prj_1")
+        }
+    }
+
+    @Test func aRowThatIsGoneIsNamedByWhatItWas() async {
+        let collaborator = VaultError.notFound(.collaborator, detail: nil)
+        for (code, sentence) in [("item_not_found", #"Collaborator "shr_1" not found in this project."#),
+                                 ("failed", #"Collaborator "shr_1" not found in this project."#),
+                                 ("item_not_found", "Share not found")] {
+            await #expect(throws: collaborator) {
+                try await refusing(code, sentence).setRole(.editor, ofCollaborator: "shr_1", inProject: "prj_1")
+            }
+            await #expect(throws: collaborator) {
+                _ = try await refusing(code, sentence).removeCollaborator("shr_1", fromProject: "prj_1")
+            }
+        }
+        for (code, sentence) in [("item_not_found", #"Service account with id "sa_1" not found."#),
+                                 ("failed", #"Service account with id "sa_1" not found."#),
+                                 ("item_not_found", "Service account not found")] {
+            await #expect(throws: VaultError.notFound(.serviceAccount, detail: nil)) {
+                try await refusing(code, sentence).revokeServiceAccount("sa_1", inProject: "prj_1")
+            }
+        }
+        #expect(collaborator.title == "Collaborator not found")
+        #expect(collaborator.message == "The collaborator no longer exists. Reload to see what changed.")
+        #expect(VaultError.notFound(.serviceAccount, detail: nil).title == "Service account not found")
+        // Another project's refusal stays what it is.
+        await #expect(throws: VaultError.notFound(.project, detail: "Project not found")) {
+            try await refusing("project_not_found", "Project not found").setRole(.editor, ofCollaborator: "shr_1", inProject: "prj_1")
+        }
+    }
+
+    @Test func aRequestThatIsNoLongerOpenSaysSo() async {
+        for (code, sentence) in [("request_not_found", "Access request not found"), ("failed", "Access request not found"),
+                                 ("request_closed", "This request is already approved")] {
+            let gone = VaultError.notFound(.request, detail: sentence)
+            await #expect(throws: gone) { try await refusing(code, sentence).denyAccess("acc_1") }
+            await #expect(throws: gone) { try await refusing(code, sentence).revokeAccess("acc_1") }
+            await #expect(throws: gone) { _ = try await refusing(code, sentence).reviewAccess("acc_1", for: nil) }
+            #expect(gone.title == "Request no longer open")
+            #expect(gone.saysListsAreOld)
+        }
+        #expect(VaultError.notFound(.request, detail: nil).message == "The request is no longer open. Reload to see what changed.")
     }
 
     @Test func aRefusalInASheetKeepsItsLink() {
@@ -302,6 +370,15 @@ struct SharingClientTests {
             == PlanLimits(projects: .init(used: 1, limit: 5), shares: .init(used: 0, limit: 3), graceDaysRemaining: 4))
         let account = #"{"projects":{"used":1,"limit":5},"shares":null,"gracePeriodDaysRemaining":null}"#
         #expect(try await answering(account).0.limits(forProject: nil) == PlanLimits(projects: .init(used: 1, limit: 5)))
+        // After CLI 0.17. Null without a project, for a viewer and from an older server.
+        let counted = #"{"projects":{"used":1,"limit":5},"shares":null,"serviceAccounts":{"used":2,"limit":5},"gracePeriodDaysRemaining":null}"#
+        #expect(try await answering(counted).0.limits(forProject: "prj_1")
+            == PlanLimits(projects: .init(used: 1, limit: 5), serviceAccounts: .init(used: 2, limit: 5)))
+        let uncounted = counted.replacingOccurrences(of: #"{"used":2,"limit":5}"#, with: "null")
+        #expect(try await answering(uncounted).0.limits(forProject: nil) == PlanLimits(projects: .init(used: 1, limit: 5)))
+        await #expect(throws: VaultError.invalidOutput) {
+            _ = try await answering(counted.replacingOccurrences(of: #""used":2"#, with: #""used":-1"#)).0.limits(forProject: "prj_1")
+        }
         await #expect(throws: VaultError.invalidOutput) {
             _ = try await answering(#"{"projects":{"used":1.5,"limit":5}}"#).0.limits(forProject: nil)
         }

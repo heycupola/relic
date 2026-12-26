@@ -758,9 +758,13 @@ public final class ProjectStore {
         _ = try ProjectArguments.overrideProtection(of: address, allKeys: ask.allKeys, duration: ask.duration,
                                                     reason: ask.reason)
         let reason = AuthenticationReason.overrideProtection(of: found.environment.name, project: found.project.name)
+        // The review names the folder by its ID too. One that the list doesn't have fails the review.
+        let folderID = address.folder.flatMap { name in
+            found.environment.folders.first { Array($0.name.exact.utf8) == Array(name.utf8) }?.id
+        }
         return try await change(reviewing: { client in
-            try await client.reviewOverride(of: address, environmentID: found.environment.id, allKeys: ask.allKeys,
-                                            for: ask.duration, reason: ask.reason)
+            try await client.reviewOverride(of: address, environmentID: found.environment.id, folderID: folderID,
+                                            allKeys: ask.allKeys, for: ask.duration, reason: ask.reason)
         }, asking: reason, reloadingAlways: true) { client, reviewed in
             try await client.overrideProtection(of: address, allKeys: ask.allKeys, for: ask.duration,
                                                 reason: ask.reason, reviewed: reviewed).endsAt

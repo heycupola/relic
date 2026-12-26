@@ -565,9 +565,10 @@ actor MockProjectClient: ProjectClient {
         return ProjectFixtures.access("acc_new", isGranted: false)
     }
 
-    func reviewOverride(of secret: SecretAddress, environmentID: String, allKeys: Bool, for duration: AccessDuration,
-                        reason: String) async throws -> ConsentAction.AccessOverride? {
-        let action = try await review("override \(environmentID) \(allKeys ? "all" : secret.key) \(duration.rawValue)", 7, [:])
+    func reviewOverride(of secret: SecretAddress, environmentID: String, folderID: String?, allKeys: Bool,
+                        for duration: AccessDuration, reason: String) async throws -> ConsentAction.AccessOverride? {
+        let place = environmentID + (folderID.map { "/\($0)" } ?? "")
+        let action = try await review("override \(place) \(allKeys ? "all" : secret.key) \(duration.rawValue)", 7, [:])
         if case .accessOverride(let override)? = action { return override } else { return nil }
     }
 

@@ -90,12 +90,16 @@ public struct PlanLimits: Equatable, Sendable {
     public let projects: Count
     /// What the plan includes for one project. Nil when none was asked for, and for an organization's project.
     public let shares: Count?
+    /// The project's active service accounts and how many it can have: 0 without a plan. Nil when no
+    /// project was asked for, for a viewer, and from a CLI or server that doesn't count them.
+    public let serviceAccounts: Count?
     /// Nil outside of the grace period after a plan ended.
     public let graceDaysRemaining: Int?
 
-    public init(projects: Count, shares: Count? = nil, graceDaysRemaining: Int? = nil) {
+    public init(projects: Count, shares: Count? = nil, serviceAccounts: Count? = nil, graceDaysRemaining: Int? = nil) {
         self.projects = projects
         self.shares = shares
+        self.serviceAccounts = serviceAccounts
         self.graceDaysRemaining = graceDaysRemaining
     }
 }
@@ -117,6 +121,7 @@ enum PlanLimitsDecoder {
 
         let projects: Projects
         let shares: Shares?
+        let serviceAccounts: Projects?
         let gracePeriodDaysRemaining: Double?
     }
 
@@ -124,12 +129,14 @@ enum PlanLimitsDecoder {
         let raw = try CLIDocument.decode(Raw.self, from: data, maxBytes: maxBytes)
         var shares: PlanLimits.Count?
         if let found = raw.shares { shares = try count(found.used, found.included) }
+        var serviceAccounts: PlanLimits.Count?
+        if let found = raw.serviceAccounts { serviceAccounts = try count(found.used, found.limit) }
         var days: Int?
         if let left = raw.gracePeriodDaysRemaining {
             days = try VaultListDecoder.integer(left, field: "gracePeriodDaysRemaining")
         }
         return PlanLimits(projects: try count(raw.projects.used, raw.projects.limit), shares: shares,
-                          graceDaysRemaining: days)
+                          serviceAccounts: serviceAccounts, graceDaysRemaining: days)
     }
 
     private static func count(_ used: Double, _ limit: Double) throws(VaultListDecodingError) -> PlanLimits.Count {

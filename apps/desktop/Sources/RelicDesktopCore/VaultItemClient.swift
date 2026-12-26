@@ -7,9 +7,8 @@ extension RelicCLIClient {
         var payload = try change.stdinPayload()
         defer { payload.resetBytes(in: 0..<payload.count) }
         let report = try await report(redacting: change.secretValues, formCodes: Self.formCodes, naming: { error in
-            // The CLI has no code of its own for this yet, only the sentence.
-            error.code == "item_changed"
-                || (error.code == "failed" && error.message == "Item changed elsewhere. Reload your vault and try again.")
+            // CLI 0.17 has no code for this, only the sentence.
+            error.code == "failed" && error.message == "Item changed elsewhere. Reload your vault and try again."
                 ? .itemChanged : nil
         }) {
             try await execute(arguments: arguments, input: payload, timeout: limits.timeout(requests: 4),

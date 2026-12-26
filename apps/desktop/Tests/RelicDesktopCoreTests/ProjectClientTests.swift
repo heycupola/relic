@@ -565,6 +565,15 @@ struct ProjectClientTests {
         ("Unknown option --json. Run `relic whoami --help` for usage.", "× Unknown option --json. Run `relic whoami --help` for usage."),
         (#"Unknown command "unarchive". Run `relic project --help` to see the commands."#, "× Unknown command"),
         (#"Unexpected argument "x". Run `relic project --help` for usage."#, "× Unexpected argument"),
+        // After CLI 0.17 what was typed is not repeated, and under `relic password` not even an option's name.
+        ("Unknown option --review. Run `relic access protect --help` for usage.", "× Unknown option --review."),
+        ("Unknown option. A password is never taken as an argument: use the prompt or stdin. Run `relic password set --help` for usage.", "× Unknown option."),
+        ("Unknown command. Did you mean `relic secrets`?", "× Unknown command."),
+        ("Unknown command. Run `relic --help` to see the commands.", "× Unknown command."),
+        ("2 unexpected arguments. Run `relic vault show --help` for usage.", "× 2 unexpected arguments."),
+        ("1 unexpected argument. Run `relic whoami --help` for usage.", "× 1 unexpected argument."),
+        ("Unexpected arguments. Run `relic vault show --help` for usage.", "× Unexpected arguments."),
+        ("Unexpected argument. A password is never taken as an argument: use the prompt or stdin. Run `relic password unlock --help` for usage.", "× Unexpected argument."),
     ])
     func usageErrorsAskForAnUpdate(_ message: String, _ stderr: String) {
         let stdout = message.isEmpty ? Data("\n".utf8) : ProjectFixtures.error("invalid_option", message)
@@ -573,7 +582,8 @@ struct ProjectClientTests {
 
     @Test func otherInvalidOptionsAreNotUsageErrors() {
         for text in [#"Project "unknown option" can't be moved."#, "The name has an unknown option in it.",
-                     "Field `passphrase` must be a single line.", "UNLOCK is locked."] {
+                     "Field `passphrase` must be a single line.", "UNLOCK is locked.",
+                     "The note has 2 unexpected arguments in it.", "Version 2 unexpected argument"] {
             #expect(classify("invalid_option", text) == .commandFailed(status: 1, detail: text))
         }
     }
@@ -727,6 +737,8 @@ struct ProjectClientTests {
         #expect(classify("invalid_option", "Version 99 not found. Available versions: v1, v2")
             == .notFound(.version, detail: "Version 99 not found. Available versions: v1, v2"))
         #expect(classify("item_not_found", "Vault item not found.") == .notFound(.item, detail: "Vault item not found."))
+        // After CLI 0.17 a link, an expiry and a removal say it with a code too.
+        #expect(classify("item_changed", "Item changed elsewhere. Reload your vault and try again.") == .itemChanged)
     }
 
     @Test func recognizesProtectedEnvironments() {

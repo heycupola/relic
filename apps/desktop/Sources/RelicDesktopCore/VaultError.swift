@@ -10,6 +10,10 @@ public enum MissingObject: String, CaseIterable, Sendable {
     case item
     /// An earlier version of a secret.
     case version
+    /// An access request. Also one that was decided, withdrawn or expired by now.
+    case request
+    case collaborator
+    case serviceAccount = "service account"
 }
 
 public enum VaultError: Error, Equatable, Sendable {
@@ -73,7 +77,8 @@ public enum VaultError: Error, Equatable, Sendable {
         case .network: "Couldn't reach Relic"
         case .unsupportedCLI: "CLI update needed"
         case .paymentConfirmationNeeded: "Confirm the price"
-        case .notFound(let object, _): "\(object.rawValue.capitalized) not found"
+        case .notFound(.request, _): "Request no longer open"
+        case .notFound(let object, _): "\(object.rawValue.prefix(1).uppercased())\(object.rawValue.dropFirst()) not found"
         case .protectedEnvironment: "Protected environment"
         case .readOnly: "Read-only"
         case .rateLimited: "Too many requests"
@@ -123,6 +128,8 @@ public enum VaultError: Error, Equatable, Sendable {
             detail ?? "Check your network connection and try again."
         case .paymentConfirmationNeeded(let price):
             price
+        case .notFound(.request, let detail):
+            detail ?? "The request is no longer open. Reload to see what changed."
         case .notFound(let object, let detail):
             detail ?? "The \(object.rawValue) no longer exists. Reload to see what changed."
         case .protectedEnvironment(let detail):

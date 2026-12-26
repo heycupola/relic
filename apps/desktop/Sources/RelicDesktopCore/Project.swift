@@ -1,7 +1,7 @@
 import Foundation
 
 /// What members of an organization may do in one of its projects.
-public enum OrganizationAccess: String, CaseIterable, Sendable {
+public enum OrganizationAccess: String, CaseIterable, Codable, Sendable {
     case none
     case viewer
     case editor

@@ -291,6 +291,9 @@ public struct RelicCLIClient: VaultClient {
              "desktop_unsupported":
             return .confirmationFailed
         case "review_changed": return .reviewChanged
+        case "item_changed": return .itemChanged
+        // Decided, withdrawn or expired by now: the list that showed it as open is old.
+        case "request_closed": return .notFound(.request, detail: detail)
         case "secret_exists":
             return .replacementNotConfirmed(detail ?? "This secret already exists. Its old value stays in the history.")
         case "invalid_option":
@@ -299,7 +302,9 @@ public struct RelicCLIClient: VaultClient {
                 return .paymentConfirmationNeeded(price: price)
             }
             // Only at the start: these messages are about the arguments, and can repeat them.
-            if usageErrors.contains(where: text.hasPrefix) { return .unsupportedCLI }
+            if usageErrors.contains(where: text.hasPrefix) || text.prefixMatch(of: #/\d+ unexpected argument/#) != nil {
+                return .unsupportedCLI
+            }
         case let code?:
             if let object = MissingObject.allCases.first(where: { code == "\($0.rawValue)_not_found" }) {
                 return .notFound(object, detail: detail)
@@ -324,7 +329,8 @@ public struct RelicCLIClient: VaultClient {
             return .readOnly(detail: detail)
         }
         if let object = MissingObject.allCases.first(where: {
-            mentions(["\($0.rawValue) not found", "\($0.rawValue) \"\" not found"])
+            mentions(["\($0.rawValue) not found", "\($0.rawValue) \"\" not found",
+                      "\($0.rawValue) with id \"\" not found"])
         }) {
             return .notFound(object, detail: detail)
         }

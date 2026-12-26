@@ -88,9 +88,9 @@ public protocol ProjectClient: Sendable {
 
     func accessList(ofProject id: String) async throws -> AccessList
     func requestAccess(to secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String) async throws -> AccessRequest
-    /// `environmentID` is the one of the secret's environment.
-    func reviewOverride(of secret: SecretAddress, environmentID: String, allKeys: Bool, for duration: AccessDuration,
-                        reason: String) async throws -> ConsentAction.AccessOverride?
+    /// The IDs are the ones of the secret's environment and folder. No folder ID for the root.
+    func reviewOverride(of secret: SecretAddress, environmentID: String, folderID: String?, allKeys: Bool,
+                        for duration: AccessDuration, reason: String) async throws -> ConsentAction.AccessOverride?
     /// Every call makes another override and emails every owner, so it is never tried again.
     func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String,
                             reviewed: ConsentAction.AccessOverride?) async throws -> AccessRequest
@@ -404,21 +404,24 @@ extension RelicCLIClient: ProjectClient {
         let arguments = try ProjectArguments.addCollaborator(
             email, role: role, projectID: id, priceConfirmed: priceConfirmed, mode: action == nil ? .plain : .desktop)
         let report = try changeReport(try await change(
-            arguments, for: action.map(ConsentAction.memberAdd), requests: 6, formCodes: Self.formCodes))
+            arguments, for: action.map(ConsentAction.memberAdd), requests: 6, formCodes: Self.memberFormCodes))
         guard report.status == "added", report.projectId == id, let added = report.email,
               Self.isSameEmail(added, email)
         else { throw VaultError.outcomeUnknown }
     }
 
     public func setRole(_ role: CollaboratorRole, ofCollaborator shareID: String, inProject id: String) async throws {
-        let report = try await change(ProjectArguments.setRole(role, share: shareID, projectID: id), requests: 2)
+        let report = try await looking(for: .collaborator) {
+            try await change(ProjectArguments.setRole(role, share: shareID, projectID: id), requests: 2)
+        }
         guard report.status == "updated", report.member?.id == shareID, report.member?.role == role.rawValue
         else { throw VaultError.outcomeUnknown }
     }
 
     public func removeCollaborator(_ shareID: String, fromProject id: String) async throws -> Bool {
-        let report = try await change(ProjectArguments.removeCollaborator(shareID, projectID: id),
-                                      timeout: limits.keyRotationTimeout)
+        let report = try await looking(for: .collaborator) {
+            try await change(ProjectArguments.removeCollaborator(shareID, projectID: id), timeout: limits.keyRotationTimeout)
+        }
         guard report.status == "removed", report.member?.id == shareID, let rotated = report.rotated
         else { throw VaultError.outcomeUnknown }
         return rotated
@@ -454,7 +457,11 @@ extension RelicCLIClient: ProjectClient {
     public func requestAccess(to secret: SecretAddress, allKeys: Bool, for duration: AccessDuration,
                               reason: String) async throws -> AccessRequest {
         let arguments = try ProjectArguments.requestAccess(to: secret, allKeys: allKeys, duration: duration, reason: reason)
-        let request = try await ownRequest(arguments, for: nil, to: secret, allKeys: allKeys)
+        let request = try await ownRequest(arguments, for: nil, to: secret, allKeys: allKeys) { error in
+            // The CLI's sentence ends with the ID of the request. CLI 0.17 has the sentence without a code.
+            error.code == "request_exists" || error.message.hasPrefix("An identical request is already pending")
+                ? .invalidInput("You asked for this already. The request waits for an answer.") : nil
+        }
         guard !request.isGranted, request.isFromMember else { throw VaultError.outcomeUnknown }
         return request
     }
@@ -469,9 +476,9 @@ extension RelicCLIClient: ProjectClient {
         return grant
     }
 
-    private func ownRequest(_ arguments: [String], for action: ConsentAction?, to secret: SecretAddress,
-                            allKeys: Bool) async throws -> AccessRequest {
-        let result = try await change(arguments, for: action, requests: 2, formCodes: Self.formCodes)
+    private func ownRequest(_ arguments: [String], for action: ConsentAction?, to secret: SecretAddress, allKeys: Bool,
+                            naming: (ErrorBody) -> VaultError? = { _ in nil }) async throws -> AccessRequest {
+        let result = try await change(arguments, for: action, requests: 2, formCodes: Self.formCodes, naming: naming)
         guard let request = try? AccessDecoder.decodeOwn(result.stdout, expecting: secret, allKeys: allKeys, now: Date(),
                                                          maxBytes: limits.changeOutputLimit)
         else { throw VaultError.outcomeUnknown }
@@ -519,7 +526,7 @@ extension RelicCLIClient: ProjectClient {
         }
         // The output has the token. It gets no second name, as in `secretValue`.
         defer { result.stdout.resetBytes(in: 0..<result.stdout.count) }
-        try requireChange(result, formCodes: Self.formCodes)
+        try requireChange(result, formCodes: Self.formCodes.union(["limit_reached"]))
         guard let created = try? ServiceAccountDecoder.decodeCreated(result.stdout, named: new.name,
                                                                      maxBytes: limits.changeOutputLimit)
         else { throw VaultError.outcomeUnknown }
@@ -527,7 +534,9 @@ extension RelicCLIClient: ProjectClient {
     }
 
     public func revokeServiceAccount(_ id: String, inProject projectID: String) async throws {
-        let report = try await change(ProjectArguments.revokeServiceAccount(id, projectID: projectID), requests: 2)
+        let report = try await looking(for: .serviceAccount) {
+            try await change(ProjectArguments.revokeServiceAccount(id, projectID: projectID), requests: 2)
+        }
         guard report.id == id, report.revoked == true else { throw VaultError.outcomeUnknown }
     }
 
@@ -535,6 +544,18 @@ extension RelicCLIClient: ProjectClient {
 
     /// Codes of a refusal that is about what a sheet sent. The sheet shows the sentence.
     static let formCodes: Set<String> = ["invalid_option", "failed"]
+    /// `member add` has codes of its own for an address that nobody has, and for a person who is in already.
+    static let memberFormCodes = formCodes.union(["user_not_found", "already_member"])
+
+    /// The CLI says that a row is gone with the ID it was given, and with one code for more than one kind
+    /// of thing. The row that was acted on says which it is.
+    private func looking<Output>(for object: MissingObject, _ run: () async throws -> Output) async throws -> Output {
+        do {
+            return try await run()
+        } catch VaultError.notFound(let found, _) where found == .item || found == object {
+            throw VaultError.notFound(object, detail: nil)
+        }
+    }
 
     private func read(_ arguments: [String], timeout: TimeInterval, outputLimit: Int) async throws -> Data {
         try Self.successfulOutput(

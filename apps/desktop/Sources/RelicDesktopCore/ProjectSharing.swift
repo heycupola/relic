@@ -45,6 +45,9 @@ extension ProjectStore {
         public let role: CollaboratorRole?
         /// Of the key that gets the project key. Nil when the CLI has no review.
         public let keyFingerprint: String?
+        /// What every member of the project's organization has in the project, whatever `role` says. Nil
+        /// for a personal project, and when the CLI has no review.
+        public let organizationAccess: OrganizationAccess?
 
         /// As it was sent, which the run has to repeat.
         let sentEmail: String
@@ -58,6 +61,7 @@ extension ProjectStore {
             self.email = CLIDocument.label(sentEmail)
             self.role = role
             self.keyFingerprint = reviewed.map { CLIDocument.label($0.recipientKeyFingerprint) }
+            self.organizationAccess = reviewed?.organizationAccess
             self.sentEmail = sentEmail
             self.action = reviewed.map(ConsentAction.memberAdd)
             self.generation = generation

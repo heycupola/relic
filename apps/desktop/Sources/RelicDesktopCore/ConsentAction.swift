@@ -75,11 +75,13 @@ public enum ConsentAction: Sendable {
         public let durationMs: Int
         public let reason: String?
         public let projectKeyVersion: Int
+        /// The account that approves. Nil from CLI 0.17.0, which doesn't say and doesn't check it.
+        public let approverId: String?
 
         enum CodingKeys: String, CodingKey, CaseIterable {
             case requestId, requestKind, projectId, projectName, requesterId, requesterEmail, requesterName
             case recipientKeyFingerprint, environmentId, environment, folderId, folder, requestedEnvironment
-            case requestedFolder, keys, allKeys, durationMs, reason, projectKeyVersion
+            case requestedFolder, keys, allKeys, durationMs, reason, projectKeyVersion, approverId
         }
     }
 
@@ -126,6 +128,7 @@ public enum ConsentAction: Sendable {
         /// The environment variable, `as` in the CLI.
         public let variable: String
         public let projectId: String
+        public let projectName: String
         public let environmentId: String
         public let environment: String
         public let profile: String?
@@ -136,7 +139,7 @@ public enum ConsentAction: Sendable {
         enum CodingKeys: String, CodingKey, CaseIterable {
             case itemId, revision, field
             case variable = "as"
-            case projectId, environmentId, environment, profile, folder, override
+            case projectId, projectName, environmentId, environment, profile, folder, override
         }
     }
 
@@ -150,10 +153,13 @@ public enum ConsentAction: Sendable {
         public let projectName: String
         public let email: String
         public let role: Role
+        /// What every member of the project's organization has in it, whatever the role says. Nil for a
+        /// project of the person's own.
+        public let organizationAccess: OrganizationAccess?
         public let recipientKeyFingerprint: String
 
         enum CodingKeys: String, CodingKey, CaseIterable {
-            case projectId, projectName, email, role, recipientKeyFingerprint
+            case projectId, projectName, email, role, organizationAccess, recipientKeyFingerprint
         }
     }
 
@@ -171,7 +177,9 @@ public enum ConsentAction: Sendable {
         public let projectName: String
         public let environmentId: String
         public let environment: String
-        /// As it was typed. Not the stored name.
+        /// Nil for the root, and then `folder` is nil too.
+        public let folderId: String?
+        /// The stored name.
         public let folder: String?
         /// Empty with `allKeys`.
         public let keys: [String]
@@ -180,7 +188,8 @@ public enum ConsentAction: Sendable {
         public let reason: String
 
         enum CodingKeys: String, CodingKey, CaseIterable {
-            case projectId, projectName, environmentId, environment, folder, keys, allKeys, durationMs, reason
+            case projectId, projectName, environmentId, environment, folderId, folder, keys, allKeys, durationMs
+            case reason
         }
     }
 }
@@ -221,13 +230,19 @@ extension ConsentAction {
     }
 
     /// A missing field would read as null, and an unknown one would be skipped. Both could hide a
-    /// difference from what the person saw.
+    /// difference from what the person saw. `mayLack` names what an older CLI leaves out: when it is
+    /// there it must have a value.
     fileprivate static func requireFields<Keys: CodingKey & CaseIterable>(
-        _ keys: Keys.Type, and more: String? = nil, in decoder: any Decoder
+        _ keys: Keys.Type, and more: String? = nil, mayLack: Set<String> = [], in decoder: any Decoder
     ) throws {
-        let found = try decoder.container(keyedBy: FieldName.self).allKeys.map(\.stringValue)
-        guard Set(found) == Set(Keys.allCases.map(\.stringValue) + [more].compactMap { $0 }) else {
+        let container = try decoder.container(keyedBy: FieldName.self)
+        let found = Set(container.allKeys.map(\.stringValue))
+        let all = Set(Keys.allCases.map(\.stringValue) + [more].compactMap { $0 })
+        guard found.isSubset(of: all), found.isSuperset(of: all.subtracting(mayLack)) else {
             throw ConsentActionError.invalid
+        }
+        for name in mayLack.intersection(found) {
+            if try container.decodeNil(forKey: FieldName(stringValue: name)) { throw ConsentActionError.invalid }
         }
     }
 }
@@ -240,13 +255,17 @@ extension ConsentAction: Codable {
             .decode(String.self, forKey: FieldName(stringValue: Self.kindField))
         guard let kind = Kind(rawValue: name) else { throw ConsentActionError.unknownKind }
 
-        func fields<Fields: Decodable, Keys: CodingKey & CaseIterable>(_ keys: Keys.Type) throws -> Fields {
-            try Self.requireFields(keys, and: Self.kindField, in: decoder)
+        func fields<Fields: Decodable, Keys: CodingKey & CaseIterable>(
+            _ keys: Keys.Type, mayLack: Set<String> = []
+        ) throws -> Fields {
+            try Self.requireFields(keys, and: Self.kindField, mayLack: mayLack, in: decoder)
             return try Fields(from: decoder)
         }
         switch kind {
         case .vaultReveal: self = .vaultReveal(try fields(VaultReveal.CodingKeys.self))
-        case .accessApprove: self = .accessApprove(try fields(AccessApprove.CodingKeys.self))
+        case .accessApprove:
+            self = .accessApprove(try fields(AccessApprove.CodingKeys.self,
+                                             mayLack: [AccessApprove.CodingKeys.approverId.stringValue]))
         case .environmentShare, .environmentRefresh:
             let share: EnvironmentShare = try fields(EnvironmentShare.CodingKeys.self)
             // Only a share that exists can be refreshed.
@@ -255,7 +274,11 @@ extension ConsentAction: Codable {
         case .vaultLink: self = .vaultLink(try fields(VaultLink.CodingKeys.self))
         case .memberAdd: self = .memberAdd(try fields(MemberAdd.CodingKeys.self))
         case .accessUnprotect: self = .accessUnprotect(try fields(AccessUnprotect.CodingKeys.self))
-        case .accessOverride: self = .accessOverride(try fields(AccessOverride.CodingKeys.self))
+        case .accessOverride:
+            let override: AccessOverride = try fields(AccessOverride.CodingKeys.self)
+            // A folder has both, the root has neither.
+            guard (override.folderId == nil) == (override.folder == nil) else { throw ConsentActionError.invalid }
+            self = .accessOverride(override)
         }
     }
 

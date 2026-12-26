@@ -54,7 +54,7 @@ struct ConsentCommandTests {
             answer: #"{"projectId":"prj_1","environment":"Production","isProtected":false}"#),
         Command(
             name: "access override",
-            review: { try await $0.reviewOverride(of: override, environmentID: "env_1", allKeys: false, for: .m30, reason: " INC \u{E9} ")
+            review: { try await $0.reviewOverride(of: override, environmentID: "env_1", folderID: "fld_1", allKeys: false, for: .m30, reason: " INC \u{E9} ")
                 .map(ConsentAction.accessOverride) },
             run: { client, action in
                 var reviewed: ConsentAction.AccessOverride?
@@ -64,9 +64,11 @@ struct ConsentCommandTests {
             words: ["access", "override"],
             rest: ["--project=prj_1", "--environment=Production", "--folder= Caf\u{E9} ", "--keys=API_KEY", "--duration=30m", "--reason=INC \u{E9}"],
             timeout: 75,
-            action: F.changing(F.texts[7], ["folder": "Caf\u{E9}", "keys": ["API_KEY"], "reason": "INC \u{E9}"]),
-            others: [("projectId", #""prj_2""#), ("environmentId", #""env_2""#), ("environment", #""Staging""#), ("folder", "null"),
-                     ("folder", #""Cafe\u0301""#), ("keys", #"["API_KEY","B"]"#), ("keys", "[]"), ("allKeys", "true"),
+            // The stored name of the folder, which is the one that was sent.
+            action: F.changing(F.texts[7], ["folder": " Caf\u{E9} ", "keys": ["API_KEY"], "reason": "INC \u{E9}"]),
+            others: [("projectId", #""prj_2""#), ("environmentId", #""env_2""#), ("environment", #""Staging""#),
+                     ("folderId", #""fld_2""#), ("folder", #""Caf\u00e9""#), ("folder", #"" Cafe\u0301 ""#),
+                     ("keys", #"["API_KEY","B"]"#), ("keys", #"["Api_key"]"#), ("keys", "[]"), ("allKeys", "true"),
                      ("durationMs", "3600000"), ("reason", #""INC e\u0301""#)],
             answer: SharingFixtures.row("acc_1", status: "approved", folder: #"" caf\u00e9 ""#, expiresAt: "1798201838000",
                                         via: #""break_glass""#, requester: false)),
@@ -149,9 +151,21 @@ struct ConsentCommandTests {
         #expect(member.requests[0].arguments
             == ["member", "add", "--json", "--review", "--role=editor", "--project=prj_1", "--", "alice@example.test"])
 
-        let all = MockRunner { _ in Self.review(F.changing(F.texts[7], ["folder": NSNull(), "keys": [String](), "allKeys": true, "reason": "x"])) }
+        let all = MockRunner { _ in
+            Self.review(F.changing(F.texts[7], ["folderId": NSNull(), "folder": NSNull(), "keys": [String](), "allKeys": true, "reason": "x"]))
+        }
         let root = SecretAddress(projectID: "prj_1", environment: "Production", key: "API_KEY")
-        #expect(try await Self.client(all).reviewOverride(of: root, environmentID: "env_1", allKeys: true, for: .m30, reason: "x")?.allKeys == true)
+        #expect(try await Self.client(all).reviewOverride(of: root, environmentID: "env_1", folderID: nil, allKeys: true, for: .m30, reason: "x")?.allKeys == true)
+
+        // The root is not the folder that was asked for, and a folder is not the root.
+        await #expect(throws: VaultError.invalidOutput) {
+            _ = try await Self.client(all).reviewOverride(of: Self.override, environmentID: "env_1", folderID: "fld_1", allKeys: true,
+                                                          for: .m30, reason: "x")
+        }
+        let inFolder = MockRunner { _ in Self.review(F.changing(F.texts[7], ["keys": [String](), "allKeys": true, "reason": "x"])) }
+        await #expect(throws: VaultError.invalidOutput) {
+            _ = try await Self.client(inFolder).reviewOverride(of: root, environmentID: "env_1", folderID: nil, allKeys: true, for: .m30, reason: "x")
+        }
 
         let replacing = MockRunner { _ in Self.review(F.changing(F.texts[4], ["override": true])) }
         let link = NewVaultLink(field: "password", variable: "GITHUB_TOKEN", projectID: "prj_1", environment: "development", replacesExisting: true)

@@ -63,6 +63,7 @@ enum SessionArguments {
     static let jsonOption = "--json"
     static let unlock = ["password", "unlock", "--stdin", "--json"]
     static let changePassword = ["password", "change", "--stdin", "--json"]
+    static let changedButNotSaved = "Your master password is changed, but this Mac couldn't save it. Unlock with the new password."
 
     /// CLI 0.16.1 has no `--json` here. `--clear-receipts` is never sent: it can fail after the person
     /// was signed out.
@@ -88,10 +89,25 @@ extension RelicCLIClient: SessionClient {
     }
 
     public func changePassword(from current: SecretValue, to new: SecretValue) async throws {
-        let report = try await sendPasswords(["currentPassword": current, "newPassword": new],
-                                             to: SessionArguments.changePassword, requests: 2,
-                                             formCodes: ["invalid_option"])
-        guard report.status == "changed" else { throw VaultError.outcomeUnknown }
+        do {
+            let report = try await sendPasswords(["currentPassword": current, "newPassword": new],
+                                                 to: SessionArguments.changePassword, requests: 2,
+                                                 formCodes: ["invalid_option"], naming: Self.passwordNotSaved)
+            guard report.status == "changed" else { throw VaultError.outcomeUnknown }
+        } catch let VaultError.cliLocked(detail) where detail == SessionArguments.changedButNotSaved {
+            // The password is changed, and only this Mac lacks it. The CLI saves it when it unlocks.
+            do {
+                try await unlock(with: new)
+            } catch {
+                throw VaultError.cliLocked(detail: SessionArguments.changedButNotSaved)
+            }
+        }
+    }
+
+    /// The CLI did what it was asked and couldn't keep the password. Its sentence names a command for a
+    /// terminal, so the app says it in its own words.
+    static func passwordNotSaved(_ error: ErrorBody) -> VaultError? {
+        error.code == "password_not_saved" ? .cliLocked(detail: SessionArguments.changedButNotSaved) : nil
     }
 
     public func signOut() async throws {
@@ -118,7 +134,8 @@ extension RelicCLIClient: SessionClient {
     /// Sends typed passwords as one JSON document on stdin. A wrong one is about what was typed here and
     /// not about the session, so it gets an error that closes nothing.
     private func sendPasswords(_ passwords: [String: SecretValue], to arguments: [String], requests: Int,
-                               formCodes: Set<String>) async throws -> ChangeReport {
+                               formCodes: Set<String>,
+                               naming: (ErrorBody) -> VaultError? = { _ in nil }) async throws -> ChangeReport {
         guard passwords.values.allSatisfy({ !$0.isEmpty }) else {
             throw VaultError.invalidInput("Enter your master password.")
         }
@@ -129,7 +146,7 @@ extension RelicCLIClient: SessionClient {
         return try await report(redacting: passwords.values.map { $0.reveal() }, formCodes: formCodes, naming: { error in
             // CLI 0.16.1 has no code for it, only this sentence.
             error.code == "password_incorrect" || (error.code == "failed" && error.message == "Incorrect password.")
-                ? .typedPasswordIncorrect : nil
+                ? .typedPasswordIncorrect : naming(error)
         }) {
             try await execute(arguments: arguments, input: payload, timeout: limits.timeout(requests: requests),
                               outputLimit: limits.changeOutputLimit)
