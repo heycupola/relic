@@ -66,7 +66,7 @@ export default function ProjectActivityPage() {
             back={{ href: "/dashboard/activity", label: t("team.all") }}
             title={activity?.project.name}
           />
-          <div className="grid min-h-dvh grid-cols-1 gap-px xl:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="grid min-h-dvh grid-cols-1 gap-px xl:grid-cols-[minmax(0,1fr)_21rem] min-[120rem]:grid-cols-[minmax(0,1fr)_26rem]">
             <div className="grid min-w-0">
               <CardSkeleton label={t("team.timeline")} rows={8} />
             </div>
@@ -97,7 +97,7 @@ export default function ProjectActivityPage() {
             }
           />
 
-          <div className="grid grid-cols-1 gap-px xl:grid-cols-[minmax(0,1fr)_21rem]">
+          <div className="grid grid-cols-1 gap-px xl:grid-cols-[minmax(0,1fr)_21rem] min-[120rem]:grid-cols-[minmax(0,1fr)_26rem]">
             <div className="flex min-w-0 flex-col gap-px">
               <ActivityLogsCard
                 logs={logsWithActors}
