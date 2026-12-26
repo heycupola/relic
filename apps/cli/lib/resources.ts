@@ -1,6 +1,4 @@
 import * as p from "@clack/prompts";
-import ora, { type Ora } from "ora";
-import pc from "picocolors";
 import {
   getApi,
   type Environment,
@@ -18,8 +16,11 @@ import {
   PROJECT_ID_REQUIRED_MESSAGE,
   resolveProjectIdWithConfig,
 } from "./cli";
-import { type JsonErrorCode, printJsonError } from "./json";
+import { type Failure, toJsonFailure } from "./failure";
+import { type JsonErrorCode, type JsonErrorDetails, printJsonError } from "./json";
+import ora, { type Ora } from "./spinner";
 import { exitWithTelemetry } from "./telemetry";
+import * as ui from "./ui";
 
 export type ResourceApi = Pick<
   ProtectedApi,
@@ -29,6 +30,7 @@ export type ResourceApi = Pick<
   | "createProject"
   | "updateProject"
   | "archiveProject"
+  | "unarchiveProject"
   | "listOrganizations"
   | "moveProjectToOrganization"
   | "getProjectEnvironments"
@@ -70,6 +72,7 @@ export class ResourceCommandError extends Error {
   constructor(
     message: string,
     readonly code: JsonErrorCode = "failed",
+    readonly details: JsonErrorDetails = {},
   ) {
     super(message);
     this.name = "ResourceCommandError";
@@ -186,7 +189,7 @@ export async function resolveManagedProject(
   if (shared.some((project) => projectMatches(project, ref))) {
     throw new ResourceCommandError(
       `Project "${ref}" is shared with you. Only the project owner or an organization admin can change it.`,
-      "invalid_option",
+      "permission_denied",
     );
   }
 
@@ -279,8 +282,10 @@ export async function confirmAction(
   return await deps.confirm(message);
 }
 
-export function toResourceError(err: unknown): { code: JsonErrorCode; message: string } {
-  if (err instanceof ResourceCommandError) return { code: err.code, message: err.message };
+export function toResourceError(err: unknown): Failure {
+  if (err instanceof ResourceCommandError) {
+    return { code: err.code, message: err.message, ...err.details };
+  }
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
   const parsed = parseConvexError(err);
   const codeByConvex: Record<string, JsonErrorCode> = {
@@ -298,14 +303,15 @@ export async function reportResourceError(
   spinner: Ora | null,
   deps: Pick<ResourceCommandDeps, "exit">,
 ): Promise<never> {
-  const { code, message } = toResourceError(err);
+  const failure = toResourceError(err);
+  const { message } = failure;
   if (json) {
     spinner?.stop();
-    printJsonError(code, message);
+    printJsonError(toJsonFailure(err, failure));
   } else if (spinner) {
-    spinner.fail(pc.red(message));
+    spinner.fail(message);
   } else {
-    console.error(pc.red(message));
+    ui.err.fail(message);
   }
   return deps.exit(1);
 }

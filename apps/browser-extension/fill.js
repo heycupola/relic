@@ -1,3 +1,5 @@
+import { FILL_HOST, needsSetup } from "./host.js";
+
 // Chrome serializes this function into the isolated world. Only a boolean leaves the page.
 export function loginForm(origin, nonce, step, login) {
   const page = window.document;
@@ -133,6 +135,11 @@ function validField(value, limit) {
   );
 }
 
+/**
+ * Fills one approved login. Resolves to "filled", or to why nothing was written:
+ * "form" (no supported form), "changed" (the page or window changed), "refused" (canceled or
+ * no match, which the host does not tell apart), "setup" (no host) or "failed".
+ */
 export async function fillLogin(api, tab) {
   const origin = site(tab);
   const nonce = crypto.randomUUID();
@@ -163,30 +170,29 @@ export async function fillLogin(api, tab) {
     return top.documentId;
   }
 
-  if (!origin || !(await active())) return false;
-  documentId = await run("pin");
-  if (!documentId || !(await active())) return false;
+  if (!origin || !(await active())) return "changed";
+  documentId = await run("pin").catch(() => null);
+  if (!documentId) return "form";
+  if (!(await active())) return "changed";
   let timer;
   const reply = await Promise.race([
-    api.runtime.sendNativeMessage("com.withrelic.browser_fill", {
-      method: "vault.fill",
-      origin,
-      documentId,
-    }),
+    api.runtime
+      .sendNativeMessage(FILL_HOST, { method: "vault.fill", origin, documentId })
+      .catch((error) => (needsSetup(error) ? "setup" : null)),
     new Promise((resolve) => {
       timer = setTimeout(() => resolve(null), 90_000);
     }),
   ]).finally(() => clearTimeout(timer));
+  if (reply === "setup") return "setup";
+  if (reply?.ok === false) return "refused";
   if (
     !reply ||
     Object.keys(reply).length !== 2 ||
     !validField(reply.username, 256) ||
-    !validField(reply.password, 4096) ||
-    !(await active()) ||
-    !(await run("check")) ||
-    !(await active())
+    !validField(reply.password, 4096)
   ) {
-    return false;
+    return "failed";
   }
-  return (await run("fill", reply)) === documentId;
+  if (!(await active()) || !(await run("check")) || !(await active())) return "changed";
+  return (await run("fill", reply)) === documentId ? "filled" : "changed";
 }

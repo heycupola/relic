@@ -37,6 +37,7 @@ mock.module("../lib/api", () => ({
   ProPlanRequiredError,
 }));
 
+const realCliCrypto = { ...(await import("../lib/crypto")) };
 mock.module("../lib/crypto", () => ({
   decryptSecrets: mockDecryptSecrets,
   getProjectKey: mock(),
@@ -52,6 +53,7 @@ mock.module("@repo/crypto", () => ({
 afterAll(() => {
   mock.module("@repo/crypto", () => realCrypto);
   mock.module("../lib/api", () => realApi);
+  mock.module("../lib/crypto", () => realCliCrypto);
 });
 
 const { prepareSecretsWithServiceToken } = await import("./run");

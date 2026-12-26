@@ -1,15 +1,21 @@
-import { AuthenticationError, validateSession } from "@repo/auth";
+import { AuthenticationError, AuthNetworkError, validateSession } from "@repo/auth";
 import { ConvexError } from "convex/values";
-import type { Ora } from "ora";
-import pc from "picocolors";
 import { findConfig } from "./config";
+import type { Ora } from "./spinner";
 import { exitWithTelemetry } from "./telemetry";
+import { err, type Printer } from "./ui";
 
 export const NOT_LOGGED_IN_MESSAGE = "Not logged in. Run `relic login` first.";
 export const NO_PASSWORD_MESSAGE =
   "No password set. Run `relic` to open the TUI and set up your password first.";
 export const NO_KEYS_MESSAGE =
   "No encryption keys found. Run `relic` to open the TUI and set up your keys first.";
+/** The wording of `relic import`. */
+export const NO_PASSWORD_AVAILABLE_MESSAGE =
+  "No password available. Run `relic` to set up or unlock your password.";
+/** The wording of `relic history --reveal`. */
+export const NO_KEYS_HISTORY_MESSAGE =
+  "No encryption keys found. Run 'relic' to set up your keys first.";
 export const PROJECT_ID_REQUIRED_MESSAGE =
   "Project ID is required. Use `--project <id>`, set `RELIC_PROJECT_ID`, or run `relic init`.";
 
@@ -18,21 +24,24 @@ export function getErrorMessage(err: unknown, fallback?: string): string {
   return fallback ?? String(err);
 }
 
-export function parseConvexError(err: unknown): { code?: string; message: string } {
-  if (err instanceof ConvexError) {
-    let data = err.data;
-    while (typeof data === "string") {
-      try {
-        data = JSON.parse(data);
-      } catch {
-        break;
-      }
-    }
-    if (typeof data === "object" && data !== null) {
-      const d = data as { code?: string; message?: string };
-      return { code: d.code, message: d.message ?? err.message };
+/** What the server put into its error: a code, a message, and sometimes more. */
+export function convexErrorData(err: unknown): Record<string, unknown> | null {
+  if (!(err instanceof ConvexError)) return null;
+  let data = err.data;
+  while (typeof data === "string") {
+    try {
+      data = JSON.parse(data);
+    } catch {
+      break;
     }
   }
+  return typeof data === "object" && data !== null ? (data as Record<string, unknown>) : null;
+}
+
+export function parseConvexError(err: unknown): { code?: string; message: string } {
+  const data = convexErrorData(err) as { code?: string; message?: string } | null;
+  if (data && err instanceof Error)
+    return { code: data.code, message: data.message ?? err.message };
   return { message: getErrorMessage(err) };
 }
 
@@ -47,6 +56,8 @@ export function formatRunErrorMessage(err: unknown): string {
 
 /** True only for real authentication failures (local session/JWT or a backend UNAUTHORIZED). */
 export function isAuthError(err: unknown): boolean {
+  // A refresh that could not reach the server says nothing about the session.
+  if (err instanceof AuthNetworkError) return false;
   if (err instanceof AuthenticationError) return true;
   return parseConvexError(err).code === "UNAUTHORIZED";
 }
@@ -56,9 +67,9 @@ export async function hasActiveSession(): Promise<boolean> {
   return session.isValid && !session.isExpired;
 }
 
-export function printNotLoggedIn(): void {
-  console.error(pc.yellow("Not logged in"));
-  console.error(pc.dim("Run `relic login` to authenticate"));
+/** Says it on stderr, or on the stream a command already reports to. */
+export function printNotLoggedIn(to: Printer = err): void {
+  to.fail(NOT_LOGGED_IN_MESSAGE);
 }
 
 export function resolveProjectIdFromEnv(projectId?: string): string | null {
@@ -77,15 +88,12 @@ export async function failWithUpgradePrompt(
   message: string,
   upgradeUrl: string,
 ): Promise<never> {
-  spinner.fail(pc.red(message));
-  console.error();
-  console.error(pc.dim("  Upgrade at: ") + pc.underline(upgradeUrl));
-  console.error();
+  spinner.fail(message);
 
   if (process.stdin.isTTY) {
     const readline = await import("node:readline");
     const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
-    console.error(pc.dim("  Press Enter to open the upgrade page, or Ctrl+C to exit."));
+    err.detail(`Press Enter to open ${upgradeUrl}, or Ctrl+C to exit`);
     await new Promise<void>((resolve) =>
       rl.once("line", () => {
         rl.close();
@@ -94,6 +102,8 @@ export async function failWithUpgradePrompt(
     );
     const openModule = await import("open");
     await openModule.default(upgradeUrl);
+  } else {
+    err.detail(`Upgrade at ${upgradeUrl}`);
   }
 
   return exitWithTelemetry(1);

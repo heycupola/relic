@@ -2,6 +2,8 @@ import {
   ADD_ON_PRICES_USD,
   type BillingInterval,
   GRACE_PERIOD_DAYS,
+  getTeamMonthlyPrice,
+  getTeamSeats,
   MAX_API_KEYS_PER_USER,
   MAX_SERVICE_ACCOUNTS_PER_PROJECT,
   PLAN_PRICES_USD,
@@ -31,6 +33,8 @@ export const EXTRA_COLLABORATOR_PRICE_USD = ADD_ON_PRICES_USD.share;
 export const MAX_API_KEYS = MAX_API_KEYS_PER_USER;
 export {
   GRACE_PERIOD_DAYS,
+  getTeamMonthlyPrice,
+  getTeamSeats,
   MAX_SERVICE_ACCOUNTS_PER_PROJECT,
   PRO_TRIAL_DAYS,
   PRO_YEARLY_PRICE_USD,

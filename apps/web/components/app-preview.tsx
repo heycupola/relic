@@ -3,14 +3,21 @@
 import { Play, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { useI18n, type MessageKey } from "@/lib/i18n";
+import { trackWebEvent } from "@/lib/posthog";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
 
-const demos: { name: MessageKey; src: string; label: MessageKey }[] = [
-  { name: "home.overview", src: "/videos/demo.mp4", label: "home.overviewDemo" },
-  { name: "home.editor", src: "/videos/editor-demo.mp4", label: "home.editorDemo" },
-  { name: "home.sharing", src: "/videos/collaboration-demo.mp4", label: "home.sharingDemo" },
-  { name: "home.features", src: "/videos/cicd-demo.mp4", label: "home.ciDemo" },
+// `id` names the demo in analytics. It stays the same in every language.
+const demos: { id: string; name: MessageKey; src: string; label: MessageKey }[] = [
+  { id: "overview", name: "home.overview", src: "/videos/demo.mp4", label: "home.overviewDemo" },
+  { id: "editor", name: "home.editor", src: "/videos/editor-demo.mp4", label: "home.editorDemo" },
+  {
+    id: "sharing",
+    name: "home.sharing",
+    src: "/videos/collaboration-demo.mp4",
+    label: "home.sharingDemo",
+  },
+  { id: "ci", name: "home.features", src: "/videos/cicd-demo.mp4", label: "home.ciDemo" },
 ];
 
 export function AppPreview() {
@@ -20,6 +27,7 @@ export function AppPreview() {
   const [failed, setFailed] = useState(false);
 
   const play = (demo: (typeof demos)[number]) => {
+    trackWebEvent("web_demo_opened", { demo: demo.id });
     setActive(demo);
     setFailed(false);
     if (!dialog.current?.open) dialog.current?.showModal();

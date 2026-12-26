@@ -1,6 +1,5 @@
 import { initLogger, isFirstRun, saveTelemetryPreference } from "@repo/logger";
-import { Command, CommanderError, Help, Option } from "commander";
-import pc from "picocolors";
+import { Command, CommanderError, Option } from "commander";
 import { registerAccessCommands } from "./commands/access";
 import { registerBrowserCommands } from "./commands/browser";
 import check, { type CheckOptions } from "./commands/check";
@@ -14,8 +13,9 @@ import { type GuardScanOptions, guardInstall, guardScan, guardUninstall } from "
 import { history, rollback } from "./commands/history";
 import importSecrets, { type ImportOptions } from "./commands/import";
 import init from "./commands/init";
+import { registerLimitsCommand } from "./commands/limits";
 import login from "./commands/login";
-import logout from "./commands/logout";
+import logout, { type LogoutOptions } from "./commands/logout";
 import { registerMemberCommands } from "./commands/member";
 import { registerPasswordCommands } from "./commands/password";
 import { registerProfileCommands } from "./commands/profile";
@@ -42,13 +42,23 @@ import {
 } from "./commands/service-account";
 import shell from "./commands/shell";
 import { telemetryDisable, telemetryEnable, telemetryStatus } from "./commands/telemetry";
+import { registerThemeCommand } from "./commands/theme";
 import { registerTimelineCommands } from "./commands/timeline";
 import upgrade from "./commands/upgrade";
 import { registerVaultCommands } from "./commands/vault";
-import whoami from "./commands/whoami";
+import whoami, { type WhoamiOptions } from "./commands/whoami";
 import { type LaunchFlags, resolveLaunchFlags } from "./lib/delivery";
+import {
+  createHelpFormatter,
+  firstRunText,
+  helpColors,
+  parseErrorMessage,
+  wantsJson,
+} from "./lib/help";
+import { printJsonError } from "./lib/json";
 import { ProfileError } from "./lib/profiles";
 import type { PushOptions } from "./lib/push/types";
+import * as ui from "./lib/ui";
 import type { McpOptions } from "./mcp/agent";
 import { APPROVAL_MODES, DEFAULT_APPROVAL_MODE } from "./mcp/approval";
 import pkg from "./package.json";
@@ -70,33 +80,14 @@ if (process.argv[2] === "browser-fill") {
 await initLogger();
 
 if (isFirstRun()) {
-  console.error();
-  console.error(`  ${pc.bold("relic")} ${pc.dim(`v${pkg.version}`)}`);
-  console.error(`  ${pc.dim(pkg.description)}`);
-  console.error();
-  console.error(`  ${pc.green("✓")} ${pc.dim("Ready to use")}`);
-  console.error();
-  console.error(`  ${pc.dim("Get started:")}`);
-  console.error(
-    `    ${pc.dim("$")} ${pc.cyan("relic login")}       ${pc.dim("Sign in to your account")}`,
-  );
-  console.error(`    ${pc.dim("$")} ${pc.cyan("relic")}             ${pc.dim("Create a project")}`);
-  console.error(
-    `    ${pc.dim("$")} ${pc.cyan("relic init")}        ${pc.dim("Link this directory")}`,
-  );
-  console.error(`    ${pc.dim("$")} ${pc.cyan("relic --help")}      ${pc.dim("See all commands")}`);
-  console.error();
-  console.error(
-    `  ${pc.dim("Relic collects anonymous usage data. Run")} ${pc.white("relic telemetry disable")} ${pc.dim("to opt out.")}`,
-  );
-  console.error();
+  process.stderr.write(firstRunText(pkg));
   saveTelemetryPreference(true);
 }
 
 const COMMAND_GROUPS = [
   {
     label: "Auth",
-    commands: ["login", "logout", "whoami", "password"],
+    commands: ["login", "logout", "whoami", "limits", "password"],
   },
   {
     label: "Projects",
@@ -139,73 +130,29 @@ const COMMAND_GROUPS = [
   },
   {
     label: "Tools",
-    commands: ["mcp", "telemetry", "version", "upgrade"],
+    commands: ["mcp", "theme", "telemetry", "version", "upgrade"],
   },
 ];
 
-function formatCustomHelp(): string {
-  const lines: string[] = [];
-
-  lines.push("");
-  lines.push(`  ${pc.bold("relic")} ${pc.dim(`v${pkg.version}`)}`);
-  lines.push(`  ${pc.dim(pkg.description)}`);
-  lines.push("");
-  lines.push(`  ${pc.white("Usage")}  ${pc.dim("$")} relic ${pc.dim("<command> [options]")}`);
-  lines.push("");
-
-  const cmdMap = new Map<string, { name: string; desc: string }>();
-  for (const cmd of program.commands) {
-    cmdMap.set(cmd.name(), { name: cmd.name(), desc: cmd.description() });
-  }
-
-  for (const group of COMMAND_GROUPS) {
-    lines.push(`  ${pc.white(group.label)}`);
-    for (const name of group.commands) {
-      const cmd = cmdMap.get(name);
-      if (cmd) {
-        lines.push(`    ${pc.cyan(cmd.name.padEnd(18))}${pc.dim(cmd.desc)}`);
-      }
-    }
-    lines.push("");
-  }
-
-  lines.push(`  ${pc.white("Options")}`);
-  lines.push(`    ${pc.cyan("-V, --version".padEnd(18))}${pc.dim("Show version number")}`);
-  lines.push(`    ${pc.cyan("-h, --help".padEnd(18))}${pc.dim("Show this help message")}`);
-  lines.push("");
-
-  lines.push(`  ${pc.white("Examples")}`);
-  lines.push(`    ${pc.dim("$")} relic login`);
-  lines.push(`    ${pc.dim("$")} relic init`);
-  lines.push(`    ${pc.dim("$")} relic dev`);
-  lines.push(`    ${pc.dim("$")} relic run -e development --profile api -- bun dev`);
-  lines.push(`    ${pc.dim("$")} relic run -e production -- npm start`);
-  lines.push(`    ${pc.dim("$")} relic shell -e development`);
-  lines.push(`    ${pc.dim("$")} relic push -e production --target vercel --dry-run`);
-  lines.push(`    ${pc.dim("$")} relic check -e production --scan`);
-  lines.push(`    ${pc.dim("$")} relic mcp --mode check`);
-  lines.push("");
-
-  lines.push(`  ${pc.dim("https://docs.withrelic.com")}`);
-  lines.push("");
-
-  return lines.join("\n");
-}
-
-const defaultFormatHelp = Help.prototype.formatHelp;
+const EXAMPLES = [
+  "relic login",
+  "relic init",
+  "relic dev",
+  "relic run -e development --profile api -- bun dev",
+  "relic run -e production -- npm start",
+  "relic shell -e development",
+  "relic push -e production --target vercel --dry-run",
+  "relic check -e production --scan",
+  "relic mcp --mode check",
+];
 
 async function loadTui() {
   try {
     const tuiEntry = new URL("../../packages/tui/index.tsx", import.meta.url).href;
     await import(tuiEntry);
   } catch {
-    console.error(
-      pc.red(pc.bold("\n  TUI is not available in standalone binary installations.\n")),
-    );
-    console.error(
-      pc.dim("  Use CLI commands instead. Run ") +
-        pc.white("relic --help") +
-        pc.dim(" to see available commands.\n"),
+    ui.err.fail(
+      "The terminal UI is not available in standalone binary installations. Run `relic --help` to see the commands.",
     );
     process.exit(1);
   }
@@ -214,18 +161,24 @@ async function loadTui() {
 const program = new Command()
   .name("relic")
   .description(pkg.description)
-  .version(pkg.version)
+  .version(pkg.version, "-V, --version", "Show the version")
+  .helpOption("-h, --help", "Show help")
+  // Gives the `help` command of every group its description, without adding one to the root.
+  .helpCommand("help [command]", "Show help for a command")
+  .helpCommand(false)
   .enablePositionalOptions()
   .exitOverride()
   .configureHelp({
-    formatHelp: (cmd, helper) => {
-      if (!cmd.parent) {
-        return formatCustomHelp();
-      }
-      return defaultFormatHelp.call(helper, cmd, helper);
-    },
+    formatHelp: createHelpFormatter({
+      version: pkg.version,
+      description: pkg.description,
+      groups: COMMAND_GROUPS,
+      examples: EXAMPLES,
+      docs: "https://docs.withrelic.com",
+    }),
   })
   .configureOutput({
+    ...helpColors,
     outputError: () => {
       /* suppressed */
     },
@@ -241,8 +194,13 @@ program
   .command("logout")
   .description("Clear authentication")
   .option("--clear-receipts", "Also remove your local deployment receipts")
-  .action(logout);
-program.command("whoami").description("Show current user").action(whoami);
+  .option("--json", "Output machine-readable JSON")
+  .action((options: LogoutOptions) => logout(options));
+program
+  .command("whoami")
+  .description("Show current user")
+  .option("--json", "Output machine-readable JSON")
+  .action((options: WhoamiOptions) => whoami(options));
 program
   .command("projects")
   .description("List all projects")
@@ -264,6 +222,8 @@ registerDevCommands(program);
 registerMemberCommands(program);
 registerOrgCommands(program);
 registerPasswordCommands(program);
+registerLimitsCommand(program);
+registerThemeCommand(program);
 
 const telemetryCmd = program
   .command("telemetry")
@@ -286,13 +246,15 @@ saCmd
   .option("--oidc-issuer <url>", "OIDC issuer URL (advanced, prefer --github or --gitlab)")
   .option("--oidc-subject <pattern>", "OIDC subject pattern (advanced)")
   .option("--oidc-audience <aud>", "OIDC audience (default: relic)")
+  .option("--json", "Output machine-readable JSON")
   .action((options: ServiceAccountCreateOptions) => serviceAccountCreate(options));
 
 saCmd
   .command("list")
   .description("List service accounts for a project")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
-  .action((options: { project?: string }) => serviceAccountList(options));
+  .option("--json", "Output machine-readable JSON")
+  .action((options: { project?: string; json?: boolean }) => serviceAccountList(options));
 
 saCmd
   .command("revoke")
@@ -300,6 +262,7 @@ saCmd
   .option("-n, --name <name>", "Service account name to revoke")
   .option("--id <id>", "Service account ID to revoke (use when several share a name)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--json", "Output machine-readable JSON")
   .action((options: ServiceAccountRevokeOptions) => serviceAccountRevoke(options));
 
 const rotationCmd = program
@@ -332,10 +295,17 @@ rotationCmd
   .option("-e, --environment <name>", "Environment name (required)")
   .option("-f, --folder <name>", "Folder name (optional, only with KEY)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--json", "Output as JSON")
   .action(
     (
       key: string | undefined,
-      options: { every: string; environment?: string; folder?: string; project?: string },
+      options: {
+        every: string;
+        environment?: string;
+        folder?: string;
+        project?: string;
+        json?: boolean;
+      },
     ) => {
       rotationSet(key, options);
     },
@@ -348,10 +318,11 @@ rotationCmd
   .option("-e, --environment <name>", "Environment name (required)")
   .option("-f, --folder <name>", "Folder name (optional, only with KEY)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--json", "Output as JSON")
   .action(
     (
       key: string | undefined,
-      options: { environment?: string; folder?: string; project?: string },
+      options: { environment?: string; folder?: string; project?: string; json?: boolean },
     ) => {
       rotationClear(key, options);
     },
@@ -404,13 +375,15 @@ program
   .addHelpText(
     "after",
     `
-Start in a linked project after 'relic login':
-  relic mcp --mode check                 Check only the names an agent asks about
-  relic mcp --mode review -f api         Approve the exact command and keys before each run
+Start it in a linked project, after \`relic login\`.
 
-Without --mode, the original tools can list projects and, after you approve each run,
-run commands with best-effort output redaction. --approval off skips the prompt.
-Configure your client at https://withrelic.com/agents`,
+Examples:
+  $ relic mcp --mode check           Check only the names an agent asks about
+  $ relic mcp --mode review -f api   Approve the command and keys before each run
+
+Without --mode, the original tools can list projects and, after you approve
+each run, run commands with best-effort output redaction. --approval off skips
+the prompt. Configure your client at https://withrelic.com/agents`,
   )
   .action(async (options: McpOptions) => {
     const { startMcpServer, McpSetupError } = await import("./mcp/server");
@@ -418,7 +391,7 @@ Configure your client at https://withrelic.com/agents`,
       await startMcpServer(options);
     } catch (err) {
       if (!(err instanceof McpSetupError)) throw err;
-      console.error(pc.red(`Relic MCP: ${err.message}`));
+      ui.err.fail(`Relic MCP: ${err.message}`);
       process.exitCode = 1;
     }
   });
@@ -516,6 +489,7 @@ program
   .option("--vercel-target <target>", "production, preview, or development (vercel source)")
   .option("--op-item <item>", "1Password item name or ID (1password source)")
   .option("--op-vault <vault>", "1Password vault (1password source)")
+  .option("--json", "Print the result as JSON (needs --dry-run or --yes)")
   .action((source: string | undefined, options: ImportOptions) => importSecrets(source, options));
 
 const collect = (value: string, previous: string[] = []) => [...previous, value];
@@ -665,6 +639,8 @@ program
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
   .option("--grant <id>", "Use a specific approved access grant for a protected environment")
   .option("--reveal", "Decrypt values locally and print them")
+  .option("--audit", "With --reveal, record the read in the project's activity log")
+  .option("--version <version>", "Reveal only this version (needs --reveal)")
   .option("--json", "Print machine-readable JSON")
   .option("-y, --yes", "Skip the --reveal confirmation")
   .argument("<key>", "Secret key")
@@ -677,6 +653,8 @@ program
         project?: string;
         grant?: string;
         reveal?: boolean;
+        audit?: boolean;
+        version?: string;
         json?: boolean;
         yes?: boolean;
       },
@@ -690,6 +668,7 @@ program
   .requiredOption("--to <version>", "Version to restore (see relic history)")
   .option("-f, --folder <name>", "Folder name (optional)")
   .option("-p, --project <id>", "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)")
+  .option("--json", "Print machine-readable JSON (needs --yes)")
   .option("-y, --yes", "Skip the confirmation prompt")
   .argument("<key>", "Secret key")
   .action(
@@ -700,6 +679,7 @@ program
         to: string;
         folder?: string;
         project?: string;
+        json?: boolean;
         yes?: boolean;
       },
     ) => rollback(key, options),
@@ -718,7 +698,7 @@ try {
   await program.parseAsync();
 } catch (err) {
   if (err instanceof ProfileError) {
-    console.error(pc.red(`Error: ${err.message}`));
+    ui.err.fail(err.message);
     process.exit(1);
   }
   if (err instanceof CommanderError) {
@@ -730,43 +710,10 @@ try {
       process.exit(err.exitCode);
     }
 
-    const cleanMessage = err.message.replace(/^error:\s*/i, "");
-    console.error();
-
-    if (err.code === "commander.excessArguments") {
-      const excess = err.message.match(/got \d+: (.+?)\.?$/)?.[1];
-      console.error(
-        `  ${pc.red(pc.bold("Unexpected argument:"))} ${pc.white(excess ?? cleanMessage)}`,
-      );
-    } else if (err.code === "commander.unknownCommand") {
-      const unknown =
-        err.message.match(/'(.+?)'/)?.[1] ??
-        process.argv.find(
-          (arg) => !arg.startsWith("-") && arg !== process.argv[0] && arg !== process.argv[1],
-        );
-      console.error(`  ${pc.red(pc.bold("Unknown command:"))} ${pc.white(unknown ?? "unknown")}`);
-      console.error();
-      console.error(pc.dim("  Available commands:\n"));
-      for (const cmd of program.commands) {
-        console.error(`    ${pc.cyan(cmd.name().padEnd(18))}${pc.dim(cmd.description())}`);
-      }
-    } else if (err.code === "commander.missingArgument") {
-      console.error(`  ${pc.red(pc.bold("Missing argument:"))} ${pc.dim(cleanMessage)}`);
-    } else if (err.code === "commander.missingMandatoryOptionValue") {
-      console.error(`  ${pc.red(pc.bold("Missing required option:"))} ${pc.dim(cleanMessage)}`);
-    } else if (err.code === "commander.optionMissingArgument") {
-      console.error(`  ${pc.red(pc.bold("Option missing argument:"))} ${pc.dim(cleanMessage)}`);
-    } else if (err.code === "commander.unknownOption" && process.argv.slice(2).includes("run")) {
-      console.error(`  ${pc.red(pc.bold("Error:"))} ${pc.dim(cleanMessage)}`);
-      console.error(
-        `\n  ${pc.dim("If this option is meant for your command, put it after")} ${pc.white("--")}${pc.dim(":")}`,
-      );
-      console.error(`    ${pc.dim("$")} relic run -e <environment> -- <command> --your-flag`);
-    } else {
-      console.error(`  ${pc.red(pc.bold("Error:"))} ${pc.dim(cleanMessage)}`);
-    }
-
-    console.error(`\n  ${pc.dim(`Run ${pc.white("relic --help")} for more information.`)}\n`);
+    const argv = process.argv.slice(2);
+    const message = parseErrorMessage(err, program, argv);
+    ui.err.fail(message);
+    if (wantsJson(program, argv)) printJsonError("invalid_option", message);
     process.exit(1);
   }
 

@@ -15,7 +15,9 @@ import {
   LOCALE_AUTO,
   LOCALE_COOKIE,
   localeDirection,
+  localizePath,
   resolveLocale,
+  splitLocalePath,
   type Locale,
 } from "./locales";
 import {
@@ -36,6 +38,8 @@ export type Translate = (key: MessageKey, values?: TranslationValues) => string;
 interface I18nContextValue {
   locale: Locale;
   preference: Locale | typeof LOCALE_AUTO;
+  /** The language of the localized address the reader came in on, such as /de. */
+  urlLocale: Locale | null;
   t: Translate;
   messages: Messages;
   setPreference: (preference: Locale | typeof LOCALE_AUTO) => Promise<void>;
@@ -44,6 +48,7 @@ interface I18nContextValue {
 const fallback: I18nContextValue = {
   locale: DEFAULT_LOCALE,
   preference: LOCALE_AUTO,
+  urlLocale: null,
   messages: englishMessages,
   t: (key, values) => translateFrom(englishMessages, key, values),
   setPreference: async () => {},
@@ -68,11 +73,13 @@ function browserLocale(): Locale {
 export function I18nProvider({
   locale,
   preference,
+  urlLocale = null,
   messages,
   children,
 }: {
   locale: Locale;
   preference: Locale | typeof LOCALE_AUTO;
+  urlLocale?: Locale | null;
   messages: Messages;
   children: ReactNode;
 }) {
@@ -85,25 +92,43 @@ export function I18nProvider({
     [currentMessages],
   );
 
-  const setPreference = useCallback(async (next: Locale | typeof LOCALE_AUTO) => {
-    writeLocaleCookie(next);
-    const resolved = next === LOCALE_AUTO ? browserLocale() : next;
-    const nextMessages = await loadMessages(resolved);
-    setCurrentPreference(next);
-    setCurrentLocale(resolved);
-    setCurrentMessages(nextMessages);
-    applyDocumentLocale(resolved);
-  }, []);
+  const setPreference = useCallback(
+    async (next: Locale | typeof LOCALE_AUTO) => {
+      writeLocaleCookie(next);
+      if (urlLocale) {
+        // The reader came in on the address of a language, and the pages they have seen since
+        // are kept in it. So the choice loads the page again: at the address of the new language,
+        // or at the plain address for English and for the browser's language.
+        if (next === urlLocale) return;
+        const { pathname, search, hash } = window.location;
+        const address = localizePath(
+          splitLocalePath(pathname).path,
+          next === LOCALE_AUTO ? null : next,
+        );
+        if (address === pathname) window.location.reload();
+        else window.location.assign(`${address}${search}${hash}`);
+        return;
+      }
+      const resolved = next === LOCALE_AUTO ? browserLocale() : next;
+      const nextMessages = await loadMessages(resolved);
+      setCurrentPreference(next);
+      setCurrentLocale(resolved);
+      setCurrentMessages(nextMessages);
+      applyDocumentLocale(resolved);
+    },
+    [urlLocale],
+  );
 
   const value = useMemo<I18nContextValue>(
     () => ({
       locale: currentLocale,
       preference: currentPreference,
+      urlLocale,
       messages: currentMessages,
       t,
       setPreference,
     }),
-    [currentLocale, currentPreference, currentMessages, t, setPreference],
+    [currentLocale, currentPreference, urlLocale, currentMessages, t, setPreference],
   );
 
   return <I18nContext.Provider value={value}>{children}</I18nContext.Provider>;
@@ -111,6 +136,15 @@ export function I18nProvider({
 
 export function useI18n() {
   return useContext(I18nContext);
+}
+
+/**
+ * Turns the address of a page into its address in the language the reader came in on. A reader
+ * who came in on /de goes on to /de/download, so the pages of one language link to each other.
+ */
+export function useLocalePath() {
+  const { urlLocale } = useI18n();
+  return useCallback((href: string) => localizePath(href, urlLocale), [urlLocale]);
 }
 
 export function Trans({ id, values }: { id: MessageKey; values?: Record<string, ReactNode> }) {

@@ -1,7 +1,7 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { findActiveShare, findUser, listActiveOwnedProjects } from "./data";
-import { createError, ErrorCode, permissionError } from "./errors";
+import { CHOOSE_PLAN_URL, createError, ErrorCode, permissionError } from "./errors";
 import {
   findOrganizationMember,
   getOrganizationPlanState,
@@ -32,9 +32,11 @@ export function assertPlanAllowsWrites(account: PlanFields | null, isOwnAccount 
   createError({
     code: ErrorCode.PRO_PLAN_REQUIRED,
     message: isOwnAccount
-      ? "Your account has no active plan, so it is read-only. You can still read and export your secrets. Choose a plan at https://withrelic.com/dashboard?action=upgrade to make changes."
+      ? `Your account has no active plan, so it is read-only. You can still read and export your secrets. Choose a plan at ${CHOOSE_PLAN_URL} to make changes.`
       : "The project owner has no active plan, so this project is read-only.",
     severity: ErrorSeverity.Medium,
+    // A collaborator can't choose the owner's plan, so only the account itself gets the link.
+    ...(isOwnAccount ? { metadata: { upgradeUrl: CHOOSE_PLAN_URL } } : {}),
   });
 }
 

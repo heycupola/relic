@@ -1,4 +1,6 @@
-import type { Environment, Folder, ProjectListItem, ProtectedApi } from "./api";
+import type { Environment, Folder, OrganizationAccess, ProjectListItem, ProtectedApi } from "./api";
+import { parseConvexError } from "./cli";
+import { sharedFailure } from "./failure";
 
 export type EnvironmentWithFolders = Environment & { folders: Folder[] };
 
@@ -6,11 +8,19 @@ export type ProjectSummary = ProjectListItem & { isShared: boolean };
 
 export interface ProjectWithDetails extends ProjectSummary {
   environments: EnvironmentWithFolders[];
+  /** Null for a project without an organization, and when it could not be loaded. */
+  organizationAccess?: OrganizationAccess | null;
+  /** The first error, when something of this project could not be loaded. */
+  loadError?: string;
 }
 
 export type ProjectTreeApi = Pick<
   ProtectedApi,
-  "listProjects" | "listSharedProjects" | "getProjectEnvironments" | "getEnvironmentData"
+  | "listProjects"
+  | "listSharedProjects"
+  | "getProject"
+  | "getProjectEnvironments"
+  | "getEnvironmentData"
 >;
 
 export async function listAllProjects(
@@ -23,6 +33,16 @@ export async function listAllProjects(
   ];
 }
 
+/** Throws what every command shares, and returns the message of a failure of this request alone. */
+function loadErrorMessage(err: unknown): string {
+  if (sharedFailure(err)) throw err;
+  return parseConvexError(err).message;
+}
+
+/**
+ * A project that loads only in part keeps what it has, with the first error in `loadError`.
+ * An archived or restricted project is refused by the server, which is its state and not an error.
+ */
 export async function loadProjectTree(
   api: ProjectTreeApi,
   onStage?: (stage: "environments" | "folders") => void,
@@ -33,24 +53,48 @@ export async function loadProjectTree(
   onStage?.("environments");
   const withEnvironments = await Promise.all(
     projects.map(async (project) => {
-      const environments = await api.getProjectEnvironments(project.id).catch(() => []);
-      return { ...project, environments };
+      const errors: string[] = [];
+      const [environments, organizationAccess] = await Promise.all([
+        api.getProjectEnvironments(project.id).catch((err): Environment[] => {
+          errors.push(loadErrorMessage(err));
+          return [];
+        }),
+        // The server refuses this request for an archived project.
+        project.organizationId && !project.isArchived
+          ? api
+              .getProject(project.id)
+              .then((details) => details.organizationAccess ?? null)
+              .catch((err) => {
+                errors.push(loadErrorMessage(err));
+                return null;
+              })
+          : null,
+      ]);
+      return { project: { ...project, organizationAccess }, environments, errors };
     }),
   );
 
   onStage?.("folders");
   return Promise.all(
-    withEnvironments.map(async (project) => ({
-      ...project,
-      environments: await Promise.all(
-        project.environments.map(async (env) => {
+    withEnvironments.map(async ({ project, environments, errors }) => {
+      const withFolders = await Promise.all(
+        environments.map(async (env) => {
           const folders = await api
             .getEnvironmentData(env.id)
             .then((data) => data.folders)
-            .catch(() => []);
+            .catch((err): Folder[] => {
+              errors.push(loadErrorMessage(err));
+              return [];
+            });
           return { ...env, folders };
         }),
-      ),
-    })),
+      );
+      const [loadError] = project.isArchived || project.isRestricted ? [] : errors;
+      return {
+        ...project,
+        environments: withFolders,
+        ...(loadError === undefined ? {} : { loadError }),
+      };
+    }),
   );
 }

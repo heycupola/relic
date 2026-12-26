@@ -14,7 +14,7 @@ import type { ReactNode } from "react";
 // Small stills of the real clients. They do not move, and each one has a single accent.
 // Two of them stand side by side on a phone, so each one also reads at about 9rem.
 
-const muted = "text-foreground/55";
+const muted = "text-foreground/60";
 const icon = "size-3 shrink-0";
 
 function Mark() {

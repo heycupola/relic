@@ -5,6 +5,7 @@ import { collectRequiredKeys, readCheckIgnore, type RequiredKeySource } from "..
 import { findConfig } from "../lib/config";
 import { compileIgnore, type RequiredKeys } from "../lib/env-keys";
 import { getErrorMessage } from "../lib/cli";
+import { toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import {
   bindingSource,
@@ -22,6 +23,7 @@ import {
   type RecordedDelivery,
 } from "../lib/push/receipts";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 
 const DECLARED_NOTE =
   "Declared in relic.toml only; this is not evidence of a deployment or runtime use.";
@@ -90,10 +92,11 @@ const defaultWhereDeps: WhereDeps = {
     try {
       const { getApi } = await import("../lib/api");
       return (await getApi().getCurrentUser()).id;
-    } catch {
+    } catch (err) {
       throw new CommandError(
         "not_logged_in",
         "Could not verify your login for deployment receipts.",
+        { cause: err },
       );
     }
   },
@@ -117,8 +120,9 @@ class CommandError extends Error {
   constructor(
     readonly code: JsonErrorCode,
     message: string,
+    options?: { cause?: unknown },
   ) {
-    super(message);
+    super(message, options);
   }
 }
 
@@ -131,8 +135,9 @@ async function loadProfiles(): Promise<Profile[]> {
 async function fail(json: boolean | undefined, err: unknown): Promise<never> {
   const code = err instanceof CommandError ? err.code : "failed";
   const message = getErrorMessage(err);
-  if (json) printJsonError(code, message);
-  else console.error(pc.red(`Error: ${message}`));
+  if (json) {
+    printJsonError(toJsonFailure(err, { code, message }));
+  } else ui.err.fail(message);
   return exitWithTelemetry(1);
 }
 
@@ -151,21 +156,36 @@ export function toProfileListJson(profiles: Profile[]): ProfileListJson {
   };
 }
 
-export function formatProfileList(profiles: Profile[]): string {
+const PROFILE_COLUMNS: ui.Column[] = [
+  { header: "PROFILE" },
+  { header: "ENV", style: pc.dim },
+  { header: "NAME" },
+  { header: "SOURCE", style: pc.dim },
+];
+
+/** An unpinned profile takes its environment from the command line. */
+function environmentLabel(environment: string | null | undefined): string {
+  return environment ?? "requires -e";
+}
+
+export function renderProfileList(profiles: Profile[], to: ui.Printer = ui.out): void {
   if (profiles.length === 0) {
-    return `\n  ${pc.dim("No profiles in relic.toml. Run `relic profile suggest` to draft one.")}\n`;
+    to.note("No profiles in relic.toml. Run `relic profile suggest` to draft one.");
+    return;
   }
-  const lines = [""];
-  for (const profile of profiles) {
-    const env = profile.environment ? pc.cyan(profile.environment) : pc.dim("requires -e");
-    lines.push(`  ${pc.bold(profile.name)} ${pc.dim("·")} ${env}`);
-    const width = Math.max(...profile.bindings.map((b) => b.as.length)) + 2;
-    for (const binding of profile.bindings) {
-      lines.push(`    ${binding.as.padEnd(width)}${pc.dim(`← ${bindingSource(binding)}`)}`);
-    }
-    lines.push("");
-  }
-  return lines.join("\n");
+  to.table(
+    PROFILE_COLUMNS,
+    profiles.flatMap((profile) => {
+      const environment = environmentLabel(profile.environment);
+      if (profile.bindings.length === 0) return [[profile.name, environment]];
+      return profile.bindings.map((binding) => [
+        profile.name,
+        environment,
+        binding.as,
+        bindingSource(binding),
+      ]);
+    }),
+  );
 }
 
 function sameFolder(a: string | undefined, b: string | undefined): boolean {
@@ -200,36 +220,57 @@ export function findDeclaredUsages(profiles: Profile[], query: string): Declared
   return usages;
 }
 
-export function formatWhere(query: string, usages: DeclaredUsage[]): string {
+export function renderWhere(query: string, usages: DeclaredUsage[], to: ui.Printer = ui.out): void {
   if (usages.length === 0) {
-    return `\n  ${pc.yellow(`${query} is not declared by any profile in relic.toml`)}\n`;
+    to.warn(`"${query}" is not declared by any profile in relic.toml`);
+    return;
   }
-  const lines = ["", `  ${pc.bold(query)}`];
-  for (const usage of usages) {
-    const env = usage.environment ?? "requires -e";
-    lines.push(
-      `    ${pc.cyan(usage.profile)} ${pc.dim(`(${env})`)}  ${usage.as} ${pc.dim(`← ${usage.source}`)}`,
-    );
-  }
-  lines.push("", `  ${pc.dim(DECLARED_NOTE)}`, "");
-  return lines.join("\n");
+  to.table(
+    PROFILE_COLUMNS,
+    usages.map((usage) => [
+      usage.profile,
+      environmentLabel(usage.environment),
+      usage.as,
+      usage.source,
+    ]),
+  );
+  to.blank();
+  to.hint(DECLARED_NOTE);
 }
 
-export function formatDeliveries(query: string, deliveries: RecordedDelivery[]): string {
-  const lines = ["", `  ${pc.bold("Recorded pushes")} ${pc.dim("(local receipts)")}`];
+export function renderDeliveries(
+  query: string,
+  deliveries: RecordedDelivery[],
+  to: ui.Printer = ui.out,
+): void {
   if (deliveries.length === 0) {
-    lines.push(`    ${pc.dim(`No recorded pushes match ${query}.`)}`);
-  }
-  for (const delivery of deliveries) {
-    const status = delivery.status === "remove" ? pc.red("removed") : pc.green("written");
-    const source = delivery.source ? ` ${pc.dim(`← ${delivery.source}`)}` : "";
-    const profile = delivery.profile ? ` ${pc.dim(`profile ${delivery.profile}`)}` : "";
-    lines.push(
-      `    ${pc.dim(delivery.recordedAt)}  ${status} ${delivery.output}${source}  ${pc.cyan(delivery.target)} ${delivery.destination} ${pc.dim(`(${delivery.environment})`)}${profile}`,
+    to.note(`No recorded pushes match "${query}"`);
+  } else {
+    to.table(
+      [
+        { header: "RECORDED", style: pc.dim },
+        { header: "STATUS" },
+        { header: "NAME" },
+        { header: "SOURCE", style: pc.dim },
+        { header: "TARGET" },
+        { header: "DESTINATION" },
+        { header: "ENV", style: pc.dim },
+        { header: "PROFILE", style: pc.dim },
+      ],
+      deliveries.map((delivery) => [
+        delivery.recordedAt,
+        delivery.status === "remove" ? "removed" : "written",
+        delivery.output,
+        delivery.source ?? "-",
+        delivery.target,
+        delivery.destination,
+        delivery.environment,
+        delivery.profile ?? "-",
+      ]),
     );
   }
-  lines.push("", `  ${pc.dim(RECEIPTS_NOTE)}`, "");
-  return lines.join("\n");
+  to.blank();
+  to.hint(RECEIPTS_NOTE);
 }
 
 function formatLocation(location: { file: string; line?: number }): string {
@@ -299,44 +340,36 @@ export function buildProfileSuggestion(input: {
   };
 }
 
-export function formatProfileSuggestion(suggestion: ProfileSuggestion): string {
-  const lines = ["", `  ${pc.bold("relic profile suggest")} ${pc.cyan(suggestion.profile)}`];
-  if (suggestion.sources.length > 0) {
-    const from = suggestion.sources
+/** The draft starts at the left edge, so it can be copied into relic.toml as it is. */
+export function renderProfileSuggestion(
+  suggestion: ProfileSuggestion,
+  to: ui.Printer = ui.out,
+): void {
+  const { profile, exists, keys, sources, declared, skipped } = suggestion;
+  if (keys.length === 0) {
+    to.ok(`Nothing to add to profile "${profile}"`);
+  } else {
+    const count = ui.plural(keys.length, "key");
+    to.note(
+      exists
+        ? `Found ${count} to add to profile "${profile}". Add this to [profiles.${profile}.keys] in relic.toml:`
+        : `Drafted profile "${profile}" with ${count}. Add this to relic.toml:`,
+    );
+    to.blank();
+    for (const line of suggestion.toml.trimEnd().split("\n")) to.line(line);
+    to.blank();
+    to.hint('Sources default to the root. Change a value to "folder/KEY" to read from a folder.');
+  }
+  if (sources.length > 0) {
+    const from = sources
       .map((source) => (source.type === "scan" ? `scan of ${source.path}` : source.path))
       .join(", ");
-    lines.push(`  ${pc.dim(`Required keys from ${from}`)}`);
+    to.hint(`Required keys from ${from}`);
   }
-  lines.push("");
-
-  if (suggestion.keys.length === 0) {
-    lines.push(`  ${pc.green("Nothing to add.")}`);
-  } else {
-    lines.push(
-      `  ${
-        suggestion.exists
-          ? `Add to [profiles.${suggestion.profile}.keys] in relic.toml:`
-          : "Add to relic.toml:"
-      }`,
-      "",
-      ...suggestion.toml
-        .trimEnd()
-        .split("\n")
-        .map((line) => (line ? `    ${line}` : "")),
-      "",
-      `  ${pc.dim('Sources default to the root. Change a value to "folder/KEY" to read from a folder.')}`,
-    );
+  if (declared.length > 0) to.hint(`Already declared: ${declared.join(", ")}`);
+  if (skipped.length > 0) {
+    to.warn(`Skipped reserved names: ${skipped.map((item) => item.name).join(", ")}`);
   }
-  if (suggestion.declared.length > 0) {
-    lines.push(`  ${pc.dim(`Already declared: ${suggestion.declared.join(", ")}`)}`);
-  }
-  if (suggestion.skipped.length > 0) {
-    lines.push(
-      `  ${pc.yellow(`Skipped reserved names: ${suggestion.skipped.map((s) => s.name).join(", ")}`)}`,
-    );
-  }
-  lines.push("");
-  return lines.join("\n");
 }
 
 interface JsonOption {
@@ -353,7 +386,7 @@ async function profileList(options: JsonOption): Promise<void> {
   try {
     const profiles = await loadProfiles();
     if (options.json) printJson(toProfileListJson(profiles));
-    else console.log(formatProfileList(profiles));
+    else renderProfileList(profiles);
   } catch (err) {
     await fail(options.json, err);
   }
@@ -379,7 +412,7 @@ async function profileSuggest(name: string, options: SuggestOptions): Promise<vo
       isIgnored: compileIgnore(readCheckIgnore(found?.config)),
     });
     if (options.json) printJson(suggestion);
-    else console.log(formatProfileSuggestion(suggestion));
+    else renderProfileSuggestion(suggestion);
   } catch (err) {
     await fail(options.json, err);
   }
@@ -447,8 +480,13 @@ async function where(key: string, options: WhereOptions, deps: WhereDeps): Promi
       ...(deployments ? { deployments } : {}),
     } satisfies WhereJson);
   } else {
-    console.log(formatWhere(key, usages));
-    if (deployments) console.log(formatDeliveries(key, deployments.deliveries));
+    if (deployments) ui.out.title("Declared");
+    renderWhere(key, usages);
+    if (deployments) {
+      ui.out.blank();
+      ui.out.title("Recorded pushes");
+      renderDeliveries(key, deployments.deliveries);
+    }
   }
   if (usages.length === 0 && !deployments?.recorded) await exitWithTelemetry(1);
 }

@@ -6,13 +6,3 @@ export interface Key {
   option: boolean;
   sequence: string;
 }
-
-export interface Shortcut {
-  key: string;
-  description: string;
-  disabled?: boolean;
-}
-
-export interface ShortcutGroup {
-  shortcuts: Shortcut[];
-}

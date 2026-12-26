@@ -61,6 +61,7 @@ mock.module("../lib/config", () => ({
   findRelicDir: mock(() => Promise.resolve(null)),
 }));
 
+const realCliCrypto = { ...(await import("../lib/crypto")) };
 mock.module("../lib/crypto", () => ({
   getProjectKey: mock(),
   decryptSecrets: mock(),
@@ -86,6 +87,7 @@ afterAll(() => {
   mock.module("ora", () => realOra);
   mock.module("../lib/config", () => realConfig);
   mock.module("../lib/api", () => realApi);
+  mock.module("../lib/crypto", () => realCliCrypto);
 });
 
 describe("resolveShell", () => {
@@ -183,7 +185,7 @@ describe("shell command", () => {
     exitSpy = spyOn(process, "exit").mockImplementation(() => {
       throw new Error("process.exit");
     });
-    errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    errorSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
   });
 
   afterEach(() => {
@@ -219,7 +221,7 @@ describe("shell command", () => {
 
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(stderr()).toContain("Already inside a relic shell");
-    expect(stderr()).toContain("staging");
+    expect(stderr()).toContain('relic shell ("staging").');
     expect(stderr()).toContain("--force");
     expect(mockTrackEvent).not.toHaveBeenCalled();
   });

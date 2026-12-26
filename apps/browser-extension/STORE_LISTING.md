@@ -30,11 +30,12 @@ Relic for Chrome works through the Relic CLI on the same device. You need the CL
 SAVE API KEYS AND LOGINS
 • Click Relic, type an API key or login, and choose Save to vault.
 • The Relic CLI encrypts the item on your device before it syncs.
-• Saving does not read web pages, tabs, the clipboard, cookies, or saved browser passwords.
+• For a login, Use this site adds the address of the open tab, and Generate makes a strong password.
+• Saving does not read page content, the clipboard, cookies, or saved browser passwords.
 • Saving is one-way: this part of the extension cannot read, list, or export your vault.
 
 FILL A SAVED LOGIN (macOS ONLY)
-• Open an HTTPS login page, click Relic, and open the Fill window.
+• Open an HTTPS login page, click Relic, and open Fill login.
 • Click Choose login, pick a login, and approve it on your Mac. Every fill needs a new approval.
 • The saved URL must match the site's exact HTTPS domain and port.
 • Fill supports simple login forms with one empty username field and one empty password field. Some sites are not supported.
@@ -74,7 +75,7 @@ Required to send the item you type to the Relic CLI on the same device for local
 **`activeTab`**
 
 ```text
-Required to identify the active tab's HTTPS origin and target only that tab when you open Fill and click Choose login. The extension has no persistent access to tabs, browsing history, or other sites.
+Required to identify the active tab's HTTPS origin and target only that tab when you open Fill and click Choose login, and to add its origin to the Website field when you click Use this site. The extension has no persistent access to tabs, browsing history, or other sites.
 ```
 
 **`scripting`**
@@ -89,7 +90,7 @@ Required to check the active tab's login form when you click Choose login, and t
 
 ## Privacy practices
 
-- **Data handled:** Authentication information (API keys, usernames, and passwords you enter to save, and the login returned for a fill you approve), plus the active tab's HTTPS origin when you open Fill.
+- **Data handled:** Authentication information (API keys, usernames, and passwords you enter to save, and the login returned for a fill you approve), plus the active tab's origin when you open Fill or click Use this site.
 - **How it is used:** Only to provide the extension's single purpose: saving an item to the user's Relic vault through the local Relic CLI, and filling the one login the user selects and approves.
 - **Where it goes:** Only to the Relic CLI on the same device through Chrome native messaging. The extension does not send data to the developer or any remote server, and has no analytics or telemetry.
 - **Browser storage:** None. The extension requests no `storage` permission and does not use cookies, `localStorage`, `sessionStorage`, or IndexedDB.

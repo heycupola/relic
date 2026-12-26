@@ -27,21 +27,27 @@ When a [coding agent](https://docs.withrelic.com/guides/coding-agents) reports a
 - Environment management (create, rename, delete)
 - Folder management (create, rename, delete)
 - Secret operations (view, create, update, delete)
-- Bulk import (`.env` and JSON formats)
+- Secrets editor for bulk changes (`.env` and JSON formats)
+- Fuzzy filter and command palette
 - Collaborator management (add, change role, revoke with key rotation)
 - Organization projects (create, give waiting members access)
 - Pro plan upgrade and billing portal
 - Password change
+- Themes with a dark and a light look, saved in `tui.json`
 
 ## Navigation
 
-| Key                 | Action          |
-| ------------------- | --------------- |
-| `j` / `k` or arrows | Move up / down  |
-| `Enter`             | Select          |
-| `Esc`               | Go back         |
-| `g`                 | Open dashboard  |
-| `?`                 | Command palette |
+| Key                       | Action                         |
+| ------------------------- | ------------------------------ |
+| `j` / `k` or arrows       | Move down / up                 |
+| `Enter`                   | Open                           |
+| `Esc`                     | Clear the filter, then go back |
+| `/`                       | Filter the list                |
+| `Ctrl+P` / `Ctrl+K` / `?` | Command palette                |
+| `g`                       | Open dashboard                 |
+| `q`                       | Quit                           |
+
+The [keybindings page](https://docs.withrelic.com/configuration/keybindings) has the full list.
 
 ## Structure
 
@@ -50,20 +56,24 @@ When a [coding agent](https://docs.withrelic.com/guides/coding-agents) reports a
 ├── router.tsx          # Client-side routing
 ├── context.tsx         # AppProvider (user, auth, Pro status)
 ├── api.ts              # Convex HTTP client
-├── pages/
-│   ├── LoginPage.tsx
-│   ├── PasswordSetupPage.tsx
-│   ├── HomePage.tsx
-│   └── ProjectPage.tsx
+├── pages/              # LoginPage, PasswordSetupPage, HomePage, ProjectPage
 ├── components/
-│   ├── shared/         # TaskBar, GuideBar, Modal, DeleteConfirmation
-│   ├── modals/         # CommandPalette, ManageCollaborators, ApproveMembers, BulkImport
-│   └── forms/          # InlineInput
+│   ├── ui/             # Shell, List, Field, Toast, Logo, and the dialogs every screen uses
+│   ├── auth/           # AuthFrame, LogoutConfirm
+│   ├── home/           # Home frame, project rows, commands, ChangePasswordDialog
+│   ├── project/        # ProjectScreen, its panes, rows, notices, commands, and dialogs
+│   ├── modals/         # ManageCollaborators, ApproveMembers, BulkImport, SecretHistory, payment
+│   ├── shared/         # ErrorBoundary, LoginButton
+│   └── PasswordInput.tsx
+├── theme/              # Theme registry, saved choice, terminal colors
+│   └── themes/         # One file for each theme besides Relic and System
 ├── hooks/              # useProjects, useProjectPage, useSecrets, useSharing
 ├── convex/             # ConvexAuthProvider, useUserKeys, useDeviceAuth
 ├── types/              # API types, models, keyboard
-└── utils/              # Constants, bulk import parsing
+└── utils/              # Constants, bulk import parsing, fuzzy matching, clipboard
 ```
+
+A screen draws with the roles of `useTheme()`, not with colors of its own. The CLI loads `theme/registry.ts` and `theme/preferences.ts` for `relic theme`, so those two don't import OpenTUI or React.
 
 ## Caching
 

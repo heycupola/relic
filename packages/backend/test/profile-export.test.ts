@@ -139,6 +139,38 @@ describe("Profile allowlist exports", () => {
       expect(log?.metadata?.exportCount).toBe(1);
     });
 
+    test("logs which secret was read when one name is selected", async () => {
+      const result = await exportAs(owner, { keys: ["DATABASE_URL"] });
+
+      const logs = await exportLogs();
+      expect(logs).toHaveLength(1);
+      expect(logs[0]?.metadata).toEqual({
+        secretId: result.secrets[0]!.id,
+        key: "DATABASE_URL",
+        exportCount: 1,
+        exportFormat: "env",
+      });
+    });
+
+    test("logs only the count for every other selection", async () => {
+      // One test for all of them: creating the test accounts is slow.
+      const selections: [args: Record<string, unknown>, exportCount: number][] = [
+        [{ keys: ["DATABASE_URL", "NEXT_PUBLIC_SITE_URL"] }, 2],
+        [{ keys: ["DATABASE_URL", "MISSING_KEY"] }, 1],
+        [{ keys: ["MISSING_KEY"] }, 0],
+        [{ scope: "client" }, 1],
+        [{}, 3],
+      ];
+      for (const [args, exportCount] of selections) {
+        const result = await exportAs(owner, args);
+        expect(result.count).toBe(exportCount);
+
+        const [log] = await exportLogs();
+        expect(log?.metadata).toEqual({ exportCount, exportFormat: "env" });
+      }
+      expect(await exportLogs()).toHaveLength(selections.length);
+    });
+
     test("an empty selection returns nothing, never everything", async () => {
       const result = await exportAs(owner, { keys: [] });
 
@@ -354,6 +386,32 @@ describe("Profile allowlist exports", () => {
       const result = await (await exportViaServiceToken(token, { keys: [] })).json();
 
       expect(result).toMatchObject({ secrets: [], count: 0 });
+    });
+
+    test("logs which secret was read only when one name is selected", async () => {
+      const token = await createServiceAccount();
+      const exportFromFolder = async (body: Record<string, unknown>) => {
+        const response = await exportViaServiceToken(token, { folderName: "api", ...body });
+        expect(response.status).toBe(200);
+        return await response.json();
+      };
+
+      const one = await exportFromFolder({ keys: ["API_TOKEN"] });
+      const [named] = await exportLogs();
+      expect(named?.metadata).toMatchObject({
+        secretId: one.secrets[0].id,
+        key: "API_TOKEN",
+        folderName: "api",
+        exportCount: 1,
+      });
+
+      for (const body of [{ keys: ["API_TOKEN", "DATABASE_URL"] }, {}, { keys: ["MISSING_KEY"] }]) {
+        await exportFromFolder(body);
+        const [log] = await exportLogs();
+        expect(log?.metadata).not.toHaveProperty("key");
+        expect(log?.metadata).not.toHaveProperty("secretId");
+      }
+      expect(await exportLogs()).toHaveLength(4);
     });
 
     test("rejects invalid selections before logging an export", async () => {

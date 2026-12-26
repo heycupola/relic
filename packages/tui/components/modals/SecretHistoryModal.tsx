@@ -1,14 +1,25 @@
 /** @jsxImportSource @opentui/react */
 import { useKeyboard } from "@opentui/react";
 import { trackEvent } from "@repo/logger";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useListNavigation } from "../../hooks/useListNavigation";
 import { useSecretHistory } from "../../hooks/useSecretHistory";
 import { useTaskQueue } from "../../hooks/useTaskQueue";
-import { THEME_COLORS } from "../../utils/constants";
-import { formatHistoryTime } from "../../utils/history";
-import { Modal } from "../shared/Modal";
+import { useTheme } from "../../theme/context";
+import { formatHistoryTime, type HistoryListItem } from "../../utils/history";
+import { Dialog, DIALOG_WIDTH_LARGE, useDialogLayout } from "../ui/Dialog";
+import { type RowContent, ScrollList, SkeletonRows } from "../ui/List";
+import { clip, type Seg } from "../ui/segments";
+import { Question, questionLayout } from "./Question";
 
 const MAX_VISIBLE = 8;
+const MASK = "••••••••";
+
+const VERSION_WIDTH = 9;
+const CHANGE_WIDTH = 10;
+const WHEN_WIDTH = 12;
+const VALUE_MIN_WIDTH = 12;
+const BY_MAX_WIDTH = 28;
 
 interface SecretHistoryModalProps {
   visible: boolean;
@@ -20,8 +31,193 @@ interface SecretHistoryModalProps {
   onClose: () => void;
 }
 
-function truncate(value: string, maxLength: number): string {
-  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
+interface SecretHistoryViewProps {
+  secretKey: string;
+  /** Values are drawn as dots unless the page behind shows values. */
+  showValues: boolean;
+  /** The project is read-only, so nothing can be restored. */
+  isRestricted: boolean;
+  /** How many versions are kept. Null until the history has loaded. */
+  retentionLimit: number | null;
+  items: HistoryListItem[];
+  /** The decrypted value of each version. A version that could not be decrypted has none. */
+  values: ReadonlyMap<number, string>;
+  isLoading: boolean;
+  error: string | null;
+  /** Makes a version the current one. Resolves to whether it did. */
+  onRestore: (version: number) => Promise<boolean>;
+  onClose: () => void;
+}
+
+/** A value on one line: a line break in it would break the row. */
+function oneLine(value: string): string {
+  return value.replace(/\s*[\r\n]+\s*/g, " ");
+}
+
+/** The versions of one secret, newest first, and the question before one is restored. */
+export function SecretHistoryView({
+  secretKey,
+  showValues,
+  isRestricted,
+  retentionLimit,
+  items,
+  values,
+  isLoading,
+  error,
+  onRestore,
+  onClose,
+}: SecretHistoryViewProps) {
+  const theme = useTheme();
+  const { isRunning } = useTaskQueue();
+  const [confirmingVersion, setConfirmingVersion] = useState<number | null>(null);
+
+  // The history arrives after the dialog opens, so the dialog has its full size from the start:
+  // the sentence over the list, a gap, the column names and the list.
+  const layout = useDialogLayout({ width: DIALOG_WIDTH_LARGE, rows: 3 + MAX_VISIBLE });
+  // A short terminal gives the rows of the sentence over the list to the list.
+  const showsKept = layout.rows >= 5;
+  const listRows = Math.max(1, layout.rows - (showsKept ? 3 : 1));
+
+  const list = useListNavigation({ items, pageSize: listRows });
+  const selectedIndex = list.selectedIndex;
+
+  useKeyboard((key) => {
+    if (isRunning) return;
+
+    if (confirmingVersion !== null) {
+      if (key.name === "y") {
+        const version = confirmingVersion;
+        setConfirmingVersion(null);
+        void onRestore(version).then((restored) => {
+          if (restored) list.reset();
+        });
+      } else if (key.name === "n" || key.name === "escape") {
+        setConfirmingVersion(null);
+      }
+      return;
+    }
+
+    if (key.name === "escape" || key.name === "h") {
+      onClose();
+    } else if (key.name === "k" || key.name === "up") {
+      list.moveUp();
+    } else if (key.name === "j" || key.name === "down") {
+      list.moveDown();
+    } else if ((key.name === "r" || key.name === "return") && !isRestricted) {
+      const item = items[selectedIndex];
+      if (item && !item.isCurrent) setConfirmingVersion(item.version);
+    }
+  });
+
+  if (confirmingVersion !== null) {
+    return (
+      <Dialog
+        title={`Restore ${secretKey} to v${confirmingVersion}?`}
+        layout={questionLayout(layout)}
+      >
+        <Question
+          width={layout.inner}
+          rows={questionLayout(layout).rows}
+          message="The value it replaces stays in the history."
+          keys={[
+            { key: "y", label: "restore" },
+            { key: "n", label: "keep current" },
+          ]}
+        />
+      </Dialog>
+    );
+  }
+
+  const selected = items[selectedIndex];
+  const canRestore = !!selected && !selected.isCurrent && !isRestricted && !isRunning;
+
+  // A row has one cell of padding at each end.
+  const room = Math.max(0, layout.inner - 2 - VERSION_WIDTH - CHANGE_WIDTH - WHEN_WIDTH);
+  const byWidth = Math.max(6, Math.min(BY_MAX_WIDTH, room - VALUE_MIN_WIDTH - 2));
+  const valueWidth = Math.max(0, room - byWidth - 2);
+
+  const valueSeg = (item: HistoryListItem): Seg => {
+    if (!showValues) return { text: MASK, tone: "dim" };
+    const value = values.get(item.version);
+    if (value === undefined) return { text: "unreadable", tone: "warning" };
+    return { text: clip(oneLine(value), valueWidth) };
+  };
+
+  const row = (item: HistoryListItem): RowContent => ({
+    left: [
+      { text: `v${item.version}`.padEnd(VERSION_WIDTH) },
+      { text: item.label.padEnd(CHANGE_WIDTH), tone: item.isCurrent ? "accent" : "muted" },
+      { text: formatHistoryTime(item.changedAt).padEnd(WHEN_WIDTH), tone: "muted" },
+      { text: clip(item.changedBy, byWidth).padEnd(byWidth + 2), tone: "muted" },
+      valueSeg(item),
+    ],
+  });
+
+  const columns = [
+    "Version".padEnd(VERSION_WIDTH),
+    "Change".padEnd(CHANGE_WIDTH),
+    "When".padEnd(WHEN_WIDTH),
+    "By".padEnd(byWidth + 2),
+    "Value",
+  ].join("");
+
+  const waiting = isLoading && items.length === 0;
+  const hasVersions = !waiting && !error && items.length > 1;
+
+  return (
+    <Dialog
+      title={`History of ${secretKey}`}
+      layout={layout}
+      hints={[{ key: "r", label: "restore", disabled: !canRestore }]}
+    >
+      {showsKept && (
+        <>
+          <box height={1} flexDirection="row" justifyContent="space-between" paddingLeft={1}>
+            <text fg={theme.muted} wrapMode="none">
+              {retentionLimit === null ? "" : `The last ${retentionLimit} versions are kept.`}
+            </text>
+            {isRestricted && (
+              <text fg={theme.warning} wrapMode="none">
+                read-only
+              </text>
+            )}
+          </box>
+          <box height={1} />
+        </>
+      )}
+      {waiting || hasVersions ? (
+        <>
+          <box height={1} paddingLeft={1}>
+            <text fg={theme.muted} wrapMode="none">
+              {clip(columns, layout.inner - 2)}
+            </text>
+          </box>
+          {waiting ? (
+            <SkeletonRows rows={Math.min(4, listRows)} width={layout.inner} />
+          ) : (
+            <ScrollList
+              items={items}
+              selectedIndex={selectedIndex}
+              offset={list.scrollOffset}
+              width={layout.inner}
+              height={listRows}
+              row={row}
+              itemKey={(item) => String(item.version)}
+            />
+          )}
+        </>
+      ) : (
+        <box height={1} paddingLeft={1}>
+          <text fg={error ? theme.error : theme.muted} wrapMode="none">
+            {clip(
+              error ?? "No earlier versions yet. History starts with the next change.",
+              layout.inner - 2,
+            )}
+          </text>
+        </box>
+      )}
+    </Dialog>
+  );
 }
 
 export function SecretHistoryModal({
@@ -33,27 +229,10 @@ export function SecretHistoryModal({
   onRestored,
   onClose,
 }: SecretHistoryModalProps) {
-  const { isRunning, runTask, showSuccess } = useTaskQueue();
+  const { runTask, showSuccess } = useTaskQueue();
   const { history, items, values, isLoading, error, restore } = useSecretHistory(
     visible ? secretId : null,
   );
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [scrollOffset, setScrollOffset] = useState(0);
-  const [confirmingVersion, setConfirmingVersion] = useState<number | null>(null);
-
-  useEffect(() => {
-    if (!visible) {
-      setSelectedIndex(0);
-      setScrollOffset(0);
-      setConfirmingVersion(null);
-    }
-  }, [visible]);
-
-  const select = (index: number) => {
-    setSelectedIndex(index);
-    if (index < scrollOffset) setScrollOffset(index);
-    else if (index >= scrollOffset + MAX_VISIBLE) setScrollOffset(index - MAX_VISIBLE + 1);
-  };
 
   const handleRestore = async (version: number) => {
     let restored = false;
@@ -64,119 +243,25 @@ export function SecretHistoryModal({
     trackEvent("secret_restored", { success: restored });
     if (restored) {
       showSuccess(`${secretKey} restored to v${version}`);
-      select(0);
       onRestored();
     }
+    return restored;
   };
-
-  useKeyboard((key) => {
-    if (!visible || isRunning) return;
-
-    if (confirmingVersion !== null) {
-      if (key.name === "y") {
-        const version = confirmingVersion;
-        setConfirmingVersion(null);
-        handleRestore(version);
-      } else if (key.name === "n" || key.name === "escape") {
-        setConfirmingVersion(null);
-      }
-      return;
-    }
-
-    if (key.name === "escape" || key.name === "h") {
-      onClose();
-    } else if (key.name === "k" || key.name === "up") {
-      if (items.length > 0) select(selectedIndex > 0 ? selectedIndex - 1 : items.length - 1);
-    } else if (key.name === "j" || key.name === "down") {
-      if (items.length > 0) select(selectedIndex < items.length - 1 ? selectedIndex + 1 : 0);
-    } else if ((key.name === "r" || key.name === "return") && !isRestricted) {
-      const item = items[selectedIndex];
-      if (item && !item.isCurrent) setConfirmingVersion(item.version);
-    }
-  });
 
   if (!visible) return null;
 
-  const selected = items[selectedIndex];
-  const canRestore = !!selected && !selected.isCurrent && !isRestricted && !isRunning;
-  const visibleItems = items.slice(scrollOffset, scrollOffset + MAX_VISIBLE);
-  const retentionText = history ? `${history.versions.length}/${history.retentionLimit} kept` : "";
-
   return (
-    <Modal
-      visible={true}
-      title={`History · ${secretKey}`}
-      width={76}
-      shortcuts={
-        confirmingVersion !== null
-          ? [
-              { key: "y", description: "restore", disabled: isRunning },
-              { key: "n", description: "keep current", disabled: isRunning },
-            ]
-          : [
-              { key: "r", description: "restore", disabled: !canRestore },
-              { key: "esc", description: "close", disabled: isRunning },
-            ]
-      }
-    >
-      <box flexDirection="column" gap={1}>
-        <box height={1} flexDirection="row" justifyContent="space-between">
-          <text fg={THEME_COLORS.textMuted}>Versions</text>
-          <text fg={THEME_COLORS.textMuted}>{retentionText}</text>
-        </box>
-
-        <box flexDirection="column">
-          {isLoading && items.length === 0 ? (
-            <text fg={THEME_COLORS.textMuted}>Loading history...</text>
-          ) : error ? (
-            <text fg={THEME_COLORS.error}>{error}</text>
-          ) : items.length <= 1 ? (
-            <text fg={THEME_COLORS.textMuted}>
-              No previous versions yet. History starts with the next change.
-            </text>
-          ) : (
-            visibleItems.map((item, offset) => {
-              const index = scrollOffset + offset;
-              const isSelected = index === selectedIndex;
-              const value = showValues
-                ? truncate(values.get(item.version) ?? "<unreadable>", 20)
-                : "********";
-
-              return (
-                <box key={item.version} flexDirection="column">
-                  <box height={1}>
-                    <text>
-                      <span fg={isSelected ? THEME_COLORS.primary : THEME_COLORS.textDim}>
-                        {isSelected ? "› " : "  "}
-                      </span>
-                      <span fg={item.isCurrent ? THEME_COLORS.success : THEME_COLORS.text}>
-                        {`v${item.version}`.padEnd(5)}
-                      </span>
-                      <span fg={THEME_COLORS.textMuted}>{item.label.padEnd(9)}</span>
-                      <span fg={THEME_COLORS.textMuted}>
-                        {formatHistoryTime(item.changedAt).padEnd(11)}
-                      </span>
-                      <span fg={THEME_COLORS.textMuted}>
-                        {truncate(item.changedBy, 20).padEnd(21)}
-                      </span>
-                      <span fg={THEME_COLORS.text}>{value}</span>
-                    </text>
-                  </box>
-                  {confirmingVersion === item.version && (
-                    <box height={1} marginLeft={2}>
-                      <text>
-                        <span fg={THEME_COLORS.textDim}> └─ </span>
-                        <span fg={THEME_COLORS.accent}>↺</span>
-                        <span fg={THEME_COLORS.text}> Restore v{item.version} as current?</span>
-                      </text>
-                    </box>
-                  )}
-                </box>
-              );
-            })
-          )}
-        </box>
-      </box>
-    </Modal>
+    <SecretHistoryView
+      secretKey={secretKey}
+      showValues={showValues}
+      isRestricted={isRestricted}
+      retentionLimit={history?.retentionLimit ?? null}
+      items={items}
+      values={values}
+      isLoading={isLoading}
+      error={error}
+      onRestore={handleRestore}
+      onClose={onClose}
+    />
   );
 }

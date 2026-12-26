@@ -247,7 +247,7 @@ export default function OnboardingPage() {
       {currentStep === 3 && (
         <>
           <AccountHeading title={t("common.install")} />
-          <Installer />
+          <Installer place="onboarding" />
           <div className="flex gap-3">
             <button type="button" onClick={handleBack} className={secondaryAction}>
               {t("common.back")}

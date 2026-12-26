@@ -9,7 +9,7 @@ import {
   assertProjectWriteAccess,
   getProjectPlanState,
 } from "./lib/access";
-import { getProjectOrThrow } from "./lib/data";
+import { findUser, getProjectOrThrow } from "./lib/data";
 import { alreadyExistsError, createError, ErrorCode, notFoundError } from "./lib/errors";
 import { generateSlug } from "./lib/helpers";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
@@ -281,6 +281,33 @@ export const deleteEnvironment = protectedMutation({
     });
 
     return { success: true };
+  },
+});
+
+/** The people who last changed the secrets of an environment, for showing who that was. */
+export const listSecretEditors = protectedQuery({
+  args: { environmentId: v.id("environment") },
+  returns: v.array(v.object({ userId: v.string(), email: v.union(v.string(), v.null()) })),
+  handler: async (ctx: ProtectedQueryCtx, args: { environmentId: Id<"environment"> }) => {
+    const environment: Doc<"environment"> = await ctx.runQuery(
+      internal.environment._loadEnvironmentById,
+      { environmentId: args.environmentId },
+    );
+    const project = await getProjectOrThrow(ctx, environment.projectId);
+    await assertProjectAccess(ctx, project);
+
+    const secrets: Doc<"secret">[] = await ctx.runQuery(
+      internal.secret._loadSecretsByEnvironmentId,
+      { environmentId: args.environmentId },
+    );
+    const userIds = [...new Set(secrets.map((secret) => secret.updatedBy))];
+    return await Promise.all(
+      userIds.map(async (userId) => ({
+        userId,
+        // A service account or a deleted account has no email.
+        email: (await findUser(ctx, userId))?.email ?? null,
+      })),
+    );
   },
 });
 

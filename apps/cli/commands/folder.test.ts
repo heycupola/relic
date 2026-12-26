@@ -246,6 +246,7 @@ describe("folderDelete", () => {
     const declined = makeDeps(api, { confirm: async () => false });
     await folderDelete("api", { environment: "development" }, declined.deps);
     expect(deleted).toEqual([]);
+    expect(output.join("\n")).toContain("Cancelled. Nothing was deleted.");
     expect(declined.confirms).toEqual(['Delete folder "api" in environment "development"?']);
 
     const accepted = makeDeps(api);

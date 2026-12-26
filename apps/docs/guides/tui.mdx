@@ -10,68 +10,96 @@ The TUI is Relic's interactive terminal application. It is where you create proj
 relic
 ```
 
+## Layout
+
+Every screen uses the whole terminal, which needs at least 40 columns and 10 rows.
+
+- **Top line:** where you are, such as `relic / shop / production`. The line under it shows a notice when something needs your attention, for example a pending key rotation.
+- **Bottom line:** the keys you are most likely to need at the left, and your account, plan, and Relic version at the right. A narrow terminal shows fewer of them.
+- **Top right corner:** the progress and result of an action. It appears over the page and goes away by itself.
+
 ## Navigation
 
-The TUI uses Vim-inspired keybindings. Use `j`/`k` or arrow keys to move, `Enter` to select, `Esc` to go back, and `?` to open the command palette with all available shortcuts.
+Use `j`/`k` or the arrow keys to move, `Enter` to open, and `Esc` to go back.
+
+### Filter a list
+
+Press `/` and type. The filter is fuzzy: it keeps every row that contains your letters in order, with the best match first. `↑`/`↓` move while you type, `Enter` keeps the filter and returns to the list, and `Esc` clears it.
+
+### Command palette
+
+Press `Ctrl+P`, `Ctrl+K`, or `?` to list everything the current screen can do. Type to search and press `Enter` to run a command. Most commands have a key of their own, shown beside them. Commands you can't use right now are dimmed.
+
+**Switch theme** in the palette changes the colors. See [Themes](/configuration/themes).
+
+### Dialogs
+
+Names and rotation policies are typed in a dialog. If Relic refuses a value, it stays in the field with the reason under it. Deleting, archiving, and logging out ask first: press `y` to confirm or `n` to cancel. `Enter` does nothing there.
 
 ## Home
 
-The home screen shows all your projects (owned and shared).
+The home screen lists your projects, both your own and those shared with you.
 
 ![Home screen](/assets/tui-overview.png)
 
-Projects are listed with a status indicator:
+A project that belongs to an [organization](/guides/organizations) shows its name at the right. These words appear only when they apply:
 
-| Symbol | Status                  |
-| ------ | ----------------------- |
-| `●`    | Owned                   |
-| `◉`    | Shared with you         |
-| `○`    | Archived                |
-| `Ø`    | Restricted (plan limit) |
+| Label        | Meaning                                  |
+| ------------ | ---------------------------------------- |
+| `shared`     | Someone else shared the project with you |
+| `restricted` | A plan limit makes the project read-only |
 
-From here you can create, rename, and archive projects. When you create a project, `Tab` picks the organization it belongs to. Press `p` to change your master password.
+From here you can create, rename, and archive projects. When you create a project, `Tab` picks where it goes: your personal projects or one of your organizations. Archived projects are not listed.
 
-## Project View
+## Project view
 
-Select a project to see its environments. Navigate deeper into folders and secrets.
+A project shows its environments in a sidebar at the left. Beside it are the folders and secrets of the highlighted environment. This preview never shows values.
 
 ![Project view](/assets/tui-project-view.png)
 
+Press `Enter` to move into the environment, and `Enter` on a folder to open it. `Esc` goes back one level at a time. A terminal narrower than 100 columns shows one list at a time.
+
 ### Environments
 
-Environments separate secrets by deployment target (development, staging, production). Press `n` to create one, `u` to rename, `d` to delete. Enter an environment to see its folders and secrets.
+Environments separate secrets by deployment target (development, staging, production). With the sidebar focused, press `n` to create one, `u` to rename, and `d` to delete. An environment has to be empty before you can delete it.
 
 ### Folders
 
-Folders are optional groupings inside an environment. Useful for organizing secrets by service (e.g. `database`, `api`). Create, rename, and delete folders with the same shortcuts.
+Folders are optional groupings inside an environment. Useful for organizing secrets by service (e.g. `database`, `api`). Create, rename, and delete folders with the same keys, from inside the environment.
 
 ### Secrets
 
-Secrets are displayed with masked values by default. Press `v` to toggle visibility. Press `y` to copy a secret's value to the clipboard, or `Y` to copy it as `KEY=value`. Press `d` to delete a secret. Press `t` to see a secret's previous versions and restore one. See [Secret History](/guides/secret-history).
+Values are masked by default. Inside an environment, press `v` to show or hide them. Press `y` to copy a secret's value to the clipboard, or `Y` to copy it as `KEY=value`. Press `d` to delete a secret. Press `t` to see a secret's previous versions and restore one. See [Secret History](/guides/secret-history).
+
+Relic asks for your master password the first time you show, copy, or edit values after you open a project.
+
+A control character in a name or a value is drawn as `?`, so text from a project can't send commands to your terminal. Copying still copies the real value.
+
+If the latest secrets can't be loaded, a notice says so and editing is off until you open the environment again.
 
 ### Rotation
 
-Each secret shows how long ago its value last changed on the right side of its row.
+Each secret shows how long ago its value last changed at the right of its row.
 
-| Indicator | Meaning                        |
-| --------- | ------------------------------ |
-| `12d`     | Value age, no action needed    |
-| `~ 80d`   | Due for rotation soon (yellow) |
-| `! 120d`  | Overdue for rotation (red)     |
+| Row             | Meaning                     |
+| --------------- | --------------------------- |
+| `12d`           | Value age, no action needed |
+| `due soon  80d` | Due for rotation soon       |
+| `overdue  120d` | Overdue for rotation        |
 
-Press `r` on a secret to set how often it should be rotated, or press `r` on an environment (or inside it with no secret selected) to set a policy for every secret in that environment. Enter a number of days, or `0` to clear the policy. Environments with a policy show it as `↻ 90d`.
+Press `r` on a secret to set how often it should be rotated. Press `r` on an environment, or inside it on a folder, to set a policy for every secret in that environment. Enter a number of days, or `0` to clear the policy. An environment with a policy shows it as `↻ 90d`.
 
 See [Secret Rotation](/guides/rotation) for how ages and due dates are calculated.
 
 ### Collaborators
 
-Press `c` from any environment view to manage collaborators. You can add teammates by email, revoke access, or revoke with key rotation. See [Project Collaboration](/guides/project-collaboration) for details.
+Press `c` anywhere in a project to manage collaborators. You can add teammates by email, revoke access, or revoke with key rotation. See [Project Collaboration](/guides/project-collaboration) for details.
 
-In an [organization's](/guides/organizations) project, press `e` to switch someone between viewer and editor. When members are waiting for a project, press `a` in it to give them access.
+In an [organization's](/guides/organizations) project, press `e` in the list to switch someone between viewer and editor. When members are waiting for a project, a notice says so; press `a` to give them access.
 
-## Bulk Import
+## Edit secrets
 
-Press `⌥i` (Option+i) to open the bulk import editor. Paste secrets in `.env` or JSON format.
+Inside an environment or folder, press `e` to open its secrets in an editor. Change them there, or paste more in `.env` or JSON format. `⌥i` and `⌥u` also open the editor in terminals that send Option as Meta.
 
 <Tabs>
   <Tab title=".env">
@@ -91,9 +119,13 @@ Press `⌥i` (Option+i) to open the bulk import editor. Paste secrets in `.env` 
   </Tab>
 </Tabs>
 
-Toggle format with `⌥j`, save with `⌥s`. Existing secrets with the same key are overwritten.
+Press `Ctrl+T` to switch between the two formats, `Ctrl+S` to save, and `Esc` to close without saving. When the text has a problem, the line under the editor names it and where it is, and saving waits until you fix it.
 
-The editor supports selection (`Shift` + arrows, `Ctrl+A`), copy and cut (`⌥c`, `Ctrl+X`), and undo/redo (`Ctrl+Z`, `Ctrl+Y`).
+A secret whose key or value has control characters is not shown in the editor. The line under the editor says how many are left out, and saving doesn't change or delete them. Change such a secret with [`relic secrets set`](/guides/cli#set-a-secret).
+
+<Warning>
+  Saving writes only to the environment or folder you opened. A line you remove deletes its secret.
+</Warning>
 
 Multi-line values such as JSON configs keep their line breaks. In `.env` format they are wrapped in single quotes; in JSON format, JSON values appear as nested objects:
 
@@ -125,6 +157,6 @@ Press `p` on the home screen to change your master password. You will need to en
 
 See [Security & Encryption](/configuration/security) for details on how the password protects your keys.
 
-## All Keybindings
+## All keybindings
 
 See [Keybindings](/configuration/keybindings) for the full shortcut reference.

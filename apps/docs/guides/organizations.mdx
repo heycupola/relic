@@ -76,7 +76,7 @@ Moving a project doesn't change its key, its secrets, or who already has access.
 Relic's servers never have a project key, so they can't hand one to a new member. Someone who can manage the project has to encrypt its key for them, once. Until then, the member shows up under **Waiting for access**.
 
 - **Dashboard:** open **Organization**, choose **Give access**, and enter your master password. The keys are encrypted in your browser.
-- **TUI:** open the project and press `a`.
+- **TUI:** open the project, press `a`, then `y` to confirm.
 - **CLI:** `relic org waiting` lists who is waiting and `relic org approve` gives them access.
 
 ```bash

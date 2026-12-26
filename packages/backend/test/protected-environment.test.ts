@@ -391,6 +391,119 @@ describe("Protected environments", () => {
     );
   });
 
+  test("an audited history reveal logs the grant's use and the export", async () => {
+    await protect(true);
+    const reveal = () =>
+      bob.asUser.mutation(api.secretHistory.revealSecretHistoryByKey, {
+        projectId,
+        environmentName: "production",
+        folderName: "api",
+        key: "DATABASE_URL",
+        audit: true,
+      });
+    const readLogs = async () =>
+      (await actionLogs()).filter((log) =>
+        ["access.grant_used", "secret.exported"].includes(log.action),
+      );
+
+    await expectConvexError(reveal, ErrorCode.PROTECTED_ENVIRONMENT_ACCESS_REQUIRED);
+    expect(await readLogs()).toEqual([]);
+
+    const request = await fileProtectedRead(bob);
+    await approveProtectedRead(alice, request.id);
+    const history = await reveal();
+    expect(await decryptWithAES(projectKey, history.secret.encryptedValue!)).toBe(
+      SYNTHETIC.DATABASE_URL,
+    );
+
+    const logs = await readLogs();
+    expect(logs).toHaveLength(2);
+    expect(logs.find((log) => log.action === "access.grant_used")).toMatchObject({
+      userId: bob.userId,
+      environmentId,
+      metadata: { accessRequestId: request.id, keyCount: 1 },
+    });
+    const exported = logs.find((log) => log.action === "secret.exported");
+    expect(exported).toMatchObject({ userId: bob.userId, environmentId });
+    expect(exported?.metadata).toEqual({
+      secretId: secretIds.DATABASE_URL,
+      key: "DATABASE_URL",
+      folderId,
+      folderName: "api",
+      exportCount: 1,
+    });
+    expectNoSecretMaterial(logs);
+  });
+
+  test("an approval names the reviewed location and is refused for any other", async () => {
+    await protect(true);
+    const request = await fileProtectedRead(bob);
+    const { source } = await alice.asUser.query(api.accessRequest.getForReview, {
+      requestId: request.id,
+    });
+    expect(source).toMatchObject({ environmentId, folderId });
+    const approve = (location: { environmentId?: Id<"environment">; folderId?: Id<"folder"> }) =>
+      alice.asUser.mutation(api.accessRequest.approveProtectedRead, {
+        requestId: request.id,
+        expiresAt: Date.now() + HOUR_MS,
+        ...location,
+      });
+
+    // The request names a folder, so neither the root nor a folder without its environment is it.
+    for (const location of [{ environmentId }, { folderId }]) {
+      await expectConvexError(
+        () => approve(location),
+        ErrorCode.INVALID_RESOURCE_STATE,
+        "changed during review",
+        { reviewChanged: true },
+      );
+    }
+
+    // After the review, the names of the request move to another protected environment.
+    await alice.asUser.mutation(api.environment.updateEnvironment, {
+      environmentId,
+      name: "archive",
+    });
+    const other = (
+      await alice.asUser.mutation(api.environment.createEnvironment, {
+        projectId,
+        name: "production",
+      })
+    ).id;
+    await alice.asUser.mutation(api.folder.createFolder, { environmentId: other, name: "api" });
+    await alice.asUser.mutation(api.environment.setEnvironmentProtection, {
+      environmentId: other,
+      isProtected: true,
+    });
+
+    await expectConvexError(
+      () => approve({ environmentId, folderId }),
+      ErrorCode.INVALID_RESOURCE_STATE,
+      "changed during review",
+    );
+    expect((await loadRows()).requests).toMatchObject([{ status: "pending" }]);
+
+    // An older CLI names no location, and its approval covers what the names mean now.
+    await approve({});
+    expect((await loadRows()).requests).toMatchObject([
+      { status: "approved", environmentId: other },
+    ]);
+  });
+
+  test("an approval that names the reviewed location is granted for it", async () => {
+    await protect(true);
+    const request = await fileProtectedRead(bob);
+    await alice.asUser.mutation(api.accessRequest.approveProtectedRead, {
+      requestId: request.id,
+      expiresAt: Date.now() + HOUR_MS,
+      environmentId,
+      folderId,
+    });
+    expect((await loadRows()).requests).toMatchObject([
+      { status: "approved", environmentId, folderId },
+    ]);
+  });
+
   test("a grant expires and stops releasing values", async () => {
     await protect(true);
     const request = await fileProtectedRead(bob, { keys: [], allKeys: true });

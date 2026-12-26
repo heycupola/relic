@@ -1,7 +1,7 @@
-import Link from "next/link";
 import type React from "react";
 import { CodeBlock } from "@/components/code-block";
 import { wrapInlineCode } from "@/components/command-tokens";
+import { LocaleLink } from "@/components/locale-link";
 
 const linkClassName =
   "font-medium text-foreground underline decoration-electric-ink/50 underline-offset-4 transition-colors hover:text-ink hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-foreground";
@@ -9,9 +9,9 @@ const linkClassName =
 function Anchor({ href = "#", children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) {
   if (href.startsWith("/")) {
     return (
-      <Link href={href} className={linkClassName}>
+      <LocaleLink href={href} className={linkClassName}>
         {children}
-      </Link>
+      </LocaleLink>
     );
   }
 
@@ -120,9 +120,13 @@ const sharedComponents = {
   tr: ({ children }: { children?: React.ReactNode }) => (
     <tr className="border-b border-border last:border-b-0">{children}</tr>
   ),
-  th: ({ children }: { children?: React.ReactNode }) => (
-    <th className="px-3 py-2 font-medium text-foreground">{children}</th>
-  ),
+  // The corner above the row names has no text, so it is a plain cell, not a heading.
+  th: ({ children }: { children?: React.ReactNode }) =>
+    children ? (
+      <th className="px-3 py-2 font-medium text-foreground">{children}</th>
+    ) : (
+      <td className="px-3 py-2" />
+    ),
   td: ({ children }: { children?: React.ReactNode }) => (
     <td className="px-3 py-2 text-foreground/70">{children}</td>
   ),

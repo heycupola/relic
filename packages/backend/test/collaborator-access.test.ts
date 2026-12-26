@@ -267,6 +267,63 @@ describe("Collaborator Access Control", () => {
     });
   });
 
+  describe("Secret editors - same access as the environment's data", () => {
+    let environmentId: Id<"environment">;
+
+    beforeEach(async () => {
+      ({ id: environmentId } = await owner.asUser.mutation(api.environment.createEnvironment, {
+        name: "env-" + randomString(),
+        projectId,
+      }));
+      await owner.asUser.mutation(api.secret.createSecret, {
+        encryptedValue: "ciphertext",
+        environmentId,
+        key: "API_KEY",
+        valueType: "string",
+      });
+    });
+
+    const listEditors = (user: TestUser) =>
+      user.asUser.query(api.environment.listSecretEditors, { environmentId });
+
+    test("owner and collaborator can list them, a non-collaborator cannot", async () => {
+      const editors = [{ userId: owner.userId, email: owner.email }];
+      expect(await listEditors(owner)).toEqual(editors);
+      expect(await listEditors(collaborator)).toEqual(editors);
+
+      await expectConvexError(
+        () => listEditors(nonCollaborator),
+        ErrorCode.INSUFFICIENT_PERMISSION,
+      );
+    });
+
+    test("an ID that is not a user has no email", async () => {
+      await t.run(async (ctx) => {
+        const secret = await ctx.db.query("secret").first();
+        await ctx.db.patch(secret!._id, { updatedBy: "not-a-user" });
+      });
+
+      expect(await listEditors(owner)).toEqual([{ userId: "not-a-user", email: null }]);
+    });
+
+    test("an archived project refuses both queries the same way", async () => {
+      await t.run((ctx) => ctx.db.patch(projectId, { isArchived: true }));
+
+      for (const user of [owner, collaborator]) {
+        for (const query of [
+          api.environment.getEnvironmentData,
+          api.environment.listSecretEditors,
+        ]) {
+          await expectConvexError(
+            () => user.asUser.query(query, { environmentId }),
+            ErrorCode.PROJECT_INACCESSIBLE,
+            "This project is archived",
+          );
+        }
+      }
+    });
+  });
+
   describe("Folders - Collaborators are read-only", () => {
     let environmentId: Id<"environment">;
 

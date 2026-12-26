@@ -1,9 +1,13 @@
 /** @jsxImportSource @opentui/react */
 import { useKeyboard } from "@opentui/react";
+import { useDots } from "../../hooks/useDots";
 import { useTaskQueue } from "../../hooks/useTaskQueue";
-import { PRICING, THEME_COLORS } from "../../utils/constants";
-import { truncate } from "../../utils/ui";
-import { Modal } from "../shared/Modal";
+import { useTheme } from "../../theme/context";
+import { PRICING } from "../../utils/constants";
+import { Dialog, useDialogLayout } from "../ui/Dialog";
+import { wrapText } from "../ui/DialogConfirm";
+import { clip } from "../ui/segments";
+import { fitLines } from "./lines";
 
 export type PaymentConfirmationType = "collaborator" | "project";
 
@@ -26,63 +30,75 @@ const COPY: Record<PaymentConfirmationType, { title: string; unit: string; price
   project: { title: "Create project", unit: "project", price: PRICING.projectPrice },
 };
 
-const MODAL_WIDTH = 56;
+const PROCESSING = "Processing payment";
 
+/** Says what one more project or collaborator costs before it is charged. */
 export function ConfirmPaymentModal({
   visible,
   type,
   itemName,
   message,
-  isLoading = false,
+  isLoading,
   onConfirm,
   onCancel,
 }: ConfirmPaymentModalProps) {
+  const theme = useTheme();
   const { isRunning } = useTaskQueue();
+  const locked = isLoading === true || isRunning;
+  const dots = useDots(PROCESSING, visible && isLoading ? "running" : "off");
+
+  const { title, unit, price } = COPY[type];
+  const probe = useDialogLayout({ rows: 1 });
+  // The backend knows the price that applies; the sentence here is for when it sends none.
+  const cost = wrapText(message || `Adding another ${unit} costs ${price}.`, probe.inner);
+  // The row that says a payment is on its way is kept for a caller that reports one.
+  const reportsLoading = isLoading !== undefined;
+  const layout = useDialogLayout({
+    rows: (itemName ? 1 : 0) + cost.length + (reportsLoading ? 2 : 0),
+  });
 
   useKeyboard((key) => {
-    if (!visible || isLoading || isRunning) return;
-
-    if (key.name === "return") {
-      onConfirm();
-    } else if (key.name === "escape") {
-      onCancel();
-    }
+    if (!visible || locked) return;
+    if (key.name === "return") onConfirm();
+    else if (key.name === "escape") onCancel();
   });
 
   if (!visible) return null;
 
-  const { title, unit, price } = COPY[type];
-  const label = type === "project" ? "Project: " : "Email: ";
+  // On a short terminal the price comes first, then what it is for, then the row for a payment.
+  const says = fitLines(cost, layout.rows, layout.inner);
+  const showsItem = !!itemName && layout.rows > says.length;
+  const left = layout.rows - says.length - (showsItem ? 1 : 0);
 
   return (
-    <Modal
-      visible={true}
+    <Dialog
       title={title}
-      width={MODAL_WIDTH}
-      shortcuts={[
-        { key: "enter", description: "confirm", disabled: isLoading || isRunning },
-        { key: "esc", description: "cancel", disabled: isLoading || isRunning },
-      ]}
+      layout={layout}
+      hints={[{ key: "enter", label: "confirm", disabled: locked }]}
     >
-      <box flexDirection="column" gap={1}>
-        {itemName && (
-          <text>
-            <span fg={THEME_COLORS.textMuted}>{label}</span>
-            <span fg={THEME_COLORS.primary}>
-              {truncate(itemName, MODAL_WIDTH - 4 - label.length)}
-            </span>
-          </text>
-        )}
-        {message ? (
-          <text fg={THEME_COLORS.text}>{message}</text>
-        ) : (
-          <text fg={THEME_COLORS.text}>
-            Adding another {unit} costs <span fg={THEME_COLORS.warning}>{price}</span>.
-          </text>
-        )}
-
-        {isLoading && <text fg={THEME_COLORS.primary}>Processing payment...</text>}
-      </box>
-    </Modal>
+      {showsItem && (
+        <text fg={theme.text} wrapMode="none">
+          {clip(itemName ?? "", layout.inner)}
+        </text>
+      )}
+      {says.map((line, index) => (
+        <text key={index} fg={theme.muted} wrapMode="none">
+          {line}
+        </text>
+      ))}
+      {reportsLoading && left > 0 && (
+        <>
+          {left > 1 && <box height={1} />}
+          <box height={1}>
+            {isLoading && (
+              <text wrapMode="none">
+                <span fg={theme.accent}>{dots}</span>
+                <span fg={theme.text}> {PROCESSING}</span>
+              </text>
+            )}
+          </box>
+        </>
+      )}
+    </Dialog>
   );
 }

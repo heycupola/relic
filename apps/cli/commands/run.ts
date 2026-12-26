@@ -12,8 +12,6 @@ import {
   validateSession,
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
-import ora, { type Ora } from "ora";
-import pc from "picocolors";
 import { RunnerBridge } from "../ffi/bridge";
 import {
   cacheEnvironments,
@@ -64,8 +62,10 @@ import { buildChildEnv, minimalEnv } from "../lib/env";
 import { resolveOidcToken } from "../lib/oidc";
 import type { ResolvedProfile } from "../lib/profiles";
 import type { EncryptedSecretLoader, SecretReferenceOptions } from "../lib/references";
+import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry, flushQueuedTelemetry, trackFirstSuccessfulRun } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
+import * as ui from "../lib/ui";
 
 const log = createLogger("cli");
 
@@ -137,7 +137,7 @@ export function isCiEnvironment(): boolean {
 }
 
 export function injectedMessage(count: number): string {
-  return `Injected ${count} secret${count !== 1 ? "s" : ""}`;
+  return `Injected ${ui.plural(count, "secret")}`;
 }
 
 function isMissingReferenceTarget(err: unknown): boolean {
@@ -578,10 +578,8 @@ async function prepareWithServiceToken(
   selection?: SecretFetchOptions,
 ): Promise<PrepareSecretsResult> {
   if (options.project) {
-    console.error(
-      pc.yellow(
-        "  ⚠ `--project` is ignored with RELIC_SERVICE_TOKEN: service accounts are bound to one project.\n",
-      ),
+    ui.err.warn(
+      "--project is ignored with RELIC_SERVICE_TOKEN. Service accounts are bound to one project.",
     );
   }
 
@@ -596,12 +594,8 @@ async function prepareWithApiKey(
   selection?: SecretFetchOptions,
 ): Promise<PrepareSecretsResult> {
   if (isCiEnvironment()) {
-    console.error(
-      pc.yellow(
-        "  ⚠ Using RELIC_API_KEY + RELIC_PASSWORD in CI is deprecated.\n" +
-          "    Use RELIC_SERVICE_TOKEN with OIDC trust policies instead.\n" +
-          "    See: https://docs.withrelic.com/guides/oidc\n",
-      ),
+    ui.err.warn(
+      "Using RELIC_API_KEY and RELIC_PASSWORD in CI is deprecated. Use RELIC_SERVICE_TOKEN with OIDC trust policies instead: https://docs.withrelic.com/guides/oidc",
     );
   }
 
@@ -667,24 +661,24 @@ export function loadSecrets(
 /** Exits with 1 for a missing selection, invalid `--db-lease` pairing or invalid `--scope`; normalizes the scope. */
 export async function validateRunOptions(options: RunOptions): Promise<void> {
   if (!options.environment && !options.dbLease) {
-    console.error(pc.red("Error: -e, --environment is required"));
+    ui.err.fail("-e, --environment is required");
     await exitWithTelemetry(1);
   }
 
   if (options.ttl !== undefined && !options.dbLease) {
-    console.error(pc.red("Error: --ttl requires --db-lease"));
+    ui.err.fail("--ttl requires --db-lease");
     await exitWithTelemetry(1);
   }
 
   if (options.dbLease && options.ttl === undefined) {
-    console.error(pc.red("Error: --db-lease requires --ttl"));
+    ui.err.fail("--db-lease requires --ttl");
     await exitWithTelemetry(1);
   }
 
   if (options.scope) {
     const scope = options.scope.toLowerCase() as SecretScope;
     if (!SECRET_SCOPES.includes(scope)) {
-      console.error(pc.red("Error: --scope must be: client, server, or shared"));
+      ui.err.fail("--scope must be: client, server, or shared");
       await exitWithTelemetry(1);
     }
     options.scope = scope;
@@ -696,7 +690,7 @@ export async function failRun(spinner: Ora, err: unknown): Promise<never> {
     await failWithUpgradePrompt(spinner, err.message, err.upgradeUrl);
   }
 
-  spinner.fail(pc.red(formatRunErrorMessage(err)));
+  spinner.fail(formatRunErrorMessage(err));
   return exitWithTelemetry(1);
 }
 
@@ -748,7 +742,7 @@ export async function runWithEnv(
   }
 
   if (exitCode === RUNNER_ERROR) {
-    console.error(pc.red(`✖ Failed to start \`${command[0]}\``));
+    ui.err.fail(`Failed to start "${command[0]}"`);
   }
   return toProcessExitCode(exitCode);
 }
@@ -775,7 +769,7 @@ const LEASE_CLEANUP_WARNING =
   "Could not drop the temporary PostgreSQL role. It expires at its VALID UNTIL time and Relic will retry on the next lease.";
 
 function warnLeaseCleanup(): void {
-  console.error(pc.yellow(`  ⚠ ${LEASE_CLEANUP_WARNING}`));
+  ui.err.warn(LEASE_CLEANUP_WARNING);
 }
 
 async function runWithDatabaseLease(
@@ -784,7 +778,7 @@ async function runWithDatabaseLease(
   mode: AuthMode,
   startTime: number,
 ): Promise<never> {
-  const spinner = ora();
+  const spinner = ora(undefined, { landing: false });
   let lease: DatabaseLease | undefined;
   try {
     if (mode !== "session") {
@@ -828,7 +822,7 @@ async function runWithDatabaseLease(
       const dropped = await created.drop().catch(() => false);
       lease = undefined;
       if (!dropped) warnLeaseCleanup();
-      spinner.fail(pc.red(`command not found: ${program}`));
+      spinner.fail(`Command not found: "${program}"`);
       trackEvent("cli_run_completed", {
         success: false,
         exit_code: COMMAND_NOT_FOUND_EXIT_CODE,
@@ -837,7 +831,7 @@ async function runWithDatabaseLease(
       await exitWithTelemetry(COMMAND_NOT_FOUND_EXIT_CODE);
     }
 
-    spinner.succeed(pc.green(injectedMessage(count)));
+    spinner.succeed(injectedMessage(count));
     const result = await runChildWithLease(command, childEnv, created);
     lease = undefined;
     if (!result.dropped) warnLeaseCleanup();
@@ -861,7 +855,7 @@ export default async function run(command: string[], options: RunOptions) {
   await validateRunOptions(options);
 
   if (command.length === 0) {
-    console.error(pc.red("Error: No command specified"));
+    ui.err.fail("No command specified");
     await exitWithTelemetry(1);
   }
 
@@ -879,7 +873,7 @@ export default async function run(command: string[], options: RunOptions) {
     return runWithDatabaseLease(command, options, mode, startTime);
   }
 
-  const spinner = ora();
+  const spinner = ora(undefined, { landing: false });
 
   try {
     const { secrets, count } = await loadSecrets(spinner, options, mode);
@@ -887,7 +881,7 @@ export default async function run(command: string[], options: RunOptions) {
     const childEnv = options.inheritEnv ? buildChildEnv(process.env, secrets) : secrets;
     const program = command[0]!;
     if (!commandExists(program, childEnv.PATH ?? process.env.PATH)) {
-      spinner.fail(pc.red(`command not found: ${program}`));
+      spinner.fail(`Command not found: "${program}"`);
       trackEvent("cli_run_completed", {
         success: false,
         exit_code: COMMAND_NOT_FOUND_EXIT_CODE,
@@ -896,7 +890,7 @@ export default async function run(command: string[], options: RunOptions) {
       await exitWithTelemetry(COMMAND_NOT_FOUND_EXIT_CODE);
     }
 
-    spinner.succeed(pc.green(injectedMessage(count)));
+    spinner.succeed(injectedMessage(count));
     trackFirstSuccessfulRun();
     await executeCommand(command, childEnv, count, startTime);
   } catch (err) {

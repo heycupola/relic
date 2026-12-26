@@ -1,6 +1,7 @@
 import { existsSync } from "node:fs";
 import { chmod, mkdir, unlink, watch } from "node:fs/promises";
 import { resolve } from "node:path";
+import { removeLeftovers, replaceFile } from "./files";
 import { CONFIG_DIR } from "./paths";
 import type { Session, SessionValidation } from "./types";
 
@@ -21,17 +22,15 @@ async function ensureConfigDir(): Promise<void> {
 
 export async function saveSession(session: Session): Promise<void> {
   await ensureConfigDir();
-  const data = JSON.stringify(session, null, 2);
-  await Bun.write(SESSION_FILE, data);
+  // Commands run side by side, and one that reads half a file takes it for no session.
+  await replaceFile(SESSION_FILE, JSON.stringify(session, null, 2));
 }
 
 export async function loadSession(): Promise<Session | null> {
   try {
-    const file = Bun.file(SESSION_FILE);
-    if (!(await file.exists())) {
-      return null;
-    }
-    return await file.json();
+    // No `exists()` first: the handle keeps the size it saw there, and a file that another
+    // command has replaced with a longer one since is then cut off at that size.
+    return await Bun.file(SESSION_FILE).json();
   } catch {
     return null;
   }
@@ -46,6 +45,8 @@ export async function clearSession(): Promise<void> {
   } catch {
     void 0;
   }
+  // A save that was stopped halfway leaves a copy of the session beside the file.
+  await removeLeftovers(SESSION_FILE);
 }
 
 export async function updateSessionJwt(jwtToken: string, jwtExpiresAt: number): Promise<void> {

@@ -48,6 +48,39 @@ export async function fetchWithTimeout(
   }
 }
 
+/** 560 is how Convex carries the error of a function, so its body has to reach the client. */
+const CONVEX_FUNCTION_ERROR = 560;
+const NULL_BODY_STATUSES = [204, 205, 304];
+
+/**
+ * `fetch` for the Convex client, which turns the body of a failed answer into an error message
+ * and reads bodies without a check of its own.
+ */
+export async function convexFetch(
+  input: string | URL | Request,
+  init: RequestInit = {},
+): Promise<Response> {
+  const response = await fetchWithTimeout(input, init);
+  const { status, statusText, headers } = response;
+  if (status === 429 || (status >= 500 && status !== CONVEX_FUNCTION_ERROR)) {
+    response.body?.cancel().catch(() => {});
+    throw new NetworkError(`Couldn't reach Relic (the server answered ${status}).`);
+  }
+  let body: ArrayBuffer;
+  try {
+    // The signal of the request also ends this read.
+    body = await response.arrayBuffer();
+  } catch (err) {
+    if (init.signal?.aborted) throw err;
+    throw toNetworkError(err);
+  }
+  return new Response(NULL_BODY_STATUSES.includes(status) ? null : body, {
+    status,
+    statusText,
+    headers,
+  });
+}
+
 export interface User {
   id: string;
   name: string;
@@ -56,6 +89,8 @@ export interface User {
   hasPro: boolean;
   /** The plan as the server names it, such as "Pro trial". Older servers don't send it. */
   planName?: string;
+  /** Older servers don't send it. */
+  canWrite?: boolean;
 }
 
 export function getPlanLabel(user: Pick<User, "hasPro" | "planName">): string {
@@ -126,6 +161,10 @@ export interface Secret {
   folderId?: string;
   valueType: "string" | "number" | "boolean";
   scope: SecretScope;
+  valueChangedAt?: number;
+  updatedAt?: number;
+  updatedBy?: string;
+  rotateEveryDays?: number;
 }
 
 export interface SecretData {
@@ -151,6 +190,7 @@ export interface Project {
   ownerId: string;
   ownerPublicKey?: string | null;
   organizationId?: string | null;
+  organizationAccess?: OrganizationAccess | null;
   canEdit?: boolean;
   canManage?: boolean;
 }
@@ -168,6 +208,10 @@ export interface Organization {
 export type CreateProjectResult =
   | { status: "success"; projectId: string; message?: string }
   | { status: "requiresProPlan"; checkoutUrl: string | null; message?: string }
+  | { status: "requiresConfirmation"; balance: number; freeLimit: number; message?: string };
+
+export type UnarchiveProjectResult =
+  | { status: "success" }
   | { status: "requiresConfirmation"; balance: number; freeLimit: number; message?: string };
 
 export interface BulkSecretInput {
@@ -310,7 +354,7 @@ function toOptionalId<T extends TableNames>(id: string | undefined): Id<T> | und
 
 export class ProtectedApi {
   private client = new ConvexHttpClient(CONVEX_URL, {
-    fetch: fetchWithTimeout as typeof globalThis.fetch,
+    fetch: convexFetch as typeof globalThis.fetch,
   });
   private authPromise: Promise<void> | null = null;
 
@@ -355,6 +399,7 @@ export class ProtectedApi {
       image: result.image ?? undefined,
       hasPro: result.hasPro ?? false,
       planName: result.planName,
+      canWrite: result.canWrite,
     };
     return { result, user };
   }
@@ -497,6 +542,10 @@ export class ProtectedApi {
           folderId: s.folderId ? String(s.folderId) : undefined,
           valueType: s.valueType,
           scope: s.scope,
+          valueChangedAt: s.valueChangedAt,
+          updatedAt: s.updatedAt,
+          updatedBy: s.updatedBy,
+          rotateEveryDays: s.rotateEveryDays,
         })),
       folders: result.folders.map((f) => ({
         id: String(f.id),
@@ -522,6 +571,7 @@ export class ProtectedApi {
       ownerId: String(result.ownerId),
       ownerPublicKey: result.ownerPublicKey,
       organizationId: result.organizationId,
+      organizationAccess: result.organizationAccess,
       canEdit: result.canEdit,
       canManage: result.canManage,
     };
@@ -588,6 +638,50 @@ export class ProtectedApi {
     await this.withAuth(() =>
       this.client.action(api.project.archiveProject, {
         projectId: toId<"project">(projectId),
+      }),
+    );
+  }
+
+  async unarchiveProject(args: {
+    projectId: string;
+    confirmPayment?: boolean;
+  }): Promise<UnarchiveProjectResult> {
+    return this.withAuth(() =>
+      this.client.action(api.project.unarchiveProject, {
+        projectId: toId<"project">(args.projectId),
+        confirmPayment: args.confirmPayment,
+      }),
+    );
+  }
+
+  async getProjectLimits(): Promise<{ totalProjectsCount: number; freeLimit: number }> {
+    return this.withAuth(() => this.client.action(api.project.getProjectLimits, {}));
+  }
+
+  async getShareLimits(
+    projectId: string,
+  ): Promise<{ hasPro: boolean; totalSharesCount: number; freeShareLimit: number }> {
+    return this.withAuth(() =>
+      this.client.action(api.projectShare.getShareLimits, {
+        projectId: toId<"project">(projectId),
+      }),
+    );
+  }
+
+  async getBillingOverview(): Promise<{
+    inGracePeriod: boolean;
+    gracePeriodDaysRemaining: number;
+  }> {
+    return this.withAuth(() => this.client.query(api.billing.getBillingOverview, {}));
+  }
+
+  /** The people who last changed the secrets of an environment, by user ID. */
+  async listSecretEditors(
+    environmentId: string,
+  ): Promise<Array<{ userId: string; email: string | null }>> {
+    return this.withAuth(() =>
+      this.client.query(api.environment.listSecretEditors, {
+        environmentId: toId<"environment">(environmentId),
       }),
     );
   }
@@ -844,6 +938,8 @@ export class ProtectedApi {
     folderName?: string;
     key: string;
     authorizationId?: string;
+    /** Writes the read to the project's activity log. */
+    audit?: boolean;
   }): Promise<SecretHistory> {
     const result = await this.withAuth(() =>
       this.client.mutation(api.secretHistory.revealSecretHistoryByKey, {
@@ -852,6 +948,8 @@ export class ProtectedApi {
         folderName: args.folderName,
         key: args.key,
         ...(args.authorizationId === undefined ? {} : { authorizationId: args.authorizationId }),
+        // Sent only when asked for, so that a server without it still serves the plain read.
+        ...(args.audit ? { audit: true } : {}),
       }),
     );
     return {
@@ -939,13 +1037,38 @@ export function getApi(): ProtectedApi {
   return instance;
 }
 
-export class ProPlanRequiredError extends Error {
+/** What the HTTP API said about a refusal: its code, and a wait or a link when it sent one. */
+export interface SiteApiRefusal {
+  code?: string;
+  retryAfterSeconds?: number;
+  upgradeUrl?: string;
+}
+
+/** A refusal of the HTTP API. `serverError` holds what a Convex error carries in its data. */
+export class SiteApiError extends Error {
+  constructor(
+    message: string,
+    readonly serverError: SiteApiRefusal,
+  ) {
+    super(message);
+  }
+}
+
+export class ProPlanRequiredError extends SiteApiError {
   upgradeUrl: string;
   constructor(message: string, upgradeUrl: string) {
-    super(message);
+    super(message, { code: "PRO_PLAN_REQUIRED", upgradeUrl });
     this.name = "ProPlanRequiredError";
     this.upgradeUrl = upgradeUrl;
   }
+}
+
+/** The seconds of a `Retry-After` header. The API never sends its date form. */
+function retryAfterSeconds(response: Response): number | undefined {
+  const header = response.headers.get("Retry-After")?.trim();
+  if (!header) return undefined;
+  const seconds = Number(header);
+  return Number.isFinite(seconds) && seconds >= 0 ? seconds : undefined;
 }
 
 export type ExportSecretsHttpResponse = ExportSecretsResult;
@@ -998,7 +1121,10 @@ async function requestSiteApi<T>(
       );
     }
 
-    throw new Error(parsed?.error ?? `HTTP ${response.status}`);
+    throw new SiteApiError(parsed?.error ?? `HTTP ${response.status}`, {
+      code: parsed?.code,
+      retryAfterSeconds: retryAfterSeconds(response),
+    });
   }
 
   return (await response.json()) as T;

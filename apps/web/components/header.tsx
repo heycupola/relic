@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from "react";
 import { authClient } from "@/lib/auth";
 import { getCookieValue, SESSION_HINT_COOKIE } from "@/lib/cookies";
 import { type MessageKey, useI18n } from "@/lib/i18n";
+import { splitLocalePath } from "@/lib/i18n/locales";
 import {
   BLOG_PATH,
   CHANGELOG_PATH,
@@ -17,7 +18,8 @@ import {
   SITE_DOCS_URL,
   SITE_GITHUB_URL,
 } from "@/lib/site";
-import { focusRing } from "@/lib/styles";
+import { focusRing, primaryButton } from "@/lib/styles";
+import { LocaleLink } from "./locale-link";
 import { LogoContextMenu } from "./logo-context-menu";
 import { Logo } from "./logo";
 import { ViewControls } from "./view-controls";
@@ -29,7 +31,8 @@ const publicNavLinks: {
   external: boolean;
   className?: string;
 }[] = [
-  { href: DOWNLOAD_PATH, label: "download.nav", external: false },
+  // On a wide screen the download is the button at the end of the bar.
+  { href: DOWNLOAD_PATH, label: "download.nav", external: false, className: "lg:hidden" },
   { href: SITE_DOCS_URL, label: "common.docs", external: true },
   { href: "/#pricing", label: "common.pricing", external: false },
   {
@@ -79,7 +82,9 @@ function GitHubLink() {
 export function Header() {
   const { t } = useI18n();
   const pathname = usePathname();
-  const isCurrent = (href: string) => pathname === href || pathname.startsWith(`${href}/`);
+  // A page is the same page at the address of each language: /de/download is the download page.
+  const page = splitLocalePath(pathname).path;
+  const isCurrent = (href: string) => page === href || page.startsWith(`${href}/`);
   const { data: session, isPending: sessionPending } = authClient.useSession();
   const [hasSessionHint, setHasSessionHint] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -125,7 +130,7 @@ export function Header() {
   };
 
   const links = publicNavLinks.map(({ href, label, external, className }) => (
-    <Link
+    <LocaleLink
       key={href}
       href={href}
       target={external ? "_blank" : undefined}
@@ -136,13 +141,13 @@ export function Header() {
     >
       {t(label)}
       {external && <ArrowUpRight className="size-3.5" aria-hidden="true" />}
-    </Link>
+    </LocaleLink>
   ));
 
   return (
     <header className="sticky top-0 z-50 border-b border-border bg-background pt-[env(safe-area-inset-top)] text-sm">
       <div className="site-container flex h-16 items-center md:h-[4.5rem]">
-        <Link
+        <LocaleLink
           href="/"
           aria-label={t("common.home")}
           className={`inline-flex min-h-11 shrink-0 items-center py-2 ${focusRing}`}
@@ -150,14 +155,14 @@ export function Header() {
           onClick={() => setMobileMenuOpen(false)}
         >
           <Logo />
-        </Link>
+        </LocaleLink>
         <nav
           aria-label={t("common.primary")}
-          className="ms-6 hidden items-center gap-4 md:flex lg:ms-10 lg:gap-6"
+          className="ms-6 hidden items-center gap-4 md:flex lg:ms-8 lg:gap-5"
         >
           {links}
         </nav>
-        <div className="ms-auto flex min-w-0 items-center gap-1.5 sm:gap-3 lg:gap-6">
+        <div className="ms-auto flex min-w-0 items-center gap-1.5 sm:gap-3 lg:gap-4">
           <GitHubLink />
           <Link
             href={showDashboardLink ? "/dashboard" : "/login"}
@@ -165,6 +170,14 @@ export function Header() {
           >
             {showDashboardLink ? t("common.dashboard") : t("common.login")}
           </Link>
+          {/* The way in stays in sight on every public page, however far the reader has scrolled. */}
+          <LocaleLink
+            href={DOWNLOAD_PATH}
+            aria-current={isCurrent(DOWNLOAD_PATH) ? "page" : undefined}
+            className={`hidden h-11 shrink-0 items-center px-4 whitespace-nowrap lg:inline-flex ${primaryButton}`}
+          >
+            {t("download.nav")}
+          </LocaleLink>
           <ViewControls />
           <button
             ref={menuButton}

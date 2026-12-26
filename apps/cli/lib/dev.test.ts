@@ -1,8 +1,22 @@
 import { describe, expect, test } from "bun:test";
 import type { CollectedKeys } from "./check";
 import { loadProfileSecrets } from "./delivery";
-import { buildDevReport, formatDevReport, planDev, sourceFolders, toRunProfile } from "./dev";
+import {
+  buildDevReport,
+  type DevReport,
+  planDev,
+  renderDevReport,
+  sourceFolders,
+  toRunProfile,
+} from "./dev";
 import type { ResolvedProfile } from "./profiles";
+import { capturePrinter } from "./ui.capture";
+
+function render(report: DevReport): string[] {
+  const { lines, to } = capturePrinter();
+  renderDevReport(report, to);
+  return lines;
+}
 
 function collected(...names: string[]): CollectedKeys {
   return {
@@ -118,16 +132,29 @@ describe("buildDevReport", () => {
       },
       { name: "REDIS_URL", source: null, reason: "unmapped", locations: [] },
     ]);
-    const text = formatDevReport(report);
-    expect(text).toContain("STRIPE_SECRET_KEY");
-    expect(text).toContain("Not in profile api");
-    expect(text).toContain("1/3 required keys present");
+    expect(render(report)).toEqual([
+      "KEY                STATUS              SOURCE             REQUIRED BY",
+      "STRIPE_SECRET_KEY  missing             STRIPE_SECRET_KEY  .env.example:2",
+      "REDIS_URL          not in profile api  -",
+      "",
+      expect.stringMatching(/^\S "development": 1\/3 required keys present$/),
+      "  Profile api (output names)",
+      "  Required keys from .env.example",
+      "",
+      "Ask a project owner to add the missing keys. If you are not a member yet, run relic dev --request.",
+      "Map the names in [profiles.api.keys] in relic.toml.",
+    ]);
   });
 
   test("is ready when every source key exists", () => {
     const plan = planDev({ ...base, collected: collected("A_KEY") });
     const report = buildDevReport(plan, new Map([[undefined, new Set(["A_KEY", "B_KEY"])]]));
     expect(report.ok).toBe(true);
-    expect(formatDevReport(report)).toContain("relic dev -- <command>");
+    expect(render(report)).toEqual([
+      expect.stringMatching(/^\S "development": 1\/1 required keys present$/),
+      "  Required keys from .env.example",
+      "",
+      "Run relic dev -- <command> to start a command with these keys.",
+    ]);
   });
 });

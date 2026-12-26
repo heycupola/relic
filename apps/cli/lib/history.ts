@@ -1,7 +1,9 @@
 import pc from "picocolors";
 import type { SecretHistory } from "./api";
+import { formatTable, truncate } from "./ui";
 
 export const MASKED_VALUE = "********";
+const MAX_VALUE_LENGTH = 48;
 
 export interface HistoryRow {
   version: number | null;
@@ -63,43 +65,51 @@ export function formatRelativeTime(timestamp: number, now = Date.now()): string 
   return "just now";
 }
 
-function truncate(value: string, maxLength: number): string {
-  return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
+/**
+ * A value as one cell. It is counted in characters whatever the terminal, so the same value is
+ * always cut at the same place, and a line break is drawn as a mark: a cell holds one line.
+ */
+function cutValue(value: string): string {
+  const line = value.replace(/\r?\n/g, "↵");
+  return line.length > MAX_VALUE_LENGTH ? `${line.slice(0, MAX_VALUE_LENGTH - 1)}…` : line;
+}
+
+/** With `only`, a reveal covers that one version and the others stay as they are without it. */
+function isRevealed(
+  row: HistoryRow,
+  values: Map<number, string> | null,
+  only: number | undefined,
+): row is HistoryRow & { version: number } {
+  return values !== null && row.version !== null && (only === undefined || row.version === only);
 }
 
 export function renderHistoryTable(
   rows: HistoryRow[],
   values: Map<number, string> | null,
   now = Date.now(),
+  only?: number,
 ): string[] {
-  const header = ["VERSION", "CHANGE", "WHEN", "BY", "VALUE"];
-  const body = rows.map((row) => [
-    row.version === null ? "-" : `v${row.version}`,
-    row.changeType,
-    formatRelativeTime(row.changedAt, now),
-    truncate(row.changedBy, 32),
-    values && row.version !== null
-      ? truncate(values.get(row.version) ?? "", 48)
-      : row.encryptedValue
-        ? MASKED_VALUE
-        : "-",
-  ]);
-
-  const widths = header.map((title, column) =>
-    Math.max(title.length, ...body.map((cells) => cells[column]!.length)),
+  return formatTable(
+    [
+      { header: "VERSION" },
+      { header: "CHANGE" },
+      { header: "WHEN", style: pc.dim },
+      { header: "BY", style: pc.dim },
+      // A value that stays hidden is secondary. A revealed one is what the person asked for.
+      { header: "VALUE", style: values ? undefined : pc.dim },
+    ],
+    rows.map((row) => [
+      row.version === null ? "-" : `v${row.version}`,
+      row.changeType,
+      formatRelativeTime(row.changedAt, now),
+      truncate(row.changedBy, 32),
+      isRevealed(row, values, only)
+        ? cutValue(values?.get(row.version) ?? "")
+        : row.encryptedValue
+          ? MASKED_VALUE
+          : "-",
+    ]),
   );
-  const format = (cells: string[]) =>
-    cells
-      .map((cell, column) => (column === cells.length - 1 ? cell : cell.padEnd(widths[column]!)))
-      .join("  ");
-
-  return [
-    pc.dim(format(header)),
-    ...body.map((cells, index) => {
-      const line = format(cells);
-      return rows[index]!.current ? pc.green(line) : line;
-    }),
-  ];
 }
 
 export function toHistoryJson(
@@ -107,6 +117,7 @@ export function toHistoryJson(
   rows: HistoryRow[],
   values: Map<number, string> | null,
   location: { environment: string; folder?: string },
+  only?: number,
 ) {
   return {
     key: history.secret.key,
@@ -120,7 +131,7 @@ export function toHistoryJson(
       changeType: row.changeType,
       changedAt: new Date(row.changedAt).toISOString(),
       changedBy: row.changedBy,
-      ...(values && row.version !== null ? { value: values.get(row.version) ?? null } : {}),
+      ...(isRevealed(row, values, only) ? { value: values?.get(row.version) ?? null } : {}),
     })),
   };
 }

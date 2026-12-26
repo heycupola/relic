@@ -138,6 +138,26 @@ describe("renderHistoryTable", () => {
     expect(lines[1]!.endsWith("three")).toBe(true);
     expect(lines[3]!.endsWith("one")).toBe(true);
   });
+
+  test("cuts a revealed value at 48 characters, whatever the terminal", () => {
+    const values = new Map([
+      [3, "x".repeat(49)],
+      [2, "y".repeat(48)],
+      [1, "値".repeat(48)],
+    ]);
+    const rows = buildHistoryRows(makeHistory());
+    const lines = renderHistoryTable(rows, values, NOW).map(stripAnsi);
+
+    expect(lines[1]).toBe(`v3       current   1h ago  alice@example.com  ${"x".repeat(47)}…`);
+    expect(lines[2]).toBe(`v2       updated   1h ago  user_2             ${"y".repeat(48)}`);
+    expect(lines[3]).toEndWith(`  ${"値".repeat(48)}`);
+  });
+
+  test("draws a line break in a revealed value as a mark, so the row stays one line", () => {
+    const values = new Map([[3, "-----BEGIN KEY-----\r\nabc\ndef"]]);
+    const lines = renderHistoryTable(buildHistoryRows(makeHistory()), values, NOW).map(stripAnsi);
+    expect(lines[1]).toEndWith("  -----BEGIN KEY-----↵abc↵def");
+  });
 });
 
 describe("toHistoryJson", () => {

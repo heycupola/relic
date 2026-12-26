@@ -1,4 +1,5 @@
 import { createProjectKey } from "@repo/crypto";
+import { ConvexError } from "convex/values";
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { api, components, internal } from "../convex/_generated/api";
@@ -290,10 +291,18 @@ describe("Project Lifecycle", () => {
         }),
       );
 
-      await expectConvexError(
-        () => nonCollaborator.asUser.action(api.project.unarchiveProject, { projectId: first }),
-        ErrorCode.PROJECTS_LIMIT_REACHED,
-      );
+      const unarchive = () =>
+        nonCollaborator.asUser.action(api.project.unarchiveProject, { projectId: first });
+      await expectConvexError(unarchive, ErrorCode.PROJECTS_LIMIT_REACHED);
+
+      // The owner can lift the limit with a plan, so the refusal says where.
+      const error = await unarchive().catch((err: unknown) => err);
+      let data = error instanceof ConvexError ? error.data : null;
+      while (typeof data === "string") data = JSON.parse(data);
+      expect(data).toMatchObject({
+        message: expect.stringMatching(/^Limit reached\. .* Upgrade your plan for more$/),
+        upgradeUrl: "https://withrelic.com/dashboard?action=upgrade",
+      });
     });
 
     test("pro users must confirm unarchiving past their included projects", async () => {

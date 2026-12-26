@@ -15,6 +15,7 @@
   <a href="https://github.com/heycupola/relic/stargazers"><img src="https://img.shields.io/github/stars/heycupola/relic?style=flat" alt="GitHub Stars"></a>
   <a href="https://github.com/heycupola/relic/blob/canary/LICENSE"><img src="https://img.shields.io/github/license/heycupola/relic" alt="License"></a>
   <a href="https://docs.withrelic.com"><img src="https://img.shields.io/badge/docs-withrelic.com-blue" alt="Docs"></a>
+  <a href="https://glama.ai/mcp/servers/heycupola/relic"><img src="https://glama.ai/mcp/servers/heycupola/relic/badges/score.svg" alt="Relic MCP server on Glama"></a>
 </p>
 
 <p align="center">
@@ -30,13 +31,13 @@ Your tests need `DATABASE_URL`. A coding agent investigating a failure might onl
 - **Encrypted on your device:** Relic encrypts secret values with AES-256-GCM before upload. Secret names stay visible so you can search and organize them.
 - **Run without a plaintext `.env` file:** Paste `.env` content into the TUI or import from Doppler, Infisical, Vercel, and 1Password. Use `relic run` for one command or `relic shell` for an interactive session.
 - **Built-in MCP server:** [Check names or review a run](#work-with-a-coding-agent) from a local project.
-- **Direct platform sync (`relic push`):** Decrypt locally and sync straight to Vercel, Cloudflare Workers, GitHub Actions, Fly.io, and more with diff plans (`+`, `~`, `-`).
+- **Direct platform sync (`relic push`):** Decrypt locally and sync straight to Vercel, Cloudflare Workers, GitHub Actions, Fly.io, and more with a plan of every change first.
 - **Shift-left protection (`relic guard`, `relic scan` & `relic check`):** Block accidental `.env` or secret leaks in pre-commit hooks, scan CI logs and GitHub for leaked values, and validate missing keys in your IDE or CI.
 - **Encrypted team sharing & OIDC CI/CD:** Share projects using per-collaborator public keys, keep them in an organization with viewer and editor roles, and run pipelines with passwordless OIDC service accounts.
 - **Protected environments, SSO & SCIM:** Require a second member's approval or a recorded break-glass reason before anyone reads production, and provision teams from Okta or Microsoft Entra ID.
 - **Credential lifecycle:** Reference one secret from another (`${{ shared.DATABASE_URL }}`), rotate Stripe, AWS, and PostgreSQL credentials with `relic rotate`, and lease short-lived PostgreSQL roles with `relic run --db-lease`.
 - **Scriptable end to end:** Project, environment, folder, member, password, and secret operations all have CLI commands with `--json` output for scripts and agents.
-- **Everywhere you work:** A web vault for teammates without a terminal, a Chrome extension, a macOS app with Touch ID approvals for agents, a VS Code and Cursor extension, a Kubernetes provider, and a Terraform provider.
+- **Everywhere you work:** A web vault for teammates without a terminal, a Chrome extension, a macOS app with Touch ID approvals for agents, a VS Code and Cursor extension, a Raycast extension, a Kubernetes provider, and a Terraform provider.
 
 ### Install — try Relic in ~60 seconds
 
@@ -92,6 +93,8 @@ Check `relic mcp --help` for `--mode` first. Omitting it enables the original, b
 
 Using [Wrapper](https://wrapper.sh) to follow your agent from a phone? Share the agent’s terminal in check mode. Keep sign-in and secret editing in a private terminal.
 
+Still have a `.env` file on disk? [Block it in Claude Code, Codex, Cursor, and Copilot](https://withrelic.com/blog/stop-coding-agents-reading-env-files).
+
 [Client setup](https://withrelic.com/agents) · [Example project](./examples/agent-handoff) · [Agent skill](./skills/relic/SKILL.md) · [MCP reference](https://docs.withrelic.com/development/mcp)
 
 ### How It Works
@@ -105,6 +108,10 @@ On macOS and Linux, the runner uses `exec` to replace the native CLI with your c
 Your command and its child processes can read the injected values. Only run code you trust.
 
 Learn more in the [documentation](https://docs.withrelic.com). For the encryption design, its limits, and how to report a vulnerability, see the [security whitepaper](https://docs.withrelic.com/security/whitepaper), [threat model](https://docs.withrelic.com/security/threat-model), and [SECURITY.md](./SECURITY.md).
+
+### Compare
+
+[Relic, Doppler, Infisical, 1Password, and dotenvx](https://withrelic.com/blog/relic-vs-doppler-infisical-1password-dotenvx) differ on who can decrypt your values, self-hosting, and price. The comparison includes when not to use Relic. Coming from Doppler? Follow the [migration guide](https://docs.withrelic.com/guides/migrate-from-doppler).
 
 ### Contributing
 

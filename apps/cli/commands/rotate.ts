@@ -6,8 +6,6 @@ import {
   validateSession,
 } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
-import ora from "ora";
-import pc from "picocolors";
 import { getApi, type ProtectedApi } from "../lib/api";
 import {
   NO_PASSWORD_MESSAGE,
@@ -18,11 +16,14 @@ import {
 } from "../lib/cli";
 import { findConfig, type RelicConfig } from "../lib/config";
 import { decryptSecretValue, encryptSecretValue } from "../lib/crypto";
+import { findByIdOrName } from "../lib/location";
 import { createDefaultDeps } from "../lib/push/deps";
 import { executeRotation } from "../lib/rotate/execute";
 import { findRotationAdapterFactory, supportedRotationProviders } from "../lib/rotate/index";
 import { RotationError, type RotateOptions } from "../lib/rotate/types";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 import { findEnvironment } from "./rotation";
 import { resolveProjectKey, resolveUserKeys } from "./run";
 
@@ -161,8 +162,11 @@ export default async function rotate(key: string, options: RotateCommandOptions)
     const envData = await api.getEnvironmentData(environment.id);
     let folder: (typeof envData.folders)[number] | undefined;
     if (options.folder) {
-      folder = envData.folders.find(
-        (entry) => entry.name.toLowerCase() === options.folder!.toLowerCase(),
+      const typed = options.folder.toLowerCase();
+      folder = findByIdOrName(
+        envData.folders,
+        options.folder,
+        (entry) => entry.name.toLowerCase() === typed,
       );
       if (!folder) {
         const available = envData.folders.map((entry) => entry.name).join(", ");
@@ -178,7 +182,7 @@ export default async function rotate(key: string, options: RotateCommandOptions)
     );
     if (!secret) {
       const location = folder ? `${environment.name}/${folder.name}` : environment.name;
-      throw new RotationError(`Secret "${key}" not found in ${location}.`, { code: "USAGE" });
+      throw new RotationError(`Secret "${key}" not found in "${location}".`, { code: "USAGE" });
     }
 
     spinner.text = "Unlocking project key...";
@@ -252,8 +256,8 @@ export default async function rotate(key: string, options: RotateCommandOptions)
       stopStatus: () => {
         if (spinner.isSpinning) spinner.stop();
       },
-      out: (line = "") => console.log(line),
-      err: (line = "") => console.error(line),
+      out: ui.out,
+      err: ui.err,
     });
 
     trackEvent("cli_rotate_completed", {
@@ -270,10 +274,8 @@ export default async function rotate(key: string, options: RotateCommandOptions)
   } catch (err) {
     spinner.stop();
     const message = err instanceof RotationError ? err.message : parseConvexError(err).message;
-    console.error(`  ${pc.red("✗")} ${message}`);
-    if (err instanceof RotationError && err.hint) {
-      console.error(`    ${pc.dim(err.hint)}`);
-    }
+    ui.err.fail(message);
+    if (err instanceof RotationError && err.hint) ui.err.detail(err.hint);
     trackEvent("cli_rotate_completed", {
       provider: options.provider,
       success: false,

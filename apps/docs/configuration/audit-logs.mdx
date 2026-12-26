@@ -70,7 +70,7 @@ Logs can be queried by:
 | `secret.updated`        | Secret value or metadata updated                                |
 | `secret.deleted`        | Secret deleted (restorable from [history](/guides/secret-history)) |
 | `secret.restored`       | Previous version restored, or deleted secret brought back       |
-| `secret.exported`       | Secret exported via CLI or API                                  |
+| `secret.exported`       | Secrets exported or read via CLI or API                         |
 | `secrets.bulk.updated`  | Multiple secrets updated at once                                |
 | `secrets.bulk_deleted`  | Multiple secrets deleted at once                                |
 | `secrets.bulk_exported` | Multiple secrets exported at once                               |
@@ -128,6 +128,7 @@ Each log entry includes contextual metadata depending on the action type:
 | Field                                  | Included with                           |
 | -------------------------------------- | --------------------------------------- |
 | `key` / `newKey`                       | Secret create, update, rename           |
+| `key` / `secretId`                     | A read of one secret by its name        |
 | `folderName`                           | Folder actions                          |
 | `environmentName`                      | Environment actions                     |
 | `exportCount` / `exportFormat`         | Export actions (`relic`, `env`, `json`) |
@@ -143,6 +144,8 @@ Each log entry includes contextual metadata depending on the action type:
 | `pushTarget` / `pushDestination`       | Platform push (`vercel`, `cloudflare`, `github`, `fly`) and its project, Worker, repository, or app |
 | `pushDryRun`                           | Platform push run with `--dry-run`      |
 | `rotateEveryDays`                      | Rotation policy set (absent if cleared) |
+
+A `secret.exported` entry names the secret when exactly one was read by its name, for example with `relic secrets get --audit` or `relic history --reveal --audit`. Other exports record only the count. Entries never contain values.
 
 ## Log Entry Structure
 

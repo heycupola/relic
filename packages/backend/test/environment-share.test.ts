@@ -527,6 +527,7 @@ describe("Environment shares", () => {
         () => alice.asUser.mutation(share.publish, sealed),
         ErrorCode.INVALID_RESOURCE_STATE,
         "changed",
+        { reviewChanged: true },
       );
       expect(await rows()).toEqual([]);
     });

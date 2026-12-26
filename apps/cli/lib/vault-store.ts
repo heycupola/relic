@@ -15,6 +15,7 @@ import {
   parseVaultLink,
   sameLinkDestination,
   type VaultInput,
+  VaultItemNotFoundError,
   type VaultLink,
   VaultValidationError,
 } from "./vault-model";
@@ -153,7 +154,7 @@ export async function listVaultItems(): Promise<VaultRecord[]> {
 export async function getVaultItem(id: string): Promise<VaultRecord> {
   const owner = await unlock();
   const row = await getApi().withClient((client) => client.query(api.vault.get, { ref: id }));
-  if (!row || row.ref !== id) throw new Error("Vault item not found.");
+  if (!row || row.ref !== id) throw new VaultItemNotFoundError();
   return openVaultItem(owner, row);
 }
 

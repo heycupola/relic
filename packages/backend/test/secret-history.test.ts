@@ -463,6 +463,93 @@ describe("Secret History", () => {
     });
   });
 
+  describe("Audited reveal", () => {
+    const reveal = (user: TestUser, args: { key: string; folderName?: string; audit?: boolean }) =>
+      user.asUser.mutation(api.secretHistory.revealSecretHistoryByKey, {
+        projectId,
+        environmentName,
+        ...args,
+      });
+
+    async function exportLogs() {
+      const logs = await t.run((ctx) => ctx.db.query("actionLog").collect());
+      return logs.filter((log) => log.action === "secret.exported");
+    }
+
+    test("writes no log entry unless the caller asks for one", async () => {
+      await createSecret("API_KEY", "value");
+
+      const history = await reveal(owner, { key: "API_KEY" });
+      expect(await decryptSecret(projectKey, history.secret.encryptedValue!)).toBe("value");
+      await reveal(owner, { key: "API_KEY", audit: false });
+
+      expect(await exportLogs()).toEqual([]);
+    });
+
+    test("logs one export of the secret by the caller", async () => {
+      await shareWithCollaborator();
+      const secretId = await createSecret("API_KEY", "value");
+
+      const history = await reveal(collaborator, { key: "API_KEY", audit: true });
+      expect(await decryptSecret(projectKey, history.secret.encryptedValue!)).toBe("value");
+
+      const logs = await exportLogs();
+      expect(logs).toHaveLength(1);
+      expect(logs[0]).toMatchObject({
+        projectId,
+        environmentId,
+        environmentName,
+        userId: collaborator.userId,
+      });
+      expect(logs[0]?.metadata).toEqual({ secretId, key: "API_KEY", exportCount: 1 });
+    });
+
+    test("logs the folder of a secret inside one", async () => {
+      const { id: folderId } = await owner.asUser.mutation(api.folder.createFolder, {
+        environmentId,
+        name: "database",
+      });
+      await createSecret("URL", "root");
+      const secretId = await createSecret("URL", "in-folder", folderId);
+
+      await reveal(owner, { key: "URL", folderName: "database", audit: true });
+
+      const logs = await exportLogs();
+      expect(logs).toHaveLength(1);
+      expect(logs[0]?.metadata).toEqual({
+        secretId,
+        key: "URL",
+        folderId,
+        folderName: "database",
+        exportCount: 1,
+      });
+    });
+
+    test("logs a read of a deleted secret's history", async () => {
+      const secretId = await createSecret("GONE", "bye");
+      await owner.asUser.mutation(api.secret.deleteSecret, { secretId });
+
+      const history = await reveal(owner, { key: "GONE", audit: true });
+      expect(history.secret.isDeleted).toBe(true);
+      expect(await decryptSecret(projectKey, history.versions[0]!.encryptedValue)).toBe("bye");
+
+      const logs = await exportLogs();
+      expect(logs).toHaveLength(1);
+      expect(logs[0]?.metadata).toEqual({ secretId, key: "GONE", exportCount: 1 });
+    });
+
+    test("refuses people without access and logs nothing", async () => {
+      await createSecret("API_KEY", "value");
+
+      await expectConvexError(
+        () => reveal(nonCollaborator, { key: "API_KEY", audit: true }),
+        ErrorCode.INSUFFICIENT_PERMISSION,
+      );
+
+      expect(await exportLogs()).toEqual([]);
+    });
+  });
+
   describe("Access control", () => {
     test("collaborators can read history but cannot roll back", async () => {
       await shareWithCollaborator();

@@ -5,9 +5,12 @@ import {
   MAX_FIELD_BYTES,
   MAX_TEXT_BYTES,
   MAX_VAULT_INPUT_BYTES,
+  mergeVaultInput,
+  parseVaultDraftText,
   parseVaultInput,
   parseVaultInputText,
   parseVaultLink,
+  parseVaultMergeText,
   parseVaultTimestamp,
   sameLinkDestination,
   supportsExpiry,
@@ -187,6 +190,88 @@ describe("parseVaultInputText", () => {
 
   test("bounds the input size", () => {
     expect(() => parseVaultInputText(" ".repeat(MAX_VAULT_INPUT_BYTES + 1))).toThrow("exceeds");
+  });
+});
+
+describe("parseVaultDraftText", () => {
+  test("leaves a missing required field to the caller but checks the document's shape", () => {
+    expect(
+      parseVaultDraftText(`{"kind":"login","name":"x","fields":{"username":"alice"}}`),
+    ).toEqual({ kind: "login", name: "x", fields: { username: "alice" } });
+    for (const text of [
+      `{"kind":"${SECRET}","name":"x","fields":{}}`,
+      `{"kind":"login","name":"x","fields":"${SECRET}"}`,
+      `{"kind":"login","name":"x","fields":{},"${SECRET}":1}`,
+      `{"kind":"login",${SECRET}`,
+    ]) {
+      expect(errorOf(() => parseVaultDraftText(text)).message).not.toContain(SECRET);
+    }
+  });
+});
+
+describe("parseVaultMergeText", () => {
+  test("keeps absent keys apart from removed fields", () => {
+    expect(parseVaultMergeText("{}")).toEqual({ fields: {} });
+    expect(parseVaultMergeText(`{"name":"  New  "}`)).toEqual({ name: "New", fields: {} });
+    expect(parseVaultMergeText(`{"fields":{"url":null,"value":"v"}}`)).toEqual({
+      fields: { url: null, value: "v" },
+    });
+  });
+
+  test("refuses other shapes, keys and value types without echoing them", () => {
+    for (const [document, message] of [
+      [[SECRET], "must be an object"],
+      [null, "must be an object"],
+      [{ kind: "api" }, "Allowed: name, fields."],
+      [{ [SECRET]: 1 }, "Allowed: name, fields."],
+      [{ name: null }, "`name` must be a string"],
+      [{ name: `${SECRET}\u0007` }, "control characters"],
+      [{ fields: null }, "`fields`"],
+      [{ fields: [SECRET] }, "`fields`"],
+      [{ fields: { value: { nested: SECRET } } }, "Field `value` must be a string or null."],
+      [{ fields: { value: 12345 } }, "Field `value` must be a string or null."],
+      [{ fields: { [SECRET]: 1 } }, "Every field must be a string or null."],
+    ] as const) {
+      const error = errorOf(() => parseVaultMergeText(JSON.stringify(document)));
+      expect(error.message).toContain(message);
+      expect(error.message).not.toContain(SECRET);
+      expect(error.message).not.toContain("12345");
+    }
+    expect(errorOf(() => parseVaultMergeText(`{"name":${SECRET}`)).message).toBe(
+      "Input is not valid JSON.",
+    );
+  });
+
+  test("bounds the input size", () => {
+    expect(() => parseVaultMergeText(" ".repeat(MAX_VAULT_INPUT_BYTES + 1))).toThrow("exceeds");
+  });
+});
+
+describe("mergeVaultInput", () => {
+  const item = { kind: "api", name: "Stripe", fields: { value: SECRET, url: "u" } } as const;
+
+  test("changes only what the document names and leaves the item alone", () => {
+    const before = structuredClone(item);
+    expect(mergeVaultInput(item, { fields: {} })).toEqual(item);
+    expect(mergeVaultInput(item, { name: "New", fields: { url: null, key_id: "k" } })).toEqual({
+      kind: "api",
+      name: "New",
+      fields: { value: SECRET, key_id: "k" },
+    });
+    expect(item).toEqual(before);
+  });
+
+  test("refuses a field the kind does not have, also when it is removed", () => {
+    for (const text of [
+      `{"fields":{"password":null}}`,
+      `{"fields":{"${SECRET}":"x"}}`,
+      `{"fields":{"__proto__":"x"}}`,
+      `{"fields":{"__proto__":null}}`,
+    ]) {
+      const error = errorOf(() => mergeVaultInput(item, parseVaultMergeText(text)));
+      expect(error.message).toContain("A api item has unsupported properties");
+      expect(error.message).not.toContain(SECRET);
+    }
   });
 });
 
