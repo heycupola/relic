@@ -61,7 +61,8 @@ public struct AccessRequest: Identifiable, Equatable, Sendable {
     public let isOverride: Bool
     public let reason: String?
     public let requestedDuration: TimeInterval
-    public let createdAt: Date
+    /// Nil when the CLI doesn't say, as 0.16.1 for the person's own rows.
+    public let createdAt: Date?
     /// When nobody can answer the request any more, or when the grant ends.
     public let endsAt: Date
     public let readCount: Int
@@ -83,7 +84,7 @@ public struct AccessRequest: Identifiable, Equatable, Sendable {
 
     public init(id: String, isGranted: Bool, isFromMember: Bool = true, environment: String, folder: String? = nil,
                 environmentID: String? = nil, folderID: String? = nil, keys: [String] = [], allKeys: Bool = false,
-                isOverride: Bool = false, reason: String? = nil, requestedDuration: TimeInterval, createdAt: Date,
+                isOverride: Bool = false, reason: String? = nil, requestedDuration: TimeInterval, createdAt: Date?,
                 endsAt: Date, readCount: Int = 0, requester: Requester? = nil, isMine: Bool) {
         self.id = id
         self.isGranted = isGranted
@@ -264,14 +265,8 @@ enum AccessDecoder {
         guard raw.allKeys || !raw.keys.isEmpty else { throw .invalidField("keys") }
         guard isMine || raw.requester != nil else { throw .invalidField("requester") }
         guard let end = isGranted ? raw.expiresAt : raw.pendingUntil else { throw .invalidField("expiresAt") }
-        let created: Date
-        if let milliseconds = raw.createdAt {
-            created = try date(milliseconds)
-        } else if let createdAt {
-            created = createdAt
-        } else {
-            throw .invalidField("createdAt")
-        }
+        var created = createdAt
+        if let milliseconds = raw.createdAt { created = try date(milliseconds) }
         guard (0...1e12).contains(raw.requestedDurationMs) else { throw .invalidField("requestedDurationMs") }
         return AccessRequest(
             id: raw.id, isGranted: isGranted, isFromMember: isFromMember, environment: raw.environment,

@@ -472,7 +472,10 @@ public final class ProjectStore {
             let loaded = try await LoadedPeople.load(project, with: try unlockedClient())
             guard ticket == peopleTickets[id] else { return }
             if let error = loaded.sessionFailure { throw error }
-            if let numbers = loaded.limits?.value { limits = numbers }
+            // The project's seats go to its page. The store keeps the account's numbers.
+            if let numbers = loaded.limits?.value {
+                limits = PlanLimits(projects: numbers.projects, graceDaysRemaining: numbers.graceDaysRemaining)
+            }
             people[id] = People(
                 state: .ready, collaborators: loaded.list.collaborators, omitted: loaded.list.omitted,
                 waiting: loaded.waiting.value ?? [], waitingFailure: loaded.waiting.failure,
@@ -672,13 +675,15 @@ public final class ProjectStore {
         await reloadAccess(ofProject: found.project.id)
     }
 
-    /// What waits, the oldest first, and what is granted, the first to end on top.
+    /// What waits, the oldest first, and what is granted, the first to end on top. A request waits for a
+    /// fixed time, so the oldest is the one that ends first. Not every CLI says when one was made.
     public func accessRows(for id: ProjectEnvironment.ID) -> (waiting: [AccessRequest], grants: [AccessRequest]) {
         guard let found = environment(id) else { return ([], []) }
         let time = now()
-        let rows = (access[found.project.id]?.requests ?? []).filter { $0.isIn(found.environment) && $0.endsAt > time }
-        return (rows.filter { !$0.isGranted }.sorted { ($0.createdAt, $0.id) < ($1.createdAt, $1.id) },
-                rows.filter(\.isGranted).sorted { ($0.endsAt, $0.id) < ($1.endsAt, $1.id) })
+        let rows = (access[found.project.id]?.requests ?? [])
+            .filter { $0.isIn(found.environment) && $0.endsAt > time }
+            .sorted { ($0.endsAt, $0.id) < ($1.endsAt, $1.id) }
+        return (rows.filter { !$0.isGranted }, rows.filter(\.isGranted))
     }
 
     /// Requests that wait for this person's answer.

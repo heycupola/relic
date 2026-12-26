@@ -336,6 +336,21 @@ struct SharingClientTests {
         }
     }
 
+    @Test func readsOwnRowsOfCLI0161WhichHaveNoCreationTime() async throws {
+        let row = """
+        {"id":"acc_1","status":"approved","projectId":"prj_1","environment":"Production","folder":null,"keys":["API_KEY"],
+         "kind":"protected_read","allKeys":false,"approvedBy":"usr_2","via":"approval","requestedDurationMs":3600000,
+         "pendingUntil":1798804823000,"expiresAt":1798203600000,"recipientKeyFingerprint":"1e14"}
+        """
+        let list = try await answering(SharingFixtures.list(outgoing: [row])).0.accessList(ofProject: "prj_1")
+        #expect(list.omitted == 0)
+        #expect(list.requests.map(\.id) == ["acc_1"])
+        #expect(list.requests[0].createdAt == nil)
+        #expect(list.requests[0].isGranted)
+        #expect(list.requests[0].isMine)
+        #expect(list.requests[0].endsAt == Date(timeIntervalSince1970: 1_798_203_600))
+    }
+
     @Test func readsServiceAccountsWithoutTheRevokedOnes() async throws {
         let list = try await answering(SharingFixtures.accounts).0.serviceAccounts(ofProject: "prj_1")
         #expect(list.accounts.map(\.id) == ["sac_2", "sac_1"])

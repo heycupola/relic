@@ -132,6 +132,8 @@ struct SharingStoreTests {
         #expect(setup.store.people["prj_1"]?.collaborators == [dana])
         #expect(setup.store.people["prj_1"]?.seats == .init(used: 0, limit: 3))
         #expect(setup.store.limits?.projects == .init(used: 1, limit: 3))
+        // The seats are the project's and stay on its page.
+        #expect(setup.store.limits?.shares == nil)
         await setup.client.setLimits(.failure(.unsupportedCLI))
         await setup.store.reloadPeople(ofProject: "prj_1")
         #expect(setup.store.people["prj_1"]?.state == .ready)
@@ -398,8 +400,8 @@ struct SharingStoreTests {
         let setup = await Setup()
         typealias F = ProjectFixtures
         await setup.allow(
-            F.access("new", isGranted: false, createdAt: start, isMine: false),
-            F.access("old", isGranted: false, createdAt: start.addingTimeInterval(-9), isMine: true),
+            F.access("new", isGranted: false, endsAt: start.addingTimeInterval(500), isMine: false),
+            F.access("old", isGranted: false, endsAt: start.addingTimeInterval(400), isMine: true),
             F.access("late", isGranted: true, endsAt: start.addingTimeInterval(90)),
             F.access("soon", isGranted: true, endsAt: start.addingTimeInterval(9)),
             F.access("dev", isGranted: true, environment: "dev"))
