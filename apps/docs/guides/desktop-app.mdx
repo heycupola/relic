@@ -1,10 +1,10 @@
 ---
 title: Desktop app
-description: Find and add personal vault items from a macOS menu bar palette, and approve AI agent requests with Touch ID.
-keywords: ["desktop", "macos", "menu bar", "palette", "touch id", "approval", "mcp"]
+description: Browse, find and add personal vault items on macOS, and approve AI agent requests with Touch ID.
+keywords: ["desktop", "macos", "window", "menu bar", "palette", "touch id", "approval", "mcp"]
 ---
 
-Relic Desktop is a small macOS app (macOS 14 or later) that sits in the menu bar. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
+Relic Desktop is a small macOS app (macOS 14 or later) with a main window, a menu bar icon and a command palette. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
 
 <Frame caption="The palette lists vault items by name, with expiry and link counts. Values never appear.">
   <img src="/assets/desktop-palette.png" alt="Relic Desktop palette listing personal vault items" />
@@ -18,17 +18,43 @@ brew install --cask heycupola/tap/relic-desktop
 
 You can also download the signed app from [GitHub Releases](https://github.com/heycupola/relic/releases?q=desktop).
 
-Open the app, choose your `relic` binary in **Settings**, check the path, and click **Trust**. Sign in with `relic login` first if you haven't.
+Sign in with `relic login` first if you haven't. Then open the app. Its window shows **Connect the Relic CLI**. Enter the path of your `relic` binary, which `which relic` prints in Terminal, or click **Choose…**. Check the path and click **Trust**, then unlock with Touch ID or your Mac password.
+
+After a CLI update, the app asks you to trust the file again.
+
+## Browse your vault
+
+The main window lists your [personal vault](/guides/personal-vault) items by name.
+
+- The sidebar has **All Items**, **Review**, and a section for each kind of item. **Review** holds expired items, items due in the next 30 days, and unreadable certificates.
+- The list shows the items in that section. Sort them by name or date modified in **View > Sort By**.
+- The detail pane shows the selected item's reference, expiration, modified date, links to project environments, and field names.
+
+**Copy** beside the reference copies the ID that commands such as `relic vault link` take.
+
+The window opens when you start the app. If macOS starts the app at login, only the menu bar icon appears. The app is in the Dock while the main window or **Settings** is open. When you close both, it keeps running in the menu bar. To open the window again, click the menu bar icon and press **⌘O**.
 
 ## Find and add credentials
 
-Press **⌃⌥R** to open the palette from anywhere. It lists your [personal vault](/guides/personal-vault) items by name and never shows values.
+Press **⌃⌥R** to open the palette from anywhere, or click the menu bar icon. Type to search, and press **↩** to copy the selected item's reference.
 
-- **⌘N** adds an API key, login, or secret. **⌘G** generates a value. **⌘↩** saves.
-- **⌘5** shows expired items, items due in the next 30 days, and unreadable certificates.
-- **⌘R** reloads and **⌘L** locks.
+These shortcuts work in the window and in the palette:
 
-The palette unlocks with Touch ID or your Mac password.
+| Keys | Action |
+| --- | --- |
+| **⌘N** | Add an API key, login, or secret. **⌘G** generates a value and **⌘↩** saves. |
+| **⌘1** to **⌘4** | Show all items, API keys, logins, or secrets |
+| **⌘5** | Show items to review |
+| **⇧⌘C** | Copy the selected item's reference |
+| **⌘R** | Reload |
+| **⌘L** | Lock |
+| **⌘,** | Open **Settings** |
+
+In the window, **⌘F** searches the selected section and **⌘L** also unlocks.
+
+## Settings
+
+**Settings** is a separate window. Choose the trusted `relic` file, the auto-lock time, and the palette shortcut there. You can also turn off Touch ID for unlocking, which asks for Touch ID or your Mac password first.
 
 <Frame caption="New Credential sends the value to the Relic CLI over stdin. The app never stores it.">
   <img src="/assets/desktop-add.png" alt="New Credential form with a generated API key" />
@@ -46,4 +72,4 @@ If the app isn't running, the CLI falls back to its usual approval prompt.
 
 ## Updates
 
-Release builds check for updates with Sparkle. The app only installs updates that carry a valid signature. Turn automatic checks on or off in **Settings**, or choose **Check for Updates…**.
+Release builds check for updates with Sparkle. The app only installs updates that carry a valid signature. Turn automatic checks on or off in **Settings**, or choose **Check for Updates…** in the **Relic Desktop** menu.

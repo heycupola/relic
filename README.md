@@ -36,7 +36,7 @@ Your tests need `DATABASE_URL`. A coding agent investigating a failure might onl
 - **Protected environments, SSO & SCIM:** Require a second member's approval or a recorded break-glass reason before anyone reads production, and provision teams from Okta or Microsoft Entra ID.
 - **Credential lifecycle:** Reference one secret from another (`${{ shared.DATABASE_URL }}`), rotate Stripe, AWS, and PostgreSQL credentials with `relic rotate`, and lease short-lived PostgreSQL roles with `relic run --db-lease`.
 - **Scriptable end to end:** Project, environment, folder, member, password, and secret operations all have CLI commands with `--json` output for scripts and agents.
-- **Everywhere you work:** A web vault for teammates without a terminal, a Chrome extension, a macOS menu bar app with Touch ID approvals for agents, a VS Code and Cursor extension, a Kubernetes provider, and a Terraform provider.
+- **Everywhere you work:** A web vault for teammates without a terminal, a Chrome extension, a macOS app with Touch ID approvals for agents, a VS Code and Cursor extension, a Kubernetes provider, and a Terraform provider.
 
 ### Install — try Relic in ~60 seconds
 

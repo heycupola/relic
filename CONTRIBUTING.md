@@ -20,7 +20,7 @@ apps/
   og-worker/    Open Graph images (Cloudflare Workers)
   vscode-extension/  VS Code and Cursor integration
   browser-extension/ Chrome extension for Save and Fill (plain HTML/CSS/JS)
-  desktop/      macOS menu bar app (SwiftUI, Swift Package Manager)
+  desktop/      macOS app (SwiftUI, Swift Package Manager)
   kubernetes/   External Secrets Operator provider and Helm chart (Go)
   terraform-provider/  Terraform provider (Go)
 
