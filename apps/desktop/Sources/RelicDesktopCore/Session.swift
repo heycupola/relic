@@ -74,14 +74,26 @@ enum SessionArguments {
     static let changePassword = ["password", "change", "--stdin", "--json"]
     static let createPassword = ["password", "set", "--stdin", "--json"]
     static let signIn = ["login", "--json"]
-    static let changedButNotSaved = "Your master password is changed, but this Mac couldn't save it. Unlock with the new password."
-    static let createdButNotSaved = "Your master password is set, but this Mac couldn't save it. Enter it to unlock."
+    static let changedButNotSaved = "Your master password is changed, but this Mac couldn’t save it. Unlock with the new password."
+    static let createdButNotSaved = "Your master password is set, but this Mac couldn’t save it. Enter it to unlock."
     static let keysExist = "This account has a master password already. Enter it to unlock."
+    /// The app's own words for a CLI that has the account's keys and no stored password.
+    static let unlockNotes: Set<String> = [changedButNotSaved, createdButNotSaved, keysExist]
 
     /// CLI 0.16.1 has no `--json` here. `--clear-receipts` is never sent: it can fail after the person
     /// was signed out.
     static func signOut(json: Bool) -> [String] {
         ["logout"] + (json ? [jsonOption] : [])
+    }
+}
+
+extension VaultError {
+    /// Why the CLI is locked, when the app knows it: its own sentence about a master password that exists
+    /// and that this Mac doesn't hold. The unlock form says it under its field. Nil for a sentence of the
+    /// CLI's, which names a command for a terminal.
+    public var unlockNote: String? {
+        guard case .cliLocked(let detail?) = self, SessionArguments.unlockNotes.contains(detail) else { return nil }
+        return detail
     }
 }
 

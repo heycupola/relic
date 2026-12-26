@@ -285,7 +285,7 @@ struct FirstPasswordClientTests {
         support.record(answersWhoami: true, Fixtures.executable)
         for second in [refusal("failed", "Could not save the password on this device."), refusal("network", "Couldn't reach Relic.")] {
             let fails = MockRunner { request in request.arguments[1] == "set" ? notSaved : second }
-            await #expect(throws: VaultError.cliLocked(detail: "Your master password is set, but this Mac couldn't save it. Enter it to unlock.")) {
+            await #expect(throws: VaultError.cliLocked(detail: "Your master password is set, but this Mac couldn’t save it. Enter it to unlock.")) {
                 try await client(runner: fails, support: support).createPassword(SecretValue(Self.typed))
             }
         }

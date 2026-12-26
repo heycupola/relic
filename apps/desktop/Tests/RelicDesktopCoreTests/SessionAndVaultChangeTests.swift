@@ -65,7 +65,7 @@ struct SessionClientTests {
         #expect(unlockInput == ["password": "synthetic-new"])
 
         // The Mac can't keep it now either. The window then asks for the new password.
-        let sentence = "Your master password is changed, but this Mac couldn't save it. Unlock with the new password."
+        let sentence = "Your master password is changed, but this Mac couldn’t save it. Unlock with the new password."
         for second in [refusal("failed", "Couldn't save the password."), refusal("network", "Couldn't reach Relic."),
                        refusal("password_incorrect", "Incorrect password.")] {
             let fails = MockRunner { request in request.arguments.contains("change") ? notSaved : second }
@@ -76,6 +76,13 @@ struct SessionClientTests {
             #expect(fails.requests.prefix(2).map { $0.arguments[1] } == ["change", "unlock"])
         }
         #expect(VaultError.cliLocked(detail: sentence).isAboutSession)
+        // The unlock form says the app's own sentence under its field, and never one of the CLI's.
+        #expect(VaultError.cliLocked(detail: sentence).unlockNote == sentence)
+        #expect(VaultError.cliLocked(detail: "This account has a master password already. Enter it to unlock.").unlockNote != nil)
+        #expect(VaultError.cliLocked(detail: "Your master password is set, but this Mac couldn’t save it. Enter it to unlock.").unlockNote != nil)
+        #expect(VaultError.cliLocked(detail: "No stored password. Run `relic password unlock`.").unlockNote == nil)
+        #expect(VaultError.cliLocked(detail: nil).unlockNote == nil)
+        #expect(VaultError.passwordIncorrect(detail: sentence).unlockNote == nil)
         // Unlocking alone has no such answer to give.
         let odd = MockRunner { _ in notSaved }
         await #expect(throws: VaultError.commandFailed(status: 1, detail: "Password changed, but it couldn't be saved on this device. Run `relic password unlock` to save the new password.")) {
