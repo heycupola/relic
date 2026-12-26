@@ -10,9 +10,41 @@ The Relic CLI handles authentication, project initialization, and secret injecti
 
 Results start with a small mark in front of the message: done, failed, warning, or note. In a terminal the mark is drawn with dots. In a pipe or a log it is a symbol such as `✔`, `✖`, `⚠`, or `ℹ`, as in the examples in these docs. Lists are plain tables with a header row.
 
-For scripts, use `--json` where a command offers it instead of reading the text.
-
 Add `--help` to any command to see its arguments and options.
+
+### JSON output
+
+For scripts and apps that drive the CLI, use `--json` where a command offers it instead of reading the text. The command prints one JSON document on stdout.
+
+When a command fails, the document is an error and the exit code is `1`, or `2` for `relic rotation status`:
+
+```json
+{
+  "error": {
+    "code": "environment_not_found",
+    "message": "Environment \"prod\" not found. Available: development, production"
+  }
+}
+```
+
+Use `code` in scripts. The text of `message` can change.
+
+| Code                    | Meaning                                                                                                       |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------- |
+| `not_logged_in`         | There is no valid session. Run `relic login`                                                                  |
+| `password_required`     | No master password is stored on this device. Run [`relic password unlock`](#relic-password-unlock)            |
+| `password_incorrect`    | The stored master password, or the one you entered, doesn't decrypt the account's private key                 |
+| `no_keys`               | The account has no encryption keys yet. Run `relic` to set them up                                            |
+| `network`               | The server couldn't be reached, timed out, or answered with a server error. Your session is not affected      |
+| `no_config`             | No project is selected. Pass `--project`, set `RELIC_PROJECT_ID`, or run `relic init`                         |
+| `project_not_found`     | The project doesn't exist, or you have no access to it                                                        |
+| `environment_not_found` | The project has no environment with this name                                                                 |
+| `folder_not_found`      | The environment has no folder with this name                                                                  |
+| `secret_not_found`      | There is no secret with this name in that location                                                            |
+| `invalid_option`        | An option or argument is missing, unknown, or not valid, or the command needs `--yes`                         |
+| `failed`                | Any other error                                                                                               |
+
+`relic check`, `relic dev`, `relic guard`, and `relic scan` print a failed run as an object with a text `error` and no code. `relic access` and `relic env list` print it as text on stderr.
 
 ## Commands
 
@@ -40,13 +72,42 @@ Clear your session, cached encryption keys, and stored password.
 relic logout
 ```
 
+| Flag               | Description                                                                                           |
+| ------------------ | ----------------------------------------------------------------------------------------------------- |
+| `--clear-receipts` | Also remove your local [deployment receipts](/guides/profiles). Exits with code 1 if they can't be removed |
+| `--json`           | Print the result as JSON                                                                              |
+
+```json
+{ "status": "logged_out" }
+```
+
+The status is `not_logged_in` when there was no session. With `--clear-receipts`, the document also has `receiptsCleared` (`true` or `false`).
+
 ### `relic whoami`
 
 Show the currently authenticated user.
 
 ```bash
 relic whoami
+relic whoami --json
 ```
+
+```json
+{
+  "id": "user_abc123",
+  "name": "Alice",
+  "email": "alice@example.com",
+  "plan": "Pro",
+  "hasPro": true,
+  "canWrite": true,
+  "hasKeys": true,
+  "hasStoredPassword": true
+}
+```
+
+- `canWrite` is `false` when the account's plan makes it read-only.
+- `hasKeys` is `false` until you set up a master password.
+- `hasStoredPassword` says that a master password is stored on this device, not that it is correct.
 
 ### `relic password change`
 
@@ -64,6 +125,22 @@ printf '{"currentPassword":"...","newPassword":"..."}' | relic password change -
 
 The new password must meet the same requirements as password setup. Changing your password re-encrypts your private key with a fresh salt; project keys and secrets are unchanged. The new password is saved in your local keychain or password file when possible. If it cannot be saved locally, Relic clears the stale stored password and asks you to unlock with the new one.
 
+### `relic password unlock`
+
+Check your master password and store it on this device, so that commands can decrypt secrets without the TUI. A wrong password fails with `password_incorrect` and stores nothing.
+
+```bash
+relic password unlock
+printf '{"password":"..."}' | relic password unlock --stdin --json
+```
+
+| Flag      | Description                                                    |
+| --------- | -------------------------------------------------------------- |
+| `--stdin` | Read the password from stdin as JSON or one line               |
+| `--json`  | Print `{"status":"unlocked"}` as JSON (requires stdin input)   |
+
+In a terminal Relic prompts for the password with hidden input. Piped input can be up to 16 KiB. A password that starts with `{` needs the JSON form.
+
 ### `relic projects`
 
 List all projects you own or have been shared with, as a tree with their environments and folders.
@@ -77,7 +154,38 @@ relic projects
 | `--json`        | Print projects, environments, and folders as JSON      |
 | `-p, --project` | Only show the project with this ID                     |
 
-With `--json`, errors are printed as `{"error": {"code": "...", "message": "..."}}` and the command exits with code 1. Codes include `not_logged_in` and `project_not_found`.
+```json
+[
+  {
+    "id": "proj_abc123",
+    "name": "Storefront",
+    "slug": "storefront",
+    "isShared": false,
+    "isArchived": false,
+    "organization": { "id": "org_abc123", "name": "Acme" },
+    "canEdit": true,
+    "canManage": true,
+    "isRestricted": false,
+    "organizationAccess": "editor",
+    "environments": [
+      {
+        "id": "env_abc123",
+        "name": "production",
+        "color": null,
+        "isProtected": true,
+        "rotateEveryDays": 90,
+        "folders": [{ "id": "folder_abc123", "name": "database" }]
+      }
+    ]
+  }
+]
+```
+
+- `organizationAccess` is what every member of the organization gets: `none`, `viewer`, or `editor`. It is `null` for a project outside an organization, an archived project, or when it couldn't be loaded.
+- `loadError` is there, before `environments`, only when part of the project couldn't be loaded. It holds the first error. An archived or restricted project that the server refuses has none.
+- `rotateEveryDays` is the environment's [rotation policy](/guides/rotation), or `null`.
+
+If the server can't be reached, the command fails instead of printing a partial list.
 
 ### `relic project`
 
@@ -168,7 +276,7 @@ relic folder delete db -e development --yes --json
 
 With `--json`, `create` and `rename` print `{ "id": "...", "name": "...", "environmentId": "...", "projectId": "..." }` and `delete` adds `"deleted": true`.
 
-All three command groups use your `relic login` session, not `RELIC_API_KEY` or `RELIC_SERVICE_TOKEN`. With `--json`, errors are printed as `{"error": {"code": "...", "message": "..."}}` and the command exits with code 1. Codes include `not_logged_in`, `no_config`, `project_not_found`, `environment_not_found`, `folder_not_found`, `invalid_option`, and `failed`. Destructive actions (`archive` and `delete`) need `--yes` when `--json` is set or stdin is not a terminal.
+All three command groups use your `relic login` session, not `RELIC_API_KEY` or `RELIC_SERVICE_TOKEN`. See [JSON output](#json-output) for errors. Destructive actions (`archive` and `delete`) need `--yes` when `--json` is set or stdin is not a terminal.
 
 ### `relic init`
 
@@ -286,7 +394,7 @@ With `--json`, `member list` prints:
 }
 ```
 
-`member add` prints `{"status":"added","projectId":"...","email":"...","shareId":"..."}` and `member remove` prints `{"status":"removed","projectId":"...","member":{"id":"...","email":"..."},"rotated":true}`. Errors use `{"error":{"code":"...","message":"..."}}` and exit with code 1.
+`member add` prints `{"status":"added","projectId":"...","email":"...","shareId":"..."}` and `member remove` prints `{"status":"removed","projectId":"...","member":{"id":"...","email":"..."},"rotated":true}`.
 
 ```bash
 relic member list -p your-project-id --json
@@ -394,6 +502,7 @@ relic import [source] -e <environment> [options]
 | `--dry-run`         | Print the plan without importing                                    |
 | `-y, --yes`         | Skip confirmation prompts                                           |
 | `--delete-source`   | Delete the source file after a successful import (asks first)       |
+| `--json`            | Print the plan or the result as JSON (needs `--dry-run` or `--yes`) |
 
 **Examples:**
 
@@ -405,7 +514,7 @@ relic import doppler -e production --doppler-project web --doppler-config prd
 relic import vercel -e production
 ```
 
-See [Migrating to Relic](/guides/importing) for provider flags, conflict handling, and parsing rules.
+See [Migrating to Relic](/guides/importing) for provider flags, conflict handling, parsing rules, and the [JSON format](/guides/importing#json-output).
 
 ### `relic export`
 
@@ -598,6 +707,7 @@ relic secrets -e <environment> [options]
 | `-s, --scope`       | Scope filter: `client`, `server`, or `shared` |
 | `-p, --project`     | Project ID (overrides `relic.toml`)           |
 | `--json`            | Print machine-readable JSON                   |
+| `--details`         | Add metadata to each secret. Needs `--json`; not with `--profile` |
 
 ```bash
 relic secrets -e development --json
@@ -615,6 +725,24 @@ relic secrets -e development --json
   ]
 }
 ```
+
+With `--details`, each entry in `secrets` looks like this:
+
+```json
+{
+  "name": "DATABASE_URL",
+  "scope": "server",
+  "folder": "database",
+  "id": "secret_abc123",
+  "valueType": "string",
+  "valueChangedAt": "2026-11-03T09:30:00.000Z",
+  "updatedAt": "2026-12-01T14:05:00.000Z",
+  "updatedBy": "user_abc123",
+  "rotateEveryDays": 30
+}
+```
+
+`updatedBy` is the user ID of the last editor. `rotateEveryDays` is the secret's own policy, or `null` when it has none; the environment's policy is in `relic projects --json`. `valueType` is `string`, `number`, or `boolean`.
 
 #### Set a secret
 
@@ -697,8 +825,6 @@ relic secrets delete OLD_TOKEN -e staging
 relic secrets delete OLD_TOKEN -e staging --yes
 ```
 
-With `--json`, errors are printed as `{"error": {"code": "...", "message": "..."}}` and the command exits with code 1. Codes include `not_logged_in`, `no_config`, `environment_not_found`, `folder_not_found`, `secret_not_found`, and `invalid_option`.
-
 <Info>
   `relic secrets` uses your `relic login` session. It does not support `RELIC_API_KEY` or
   `RELIC_SERVICE_TOKEN`.
@@ -718,7 +844,8 @@ relic history <KEY> -e <environment> [options]
 | `-f, --folder`      | Folder name                                        |
 | `-p, --project`     | Project ID (overrides `relic.toml`)                |
 | `--reveal`          | Decrypt and print values                           |
-| `--json`            | Print JSON. Values are included only with `--reveal` |
+| `--version`         | Decrypt only this version, e.g. `3` or `v3` (needs `--reveal`) |
+| `--json`            | Print JSON. Values are included only with `--reveal`, which then needs `--yes` |
 | `-y, --yes`         | Skip the `--reveal` confirmation                   |
 
 **Examples:**
@@ -727,7 +854,10 @@ relic history <KEY> -e <environment> [options]
 relic history DATABASE_URL -e production
 relic history STRIPE_KEY -e staging -f payments --reveal
 relic history API_KEY -e production --json
+relic history API_KEY -e production --reveal --version 2 --yes --json
 ```
+
+See [Secret History](/guides/secret-history#viewing-history) for the JSON format.
 
 ### `relic rollback`
 
@@ -743,6 +873,7 @@ relic rollback <KEY> -e <environment> --to <version> [options]
 | `--to`              | Version to restore, e.g. `3` or `v3` (required)   |
 | `-f, --folder`      | Folder name                                       |
 | `-p, --project`     | Project ID (overrides `relic.toml`)               |
+| `--json`            | Print the result as JSON (needs `--yes`)          |
 | `-y, --yes`         | Skip the confirmation (required in non-TTY shells) |
 
 **Examples:**
@@ -752,7 +883,7 @@ relic rollback DATABASE_URL -e production --to 2
 relic rollback OLD_TOKEN -e staging --to 4 --yes
 ```
 
-See [Secret History](/guides/secret-history) for how versions, retention, and access work.
+See [Secret History](/guides/secret-history) for how versions, retention, and access work, and for the [JSON format](/guides/secret-history#rolling-back).
 
 ### `relic rotation`
 
@@ -760,8 +891,8 @@ Check how old secret values are and manage rotation policies. Only names, timest
 
 ```bash
 relic rotation status [-e <environment>] [-p <project>] [--json] [--fail-on-overdue]
-relic rotation set [KEY] -e <environment> --every <days> [-f <folder>]
-relic rotation clear [KEY] -e <environment> [-f <folder>]
+relic rotation set [KEY] -e <environment> --every <days> [-f <folder>] [--json]
+relic rotation clear [KEY] -e <environment> [-f <folder>] [--json]
 ```
 
 Omit `KEY` to set or clear the environment policy. A secret policy overrides the environment policy.
@@ -772,7 +903,7 @@ Omit `KEY` to set or clear the environment policy. A secret policy overrides the
 | `-f, --folder`      | Folder containing `KEY`                                             |
 | `-p, --project`     | Project ID (overrides `relic.toml`)                                 |
 | `--every`           | Rotation interval in whole days, 1 to 3650                          |
-| `--json`            | Print the status report as JSON                                     |
+| `--json`            | Print the status report or the new policy as JSON                   |
 | `--fail-on-overdue` | Exit with code `1` when any secret is overdue                       |
 
 **Examples:**
