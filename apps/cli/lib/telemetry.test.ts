@@ -118,7 +118,7 @@ describe("first-run onboarding telemetry", () => {
   });
 
   test("respects the existing telemetry preference and environment gates", () => {
-    expect(isOnboardingTelemetryEnabled({}, null)).toBe(true);
+    expect(isOnboardingTelemetryEnabled({}, null)).toBe(false);
     expect(isOnboardingTelemetryEnabled({}, true)).toBe(true);
     expect(isOnboardingTelemetryEnabled({}, false)).toBe(false);
     expect(isOnboardingTelemetryEnabled({ RELIC_TELEMETRY: "false" }, true)).toBe(false);

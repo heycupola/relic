@@ -7,7 +7,7 @@ import {
   isFirstRun,
   type LoggerConfig,
   type LogLevel,
-  saveTelemetryPreference,
+  saveTelemetryPreference as savePreference,
 } from "./config";
 import { createConsoleReporter } from "./transports/console";
 import { clearLogFile, createFileReporter } from "./transports/file";
@@ -85,4 +85,10 @@ export async function flushTelemetry(): Promise<void> {
   await shutdown(cfg);
 }
 
-export { saveTelemetryPreference, getTelemetryPreference, isFirstRun, getConfigDir, getLogsDir };
+/** Saves the preference and applies it to the rest of this run. */
+export function saveTelemetryPreference(enabled: boolean): void {
+  savePreference(enabled);
+  if (config) config = getConfig();
+}
+
+export { getTelemetryPreference, isFirstRun, getConfigDir, getLogsDir };

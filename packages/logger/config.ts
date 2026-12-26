@@ -66,9 +66,8 @@ function isTelemetryEnabled(): boolean {
   if (process.env.RELIC_TELEMETRY === "false") return false;
   if (isCI()) return false;
   if (isDev()) return false;
-  const preference = readTelemetryPreference();
-  if (preference !== null) return preference;
-  return true;
+  // The preference is saved with the notice, so without one nobody has seen the notice.
+  return readTelemetryPreference() === true;
 }
 
 export function getConfig(): LoggerConfig {
@@ -106,8 +105,12 @@ export function getTelemetryPreference(): boolean | null {
   return readTelemetryPreference();
 }
 
-export function isFirstRun(): boolean {
-  return readTelemetryPreference() === null;
+/**
+ * True when the notice has to be shown and the preference saved. A run whose stderr is not a
+ * terminal is never the first run, because nobody would see the notice.
+ */
+export function isFirstRun(stderr: { isTTY?: boolean } = process.stderr): boolean {
+  return !!stderr.isTTY && readTelemetryPreference() === null;
 }
 
 export function getConfigDir(): string {
