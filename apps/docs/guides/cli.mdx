@@ -36,15 +36,42 @@ Use `code` in scripts. The text of `message` can change.
 | `password_incorrect`    | The stored master password, or the one you entered, doesn't decrypt the account's private key                 |
 | `no_keys`               | The account has no encryption keys yet. Run `relic` to set them up                                            |
 | `network`               | The server couldn't be reached, timed out, or answered with a server error. Your session is not affected      |
+| `rate_limited`          | Too many requests. Wait `retryAfterSeconds`, then try again                                                   |
 | `no_config`             | No project is selected. Pass `--project`, set `RELIC_PROJECT_ID`, or run `relic init`                         |
 | `project_not_found`     | The project doesn't exist, or you have no access to it                                                        |
+| `project_inaccessible`  | The project is archived, or the owner's plan no longer covers it                                              |
 | `environment_not_found` | The project has no environment with this name or ID                                                           |
 | `folder_not_found`      | The environment has no folder with this name or ID                                                            |
 | `secret_not_found`      | There is no secret with this name in that location                                                            |
 | `secret_exists`         | A secret with this name is already in that location, from `relic secrets set --create-only`                   |
 | `item_not_found`        | There is no [vault](/guides/personal-vault) item with this ID                                                 |
-| `invalid_option`        | An option or argument is missing, unknown, or not valid, or the command needs `--yes`                         |
+| `permission_denied`     | Your role doesn't allow the action, for example with read-only access, or the project isn't open to you       |
+| `plan_required`         | The plan doesn't cover the action, a plan limit is reached, or there is no active plan                        |
+| `grant_required`        | The environment is [protected](/guides/protected-environments) and you have no approved access grant for this |
+| `invalid_option`        | An option or argument is missing, unknown, or not valid, or the command needs `--yes` (see `confirmation`)    |
 | `failed`                | Any other error                                                                                               |
+
+Some errors have more fields beside `code` and `message`:
+
+| Field                 | When it is there                                      | What it holds                                                       |
+| --------------------- | ----------------------------------------------------- | ------------------------------------------------------------------- |
+| `confirmation`        | A paid action was called without `--yes`              | Always `payment`                                                    |
+| `confirmationMessage` | Together with `confirmation`                          | What there is to confirm, without the hint to run the command again |
+| `upgradeUrl`          | With `plan_required`, when there is a page for it     | Where you choose or change your plan                                |
+| `retryAfterSeconds`   | Always with `rate_limited`                            | How long to wait, in whole seconds                                  |
+
+A paid action without `--yes` keeps the code `invalid_option`:
+
+```json
+{
+  "error": {
+    "code": "invalid_option",
+    "message": "Adding a project costs $2/month. Re-run with --yes to confirm.",
+    "confirmation": "payment",
+    "confirmationMessage": "Adding a project costs $2/month."
+  }
+}
+```
 
 `relic check`, `relic dev`, `relic guard`, and `relic scan` print a failed run as an object with a text `error` and no code. `relic access request`, `relic access override`, and `relic access list` print the error document on stdout and the same failure as text on stderr.
 
@@ -252,7 +279,7 @@ relic project archive "Website" --yes
 relic project create "Storefront" --org acme --access editor
 ```
 
-With `--json`, `create` and `rename` print `{ "id": "...", "name": "..." }` and `archive` prints `{ "id": "...", "name": "...", "isArchived": true }`. `unarchive` prints the same document with `"isArchived": false`. When a project needs a paid slot, a non-interactive run or `--json` without `--yes` fails with `invalid_option`; re-run with `--yes` to confirm.
+With `--json`, `create` and `rename` print `{ "id": "...", "name": "..." }` and `archive` prints `{ "id": "...", "name": "...", "isArchived": true }`. `unarchive` prints the same document with `"isArchived": false`. When a project needs a paid slot, a non-interactive run or `--json` without `--yes` fails with `invalid_option` and the [confirmation fields](#json-output); re-run with `--yes` to confirm.
 
 ### `relic environment`
 
@@ -468,7 +495,7 @@ With `--json`, `member list` prints:
 }
 ```
 
-`member add` prints `{"status":"added","projectId":"...","email":"...","shareId":"..."}` and `member remove` prints `{"status":"removed","projectId":"...","member":{"id":"...","email":"..."},"rotated":true}`.
+`member add` prints `{"status":"added","projectId":"...","email":"...","shareId":"..."}` and `member remove` prints `{"status":"removed","projectId":"...","member":{"id":"...","email":"..."},"rotated":true}`. When a collaborator needs a paid share, `member add` without `--yes` fails with `invalid_option` and the [confirmation fields](#json-output) in a non-interactive run or with `--json`.
 
 ```bash
 relic member list -p your-project-id --json
@@ -764,7 +791,7 @@ Without `--extension-id` it uses the Chrome Web Store ID `mbofjldndffjneofkdkelb
 
 ### `relic secrets`
 
-List, set, get, or delete secrets. Values are encrypted and decrypted locally on your device; plaintext is never sent to Relic. The `set`, `get`, and `delete` subcommands target the environment root unless you pass `-f`.
+List, set, get, or delete secrets, or change a secret's scope. Values are encrypted and decrypted locally on your device; plaintext is never sent to Relic. The `set`, `get`, `delete`, and `scope` subcommands target the environment root unless you pass `-f`.
 
 `-e` and `-f` also accept an ID from `relic projects --json`. An exact ID wins over a name. This works in `relic secrets`, `export`, `history`, `rollback`, `timeline`, `rotation`, `rotate`, and `import`. `relic rotation status` with a service token takes names only.
 
@@ -814,11 +841,12 @@ With `--details`, each entry in `secrets` looks like this:
   "valueChangedAt": "2026-11-03T09:30:00.000Z",
   "updatedAt": "2026-12-01T14:05:00.000Z",
   "updatedBy": "user_abc123",
+  "updatedByEmail": "ada@example.com",
   "rotateEveryDays": 30
 }
 ```
 
-`updatedBy` is the user ID of the last editor. `rotateEveryDays` is the secret's own policy, or `null` when it has none; the environment's policy is in `relic projects --json`. `valueType` is `string`, `number`, or `boolean`.
+`updatedBy` is the user ID of the last editor. `updatedByEmail` is their email, or `null` when it was not a person's account. `rotateEveryDays` is the secret's own policy, or `null` when it has none; the environment's policy is in `relic projects --json`. `valueType` is `string`, `number`, or `boolean`.
 
 #### Set a secret
 
@@ -863,6 +891,7 @@ Fetches the encrypted secret, decrypts it on your device, and prints the value. 
 | `-s, --scope`       | Scope filter: `client`, `server`, or `shared`                     |
 | `-p, --project`     | Project ID (overrides `relic.toml`)                               |
 | `--grant`           | Use a specific approved access grant for a protected environment  |
+| `--audit`           | Record this read in the project's activity log                    |
 | `--json`            | Print the value and metadata as JSON                              |
 | `-y, --yes`         | Skip the confirmation prompt when printing to a terminal          |
 
@@ -883,7 +912,7 @@ relic secrets get DATABASE_URL -e production -f database --json
 }
 ```
 
-In a [protected environment](/guides/protected-environments), `get` needs an access grant and uses your approved one unless you pass `--grant`. The read is recorded in the project's activity log. Other environments need no grant, and a read with `--grant` is recorded there too.
+In a [protected environment](/guides/protected-environments), `get` needs an access grant and uses your approved one unless you pass `--grant`. The read is always recorded in the project's activity log. Other environments need no grant, and a read there is recorded only with `--audit` or `--grant`.
 
 #### Delete a secret
 
@@ -907,6 +936,38 @@ relic secrets delete OLD_TOKEN -e staging
 relic secrets delete OLD_TOKEN -e staging --yes
 ```
 
+#### Change a secret's scope
+
+```bash
+relic secrets scope <KEY> <scope> -e <environment> [options]
+```
+
+Changes the scope of an existing secret to `client`, `server`, or `shared`. The value is not decrypted or sent, so no master password is needed.
+
+| Flag                | Description                                              |
+| ------------------- | -------------------------------------------------------- |
+| `-e, --environment` | Environment name (required)                              |
+| `-f, --folder`      | Folder name (optional; defaults to the environment root) |
+| `-p, --project`     | Project ID (overrides `relic.toml`)                      |
+| `--json`            | Print the result as JSON                                 |
+
+```bash
+relic secrets scope DATABASE_URL server -e production -f database --json
+```
+
+```json
+{
+  "status": "updated",
+  "projectId": "jx7abc123",
+  "environment": "production",
+  "folder": "database",
+  "key": "DATABASE_URL",
+  "scope": "server"
+}
+```
+
+The status is `unchanged` when the secret already had that scope.
+
 <Info>
   `relic secrets` uses your `relic login` session. It does not support `RELIC_API_KEY` or
   `RELIC_SERVICE_TOKEN`.
@@ -926,6 +987,7 @@ relic history <KEY> -e <environment> [options]
 | `-f, --folder`      | Folder name                                        |
 | `-p, --project`     | Project ID (overrides `relic.toml`)                |
 | `--reveal`          | Decrypt and print values                           |
+| `--audit`           | Record this read in the project's activity log (needs `--reveal`) |
 | `--version`         | Decrypt only this version, e.g. `3` or `v3` (needs `--reveal`) |
 | `--json`            | Print JSON. Values are included only with `--reveal`, which then needs `--yes` |
 | `-y, --yes`         | Skip the `--reveal` confirmation                   |

@@ -167,6 +167,9 @@ All lifecycle events are recorded on the project with no secret material:
   override, with the grant ID, requester, approver, location and key count.
 - `access.grant_revoked` — a grant was denied, revoked or withdrawn.
 
+In other environments, pass `--audit` to `relic secrets get` or
+`relic history --reveal` to record the read.
+
 ## Limits
 
 Protection cannot recall values already read, invalidate a credential at its
