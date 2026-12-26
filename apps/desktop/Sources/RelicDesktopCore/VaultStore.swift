@@ -25,6 +25,9 @@ public final class VaultStore {
         case starting
         /// The page is open in the browser, and the person compares the code.
         case waiting(SignInCode)
+        /// The CLI is signed in, and the list is asked. What was on screen stays until the list says what
+        /// comes next, which is the master password more often than the lists.
+        case finishing
         case failed(VaultError)
     }
 
@@ -140,7 +143,7 @@ public final class VaultStore {
         }
         let ticket = takeTicket()
         listTicket = ticket
-        // The code of a sign-in stays on screen while the list is asked.
+        // The code of a sign-in stays on screen while the list is asked, and so does the wait after it.
         if phase != .ready, signInTask == nil { phase = .loading }
         isRefreshing = true
         do {
@@ -441,16 +444,19 @@ public final class VaultStore {
     private func finishSignIn(_ failure: VaultError?) async {
         // A cancelled task reads the end of the codes as well.
         guard !Task.isCancelled else { return }
-        signInTask = nil
         if let failure {
+            signInTask = nil
             signIn = .failed(failure)
             if failure == .unsupportedCLI { refusals += 1 }
             return
         }
-        signIn = .idle
+        // The task stays set until the list has answered, so the phase isn't `.loading` meanwhile.
+        signIn = .finishing
         noteActivity()
         // Also when a load is on its way: that one can be from before the sign-in.
         await loadList()
+        // The list has ended the sign-in, unless it found no session or a newer load took its place.
+        if signIn == .finishing { cancelSignIn() }
     }
 
     /// Creates the account's keys with its first master password. Only from `.failed(.noKeys)`. Load

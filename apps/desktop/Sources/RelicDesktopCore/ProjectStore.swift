@@ -209,10 +209,12 @@ public final class ProjectStore {
             let person = await LoadedPeople.result { try await client.account() }
             guard ticket == accountTicket else { return }
             if let error = person.failure, ownFailure(error) == nil { return }
-            account = person.value
             let loaded = await numbers
             guard ticket == accountTicket else { return }
             if let error = loaded.failure, ownFailure(error) == nil { return }
+            // In one turn: the account bar shows a sign from the numbers beside the account, and
+            // one that came later would move what is there.
+            account = person.value
             limits = loaded.value
         } catch {
             // Locked or without a client. The store is cleared then.

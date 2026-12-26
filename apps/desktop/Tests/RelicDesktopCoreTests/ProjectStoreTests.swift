@@ -399,6 +399,22 @@ struct ProjectStoreTests {
         #expect(setup.store.account == ProjectFixtures.account)
     }
 
+    @Test func theAccountShowsWithThePlansNumbers() async {
+        let setup = await Setup()
+        await setup.client.hold("limits")
+        let loading = Task { await setup.store.loadAccount() }
+        await setup.holding("limits")
+        while await !setup.calls.contains("account") { await Task.yield() }
+        // Time for the account's answer to reach the store. It waits there for the numbers.
+        for _ in 0..<100 { await Task.yield() }
+        #expect(setup.store.account == nil)
+        #expect(setup.store.limits == nil)
+        await setup.client.release("limits")
+        await loading.value
+        #expect(setup.store.account == ProjectFixtures.account)
+        #expect(setup.store.limits?.projects == .init(used: 1, limit: 3))
+    }
+
     @Test func loadsOrganizationsOnceAndAgainAfterAFailure() async {
         let setup = await Setup()
         await setup.client.setOrganizations(.failure(.timedOut))

@@ -68,6 +68,13 @@ enum ErrorText {
         return sentence
     }
 
+    /// Why a step failed that does no harm when it runs twice: an unlock of the CLI, a first master
+    /// password, a sign-out, the CLI's telemetry setting. The general words for an answer that
+    /// never came point at a list, and these places have none.
+    static func repeatable(_ error: VaultError) -> String {
+        error == .outcomeUnknown ? "The Relic CLI didn’t answer. Try again." : error.brief
+    }
+
     /// Why a value wasn't shown or copied, without the words for what was asked. Nil for an error
     /// that has no sentence of its own here. The names are the secret's place: its key, its folder
     /// when it is in one, its environment and its project.

@@ -16,6 +16,8 @@ struct RelicCommands: Commands {
                 .keyboardShortcut(",", modifiers: .command)
             Divider()
             LockMenuItem(environment: environment)
+            Divider()
+            SessionMenuItems(environment: environment)
         }
         CommandGroup(replacing: .newItem) {
             NewMenuItems(environment: environment)
@@ -86,6 +88,18 @@ private struct LockMenuItem: View {
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(!environment.store.isConfigured || environment.store.phase == .authenticating)
         }
+    }
+}
+
+/// The account's two commands, the same as in the account bar's menu. They are here too because
+/// a full-window state has no account bar.
+private struct SessionMenuItems: View {
+    let environment: AppEnvironment
+
+    var body: some View {
+        let session = SessionCommands(environment: environment)
+        MenuBarItem(environment: environment, title: session.changePassword.title, entry: session.changePassword)
+        MenuBarItem(environment: environment, title: session.signOut.title, entry: session.signOut)
     }
 }
 

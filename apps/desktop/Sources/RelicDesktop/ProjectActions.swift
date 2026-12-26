@@ -2,9 +2,10 @@ import Foundation
 import Observation
 import RelicDesktopCore
 
-/// Starts every change of a project that has no sheet of its own, and says how it went: the
-/// toast for a result that nothing else on screen shows, the notice for a failure. The menus, the
-/// context menus and the buttons all come through here, so each command has one behaviour.
+/// Starts every change of a project that has no sheet of its own, and the sign-out, and says how
+/// it went: the toast for a result that nothing else on screen shows, the notice for a failure.
+/// The menus, the context menus and the buttons all come through here, so each command has one
+/// behaviour.
 @MainActor
 @Observable
 final class ProjectActions {
@@ -69,12 +70,16 @@ final class ProjectActions {
                 await unarchive(id, name: name, confirmedPrice: price)
             case .setAccess(let access, let id):
                 await setAccess(access, of: id)
+            case .signOut:
+                await signOut()
             }
         }
     }
 
     /// Runs the change of a sheet. A notice that is still up is about the change before.
-    func submit<Output: Sendable>(_ change: @MainActor () async throws -> Output) async -> Submission<Output> {
+    /// `unknown` is what the window says when the answer never came.
+    func submit<Output: Sendable>(ifUnknown unknown: Notice = .outcomeUnknown,
+                                  _ change: @MainActor () async throws -> Output) async -> Submission<Output> {
         feedback.closeNotice()
         let lockCount = vault.lockCount
         do {
@@ -90,7 +95,7 @@ final class ProjectActions {
             case .outcomeUnknown:
                 // Nobody can say whether the change was made. The list is loaded again by now.
                 router.closeSheet()
-                feedback.show(.outcomeUnknown)
+                feedback.show(unknown)
                 return .dropped
             default:
                 return .failed(error)
@@ -112,6 +117,39 @@ final class ProjectActions {
             guard vault.lockCount == lockCount else { return nil }
             let error = Self.vaultError(error)
             return error == .locked ? nil : .failure(error)
+        }
+    }
+
+    // MARK: The CLI's session
+
+    /// "Sign Out…" of both menus. The alert is on the window's root, so it also asks in front of a
+    /// full-window state.
+    func askToSignOut() {
+        router.ask(WindowAlert(
+            title: "Sign out of Relic on this Mac?",
+            message: "The Relic CLI forgets your session and your stored master password, in Terminal too. Nothing is deleted from your account.",
+            confirmation: .init(title: "Sign Out", isDestructive: true, action: .signOut)
+        ))
+    }
+
+    /// "Signed out" is the result, so nothing is said when it worked. A failure is a notice over the
+    /// lists, and in front of a full-window state the line under the stack's controls.
+    private func signOut() async {
+        feedback.closeNotice()
+        feedback.closeStackFailure()
+        do {
+            try await vault.signOut()
+        } catch {
+            let error = Self.vaultError(error)
+            // After a lock there is nobody to tell. An error about the session has changed the stack,
+            // and the stack says it.
+            guard vault.isUnlocked, error != .locked, !error.isAboutSession else { return }
+            let reason = ErrorText.repeatable(error)
+            if vault.phase.showsLists {
+                feedback.show(Notice(title: "You weren’t signed out", message: reason))
+            } else {
+                feedback.showStackFailure("You weren’t signed out. \(reason)")
+            }
         }
     }
 

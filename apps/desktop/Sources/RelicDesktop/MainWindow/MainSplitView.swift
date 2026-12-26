@@ -3,8 +3,8 @@ import RelicDesktopCore
 import SwiftUI
 
 /// The window while there are lists to show: the places, the list of the selected place and what
-/// is selected in it. Every sheet and every alert of the window is attached here, so one is never
-/// opened over another.
+/// is selected in it. Every sheet of the window is attached here. The alerts are on
+/// `MainWindowView`, and the router opens neither over the other.
 struct MainSplitView: View {
     let environment: AppEnvironment
     @FocusState private var listFocused: Bool
@@ -29,48 +29,6 @@ struct MainSplitView: View {
                 onCredentialSaved: showSaved,
                 focusList: { listFocused = true }
             )
-        }
-        .alert(
-            Text(verbatim: router.alertTitle),
-            isPresented: isAlertPresented,
-            presenting: router.alert
-        ) { alert in
-            alertButtons(alert)
-        } message: { alert in
-            Text(verbatim: alert.message)
-        }
-    }
-
-    private var isAlertPresented: Binding<Bool> {
-        Binding(
-            get: { environment.router.alert != nil },
-            set: { isPresented in
-                if !isPresented { environment.router.closeAlert() }
-            }
-        )
-    }
-
-    /// A question has "Cancel" and the button that confirms it. An alert that only says something
-    /// has "OK".
-    @ViewBuilder
-    private func alertButtons(_ alert: WindowAlert) -> some View {
-        if let confirmation = alert.confirmation {
-            Button("Cancel", role: .cancel) {}
-            if confirmation.isDestructive {
-                // The role leaves the default to "Cancel".
-                Button(confirmation.title, role: .destructive) {
-                    environment.actions.perform(confirmation.action)
-                }
-                .disabled(environment.projects.isChanging)
-            } else {
-                Button(confirmation.title) {
-                    environment.actions.perform(confirmation.action)
-                }
-                .keyboardShortcut(.defaultAction)
-                .disabled(environment.projects.isChanging)
-            }
-        } else {
-            Button("OK", role: .cancel) {}
         }
     }
 

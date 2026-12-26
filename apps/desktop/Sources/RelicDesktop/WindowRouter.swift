@@ -14,6 +14,7 @@ struct WindowAlert: Equatable {
         case archive(Project.ID, name: String)
         case unarchive(Project.ID, name: String, price: String)
         case setAccess(OrganizationAccess, of: Project.ID)
+        case signOut
     }
 
     struct Confirmation: Equatable {
@@ -29,8 +30,9 @@ struct WindowAlert: Equatable {
     var confirmation: Confirmation?
 }
 
-/// The one place that opens sheets and alerts. Both are attached to the split view, and never
-/// one over the other: a sheet that has to ask does it in its own slot.
+/// The one place that opens sheets and alerts. A sheet is attached to the split view. An alert
+/// is attached to the window's root, so it can also ask over a full-window state. Never one over
+/// the other: a sheet that has to ask does it in its own slot.
 @MainActor
 @Observable
 final class WindowRouter {
@@ -47,6 +49,7 @@ final class WindowRouter {
         case renameProject(Project.ID)
         case newProject
         case moveProject(Project.ID)
+        case changePassword
 
         var id: Sheet { self }
     }

@@ -28,8 +28,8 @@ final class AppEnvironment {
     private var idleTimer: Timer?
     /// The fingerprint of the executable that has answered the vault's list in this run of the app.
     private var answeringExecutable: String?
-    /// True while the projects and the account wait for the vault's first answer.
-    private var projectsWaitForVault = false
+    /// Makes the one kind of client that runs the trusted file, for the stores and for Settings.
+    private let makeClient: @MainActor () -> RelicCLIClient?
 
     init() {
         let settings = AppSettings()
@@ -50,12 +50,15 @@ final class AppEnvironment {
                 )
             }
         }
+        self.makeClient = makeClient
         let store = VaultStore(
             makeClient: { makeClient() },
             authenticator: LocalAuthenticator(),
             requiresAuthentication: { settings.requireAuthentication }
         )
         store.onLock { tickets.removeAll() }
+        // The store opens the sign-in page with this, and so does "Open Browser".
+        store.openPage = { page in NSWorkspace.shared.open(page) }
         // A value asks every time it is shown or copied. Nothing here looks at the setting that
         // the unlock follows, and `LocalAuthenticator` makes a new context for every prompt.
         let projects = ProjectStore(
@@ -66,6 +69,9 @@ final class AppEnvironment {
         )
         let router = WindowRouter()
         let feedback = WindowFeedback()
+        // Inside the lock, and not a turn later with the rest of `clearSession`: a step can end the
+        // session and fail in the same turn, and what the stack says about it then has to stay.
+        store.onLock { feedback.closeStackFailure() }
         let browser = VaultBrowserModel(settings: settings, store: store, feedback: feedback)
         let navigation = NavigationModel(settings: settings, store: projects, browser: browser)
         let secrets = SecretsModel(settings: settings, store: projects)
@@ -232,12 +238,12 @@ final class AppEnvironment {
         }
         store.noteActivity()
         if !showsLists {
-            // The session ended and both stores are empty. The projects wait until the vault's
-            // list says whether the CLI works again.
-            Task {
-                await store.reload()
-                if showsLists { loadProjectsAndAccount() }
-            }
+            // The session ended and both stores are empty. The projects and the account follow
+            // when the vault's list says that the CLI works again (`followVaultList`).
+            feedback.closeStackFailure()
+            // A sign-in that failed has its line in the store. One that waits goes on.
+            if case .failed = store.signIn { store.cancelSignIn() }
+            Task { await store.reload() }
             return
         }
         Task {
@@ -266,14 +272,25 @@ final class AppEnvironment {
         Task { await store.unlock() }
     }
 
-    /// Whether the window has lists to show. A failed vault list keeps them when the projects can
-    /// still work: only an error about the session takes them away.
-    var showsLists: Bool {
-        switch store.phase {
-        case .ready, .loading: true
-        case .failed(let error): !error.isAboutSession
-        case .needsSetup, .locked, .authenticating: false
-        }
+    /// Whether the window has lists to show.
+    var showsLists: Bool { store.phase.showsLists }
+
+    // MARK: The CLI's session
+
+    /// One change runs at a time. A step of the CLI's session waits for another step, for a
+    /// change of the vault and for a change of a project, as the store would refuse it meanwhile.
+    var isSessionFree: Bool {
+        !(store.isUnlockingCLI || store.isCreatingPassword || store.isSigningOut || store.isSaving
+            || projects.isChanging)
+    }
+
+    /// The client of the trusted file, for the CLI's own telemetry setting. Nil while no file is
+    /// trusted. Settings gets the client that the stores use, and no way to run anything else.
+    var telemetry: (any TelemetryClient)? { makeClient() }
+
+    func openDashboard() {
+        guard let url = URL(string: "https://withrelic.com/dashboard") else { return }
+        NSWorkspace.shared.open(url)
     }
 
     // MARK: Search and Esc
@@ -381,7 +398,6 @@ final class AppEnvironment {
     }
 
     private func clearSession() {
-        projectsWaitForVault = false
         router.closeAll()
         feedback.reset()
         actions.reset()
@@ -420,14 +436,11 @@ final class AppEnvironment {
     /// The first time an executable is asked in a run of the app, the projects and the account
     /// wait for the vault's list. macOS can ask about the CLI's keychain item, and three commands
     /// at once would have it ask three times. Once the list has answered they load beside it.
+    /// `followVaultList` calls this again when the list answers.
     private func loadProjectsAndAccount() {
         guard let executable = settings.trustedExecutable?.sha256 else { return }
         if vaultListHasAnswered { answeringExecutable = executable }
-        guard answeringExecutable == executable else {
-            projectsWaitForVault = true
-            return
-        }
-        projectsWaitForVault = false
+        guard answeringExecutable == executable else { return }
         Task { await projects.loadProjects() }
         Task { await projects.loadAccount() }
     }
@@ -442,14 +455,18 @@ final class AppEnvironment {
         }
     }
 
-    /// Starts what waited for the vault's first answer.
+    /// Loads the projects and the account whenever the vault's list has answered and they are not
+    /// there: after the first answer of an executable, and when the lists come back after a
+    /// sign-in, a master password or a reload. This is the one place that notices it, whoever
+    /// loaded the list. A project store that is loading or loaded is left alone, so nothing is
+    /// asked twice.
     private func followVaultList() {
         withObservationTracking {
             _ = store.phase
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                if self.projectsWaitForVault, self.vaultListHasAnswered { self.loadProjectsAndAccount() }
+                if self.vaultListHasAnswered, self.projects.state == .idle { self.loadProjectsAndAccount() }
                 self.followVaultList()
             }
         }
@@ -468,6 +485,18 @@ final class AppEnvironment {
             distributedObservers.append(distributed.addObserver(forName: .init(name), object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.store.lock() }
             })
+        }
+    }
+}
+
+extension VaultStore.Phase {
+    /// Whether the window has lists to show. A failed vault list keeps them when the projects can
+    /// still work: only an error about the session takes them away.
+    var showsLists: Bool {
+        switch self {
+        case .ready, .loading: true
+        case .failed(let error): !error.isAboutSession
+        case .needsSetup, .locked, .authenticating: false
         }
     }
 }

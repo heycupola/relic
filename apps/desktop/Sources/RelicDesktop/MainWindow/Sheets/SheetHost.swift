@@ -13,6 +13,7 @@ struct SheetHost: View {
         case name(NameSubject)
         case newProject
         case move(Project)
+        case changePassword
         /// What the sheet was about left the lists before it could open.
         case nothing
     }
@@ -62,6 +63,8 @@ struct SheetHost: View {
             NewProjectSheet(environment: environment)
         case .move(let project):
             MoveProjectSheet(environment: environment, project: project)
+        case .changePassword:
+            ChangePasswordSheet(environment: environment)
         case .nothing:
             Color.clear
                 .onAppear { environment.router.closeSheet() }
@@ -86,6 +89,8 @@ struct SheetHost: View {
             designed = NewProjectSheet.size
         case .move:
             designed = MoveProjectSheet.size
+        case .changePassword:
+            designed = ChangePasswordSheet.size
         case .nothing:
             return CGSize(width: 420, height: 208)
         }
@@ -132,6 +137,8 @@ struct SheetHost: View {
         case .moveProject(let id):
             guard let project = projects.project(id) else { return .nothing }
             return .move(project)
+        case .changePassword:
+            return .changePassword
         }
     }
 

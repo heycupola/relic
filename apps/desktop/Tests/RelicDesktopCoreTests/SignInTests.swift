@@ -423,6 +423,53 @@ struct SignInStoreTests {
         #expect(client.signIns.ended == 0)
     }
 
+    @Test func theStackStaysWhileTheListIsAsked() async {
+        let (store, client, _) = await signedOut()
+        store.startSignIn()
+        client.signIns.yield()
+        await until { store.signIn == Self.waiting }
+        await client.setListError(.cliLocked(detail: nil))
+        await client.holdNext()
+        client.signIns.finish()
+        await until { await client.isHolding }
+        // Not `.loading`: the lists would show for a moment before the master password is asked for.
+        #expect(store.signIn == .finishing)
+        #expect(store.phase == .failed(.signedOut(detail: nil)))
+        store.startSignIn()
+        #expect(client.signIns.started == 1)
+        await client.release()
+        await until { store.phase == .failed(.cliLocked(detail: nil)) }
+        #expect(store.signIn == .idle)
+
+        // A list that still finds no session ends the sign-in too, and another one can start.
+        let (again, second, _) = await signedOut()
+        again.startSignIn()
+        await second.holdNext()
+        second.signIns.finish()
+        await until { await second.isHolding }
+        #expect(again.signIn == .finishing)
+        await second.release()
+        await until { again.signIn == .idle }
+        #expect(again.phase == .failed(.signedOut(detail: nil)))
+        again.startSignIn()
+        #expect(second.signIns.started == 2)
+
+        // A lock while the list is asked drops its answer.
+        let (locked, third, _) = await signedOut()
+        await third.setItems([Fixtures.item("1", "One")])
+        locked.startSignIn()
+        await third.holdNext()
+        third.signIns.finish()
+        await until { await third.isHolding }
+        locked.lock()
+        #expect(locked.signIn == .idle)
+        await third.release()
+        for _ in 0..<1_000 { await Task.yield() }
+        #expect(locked.phase == .locked(nil))
+        #expect(locked.items.isEmpty)
+        #expect(locked.signIn == .idle)
+    }
+
     @Test func aSessionThatWasThereOpensNoPage() async {
         let (store, client, pages) = await signedOut()
         await client.setItems([Fixtures.item("1", "One")])
