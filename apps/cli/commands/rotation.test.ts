@@ -232,6 +232,9 @@ describe("rotation commands", () => {
     delete process.env.RELIC_PROJECT_ID;
   });
 
+  const stderrText = () =>
+    stderrSpy.mock.calls.map(([chunk]: unknown[]) => plain(String(chunk))).join("");
+
   test("status --json prints a parseable report and exits 1 with --fail-on-overdue", async () => {
     await rotationStatus({ json: true, failOnOverdue: true });
 
@@ -278,12 +281,14 @@ describe("rotation commands", () => {
   test("set targets a secret inside a folder", async () => {
     await rotationSet("DB_URL", { every: "30", environment: "production", folder: "db" });
     expect(fakeApi.setSecretRotationPolicy).toHaveBeenCalledWith("secret_db", 30);
+    expect(stderrText()).toContain('DB_URL in "production" now rotates every 30 days');
   });
 
   test("set without a key targets the environment", async () => {
     await rotationSet(undefined, { every: "90", environment: "production" });
     expect(fakeApi.setEnvironmentRotationPolicy).toHaveBeenCalledWith("env_1", 90);
     expect(fakeApi.setSecretRotationPolicy).not.toHaveBeenCalled();
+    expect(stderrText()).toContain('Secrets in "production" now rotate every 90 days');
   });
 
   test("set rejects an invalid interval before calling the API", async () => {
@@ -293,8 +298,7 @@ describe("rotation commands", () => {
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(fakeApi.setSecretRotationPolicy).not.toHaveBeenCalled();
     // One status line on stderr. console.error would be painted red by Bun.
-    const stderr = stderrSpy.mock.calls.map(([chunk]: unknown[]) => plain(String(chunk))).join("");
-    expect(stderr).toContain(" --every must be a whole number of days between 1 and 3650");
+    expect(stderrText()).toContain(" --every must be a whole number of days between 1 and 3650");
     expect(errorSpy).not.toHaveBeenCalled();
   });
 });

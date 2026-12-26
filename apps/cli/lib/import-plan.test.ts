@@ -336,6 +336,6 @@ describe("renderImportPlan", () => {
   test("is one line when the source is empty", () => {
     const { lines, to } = capturePrinter();
     renderImportPlan(emptyPlan(), { source: ".env", destination: "shop / dev" }, to);
-    expect(lines).toEqual([expect.stringMatching(/^\S No secrets in \.env$/)]);
+    expect(lines).toEqual([expect.stringMatching(/^\S No secrets in "\.env"$/)]);
   });
 });

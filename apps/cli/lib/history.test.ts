@@ -139,19 +139,24 @@ describe("renderHistoryTable", () => {
     expect(lines[3]!.endsWith("one")).toBe(true);
   });
 
-  test("cuts the widest column to the width of the terminal", () => {
+  test("cuts a revealed value at 48 characters, whatever the terminal", () => {
     const values = new Map([
-      [3, "x".repeat(48)],
-      [2, "two"],
-      [1, "one"],
+      [3, "x".repeat(49)],
+      [2, "y".repeat(48)],
+      [1, "値".repeat(48)],
     ]);
     const rows = buildHistoryRows(makeHistory());
-    const lines = renderHistoryTable(rows, values, NOW, 60).map(stripAnsi);
+    const lines = renderHistoryTable(rows, values, NOW).map(stripAnsi);
 
-    // The value gives way until it is as wide as the next widest column, then both do.
-    expect(lines[1]).toBe("v3       current   1h ago  alice@example.…  xxxxxxxxxxxxxxx…");
-    expect(lines[3]!.endsWith("one")).toBe(true);
-    for (const line of lines) expect(line.length).toBeLessThanOrEqual(60);
+    expect(lines[1]).toBe(`v3       current   1h ago  alice@example.com  ${"x".repeat(47)}…`);
+    expect(lines[2]).toBe(`v2       updated   1h ago  user_2             ${"y".repeat(48)}`);
+    expect(lines[3]).toEndWith(`  ${"値".repeat(48)}`);
+  });
+
+  test("draws a line break in a revealed value as a mark, so the row stays one line", () => {
+    const values = new Map([[3, "-----BEGIN KEY-----\r\nabc\ndef"]]);
+    const lines = renderHistoryTable(buildHistoryRows(makeHistory()), values, NOW).map(stripAnsi);
+    expect(lines[1]).toEndWith("  -----BEGIN KEY-----↵abc↵def");
   });
 });
 

@@ -71,7 +71,7 @@ export default async function shell(options: ShellOptions) {
   if (isInsideRelicShell() && !options.force) {
     const current = process.env.RELIC_ENVIRONMENT;
     ui.err.fail(
-      `Already inside a relic shell${current ? ` (${current})` : ""}. Type \`exit\` to leave it first, or pass --force to nest.`,
+      `Already inside a relic shell${current ? ` ("${current}")` : ""}. Type \`exit\` to leave it first, or pass --force to nest.`,
     );
     await exitWithTelemetry(1);
   }
@@ -106,7 +106,7 @@ export default async function shell(options: ShellOptions) {
       scope: options.scope,
     });
 
-    ui.err.detail(`Entering relic shell for ${options.environment}. Type \`exit\` to leave.`);
+    ui.err.detail(`Entering relic shell for "${options.environment}". Type \`exit\` to leave.`);
 
     // On macOS and Linux the shell replaces this process, so everything below the call only
     // runs on Windows, or when the shell could not be started.
@@ -117,7 +117,7 @@ export default async function shell(options: ShellOptions) {
     return failRun(spinner, err);
   }
 
-  ui.err.note(`Left relic shell for ${options.environment}`);
+  ui.err.note(`Left relic shell for "${options.environment}"`);
 
   trackEvent("cli_shell_completed", {
     secret_count: secretCount,

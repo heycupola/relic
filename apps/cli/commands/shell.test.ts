@@ -219,7 +219,7 @@ describe("shell command", () => {
 
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(stderr()).toContain("Already inside a relic shell");
-    expect(stderr()).toContain("staging");
+    expect(stderr()).toContain('relic shell ("staging").');
     expect(stderr()).toContain("--force");
     expect(mockTrackEvent).not.toHaveBeenCalled();
   });

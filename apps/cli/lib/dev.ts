@@ -192,7 +192,7 @@ export function renderDevReport(report: DevReport, to: ui.Printer = ui.out): voi
   }
 
   to[report.ok ? "ok" : "fail"](
-    `${locationText(report.environment)}: ${report.present}/${report.required} required keys present`,
+    `"${locationText(report.environment)}": ${report.present}/${report.required} required keys present`,
   );
   if (report.profile) to.detail(`Profile ${report.profile} (output names)`);
   const sources = report.sources

@@ -3,6 +3,7 @@ import type { SecretHistory } from "./api";
 import { formatTable, truncate } from "./ui";
 
 export const MASKED_VALUE = "********";
+const MAX_VALUE_LENGTH = 48;
 
 export interface HistoryRow {
   version: number | null;
@@ -64,11 +65,19 @@ export function formatRelativeTime(timestamp: number, now = Date.now()): string 
   return "just now";
 }
 
+/**
+ * A value as one cell. It is counted in characters whatever the terminal, so the same value is
+ * always cut at the same place, and a line break is drawn as a mark: a cell holds one line.
+ */
+function cutValue(value: string): string {
+  const line = value.replace(/\r?\n/g, "↵");
+  return line.length > MAX_VALUE_LENGTH ? `${line.slice(0, MAX_VALUE_LENGTH - 1)}…` : line;
+}
+
 export function renderHistoryTable(
   rows: HistoryRow[],
   values: Map<number, string> | null,
   now = Date.now(),
-  width?: number,
 ): string[] {
   return formatTable(
     [
@@ -85,12 +94,11 @@ export function renderHistoryTable(
       formatRelativeTime(row.changedAt, now),
       truncate(row.changedBy, 32),
       values && row.version !== null
-        ? truncate(values.get(row.version) ?? "", 48)
+        ? cutValue(values.get(row.version) ?? "")
         : row.encryptedValue
           ? MASKED_VALUE
           : "-",
     ]),
-    width,
   );
 }
 

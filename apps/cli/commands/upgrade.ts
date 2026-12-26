@@ -96,7 +96,7 @@ export function renderUnknownMethod(
     platform === "win32"
       ? [POWERSHELL_INSTALL_COMMAND, "npm install -g relic@latest"]
       : ["brew upgrade relic", "npm install -g relic@latest", SHELL_INSTALL_COMMAND];
-  for (const command of commands) to.line(ui.cmd(command));
+  for (const command of commands) to.line(ui.cmdLine(command));
   to.blank();
   to.hint("Or download it from https://github.com/heycupola/relic/releases");
 }

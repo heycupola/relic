@@ -308,8 +308,8 @@ export async function accessProtect(
     });
     spinner.succeed(
       isProtected
-        ? `${toTerminalText(environment.name)} is now protected. Reads need an approved grant or break-glass override.`
-        : `${toTerminalText(environment.name)} is no longer protected`,
+        ? `"${toTerminalText(environment.name)}" is now protected. Reads need an approved grant or break-glass override.`
+        : `"${toTerminalText(environment.name)}" is no longer protected`,
     );
   } catch (err) {
     await fail(spinner, err);
@@ -587,7 +587,7 @@ export async function accessRun(
     const childEnv = options.inheritEnv ? buildChildEnv(process.env, secrets) : secrets;
     const program = command[0]!;
     if (!commandExists(program, childEnv.PATH ?? process.env.PATH)) {
-      spinner.fail(`Command not found: ${program}`);
+      spinner.fail(`Command not found: "${program}"`);
       return exitWithTelemetry(COMMAND_NOT_FOUND_EXIT_CODE);
     }
 

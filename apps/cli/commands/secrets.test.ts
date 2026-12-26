@@ -318,7 +318,7 @@ describe("renderSecretNames", () => {
       folders: [],
       secrets: [],
     });
-    expect(lines).toEqual([expect.stringMatching(/^\S No secrets in production\/database$/)]);
+    expect(lines).toEqual([expect.stringMatching(/^\S No secrets in "production\/database"$/)]);
   });
 });
 
@@ -517,8 +517,11 @@ describe("secrets set, get, and delete", () => {
   let logSpy: ReturnType<typeof spyOn>;
   let errorSpy: ReturnType<typeof spyOn>;
   let stderrSpy: ReturnType<typeof spyOn>;
+  const savedCi = process.env.CI;
 
   beforeEach(() => {
+    // ora prints plain lines here, also when the tests run in a terminal.
+    process.env.CI = "true";
     logSpy = spyOn(console, "log").mockImplementation(() => {});
     errorSpy = spyOn(console, "error").mockImplementation(() => {});
     stderrSpy = spyOn(process.stderr, "write").mockImplementation((() => true) as never);
@@ -528,6 +531,8 @@ describe("secrets set, get, and delete", () => {
     logSpy.mockRestore();
     errorSpy.mockRestore();
     stderrSpy.mockRestore();
+    if (savedCi === undefined) delete process.env.CI;
+    else process.env.CI = savedCi;
   });
 
   function stdoutText(): string {
@@ -565,6 +570,7 @@ describe("secrets set, get, and delete", () => {
 
       expect(exits).toEqual([]);
       expect(terminal.prompts).toEqual([]);
+      expect(stderrText()).toContain('Created NEW_KEY in "development/database"');
       expect(calls.updateSecret).toEqual([]);
       expect(calls.createSecret).toHaveLength(1);
       const created = calls.createSecret[0]!;
@@ -735,10 +741,8 @@ describe("secrets set, get, and delete", () => {
       expect(terminal.prompts).toEqual([]);
       expect(terminal.written).toEqual([VALUE]);
       expect(stdoutText()).toBe("");
-      expect(errorText()).toBe("");
-      // stderr holds the progress of the spinner, and never the value.
-      expect(stderrText()).not.toContain(VALUE);
-      expect(stderrText()).not.toContain("Cancelled");
+      // stderr holds the progress of the spinner and nothing else.
+      expect(stderrText()).toBe("- Checking authentication...\n- Decrypting...\n");
     });
 
     test("asks before printing to a terminal and prints nothing when declined", async () => {
@@ -902,6 +906,7 @@ describe("secrets set, get, and delete", () => {
       await secretsDelete("STRIPE_KEY", { environment: "development" }, deps);
 
       expect(exits).toEqual([]);
+      expect(stderrText()).toContain('Deleted STRIPE_KEY from "development"');
       expect(terminal.prompts).toEqual([
         "Delete STRIPE_KEY from development? You can restore it from history.",
       ]);

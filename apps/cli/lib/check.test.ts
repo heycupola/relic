@@ -246,7 +246,7 @@ describe("renderCheckReport", () => {
       "STAGING_ONLY  staging",
       "",
       expect.stringMatching(
-        /^\S production\/api \(server\): 1\/2 required keys present, 1 missing, 1 unused, 2 differ from staging$/,
+        /^\S "production\/api" \(server\): 1\/2 required keys present, 1 missing, 1 unused, 2 differ from "staging"$/,
       ),
       "  Required keys from .env.example",
     ]);
@@ -265,7 +265,7 @@ describe("renderCheckReport", () => {
     );
 
     expect(lines).toEqual([
-      expect.stringMatching(/^[✔√] production: 1\/1 required keys present$/),
+      expect.stringMatching(/^[✔√] "production": 1\/1 required keys present$/),
       "  Profile worker (output names)",
       "  Required keys from .env.example",
     ]);

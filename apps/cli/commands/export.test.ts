@@ -213,6 +213,7 @@ describe("relic export", () => {
     const { deps } = setup();
     await exportCommand({ environment: "development", output: path, yes: true }, deps);
     expect(parseDotenv(await readFile(path, "utf8")).secrets).toHaveLength(2);
+    expect(text(stderrSpy)).toContain(`Exported 2 secrets from "development" to "${path}"`);
     expect((await stat(path)).mode & 0o777).toBe(0o600);
     expect(await readdir(directory)).toEqual(["backup.env"]);
     expect(text(stdoutSpy, logSpy, errorSpy, stderrSpy)).not.toContain("synthetic-");

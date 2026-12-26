@@ -218,7 +218,7 @@ export function findDeclaredUsages(profiles: Profile[], query: string): Declared
 
 export function renderWhere(query: string, usages: DeclaredUsage[], to: ui.Printer = ui.out): void {
   if (usages.length === 0) {
-    to.warn(`${query} is not declared by any profile in relic.toml`);
+    to.warn(`"${query}" is not declared by any profile in relic.toml`);
     return;
   }
   to.table(
@@ -240,10 +240,9 @@ export function renderDeliveries(
   to: ui.Printer = ui.out,
 ): void {
   if (deliveries.length === 0) {
-    to.note(`No recorded pushes match ${query}`);
+    to.note(`No recorded pushes match "${query}"`);
   } else {
-    // Lines are not cut to the terminal: a cut time or destination says nothing.
-    const table = ui.formatTable(
+    to.table(
       [
         { header: "RECORDED", style: pc.dim },
         { header: "STATUS" },
@@ -265,7 +264,6 @@ export function renderDeliveries(
         delivery.profile ?? "-",
       ]),
     );
-    for (const line of table) to.line(line);
   }
   to.blank();
   to.hint(RECEIPTS_NOTE);

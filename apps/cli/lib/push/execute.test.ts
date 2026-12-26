@@ -120,12 +120,13 @@ describe("executePush", () => {
   });
 
   test("writes added and updated secrets after confirmation, without pruning by default", async () => {
-    const { ctx, writes, beginReceipt } = setup();
+    const { ctx, writes, output, beginReceipt } = setup();
 
     const result = await executePush(OPTIONS, ctx);
 
     expect(result.exitCode).toBe(PushExitCode.Success);
     expect(result.applied).toBe(true);
+    expect(output()).toMatch(/ Pushed to Vercel "[^"]+" \(/);
     expect(beginReceipt).not.toHaveBeenCalled();
     expect(writes().map((call) => [call.method, new URL(call.url).pathname])).toEqual([
       ["PATCH", "/v9/projects/prj_web/env/env_api"],

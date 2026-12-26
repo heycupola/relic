@@ -70,12 +70,13 @@ export function renderPlan(
     ...plan.remove.map((name) => [name, "remove"]),
     ...plan.unchanged.map((name) => [name, "unchanged"]),
   ];
-  const profile = context.profile ? `, profile ${context.profile}` : "";
-  const where = `${context.label} ${context.destination}${profile}`;
   if (rows.length === 0) {
-    to.note(`No secrets to push to ${where}`);
+    const profile = context.profile ? `, profile "${context.profile}"` : "";
+    to.note(`No secrets to push to ${context.label} "${context.destination}"${profile}`);
     return;
   }
+  const profile = context.profile ? `, profile ${context.profile}` : "";
+  const where = `${context.label} ${context.destination}${profile}`;
 
   to.table([{ header: "NAME" }, { header: "CHANGE" }], rows);
   to.blank();

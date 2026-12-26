@@ -137,7 +137,7 @@ describe("buildDevReport", () => {
       "STRIPE_SECRET_KEY  missing             STRIPE_SECRET_KEY  .env.example:2",
       "REDIS_URL          not in profile api  -",
       "",
-      expect.stringMatching(/^\S development: 1\/3 required keys present$/),
+      expect.stringMatching(/^\S "development": 1\/3 required keys present$/),
       "  Profile api (output names)",
       "  Required keys from .env.example",
       "",
@@ -151,7 +151,7 @@ describe("buildDevReport", () => {
     const report = buildDevReport(plan, new Map([[undefined, new Set(["A_KEY", "B_KEY"])]]));
     expect(report.ok).toBe(true);
     expect(render(report)).toEqual([
-      expect.stringMatching(/^\S development: 1\/1 required keys present$/),
+      expect.stringMatching(/^\S "development": 1\/1 required keys present$/),
       "  Required keys from .env.example",
       "",
       "Run relic dev -- <command> to start a command with these keys.",

@@ -231,13 +231,13 @@ export async function exportCommand(
       const content = json ? `${JSON.stringify(secrets, null, 2)}\n` : formatDotenv(secrets);
       await deps.files.writePrivate(path, content);
       ui.err.ok(
-        `Exported ${ui.plural(secrets.length, "secret")} from ${target.location} to ${options.output}`,
+        `Exported ${ui.plural(secrets.length, "secret")} from "${target.location}" to "${options.output}"`,
       );
       ui.err.detail("The file is not encrypted. Delete it when you no longer need it.");
     } else if (json) {
       printJson(secrets);
     } else {
-      if (secrets.length === 0) ui.err.note(`No secrets in ${target.location}`);
+      if (secrets.length === 0) ui.err.note(`No secrets in "${target.location}"`);
       process.stdout.write(formatDotenv(secrets));
     }
 

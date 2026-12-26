@@ -368,15 +368,18 @@ describe("organization projects", () => {
     expect(created[0]).toMatchObject({ organizationId: "org_1", organizationAccess: "editor" });
     expect(jsonOutput()).toMatchObject({ organizationId: "org_1", organizationAccess: "editor" });
 
+    await projectCreate("Web", { org: "acme" }, deps);
+    expect(said()).toContain(' Created project "Web" in "Acme" (proj_new)');
+
     await projectCreate("Personal", { json: true }, deps);
-    expect(created[1]).not.toHaveProperty("organizationId");
+    expect(created[2]).not.toHaveProperty("organizationId");
     expect(exits).toEqual([]);
 
     await projectCreate("Api", { access: "editor", json: true }, deps);
     await projectCreate("Api", { org: "acme", access: "owner", json: true }, deps);
     await projectCreate("Api", { org: "unknown", json: true }, deps);
     expect(exits).toEqual([1, 1, 1]);
-    expect(created).toHaveLength(2);
+    expect(created).toHaveLength(3);
   });
 
   test("asks before moving a project and needs --org when there is a choice", async () => {
@@ -399,7 +402,7 @@ describe("organization projects", () => {
     expect(moved).toEqual([
       { projectId: "proj_1", organizationId: "org_1", organizationAccess: "none" },
     ]);
-    expect(said()).toContain(' Moved "Api" to Acme ');
+    expect(said()).toContain(' Moved "Api" to "Acme" ');
     expect(said()).toContain(" Organization admins and the members you add can open it. ");
   });
 

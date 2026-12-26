@@ -145,7 +145,7 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
       return;
     }
 
-    for (const line of renderHistoryTable(rows, values, Date.now(), ui.terminalWidth())) {
+    for (const line of renderHistoryTable(rows, values)) {
       ui.out.line(line);
     }
     ui.out.blank();

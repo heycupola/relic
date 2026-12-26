@@ -118,7 +118,7 @@ describe("runScanLogs", () => {
       `${logPath}:4  DB_PASSWORD (production)`,
       "",
     ]);
-    expect(lines[4]).toEndWith(` 2 findings in ${logPath} (4 lines)`);
+    expect(lines[4]).toEndWith(` 2 findings in "${logPath}" (4 lines)`);
     expect(lines[5]).toBe("  Matched 2 secret values from: production");
     expect(text).toContain(`${logPath}:2`);
     expect(text).toContain(`${logPath}:4`);
@@ -148,7 +148,7 @@ describe("runScanLogs", () => {
     expect(exitCode).toBe(EXIT_CLEAN);
     expect(report.findings).toEqual([]);
     expect(report.rotateNow).toEqual([]);
-    expect(render(report)[0]).toEndWith(` No leaks found in ${logPath} (1 line)`);
+    expect(render(report)[0]).toEndWith(` No leaks found in "${logPath}" (1 line)`);
   });
 
   test("scans stdin", async () => {
@@ -315,7 +315,7 @@ describe("runScanGithub", () => {
       "RUN     LOG                 FOUND",
       "9 (CI)  build/1_Test.txt:2  DB_PASSWORD (production)",
       "",
-      expect.stringMatching(/^\S 2 findings in acme\/app \(1 commit, 1 workflow run\)$/),
+      expect.stringMatching(/^\S 2 findings in "acme\/app" \(1 commit, 1 workflow run\)$/),
     ]);
     expect(text).toContain("Commits");
     expect(text).toContain("Actions logs");

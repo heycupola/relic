@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { THEME_OPTIONS } from "@repo/tui/theme/registry";
@@ -84,14 +84,37 @@ describe("relic theme", () => {
   });
 
   test("names the valid ids for an unknown one and changes nothing", async () => {
+    const unknown = 'Unknown theme "solarized". Choose one of: relic, system, ';
     const result = await theme("solarized", "--mode", "light", "--json");
     expect(result.exitCode).toBe(1);
-    expect(result.stdout).toBe("");
-    expect(result.stderr).toContain('Unknown theme "solarized". Choose one of: relic, system, ');
+    expect(result.stderr).not.toContain("Unknown theme");
+    expect(JSON.parse(result.stdout)).toEqual({
+      error: { code: "invalid_option", message: expect.stringContaining(unknown) },
+    });
+    const person = await theme("solarized");
+    expect(person.exitCode).toBe(1);
+    expect(person.stdout).toBe("");
+    expect(person.stderr).toContain(unknown);
     expect(JSON.parse((await theme("--json")).stdout)).toMatchObject({
       theme: "relic",
       mode: "auto",
     });
+  });
+
+  test("reports a choice that cannot be saved, as JSON with --json", async () => {
+    // A file where the folder of the preferences belongs.
+    await writeFile(join(home, process.platform === "win32" ? "relic" : ".config"), "");
+
+    const json = await theme("nord", "--json");
+    expect(json.exitCode).toBe(1);
+    const { error } = JSON.parse(json.stdout);
+    expect(error).toEqual({ code: "failed", message: expect.any(String) });
+    expect(json.stderr).not.toContain(error.message);
+
+    const person = await theme("nord");
+    expect(person.exitCode).toBe(1);
+    expect(person.stdout).toBe("");
+    expect(person.stderr).toContain(error.message);
   });
 
   test("refuses an unknown mode", async () => {

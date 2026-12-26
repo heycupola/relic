@@ -189,8 +189,7 @@ export function renderReport(
   if (findings.length > 0) {
     // Only a commit range has commits. An empty column would push the others aside.
     const commits = findings.some((finding) => finding.commit);
-    // Lines are not cut to the terminal: the end of a path is what finds the leak.
-    const table = ui.formatTable(
+    to.table(
       [
         ...(commits ? [{ header: "COMMIT", style: pc.dim }] : []),
         { header: "FILE" },
@@ -206,7 +205,6 @@ export function renderReport(
         finding.type === "dotenv" ? "" : finding.preview,
       ]),
     );
-    for (const line of table) to.line(line);
     to.blank();
     // git shows this between its own lines, so the line names the tool.
     to.fail(`relic guard: ${ui.plural(findings.length, "finding")} in ${scope}`);

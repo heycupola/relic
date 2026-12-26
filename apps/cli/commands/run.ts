@@ -822,7 +822,7 @@ async function runWithDatabaseLease(
       const dropped = await created.drop().catch(() => false);
       lease = undefined;
       if (!dropped) warnLeaseCleanup();
-      spinner.fail(`Command not found: ${program}`);
+      spinner.fail(`Command not found: "${program}"`);
       trackEvent("cli_run_completed", {
         success: false,
         exit_code: COMMAND_NOT_FOUND_EXIT_CODE,
@@ -881,7 +881,7 @@ export default async function run(command: string[], options: RunOptions) {
     const childEnv = options.inheritEnv ? buildChildEnv(process.env, secrets) : secrets;
     const program = command[0]!;
     if (!commandExists(program, childEnv.PATH ?? process.env.PATH)) {
-      spinner.fail(`Command not found: ${program}`);
+      spinner.fail(`Command not found: "${program}"`);
       trackEvent("cli_run_completed", {
         success: false,
         exit_code: COMMAND_NOT_FOUND_EXIT_CODE,

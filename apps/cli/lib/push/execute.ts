@@ -294,7 +294,7 @@ export async function executePush(options: PushOptions, ctx: PushContext): Promi
 
     const summary = [`${plan.add.length} added`, `${plan.update.length} updated`];
     if (prune) summary.push(`${plan.remove.length} removed`);
-    ctx.out.ok(`Pushed to ${adapter.label} ${destination} (${summary.join(", ")})`);
+    ctx.out.ok(`Pushed to ${adapter.label} "${destination}" (${summary.join(", ")})`);
 
     const result: PushResult = { exitCode: PushExitCode.Success, target, plan, applied: true };
     if (recorder && (written.length || plan.remove.length)) {

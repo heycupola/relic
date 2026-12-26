@@ -150,6 +150,20 @@ describe("splitMessage", () => {
     ]);
   });
 
+  test("a period in a quoted name at the end does not end the sentence", () => {
+    for (const message of [
+      'Linked this directory to "St. Mary Hospital"',
+      'Moved "x" to "Acme Inc."',
+      'Updated API_KEY in "U.S. East/St. Louis"',
+    ]) {
+      expect(ui.splitMessage(message)).toEqual([message, ""]);
+    }
+    expect(ui.splitMessage('"St. Mary" is now protected. Reads need a grant.')).toEqual([
+      '"St. Mary" is now protected',
+      "Reads need a grant.",
+    ]);
+  });
+
   test("lines after the first belong to the detail", () => {
     expect(ui.splitMessage("Push failed. Try again.\nvercel: 500")).toEqual([
       "Push failed",
@@ -273,33 +287,23 @@ describe("formatTable", () => {
     expect(lines.map(plain)).toEqual(["K   V", "[a |0]  1", "[bb|1]  2"]);
   });
 
-  test("cuts the widest column first when the terminal is narrower", () => {
-    const lines = ui
-      .formatTable(
-        [{ header: "KEY" }, { header: "VALUE" }, { header: "WHEN" }],
-        [
-          ["DATABASE_URL", "x".repeat(60), "3 days ago"],
-          ["API_KEY", "short", "just now"],
-        ],
-        40,
-      )
-      .map(plain);
-
-    expect(lines).toEqual([
-      "KEY           VALUE           WHEN",
-      `DATABASE_URL  ${"x".repeat(13)}…  3 days ago`,
-      "API_KEY       short           just now",
-    ]);
-    for (const line of lines) expect(ui.width(line)).toBeLessThanOrEqual(40);
+  test("replaces control characters in a cell before it is measured", () => {
+    const [, ...rows] = ui.formatTable(
+      [{ header: "NAME", style: (cell) => `[${cell}]` }, { header: "ID" }],
+      [
+        ["a\x1b]52;c;ZXZpbA==\x07", "id_1"],
+        ["Ada", "id_2\u202E\n"],
+      ],
+    );
+    expect(rows).toEqual(["[a?]52;c;ZXZpbA==?]  id_1", "[Ada              ]  id_2??"]);
+    expect(rows.join("")).not.toMatch(/[\p{Cc}\p{Cf}]/u);
   });
 
-  test("stops cutting at eight cells for each column", () => {
-    const lines = ui.formatTable(
-      [{ header: "A" }, { header: "B" }],
-      [["123456789012", "123456789012"]],
-      5,
+  test("keeps the joiners that Persian and emoji are written with", () => {
+    expect(ui.toTerminalText("می\u200cخواهم 👨\u200d👩\u200d👧")).toBe(
+      "می\u200cخواهم 👨\u200d👩\u200d👧",
     );
-    expect(lines.map(plain)).toEqual(["A         B", "1234567…  1234567…"]);
+    expect(ui.toTerminalText("a\u200bb\u00adc\ufeffd")).toBe("a?b?c?d");
   });
 });
 
@@ -397,20 +401,19 @@ describe("createPrinter", () => {
     ]);
   });
 
-  test("cuts a table to the terminal, and not in a pipe", () => {
-    const columns = [{ header: "KEY" }, { header: "VALUE" }];
-    const rows = [["DATABASE_URL", "x".repeat(60)]];
+  test("prints a table wider than the terminal whole, as in a pipe", () => {
+    const columns = [{ header: "NAME" }, { header: "TOKEN" }, { header: "ID" }];
+    const id = "k57".repeat(12);
+    const rows = [["deploy-production", "rsk_1234567890...", id]];
 
-    const narrow = capture({ isTTY: true, columns: 30 });
-    narrow.to.table(columns, rows);
-    expect(narrow.lines.map(plain)).toEqual([
-      "KEY           VALUE",
-      `DATABASE_URL  ${"x".repeat(15)}…`,
-    ]);
-
-    const piped = capture({ isTTY: false, columns: 30 });
-    piped.to.table(columns, rows);
-    expect(plain(piped.lines[1]!)).toBe(`DATABASE_URL  ${"x".repeat(60)}`);
+    for (const stream of [{ isTTY: true, columns: 30 }, pipe]) {
+      const { lines, to } = capture(stream);
+      to.table(columns, rows);
+      expect(lines.map(plain)).toEqual([
+        "NAME               TOKEN              ID",
+        `deploy-production  rsk_1234567890...  ${id}`,
+      ]);
+    }
   });
 });
 
@@ -461,7 +464,7 @@ describe("color", () => {
     const tty = { isTTY: true, columns: 80 };
     const message = "The code expired. Run \`relic login\` again.";
     console.log(JSON.stringify({
-      cmd: ui.cmd("relic login"),
+      cmdLine: ui.cmdLine("relic login"),
       primary: ui.primary("Run \`relic login\` again"),
       secondary: ui.secondary("Run \`relic login\` again"),
       terminal: ui.statusLines("fail", message, tty),
@@ -491,7 +494,7 @@ describe("color", () => {
 
   test("colors the drawing, dims what is secondary and makes a command bold", () => {
     expect(run({ FORCE_COLOR: "1" })).toEqual({
-      cmd: bold("relic login"),
+      cmdLine: bold("relic login"),
       primary: `Run ${bold("relic login")} again`,
       secondary: `${dim("Run ")}${bold("relic login")}${dim(" again")}`,
       terminal: [
@@ -514,7 +517,7 @@ describe("color", () => {
 
   test("prints no color codes with NO_COLOR, and keeps the backticks of a command", () => {
     expect(run({ NO_COLOR: "1" })).toEqual({
-      cmd: "`relic login`",
+      cmdLine: "relic login",
       primary: "Run `relic login` again",
       secondary: "Run `relic login` again",
       terminal: [`${DOT_CROSS} The code expired`, "    Run `relic login` again."],

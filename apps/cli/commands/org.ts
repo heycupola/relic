@@ -179,7 +179,7 @@ export async function orgProjects(
         })),
       });
     } else if (projects.length === 0) {
-      ui.out.note(`No projects in ${organization.name}`);
+      ui.out.note(`No projects in "${organization.name}"`);
     } else {
       ui.out.table(
         [
@@ -397,7 +397,7 @@ export async function orgRotations(
     } else if (rotations.length === 0) {
       ui.out.note("No project key is waiting for a rotation");
     } else {
-      const lines = ui.formatTable(
+      ui.out.table(
         [
           { header: "PROJECT" },
           { header: "REMOVED" },
@@ -411,8 +411,6 @@ export async function orgRotations(
           rotation.projectId,
         ]),
       );
-      // Not cut to the terminal: `org rotate` needs the whole ID when two projects share a name.
-      for (const line of lines) ui.out.line(line);
       ui.out.blank();
       ui.out.hint("Finish one with `relic org rotate <project>`");
     }

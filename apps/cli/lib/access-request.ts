@@ -24,6 +24,7 @@ import {
 } from "@repo/crypto";
 import type { ConvexHttpClient } from "convex/browser";
 
+export { toTerminalText } from "./ui";
 export { fingerprintPublicKey };
 
 const MINUTE_MS = 60 * 1000;
@@ -278,11 +279,6 @@ export function formatDuration(ms: number): string {
 export function formatFingerprint(fingerprint: string, groups?: number): string {
   const all = fingerprint.toUpperCase().match(/.{1,4}/g) ?? [];
   return (groups === undefined ? all : all.slice(0, groups)).join(" ");
-}
-
-/** Server-provided text (names, emails, reasons) must not be able to drive the terminal. */
-export function toTerminalText(value: string): string {
-  return value.replace(/[\p{Cc}\p{Cf}]/gu, "?");
 }
 
 export function validateRequestInput(input: AccessRequestInput): void {

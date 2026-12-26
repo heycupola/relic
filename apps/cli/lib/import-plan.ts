@@ -259,7 +259,7 @@ export function renderImportPlan(
     ...plan.invalid.map((s) => [s.label, "invalid", "", s.message]),
   ];
   if (rows.length === 0) {
-    to.note(`No secrets in ${context.source}`);
+    to.note(`No secrets in "${context.source}"`);
     return;
   }
 
@@ -269,8 +269,7 @@ export function renderImportPlan(
     { header: "SCOPE", style: pc.dim },
   ];
   if (rows.some((row) => row[3])) columns.push({ header: "NOTE", style: pc.dim });
-  // A cut reason does not explain anything, so a narrow terminal wraps the row instead.
-  for (const line of ui.formatTable(columns, rows)) to.line(line);
+  to.table(columns, rows);
   to.blank();
 
   const conflicts: Record<string, string> = {

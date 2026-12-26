@@ -143,7 +143,7 @@ export async function projectCreate(
       });
       return;
     }
-    const location = organization ? ` in ${organization.name}` : "";
+    const location = organization ? ` in "${organization.name}"` : "";
     spinner.succeed(`Created project "${projectName}"${location} (${result.projectId})`);
     if (organization) ui.out.detail(describeAccess(access ?? "none"));
   } catch (err) {
@@ -207,7 +207,7 @@ export async function projectMove(
       });
       return;
     }
-    spinner.succeed(`Moved "${project.name}" to ${organization.name}`);
+    spinner.succeed(`Moved "${project.name}" to "${organization.name}"`);
     ui.out.detail(describeAccess(access));
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);

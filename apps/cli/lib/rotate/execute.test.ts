@@ -174,7 +174,7 @@ describe("executeRotation", () => {
     expect(getConfirmMessage()).toContain("Stripe restricted key mk_old (…9876)");
     expect(getConfirmMessage()).toContain("saved and pushed");
     const output = out.join("\n");
-    expect(output).toContain("production/STRIPE_KEY");
+    expect(output).toContain('as a new version of "production/STRIPE_KEY"');
     expect(output).not.toContain("old-secret-value");
     expect(output).not.toContain("new-secret-value");
   });

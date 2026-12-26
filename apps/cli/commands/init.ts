@@ -76,7 +76,7 @@ export default async function init() {
     spinner.stop();
 
     trackEvent("cli_project_initialized", { success: true });
-    ui.out.ok(`Linked this directory to ${selectedProject.name}`);
+    ui.out.ok(`Linked this directory to "${selectedProject.name}"`);
     ui.out.detail(`Config saved to ${getConfigFilePath()}`);
   } catch (err) {
     spinner.stop();

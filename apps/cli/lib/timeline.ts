@@ -278,11 +278,6 @@ export function restoreCommand(plan: TimelinePlan, keys: string[]): string {
   return `relic timeline -e ${plan.environmentName}${folder} --at ${new Date(plan.at).toISOString()} --restore ${keys.join(",")}`;
 }
 
-/** Rows are wrapped, not cut: a note can end in the versions a person has to choose from. */
-function printTable(columns: ui.Column[], rows: string[][], to: ui.Printer): void {
-  for (const line of ui.formatTable(columns, rows)) to.line(line);
-}
-
 /** Names and metadata only; unchanged secrets are counted, not listed. */
 export function renderTimelinePlan(
   plan: TimelinePlan,
@@ -299,10 +294,10 @@ export function renderTimelinePlan(
   const differing = plan.items.filter((item) => item.status !== "unchanged");
 
   if (differing.length === 0) {
-    to.note(`Nothing differs in ${where} since ${since}`);
+    to.note(`Nothing differs in "${where}" since ${since}`);
     to.detail(counts || "No secrets");
   } else {
-    printTable(
+    to.table(
       [
         { header: "STATUS" },
         { header: "KEY" },
@@ -317,7 +312,6 @@ export function renderTimelinePlan(
         restoreLabel(item),
         itemNote(item),
       ]),
-      to,
     );
     to.blank();
     to.hint(`${counts} in ${where} since ${since}`);
@@ -462,7 +456,7 @@ export function renderRestoreReview(
   selections: TimelineSelection[],
   to: ui.Printer = ui.out,
 ): void {
-  printTable(
+  to.table(
     [{ header: "KEY" }, { header: "VERSION" }, { header: "ACTION" }],
     selections.map((selection) => [
       selection.key,
@@ -473,7 +467,6 @@ export function renderRestoreReview(
           ? "recreate the deleted secret"
           : "replace the current value",
     ]),
-    to,
   );
   to.blank();
   to.hint(

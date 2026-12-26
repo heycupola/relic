@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { capturePrinter } from "../lib/ui.capture";
 import { renderDuplicateInstallations, renderLockedUpgrade, renderUnknownMethod } from "./upgrade";
 import { POWERSHELL_INSTALL_COMMAND, SHELL_INSTALL_COMMAND } from "./upgrade.install-method";
@@ -29,6 +30,22 @@ describe("renderUnknownMethod", () => {
     expect(lines).not.toContain("brew upgrade relic");
     expect(lines.join("\n")).not.toContain("Update available");
   });
+});
+
+test("renderUnknownMethod prints commands that can be copied as whole lines", () => {
+  const script = `
+    const { renderUnknownMethod } = await import(${JSON.stringify(join(import.meta.dir, "upgrade.ts"))});
+    renderUnknownMethod(null, "linux");
+  `;
+  const run = (color: Record<string, string>) => {
+    const env: Record<string, string | undefined> = { ...process.env };
+    for (const name of ["NO_COLOR", "FORCE_COLOR"]) delete env[name];
+    const result = Bun.spawnSync([process.execPath, "-e", script], { env: { ...env, ...color } });
+    return result.stdout.toString().split("\n");
+  };
+
+  expect(run({ NO_COLOR: "1" })).toContain("brew upgrade relic");
+  expect(run({ FORCE_COLOR: "1" })).toContain("\u001B[1mbrew upgrade relic\u001B[22m");
 });
 
 test("renderLockedUpgrade gives the command to run on Windows", () => {

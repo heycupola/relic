@@ -136,7 +136,7 @@ describe("where", () => {
     const { lines, to } = capturePrinter();
     renderWhere("NOPE", [], to);
     expect(lines).toEqual([
-      expect.stringMatching(/^\S NOPE is not declared by any profile in relic\.toml$/),
+      expect.stringMatching(/^\S "NOPE" is not declared by any profile in relic\.toml$/),
     ]);
   });
 

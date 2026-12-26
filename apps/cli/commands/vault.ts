@@ -312,17 +312,13 @@ export function renderVaultList(items: VaultListRow[], to: ui.Printer = ui.out):
   );
 }
 
-/**
- * A table without the columns that are empty in every row. Its rows are wrapped in a narrow
- * terminal, not cut: the next command needs the whole ID.
- */
+/** A table without the columns that are empty in every row. */
 function printTable(columns: ui.Column[], rows: string[][], to: ui.Printer): void {
   const used = columns.map((_, index) => rows.some((row) => row[index]));
-  const lines = ui.formatTable(
+  to.table(
     columns.filter((_, index) => used[index]),
     rows.map((row) => row.filter((_, index) => used[index])),
   );
-  for (const line of lines) to.line(line);
 }
 
 export interface VaultAddOptions {
@@ -717,7 +713,7 @@ export async function vaultLink(
     return;
   }
   const intent = link.override ? " (override)" : "";
-  ui.out.ok(`Linked ${link.field} of "${item.name}" to ${link.as} in ${target}${intent}`);
+  ui.out.ok(`Linked ${link.field} of "${item.name}" to ${link.as} in "${target}"${intent}`);
   ui.out.detail("Used only by personal development runs (--personal)");
 }
 
@@ -758,7 +754,7 @@ export async function vaultUnlink(
     profile: options.profile,
     folder: options.folder,
   });
-  ui.out.ok(`Unlinked ${options.as} in ${target} from "${item.name}"`);
+  ui.out.ok(`Unlinked ${options.as} in "${target}" from "${item.name}"`);
 }
 
 export interface VaultLinksOptions {

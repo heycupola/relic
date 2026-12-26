@@ -140,7 +140,7 @@ type ShareRow = Pick<
 >;
 
 function renderShareTable(party: "FROM" | "TO", rows: ShareRow[], to: ui.Printer): void {
-  const lines = ui.formatTable(
+  to.table(
     [
       { header: "ID" },
       { header: "PROJECT" },
@@ -149,19 +149,15 @@ function renderShareTable(party: "FROM" | "TO", rows: ShareRow[], to: ui.Printer
       { header: "REVISION", align: "right" },
       { header: "KEYS", align: "right" },
     ],
-    rows.map((row) =>
-      [
-        row.id,
-        row.project ?? "—",
-        row.environment ?? "—",
-        row.otherParty ?? "—",
-        `v${row.revision}`,
-        String(row.keyCount),
-      ].map(toTerminalText),
-    ),
+    rows.map((row) => [
+      row.id,
+      row.project ?? "—",
+      row.environment ?? "—",
+      row.otherParty ?? "—",
+      `v${row.revision}`,
+      String(row.keyCount),
+    ]),
   );
-  // Not cut to the terminal: the ID is the only way to name a share in the other commands.
-  for (const line of lines) to.line(line);
 }
 
 export function renderShares(

@@ -1,9 +1,13 @@
-import { describe, expect, test } from "bun:test";
+import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import * as auth from "@repo/auth";
 import { Command, CommanderError } from "commander";
 import type { AccessRequestSummary, IncomingAccessRequest } from "../lib/access-request";
+import * as apiModule from "../lib/api";
 import { capturePrinter } from "../lib/ui.capture";
 import {
   type AccessHandlers,
+  accessProtect,
+  accessUnprotect,
   isProPlanErrorCode,
   registerAccessCommands,
   renderAccessList,
@@ -369,5 +373,40 @@ describe("access output", () => {
       "They receive these values only, never the project key, until the grant expires.",
       "",
     ]);
+  });
+});
+
+describe("relic access protect", () => {
+  const spies: Array<{ mockRestore: () => void }> = [];
+  let written: string;
+
+  beforeEach(() => {
+    written = "";
+    spies.push(
+      spyOn(auth, "validateSession").mockResolvedValue({
+        isValid: true,
+        isExpired: false,
+      } as Awaited<ReturnType<typeof auth.validateSession>>),
+      spyOn(apiModule, "getApi").mockReturnValue({
+        getProjectEnvironments: async () => [{ id: "env_1", name: "St. Mary" }],
+        setEnvironmentProtection: async () => {},
+      } as unknown as apiModule.ProtectedApi),
+      spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
+        written += String(chunk);
+        return true;
+      }),
+    );
+  });
+
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+  });
+
+  test("quotes the name of the environment", async () => {
+    const options = { environment: "st. mary", project: "proj_1" };
+    await accessProtect(options);
+    expect(written).toContain('"St. Mary" is now protected');
+    await accessUnprotect(options);
+    expect(written).toContain('"St. Mary" is no longer protected');
   });
 });

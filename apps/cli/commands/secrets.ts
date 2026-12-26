@@ -184,11 +184,12 @@ export async function listProfileSecretNames(
 /** The names in a table, then one line that counts them and says where they are. */
 export function renderSecretNames(result: SecretNamesResult, to: ui.Printer = ui.out): void {
   const location = result.folder ? `${result.environment}/${result.folder}` : result.environment;
-  const where = result.profile ? `${location}, profile ${result.profile}` : location;
   if (result.secrets.length === 0) {
-    to.note(`No secrets in ${where}`);
+    const profile = result.profile ? `, profile "${result.profile}"` : "";
+    to.note(`No secrets in "${location}"${profile}`);
     return;
   }
+  const where = result.profile ? `${location}, profile ${result.profile}` : location;
 
   // A listing of one folder does not repeat the folder on every row.
   const folderOf = (secret: SecretNameEntry) => (result.folder ? null : secret.folder);
@@ -637,7 +638,7 @@ export async function secretsSet(
       });
       return;
     }
-    spinner.succeed(`${existing ? "Updated" : "Created"} ${key} in ${target.location}`);
+    spinner.succeed(`${existing ? "Updated" : "Created"} ${key} in "${target.location}"`);
   } catch (err) {
     const failure = toSecretsFailure(err);
     if (json) {
@@ -766,7 +767,7 @@ export async function secretsDelete(
       });
       return;
     }
-    spinner.succeed(`Deleted ${key} from ${target.location}`);
+    spinner.succeed(`Deleted ${key} from "${target.location}"`);
   } catch (err) {
     const failure = toSecretsFailure(err);
     if (json) {

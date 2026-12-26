@@ -258,26 +258,20 @@ export async function runScanGithub(
   };
 }
 
-/** Keeps paths, log entries, and workflow names from driving the terminal. */
-function terminalText(value: string): string {
-  return value.replace(/[\p{Cc}\p{Cf}]/gu, "?");
-}
-
 function formatSecrets(secrets: SecretSource[]): string {
-  return secrets
-    .map((secret) => `${terminalText(secret.key)} (${terminalText(secret.environment)})`)
-    .join(", ");
+  return secrets.map((secret) => `${secret.key} (${secret.environment})`).join(", ");
 }
 
-/** Lines are not cut to the terminal: the end of a path is what finds the leak. */
 function renderFindings(columns: ui.Column[], rows: string[][], to: ui.Printer): void {
   if (rows.length === 0) return;
-  for (const line of ui.formatTable(columns, rows)) to.line(line);
+  to.table(columns, rows);
   to.blank();
 }
 
 function renderNotLoaded(source: string, reason: string, to: ui.Printer): void {
-  to.fail(`Could not load secret values for ${terminalText(source)}: ${terminalText(reason)}`);
+  to.fail(
+    `Could not load secret values for "${ui.toTerminalText(source)}": ${ui.toTerminalText(reason)}`,
+  );
   to.detail("Nothing was scanned. Fix this and run the scan again.");
 }
 
@@ -290,13 +284,13 @@ function renderValuesSummary(
   values: Extract<ScanValues, { status: "loaded" }>,
   to: ui.Printer,
 ): void {
-  const environments = values.environments.map(terminalText).join(", ") || "none";
+  const environments = values.environments.map(ui.toTerminalText).join(", ") || "none";
   to.detail(`Matched ${ui.plural(values.patterns, "secret value")} from: ${environments}`);
 }
 
 function renderWarnings(warnings: string[], rotateNow: RotateNowHint[], to: ui.Printer): void {
-  for (const warning of warnings) to.warn(terminalText(warning));
-  for (const item of rotateNow) to.warn(terminalText(item.hint));
+  for (const warning of warnings) to.warn(ui.toTerminalText(warning));
+  for (const item of rotateNow) to.warn(ui.toTerminalText(item.hint));
 }
 
 /** The findings, one line that counts them, then each secret to rotate. */
@@ -307,13 +301,13 @@ export function renderLogsReport(report: LogsScanReport, to: ui.Printer = ui.out
     return;
   }
 
-  const source = terminalText(report.source);
+  const source = ui.toTerminalText(report.source);
   renderFindings(
     [{ header: "LOG" }, { header: "FOUND" }],
     findings.map((finding) => [`${source}:${finding.line}`, formatSecrets(finding.secrets)]),
     to,
   );
-  renderSummary(findings.length, `${source} (${ui.plural(report.scanned.lines, "line")})`, to);
+  renderSummary(findings.length, `"${source}" (${ui.plural(report.scanned.lines, "line")})`, to);
   renderValuesSummary(values, to);
   renderWarnings(values.warnings, report.rotateNow, to);
 }
@@ -333,8 +327,8 @@ export function renderGithubReport(report: GithubScanReport, to: ui.Printer = ui
   renderFindings(
     [{ header: "COMMIT", style: pc.dim }, { header: "FILE" }, { header: "FOUND" }],
     commits.map((finding) => [
-      terminalText(finding.sha.slice(0, 7)),
-      `${terminalText(finding.file)}:${finding.line}`,
+      finding.sha.slice(0, 7),
+      `${finding.file}:${finding.line}`,
       formatSecrets(finding.secrets),
     ]),
     to,
@@ -343,15 +337,15 @@ export function renderGithubReport(report: GithubScanReport, to: ui.Printer = ui
   renderFindings(
     [{ header: "RUN", style: pc.dim }, { header: "LOG" }, { header: "FOUND" }],
     logs.map((finding) => [
-      `${finding.runId} (${terminalText(finding.runName)})`,
-      `${terminalText(finding.entry)}:${finding.line}`,
+      `${finding.runId} (${finding.runName})`,
+      `${finding.entry}:${finding.line}`,
       formatSecrets(finding.secrets),
     ]),
     to,
   );
 
   const scope = `${ui.plural(scanned.commits, "commit")}, ${ui.plural(scanned.runs, "workflow run")}`;
-  renderSummary(findings.length, `${terminalText(report.repo)} (${scope})`, to);
+  renderSummary(findings.length, `"${ui.toTerminalText(report.repo)}" (${scope})`, to);
   renderValuesSummary(values, to);
   if (scanned.skippedFiles > 0) {
     to.detail(`Skipped ${ui.plural(scanned.skippedFiles, "file")} without a patch`);

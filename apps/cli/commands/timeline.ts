@@ -190,7 +190,7 @@ export async function timeline(
     }
 
     spinner.succeed(
-      `Restored ${ui.plural(restored.length, "secret")} in ${locationLabel(plan)} to ${new Date(plan.at).toISOString()}`,
+      `Restored ${ui.plural(restored.length, "secret")} in "${locationLabel(plan)}" to ${new Date(plan.at).toISOString()}`,
     );
     for (const entry of restored) {
       const notes = [entry.wasDeleted && "recreated", entry.explicit && "explicit version"];

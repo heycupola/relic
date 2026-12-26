@@ -138,6 +138,7 @@ describe("relic timeline", () => {
   test("restores a confirmed selection with the reviewed revision", async () => {
     await timeline({ environment: "production", at: AT_ISO, restore: "API_URL" }, deps);
 
+    expect(stderr()).toContain('Restored 1 secret in "production" to ');
     expect(confirm).toHaveBeenCalledWith("Restore 1 secret in production?");
     expect(fakeApi.restore).toHaveBeenCalledWith(PLAN, [
       {

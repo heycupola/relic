@@ -538,6 +538,7 @@ describe("vault link", () => {
     await vaultLink(item.id, base, deps());
 
     expect(store.items.get(item.id)!.links).toEqual([devLink]);
+    expect(output()).toContain(`to ${devLink.as} in "development"`);
     expect(output()).not.toContain(SECRET);
   });
 
@@ -650,6 +651,7 @@ describe("vault unlink and links", () => {
     const item = store.seed(apiKey, [devLink, folderLink]);
 
     await vaultUnlink(item.id, { as: devLink.as, environment: "development" }, deps());
+    expect(output()).toContain(`Unlinked ${devLink.as} in "development" from "${item.name}"`);
 
     expect(store.items.get(item.id)!.links).toEqual([folderLink]);
     const err = await failure(

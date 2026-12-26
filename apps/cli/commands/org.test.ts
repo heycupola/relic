@@ -272,6 +272,14 @@ describe("org tables", () => {
     ]);
   });
 
+  test("quotes the name of an organization without projects", async () => {
+    const { deps } = setup({
+      listOrganizationProjects: async () => ({ canAddProjects: true, projects: [] }),
+    });
+    await orgProjects({}, deps);
+    expect(output).toEqual([expect.stringMatching(/^\S No projects in "Acme"$/)]);
+  });
+
   test("lists key rotations and how to finish one", async () => {
     const { deps } = setup({
       listPendingKeyRotations: async () => [

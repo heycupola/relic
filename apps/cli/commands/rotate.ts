@@ -178,7 +178,7 @@ export default async function rotate(key: string, options: RotateCommandOptions)
     );
     if (!secret) {
       const location = folder ? `${environment.name}/${folder.name}` : environment.name;
-      throw new RotationError(`Secret "${key}" not found in ${location}.`, { code: "USAGE" });
+      throw new RotationError(`Secret "${key}" not found in "${location}".`, { code: "USAGE" });
     }
 
     spinner.text = "Unlocking project key...";

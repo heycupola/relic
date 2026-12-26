@@ -77,7 +77,7 @@ describe("renderPlan", () => {
   test("is one line when there is nothing to push", () => {
     const { lines, to } = capturePrinter();
     renderPlan(computePlan({}, [], true), { label: "Vercel", destination: "prj_1" }, to);
-    expect(lines).toEqual([expect.stringMatching(/^\S No secrets to push to Vercel prj_1$/)]);
+    expect(lines).toEqual([expect.stringMatching(/^\S No secrets to push to Vercel "prj_1"$/)]);
   });
 });
 

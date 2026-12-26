@@ -35,7 +35,6 @@ const SYMBOLS: Record<Status, [unicode: string, plain: string, color: Style]> = 
 };
 
 export const GUTTER = "  ";
-const MIN_COLUMN = 8;
 const MARK = ["█▀▀▀█", "█ █ █", "▀ ▀▀▀"];
 
 /** ora animates here and the terminal draws Unicode: the one test for the dot drawings. */
@@ -65,9 +64,19 @@ export function width(text: string): number {
   return Bun.stringWidth(text);
 }
 
-/** Columns of a terminal, or nothing for a file or a pipe, where no line is cut. */
+/** Columns of a terminal, or nothing for a file or a pipe, where no text is wrapped. */
 export function terminalWidth(stream: Stream = process.stdout): number | undefined {
   return stream.isTTY && stream.columns ? stream.columns : undefined;
+}
+
+/**
+ * Text from elsewhere, such as a name or an email, must not be able to drive the terminal: a
+ * control character starts a command there, and a format character such as a right-to-left
+ * override makes one name look like another. The two joiners stay, because Persian and emoji
+ * are written with them. The terminal UI draws by the same rule.
+ */
+export function toTerminalText(value: string): string {
+  return value.replace(/(?![\u200c\u200d])[\p{Cc}\p{Cf}]/gu, "?");
 }
 
 /** Cuts plain text to `max` cells and marks the cut. */
@@ -112,9 +121,9 @@ function visible(text: string): string {
   return pc.isColorSupported ? text.replace(/`([^`\n]+)`/g, "$1") : text;
 }
 
-/** A command to run next: bold, or in backticks where there is no color. */
-export function cmd(text: string): string {
-  return pc.isColorSupported ? pc.bold(text) : `\`${text}\``;
+/** A command alone on its line: bold, or plain where there is no color, so the line can be copied. */
+export function cmdLine(text: string): string {
+  return pc.bold(text);
 }
 
 /** Styles text, and draws each span in backticks as a command. */
@@ -199,25 +208,14 @@ export function formatKv(
 }
 
 /**
- * A dim header row over rows of plain cells, two spaces apart, without borders.
- * Wider than `max`, the widest column gives way first and its cells are cut.
+ * A dim header row over rows of plain cells, two spaces apart, without borders. It is never cut:
+ * people copy names and IDs out of it, so a narrow terminal wraps the line instead.
  */
-export function formatTable(columns: Column[], rows: string[][], max = Infinity): string[] {
+export function formatTable(columns: Column[], data: string[][]): string[] {
+  const rows = data.map((row) => columns.map((_, index) => toTerminalText(row[index] ?? "")));
   const widths = columns.map((column, index) =>
-    Math.max(width(column.header), ...rows.map((row) => width(row[index] ?? ""))),
+    Math.max(width(column.header), ...rows.map((row) => width(row[index]!))),
   );
-  const floor = (index: number) => Math.max(width(columns[index]!.header), MIN_COLUMN);
-  let over = widths.reduce((sum, cells) => sum + cells, 0) + GUTTER.length * (columns.length - 1);
-  while (over > max) {
-    const widest = widths.reduce(
-      (best, cells, index) =>
-        cells > floor(index) && (best < 0 || cells > widths[best]!) ? index : best,
-      -1,
-    );
-    if (widest < 0) break;
-    widths[widest]!--;
-    over--;
-  }
 
   const line = (cells: string[], style: (cell: string, column: number) => string) => {
     const last = cells.findLastIndex((cell) => cell !== "");
@@ -225,10 +223,9 @@ export function formatTable(columns: Column[], rows: string[][], max = Infinity)
       .slice(0, last + 1)
       .map((cell, index) => {
         const align = columns[index]!.align ?? "left";
-        const fitted = truncate(cell, widths[index]!);
         // The last cell of a line is not padded, so no line ends in spaces.
         return style(
-          index === last && align === "left" ? fitted : pad(fitted, widths[index]!, align),
+          index === last && align === "left" ? cell : pad(cell, widths[index]!, align),
           index,
         );
       })
@@ -243,10 +240,7 @@ export function formatTable(columns: Column[], rows: string[][], max = Infinity)
       ),
     ),
     ...rows.map((row, index) =>
-      line(
-        columns.map((_, column) => row[column] ?? ""),
-        (cell, column) => columns[column]!.style?.(cell, index) ?? cell,
-      ),
+      line(row, (cell, column) => columns[column]!.style?.(cell, index) ?? cell),
     ),
   ];
 }
@@ -317,7 +311,7 @@ export function createPrinter(stream: Stream, write: (line: string) => void): Pr
     hint: (text) => dim(text, ""),
     title: (text) => write(pc.bold(text)),
     kv: (rows) => each(formatKv(rows)),
-    table: (columns, rows) => each(formatTable(columns, rows, terminalWidth(stream))),
+    table: (columns, rows) => each(formatTable(columns, rows)),
     tree: (root) => each(formatTree(root)),
   };
 }

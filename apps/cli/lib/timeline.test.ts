@@ -259,7 +259,7 @@ describe("plan output", () => {
     const lines = printed((to) => renderTimelinePlan(readOnly, NOW, to));
     expect(lines).toEqual([
       expect.stringMatching(
-        /^\S Nothing differs in production\/db since 2026-12-01T09:30:00\.000Z \(3d ago\)$/,
+        /^\S Nothing differs in "production\/db" since 2026-12-01T09:30:00\.000Z \(3d ago\)$/,
       ),
       "  1 unchanged",
       "Read-only. Only the project owner can restore secrets.",

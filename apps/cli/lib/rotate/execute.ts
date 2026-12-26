@@ -190,7 +190,7 @@ export async function executeRotation(
     stored = true;
     ctx.stopStatus();
     ctx.out.ok(
-      `Stored ${created.newCredentialLabel} as a new version of ${secretLocation(ctx.target)}`,
+      `Stored ${created.newCredentialLabel} as a new version of "${secretLocation(ctx.target)}"`,
     );
 
     for (const target of pushTargets) {

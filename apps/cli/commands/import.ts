@@ -129,7 +129,7 @@ async function loadTarget(
   if (!environment) {
     const available = environments.map((e) => e.name).join(", ") || "none";
     throw new ImportAbort(
-      `Environment "${options.environment}" not found in ${project.name}. Available: ${available}`,
+      `Environment "${options.environment}" not found in "${project.name}". Available: ${available}`,
     );
   }
 
@@ -140,7 +140,7 @@ async function loadTarget(
   if (options.folder && !folder) {
     const available = envData.folders.map((f) => f.name).join(", ") || "none";
     throw new ImportAbort(
-      `Folder "${options.folder}" not found in ${environment.name}. Create it in the TUI first. Available: ${available}`,
+      `Folder "${options.folder}" not found in "${environment.name}". Create it in the TUI first. Available: ${available}`,
     );
   }
 
@@ -215,7 +215,7 @@ async function maybeDeleteSource(
   if (!options.deleteSource || !source.filePath) return;
 
   if (!canDeleteSource(plan, mode)) {
-    ui.out.warn(`Kept ${source.label} because some entries were not imported`);
+    ui.out.warn(`Kept "${source.label}" because some entries were not imported`);
     return;
   }
 
@@ -223,12 +223,12 @@ async function maybeDeleteSource(
     ? await promptConfirm(`Delete ${source.label}?`)
     : options.yes === true;
   if (!confirmed) {
-    ui.out.note(`Kept ${source.label}`);
+    ui.out.note(`Kept "${source.label}"`);
     return;
   }
 
   await unlink(source.filePath);
-  ui.out.ok(`Deleted ${source.label}`);
+  ui.out.ok(`Deleted "${source.label}"`);
 }
 
 function printNextSteps(source: SourceResult, options: ImportOptions) {

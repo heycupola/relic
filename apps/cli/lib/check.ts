@@ -235,14 +235,14 @@ export function renderCheckReport(
     }
     summary.push(
       rows.length === 0
-        ? `in sync with ${compare.other}`
-        : `${rows.length} differ from ${compare.other}`,
+        ? `in sync with "${compare.other}"`
+        : `${rows.length} differ from "${compare.other}"`,
     );
   }
 
   const folder = report.folder ? `/${report.folder}` : "";
   const scope = report.scope ? ` (${report.scope})` : "";
-  to[report.ok ? "ok" : "fail"](`${report.environment}${folder}${scope}: ${summary.join(", ")}`);
+  to[report.ok ? "ok" : "fail"](`"${report.environment}${folder}"${scope}: ${summary.join(", ")}`);
   if (profile) to.detail(`Profile ${profile} (output names)`);
   if (report.sources.length > 0) {
     const sources = report.sources.map((source) =>

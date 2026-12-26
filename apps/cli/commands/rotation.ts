@@ -216,7 +216,7 @@ async function resolveSecretId(
   const secret = data.secrets.find((s) => s.key === key && s.folderId === folderId);
   if (!secret) {
     const location = folderName ? `${environment.name}/${folderName}` : environment.name;
-    throw new RotationCommandError(`Secret "${key}" not found in ${location}.`);
+    throw new RotationCommandError(`Secret "${key}" not found in "${location}".`);
   }
   return secret.id;
 }
@@ -313,16 +313,16 @@ async function applyRotationPolicy(
       await api.setSecretRotationPolicy(secretId, rotateEveryDays);
       spinner.succeed(
         policy
-          ? `${key} in ${environment.name} now rotates ${policy}`
-          : `Cleared rotation policy for ${key} in ${environment.name}`,
+          ? `${key} in "${environment.name}" now rotates ${policy}`
+          : `Cleared rotation policy for ${key} in "${environment.name}"`,
       );
     } else {
       spinner.text = "Updating rotation policy...";
       await api.setEnvironmentRotationPolicy(environment.id, rotateEveryDays);
       spinner.succeed(
         policy
-          ? `Secrets in ${environment.name} now rotate ${policy}`
-          : `Cleared rotation policy for ${environment.name}`,
+          ? `Secrets in "${environment.name}" now rotate ${policy}`
+          : `Cleared rotation policy for "${environment.name}"`,
       );
     }
 

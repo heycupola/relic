@@ -120,11 +120,11 @@ describe("relic import", () => {
   test("keeps the source when an entry was not imported, and deletes it otherwise", async () => {
     await run({ skipExisting: true, deleteSource: true, yes: true });
     expect(existsSync(file)).toBe(true);
-    expect(stdout().join("\n")).toContain(`Kept ${file} because some entries were not imported`);
+    expect(stdout().join("\n")).toContain(`Kept "${file}" because some entries were not imported`);
 
     await run({ overwrite: true, deleteSource: true, yes: true });
     expect(existsSync(file)).toBe(false);
-    expect(stdout().join("\n")).toContain(`Deleted ${file}`);
+    expect(stdout().join("\n")).toContain(`Deleted "${file}"`);
   });
 
   test("a conflict without a choice fails on stderr", async () => {

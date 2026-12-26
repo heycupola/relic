@@ -9,6 +9,7 @@ import {
 import { findTheme, THEME_OPTIONS } from "@repo/tui/theme/registry";
 import { type Command, Option } from "commander";
 import { getErrorMessage } from "../lib/cli";
+import { type JsonErrorCode, printJsonError } from "../lib/json";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
 
@@ -36,11 +37,16 @@ export function renderThemes(preferences: ThemePreferences, to: ui.Printer = ui.
   to.hint("Choose one with `relic theme <id>`");
 }
 
+async function fail(code: JsonErrorCode, message: string, json?: boolean): Promise<never> {
+  if (json) printJsonError(code, message);
+  else ui.err.fail(message);
+  return exitWithTelemetry(1);
+}
+
 export default async function theme(id: string | undefined, options: ThemeOptions) {
   if (id !== undefined && !findTheme(id)) {
     const ids = THEME_OPTIONS.map((option) => option.id).join(", ");
-    ui.err.fail(`Unknown theme "${id}". Choose one of: ${ids}`);
-    return exitWithTelemetry(1);
+    return fail("invalid_option", `Unknown theme "${id}". Choose one of: ${ids}`, options.json);
   }
 
   const change: Partial<ThemePreferences> = {
@@ -53,8 +59,7 @@ export default async function theme(id: string | undefined, options: ThemeOption
   try {
     preferences = changes ? saveThemePreferences(change) : readThemePreferences();
   } catch (err) {
-    ui.err.fail(getErrorMessage(err, "Failed to save the theme"));
-    return exitWithTelemetry(1);
+    return fail("failed", getErrorMessage(err, "Failed to save the theme"), options.json);
   }
   trackEvent("cli_command_executed", { command: "theme" });
 
