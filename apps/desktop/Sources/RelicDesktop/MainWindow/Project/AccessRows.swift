@@ -86,6 +86,8 @@ private struct AccessLabel: View {
     var help: String?
     /// The whole row in words, for VoiceOver.
     let spoken: String
+    /// What only the pointer would learn otherwise, such as when a request ends.
+    var spokenDetail: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 3) {
@@ -118,6 +120,7 @@ private struct AccessLabel: View {
         .modifier(OptionalHelp(text: help))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: spoken))
+        .accessibilityValue(Text(verbatim: spokenDetail ?? ""))
     }
 }
 
@@ -140,8 +143,10 @@ private struct AccessRequestRow: View {
                     warning: RelicTheme.warning(for: colorScheme)
                 ),
                 reason: request.reason,
-                help: help,
-                spoken: spoken(duration: duration)
+                // The line names two keys of more than three. The pointer gets all of them.
+                help: [AccessText.shortenedKeys(of: request).map { "\($0)." }, ending].compactMap { $0 }.joined(separator: " "),
+                spoken: spoken(duration: duration),
+                spokenDetail: ending
             )
             buttons
         }
@@ -155,7 +160,8 @@ private struct AccessRequestRow: View {
         return exceptions
     }
 
-    private var help: String {
+    /// When it was asked, and when it ends without an answer.
+    private var ending: String {
         let calendar = Calendar.current
         let end = calendar.isDate(request.endsAt, inSameDayAs: now)
             ? "today at \(request.endsAt.formatted(date: .omitted, time: .shortened))"
@@ -223,7 +229,7 @@ private struct AccessRequestRow: View {
     }
 }
 
-/// A grant that runs: somebody else's with "Revoke", the person's own with "End Now".
+/// A grant that runs: somebody else's with "Revoke…", which asks first, the person's own with "End Now".
 private struct AccessGrantRow: View {
     let environment: AppEnvironment
     let project: Project
@@ -245,6 +251,7 @@ private struct AccessGrantRow: View {
                 ),
                 // Only an override's reason is shown: nobody else has read it.
                 reason: grant.isOverride ? grant.reason : nil,
+                help: AccessText.shortenedKeys(of: grant),
                 spoken: spoken(end: end, reads: reads)
             )
             button
@@ -277,7 +284,7 @@ private struct AccessGrantRow: View {
             }
         } label: {
             BusyLabel(
-                title: isMine ? "End Now" : "Revoke", isBusy: isRunning, shape: .bits, size: 14,
+                title: isMine ? "End Now" : "Revoke…", isBusy: isRunning, shape: .bits, size: 14,
                 dotColor: .secondary, busyLabel: isMine ? "Ending" : "Revoking"
             )
         }

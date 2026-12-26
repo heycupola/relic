@@ -33,17 +33,24 @@ struct VaultItemCommands {
         }
     }
 
-    /// The sheet offers the item's fields, which are there once its page has loaded.
+    /// Whether the item's page has loaded: it names the fields, and says whether a date was set.
+    private var isLoaded: Bool {
+        if case .loaded? = environment.store.details[item.id] { return true }
+        return false
+    }
+
+    /// The sheet offers the item's fields.
     var link: MenuEntry {
-        var hasFields = false
-        if case .loaded? = environment.store.details[item.id] { hasFields = true }
-        return MenuEntry(title: "Link to Environment…", isEnabled: isFree && hasFields) {
+        MenuEntry(title: "Link to Environment…", isEnabled: isFree && isLoaded) {
             environment.router.present(.linkItem(item.id))
         }
     }
 
+    /// The list's date of a certificate can be the certificate's own end, which nobody can remove.
+    /// Only the loaded page says which it is.
     func expiration(_ title: String = "Expiration…") -> MenuEntry {
-        MenuEntry(title: title, isAllowed: tracksExpiry, isEnabled: isFree) {
+        let isKnown = item.kindRawValue != "certificate" || isLoaded
+        return MenuEntry(title: title, isAllowed: tracksExpiry, isEnabled: isFree && isKnown) {
             environment.router.present(.itemExpiry(item.id))
         }
     }
@@ -52,6 +59,11 @@ struct VaultItemCommands {
         MenuEntry(title: "Delete…", isEnabled: isFree) {
             environment.actions.askToDelete(item)
         }
+    }
+
+    /// The context menu of the item's row.
+    var contextMenu: [[MenuEntry]] {
+        [[copyReference], [edit, link, expiration()], [delete]]
     }
 
     /// "More" in the item's header. "Set Expiration…" is there while the page has no row for a date.

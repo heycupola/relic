@@ -204,8 +204,8 @@ struct SheetHost: View {
         case .itemExpiry(let id):
             guard let item = item(id, in: environment) else { return .nothing }
             // The list's date of a certificate can be the certificate's own end. The detail says
-            // whether the item has a date that was set.
-            var hasOwnDate = item.expiry?.date != nil
+            // whether the item has a date that was set, and without it there is none to remove.
+            var hasOwnDate = item.expiry?.date != nil && item.kindRawValue != "certificate"
             if case .loaded(let detail)? = environment.store.details[id] {
                 hasOwnDate = detail.fields.contains("expires_at")
             }

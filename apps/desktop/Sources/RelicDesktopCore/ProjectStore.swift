@@ -184,6 +184,7 @@ public final class ProjectStore {
         }
         vault.isBusyElsewhere = { [weak self] in self?.isChanging ?? false }
         vault.itemsChanged = { [weak self] in self?.hideMissingValue() }
+        vault.changeStarts = { [weak self] in self?.values.hide() }
         vault.projectName = { [weak self] id in self?.project(id)?.name }
         vault.onLock { [weak self] in self?.clear() }
     }

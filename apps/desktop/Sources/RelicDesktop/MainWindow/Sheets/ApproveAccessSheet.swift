@@ -41,8 +41,9 @@ struct ApproveAccessSheet: View {
 
     var body: some View {
         SheetScaffold(
-            title: SheetTitle.plain("Approve Access to \(listed.environment)"),
-            place: project.name.display,
+            // What the CLI checked wins over the row that was clicked: the approval is for its names.
+            title: SheetTitle.plain("Approve Access to \(review?.environment ?? listed.environment)"),
+            place: review?.project ?? project.name.display,
             slot: slot,
             leading: leading,
             action: action,
@@ -82,7 +83,10 @@ struct ApproveAccessSheet: View {
     @ViewBuilder
     private func reviewedRows(_ review: ProjectStore.AccessApproval) -> some View {
         fromRow(name: review.requesterName, email: review.requesterEmail)
-        valueRow("Keys", AccessText.keys(review.keys, all: review.allKeys, folder: review.folder), isKeys: !review.allKeys)
+        valueRow(
+            "Keys", AccessText.keys(review.keys, all: review.allKeys, folder: review.folder),
+            whole: AccessText.everyKey(review.keys, all: review.allKeys, folder: review.folder), isKeys: !review.allKeys
+        )
         Picker("For", selection: duration) {
             if let requested, AccessDuration.allCases.allSatisfy({ $0.seconds != requested }) {
                 // A time that the pop-up doesn't have stays what it is until another is chosen.
@@ -108,7 +112,7 @@ struct ApproveAccessSheet: View {
         } else {
             valueRow("From", AccessText.person(of: listed))
         }
-        valueRow("Keys", AccessText.keys(of: listed), isKeys: !listed.allKeys)
+        valueRow("Keys", AccessText.keys(of: listed), whole: AccessText.everyKey(of: listed), isKeys: !listed.allKeys)
         valueRow("For", AccessText.duration(listed.requestedDuration))
         reasonRow(listed.reason)
     }
@@ -131,7 +135,8 @@ struct ApproveAccessSheet: View {
         }
     }
 
-    private func valueRow(_ label: String, _ value: String, isKeys: Bool = false) -> some View {
+    /// `whole` is the value when the row shortens it: the pointer and VoiceOver get all of it.
+    private func valueRow(_ label: String, _ value: String, whole: String? = nil, isKeys: Bool = false) -> some View {
         LabeledContent(label) {
             Text(verbatim: value)
                 .font(isKeys ? RelicTheme.monoDataFont : RelicTheme.bodyFont)
@@ -139,7 +144,8 @@ struct ApproveAccessSheet: View {
                 .lineLimit(2)
                 .truncationMode(.middle)
                 .multilineTextAlignment(.trailing)
-                .help(value)
+                .help(whole ?? value)
+                .accessibilityLabel(Text(verbatim: whole ?? value))
         }
     }
 
@@ -159,9 +165,11 @@ struct ApproveAccessSheet: View {
     /// the approval has to be for the time that the person saw.
     private var duration: Binding<AccessDuration?> {
         Binding(
-            get: { isChecking ? wanted : (chosen ?? requestedCase) },
+            get: { (isChecking ? wanted : chosen) ?? requestedCase },
             set: { new in
                 guard new != (chosen ?? requestedCase), !isChecking, !isApproving else { return }
+                // What was said about the review before is not about the one that is asked for now.
+                note = nil
                 Task { await load(for: new) }
             }
         )
@@ -229,6 +237,8 @@ struct ApproveAccessSheet: View {
         isChecking = true
         wanted = duration
         failure = nil
+        // "Try Again" starts over: the skeleton says that the request is on its way.
+        if review == nil { phase = .loading }
         let result = await environment.actions.look { try await store.reviewAccess(id, in: projectID, for: duration) }
         isChecking = false
         // "Cancel" works while the CLI is asked. What comes back then is about a sheet that is gone.

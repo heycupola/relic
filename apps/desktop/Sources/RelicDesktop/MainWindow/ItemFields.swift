@@ -205,16 +205,26 @@ struct ItemFieldWell: View {
     }
 }
 
-/// The Fields group while the item's field names load: one row and the well's space, so the
-/// group of an item with one field is as high before as after.
+/// The Fields group while the item's field names load: a row for each field that an item of its
+/// kind always has, then the well's space. The fields can only add rows to that.
 struct ItemFieldsSkeleton: View {
+    let rows: Int
     @Environment(\.colorScheme) private var colorScheme
 
+    /// The fields that the Relic CLI requires of a kind (`apps/cli/lib/vault-model.ts`).
+    static func rows(forKind kind: String) -> Int {
+        switch kind {
+        case "login", "file": 2
+        default: 1
+        }
+    }
+
     var body: some View {
-        bar(width: 112, height: 9)
-            .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Loading links and fields")
+        ForEach(0 ..< rows, id: \.self) { index in
+            bar(width: index.isMultiple(of: 2) ? 112 : 88, height: 9)
+                .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
+                .modifier(SkeletonRowAccessibility(label: index == 0 ? "Loading links and fields" : nil))
+        }
         bar(width: 232, height: 8)
             .padding(.top, 4)
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -226,5 +236,20 @@ struct ItemFieldsSkeleton: View {
         RoundedRectangle(cornerRadius: 3, style: .continuous)
             .fill(RelicTheme.skeleton(for: colorScheme))
             .frame(width: width, height: height)
+    }
+}
+
+/// One row of a skeleton says that the content is on its way. The others say nothing.
+private struct SkeletonRowAccessibility: ViewModifier {
+    let label: String?
+
+    func body(content: Content) -> some View {
+        if let label {
+            content
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(label)
+        } else {
+            content.accessibilityHidden(true)
+        }
     }
 }

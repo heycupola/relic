@@ -82,10 +82,12 @@ struct ProjectPartList: View {
             if selection != part { selection = part }
         }
         .onAppear(perform: focusAfterUnlock)
-        .task(id: project.id) {
+        // Again when the project starts to list them: unarchived in place, or loaded after a failure.
+        .task(id: AccessKey(projectID: project.id, isListed: listsAccess)) {
+            guard listsAccess else { return }
             // The arrow keys pass over rows of the sidebar. Only one that stays selected asks the CLI.
             try? await Task.sleep(for: .milliseconds(150))
-            guard !Task.isCancelled, listsAccess else { return }
+            guard !Task.isCancelled else { return }
             await environment.projects.loadAccess(ofProject: project.id)
         }
     }
@@ -134,6 +136,12 @@ struct ProjectPartList: View {
             StatusLine(text: status.text, detail: status.detail)
         }
     }
+}
+
+/// What the list of requests and grants is asked for: a project, once it lists them.
+private struct AccessKey: Equatable {
+    let projectID: Project.ID
+    let isListed: Bool
 }
 
 /// A row of the project's list, in the shape of the vault's rows.

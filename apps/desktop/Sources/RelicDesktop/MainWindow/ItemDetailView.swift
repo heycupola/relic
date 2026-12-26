@@ -160,7 +160,7 @@ struct ItemDetailView: View {
             }
         }
         Section {
-            ItemFieldsSkeleton()
+            ItemFieldsSkeleton(rows: ItemFieldsSkeleton.rows(forKind: item.kindRawValue))
         } header: {
             Text("Fields")
         }

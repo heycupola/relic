@@ -40,7 +40,7 @@ struct VaultItemList: View {
                     ForEach(items) { item in
                         VaultItemRow(
                             item: item, now: now, showsModified: showsModified,
-                            isDeleting: environment.actions.busy == .deletingItem(item.id)
+                            isDeleting: environment.actions.vaultBusy == .deletingItem(item.id)
                         )
                             .accessibilityAction(named: "Copy Reference") { copyReference(of: item) }
                             .listRowSeparator(.hidden)
@@ -55,7 +55,12 @@ struct VaultItemList: View {
             .focused(listFocus)
             .contextMenu(forSelectionType: VaultItem.ID.self) { ids in
                 if let item = target(of: ids) {
-                    Button("Copy Reference") { copyReference(of: item) }
+                    // The command is about the row that was clicked, so that row is selected first.
+                    MenuEntries(VaultItemCommands(environment: environment, item: item).contextMenu.map { group in
+                        group.map { entry in
+                            entry.after { environment.browser.selection = item.id }
+                        }
+                    })
                 }
             } primaryAction: { ids in
                 if let item = target(of: ids) { copyReference(of: item) }

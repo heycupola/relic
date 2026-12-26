@@ -79,6 +79,8 @@ public final class VaultStore {
     @ObservationIgnored var projectName: @MainActor (Project.ID) -> ListedName? = { _ in nil }
     /// Set by the project store. Runs when an item or its detail was replaced or is gone.
     @ObservationIgnored var itemsChanged: @MainActor () -> Void = {}
+    /// Set by the project store. Runs when a change of the vault or of the session starts.
+    @ObservationIgnored var changeStarts: @MainActor () -> Void = {}
 
     public static let authenticationReason = "unlock your Relic credential list"
 
@@ -264,6 +266,7 @@ public final class VaultStore {
         let token = generation
         isSaving = true
         defer { isSaving = false }
+        changeStarts()
         let id: VaultItem.ID
         do {
             id = try await client.add(validated)
@@ -354,6 +357,7 @@ public final class VaultStore {
             guarded = nil
         }
         noteActivity()
+        changeStarts()
         var reviewed: Review?
         if let review {
             guarded = .checking
@@ -536,6 +540,7 @@ public final class VaultStore {
             isChangingSession = false
         }
         noteActivity()
+        changeStarts()
         do {
             try await client.signOut()
         } catch {
@@ -570,6 +575,7 @@ public final class VaultStore {
             isChangingSession = false
         }
         noteActivity()
+        changeStarts()
         do {
             try await client.changePassword(from: current, to: new)
         } catch {

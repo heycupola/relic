@@ -667,6 +667,32 @@ struct VaultFieldTests {
         #expect(values.state == .hidden)
     }
 
+    @Test func aFieldHidesWhenAVaultChangeStarts() async throws {
+        let setup = await Setup(), values = setup.store.values, vault = setup.vault
+        func show() async {
+            await values.showField(password)
+            guard case .shown = values.state else { Issue.record("not shown"); return }
+        }
+        // The item keeps its revision, so only the start of the change can hide the field.
+        func hidesAtTheStart(of change: @escaping @MainActor @Sendable () async throws -> Void) async throws {
+            await show()
+            await setup.items.holdNextOne()
+            let changing = Task { try await change() }
+            await setup.holdingItem()
+            #expect(values.state == .hidden)
+            await setup.items.release()
+            try await changing.value
+        }
+        try await hidesAtTheStart { try await vault.setExpiry(nil, of: "itm_1") }
+        try await hidesAtTheStart { try await vault.changeMasterPassword(from: SecretValue("synthetic-old"), to: SecretValue("synthetic-new")) }
+
+        await show()
+        try await vault.add(.api(name: "Stripe", value: "synthetic"))
+        #expect(values.state == .hidden)
+
+        try await hidesAtTheStart { try await vault.signOut() }
+    }
+
     @Test func aFieldThatChangedWhileItWasReadIsNotShown() async {
         let setup = await Setup(), values = setup.store.values
         await setup.items.holdNextOne()

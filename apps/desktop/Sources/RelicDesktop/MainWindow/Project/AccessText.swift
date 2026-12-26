@@ -17,10 +17,15 @@ enum AccessText {
         request.requester?.email ?? request.requester?.name ?? "somebody"
     }
 
-    /// The keys inside a sentence: "all secrets in payments", or the keys as they are.
+    /// The keys inside a sentence for VoiceOver: "all secrets in payments", or every key by its name.
     static func spokenKeys(of request: AccessRequest) -> String {
-        let text = keys(of: request)
+        let text = everyKey(of: request)
         return request.allKeys ? text.prefix(1).lowercased() + text.dropFirst() : text
+    }
+
+    /// Every key of a request whose row names only the first two. Nil when the row names them all.
+    static func shortenedKeys(of request: AccessRequest) -> String? {
+        !request.allKeys && request.keys.count > 3 ? everyKey(of: request) : nil
     }
 
     static func keys(of request: AccessRequest) -> String {
@@ -34,6 +39,17 @@ enum AccessText {
         let named = keys.count > 3
             ? "\(keys[0]), \(keys[1]) and \(keys.count - 2) more"
             : keys.joined(separator: ", ")
+        return folder.map { "\(named) in \($0)" } ?? named
+    }
+
+    static func everyKey(of request: AccessRequest) -> String {
+        everyKey(request.keys, all: request.allKeys, folder: request.folder)
+    }
+
+    /// Every key by its name, for the pointer and for VoiceOver where a row names only the first.
+    static func everyKey(_ keys: [String], all: Bool, folder: String?) -> String {
+        if all { return self.keys(keys, all: all, folder: folder) }
+        let named = keys.joined(separator: ", ")
         return folder.map { "\(named) in \($0)" } ?? named
     }
 

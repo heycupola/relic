@@ -55,7 +55,7 @@ struct ItemLinkRow: View {
     /// Acts at once: it deletes no value, and "Link to Environment…" brings the link back.
     private var unlinkButton: some View {
         let actions = environment.actions
-        let isRunning = actions.busy == .unlinking(link, of: itemID)
+        let isRunning = actions.vaultBusy == .unlinking(link, of: itemID)
         return Button {
             if !isRunning { actions.unlink(link, of: itemID) }
         } label: {

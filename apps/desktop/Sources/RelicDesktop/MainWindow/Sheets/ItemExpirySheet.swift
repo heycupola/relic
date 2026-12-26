@@ -55,6 +55,8 @@ struct ItemExpirySheet: View {
                 .datePickerStyle(.stepperField)
                 .help("Local time · \(Self.zoneName)")
         }
+        // No key closes the sheet under a change that runs.
+        .interactiveDismissDisabled(running != nil)
         .onChange(of: date) { failure = nil }
     }
 

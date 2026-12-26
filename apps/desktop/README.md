@@ -133,10 +133,12 @@ The main window has three columns:
 
 **+** in the toolbar adds an item, a secret or an environment, whichever the list shows.
 **File** has the same command, and New Folder, New Environment and New Project. Everything
-else you can do with a vault item, a project, an environment, a folder or a secret is in the
-**Vault**, **Project** and **Secret** menus and in the context menus. A command that your role, your plan or the
-project's state rules out is disabled in the menu bar. Under a read-only project's list,
-one line says why it is read-only.
+else you can do with the selected vault item, project, environment, folder or secret is in
+the **Vault**, **Project** and **Secret** menus and in the context menus. What belongs to
+one row of a page has its buttons in that row: a person's role, a request, a grant, a
+service account, a link and a field. A command that your role, your plan or the project's
+state rules out is disabled in the menu bar. Under a read-only project's list, one line
+says why it is read-only.
 
 The app opens this window when it starts, unless macOS started it as a login item.
 It is in the Dock while the main window or the Settings window is open, and only in
@@ -166,7 +168,7 @@ A project that you manage lists **Collaborators** and **Service Accounts**.
 - **Protected environments.** An environment's page has **Protect…** or **Unprotect…**. In a
   protected environment a secret has **Request Access…** or **Override…** in the place of
   **Show** until a grant covers it. The page lists the requests that wait, with **Approve…**
-  and **Deny**, and the grants that run, with **Revoke**.
+  and **Deny**, and the grants that run, with **Revoke…**.
 
 [Security model](#security-model) says which of these steps ask for Touch ID or the login
 password.
@@ -316,7 +318,10 @@ in the palette.
   remembers nothing. The setting for unlocking doesn't turn it off. The question is part of
   the change itself, so no screen can leave it out. What takes access away never asks:
   removing a collaborator, rotating a key, protecting an environment, denying a request,
-  revoking a grant or a service account, and removing a link.
+  revoking a grant or a service account, and removing a link. A collaborator's role,
+  **Every member** and moving a project to an organization change what people may do and
+  don't ask either: none of them hands out the project key or a token. A member gets the
+  key through Give Access, which asks.
 - **The CLI checks the question.** `access approve` and `vault reveal`, and with a CLI newer
   than 0.17.0 also `member add`, `access unprotect`, `access override` and `vault link`, don't
   run for a script: with `--json` alone the CLI answers `approval_required`. The app runs them
@@ -384,9 +389,10 @@ in the palette.
   hand a vault field to your own processes as an environment variable, with no further
   question. That is why the app asks before it creates one.
 - **Commands for Terminal.** With a CLI that can't confirm with the app, approving a request
-  and showing a vault field need a terminal. The app then shows the command and copies it.
-  The text has fixed words, an ID and a field name, and no value. The app never starts
-  Terminal and never types into another app.
+  and showing a vault field need a terminal. The Approve sheet then shows the command and
+  copies it, and a field's row has **Copy Command** in the place of Show and Copy. The text
+  has fixed words, an ID and a field name, and no value. The app never starts Terminal and
+  never types into another app.
 - **Telemetry.** The app sends none. It starts the CLI with `RELIC_TELEMETRY=false`, so the
   CLI counts no command that the app runs. The switch in Settings is the CLI's own setting,
   for what you run in Terminal.
@@ -599,8 +605,9 @@ and 15 seconds after its code ran out. CLI 0.16.1 gets `logout` without `--json`
 - The copied reference is the item `id`, for use with `relic vault show|link|reveal <id>`
   in Terminal.
 - Only `api`, `login` and `secret` items can be created, and only their fields can be
-  changed. An item of another kind can be renamed, linked, given an expiration and deleted.
-  No field can be removed, and a link to a profile can't be made here.
+  changed. An item of another kind can be renamed, linked and deleted, and given an
+  expiration unless it is a file or a note. No field can be removed, and a link to a
+  profile can't be made here.
 - A vault link goes to an environment named `dev`, `development` or `local`, as the CLI
   has it.
 - Grandchild processes that keep the pipes open aren't killed. The app stops
@@ -630,8 +637,9 @@ an environment and a folder opened, closed and selected with the mouse and the a
 the selected place and the open rows after a restart and after a lock; one keychain prompt
 at most on the first unlock with a new CLI; new, rename and delete for an environment and a
 folder; new project with a price; rename, archive, unarchive, move and access; a rotation
-policy on a secret and on an environment; delete a secret, undo it, and no undo after a
-lock; the same window with CLI 0.16.1 and with a newer CLI.
+policy on a secret and on an environment; a new secret as a number and as true or false;
+delete a secret, undo it, and no undo after a lock; the same window with CLI 0.16.1 and
+with a newer CLI.
 
 Stored values: Show and the countdown; each way a value hides (30 seconds, **Hide**, another
 secret, another place, search, a change, closing the window, lock); Copy of a hidden and of a
@@ -653,17 +661,19 @@ large project, across a lock and with Quit; a key that waits for rotation.
 
 Protected environments: protect and unprotect; request, approve with another duration, deny,
 withdraw; override with a reason; Show and Copy with a grant and after its end; revoke; a
-request that changed between the review and **Approve**.
+request that changed between the review and **Approve**; a request for more than three
+keys, with all of them under the pointer and in VoiceOver.
 
 Service accounts: create one for anywhere and one for a repository; the token hidden, shown
 and copied; the clipboard after 30 seconds; **Done** before any copy; a lock while the token
 shows; VoiceOver on a hidden token; no token in `ps`, in the unified log or in a crash
 report; revoke.
 
-Vault items: Show and Copy of a field, also after the item changed on another device; edit
-with only a name and with one field; an edit after a change elsewhere; expiration set,
-changed and removed; link, a link that would replace a variable, unlink; delete with and
-without links.
+Vault items: Show and Copy of a field, also after the item changed on another device; a
+field that is shown when an edit starts; edit with only a name and with one field; an edit
+after a change elsewhere; expiration set, changed and removed; a certificate with and
+without a date of its own; link, a link that would replace a variable, unlink; delete with
+and without links; the context menu of a row that isn't selected.
 
 Value field: hidden, shown, pasted, several lines, 10,000 characters, an input method,
 VoiceOver; Copy and Cut off while it hides; secure keyboard entry on with the keyboard and

@@ -33,6 +33,14 @@ final class ProjectActions {
         case revokingAccess(AccessRequest.ID)
         case deletingItem(VaultItem.ID)
         case unlinking(VaultLink, of: VaultItem.ID)
+
+        /// The vault runs its own changes, one at a time, beside those of the projects.
+        var isOfVault: Bool {
+            switch self {
+            case .deletingItem, .unlinking: true
+            default: false
+            }
+        }
     }
 
     /// How a change that a sheet sent has ended.
@@ -55,6 +63,8 @@ final class ProjectActions {
     @ObservationIgnored var undoManager: @MainActor () -> UndoManager? = { nil }
 
     private(set) var busy: Busy?
+    /// The vault's change that runs. One of a project can run at once, and each keeps its dots.
+    private(set) var vaultBusy: Busy?
     /// True once this CLI has refused to hand a vault field to the app. An item's page then offers
     /// the command for Terminal, and asks nobody for Touch ID for an answer that is known.
     var fieldsNeedTerminal = false
@@ -155,8 +165,9 @@ final class ProjectActions {
                                _ change: @MainActor () async throws -> Output) async -> Result<Output, VaultError>? {
         feedback.closeNotice()
         let lockCount = vault.lockCount
-        self.busy = busy
-        defer { if self.busy == busy { self.busy = nil } }
+        let slot: ReferenceWritableKeyPath<ProjectActions, Busy?> = busy.isOfVault ? \.vaultBusy : \.busy
+        self[keyPath: slot] = busy
+        defer { if self[keyPath: slot] == busy { self[keyPath: slot] = nil } }
         do {
             let output = try await change()
             return vault.lockCount == lockCount ? .success(output) : nil
@@ -203,6 +214,7 @@ final class ProjectActions {
     /// For a lock: the change that ran belongs to the session that ended.
     func reset() {
         busy = nil
+        vaultBusy = nil
         // Another CLI may be trusted by the next unlock.
         fieldsNeedTerminal = false
         undoManager()?.removeAllActions(withTarget: self)

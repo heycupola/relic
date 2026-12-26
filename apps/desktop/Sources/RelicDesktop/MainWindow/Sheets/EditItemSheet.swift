@@ -208,7 +208,9 @@ struct EditItemSheet: View {
                 if environment.settings.clearClipboardAfterSave, let pasteChangeCount {
                     Pasteboard.clear(ifUnchangedSince: pasteChangeCount)
                 }
-                // The dots stay while the sheet closes, and its disappearance wipes the draft.
+                // Now, and not only when the sheet has gone: the draft is done with.
+                wipe()
+                // The dots stay while the sheet closes.
                 environment.router.closeSheet()
                 environment.feedback.showToast("Saved \(savedName)")
             case .failed(let error):
