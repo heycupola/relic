@@ -49,6 +49,25 @@ cp "$BIN" "$APP/Contents/MacOS/RelicDesktop"
 ditto "$SPARKLE" "$APP/Contents/Frameworks/Sparkle.framework"
 iconutil -c icns Resources/AppIcon.iconset -o "$APP/Contents/Resources/AppIcon.icns"
 
+# The accent color named by NSAccentColorName. actool comes with Xcode, not with the
+# Command Line Tools. Info.plist already has the key, so the partial plist is discarded.
+if xcrun --find actool >/dev/null 2>&1; then
+  ASSETS_TMP="$(mktemp -d)"
+  trap 'rm -rf "$ASSETS_TMP"' EXIT
+  xcrun actool "$PWD/Resources/Assets.xcassets" \
+    --compile "$PWD/$APP/Contents/Resources" \
+    --platform macosx --minimum-deployment-target 14.0 --target-device mac \
+    --accent-color AccentColor \
+    --output-partial-info-plist "$ASSETS_TMP/partial.plist" \
+    --output-format human-readable-text --errors --warnings
+  if [ ! -f "$APP/Contents/Resources/Assets.car" ]; then
+    echo "actool did not produce Assets.car." >&2
+    exit 1
+  fi
+else
+  echo "Warning: actool not found (it needs Xcode). The app will use the system accent color." >&2
+fi
+
 sed -e "s|__VERSION__|$VERSION|g" \
     -e "s|__BUILD_NUMBER__|$BUILD_NUMBER|g" \
     -e "s|__FEED_URL__|$FEED_URL|g" \

@@ -12,6 +12,7 @@
   <key>CFBundleVersion</key><string>__BUILD_NUMBER__</string>
   <key>LSMinimumSystemVersion</key><string>14.0</string>
   <key>LSUIElement</key><false/>
+  <key>NSAccentColorName</key><string>AccentColor</string>
   <key>NSHighResolutionCapable</key><true/>
   <key>NSHumanReadableCopyright</key><string>Copyright © 2026 Relic</string>
   <key>SUFeedURL</key><string>__FEED_URL__</string>
