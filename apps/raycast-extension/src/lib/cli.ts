@@ -6,6 +6,7 @@ import { delimiter, dirname, isAbsolute, join } from "node:path";
 export type RelicErrorKind =
   | "not_installed"
   | "not_logged_in"
+  // Logged in, but the CLI has no password or keys to decrypt with.
   | "no_password"
   | "outdated"
   | "timeout"
