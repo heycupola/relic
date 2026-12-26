@@ -1,5 +1,37 @@
 # @repo/cli
 
+## 0.18.0
+
+### Minor Changes
+
+- cc33b56: `relic vault link`, `relic member add`, `relic access unprotect` and `relic access override` ask a person first, as `relic vault reveal` and `relic access approve` do. At a terminal each one shows what is about to happen and waits for your answer: a yes for a vault link, the email for a new collaborator, the environment's name for the other two. Each needs an interactive terminal and refuses to run in CI. A script that ran one of them with `--json` now gets the error `approval_required`, and nothing is changed. Relic Desktop confirms them with `--review --json` and `--desktop --stdin --json`.
+
+  `relic access unprotect` tells you before the question when your role can't change the protection, and `relic access override` when the environment or the folder doesn't exist or the environment isn't protected. An override is recorded for the environment and the folder that were shown: it fails with `review_changed` when a name points somewhere else by then. The question of `relic vault link` names the project, and `relic member add` shows the access that every member of an organization has in the project. `relic member add` refuses your own email before it asks.
+
+- cc33b56: More `--json` results that an app can read without matching a sentence:
+
+  - `relic access list --json` has `environmentId` and `folderId` in every request, and `relic access protect`, `unprotect`, `request` and `override` take `--environment-id` and `--folder-id` in place of the names.
+  - The review of `relic access approve` names the approving account. If another account is signed in by the time of the approval, nothing is approved.
+  - New error codes: `request_exists` (with `requestId`), `request_not_found` and `request_closed` for access requests, `user_not_found` and `already_member` for `relic member add`, `item_changed` for a vault item that changed elsewhere, and `limit_reached` (with `limit`) for the service accounts of a project. These cases had the code `failed` before. `relic member role`, `member remove` and `service-account revoke` answer `item_not_found` for someone or something that isn't there.
+  - `relic vault link` without `--override` for a name that exists keeps `invalid_option` and adds `confirmation: "override"` and `confirmationMessage`.
+  - `relic limits --json` has `serviceAccounts` with `used` and `limit`.
+  - `relic service-account create` answers `no_keys` for an account without encryption keys, where it said `password_required`.
+  - `relic access list --project` and `relic org approve --project` fail with `project_not_found` for a project that doesn't exist. Both printed an empty result before.
+
+- cc33b56: `relic login --json` signs in without opening a browser. It prints the code to approve and then the result, one JSON document per line, and it asks the server about a stored session before it says `logged_in`. Its errors are `login_denied`, `login_expired` and `network`. Without `--json`, a denied or expired sign-in now ends with its own sentence.
+
+  `relic password set` creates the encryption keys of a new account and stores the master password on this device, at a hidden prompt or with `--stdin --json`. The standalone binary has no terminal UI, so this was not possible there before. An account that has keys answers `keys_exist`. The messages for an account without keys, and for a device without a stored password, now name `relic password set` and `relic password unlock`.
+
+  When a password was changed or created but couldn't be stored on the device, the error code is `password_not_saved`.
+
+### Patch Changes
+
+- cc33b56: `relic member add` and the collaborators screen of the terminal UI find an account when its email was typed with capitals. The server stores emails in lowercase and compares them exactly, so `Sam@Example.com` found nobody. An email that finds nobody as it was typed is now looked up in lowercase too, and the review of `relic member add` shows the email of the account that was found.
+- cc33b56: The CLI sends no telemetry before its notice was shown. A run whose stderr isn't a terminal, such as one that an app or a script starts, used to count as the first run: the notice went nowhere and telemetry was on from then. Such a run now shows no notice, saves no preference and sends nothing, and the next run in a terminal shows the notice. A run in CI never counts as the first run either. `relic telemetry status`, `enable` and `disable` take `--json` and print `{ "enabled": true }` or `{ "enabled": false }`. Without a saved preference the status is off, and `enable` and `disable` fail when the preference can't be saved.
+- cc33b56: A usage error no longer repeats an argument, an unknown command, or the value that an option was given. `relic secrets set KEY value` printed the value back as an unexpected argument, and an unknown command or a wrong option value was quoted too. The message now counts the unexpected arguments and names the command and the options that it has. An option that the command doesn't have is named only when it is made of lowercase letters and dashes, and never under `relic password`. `relic secrets get`, `delete` and `scope` don't repeat a key that has the form `KEY=value`, and a vault command says "Not a vault item ID" before any request when the ID has another form.
+
+  `relic secrets get` and `relic history --reveal` unlock the project key before they ask for the values of a protected environment, so a missing or wrong master password no longer uses a grant or writes to the activity log. `relic profile suggest`, `relic check --scan` and `relic dev --scan` stop with a message in a folder that is far larger than a project, instead of reading a whole disk. The spinner no longer writes without end in a terminal that reports a width of 0.
+
 ## 0.17.0
 
 ### Minor Changes
