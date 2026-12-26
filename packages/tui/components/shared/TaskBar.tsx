@@ -1,9 +1,17 @@
 /** @jsxImportSource @opentui/react */
 import { useTerminalDimensions } from "@opentui/react";
-import { useEffect, useState } from "react";
+import { type DotState, useDots } from "../../hooks/useDots";
 import { type TaskStatus, useTaskQueue } from "../../hooks/useTaskQueue";
-import { SPINNER_FRAMES, SPINNER_INTERVAL, THEME_COLORS } from "../../utils/constants";
+import { THEME_COLORS } from "../../utils/constants";
 import { truncate } from "../../utils/ui";
+
+const DOT_STATES: Record<TaskStatus, DotState> = {
+  idle: "off",
+  pending: "off",
+  running: "running",
+  success: "done",
+  error: "off",
+};
 
 // NOTE: Background colors create visual hierarchy:
 // - Idle: darker - blends in, passive status bar
@@ -27,7 +35,7 @@ const STATUS_CONFIG: Record<
     prefix: "",
   },
   success: {
-    icon: "✓",
+    icon: "",
     textColor: THEME_COLORS.textInverse,
     bgColor: THEME_COLORS.success,
     prefix: "Success: ",
@@ -49,20 +57,10 @@ interface TaskBarProps {
 export function TaskBar({ userEmail, hasPro, planName = "" }: TaskBarProps) {
   const { width, height } = useTerminalDimensions();
   const { task } = useTaskQueue();
-  const [spinnerFrame, setSpinnerFrame] = useState(0);
-
-  useEffect(() => {
-    if (task.status !== "running") return;
-
-    const interval = setInterval(() => {
-      setSpinnerFrame((prev) => (prev + 1) % SPINNER_FRAMES.length);
-    }, SPINNER_INTERVAL);
-
-    return () => clearInterval(interval);
-  }, [task.status]);
+  const dots = useDots(task.message, DOT_STATES[task.status]);
 
   const config = STATUS_CONFIG[task.status];
-  const icon = task.status === "running" ? SPINNER_FRAMES[spinnerFrame] : config.icon;
+  const icon = dots || config.icon;
   const isResult = task.status === "success" || task.status === "error";
   const isIdle = task.status === "idle";
 

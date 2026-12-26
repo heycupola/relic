@@ -1,7 +1,6 @@
 import { getPasswordFromStorage } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import ora from "ora";
 import pc from "picocolors";
 import { getApi } from "../lib/api";
 import {
@@ -23,6 +22,7 @@ import {
   parseExpiry,
   parseKeyList,
 } from "../lib/preview";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import { registerEnvironmentShareCommands } from "./environment-share";
 import { commandExists, injectedMessage, runWithEnv } from "./run";
@@ -223,7 +223,7 @@ export async function envRun(
   options: EnvRunOptions,
   deps: EnvCommandDeps = defaultEnvDeps,
 ): Promise<void> {
-  const spinner = ora("Checking authentication...").start();
+  const spinner = ora("Checking authentication...", { landing: false }).start();
   let exitCode = 1;
   try {
     if (command.length === 0) throw new EnvCommandError("No command specified");

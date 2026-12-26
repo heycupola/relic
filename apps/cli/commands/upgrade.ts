@@ -1,8 +1,8 @@
 import { exec, execSync } from "node:child_process";
 import { dirname } from "node:path";
 import { trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import pkg from "../package.json";
 import {

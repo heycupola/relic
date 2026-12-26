@@ -6,8 +6,8 @@ import {
   validateSession,
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
+import ora from "../lib/spinner";
 import { exitWithTelemetry, recordLoginForOnboarding } from "../lib/telemetry";
 
 const log = createLogger("cli");

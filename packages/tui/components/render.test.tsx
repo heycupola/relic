@@ -5,8 +5,9 @@ import { useKeyboard, useRenderer } from "@opentui/react";
 import { testRender } from "@opentui/react/test-utils";
 import { act, type ReactNode, useEffect } from "react";
 import { useBulkImport } from "../hooks/useBulkImport";
-import { TaskProvider } from "../hooks/useTaskQueue";
+import { TaskProvider, useTaskQueue } from "../hooks/useTaskQueue";
 import { THEME_COLORS } from "../utils/constants";
+import { DOT_FRAMES, DOT_TICK } from "../utils/dots";
 import { ApproveMembersModal } from "./modals/ApproveMembersModal";
 import { BulkImportModal } from "./modals/BulkImportModal";
 import { CommandPaletteModal } from "./modals/CommandPaletteModal";
@@ -16,6 +17,7 @@ import { ProjectItemList } from "./project/ProjectItemList";
 import { ErrorBoundary } from "./shared/ErrorBoundary";
 import { GuideBar } from "./shared/GuideBar";
 import { Modal } from "./shared/Modal";
+import { TaskBar } from "./shared/TaskBar";
 
 type Setup = Awaited<ReturnType<typeof testRender>>;
 let current: Setup | null = null;
@@ -32,6 +34,36 @@ afterEach(() => {
 });
 
 const noop = () => {};
+
+describe("TaskBar", () => {
+  test("runs the dots during a task and lands them as a tick", async () => {
+    let finish = () => {};
+    const work = new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    function Task() {
+      const { runTask } = useTaskQueue();
+      useEffect(() => {
+        void runTask("Encrypting the project key...", () => work);
+      }, []);
+      return <TaskBar />;
+    }
+    const { captureCharFrame, renderOnce } = await render(<Task />);
+    const frame = async (ms: number) => {
+      await act(() => Bun.sleep(ms));
+      await renderOnce();
+      return captureCharFrame();
+    };
+
+    const running = await frame(20);
+    expect(running).toContain("Encrypting the project key...");
+    expect(DOT_FRAMES.lock.some((dots) => running.includes(dots))).toBe(true);
+
+    finish();
+    expect(await frame(20)).toContain("Success: Encrypting the project key...");
+    expect(await frame(700)).toContain(`${DOT_TICK} Success: Encrypting the project key...`);
+  });
+});
 
 describe("GuideBar", () => {
   test("wraps shortcuts onto extra rows instead of hiding them", async () => {
