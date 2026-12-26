@@ -24,8 +24,11 @@ export default function dots(options?: string | Options, { landing = true }: Dot
   // ora divides by the width to know how many lines to clear, and with 0 it clears without end.
   const hasNoWidth = () => stream.columns === 0;
   const spinner = ora(hasNoWidth() ? { ...settings, isEnabled: false } : settings);
-  const render = spinner.render.bind(spinner);
-  spinner.render = () => (hasNoWidth() ? spinner : render());
+  // Only a spinner that animates draws again, and its terminal can lose its width later.
+  if (spinner.isEnabled) {
+    const render = spinner.render.bind(spinner);
+    spinner.render = () => (hasNoWidth() ? spinner : render());
+  }
   if (!drawsDots(spinner)) return spinner;
 
   let text = spinner.text;
