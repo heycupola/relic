@@ -14,6 +14,7 @@ import { type ConfigResult, findConfig } from "../lib/config";
 import { type Failure, serverRefusal, sharedFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { ProfileError, resolveProfile } from "../lib/profiles";
+import { stdinChunks } from "../lib/stdin";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
 import {
@@ -1093,7 +1094,7 @@ function createTerminal(): VaultTerminal {
     get stdinIsTTY() {
       return !!process.stdin.isTTY;
     },
-    readStdin: (maxBytes) => readBoundedStdin(process.stdin, maxBytes),
+    readStdin: (maxBytes) => readBoundedStdin(stdinChunks(), maxBytes),
     confirm: async (message) =>
       unwrapPrompt(await p.confirm({ message, initialValue: false, output })),
     select: async (message, options) => unwrapPrompt(await p.select({ message, options, output })),
