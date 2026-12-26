@@ -7,6 +7,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Relic Desktop</title>
         <sparkle:bundleIdentifier>com.relic.desktop</sparkle:bundleIdentifier>
         <item>
+            <title>0.1.2</title>
+            <pubDate>Sat, 26 Dec 2026 17:16:46 +0000</pubDate>
+            <link>https://withrelic.com</link>
+            <sparkle:version>5</sparkle:version>
+            <sparkle:shortVersionString>0.1.2</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:releaseNotesLink sparkle:edSignature="s4jnqNAsYR5+P/d2Sj2B61Y4G/aE7j+VBLqrRWMkzveJHZJkCbZlrBGTM86mMKTUvxGlTd1QtjUzjcVXDpoNBA==" sparkle:length="433">https://raw.githubusercontent.com/heycupola/relic/desktop-appcast/Relic-Desktop-0.1.2.md</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/heycupola/relic/releases/download/desktop-v0.1.2/Relic-Desktop-0.1.2.zip" length="2344756" type="application/octet-stream" sparkle:edSignature="pSvqMc8u/LisHcHQoiwCNrM9qkP5++5Fx+3mwj7MWX0n0jKjwIaKvu+1O8WE3wqr2FcyHZRZC84LGkN+BCJhAg=="/>
+        </item>
+        <item>
             <title>0.1.1</title>
             <pubDate>Wed, 23 Dec 2026 01:09:46 +0000</pubDate>
             <link>https://withrelic.com</link>
@@ -29,6 +39,6 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: XLMVpGcQaXpwqOJgrn229D4kZanI978DCvEXEPrmVOsrwpu5dEqhT6ApHNTOnLe1EseCz/M0tRrbZUtvxJwICA==
-length: 2406
+edSignature: 3TkrOzUnxUi2WmUQ9j3PF2NRTNo17qAkgmPGL9NVNXu1Esg9nUrCUefuYHlxxl2p8/Jt6c5DARlLEBUXmMuPAw==
+length: 3351
 -->
