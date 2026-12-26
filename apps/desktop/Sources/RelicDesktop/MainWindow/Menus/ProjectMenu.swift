@@ -20,6 +20,9 @@ struct ProjectMenu: View {
         item("Copy Project ID", project?.copyID)
         item("Move to Organization…", project?.move)
         archiveItem(project)
+        Divider()
+        item("Add Collaborator…", project?.addCollaborator())
+        item("New Service Account…", project?.newServiceAccount())
     }
 
     @ViewBuilder

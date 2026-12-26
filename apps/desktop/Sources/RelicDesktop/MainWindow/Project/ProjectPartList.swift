@@ -1,7 +1,8 @@
 import RelicDesktopCore
 import SwiftUI
 
-/// The list column for a project: "General", then one row for each environment's own page.
+/// The list column for a project: "General", the two pages about who else reads the project, then
+/// one row for each environment's own page.
 struct ProjectPartList: View {
     let environment: AppEnvironment
     let project: Project
@@ -26,6 +27,14 @@ struct ProjectPartList: View {
             ProjectPartRow(title: "General", symbol: "gearshape", isProtected: false)
                 .tag(ProjectPart.general)
                 .listRowSeparator(.hidden)
+            if project.listsAccessPages {
+                ProjectPartRow(title: "Collaborators", symbol: "person.2", isProtected: false)
+                    .tag(ProjectPart.collaborators)
+                    .listRowSeparator(.hidden)
+                ProjectPartRow(title: "Service Accounts", symbol: "cpu", isProtected: false)
+                    .tag(ProjectPart.serviceAccounts)
+                    .listRowSeparator(.hidden)
+            }
             if !environments.isEmpty {
                 Section {
                     ForEach(environments) { listed in
@@ -74,7 +83,7 @@ struct ProjectPartList: View {
         .onAppear(perform: focusAfterUnlock)
     }
 
-    /// The environment of a context menu, a double-click or Return. "General" has neither.
+    /// The environment of a context menu, a double-click or Return. The other rows have neither.
     private func target(of parts: Set<ProjectPart>) -> ProjectEnvironment? {
         guard parts.count == 1, case .environment(let id)? = parts.first else { return nil }
         return project.listedEnvironments.first { $0.id == id }
@@ -90,9 +99,25 @@ struct ProjectPartList: View {
         listFocus.wrappedValue = true
     }
 
+    /// Rows of the page in front that the app couldn't read.
+    private var omittedRows: ListStatus.Omitted? {
+        let store = environment.projects
+        switch navigation.selectedPart(of: project) {
+        case .collaborators:
+            guard let people = store.people[project.id], people.state == .ready, people.omitted > 0 else { return nil }
+            return .init(count: people.omitted, noun: "collaborator")
+        case .serviceAccounts:
+            guard let accounts = store.serviceAccounts[project.id], accounts.state == .ready, accounts.omitted > 0
+            else { return nil }
+            return .init(count: accounts.omitted, noun: "service account")
+        case .general, .environment:
+            return nil
+        }
+    }
+
     @ViewBuilder
     private var statusLine: some View {
-        if let status = ListStatus(project: project) {
+        if let status = ListStatus(project: project, omitted: omittedRows) {
             StatusLine(text: status.text, detail: status.detail)
         }
     }

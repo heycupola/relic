@@ -184,6 +184,8 @@ struct HiddenValueBullets: View {
 /// shown: a view around this one that draws again doesn't make it again.
 struct RevealedValueView: View {
     let value: SecretValue
+    /// What VoiceOver calls it.
+    var label = "Value"
 
     var body: some View {
         let plaintext = value.reveal()
@@ -196,7 +198,7 @@ struct RevealedValueView: View {
         }
         .frame(height: SecretValueWell.height)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Value")
+        .accessibilityLabel(label)
         .accessibilityValue(Text(verbatim: plaintext))
     }
 }

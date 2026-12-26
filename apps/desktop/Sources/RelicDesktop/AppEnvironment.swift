@@ -99,6 +99,7 @@ final class AppEnvironment {
         loadProjectsOnUnlock()
         followVaultList()
         followProjects()
+        followUnfinishedChanges()
         approvals.start()
         idleTimer = Timer.scheduledTimer(withTimeInterval: 15, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.lockIfIdle() }
@@ -113,6 +114,12 @@ final class AppEnvironment {
     func stop() {
         approvals.stop()
         store.lock()
+    }
+
+    /// True while a command replaces a project's key: a collaborator is removed, or a key is
+    /// rotated. That takes minutes, and the CLI finishes it without the app.
+    var isReplacingKey: Bool {
+        projects.removing != nil || projects.rotating != nil
     }
 
     func applyHotKey() {
@@ -261,11 +268,23 @@ final class AppEnvironment {
         case .secrets(_, let environment, _):
             await projects.reloadSecrets(in: environment.id)
         case .project(let project):
-            await projects.reloadRotation(ofProject: project.id)
+            await reloadPage(of: project)
         case .vault, .pending, .projectsFailed:
             break
         }
         if let ref = projects.history?.ref { await projects.loadHistory(of: ref) }
+    }
+
+    /// What the project's page in front shows beside the project list.
+    private func reloadPage(of project: Project) async {
+        switch navigation.selectedPart(of: project) {
+        case .general, .environment:
+            await projects.reloadRotation(ofProject: project.id)
+        case .collaborators:
+            await projects.reloadPeople(ofProject: project.id)
+        case .serviceAccounts:
+            await projects.reloadServiceAccounts(ofProject: project.id)
+        }
     }
 
     func unlock() {
@@ -429,6 +448,20 @@ final class AppEnvironment {
             Task { @MainActor [weak self] in
                 self?.navigation.reconcile()
                 self?.followProjects()
+            }
+        }
+    }
+
+    /// A removal or a rotation that the app locked over, and that the lists say didn't happen. The
+    /// command went on without the window, so the notice comes wherever the person is by then.
+    private func followUnfinishedChanges() {
+        withObservationTracking {
+            _ = projects.unfinished
+        } onChange: { [weak self] in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                if let change = self.projects.unfinished { self.actions.showUnfinished(change) }
+                self.followUnfinishedChanges()
             }
         }
     }

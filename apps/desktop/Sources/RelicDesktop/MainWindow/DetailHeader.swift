@@ -1,7 +1,8 @@
 import SwiftUI
 
 /// The top of a detail page: a tile, the name, one line under it, and "More" when that menu holds
-/// something. It is the header of the form's first section, so the first group follows it.
+/// something. A page that lists things has the button that adds one in the same place. It is the
+/// header of the form's first section, so the first group follows it.
 struct DetailHeader: View {
     let symbol: String
     let title: String
@@ -13,6 +14,10 @@ struct DetailHeader: View {
     /// The whole header in words, for VoiceOver.
     let spokenText: String
     var more: [[MenuEntry]] = []
+    /// The page's one command, such as "Add…". Left out when the person may not use it at all.
+    var trailing: MenuEntry?
+    /// What VoiceOver calls that button, when its title is short for what it does: "Add Collaborator".
+    var trailingSpoken: String?
 
     @Environment(\.colorScheme) private var colorScheme
 
@@ -31,6 +36,7 @@ struct DetailHeader: View {
             .accessibilityLabel(Text(verbatim: spokenText))
             .accessibilityAddTraits(.isHeader)
             moreMenu
+            trailingButton
         }
         .textCase(nil)
         // With the form's own space under a header, about 18 points to the group.
@@ -65,6 +71,17 @@ struct DetailHeader: View {
             shape.fill(RelicTheme.glyphRaisedBackground(for: colorScheme))
                 .shadow(color: Color.black.opacity(0.05), radius: 1.5, y: 1)
                 .overlay(shape.strokeBorder(Color.black.opacity(0.07), lineWidth: 0.5))
+        }
+    }
+
+    @ViewBuilder
+    private var trailingButton: some View {
+        if let trailing, trailing.isAllowed {
+            Button(trailing.title, action: trailing.perform)
+                .controlSize(.small)
+                .fixedSize()
+                .disabled(!trailing.isEnabled)
+                .accessibilityLabel(Text(verbatim: trailingSpoken ?? trailing.title))
         }
     }
 

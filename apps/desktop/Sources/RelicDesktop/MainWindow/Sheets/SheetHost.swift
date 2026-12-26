@@ -14,6 +14,9 @@ struct SheetHost: View {
         case newProject
         case move(Project)
         case changePassword
+        /// With what the page knew when the sheet opened: the plan's numbers and who is there already.
+        case addCollaborator(Project, seats: PlanLimits.Count?, known: Set<String>)
+        case newServiceAccount(Project)
         /// What the sheet was about left the lists before it could open.
         case nothing
     }
@@ -65,6 +68,10 @@ struct SheetHost: View {
             MoveProjectSheet(environment: environment, project: project)
         case .changePassword:
             ChangePasswordSheet(environment: environment)
+        case .addCollaborator(let project, let seats, let known):
+            AddCollaboratorSheet(environment: environment, project: project, seats: seats, known: known)
+        case .newServiceAccount(let project):
+            NewServiceAccountSheet(environment: environment, project: project)
         case .nothing:
             Color.clear
                 .onAppear { environment.router.closeSheet() }
@@ -91,6 +98,10 @@ struct SheetHost: View {
             designed = MoveProjectSheet.size
         case .changePassword:
             designed = ChangePasswordSheet.size
+        case .addCollaborator(let project, _, _):
+            designed = AddCollaboratorSheet.size(of: project)
+        case .newServiceAccount:
+            designed = NewServiceAccountSheet.size
         case .nothing:
             return CGSize(width: 420, height: 208)
         }
@@ -139,6 +150,16 @@ struct SheetHost: View {
             return .move(project)
         case .changePassword:
             return .changePassword
+        case .addCollaborator(let id):
+            guard let project = projects.project(id) else { return .nothing }
+            let people = projects.people[id]
+            return .addCollaborator(
+                project, seats: people?.seats,
+                known: Set((people?.collaborators ?? []).map { $0.email.lowercased() })
+            )
+        case .newServiceAccount(let id):
+            guard let project = projects.project(id) else { return .nothing }
+            return .newServiceAccount(project)
         }
     }
 

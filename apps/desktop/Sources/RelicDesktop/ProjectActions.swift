@@ -20,6 +20,12 @@ final class ProjectActions {
         case archiving(Project.ID)
         case unarchiving(Project.ID)
         case settingAccess(Project.ID)
+        case settingRole(Collaborator.ID)
+        case givingAccess(WaitingMember.ID, in: Project.ID)
+        /// The dots of these two follow the store's `removing` and `rotating`, which outlast a lock.
+        case removingCollaborator(Collaborator.ID)
+        case rotatingKey(Project.ID)
+        case revokingServiceAccount(ServiceAccount.ID)
     }
 
     /// How a change that a sheet sent has ended.
@@ -72,6 +78,12 @@ final class ProjectActions {
                 await setAccess(access, of: id)
             case .signOut:
                 await signOut()
+            case .removeCollaborator(let id, let projectID, let email):
+                await removeCollaborator(id, from: projectID, email: email)
+            case .rotateKey(let id, let name):
+                await rotateKey(of: id, name: name)
+            case .revokeServiceAccount(let id, let projectID, let name):
+                await revokeServiceAccount(id, in: projectID, name: name)
             }
         }
     }
@@ -100,6 +112,21 @@ final class ProjectActions {
             default:
                 return .failed(error)
             }
+        }
+    }
+
+    /// Runs a command of a sheet that changes nothing, such as the review before a change. Nil
+    /// after a lock, which has closed the sheet.
+    func look<Output: Sendable>(_ load: @MainActor () async throws -> Output) async -> Result<Output, VaultError>? {
+        feedback.closeNotice()
+        let lockCount = vault.lockCount
+        do {
+            let output = try await load()
+            return vault.lockCount == lockCount ? .success(output) : nil
+        } catch {
+            guard vault.lockCount == lockCount else { return nil }
+            let error = Self.vaultError(error)
+            return error == .locked ? nil : .failure(error)
         }
     }
 

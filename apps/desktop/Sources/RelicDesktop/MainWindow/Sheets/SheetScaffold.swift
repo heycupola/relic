@@ -35,6 +35,10 @@ struct SheetScaffold<Rows: View>: View {
     let action: SheetAction
     /// True while the sheet's command runs. The rows and "Cancel" are disabled until it has answered.
     let isRunning: Bool
+    /// "Back" in the second step of a sheet. The cancel key is then that step back.
+    var cancelTitle = "Cancel"
+    /// False for a sheet that can only be finished, such as one that shows a token once.
+    var hasCancel = true
     let onCancel: @MainActor () -> Void
     @ViewBuilder let rows: () -> Rows
 
@@ -94,12 +98,14 @@ struct SheetScaffold<Rows: View>: View {
                 .disabled(!leading.isEnabled && !leading.isBusy)
             }
             Spacer()
-            Button(action: onCancel) {
-                Text("Cancel")
-                    .frame(minWidth: RelicTheme.largeButtonLabelWidth(76))
+            if hasCancel {
+                Button(action: onCancel) {
+                    Text(cancelTitle)
+                        .frame(minWidth: RelicTheme.largeButtonLabelWidth(76))
+                }
+                .keyboardShortcut(.cancelAction)
+                .disabled(isRunning)
             }
-            .keyboardShortcut(.cancelAction)
-            .disabled(isRunning)
             // Not disabled while its command runs: the dots are white, for the violet button.
             Button(action: action.perform) {
                 BusyLabel(

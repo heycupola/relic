@@ -48,6 +48,32 @@ struct ProjectCommands {
         }
     }
 
+    /// The new row is the result, so the page that lists it has to be in front. Without a plan
+    /// nobody can be added. What takes access away stays, and is on the pages themselves.
+    func addCollaborator(_ title: String = "Add Collaborator…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: project.listsAccessPages, isEnabled: isFree && !isRestricted) {
+            environment.navigation.showPart(.collaborators, of: project.id)
+            environment.router.present(.addCollaborator(project.id))
+        }
+    }
+
+    func newServiceAccount(_ title: String = "New Service Account…") -> MenuEntry {
+        MenuEntry(
+            title: title, isAllowed: project.listsAccessPages,
+            isEnabled: isFree && !isRestricted && !lacksServiceAccounts
+        ) {
+            environment.navigation.showPart(.serviceAccounts, of: project.id)
+            environment.router.present(.newServiceAccount(project.id))
+        }
+    }
+
+    private var isRestricted: Bool { project.isRestricted == true }
+
+    /// Known once the page has asked: an older CLI can't list service accounts and can't create one.
+    private var lacksServiceAccounts: Bool {
+        environment.projects.serviceAccounts[project.id]?.state == .failed(.unsupportedCLI)
+    }
+
     /// The context menu of the project's row.
     var contextMenu: [[MenuEntry]] {
         [[newEnvironment], [rename(), copyID, move], [archive(), unarchive]]

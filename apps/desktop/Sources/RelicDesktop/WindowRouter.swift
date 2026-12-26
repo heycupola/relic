@@ -15,6 +15,9 @@ struct WindowAlert: Equatable {
         case unarchive(Project.ID, name: String, price: String)
         case setAccess(OrganizationAccess, of: Project.ID)
         case signOut
+        case removeCollaborator(Collaborator.ID, from: Project.ID, email: String)
+        case rotateKey(Project.ID, name: String)
+        case revokeServiceAccount(ServiceAccount.ID, in: Project.ID, name: String)
     }
 
     struct Confirmation: Equatable {
@@ -50,6 +53,8 @@ final class WindowRouter {
         case newProject
         case moveProject(Project.ID)
         case changePassword
+        case addCollaborator(Project.ID)
+        case newServiceAccount(Project.ID)
 
         var id: Sheet { self }
     }
