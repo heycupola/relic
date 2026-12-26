@@ -7,6 +7,7 @@ import type { RunAction } from "@/components/dashboard/organization-members";
 import { errorMessage, Field } from "@/components/dashboard/organization-shared";
 import { DashboardCard, EmptyState, StatusLabel, tone } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { Select } from "@/components/select";
 import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
 import { primaryButton, secondaryButton } from "@/lib/styles";
@@ -102,6 +103,7 @@ function MoveProjectDialog({
             aria-busy={busy}
             className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
+            {busy && <DotSpinner shape="lock" inline />}
             {t("org.move")}
           </button>
         </div>

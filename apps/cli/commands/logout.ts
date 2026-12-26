@@ -7,10 +7,10 @@ import {
   validateSession,
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
 import { getApi } from "../lib/api";
 import { clearUserReceipts } from "../lib/push/receipts";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 const log = createLogger("cli");

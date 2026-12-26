@@ -5,6 +5,7 @@ import { api } from "@repo/backend";
 import { useMutation } from "convex/react";
 import { useEffect, useState } from "react";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { Trans, useI18n } from "@/lib/i18n";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 import { dashboardInput } from "./primitives";
@@ -287,6 +288,7 @@ export function OidcPolicyDialog({
             aria-busy={isSaving}
             className={`flex-1 min-h-11 px-5 text-sm ${primaryButton}`}
           >
+            {isSaving && <DotSpinner inline />}
             {isSaving ? t("settings.saving") : t("settings.save")}
           </button>
         </div>

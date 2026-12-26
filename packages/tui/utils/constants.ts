@@ -65,7 +65,4 @@ export const PRICING = {
   projectPrice: "$2/month",
 } as const;
 
-export const SPINNER_FRAMES = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"] as const;
-export const SPINNER_INTERVAL = 80;
-
 export const DASHBOARD_URL = `${SITE_URL}/dashboard`;

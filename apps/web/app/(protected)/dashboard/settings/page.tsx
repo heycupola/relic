@@ -25,6 +25,7 @@ import {
   usePlanLabel,
 } from "@/components/dashboard/primitives";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { useProOffer } from "@/hooks/useProOffer";
 import { authClient } from "@/lib/auth";
@@ -236,7 +237,11 @@ export default function SettingsPage() {
                     className={`${settingButton} ${secondaryButton}`}
                   >
                     {portal.isPending ? t("settings.plan.opening") : t("settings.plan.openPortal")}
-                    <ExternalLink className="size-3.5" aria-hidden="true" />
+                    {portal.isPending ? (
+                      <DotSpinner shape="atom" className="size-4" />
+                    ) : (
+                      <ExternalLink className="size-3.5" aria-hidden="true" />
+                    )}
                   </button>
                 ) : (
                   <button
@@ -247,7 +252,11 @@ export default function SettingsPage() {
                     className={`${settingButton} tabular-nums ${primaryButton}`}
                   >
                     {checkout.isPending ? t("settings.checkout.redirecting") : offer.action}
-                    <ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" />
+                    {checkout.isPending ? (
+                      <DotSpinner shape="atom" />
+                    ) : (
+                      <ArrowRight className="size-4 rtl:rotate-180" aria-hidden="true" />
+                    )}
                   </button>
                 )}
               </div>
@@ -326,7 +335,9 @@ export default function SettingsPage() {
                   aria-busy={isSavingDigest}
                   className={`${settingButton} ${secondaryButton}`}
                 >
-                  {digestPreference.enabled ? (
+                  {isSavingDigest ? (
+                    <DotSpinner className="size-4" />
+                  ) : digestPreference.enabled ? (
                     <BellOff className="size-3.5" aria-hidden="true" />
                   ) : (
                     <Bell className="size-3.5" aria-hidden="true" />
@@ -423,6 +434,7 @@ export default function SettingsPage() {
               aria-busy={isDeleting}
               className={`flex-1 min-h-11 px-5 text-sm ${dangerButton}`}
             >
+              {isDeleting && <DotSpinner inline />}
               {isDeleting ? t("settings.delete.deleting") : t("settings.delete.confirm")}
             </button>
           </div>

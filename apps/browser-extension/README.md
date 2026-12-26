@@ -142,7 +142,7 @@ The extension loads unpacked without a build step. To create the upload archive:
 sh scripts/build-zip.sh
 ```
 
-This writes `dist/relic-chrome-extension-<version>.zip` with `manifest.json` at the root and only the runtime files: `manifest.json`, `popup.html`, `popup.css`, `popup.js`, `fill.html`, `fill-window.js`, `fill.js`, and the four icons in `icons/`. The script validates the manifest, permissions, CSP, and required files before zipping, and leaves out tests, documentation, store listing text, and native host templates.
+This writes `dist/relic-chrome-extension-<version>.zip` with `manifest.json` at the root and only the runtime files: `manifest.json`, `popup.html`, `popup.css`, `popup.js`, `fill.html`, `fill-window.js`, `fill.js`, and the icons and loading animations in `icons/`. The script validates the manifest, permissions, CSP, and required files before zipping, and leaves out tests, documentation, store listing text, and native host templates.
 
 Run the fill tests with:
 

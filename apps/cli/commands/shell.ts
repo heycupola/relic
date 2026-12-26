@@ -1,10 +1,10 @@
 import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { createLogger, trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
 import { resolveProjectIdWithConfig } from "../lib/cli";
 import { buildChildEnv } from "../lib/env";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import {
   failRun,
@@ -95,7 +95,7 @@ export default async function shell(options: ShellOptions) {
   });
 
   const shellPath = resolveShell();
-  const spinner = ora();
+  const spinner = ora(undefined, { landing: false });
 
   let secretCount: number;
   let exitCode: number;

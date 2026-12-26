@@ -1,8 +1,8 @@
 import { AuthenticationError, validateSession } from "@repo/auth";
 import { ConvexError } from "convex/values";
-import type { Ora } from "ora";
 import pc from "picocolors";
 import { findConfig } from "./config";
+import type { Ora } from "./spinner";
 import { exitWithTelemetry } from "./telemetry";
 
 export const NOT_LOGGED_IN_MESSAGE = "Not logged in. Run `relic login` first.";

@@ -69,6 +69,7 @@
           "guides/protected-environments",
           "guides/check",
           "guides/importing",
+          "guides/migrate-from-doppler",
           "guides/secret-history",
           "guides/project-collaboration",
           "guides/organizations",

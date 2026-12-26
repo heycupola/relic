@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Loading spinners are small dot animations: a 0 that turns into a 1, a padlock and an atom.
+
 ## 0.1.2
 
 - The palette shows only the next likely keys. The menu beside them still lists every shortcut.

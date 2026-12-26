@@ -4,6 +4,7 @@ import { Check } from "lucide-react";
 import { useId } from "react";
 import { BillingIntervalPicker } from "@/components/billing-interval";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { useProOffer } from "@/hooks/useProOffer";
 import { useI18n } from "@/lib/i18n";
@@ -87,6 +88,7 @@ export function UpgradeToProDialog({ open, onClose }: UpgradeToProDialogProps) {
             aria-busy={isPending}
             className={`flex-1 p-2.5 text-sm tabular-nums ${primaryButton}`}
           >
+            {isPending && <DotSpinner shape="atom" inline />}
             {isPending ? t("settings.checkout.redirecting") : offer.action}
           </button>
         </div>
