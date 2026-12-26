@@ -588,7 +588,7 @@ With `--json`, `member list` prints:
 
 `member remove` prints `{"status":"removed","projectId":"...","member":{"id":"...","email":"..."},"rotated":true}`. When a collaborator needs a paid share, `member add` without `--yes` fails with `invalid_option` and the [confirmation fields](#json-output) when Relic Desktop runs it.
 
-`member add` fails with `user_not_found` when no account has the email or the account has no encryption keys yet, and with `already_member` when the person already has access. Both come before you are asked. `member role` and `member remove` fail with `item_not_found` for someone who is not a collaborator.
+`member add` fails with `user_not_found` when no account has the email or the account has no encryption keys yet, and with `already_member` when the person already has access or the email is your own. Both come before you are asked. An email that finds nobody as it was typed is looked up in lowercase too, and the review shows the email of the account that was found. `member role` and `member remove` fail with `item_not_found` for someone who is not a collaborator.
 
 ```bash
 relic member list -p your-project-id --json
@@ -1093,6 +1093,8 @@ relic history STRIPE_KEY -e staging -f payments --reveal
 relic history API_KEY -e production --json
 relic history API_KEY -e production --reveal --version 2 --yes --json
 ```
+
+With `--reveal`, Relic unlocks the project key before it asks for the values, as `relic secrets get` does, so a missing or wrong master password uses nothing of a grant and records no read.
 
 See [Secret History](/guides/secret-history#viewing-history) for the JSON format.
 

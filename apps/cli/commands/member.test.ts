@@ -1119,6 +1119,60 @@ describe("member add needs a person", () => {
     }
   });
 
+  test("the account that asks is refused before anyone is asked", async () => {
+    const own = { code: "already_member", message: "You already have access to this project." };
+    const cases: Array<[string, Partial<MemberApi>]> = [
+      // By the key, whatever the email is, and by the email, whatever the key is.
+      ["alias@example.com", { getUserPublicKeyByEmail: async () => owner.keys }],
+      ["Owner@Example.com", {}],
+    ];
+    for (const [email, change] of cases) {
+      for (const flags of [REVIEW, DESKTOP]) {
+        const { deps, api, events, consents } = await addSetup();
+        Object.assign(api, change);
+        const { code, payload } = await captureJsonFailure(() => memberAdd(email, flags, deps));
+        expect(code).toBe(1);
+        expect(payload).toEqual({ error: own });
+        expect(consents).toEqual([]);
+        expect(events).not.toContain("unlock");
+        expect(events).not.toContain("share");
+      }
+    }
+  });
+
+  test("an email typed with capitals finds the account, and the review shows the stored email", async () => {
+    const lookups: string[] = [];
+    const stored = async (email: string) => {
+      lookups.push(email);
+      return email === "alice@example.com" ? { publicKey: alice.keys.publicKey } : null;
+    };
+    const reviewed = await addSetup({ interactive: false });
+    reviewed.api.getUserPublicKeyByEmail = stored;
+    const output = await captureJson(() => memberAdd(" Alice@Example.COM ", REVIEW, reviewed.deps));
+    expect(output).toEqual({ action: await expectedAction() });
+    expect(lookups).toEqual(["Alice@Example.COM", "alice@example.com"]);
+
+    const { deps, api, questions, shares } = await addSetup({ typed: "ALICE@example.com" });
+    api.getUserPublicKeyByEmail = stored;
+    const { exitCode } = await runText("Alice@Example.COM", {}, deps);
+    expect(exitCode).toBeNull();
+    expect(questions).toEqual(["Type alice@example.com to add them (anything else cancels)"]);
+    expect(shares).toEqual([expect.objectContaining({ userEmail: "alice@example.com" })]);
+
+    // An email that is stored with capitals is found as it was typed, in one lookup.
+    lookups.length = 0;
+    const exact = await addSetup({ interactive: false });
+    exact.api.getUserPublicKeyByEmail = async (email) => {
+      lookups.push(email);
+      return { publicKey: alice.keys.publicKey };
+    };
+    const kept = (await captureJson(() => memberAdd("Alice@Example.COM", REVIEW, exact.deps))) as {
+      action: { email: string };
+    };
+    expect(kept.action.email).toBe("Alice@Example.COM");
+    expect(lookups).toEqual(["Alice@Example.COM"]);
+  });
+
   test("a person who can't manage the project is refused before the lookup is judged", async () => {
     // The server answers null for the lookup of an account without a plan.
     const { deps, api } = await addSetup();

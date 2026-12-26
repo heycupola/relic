@@ -7,6 +7,7 @@ import {
   wrapProjectKeyFor,
 } from "@repo/crypto";
 import { trackEvent } from "@repo/logger";
+import { emailLookupForms } from "@repo/tui/utils/email";
 import { ConvexError } from "convex/values";
 import type { Command } from "commander";
 import { fingerprintPublicKey, formatFingerprint, toTerminalText } from "../lib/access-request";
@@ -39,6 +40,7 @@ import { isCiEnvironment } from "./run";
 
 const ADD_WHAT = "Adding a collaborator";
 const ALREADY_MEMBER_MESSAGE = "This person already has access to this project.";
+const OWN_ACCOUNT_MESSAGE = "You already have access to this project.";
 const MAX_ROTATION_ATTEMPTS = 3;
 
 export type MemberRole = "viewer" | "editor" | "admin";
@@ -565,6 +567,18 @@ export async function memberList(
   }
 }
 
+/** The key of the account with this email, under the form of the email that found it. */
+async function findAccount(
+  api: Pick<MemberApi, "getUserPublicKeyByEmail">,
+  email: string,
+): Promise<{ email: string; publicKey: string } | null> {
+  for (const form of emailLookupForms(email)) {
+    const found = await api.getUserPublicKeyByEmail(form);
+    if (found) return { email: form, publicKey: found.publicKey };
+  }
+  return null;
+}
+
 /** What the person approves. The review and the consent message both carry exactly this. */
 function memberAddAction(
   project: Pick<Project, "id" | "name" | "organizationId" | "organizationAccess">,
@@ -619,8 +633,8 @@ export async function memberAdd(
     }
     await requireSession(deps);
     const projectId = await requireProjectId(deps, options.project);
-    const userEmail = email.trim();
-    if (!userEmail) throw new MemberCommandError("Email is required.", "invalid_option");
+    const typedEmail = email.trim();
+    if (!typedEmail) throw new MemberCommandError("Email is required.", "invalid_option");
     const role = options.role === undefined ? undefined : parseShareRole(options.role);
     if (mode === "terminal" && (!deps.isInteractive() || deps.isCi())) {
       throw new MemberCommandError(needsTerminalMessage(ADD_WHAT));
@@ -644,9 +658,9 @@ export async function memberAdd(
     spinner.text = "Looking up collaborator...";
     const [members, collaborator] = await Promise.all([
       deps.api.listMembers(projectId),
-      deps.api.getUserPublicKeyByEmail(userEmail),
+      findAccount(deps.api, typedEmail),
     ]);
-    if (members.some((member) => member.email.toLowerCase() === userEmail.toLowerCase())) {
+    if (members.some((member) => member.email.toLowerCase() === typedEmail.toLowerCase())) {
       throw new MemberCommandError(ALREADY_MEMBER_MESSAGE, "already_member");
     }
     if (!collaborator) {
@@ -656,7 +670,8 @@ export async function memberAdd(
       );
     }
 
-    const { publicKey } = collaborator;
+    // From here on the email is the account's, so the review shows who gets the key.
+    const { email: userEmail, publicKey } = collaborator;
     const fingerprint = await fingerprintPublicKey(publicKey);
 
     spinner.text = "Loading project...";
@@ -666,6 +681,10 @@ export async function memberAdd(
     ]);
     if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
       throw new MemberCommandError(NO_KEYS_MESSAGE);
+    }
+    // The server refuses the account that asks only at the end, after a person has confirmed.
+    if (user.publicKey === publicKey || user.email.toLowerCase() === userEmail.toLowerCase()) {
+      throw new MemberCommandError(OWN_ACCOUNT_MESSAGE, "already_member");
     }
     // The owner is not in the list of members. Only an organization admin can get here for them.
     if (project.ownerId !== user.id && project.ownerPublicKey === publicKey) {
