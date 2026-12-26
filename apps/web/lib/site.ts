@@ -1,4 +1,8 @@
-import { TEAM_PRICE_PER_PERSON_USD, PRO_COLLABORATORS_PER_PROJECT } from "./plans";
+import {
+  GRACE_PERIOD_DAYS,
+  PRO_COLLABORATORS_PER_PROJECT,
+  TEAM_PRICE_PER_PERSON_USD,
+} from "./plans";
 import { LEGAL_PAGES, OG_VERSION } from "./site-copy";
 
 export {
@@ -89,6 +93,11 @@ export const SITE_FAQS = [
       "Yes. The CLI, cryptography, and clients are public under the MIT license. The security whitepaper describes the encryption design and its limits.",
   },
   {
+    question: "Can I self-host Relic?",
+    answer:
+      "Yes, if you arrange it with us. The code is public under the MIT license, and we help you run Relic in your own cloud or on your own servers. We can also run a dedicated instance for you.",
+  },
+  {
     question: "How is this different from a .env file?",
     answer:
       "A .env file leaves plaintext values in your project. With relic run, your app reads the same environment variables, but Relic decrypts them locally and passes them to the process in memory.",
@@ -99,8 +108,17 @@ export const SITE_FAQS = [
       "Yes. Paste your .env into the terminal editor or run relic import. You can also import from JSON, Doppler, Infisical, Vercel, or 1Password.",
   },
   {
+    question: "How does Relic compare with Doppler, Infisical, 1Password, and dotenvx?",
+    answer:
+      "Relic decrypts values only on your device and does not return them to a coding agent. The comparison covers who can decrypt your values, what an agent sees, self-hosting, and price for all five, and says when Relic is the wrong choice.",
+  },
+  {
     question: "Can I share secrets with my team?",
     answer: `Yes. On Pro, you can share each project with ${PRO_COLLABORATORS_PER_PROJECT} people by email, with end-to-end encryption. They don't need a paid plan. Team adds projects that belong to your organization, roles, SSO, and SCIM for $${TEAM_PRICE_PER_PERSON_USD} per person per month.`,
+  },
+  {
+    question: "What happens to my secrets if I cancel?",
+    answer: `You keep them. When a paid plan ends, you have ${GRACE_PERIOD_DAYS} days to renew. A trial that ends without a payment has none. After that your secrets are read-only: you can read, export, and delete them, but not add or change them. On Pro, the people you shared a project with lose access until you subscribe again.`,
   },
   {
     question: "Does Relic work in CI/CD?",

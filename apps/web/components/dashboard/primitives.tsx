@@ -344,7 +344,8 @@ interface SegmentedTabsProps<T extends string> {
   label: string;
   value: T;
   onChange: (value: T) => void;
-  options: ReadonlyArray<{ value: T; label: string; count?: number }>;
+  /** `count` stands after the label, set as a number: how many rows there are, or a saving. */
+  options: ReadonlyArray<{ value: T; label: string; count?: number | string }>;
 }
 
 /** Compact filter tabs used above dashboard lists. */

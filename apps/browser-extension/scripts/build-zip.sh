@@ -68,6 +68,8 @@ runtime_files = [
     "fill.html",
     "fill-window.js",
     "fill.js",
+    "icons/dots-atom.svg",
+    "icons/dots-lock.svg",
     "icons/icon-16.png",
     "icons/icon-32.png",
     "icons/icon-48.png",

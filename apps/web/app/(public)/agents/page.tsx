@@ -3,44 +3,37 @@ import { AgentSetup } from "@/components/agent-setup";
 import { ContentHero } from "@/components/content-hero";
 import { ContentPageShell } from "@/components/content-page-shell";
 import { JsonLd } from "@/components/json-ld";
-import { breadcrumbs, pageMetadata, publisher } from "@/lib/content-seo";
+import { pageMetadata, pageSchema } from "@/lib/content-seo";
 import { Trans } from "@/lib/i18n";
-import {
-  AGENT_GUIDE_URL,
-  AGENT_SKILL_PATH,
-  AGENTS_PATH,
-  getAbsoluteUrl,
-  ogImagePath,
-} from "@/lib/site";
+import { localizedPage } from "@/lib/localized-page";
+import { AGENT_GUIDE_URL, AGENT_SKILL_PATH, AGENTS_PATH, ogImagePath } from "@/lib/site";
 import { AGENTS_DESCRIPTION, AGENTS_TITLE, AGENTS_UPDATED } from "@/lib/site-copy";
 import { focusRing } from "@/lib/styles";
 
 const imagePath = ogImagePath("agents");
-const title = "Relic for AI coding agents — MCP setup";
 
-export const metadata = pageMetadata({
-  path: AGENTS_PATH,
-  title,
-  description: AGENTS_DESCRIPTION,
-  imagePath,
-});
+function getPage() {
+  return localizedPage(
+    {
+      path: AGENTS_PATH,
+      title: "Relic for AI coding agents — MCP setup",
+      description: AGENTS_DESCRIPTION,
+      name: AGENTS_TITLE,
+    },
+    { name: "agents.title", description: "agents.description" },
+  );
+}
 
-const page = {
-  "@context": "https://schema.org",
-  "@type": "WebPage",
-  name: title,
-  description: AGENTS_DESCRIPTION,
-  url: getAbsoluteUrl(AGENTS_PATH),
-  inLanguage: "en-US",
-  dateModified: AGENTS_UPDATED,
-  image: getAbsoluteUrl(imagePath),
-  publisher,
-};
+export async function generateMetadata() {
+  return pageMetadata({ ...(await getPage()), imagePath });
+}
 
-export default function AgentsPage() {
+export default async function AgentsPage() {
+  const page = await getPage();
+
   return (
     <ContentPageShell>
-      <JsonLd data={[page, breadcrumbs({ name: AGENTS_TITLE, path: AGENTS_PATH })]} />
+      <JsonLd data={pageSchema({ ...page, imagePath, updated: AGENTS_UPDATED })} />
       <ContentHero
         title={<Trans id="agents.title" />}
         artwork="keycap"

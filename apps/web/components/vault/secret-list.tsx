@@ -1,12 +1,13 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { Check, Copy, Eye, EyeOff, LoaderCircle, Pencil, Trash2, X } from "lucide-react";
+import { Check, Copy, Eye, EyeOff, Pencil, Trash2, X } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useCopyToClipboard } from "@/hooks/useCopyToClipboard";
 import { useFormat } from "@/lib/format";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import { tone } from "@/components/dashboard/primitives";
+import { DotSpinner } from "@/components/dot-spinner";
 import { focusRing } from "@/lib/styles";
 import { decryptSecret } from "@/lib/vault-crypto";
 import { SCOPE_LABELS, VALUE_TYPE_LABELS } from "@/lib/vault-labels";
@@ -122,7 +123,7 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
           className={iconAction}
         >
           {busy ? (
-            <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />
+            <DotSpinner shape="lock" />
           ) : revealed ? (
             <EyeOff className="size-4" aria-hidden="true" />
           ) : (

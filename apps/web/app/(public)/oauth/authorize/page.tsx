@@ -5,6 +5,7 @@ import { useConvexAuth, useMutation, useQuery } from "convex/react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Component, type ReactNode, Suspense, useEffect, useState } from "react";
 import { AccountHeading, AccountLoading, AccountShell } from "@/components/account-shell";
+import { DotSpinner } from "@/components/dot-spinner";
 import { StatusBox } from "@/components/status-box";
 import { authClient } from "@/lib/auth";
 import { Trans, useI18n, type MessageKey } from "@/lib/i18n";
@@ -313,6 +314,7 @@ function AuthorizeContent() {
             aria-busy={status === "approving"}
             className={`min-h-11 ${primaryButton}`}
           >
+            {status === "approving" && <DotSpinner inline />}
             {status === "approving"
               ? t("account.authorize.approving")
               : t("account.authorize.approve")}
@@ -325,6 +327,7 @@ function AuthorizeContent() {
             aria-busy={status === "denying"}
             className={`min-h-11 font-medium ${secondaryButton}`}
           >
+            {status === "denying" && <DotSpinner inline />}
             {status === "denying" ? t("account.authorize.denying") : t("account.authorize.deny")}
           </button>
         </div>

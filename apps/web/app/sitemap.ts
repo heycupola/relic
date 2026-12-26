@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getBlogPosts, getChangelogEntries } from "@/lib/content";
+import { DEFAULT_LOCALE, LOCALES, LOCALIZED_PATHS, localizePath } from "@/lib/i18n/locales";
 import {
   AGENTS_PATH,
   BLOG_PATH,
@@ -31,7 +32,18 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     if (entry.modifiedDate > (dates.get(index) ?? "")) dates.set(index, entry.modifiedDate);
   }
 
-  const paths = new Set([...PUBLIC_SITE_ROUTES, ...dates.keys()]);
+  const paths = new Set<string>([...PUBLIC_SITE_ROUTES, ...dates.keys()]);
+  // A translation has the date of the page it translates. Each page names the addresses of its
+  // other languages itself, so the sitemap only lists them.
+  for (const path of LOCALIZED_PATHS) {
+    for (const locale of LOCALES) {
+      if (locale === DEFAULT_LOCALE) continue;
+      const address = localizePath(path, locale);
+      paths.add(address);
+      const date = dates.get(path);
+      if (date) dates.set(address, date);
+    }
+  }
   return Array.from(paths, (path) => ({
     url: getAbsoluteUrl(path),
     lastModified: dates.get(path),

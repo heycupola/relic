@@ -4,6 +4,7 @@ import { Building2, Fingerprint } from "lucide-react";
 import Image from "next/image";
 import { useSearchParams } from "next/navigation";
 import { type FormEvent, useEffect, useState } from "react";
+import { DotSpinner } from "@/components/dot-spinner";
 import { GoogleIcon } from "@/components/icons/google-icon";
 import { OAuthButton } from "@/components/oauth-button";
 import { StatusBox } from "@/components/status-box";
@@ -163,6 +164,7 @@ export default function LoginPage() {
             aria-busy={pending === "sso"}
             className={`min-h-11 w-full text-sm ${primaryButton}`}
           >
+            {pending === "sso" && <DotSpinner shape="atom" inline />}
             {t("account.login.ssoSubmit")}
           </button>
         </form>

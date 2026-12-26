@@ -2,7 +2,6 @@
 
 import { cn } from "@repo/ui/lib/utils";
 import { ArrowRight } from "lucide-react";
-import Link from "next/link";
 import { type ComponentProps, Fragment, type ReactNode, useState } from "react";
 import { MCP_CLIENTS } from "@/lib/agent-setup";
 import { type MessageKey, useI18n } from "@/lib/i18n";
@@ -10,6 +9,7 @@ import { AGENTS_PATH } from "@/lib/site";
 import { focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 import { DotField } from "./dots";
 import { AgentIcon } from "./icons/agent-icons";
+import { LocaleLink } from "./locale-link";
 import { Frame } from "./scene";
 import { SectionHead } from "./section-head";
 import { SectionWrapper } from "./section-wrapper";
@@ -282,7 +282,7 @@ export function AgentsHome() {
 function SetupLink() {
   const { t } = useI18n();
   return (
-    <Link
+    <LocaleLink
       href={AGENTS_PATH}
       className={`group inline-flex min-h-12 items-stretch text-sm font-medium ${secondaryButton}`}
     >
@@ -308,7 +308,7 @@ function SetupLink() {
           className="size-4 shrink-0 text-ink transition-transform duration-300 motion-safe:group-hover:translate-x-0.5 rtl:-scale-x-100 rtl:motion-safe:group-hover:-translate-x-0.5"
         />
       </span>
-    </Link>
+    </LocaleLink>
   );
 }
 

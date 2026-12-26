@@ -5,6 +5,7 @@ import { api } from "@repo/backend";
 import { useMutation } from "convex/react";
 import { useState } from "react";
 import { Dialog } from "@/components/dialog";
+import { DotSpinner } from "@/components/dot-spinner";
 import { Trans, useI18n } from "@/lib/i18n";
 import { dangerButton, secondaryButton } from "@/lib/styles";
 
@@ -81,6 +82,7 @@ export function RevokeApiKeyDialog({
             aria-busy={isRevoking}
             className={`flex-1 min-h-11 px-5 text-sm ${dangerButton}`}
           >
+            {isRevoking && <DotSpinner inline />}
             {isRevoking ? t("settings.credentials.revoking") : t("settings.credentials.revoke")}
           </button>
         </div>
