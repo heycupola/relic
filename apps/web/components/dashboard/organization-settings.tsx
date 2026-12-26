@@ -45,6 +45,9 @@ import {
   secondaryButton,
 } from "@/lib/styles";
 
+/** Two related cards side by side once the window is wide enough for both. */
+const PAIR = "min-[120rem]:grid-cols-2";
+
 export interface OrganizationSummary {
   id: string;
   name: string;
@@ -867,6 +870,10 @@ export function OrganizationSettings({
     [busyKey, t],
   );
 
+  const hasProjects = Boolean(
+    projects && (projects.canAddProjects || projects.projects.length > 0),
+  );
+
   return (
     <div className="site-enter site-sheet">
       <PageHeader
@@ -888,7 +895,10 @@ export function OrganizationSettings({
       {isLoading ? (
         <div className="flex min-h-dvh flex-col gap-px *:last:flex-1">
           <CardSkeleton label={t("dashboard.nav.organization")} rows={2} />
-          <CardSkeleton label={t("team.members")} rows={4} />
+          <div className={cn("grid gap-px", PAIR)}>
+            <CardSkeleton label={t("team.members")} rows={4} />
+            <CardSkeleton label={t("dashboard.section.projects")} rows={4} />
+          </div>
           <CardSkeleton label={t("org.sso")} rows={3} />
         </div>
       ) : !data || data.organizations.length === 0 || !selected ? (
@@ -952,302 +962,306 @@ export function OrganizationSettings({
 
           {plan}
 
-          <OrganizationMembersCard
-            key={`members:${selected.organization.id}`}
-            organizationName={selected.organization.name}
-            members={selected.members}
-            invitations={selected.invitations}
-            isAdmin={isAdmin}
-            currentUserId={currentUserId}
-            actions={actions}
-            busyKey={busyKey}
-            runAction={runAction}
-          />
-
           <OrganizationAccessCard waiting={waiting} onGrant={actions.grantAccess} />
 
-          {projects && (projects.canAddProjects || projects.projects.length > 0) && (
-            <OrganizationProjectsCard
-              slug={selected.organization.slug}
-              data={projects}
-              personalProjects={personalProjects}
+          <div className={cn("grid gap-px", hasProjects && PAIR)}>
+            <OrganizationMembersCard
+              key={`members:${selected.organization.id}`}
+              organizationName={selected.organization.name}
+              members={selected.members}
+              invitations={selected.invitations}
+              isAdmin={isAdmin}
+              currentUserId={currentUserId}
               actions={actions}
               busyKey={busyKey}
               runAction={runAction}
             />
-          )}
 
-          <DashboardCard
-            title={t("org.sso")}
-            description={t("org.ssoText")}
-            action={
-              isAdmin && selected.ssoProviders.length > 0 ? (
-                <button
-                  type="button"
-                  onClick={() => setProviderDialog({ mode: "create" })}
-                  className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
-                >
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  {t("org.addProvider")}
-                </button>
-              ) : undefined
-            }
-            bodyClassName={isAdmin && selected.ssoProviders.length > 0 ? "p-0 sm:p-0" : undefined}
-          >
-            {!isAdmin ? (
-              <p className="text-sm text-muted-foreground">{t("org.adminOnly")}</p>
-            ) : selected.ssoProviders.length === 0 ? (
-              <EmptyState
-                icon={KeyRound}
-                title={t("org.noProvider")}
-                action={
+            {projects && hasProjects && (
+              <OrganizationProjectsCard
+                slug={selected.organization.slug}
+                data={projects}
+                personalProjects={personalProjects}
+                actions={actions}
+                busyKey={busyKey}
+                runAction={runAction}
+              />
+            )}
+          </div>
+
+          <div className={cn("grid gap-px", PAIR)}>
+            <DashboardCard
+              title={t("org.sso")}
+              description={t("org.ssoText")}
+              action={
+                isAdmin && selected.ssoProviders.length > 0 ? (
                   <button
                     type="button"
                     onClick={() => setProviderDialog({ mode: "create" })}
-                    className={`flex items-center gap-2 min-h-11 px-4 text-sm ${primaryButton}`}
+                    className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
                   >
-                    <Plus className="size-4" aria-hidden="true" />
+                    <Plus className="size-3.5" aria-hidden="true" />
                     {t("org.addProvider")}
                   </button>
-                }
-              >
-                {t("org.noProviderText")}
-              </EmptyState>
-            ) : (
-              <div className="divide-y divide-border">
-                {selected.ssoProviders.map((provider) => {
-                  const domains = provider.domain
-                    .split(",")
-                    .map((entry) => entry.trim())
-                    .filter(Boolean);
-                  const verifyBusy = busyKey === `verify:${provider.providerId}`;
-                  const deleteBusy = busyKey === `delete:${provider.providerId}`;
-                  const tokenBusy = busyKey === `token:${provider.providerId}`;
-                  const verification = provider.domainVerification;
-                  const identifier =
-                    verification?.identifier ?? `_better-auth-token-${provider.providerId}`;
-                  return (
-                    <div key={provider.providerId} className="space-y-4 px-5 py-5 sm:px-6">
-                      <div className="flex flex-wrap items-start justify-between gap-3">
-                        <div className="min-w-0 space-y-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="font-mono text-sm font-medium text-foreground">
-                              {provider.providerId}
-                            </h3>
-                            {!provider.domainVerified && (
-                              <StatusLabel status={t("org.pendingDns")} toneName="warning" />
-                            )}
-                          </div>
-                          <p className="wrap-anywhere text-[13px] leading-5 text-muted-foreground">
-                            {provider.type.toUpperCase()} · {provider.domain} · {provider.issuer}
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => setProviderDialog({ mode: "edit", provider })}
-                            className={rowActionButton}
-                          >
-                            {t("org.edit")}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void runAction(
-                                `delete:${provider.providerId}`,
-                                () => actions.deleteProvider(provider.providerId),
-                                t("org.providerRemoved", { name: provider.providerId }),
-                              )
-                            }
-                            disabled={busyKey !== null}
-                            aria-busy={deleteBusy}
-                            className={rowDangerButton}
-                          >
-                            {deleteBusy ? (
-                              <DotSpinner className="size-4" />
-                            ) : (
-                              <Trash2 className="size-3.5" aria-hidden="true" />
-                            )}
-                            {t(deleteBusy ? "settings.passkeys.removing" : "settings.remove")}
-                          </button>
-                        </div>
-                      </div>
-
-                      {provider.type === "oidc" ? (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          <CopyField label={t("org.redirectUri")} value={provider.redirectUri} />
-                          <div className="space-y-1.5">
-                            <p className="text-[13px] leading-5 text-muted-foreground">
-                              {t("org.clientId")}
-                            </p>
-                            <p className="flex min-h-[2.875rem] items-center border border-border bg-muted/20 px-3 font-mono text-xs text-foreground">
-                              {provider.oidcConfig?.clientIdLastFour ?? "****"}
+                ) : undefined
+              }
+              bodyClassName={isAdmin && selected.ssoProviders.length > 0 ? "p-0 sm:p-0" : undefined}
+            >
+              {!isAdmin ? (
+                <p className="text-sm text-muted-foreground">{t("org.adminOnly")}</p>
+              ) : selected.ssoProviders.length === 0 ? (
+                <EmptyState
+                  icon={KeyRound}
+                  title={t("org.noProvider")}
+                  action={
+                    <button
+                      type="button"
+                      onClick={() => setProviderDialog({ mode: "create" })}
+                      className={`flex items-center gap-2 min-h-11 px-4 text-sm ${primaryButton}`}
+                    >
+                      <Plus className="size-4" aria-hidden="true" />
+                      {t("org.addProvider")}
+                    </button>
+                  }
+                >
+                  {t("org.noProviderText")}
+                </EmptyState>
+              ) : (
+                <div className="divide-y divide-border">
+                  {selected.ssoProviders.map((provider) => {
+                    const domains = provider.domain
+                      .split(",")
+                      .map((entry) => entry.trim())
+                      .filter(Boolean);
+                    const verifyBusy = busyKey === `verify:${provider.providerId}`;
+                    const deleteBusy = busyKey === `delete:${provider.providerId}`;
+                    const tokenBusy = busyKey === `token:${provider.providerId}`;
+                    const verification = provider.domainVerification;
+                    const identifier =
+                      verification?.identifier ?? `_better-auth-token-${provider.providerId}`;
+                    return (
+                      <div key={provider.providerId} className="space-y-4 px-5 py-5 sm:px-6">
+                        <div className="flex flex-wrap items-start justify-between gap-3">
+                          <div className="min-w-0 space-y-1">
+                            <div className="flex flex-wrap items-center gap-2">
+                              <h3 className="font-mono text-sm font-medium text-foreground">
+                                {provider.providerId}
+                              </h3>
+                              {!provider.domainVerified && (
+                                <StatusLabel status={t("org.pendingDns")} toneName="warning" />
+                              )}
+                            </div>
+                            <p className="wrap-anywhere text-[13px] leading-5 text-muted-foreground">
+                              {provider.type.toUpperCase()} · {provider.domain} · {provider.issuer}
                             </p>
                           </div>
-                        </div>
-                      ) : (
-                        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                          <CopyField label={t("org.acsUrl")} value={provider.samlAcsUrl} />
-                          <CopyField label={t("org.spMetadata")} value={provider.spMetadataUrl} />
-                        </div>
-                      )}
-
-                      {!provider.domainVerified && (
-                        <div className="space-y-3 bg-muted/40 p-4">
-                          <div className="space-y-1">
-                            <p className="text-sm font-medium text-foreground">
-                              {t("org.verifyTitle")}
-                            </p>
-                            <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
-                              <Trans
-                                id="org.verifyText"
-                                values={{
-                                  domain: (
-                                    <span className="font-mono text-foreground">
-                                      {domains.join(", ") || provider.domain}
-                                    </span>
-                                  ),
-                                }}
-                              />
-                            </p>
-                          </div>
-                          {domains.map((domain) => (
-                            <CopyField
-                              key={domain}
-                              label={
-                                domains.length > 1
-                                  ? `${t("org.txtName")} (${domain})`
-                                  : t("org.txtName")
-                              }
-                              value={`${identifier}.${domain}`}
-                            />
-                          ))}
-                          {verification?.token ? (
-                            <CopyField
-                              label={t("org.txtValue")}
-                              value={`${identifier}=${verification.token}`}
-                            />
-                          ) : (
-                            <p className="text-[13px] leading-5 text-muted-foreground">
-                              {t("org.noToken")}
-                            </p>
-                          )}
-                          <div className="flex flex-wrap gap-2">
+                          <div className="flex shrink-0 items-center gap-2">
                             <button
                               type="button"
-                              onClick={() =>
-                                void runAction(
-                                  `verify:${provider.providerId}`,
-                                  () => actions.verifyDomain(provider.providerId),
-                                  t("org.verified", { domain: provider.domain }),
-                                  "org.verifyError",
-                                )
-                              }
-                              disabled={busyKey !== null || !verification?.token}
-                              aria-busy={verifyBusy}
+                              onClick={() => setProviderDialog({ mode: "edit", provider })}
                               className={rowActionButton}
                             >
-                              {verifyBusy ? (
-                                <DotSpinner shape="atom" className="size-4" />
-                              ) : (
-                                <RefreshCw className="size-3.5" aria-hidden="true" />
-                              )}
-                              {t(verifyBusy ? "org.verifying" : "org.verify")}
+                              {t("org.edit")}
                             </button>
                             <button
                               type="button"
                               onClick={() =>
                                 void runAction(
-                                  `token:${provider.providerId}`,
-                                  () => actions.requestDomainVerification(provider.providerId),
-                                  t("org.tokenCreated"),
+                                  `delete:${provider.providerId}`,
+                                  () => actions.deleteProvider(provider.providerId),
+                                  t("org.providerRemoved", { name: provider.providerId }),
                                 )
                               }
                               disabled={busyKey !== null}
-                              aria-busy={tokenBusy}
-                              className={rowActionButton}
+                              aria-busy={deleteBusy}
+                              className={rowDangerButton}
                             >
-                              {tokenBusy && <DotSpinner className="size-4" />}
-                              {t(tokenBusy ? "org.requesting" : "org.newToken")}
+                              {deleteBusy ? (
+                                <DotSpinner className="size-4" />
+                              ) : (
+                                <Trash2 className="size-3.5" aria-hidden="true" />
+                              )}
+                              {t(deleteBusy ? "settings.passkeys.removing" : "settings.remove")}
                             </button>
                           </div>
                         </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            )}
-          </DashboardCard>
 
-          <DashboardCard
-            title={t("org.scim")}
-            description={t("org.scimText")}
-            action={
-              isAdmin ? (
-                <button
-                  type="button"
-                  onClick={() => setScimDialogOpen(true)}
-                  className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
-                >
-                  <Plus className="size-3.5" aria-hidden="true" />
-                  {t("org.generateToken")}
-                </button>
-              ) : undefined
-            }
-          >
-            {!isAdmin ? (
-              <p className="text-sm text-muted-foreground">{t("org.adminOnly")}</p>
-            ) : (
-              <div className="space-y-4">
-                <CopyField label={t("org.scimUrl")} value={data.scimBaseUrl} />
-                {selected.scimConnections.length === 0 ? (
-                  <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
-                    {t("org.noScim")}
-                  </p>
-                ) : (
-                  <div className="space-y-2">
-                    {selected.scimConnections.map((connection) => {
-                      const revokeBusy = busyKey === `scim:${connection.providerId}`;
-                      return (
-                        <div
-                          key={connection.id}
-                          className="flex flex-wrap items-center justify-between gap-3 border border-border p-3"
-                        >
-                          <p className="min-w-0 font-mono text-sm wrap-anywhere text-foreground">
-                            {connection.providerId}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              void runAction(
-                                `scim:${connection.providerId}`,
-                                () => actions.deleteScimConnection(connection.providerId),
-                                t("org.scimRevoked", { name: connection.providerId }),
-                              )
-                            }
-                            disabled={busyKey !== null}
-                            aria-busy={revokeBusy}
-                            className={rowDangerButton}
-                          >
-                            {revokeBusy ? (
-                              <DotSpinner className="size-4" />
+                        {provider.type === "oidc" ? (
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <CopyField label={t("org.redirectUri")} value={provider.redirectUri} />
+                            <div className="space-y-1.5">
+                              <p className="text-[13px] leading-5 text-muted-foreground">
+                                {t("org.clientId")}
+                              </p>
+                              <p className="flex min-h-[2.875rem] items-center border border-border bg-muted/20 px-3 font-mono text-xs text-foreground">
+                                {provider.oidcConfig?.clientIdLastFour ?? "****"}
+                              </p>
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                            <CopyField label={t("org.acsUrl")} value={provider.samlAcsUrl} />
+                            <CopyField label={t("org.spMetadata")} value={provider.spMetadataUrl} />
+                          </div>
+                        )}
+
+                        {!provider.domainVerified && (
+                          <div className="space-y-3 bg-muted/40 p-4">
+                            <div className="space-y-1">
+                              <p className="text-sm font-medium text-foreground">
+                                {t("org.verifyTitle")}
+                              </p>
+                              <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+                                <Trans
+                                  id="org.verifyText"
+                                  values={{
+                                    domain: (
+                                      <span className="font-mono text-foreground">
+                                        {domains.join(", ") || provider.domain}
+                                      </span>
+                                    ),
+                                  }}
+                                />
+                              </p>
+                            </div>
+                            {domains.map((domain) => (
+                              <CopyField
+                                key={domain}
+                                label={
+                                  domains.length > 1
+                                    ? `${t("org.txtName")} (${domain})`
+                                    : t("org.txtName")
+                                }
+                                value={`${identifier}.${domain}`}
+                              />
+                            ))}
+                            {verification?.token ? (
+                              <CopyField
+                                label={t("org.txtValue")}
+                                value={`${identifier}=${verification.token}`}
+                              />
                             ) : (
-                              <Trash2 className="size-3.5" aria-hidden="true" />
+                              <p className="text-[13px] leading-5 text-muted-foreground">
+                                {t("org.noToken")}
+                              </p>
                             )}
-                            {t(revokeBusy ? "settings.credentials.revoking" : "org.revokeToken")}
-                          </button>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-                <p className="text-[13px] leading-5 text-foreground/70 text-pretty">
-                  {t("org.scimNote")}
-                </p>
-              </div>
-            )}
-          </DashboardCard>
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void runAction(
+                                    `verify:${provider.providerId}`,
+                                    () => actions.verifyDomain(provider.providerId),
+                                    t("org.verified", { domain: provider.domain }),
+                                    "org.verifyError",
+                                  )
+                                }
+                                disabled={busyKey !== null || !verification?.token}
+                                aria-busy={verifyBusy}
+                                className={rowActionButton}
+                              >
+                                {verifyBusy ? (
+                                  <DotSpinner shape="atom" className="size-4" />
+                                ) : (
+                                  <RefreshCw className="size-3.5" aria-hidden="true" />
+                                )}
+                                {t(verifyBusy ? "org.verifying" : "org.verify")}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  void runAction(
+                                    `token:${provider.providerId}`,
+                                    () => actions.requestDomainVerification(provider.providerId),
+                                    t("org.tokenCreated"),
+                                  )
+                                }
+                                disabled={busyKey !== null}
+                                aria-busy={tokenBusy}
+                                className={rowActionButton}
+                              >
+                                {tokenBusy && <DotSpinner className="size-4" />}
+                                {t(tokenBusy ? "org.requesting" : "org.newToken")}
+                              </button>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </DashboardCard>
+
+            <DashboardCard
+              title={t("org.scim")}
+              description={t("org.scimText")}
+              action={
+                isAdmin ? (
+                  <button
+                    type="button"
+                    onClick={() => setScimDialogOpen(true)}
+                    className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
+                  >
+                    <Plus className="size-3.5" aria-hidden="true" />
+                    {t("org.generateToken")}
+                  </button>
+                ) : undefined
+              }
+            >
+              {!isAdmin ? (
+                <p className="text-sm text-muted-foreground">{t("org.adminOnly")}</p>
+              ) : (
+                <div className="space-y-4">
+                  <CopyField label={t("org.scimUrl")} value={data.scimBaseUrl} />
+                  {selected.scimConnections.length === 0 ? (
+                    <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+                      {t("org.noScim")}
+                    </p>
+                  ) : (
+                    <div className="space-y-2">
+                      {selected.scimConnections.map((connection) => {
+                        const revokeBusy = busyKey === `scim:${connection.providerId}`;
+                        return (
+                          <div
+                            key={connection.id}
+                            className="flex flex-wrap items-center justify-between gap-3 border border-border p-3"
+                          >
+                            <p className="min-w-0 font-mono text-sm wrap-anywhere text-foreground">
+                              {connection.providerId}
+                            </p>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                void runAction(
+                                  `scim:${connection.providerId}`,
+                                  () => actions.deleteScimConnection(connection.providerId),
+                                  t("org.scimRevoked", { name: connection.providerId }),
+                                )
+                              }
+                              disabled={busyKey !== null}
+                              aria-busy={revokeBusy}
+                              className={rowDangerButton}
+                            >
+                              {revokeBusy ? (
+                                <DotSpinner className="size-4" />
+                              ) : (
+                                <Trash2 className="size-3.5" aria-hidden="true" />
+                              )}
+                              {t(revokeBusy ? "settings.credentials.revoking" : "org.revokeToken")}
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+                  <p className="text-[13px] leading-5 text-foreground/70 text-pretty">
+                    {t("org.scimNote")}
+                  </p>
+                </div>
+              )}
+            </DashboardCard>
+          </div>
 
           {pendingRotations.length > 0 && (
             <DashboardCard

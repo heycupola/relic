@@ -30,6 +30,17 @@ enum RelicTheme {
             : Color(red: 0x60 / 255.0, green: 0x46 / 255.0, blue: 0xBF / 255.0)
     }
 
+    /// The tile beside an item's name in the detail pane. `glyphBackground` disappears on the
+    /// window background, so in light mode this one is white with an edge and a shadow.
+    static func glyphRaisedBackground(for scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color.white.opacity(0.08) : Color.white
+    }
+
+    /// Bars and tiles that hold the place of rows while they load.
+    static func skeleton(for scheme: ColorScheme) -> Color {
+        Color.primary.opacity(scheme == .dark ? 0.085 : 0.075)
+    }
+
     static func success(for scheme: ColorScheme) -> Color {
         scheme == .dark
             ? Color(red: 0x4A / 255.0, green: 0xD2 / 255.0, blue: 0x95 / 255.0)
@@ -80,6 +91,63 @@ enum RelicTheme {
     static let labelFont = Font.system(size: 13, weight: .medium)
     static let metaFont = Font.system(size: 12, weight: .regular)
     static let monoDataFont = Font.system(size: 12, weight: .regular, design: .monospaced)
+    static let placeholderFont = Font.system(size: 15, weight: .medium)
+    /// A secret's key in its header and in a sheet's title.
+    static let keyTitleFont = Font.system(size: 14, weight: .semibold, design: .monospaced)
+
+    /// The label width that makes a large bordered button at least `width` wide. The button's
+    /// shape follows its label, and the system adds about 14 points on each side of it.
+    static func largeButtonLabelWidth(_ width: CGFloat) -> CGFloat {
+        max(0, width - 28)
+    }
+
+    /// The same for a small bordered button, where the system adds about 8 points on each side.
+    static func smallButtonLabelWidth(_ width: CGFloat) -> CGFloat {
+        max(0, width - 16)
+    }
+}
+
+/// The label of a button that gives its place to dots while the button's work runs.
+/// The title stays in the layout, so the button keeps its width.
+struct BusyLabel: View {
+    let title: String
+    let isBusy: Bool
+    let shape: DotShape
+    var size: CGFloat = 16
+    /// White for a prominent button. A plain bordered one takes `.secondary`.
+    var dotColor = Color.white
+    /// What VoiceOver says while the dots show.
+    let busyLabel: String
+
+    var body: some View {
+        Text(title)
+            .opacity(isBusy ? 0 : 1)
+            .accessibilityHidden(isBusy)
+            .overlay {
+                if isBusy {
+                    DotSpinner(shape: shape, size: size, label: busyLabel)
+                        .foregroundStyle(dotColor)
+                }
+            }
+    }
+}
+
+/// Sets text between backticks in the monospaced font and drops the backticks. Nothing else is
+/// read as Markdown, so a message from the CLI can't turn into a link or lose its underscores.
+enum InlineCode {
+    static func attributed(_ text: String) -> AttributedString {
+        let parts = text.split(separator: "`", omittingEmptySubsequences: false)
+        // An even number of parts means a backtick without its pair.
+        guard parts.count > 1, parts.count % 2 == 1 else { return AttributedString(text) }
+        let codeFont: Font = RelicTheme.monoDataFont
+        var result = AttributedString()
+        for (index, part) in parts.enumerated() {
+            var run = AttributedString(String(part))
+            if index % 2 == 1 { run.swiftUI.font = codeFont }
+            result.append(run)
+        }
+        return result
+    }
 }
 
 /// Locally packaged Relic mark matching apps/web/public/relic-logo-dark.svg.
@@ -238,7 +306,12 @@ enum Key {
         default: nil
         }
         guard let selector else { return false }
-        return NSApp.sendAction(selector, to: nil, from: nil)
+        let wasSent = NSApp.sendAction(selector, to: nil, from: nil)
+        // A menu says when it has sent Paste. Here there is none to say it.
+        if wasSent, selector == #selector(NSText.paste(_:)) {
+            NotificationCenter.default.post(name: PasteWatch.sentByKey, object: nil)
+        }
+        return wasSent
     }
 }
 

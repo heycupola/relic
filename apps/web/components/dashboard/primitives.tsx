@@ -113,7 +113,8 @@ export function DashboardCard({
       aria-labelledby={headingId}
       className={cn("bg-background flex min-w-0 flex-col overflow-hidden", className)}
     >
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border px-5 py-5 sm:px-6">
+      {/* On wide screens cards stand side by side, so a title without a button is as tall as one with it. */}
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border px-5 py-5 sm:px-6 min-[120rem]:min-h-[5.3125rem]">
         <Heading id={headingId} className="text-lg font-medium tracking-tight text-foreground">
           {title}
         </Heading>
@@ -194,7 +195,10 @@ export function CardSkeleton({
 }) {
   return (
     <div className={cn("min-w-0 overflow-hidden bg-background", className)}>
-      <div aria-hidden="true" className="border-b border-border px-5 py-5 sm:px-6">
+      <div
+        aria-hidden="true"
+        className="flex items-center border-b border-border px-5 py-5 sm:px-6 min-[120rem]:min-h-[5.3125rem]"
+      >
         <div className="my-1.5 h-4 w-32 bg-muted motion-safe:animate-pulse" />
       </div>
       <ListSkeleton label={label} rows={rows} />

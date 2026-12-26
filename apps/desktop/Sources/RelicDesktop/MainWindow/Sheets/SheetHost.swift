@@ -1,0 +1,164 @@
+import RelicDesktopCore
+import SwiftUI
+
+/// The sheet that the router has open. What it is about is looked up by ID once, when it opens:
+/// the lists are loaded again before a change has answered, and what a sheet says must not
+/// change under the person. Every sheet has one size from the moment it opens.
+struct SheetHost: View {
+    private enum Content {
+        case credential(CredentialKind)
+        case newSecret(Project, ProjectEnvironment, folder: ProjectFolder.ID?)
+        case editValue(SecretContext)
+        case rotation(RotationSubject)
+        case name(NameSubject)
+        case newProject
+        case move(Project)
+        /// What the sheet was about left the lists before it could open.
+        case nothing
+    }
+
+    let environment: AppEnvironment
+    let onCredentialSaved: (String) -> Void
+    let focusList: @MainActor () -> Void
+
+    @State private var content: Content
+
+    init(environment: AppEnvironment, sheet: WindowRouter.Sheet, onCredentialSaved: @escaping (String) -> Void,
+         focusList: @escaping @MainActor () -> Void) {
+        self.environment = environment
+        self.onCredentialSaved = onCredentialSaved
+        self.focusList = focusList
+        _content = State(initialValue: Self.content(of: sheet, in: environment))
+    }
+
+    var body: some View {
+        let size = size
+        sheet
+            .frame(width: size.width, height: size.height)
+            .modifier(FittedSheet())
+    }
+
+    @ViewBuilder
+    private var sheet: some View {
+        switch content {
+        case .credential(let kind):
+            AddCredentialView(
+                store: environment.store,
+                settings: environment.settings,
+                initialName: "",
+                initialKind: kind,
+                onCancel: { environment.router.closeSheet() },
+                onSaved: onCredentialSaved
+            )
+        case .newSecret(let project, let listed, let folder):
+            SecretSheet(environment: environment, project: project, listed: listed, folder: folder, focusList: focusList)
+        case .editValue(let context):
+            SecretSheet(environment: environment, editing: context, focusList: focusList)
+        case .rotation(let subject):
+            RotationSheet(environment: environment, subject: subject)
+        case .name(let subject):
+            NameSheet(environment: environment, subject: subject)
+        case .newProject:
+            NewProjectSheet(environment: environment)
+        case .move(let project):
+            MoveProjectSheet(environment: environment, project: project)
+        case .nothing:
+            Color.clear
+                .onAppear { environment.router.closeSheet() }
+        }
+    }
+
+    private var size: CGSize {
+        let designed: CGSize
+        switch content {
+        case .credential:
+            // Last round's sheet has its own height for the system's rows.
+            return AddCredentialView.sheetSize
+        case .newSecret:
+            designed = SecretSheet.newSize
+        case .editValue:
+            designed = SecretSheet.editSize
+        case .rotation:
+            designed = RotationSheet.size
+        case .name(let subject):
+            designed = NameSheet.size(of: subject)
+        case .newProject:
+            designed = NewProjectSheet.size
+        case .move:
+            designed = MoveProjectSheet.size
+        case .nothing:
+            return CGSize(width: 420, height: 208)
+        }
+        return CGSize(width: designed.width, height: designed.height + SheetMetrics.formAllowance)
+    }
+
+    // MARK: What a sheet is about
+
+    private static func content(of sheet: WindowRouter.Sheet, in environment: AppEnvironment) -> Content {
+        let projects = environment.projects
+        switch sheet {
+        case .newCredential:
+            return .credential(credentialKind(in: environment))
+        case .newSecret(let environmentID, let folderID):
+            guard let found = projects.environment(environmentID) else { return .nothing }
+            return .newSecret(found.project, found.environment, folder: folderID)
+        case .editValue(let ref):
+            guard let context = secret(ref, in: projects) else { return .nothing }
+            return .editValue(context)
+        case .secretRotation(let ref):
+            guard let context = secret(ref, in: projects) else { return .nothing }
+            return .rotation(.secret(context))
+        case .environmentRotation(let id):
+            guard let found = projects.environment(id) else { return .nothing }
+            return .rotation(.environment(found.environment, in: found.project))
+        case .newEnvironment(let projectID):
+            guard let project = projects.project(projectID) else { return .nothing }
+            return .name(.newEnvironment(in: project))
+        case .renameEnvironment(let id):
+            guard let found = projects.environment(id) else { return .nothing }
+            return .name(.renameEnvironment(found.environment, in: found.project))
+        case .newFolder(let environmentID):
+            guard let found = projects.environment(environmentID) else { return .nothing }
+            return .name(.newFolder(in: found.environment, project: found.project))
+        case .renameFolder(let folderID, let environmentID):
+            guard let found = projects.environment(environmentID),
+                  let folder = found.environment.folders.first(where: { $0.id == folderID }) else { return .nothing }
+            return .name(.renameFolder(folder, in: found.environment, project: found.project))
+        case .renameProject(let id):
+            guard let project = projects.project(id) else { return .nothing }
+            return .name(.renameProject(project))
+        case .newProject:
+            return .newProject
+        case .moveProject(let id):
+            guard let project = projects.project(id) else { return .nothing }
+            return .move(project)
+        }
+    }
+
+    private static func secret(_ ref: SecretRef, in projects: ProjectStore) -> SecretContext? {
+        guard let found = projects.environment(ref.environmentID),
+              let secret = projects.contents[ref.environmentID]?.secrets.first(where: { $0.id == ref.secret })
+        else { return nil }
+        return SecretContext(project: found.project, environment: found.environment, secret: secret)
+    }
+
+    /// New Credential opens on the kind of the selected section, when the app can create that kind.
+    private static func credentialKind(in environment: AppEnvironment) -> CredentialKind {
+        if case .kind(let rawValue) = environment.browser.section, let kind = CredentialKind(rawValue: rawValue) {
+            return kind
+        }
+        return .api
+    }
+}
+
+/// From macOS 15 a sheet is as wide as the system's forms unless it is told to fit its content.
+/// With the fixed frame on the content, a fitted sheet has that size and can't be resized.
+private struct FittedSheet: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 15.0, *) {
+            content.presentationSizing(.fitted)
+        } else {
+            content
+        }
+    }
+}

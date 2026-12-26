@@ -77,7 +77,7 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
   const CopyIcon = copyState === "copied" ? Check : copyState === "failed" ? X : Copy;
 
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3.5 transition-colors focus-within:bg-muted/40 hover:bg-muted/40 sm:px-6 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_auto]">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 px-5 py-3.5 transition-colors focus-within:bg-muted/40 hover:bg-muted/40 sm:px-6 @2xl:grid-cols-[minmax(0,5fr)_minmax(0,6fr)_auto] @7xl:grid-cols-[minmax(0,1fr)_minmax(0,40rem)_auto]">
       <div className="min-w-0">
         <code className="block font-mono text-sm font-medium break-all text-foreground">
           {secret.key}

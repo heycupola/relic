@@ -1,5 +1,17 @@
 import Foundation
 
+/// What a command looked for and didn't find.
+public enum MissingObject: String, CaseIterable, Sendable {
+    case project
+    case environment
+    case folder
+    case secret
+    /// An item of the vault.
+    case item
+    /// An earlier version of a secret.
+    case version
+}
+
 public enum VaultError: Error, Equatable, Sendable {
     case notConfigured
     case untrustedExecutable(ExecutableTrustError)
@@ -8,8 +20,27 @@ public enum VaultError: Error, Equatable, Sendable {
     case outputTooLarge
     case invalidOutput
     case signedOut(detail: String?)
+    /// The CLI has no master password to decrypt with, or says that it is locked.
     case cliLocked(detail: String?)
+    /// The stored master password doesn't decrypt the account's keys.
+    case passwordIncorrect(detail: String?)
+    case noKeys(detail: String?)
+    case network(detail: String?)
     case unsupportedCLI
+    /// Nothing happened yet. `price` is the CLI's sentence, for the person to confirm.
+    case paymentConfirmationNeeded(price: String)
+    case notFound(MissingObject, detail: String?)
+    case protectedEnvironment(detail: String?)
+    case readOnly(detail: String?)
+    /// Relic refused the request. 0 when it didn't say how long to wait.
+    case rateLimited(retryAfterSeconds: Int)
+    /// The plan doesn't cover it, one of its limits is reached, or there is no active plan.
+    case planRequired(detail: String?, upgradeURL: URL?)
+    /// A change was sent and its answer is missing or unreadable, so it may have been made.
+    case outcomeUnknown
+    /// The secret exists, or might exist, and the caller didn't ask to replace it.
+    case replacementNotConfirmed(String)
+    case busy
     case commandFailed(status: Int32, detail: String?)
     case authenticationCancelled
     case authenticationFailed
@@ -27,7 +58,19 @@ public enum VaultError: Error, Equatable, Sendable {
         case .invalidOutput: "Unexpected response"
         case .signedOut: "Signed out"
         case .cliLocked: "The CLI is locked"
+        case .passwordIncorrect: "Stored password doesn't work"
+        case .noKeys: "No encryption keys"
+        case .network: "Couldn't reach Relic"
         case .unsupportedCLI: "CLI update needed"
+        case .paymentConfirmationNeeded: "Confirm the price"
+        case .notFound(let object, _): "\(object.rawValue.capitalized) not found"
+        case .protectedEnvironment: "Protected environment"
+        case .readOnly: "Read-only"
+        case .rateLimited: "Too many requests"
+        case .planRequired: "Plan required"
+        case .outcomeUnknown: "Check whether it worked"
+        case .replacementNotConfirmed: "Replace the secret?"
+        case .busy: "Still working"
         case .commandFailed: "The Relic CLI reported an error"
         case .authenticationCancelled: "Unlock cancelled"
         case .authenticationFailed: "Couldn't verify it's you"
@@ -50,13 +93,37 @@ public enum VaultError: Error, Equatable, Sendable {
         case .outputTooLarge:
             "The command produced more output than allowed and was stopped."
         case .invalidOutput:
-            "The CLI's response didn't match the expected vault list format. Your CLI may be too old or too new for this app."
+            "The CLI's response didn't match the expected format. Your CLI may be too old or too new for this app."
         case .signedOut(let detail):
             detail ?? "Run `relic login` in Terminal, then reload."
         case .cliLocked(let detail):
             detail ?? "Unlock the Relic CLI in Terminal, then reload."
         case .unsupportedCLI:
-            "This relic executable has no `vault` command. Update the Relic CLI and trust it again."
+            "This relic executable is too old for this. Update the Relic CLI and trust it again."
+        case .passwordIncorrect(let detail):
+            detail ?? "Run `relic` in Terminal and enter your master password, then try again."
+        case .noKeys(let detail):
+            detail ?? "Run `relic` in Terminal to set up your encryption keys, then try again."
+        case .network(let detail):
+            detail ?? "Check your network connection and try again."
+        case .paymentConfirmationNeeded(let price):
+            price
+        case .notFound(let object, let detail):
+            detail ?? "The \(object.rawValue) no longer exists. Reload to see what changed."
+        case .protectedEnvironment(let detail):
+            detail ?? "The Relic CLI can't read single values in a protected environment."
+        case .readOnly(let detail):
+            detail ?? "You can't make changes here."
+        case .rateLimited(let seconds):
+            "Relic got too many requests. Try again \(Self.waiting(seconds))."
+        case .planRequired(let detail, _):
+            detail ?? "Your plan doesn't cover this."
+        case .outcomeUnknown:
+            "The Relic CLI didn't confirm the change, so it may have been made. Look at the list before you try again."
+        case .replacementNotConfirmed(let reason):
+            reason
+        case .busy:
+            "Wait until the last change is finished."
         case .commandFailed(let status, let detail):
             detail ?? "The command exited with status \(status)."
         case .authenticationCancelled:
@@ -70,6 +137,71 @@ public enum VaultError: Error, Equatable, Sendable {
         case .locked:
             "Unlock the vault list first."
         }
+    }
+
+    private static func waiting(_ seconds: Int) -> String {
+        switch seconds {
+        case ...0: "in a moment"
+        case 1: "in 1 second"
+        default: "in \(seconds) seconds"
+        }
+    }
+}
+
+extension VaultError {
+    /// One or two sentences for a place that already says what failed. Never the title, and without
+    /// the link and its lead-in when the CLI's sentence carried one: `dashboardLink` has it.
+    public var brief: String {
+        switch self {
+        case .timedOut:
+            "The Relic CLI timed out."
+        case .network(detail: nil):
+            "Couldn’t reach Relic. Check your network connection."
+        case .invalidOutput, .outputTooLarge:
+            "The Relic CLI gave an unexpected response."
+        case .unsupportedCLI:
+            "This needs a newer Relic CLI. Update it and trust it again."
+        default:
+            if let rest = link?.rest, !rest.isEmpty { rest } else { message }
+        }
+    }
+
+    /// Set when the CLI named a page to choose or change a plan, or its sentence carried a link to one.
+    /// The link of a sentence is https://withrelic.com/dashboard when it is on another site.
+    public var dashboardLink: URL? {
+        if case .planRequired(_, let upgradeURL?) = self { return upgradeURL }
+        return link?.url
+    }
+
+    /// Nothing will work until the person does something outside of the lists.
+    public var isAboutSession: Bool {
+        switch self {
+        case .signedOut, .cliLocked, .passwordIncorrect, .noKeys, .launchFailed, .notConfigured, .untrustedExecutable:
+            true
+        case .timedOut, .outputTooLarge, .invalidOutput, .network, .unsupportedCLI, .paymentConfirmationNeeded,
+             .notFound, .protectedEnvironment, .readOnly, .rateLimited, .planRequired, .outcomeUnknown,
+             .replacementNotConfirmed, .busy, .commandFailed, .authenticationCancelled, .authenticationFailed,
+             .authenticationUnavailable, .invalidInput, .locked:
+            false
+        }
+    }
+
+    private var link: DashboardLink? { cliSentence.flatMap(DashboardLink.init) }
+
+    private var cliSentence: String? {
+        switch self {
+        case .signedOut(let detail), .cliLocked(let detail), .passwordIncorrect(let detail), .noKeys(let detail),
+             .network(let detail), .notFound(_, let detail), .protectedEnvironment(let detail), .readOnly(let detail),
+             .planRequired(let detail, _), .commandFailed(_, let detail):
+            detail
+        default:
+            nil
+        }
+    }
+
+    /// The same words whether the loaded list or the CLI found the secret.
+    static func secretExists(_ key: ListedName) -> VaultError {
+        .replacementNotConfirmed("\(key.display) already exists here. Its old value stays in the history.")
     }
 }
 
@@ -109,7 +241,7 @@ public enum ExecutableTrustError: Error, Equatable, Sendable {
         case .unreadable:
             "The file couldn't be read for fingerprinting."
         case .changedSinceTrusted:
-            "The executable changed since you trusted it (for example after an update). Review it in Settings and trust it again."
+            "The executable changed since you trusted it, for example after an update. Trust it again."
         }
     }
 }

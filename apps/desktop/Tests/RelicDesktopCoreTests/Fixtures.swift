@@ -15,6 +15,57 @@ enum Fixtures {
                   updatedAt: Date(timeIntervalSince1970: updated / 1000), linkCount: links)
     }
 
+    static func expiring(_ id: String, _ name: String, kind: String = "api", at date: Date?,
+                         certificateUnreadable: Bool = false) -> VaultItem {
+        VaultItem(id: id, name: name, kind: kind, revision: 1, updatedAt: Date(timeIntervalSince1970: 0),
+                  linkCount: 0, expiry: VaultExpiry(date: date, certificateUnreadable: certificateUnreadable))
+    }
+
+    static func detail(_ id: String, revision: Int = 1) -> VaultItemDetail {
+        VaultItemDetail(id: id, revision: revision, fields: ["value"], links: [])
+    }
+
+    /// The shape `vaultShow` prints in apps/cli/commands/vault.ts.
+    static let showJSON = Data("""
+    {
+      "id": "itm_a1",
+      "name": "Stripe test key",
+      "kind": "api",
+      "revision": 3,
+      "updatedAt": 1700000000000,
+      "linkCount": 2,
+      "fields": [
+        "value",
+        "key_id",
+        "expires_at"
+      ],
+      "links": [
+        {
+          "projectId": "prj_1",
+          "environmentId": "env_1",
+          "environment": "development",
+          "folder": "Web app",
+          "as": "STRIPE_KEY",
+          "field": "value",
+          "override": false
+        },
+        {
+          "projectId": "prj_2",
+          "environmentId": "env_2",
+          "environment": "dev",
+          "profile": "server",
+          "as": "STRIPE_KEY_ID",
+          "field": "key_id",
+          "override": true
+        }
+      ]
+    }
+    """.utf8)
+
+    static let addedJSON = Data("""
+    {"id":"itm_new","name":"Stripe","kind":"api","revision":1,"updatedAt":1700000000000,"linkCount":0}
+    """.utf8)
+
     static let listJSON = Data("""
     [
       {"id":"itm_a1","name":"Stripe test key","kind":"api","revision":3,"updatedAt":1700000000000,"linkCount":2},
@@ -62,20 +113,27 @@ struct FailingRandom: RandomByteSource {
 }
 
 actor MockVaultClient: VaultClient {
-    var listResult: Result<[VaultItem], VaultError>
+    var listResult: Result<VaultList, VaultError>
     var addError: VaultError?
+    private var detailResults: [String: Result<VaultItemDetail, VaultError>] = [:]
     private(set) var listCalls = 0
+    private(set) var showCalls: [String] = []
     private(set) var added: [NewCredential] = []
     private var gate: CheckedContinuation<Void, Never>?
     private var holdNextList = false
+    private var holdNextShow = false
 
     init(items: [VaultItem] = [], listError: VaultError? = nil) {
-        listResult = listError.map { .failure($0) } ?? .success(items)
+        listResult = listError.map { .failure($0) } ?? .success(VaultList(items: items))
     }
 
-    func setItems(_ items: [VaultItem]) { listResult = .success(items) }
+    func setItems(_ items: [VaultItem], omitted: Int = 0) { listResult = .success(VaultList(items: items, omitted: omitted)) }
+    func setListError(_ error: VaultError) { listResult = .failure(error) }
     func setAddError(_ error: VaultError?) { addError = error }
+    func setDetail(_ detail: VaultItemDetail) { detailResults[detail.id] = .success(detail) }
+    func setDetailError(_ error: VaultError, for id: String) { detailResults[id] = .failure(error) }
     func holdNext() { holdNextList = true }
+    func holdNextDetail() { holdNextShow = true }
 
     func release() {
         gate?.resume()
@@ -84,7 +142,7 @@ actor MockVaultClient: VaultClient {
 
     var isHolding: Bool { gate != nil }
 
-    func listItems() async throws -> [VaultItem] {
+    func listItems() async throws -> VaultList {
         listCalls += 1
         if holdNextList {
             holdNextList = false
@@ -93,9 +151,21 @@ actor MockVaultClient: VaultClient {
         return try listResult.get()
     }
 
-    func add(_ credential: NewCredential) async throws {
+    func showItem(_ id: String) async throws -> VaultItemDetail {
+        showCalls.append(id)
+        // Read first, so a held call answers with what was current when it started.
+        let result = detailResults[id] ?? .failure(.commandFailed(status: 1, detail: nil))
+        if holdNextShow {
+            holdNextShow = false
+            await withCheckedContinuation { gate = $0 }
+        }
+        return try result.get()
+    }
+
+    func add(_ credential: NewCredential) async throws -> String {
         if let addError { throw addError }
         added.append(credential)
+        return "new"
     }
 }
 

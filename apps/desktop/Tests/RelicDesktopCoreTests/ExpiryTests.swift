@@ -36,7 +36,7 @@ struct ExpiryTests {
                "expiresAt":null,"certificateUnreadable":false}
             ]
             """.utf8)
-        let items = try VaultListDecoder.decode(data)
+        let items = try VaultListDecoder.decode(data).items
         #expect(items[0].expiry?.date == Date(timeIntervalSince1970: 4_102_444_800))
         #expect(items[1].expiry?.status(at: now) == .unreadable)
         #expect(items[2].expiry?.status(at: now) == .undated)
@@ -49,7 +49,7 @@ struct ExpiryTests {
             [{"id":"test","name":"Demo","kind":"secret","revision":1,"updatedAt":1,"linkCount":0,
               "expiresAt":"\(text)","certificateUnreadable":false}]
             """.utf8)
-        #expect(throws: VaultListDecodingError.invalidField("expiresAt")) { try VaultListDecoder.decode(data) }
+        #expect(throws: VaultListDecodingError.malformed) { try VaultListDecoder.decode(data) }
     }
 
     @Test func reviewCombinesSearchAndKindWithoutChangingDefaultOrder() {

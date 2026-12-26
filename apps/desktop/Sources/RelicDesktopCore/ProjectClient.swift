@@ -1,0 +1,408 @@
+import Foundation
+
+public enum SecretWriteResult: String, Sendable {
+    case created
+    case updated
+}
+
+public struct SecretRestoreResult: Equatable, Sendable {
+    /// False when that version is already the current value.
+    public let changed: Bool
+    public let wasDeleted: Bool
+
+    public init(changed: Bool, wasDeleted: Bool) {
+        self.changed = changed
+        self.wasDeleted = wasDeleted
+    }
+}
+
+/// Projects, environments, folders and secrets. Every method throws `VaultError`.
+public protocol ProjectClient: Sendable {
+    func account() async throws -> Account
+    func listOrganizations() async throws -> [Organization]
+    func listProjects() async throws -> ProjectTree
+    func loadProject(_ id: String) async throws -> Project
+    func listSecrets(in environment: EnvironmentAddress) async throws -> SecretList
+    func rotationReport(forProject id: String) async throws -> RotationReport
+    /// Returns plaintext. Authenticate the person first. The project's activity log records the read
+    /// when the CLI can do that. The same is true of `value(ofVersion:of:)`.
+    func secretValue(_ secret: SecretAddress) async throws -> RevealedSecret
+    func history(of secret: SecretAddress) async throws -> SecretHistory
+    /// Returns the plaintext of one version. Authenticate the person first.
+    func value(ofVersion version: Int, of secret: SecretAddress) async throws -> SecretValue
+
+    /// With `replacing` false this throws `.replacementNotConfirmed` for a secret that exists. An older
+    /// CLI can't refuse to replace, so check the list first.
+    /// Without a scope an existing secret keeps its own and a new one is shared.
+    func setSecret(_ secret: SecretAddress, to value: SecretValue, scope: SecretScope?,
+                   replacing: Bool) async throws -> SecretWriteResult
+    /// Changes the scope and leaves the value as it is. Returns false when the secret had that scope.
+    func setScope(_ scope: SecretScope, of secret: SecretAddress) async throws -> Bool
+    func deleteSecret(_ secret: SecretAddress) async throws
+    func restoreSecret(_ secret: SecretAddress, toVersion version: Int) async throws -> SecretRestoreResult
+    /// Nil clears the policy.
+    func setRotationPolicy(_ target: RotationTarget, everyDays days: Int?) async throws
+
+    /// The three `create` methods return the new object's ID.
+    func createEnvironment(named name: String, inProject projectID: String) async throws -> String
+    func renameEnvironment(_ id: String, inProject projectID: String, to name: String) async throws
+    func deleteEnvironment(_ id: String, inProject projectID: String) async throws
+    func createFolder(named name: String, inEnvironment environmentID: String, project projectID: String) async throws -> String
+    func renameFolder(_ id: String, inEnvironment environmentID: String, project projectID: String, to name: String) async throws
+    func deleteFolder(_ id: String, inEnvironment environmentID: String, project projectID: String) async throws
+
+    /// Throws `.paymentConfirmationNeeded` when it costs money and `priceConfirmed` is false.
+    func createProject(named name: String, in organization: OrganizationPlacement?, priceConfirmed: Bool) async throws -> String
+    func renameProject(_ id: String, to name: String) async throws
+    func archiveProject(_ id: String) async throws
+    /// Throws `.paymentConfirmationNeeded` when it costs money and `priceConfirmed` is false.
+    func unarchiveProject(_ id: String, priceConfirmed: Bool) async throws
+    /// There is no way back.
+    func moveProject(_ id: String, to organization: OrganizationPlacement) async throws
+    func setOrganizationAccess(_ access: OrganizationAccess, ofProject id: String) async throws
+}
+
+/// Remembers which optional flags a trusted executable rejected, so it is asked once and not on every
+/// load. Kept in memory and by file hash: an updated CLI is asked again.
+public final class CLIOptionSupport: @unchecked Sendable {
+    public static let shared = CLIOptionSupport()
+
+    private let lock = NSLock()
+    private var rejected: Set<String> = []
+
+    public init() {}
+
+    func mayAccept(_ option: String, _ executable: ValidatedExecutable) -> Bool {
+        lock.withLock { !rejected.contains(executable.sha256 + option) }
+    }
+
+    func reject(_ option: String, _ executable: ValidatedExecutable) {
+        lock.withLock { _ = rejected.insert(executable.sha256 + option) }
+    }
+}
+
+extension RelicCLIClient: ProjectClient {
+    // MARK: Reading
+
+    public func account() async throws -> Account {
+        let output = try await read(ProjectArguments.account, timeout: limits.timeout(requests: 1),
+                                    outputLimit: AccountDecoder.maxBytes)
+        return try decoded { try AccountDecoder.decode(output) }
+    }
+
+    public func listOrganizations() async throws -> [Organization] {
+        let output = try await read(ProjectArguments.organizations, timeout: limits.timeout(requests: 1),
+                                    outputLimit: OrganizationListDecoder.maxBytes)
+        return try decoded { try OrganizationListDecoder.decode(output) }
+    }
+
+    public func listProjects() async throws -> ProjectTree {
+        let output = try await read(ProjectArguments.projects(), timeout: limits.projectsTimeout,
+                                    outputLimit: limits.projectsOutputLimit)
+        return try decoded { try ProjectTreeDecoder.decode(output, maxBytes: limits.projectsOutputLimit) }
+    }
+
+    public func loadProject(_ id: String) async throws -> Project {
+        let output = try await read(ProjectArguments.projects(id: id), timeout: limits.timeout(requests: 3),
+                                    outputLimit: limits.projectsOutputLimit)
+        let tree = try decoded { try ProjectTreeDecoder.decode(output, maxBytes: limits.projectsOutputLimit) }
+        guard let project = tree.projects.first, project.id == id else { throw VaultError.invalidOutput }
+        return project
+    }
+
+    public func listSecrets(in environment: EnvironmentAddress) async throws -> SecretList {
+        let outputLimit = limits.secretsOutputLimit
+        let result = try await execute(
+            preferring: [ProjectArguments.detailsOption], timeout: limits.timeout(requests: 2), outputLimit: outputLimit
+        ) { options throws(VaultError) in
+            try ProjectArguments.secrets(in: environment, details: options.contains(ProjectArguments.detailsOption))
+        }
+        let output = try Self.successfulOutput(result)
+        return try decoded { try SecretListDecoder.decode(output, expecting: environment, maxBytes: outputLimit) }
+    }
+
+    public func rotationReport(forProject id: String) async throws -> RotationReport {
+        let output = try await read(ProjectArguments.rotationStatus(projectID: id), timeout: limits.timeout(requests: 1),
+                                    outputLimit: limits.rotationOutputLimit)
+        return try decoded {
+            try RotationReportDecoder.decode(output, expecting: id, maxBytes: limits.rotationOutputLimit)
+        }
+    }
+
+    public func secretValue(_ secret: SecretAddress) async throws -> RevealedSecret {
+        var result = try await execute(
+            preferring: [ProjectArguments.auditOption], timeout: limits.timeout(requests: 5),
+            outputLimit: limits.valueOutputLimit
+        ) { options throws(VaultError) in
+            try ProjectArguments.secretValue(secret, audited: options.contains(ProjectArguments.auditOption))
+        }
+        // Also when the command failed. The output gets no second name here: with two, the overwrite
+        // would be made on a copy.
+        defer { result.stdout.resetBytes(in: 0..<result.stdout.count) }
+        try Self.requireSuccess(result)
+        return try decoded {
+            try RevealedSecretDecoder.decode(result.stdout, expecting: secret, maxBytes: limits.valueOutputLimit)
+        }
+    }
+
+    public func history(of secret: SecretAddress) async throws -> SecretHistory {
+        let output = try await read(ProjectArguments.history(secret), timeout: limits.timeout(requests: 1),
+                                    outputLimit: limits.historyOutputLimit)
+        return try decoded {
+            try SecretHistoryDecoder.decode(output, expecting: secret, maxBytes: limits.historyOutputLimit)
+        }
+    }
+
+    public func value(ofVersion version: Int, of secret: SecretAddress) async throws -> SecretValue {
+        let outputLimit = limits.historyValuesOutputLimit
+        var result = try await execute(
+            preferring: [ProjectArguments.versionOption, ProjectArguments.auditOption],
+            timeout: limits.timeout(requests: 3), outputLimit: outputLimit
+        ) { options throws(VaultError) in
+            try ProjectArguments.versionValue(secret, version: version,
+                                              only: options.contains(ProjectArguments.versionOption),
+                                              audited: options.contains(ProjectArguments.auditOption))
+        }
+        defer { result.stdout.resetBytes(in: 0..<result.stdout.count) }
+        try Self.requireSuccess(result)
+        let value = try decoded {
+            try SecretHistoryDecoder.decodeValue(ofVersion: version, in: result.stdout, expecting: secret,
+                                                 maxBytes: outputLimit)
+        }
+        guard let value else {
+            throw VaultError.notFound(.version, detail: "Version \(version) is no longer in the history. Reload to see what changed.")
+        }
+        return value
+    }
+
+    // MARK: Secrets
+
+    public func setSecret(_ secret: SecretAddress, to value: SecretValue, scope: SecretScope?,
+                          replacing: Bool) async throws -> SecretWriteResult {
+        var payload = try value.stdinPayload()
+        defer { payload.resetBytes(in: 0..<payload.count) }
+        let timeout = limits.timeout(requests: 6)
+        let report: ChangeReport
+        do {
+            report = try await self.report(redacting: [value.reveal()]) {
+                if replacing {
+                    return try await execute(
+                        arguments: try ProjectArguments.setSecret(secret, scope: scope, createOnly: false), input: payload,
+                        timeout: timeout, outputLimit: limits.changeOutputLimit)
+                }
+                return try await execute(
+                    preferring: [ProjectArguments.createOnlyOption], input: payload, timeout: timeout,
+                    outputLimit: limits.changeOutputLimit
+                ) { options throws(VaultError) in
+                    try ProjectArguments.setSecret(secret, scope: scope,
+                                                   createOnly: options.contains(ProjectArguments.createOnlyOption))
+                }
+            }
+        } catch VaultError.replacementNotConfirmed(let detail) {
+            // Someone added the key while this command ran. The person already agreed to replace it, so
+            // there is nothing left to ask.
+            if replacing { throw VaultError.commandFailed(status: 1, detail: detail) }
+            throw VaultError.secretExists(ListedName(secret.key))
+        }
+        guard let status = report.status.flatMap(SecretWriteResult.init), report.describes(secret) else {
+            throw VaultError.outcomeUnknown
+        }
+        return status
+    }
+
+    public func setScope(_ scope: SecretScope, of secret: SecretAddress) async throws -> Bool {
+        let report = try await change(ProjectArguments.setScope(scope, of: secret), requests: 3)
+        guard let status = report.status, ["updated", "unchanged"].contains(status), report.describes(secret),
+              report.scope == scope.rawValue
+        else { throw VaultError.outcomeUnknown }
+        return status == "updated"
+    }
+
+    public func deleteSecret(_ secret: SecretAddress) async throws {
+        let report = try await change(ProjectArguments.deleteSecret(secret), requests: 3)
+        guard report.status == "deleted", report.describes(secret) else { throw VaultError.outcomeUnknown }
+    }
+
+    public func restoreSecret(_ secret: SecretAddress, toVersion version: Int) async throws -> SecretRestoreResult {
+        let report = try await change(ProjectArguments.restoreSecret(secret, version: version), requests: 2)
+        guard let status = report.status, ["restored", "unchanged"].contains(status), report.describes(secret),
+              report.version == Double(version), let wasDeleted = report.wasDeleted
+        else { throw VaultError.outcomeUnknown }
+        return SecretRestoreResult(changed: status == "restored", wasDeleted: wasDeleted)
+    }
+
+    public func setRotationPolicy(_ target: RotationTarget, everyDays days: Int?) async throws {
+        let report = try await change(ProjectArguments.rotationPolicy(target, everyDays: days), requests: 3)
+        let isTarget = switch target {
+        case .secret(let address): report.describes(address)
+        case .environment(let address): report.describes(address) && report.key == nil
+        }
+        guard isTarget, report.rotateEveryDays == days.map(Double.init) else { throw VaultError.outcomeUnknown }
+    }
+
+    // MARK: Environments and folders
+
+    public func createEnvironment(named name: String, inProject projectID: String) async throws -> String {
+        let report = try await change(ProjectArguments.createEnvironment(named: name, projectID: projectID), requests: 1)
+        guard report.projectId == projectID else { throw VaultError.outcomeUnknown }
+        return try report.newID()
+    }
+
+    public func renameEnvironment(_ id: String, inProject projectID: String, to name: String) async throws {
+        let report = try await change(
+            ProjectArguments.renameEnvironment(id, projectID: projectID, to: name), requests: 2)
+        guard report.id == id else { throw VaultError.outcomeUnknown }
+    }
+
+    public func deleteEnvironment(_ id: String, inProject projectID: String) async throws {
+        let report = try await change(ProjectArguments.deleteEnvironment(id, projectID: projectID), requests: 2)
+        guard report.id == id, report.deleted == true else { throw VaultError.outcomeUnknown }
+    }
+
+    public func createFolder(named name: String, inEnvironment environmentID: String,
+                             project projectID: String) async throws -> String {
+        let report = try await change(
+            ProjectArguments.createFolder(named: name, environmentID: environmentID, projectID: projectID), requests: 2)
+        guard report.environmentId == environmentID else { throw VaultError.outcomeUnknown }
+        return try report.newID()
+    }
+
+    public func renameFolder(_ id: String, inEnvironment environmentID: String, project projectID: String,
+                             to name: String) async throws {
+        let report = try await change(
+            ProjectArguments.renameFolder(id, environmentID: environmentID, projectID: projectID, to: name), requests: 3)
+        guard report.id == id else { throw VaultError.outcomeUnknown }
+    }
+
+    public func deleteFolder(_ id: String, inEnvironment environmentID: String, project projectID: String) async throws {
+        let report = try await change(
+            ProjectArguments.deleteFolder(id, environmentID: environmentID, projectID: projectID), requests: 3)
+        guard report.id == id, report.deleted == true else { throw VaultError.outcomeUnknown }
+    }
+
+    // MARK: Projects
+
+    public func createProject(named name: String, in organization: OrganizationPlacement?,
+                              priceConfirmed: Bool) async throws -> String {
+        let report = try await change(
+            ProjectArguments.createProject(named: name, in: organization, priceConfirmed: priceConfirmed), requests: 3)
+        return try report.newID()
+    }
+
+    public func renameProject(_ id: String, to name: String) async throws {
+        let report = try await change(ProjectArguments.renameProject(id, to: name), requests: 3)
+        guard report.id == id else { throw VaultError.outcomeUnknown }
+    }
+
+    public func archiveProject(_ id: String) async throws {
+        let report = try await change(ProjectArguments.archiveProject(id), requests: 3)
+        guard report.id == id, report.isArchived == true else { throw VaultError.outcomeUnknown }
+    }
+
+    public func unarchiveProject(_ id: String, priceConfirmed: Bool) async throws {
+        let report = try await change(ProjectArguments.unarchiveProject(id, priceConfirmed: priceConfirmed), requests: 3)
+        guard report.id == id, report.isArchived == false else { throw VaultError.outcomeUnknown }
+    }
+
+    public func moveProject(_ id: String, to organization: OrganizationPlacement) async throws {
+        let report = try await change(ProjectArguments.moveProject(id, to: organization), requests: 4)
+        guard report.id == id, report.organizationId == organization.organizationID else {
+            throw VaultError.outcomeUnknown
+        }
+    }
+
+    public func setOrganizationAccess(_ access: OrganizationAccess, ofProject id: String) async throws {
+        let report = try await change(ProjectArguments.setOrganizationAccess(access, ofProject: id), requests: 3)
+        guard report.id == id, report.organizationAccess == access.rawValue else { throw VaultError.outcomeUnknown }
+    }
+
+    // MARK: Running
+
+    private func read(_ arguments: [String], timeout: TimeInterval, outputLimit: Int) async throws -> Data {
+        try Self.successfulOutput(
+            try await execute(arguments: arguments, input: nil, timeout: timeout, outputLimit: outputLimit))
+    }
+
+    private func change(_ arguments: [String], requests: Int) async throws -> ChangeReport {
+        try await report {
+            try await execute(arguments: arguments, input: nil, timeout: limits.timeout(requests: requests),
+                              outputLimit: limits.changeOutputLimit)
+        }
+    }
+
+    /// Runs a command that changes something. Once it was started, anything but a clear answer means
+    /// that the change may have been made, and the caller must be able to tell that from a failure.
+    func report(redacting secrets: [String] = [], of run: () async throws -> CommandResult) async throws -> ChangeReport {
+        let result: CommandResult
+        do {
+            result = try await run()
+        } catch VaultError.timedOut, VaultError.outputTooLarge {
+            throw VaultError.outcomeUnknown
+        }
+        let output: Data
+        do {
+            output = try Self.successfulOutput(result, redacting: secrets)
+        } catch VaultError.network(let detail) where detail?.contains("timed out") == true {
+            throw VaultError.outcomeUnknown
+        } catch VaultError.commandFailed(_, detail: nil) {
+            // It ended without a word, for example because it was killed.
+            throw VaultError.outcomeUnknown
+        }
+        guard let report = try? CLIDocument.decode(ChangeReport.self, from: output, maxBytes: limits.changeOutputLimit)
+        else { throw VaultError.outcomeUnknown }
+        return report
+    }
+
+    private static func successfulOutput(_ result: CommandResult, redacting secrets: [String] = []) throws -> Data {
+        try requireSuccess(result, redacting: secrets)
+        return result.stdout
+    }
+
+    private static func requireSuccess(_ result: CommandResult, redacting secrets: [String] = []) throws {
+        guard result.status == 0 else {
+            throw classifyFailure(status: result.status, stderr: result.stderr, stdout: result.stdout,
+                                  redacting: secrets)
+        }
+    }
+
+    private func decoded<Output>(_ decode: () throws -> Output) throws -> Output {
+        do {
+            return try decode()
+        } catch {
+            throw VaultError.invalidOutput
+        }
+    }
+}
+
+/// The union of what the changing commands print. Each caller checks the keys that its command promises.
+struct ChangeReport: Decodable {
+    let id: String?
+    let projectId: String?
+    let environmentId: String?
+    let organizationId: String?
+    let organizationAccess: String?
+    let isArchived: Bool?
+    let deleted: Bool?
+    let status: String?
+    let environment: String?
+    let folder: String?
+    let key: String?
+    let scope: String?
+    let version: Double?
+    let wasDeleted: Bool?
+    let rotateEveryDays: Double?
+
+    func describes(_ address: EnvironmentAddress) -> Bool {
+        projectId == address.projectID && environment == address.environment
+    }
+
+    func describes(_ address: SecretAddress) -> Bool {
+        projectId == address.projectID && environment == address.environment
+            && folder == address.folder && key == address.key
+    }
+
+    func newID() throws -> String {
+        guard let id, VaultListDecoder.isReference(id) else { throw VaultError.outcomeUnknown }
+        return id
+    }
+}

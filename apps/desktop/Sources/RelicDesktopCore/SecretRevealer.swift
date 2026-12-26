@@ -1,0 +1,256 @@
+import Foundation
+import Observation
+
+/// Puts secret values on the clipboard. Core never reads the clipboard.
+@MainActor
+public protocol SecretClipboard: AnyObject {
+    /// Replaces the clipboard's contents and marks the value as concealed.
+    func write(_ value: SecretValue)
+    /// Clears the clipboard only if it still holds what the last `write` put there.
+    func clearIfUnchanged()
+}
+
+/// Runs an action once after a delay. Tests replace it so that they don't wait.
+public struct DelayTimer: Sendable {
+    public typealias Cancel = @MainActor () -> Void
+
+    let start: @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Cancel
+
+    public init(start: @escaping @MainActor (TimeInterval, @escaping @MainActor () -> Void) -> Cancel) {
+        self.start = start
+    }
+
+    /// The continuous clock also counts the time that the Mac sleeps.
+    public static let live = DelayTimer { seconds, action in
+        let task = Task { @MainActor in
+            try? await Task.sleep(for: .seconds(seconds), clock: .continuous)
+            guard !Task.isCancelled else { return }
+            action()
+        }
+        return { task.cancel() }
+    }
+}
+
+/// Shows and copies stored values. Every load asks for Touch ID or the login password first, whatever
+/// the app's own setting says. At most one value is in memory at a time.
+@MainActor
+@Observable
+public final class SecretRevealer {
+    public enum Request: Hashable, Sendable {
+        case show(SecretRef)
+        case copy(SecretRef)
+        case showVersion(Int, of: SecretRef)
+        case copyVersion(Int, of: SecretRef)
+
+        public var ref: SecretRef {
+            switch self {
+            case .show(let ref), .copy(let ref), .showVersion(_, let ref), .copyVersion(_, let ref): ref
+            }
+        }
+
+        var isCopy: Bool {
+            switch self {
+            case .copy, .copyVersion: true
+            case .show, .showVersion: false
+            }
+        }
+
+        /// The system puts this after "Relic is trying to".
+        public var authenticationReason: String {
+            let key = Self.shortened(ListedName(ref.secret.key).display)
+            return switch self {
+            case .show: "show the value of \(key)"
+            case .copy: "copy the value of \(key)"
+            case .showVersion(let version, _): "show version \(version) of \(key)"
+            case .copyVersion(let version, _): "copy version \(version) of \(key)"
+            }
+        }
+
+        /// Cut in the middle, because keys often differ only at their ends.
+        private static func shortened(_ key: String) -> String {
+            let maxLength = 64
+            guard key.count > maxLength else { return key }
+            return "\(key.prefix(maxLength / 2))…\(key.suffix(maxLength - maxLength / 2 - 1))"
+        }
+    }
+
+    public enum CopyFormat: Sendable {
+        case value
+        /// `KEY=value` for a .env file.
+        case envLine
+    }
+
+    public enum Content: Equatable, Sendable {
+        case value(SecretRef, RevealedSecret)
+        case version(Int, of: SecretRef, SecretValue)
+
+        public var ref: SecretRef {
+            switch self {
+            case .value(let ref, _), .version(_, let ref, _): ref
+            }
+        }
+
+        var value: SecretValue {
+            switch self {
+            case .value(_, let secret): secret.value
+            case .version(_, _, let value): value
+            }
+        }
+    }
+
+    public enum State: Equatable, Sendable {
+        case hidden
+        case authenticating(Request)
+        case loading(Request)
+        case shown(Content, until: Date)
+        case failed(Request, VaultError)
+
+        var request: Request? {
+            switch self {
+            case .authenticating(let request), .loading(let request): request
+            case .hidden, .shown, .failed: nil
+            }
+        }
+    }
+
+    public static let visibleDuration: TimeInterval = 30
+    public static let clipboardDuration: TimeInterval = 30
+
+    public private(set) var state: State = .hidden
+
+    /// Set by the store that owns this object. Throws when the app is locked or the value can't be read.
+    @ObservationIgnored var resolve: @MainActor (SecretRef) throws -> (client: any ProjectClient, secret: SecretAddress)
+        = { _ in throw VaultError.locked }
+    /// Set by the store that owns this object. Ends the session, which locks this object too.
+    @ObservationIgnored var endSession: @MainActor (VaultError) -> Void = { _ in }
+    @ObservationIgnored private var generation = 0
+    @ObservationIgnored private var cancelHiding: DelayTimer.Cancel?
+    @ObservationIgnored private var cancelClearing: DelayTimer.Cancel?
+    @ObservationIgnored private let authenticator: any UserAuthenticating
+    @ObservationIgnored private let clipboard: any SecretClipboard
+    @ObservationIgnored private let timer: DelayTimer
+    @ObservationIgnored private let now: @MainActor () -> Date
+
+    init(authenticator: any UserAuthenticating, clipboard: any SecretClipboard, timer: DelayTimer,
+         now: @escaping @MainActor () -> Date) {
+        self.authenticator = authenticator
+        self.clipboard = clipboard
+        self.timer = timer
+        self.now = now
+    }
+
+    /// Shows the current value for 30 seconds. Hides whatever was shown before.
+    public func show(_ ref: SecretRef) async {
+        await present(.show(ref))
+    }
+
+    /// Shows the value of one version for 30 seconds. Hides whatever was shown before.
+    public func showVersion(_ version: Int, of ref: SecretRef) async {
+        await present(.showVersion(version, of: ref))
+    }
+
+    /// Copies the current value. Returns true once it is on the clipboard.
+    @discardableResult
+    public func copy(_ ref: SecretRef, as format: CopyFormat = .value) async -> Bool {
+        if case .shown(.value(ref, let secret), _) = state {
+            write(secret.value, of: ref, as: format)
+            return true
+        }
+        return await load(.copy(ref), as: format)
+    }
+
+    /// Copies the value of one version. Returns true once it is on the clipboard.
+    @discardableResult
+    public func copyVersion(_ version: Int, of ref: SecretRef) async -> Bool {
+        if case .shown(.version(version, ref, let value), _) = state {
+            write(value, of: ref, as: .value)
+            return true
+        }
+        return await load(.copyVersion(version, of: ref), as: .value)
+    }
+
+    /// Call when the selection changes or the window closes. A copy that was already asked for goes on.
+    public func hide() {
+        if let request = state.request, request.isCopy { return }
+        reset()
+    }
+
+    /// Drops everything, also a request that waits for Touch ID or for the CLI.
+    func lock() {
+        reset()
+        if cancelClearing != nil { clearClipboard() }
+    }
+
+    private func reset() {
+        generation += 1
+        cancelHiding?()
+        cancelHiding = nil
+        state = .hidden
+    }
+
+    private func present(_ request: Request) async {
+        guard let content = await fetch(request) else { return }
+        state = .shown(content, until: now().addingTimeInterval(Self.visibleDuration))
+        cancelHiding = timer.start(Self.visibleDuration) { [weak self] in self?.reset() }
+    }
+
+    private func load(_ request: Request, as format: CopyFormat) async -> Bool {
+        guard let content = await fetch(request) else { return false }
+        state = .hidden
+        write(content.value, of: content.ref, as: format)
+        return true
+    }
+
+    /// Authenticates, then loads. Returns nil when it failed, or when it was replaced or locked meanwhile.
+    private func fetch(_ request: Request) async -> Content? {
+        guard state.request != request else { return nil }
+        reset()
+        let token = generation
+        do {
+            // Before the prompt, so nobody authenticates for something that can't be loaded.
+            let target = try resolve(request.ref)
+            state = .authenticating(request)
+            do {
+                try await authenticator.authenticate(reason: request.authenticationReason)
+            } catch {
+                throw error as? VaultError ?? .authenticationFailed
+            }
+            guard token == generation else { return nil }
+            state = .loading(request)
+            let content: Content = switch request {
+            case .show(let ref), .copy(let ref):
+                .value(ref, try await target.client.secretValue(target.secret))
+            case .showVersion(let version, let ref), .copyVersion(let version, let ref):
+                .version(version, of: ref, try await target.client.value(ofVersion: version, of: target.secret))
+            }
+            guard token == generation else { return nil }
+            return content
+        } catch {
+            guard token == generation else { return nil }
+            let vaultError = VaultStore.vaultError(from: error)
+            if vaultError.isAboutSession {
+                state = .hidden
+                endSession(vaultError)
+            } else {
+                state = vaultError == .locked ? .hidden : .failed(request, vaultError)
+            }
+            return nil
+        }
+    }
+
+    private func write(_ value: SecretValue, of ref: SecretRef, as format: CopyFormat) {
+        let value = switch format {
+        case .value: value
+        case .envLine: SecretValue(EnvLine.format(key: ref.secret.key, value: value.reveal()))
+        }
+        cancelClearing?()
+        clipboard.write(value)
+        cancelClearing = timer.start(Self.clipboardDuration) { [weak self] in self?.clearClipboard() }
+    }
+
+    private func clearClipboard() {
+        cancelClearing?()
+        cancelClearing = nil
+        clipboard.clearIfUnchanged()
+    }
+}

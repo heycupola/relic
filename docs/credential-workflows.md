@@ -154,7 +154,7 @@ for the CLI workflow, scope rules and limits.
   exact command and context locally before decryption. A denial, timeout,
   unavailable prompt or changed request must not silently authorize execution.
   Keep existing redaction and command checks. Approval is not a sandbox.
-- **macOS:** a small native menu bar/search client for the CLI. Use argument
+- **macOS:** a small native window, menu bar and search client for the CLI. Use argument
   arrays and stdin, bound output, handle lock, empty and unavailable states.
   No second key store. Do not put decrypted values in logs or notifications.
 - **Chrome:** an explicit save-only popup and a narrow native-messaging host.

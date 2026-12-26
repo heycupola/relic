@@ -20,13 +20,14 @@ archive doesn't deploy one. Use a disposable test account and synthetic items
 for preview builds. The desktop app uses the CLI's normal account and default
 backend, not development overrides from your terminal.
 
-## Open the palette
+## Open the app
 
 1. Sign in with `./bin/relic login` and set up your encryption keys with
    `./bin/relic` if needed.
-2. Open **Relic Desktop.app**. From the Relic icon in the menu bar, choose the
-   bundled `bin/relic` in Settings. Check the path and confirm **Trust**.
+2. Open **Relic Desktop.app**. Its window shows **Connect the Relic CLI**. Use
+   **Choose…** to pick the bundled `bin/relic`, check the path and click **Trust**.
 3. Unlock with Touch ID or your Mac login. Use **⌃⌥R** to toggle the palette.
+   With the window closed, the app stays in the menu bar.
 4. Press **⌘N** to add a test entry. **Set expiration** accepts a future
    date and time in your local time zone. Press **⌘↩** to save.
 5. Press **⌘5** to see expired credentials, items due in the next 30 days and
