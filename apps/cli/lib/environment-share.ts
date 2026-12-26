@@ -8,6 +8,8 @@ import {
   unwrapAESKeyWithRSA,
 } from "@repo/crypto";
 import type { FunctionReturnType } from "convex/server";
+import type { ConsentAction } from "./desktop-consent";
+import type { JsonErrorCode } from "./json";
 import { isSafeOutputKey, projectProfile, type ResolvedProfile } from "./profiles";
 
 export type EnvironmentReview = FunctionReturnType<typeof api.environmentShare.review>;
@@ -20,7 +22,14 @@ type Envelope = Pick<EnvironmentDelivery, "descriptor" | "ciphertext" | "wrapped
 
 const FORMAT = "relic.environment-share/1";
 
-export class EnvironmentShareError extends Error {}
+export class EnvironmentShareError extends Error {
+  constructor(
+    message: string,
+    readonly code: JsonErrorCode = "failed",
+  ) {
+    super(message);
+  }
+}
 
 export function sourcePath({ folder, key }: Location): string {
   return `${folder ?? ""}/${key}`;
@@ -44,14 +53,50 @@ function checkLocations(entries: Location[]): void {
   }
 }
 
-/** Confirm the precise destination and source names before unlocking any project values. */
-export async function preparePublication(
-  review: EnvironmentReview,
+function comparePlain(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+function compareLocations(a: Location, b: Location): number {
+  if (a.folder === null || b.folder === null) {
+    if (a.folder !== b.folder) return a.folder === null ? -1 : 1;
+    return comparePlain(a.key, b.key);
+  }
+  return comparePlain(a.folder, b.folder) || comparePlain(a.key, b.key);
+}
+
+/**
+ * What the person approves in Relic Desktop. `--review` prints it and `--desktop` asks for it, so
+ * both must use this function. Every field is named here, because the review also holds
+ * ciphertext and wrapped keys.
+ */
+export function environmentShareAction(
+  { descriptor, projectName, entries }: EnvironmentReview,
+  shareId: string | null,
+): ConsentAction {
+  return {
+    kind: shareId === null ? "env.share" : "env.refresh",
+    shareId,
+    projectId: descriptor.projectId,
+    projectName,
+    environmentId: descriptor.environmentId,
+    environment: descriptor.environment,
+    ownerId: descriptor.ownerId,
+    ownerEmail: descriptor.ownerEmail,
+    recipientId: descriptor.recipientId,
+    recipientEmail: descriptor.recipientEmail,
+    recipientFingerprint: descriptor.recipientFingerprint,
+    revision: descriptor.revision,
+    sourceDigest: descriptor.sourceDigest,
+    entries: entries.map(({ folder, key }) => ({ folder, key })).sort(compareLocations),
+  };
+}
+
+/** The checks of a review that come before any question. */
+export async function checkPublicationReview(
+  { descriptor, recipientPublicKey, entries }: EnvironmentReview,
   ownerId: string,
-  confirm: (review: EnvironmentReview) => Promise<boolean>,
-  unlock: () => Promise<CryptoKey>,
-): Promise<Envelope> {
-  const { descriptor, recipientPublicKey, entries } = review;
+): Promise<void> {
   if (
     descriptor.ownerId !== ownerId ||
     descriptor.recipientId === ownerId ||
@@ -61,6 +106,17 @@ export async function preparePublication(
     throw new EnvironmentShareError("The environment recipient or owner could not be verified.");
   }
   checkLocations(entries);
+}
+
+/** Confirm the precise destination and source names before unlocking any project values. */
+export async function preparePublication(
+  review: EnvironmentReview,
+  ownerId: string,
+  confirm: (review: EnvironmentReview) => Promise<boolean>,
+  unlock: () => Promise<CryptoKey>,
+): Promise<Envelope> {
+  const { descriptor, recipientPublicKey, entries } = review;
+  await checkPublicationReview(review, ownerId);
   if (!(await confirm(review))) throw new EnvironmentShareError("Cancelled. Nothing was shared.");
 
   const projectKey = await unwrapAESKeyWithRSA(review.encryptedProjectKey, await unlock());

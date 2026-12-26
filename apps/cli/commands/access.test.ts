@@ -1,18 +1,39 @@
-import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as auth from "@repo/auth";
+import {
+  encryptBoundSecret,
+  encryptPrivateKeyWithPassword,
+  exportPublicKey,
+  generateAESKey,
+  generateRSAKeyPair,
+  generateSalt,
+  wrapAESKeyWithRSA,
+} from "@repo/crypto";
 import { Command, CommanderError } from "commander";
+import { type FunctionReference, getFunctionName } from "convex/server";
 import { ConvexError } from "convex/values";
-import type { AccessRequestSummary, IncomingAccessRequest } from "../lib/access-request";
+import {
+  type AccessRequestSummary,
+  type AccessReview,
+  type ApprovalSource,
+  type ApprovalSubmission,
+  fingerprintPublicKey,
+  type IncomingAccessRequest,
+} from "../lib/access-request";
 import * as apiModule from "../lib/api";
 import { NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
 import * as config from "../lib/config";
+import * as consent from "../lib/desktop-consent";
+import type { JsonErrorCode } from "../lib/json";
 import * as telemetry from "../lib/telemetry";
 import { capturePrinter, plain as unstyled } from "../lib/ui.capture";
 import {
   type AccessHandlers,
+  type AccessApproveOptions,
+  accessApprove,
   accessDeny,
   accessList,
   accessOverride,
@@ -774,8 +795,447 @@ describe("--json", () => {
   });
 });
 
+describe("access approve for Relic Desktop", () => {
+  const HOUR_MS = 60 * 60 * 1000;
+  const NOW = Date.UTC(2027, 0, 2, 3, 4, 5);
+  const TICKET = "fedcba9876543210".repeat(4);
+  const VALUE = "synthetic-value-not-real";
+  const PASSWORD = "synthetic-password";
+  const REVIEW = { review: true, json: true };
+  const DESKTOP = { desktop: true, stdin: true, json: true };
+  const VARIABLES = [
+    "RELIC_API_KEY",
+    "RELIC_SERVICE_TOKEN",
+    "CI",
+    "GITHUB_ACTIONS",
+    "GITLAB_CI",
+    "CIRCLECI",
+    "JENKINS_URL",
+    "BUILDKITE",
+  ];
+
+  const spies: Array<{ mockRestore: () => void }> = [];
+  let account: { id: string; publicKey: string; encryptedPrivateKey: string; salt: string };
+  let requesterPublicKey: string;
+  let fingerprint: string;
+  let encryptedProjectKey: string;
+  let encryptedValue: string;
+
+  let savedEnv: Array<string | undefined>;
+  let stdout: string[];
+  let stderr: string;
+  let exits: number[];
+  let steps: string[];
+  let asked: Array<[consent.ConsentAction, string]>;
+  let refusal: Error | null;
+  let review: AccessReview;
+  let sourceOverrides: Partial<ApprovalSource>;
+  let submission: ApprovalSubmission | null;
+  let protectedApproval: unknown;
+  let answers: Record<string, (args: never) => unknown>;
+
+  beforeAll(async () => {
+    const [owner, requester, projectKey] = await Promise.all([
+      generateRSAKeyPair(),
+      generateRSAKeyPair(),
+      generateAESKey(),
+    ]);
+    const salt = generateSalt();
+    account = {
+      id: "user_owner",
+      publicKey: await exportPublicKey(owner.publicKey),
+      encryptedPrivateKey: await encryptPrivateKeyWithPassword(owner.privateKey, PASSWORD, salt),
+      salt,
+    };
+    requesterPublicKey = await exportPublicKey(requester.publicKey);
+    fingerprint = await fingerprintPublicKey(requesterPublicKey);
+    encryptedProjectKey = await wrapAESKeyWithRSA(projectKey, owner.publicKey);
+    encryptedValue = await encryptBoundSecret(projectKey, VALUE, {
+      key: "A_KEY",
+      environmentId: "env_1",
+      folderId: "folder_1",
+    });
+  });
+
+  beforeEach(() => {
+    savedEnv = VARIABLES.map((name) => process.env[name]);
+    for (const name of VARIABLES) delete process.env[name];
+    stdout = [];
+    stderr = "";
+    exits = [];
+    steps = [];
+    asked = [];
+    refusal = null;
+    sourceOverrides = {};
+    submission = null;
+    protectedApproval = null;
+    review = {
+      request: {
+        id: "req_1",
+        projectId: "proj_1",
+        projectName: "Shop",
+        environment: "Dev",
+        folder: "API",
+        keys: ["A_KEY"],
+        reason: "INC-123",
+        status: "pending",
+        endReason: null,
+        requestedDurationMs: HOUR_MS,
+        recipientKeyFingerprint: fingerprint,
+        createdAt: 0,
+        pendingUntil: 1,
+        expiresAt: null,
+        fetchCount: 0,
+        lastFetchedAt: null,
+        requester: { id: "user_1", email: "r@example.invalid", emailVerified: true, name: "R" },
+      },
+      requesterPublicKey,
+      requesterKeyMatches: true,
+      projectKeyVersion: 1,
+      ownerCanApprove: true,
+      source: {
+        ready: true,
+        problem: null,
+        missingKeys: [],
+        environmentId: "env_1",
+        environmentName: "development",
+        folderId: "folder_1",
+        folderName: "api",
+      },
+    };
+
+    answers = {
+      getForReview: () => review,
+      getApprovalSource: (): ApprovalSource => ({
+        requestId: "req_1",
+        projectId: "proj_1",
+        requesterId: "user_1",
+        recipientKeyFingerprint: fingerprint,
+        environmentId: "env_1",
+        environmentName: "development",
+        folderId: "folder_1",
+        folderName: "api",
+        projectKeyVersion: 1,
+        sourceFingerprint: "f".repeat(64),
+        encryptedProjectKey,
+        secrets: [{ key: "A_KEY", encryptedValue }],
+        ...sourceOverrides,
+      }),
+      approve: (args: ApprovalSubmission) => {
+        submission = args;
+        return { expiresAt: args.expiresAt };
+      },
+      approveProtectedRead: (args: { expiresAt: number }) => {
+        protectedApproval = args;
+        return { expiresAt: args.expiresAt };
+      },
+    };
+    const call = async (reference: FunctionReference<"query" | "mutation">, args: unknown) => {
+      const name = getFunctionName(reference).split(":")[1]!;
+      steps.push(name);
+      return answers[name]!(args as never);
+    };
+    spies.push(
+      spyOn(Date, "now").mockReturnValue(NOW),
+      spyOn(auth, "validateSession").mockImplementation(async () => {
+        steps.push("session");
+        return { isValid: true, isExpired: false } as Awaited<
+          ReturnType<typeof auth.validateSession>
+        >;
+      }),
+      spyOn(auth, "getPasswordFromStorage").mockImplementation(async () => {
+        steps.push("unlock");
+        return PASSWORD;
+      }),
+      spyOn(apiModule, "getApi").mockReturnValue({
+        withClient: (run: (client: unknown) => unknown) => run({ query: call, mutation: call }),
+        getFullUser: async () => account,
+      } as unknown as apiModule.ProtectedApi),
+      spyOn(consent, "readTicket").mockImplementation(async () => {
+        steps.push("ticket");
+        return TICKET;
+      }),
+      spyOn(consent, "requestDesktopConsent").mockImplementation(async (action, ticket) => {
+        steps.push("consent");
+        asked.push([action, ticket]);
+        if (refusal) throw refusal;
+      }),
+      spyOn(telemetry, "exitWithTelemetry").mockImplementation(async (code) => {
+        exits.push(code);
+        return undefined as never;
+      }),
+      spyOn(console, "log").mockImplementation((text: unknown) => {
+        stdout.push(String(text));
+      }),
+      spyOn(console, "error").mockImplementation((text: unknown) => {
+        stderr += String(text);
+      }),
+      spyOn(process.stderr, "write").mockImplementation((chunk: unknown) => {
+        stderr += String(chunk);
+        return true;
+      }),
+    );
+  });
+
+  afterEach(() => {
+    for (const spy of spies.splice(0)) spy.mockRestore();
+    VARIABLES.forEach((name, index) => {
+      const value = savedEnv[index];
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    });
+  });
+
+  /** Runs the command and returns its one document. Nothing else may be printed. */
+  async function run(options: AccessApproveOptions) {
+    steps = [];
+    await accessApprove("req_1", options);
+    expect(stderr).toBe("");
+    expect(stdout).toHaveLength(1);
+    const text = stdout.splice(0)[0]!;
+    for (const secret of [VALUE, TICKET, PASSWORD, encryptedValue, encryptedProjectKey]) {
+      expect(text).not.toContain(secret);
+    }
+    return JSON.parse(text);
+  }
+
+  async function failure(options: AccessApproveOptions) {
+    const document = await run(options);
+    expect(exits.splice(0)).toEqual([1]);
+    expect(Object.keys(document)).toEqual(["error"]);
+    return document.error;
+  }
+
+  function useProtectedRead() {
+    Object.assign(review.request, { kind: "protected_read", keys: [], allKeys: true });
+  }
+
+  test("--review prints the action, asks nothing and changes nothing", async () => {
+    expect(await run(REVIEW)).toEqual({
+      action: {
+        kind: "access.approve",
+        requestId: "req_1",
+        requestKind: "secrets",
+        projectId: "proj_1",
+        projectName: "Shop",
+        requesterId: "user_1",
+        requesterEmail: "r@example.invalid",
+        requesterName: "R",
+        recipientKeyFingerprint: fingerprint,
+        environmentId: "env_1",
+        environment: "development",
+        folderId: "folder_1",
+        folder: "api",
+        requestedEnvironment: "Dev",
+        requestedFolder: "API",
+        keys: ["A_KEY"],
+        allKeys: false,
+        durationMs: HOUR_MS,
+        reason: "INC-123",
+        projectKeyVersion: 1,
+      },
+    });
+    expect(steps).toEqual(["session", "getForReview"]);
+    expect(exits).toEqual([]);
+  });
+
+  test("--desktop asks once about what --review printed, then approves", async () => {
+    const { action } = await run(REVIEW);
+    expect(await run(DESKTOP)).toEqual({
+      id: "req_1",
+      status: "approved",
+      projectId: "proj_1",
+      environment: "development",
+      folder: "api",
+      keys: ["A_KEY"],
+      allKeys: false,
+      expiresAt: "2027-01-02T04:04:05.000Z",
+    });
+    expect(asked).toEqual([[action, TICKET]]);
+    expect(JSON.stringify(asked[0]![0])).toBe(JSON.stringify(action));
+    expect(steps).toEqual([
+      "ticket",
+      "session",
+      "getForReview",
+      "consent",
+      "getApprovalSource",
+      "unlock",
+      "approve",
+    ]);
+    expect(submission).toMatchObject({ requestId: "req_1", expiresAt: NOW + HOUR_MS });
+    expect(exits).toEqual([]);
+  });
+
+  test("the success document has its keys in the agreed order", async () => {
+    expect(Object.keys(await run(DESKTOP))).toEqual([
+      "id",
+      "status",
+      "projectId",
+      "environment",
+      "folder",
+      "keys",
+      "allKeys",
+      "expiresAt",
+    ]);
+  });
+
+  test("a protected read is approved without unlocking a key", async () => {
+    useProtectedRead();
+    const { action } = await run(REVIEW);
+    expect(action).toMatchObject({ requestKind: "protected_read", keys: [], allKeys: true });
+    expect(await run(DESKTOP)).toMatchObject({ status: "approved", keys: [], allKeys: true });
+    expect(asked).toEqual([[action, TICKET]]);
+    expect(steps).toEqual(["ticket", "session", "getForReview", "consent", "approveProtectedRead"]);
+    expect(protectedApproval).toEqual({
+      requestId: "req_1",
+      expiresAt: NOW + HOUR_MS,
+      environmentId: "env_1",
+      folderId: "folder_1",
+    });
+  });
+
+  test("--duration changes what is reviewed, asked and approved", async () => {
+    const duration = "30m";
+    const { action } = await run({ ...REVIEW, duration });
+    expect(action.durationMs).toBe(HOUR_MS / 2);
+    expect(await run({ ...DESKTOP, duration })).toMatchObject({
+      expiresAt: "2027-01-02T03:34:05.000Z",
+    });
+    expect(asked[0]![0]).toEqual(action);
+    expect(submission!.expiresAt).toBe(NOW + HOUR_MS / 2);
+  });
+
+  test("an invalid --duration is refused before any request", async () => {
+    for (const options of [REVIEW, DESKTOP]) {
+      expect((await failure({ ...options, duration: "99h" })).code).toBe("invalid_option");
+      expect(steps).not.toContain("getForReview");
+    }
+  });
+
+  test.each<JsonErrorCode>([
+    "desktop_unavailable",
+    "desktop_unsupported",
+    "approval_busy",
+    "approval_failed",
+    "ticket_rejected",
+    "review_changed",
+  ])("the refusal %s passes through and approves nothing", async (code) => {
+    refusal = new consent.DesktopConsentError("The text of the refusal.", code);
+    expect(await failure(DESKTOP)).toEqual({ code, message: "The text of the refusal." });
+    expect(steps).toEqual(["ticket", "session", "getForReview", "consent"]);
+    useProtectedRead();
+    expect((await failure(DESKTOP)).code).toBe(code);
+    expect(steps).toEqual(["ticket", "session", "getForReview", "consent"]);
+  });
+
+  test("a source that changed after consent is review_changed", async () => {
+    sourceOverrides = { environmentName: "production" };
+    expect(await failure(DESKTOP)).toEqual({
+      code: "review_changed",
+      message: "The request changed between review and approval. Run `relic access approve` again.",
+    });
+    expect(steps).not.toContain("unlock");
+    expect(steps).not.toContain("approve");
+  });
+
+  test("a change that the server finds at the approval is review_changed too", async () => {
+    const refuse = (message: string) => () => {
+      throw new ConvexError({ code: "INVALID_RESOURCE_STATE", message, reviewChanged: true });
+    };
+    answers.approve = refuse("The selected secrets changed during review. Run approve again.");
+    expect(await failure(DESKTOP)).toEqual({
+      code: "review_changed",
+      message: "The selected secrets changed during review. Run approve again.",
+    });
+
+    useProtectedRead();
+    answers.approveProtectedRead = refuse("The requested location changed during review.");
+    expect((await failure(DESKTOP)).code).toBe("review_changed");
+
+    // The same server code without the marker is another refusal, and stays `failed`.
+    answers.approveProtectedRead = () => {
+      throw new ConvexError({ code: "INVALID_RESOURCE_STATE", message: "No longer protected." });
+    };
+    expect(await failure(DESKTOP)).toEqual({ code: "failed", message: "No longer protected." });
+  });
+
+  test("a request that can't be approved is refused before consent", async () => {
+    review.request.status = "denied";
+    for (const options of [REVIEW, DESKTOP]) {
+      expect(await failure(options)).toEqual({
+        code: "failed",
+        message: "This request is denied; only pending requests can be approved",
+      });
+    }
+    expect(asked).toEqual([]);
+  });
+
+  test.each<[AccessApproveOptions, JsonErrorCode]>([
+    [{ review: true, desktop: true, stdin: true, json: true }, "invalid_option"],
+    [{ review: true, stdin: true, json: true }, "invalid_option"],
+    [{ json: true }, "invalid_option"],
+    [{ desktop: true, json: true }, "approval_required"],
+  ])("refuses the flags %p", async (options, code) => {
+    expect((await failure(options)).code).toBe(code);
+    expect(steps).toEqual([]);
+  });
+
+  test.each<[AccessApproveOptions, string]>([
+    [{ review: true }, "--review needs --json."],
+    [{ desktop: true }, "--desktop needs --json."],
+    [{ desktop: true, stdin: true }, "--desktop needs --json."],
+    [{ stdin: true }, "--stdin needs --desktop."],
+  ])("refuses the flags %p as text, because --json is missing", async (options, message) => {
+    await accessApprove("req_1", options);
+    expect(unstyled(stderr)).toContain(message);
+    expect(stdout).toEqual([]);
+    expect(exits).toEqual([1]);
+    expect(steps).toEqual([]);
+  });
+
+  test.each(["CI", "RELIC_API_KEY", "RELIC_SERVICE_TOKEN"])(
+    "--desktop is refused with %s before the ticket is read",
+    async (name) => {
+      process.env[name] = "synthetic";
+      expect((await failure(DESKTOP)).code).toBe("invalid_option");
+      expect(steps).toEqual([]);
+    },
+  );
+
+  test("without the new flags a pipe is refused with the text it always had", async () => {
+    const isTTY = Object.getOwnPropertyDescriptor(process.stdin, "isTTY");
+    Object.defineProperty(process.stdin, "isTTY", { value: false, configurable: true });
+    try {
+      await accessApprove("req_1", {});
+    } finally {
+      if (isTTY) Object.defineProperty(process.stdin, "isTTY", isTTY);
+      else Reflect.deleteProperty(process.stdin, "isTTY");
+    }
+    expect(unstyled(stderr).replace(/\s+/g, " ")).toContain(
+      "Approving access needs a person at an interactive terminal. Run this command yourself.",
+    );
+    expect(stdout).toEqual([]);
+    expect(exits).toEqual([1]);
+    expect(steps).toEqual(["session"]);
+  });
+
+  test("the parser takes the arguments the way the app passes them", async () => {
+    const { calls, parse } = setup();
+    await parse("access", "approve", "--duration=30m", "--review", "--json", "--", "-req");
+    await parse("access", "approve", "--desktop", "--stdin", "--json", "--", "req_1");
+    expect(plain(calls)).toEqual([
+      ["approve", "-req", { duration: "30m", review: true, json: true }],
+      ["approve", "req_1", { desktop: true, stdin: true, json: true }],
+    ]);
+  });
+});
+
 describe("through the real parser", () => {
-  test.each(["access protect --json -e dev --project p", "access deny --json x"])(
+  test.each([
+    "access protect --json -e dev --project p",
+    "access deny --json x",
+    "access approve --duration=30m --review --json -- x",
+  ])(
     "relic %s needs a login",
     async (line) => {
       const home = await mkdtemp(join(tmpdir(), "relic-access-cmd-"));

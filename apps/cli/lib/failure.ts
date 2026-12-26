@@ -151,6 +151,11 @@ export function serverRefusal(err: unknown): Failure | null {
   return failure;
 }
 
+/** The server found that what was reviewed is no longer current, at the approval or the publication. */
+export function changedSinceReview(err: unknown): boolean {
+  return serverErrorData(err)?.reviewChanged === true;
+}
+
 /**
  * Any error as a code and a message for the `--json` envelope: a shared failure first, then
  * an error that carries its own code and details, then the backend's code, then `failed`.

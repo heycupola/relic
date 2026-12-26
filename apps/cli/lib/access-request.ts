@@ -178,7 +178,12 @@ export interface AccessRequestApi {
   getForReview(requestId: string): Promise<AccessReview>;
   getApprovalSource(requestId: string): Promise<ApprovalSource>;
   approve(submission: ApprovalSubmission): Promise<{ expiresAt: number }>;
-  approveProtectedRead(requestId: string, expiresAt: number): Promise<{ expiresAt: number }>;
+  /** `reviewed` is the location the approver saw, so the server refuses any other. */
+  approveProtectedRead(
+    requestId: string,
+    expiresAt: number,
+    reviewed: { environmentId: string; folderId: string | null },
+  ): Promise<{ expiresAt: number }>;
   deny(requestId: string): Promise<{ status: "denied" }>;
   revoke(requestId: string): Promise<{ status: "denied" | "revoked" | "cancelled" }>;
   fetchGrant(requestId: string): Promise<FetchGrantResult>;
@@ -210,9 +215,14 @@ export function createAccessRequestApi(provider: ClientProvider): AccessRequestA
           folderId: submission.folderId as Id<"folder"> | undefined,
         }),
       ),
-    approveProtectedRead: (requestId, expiresAt) =>
+    approveProtectedRead: (requestId, expiresAt, reviewed) =>
       provider.withClient((client) =>
-        client.mutation(functions.approveProtectedRead, { requestId, expiresAt }),
+        client.mutation(functions.approveProtectedRead, {
+          requestId,
+          expiresAt,
+          environmentId: reviewed.environmentId as Id<"environment">,
+          folderId: (reviewed.folderId ?? undefined) as Id<"folder"> | undefined,
+        }),
       ),
     deny: (requestId) =>
       provider.withClient((client) => client.mutation(functions.deny, { requestId })),
@@ -558,6 +568,52 @@ export async function prepareReview(deps: AccessDeps, requestId: string): Promis
   };
 }
 
+/** The verified review with the duration that an approval grants: the approver's, or the requested one. */
+export async function prepareApproval(
+  deps: AccessDeps,
+  requestId: string,
+  grantDurationMs?: number,
+): Promise<VerifiedReview & { durationMs: number }> {
+  const verified = await prepareReview(deps, requestId);
+  const durationMs = grantDurationMs ?? verified.review.request.requestedDurationMs;
+  if (!isValidGrantDuration(durationMs)) throw new AccessRequestError("Invalid grant duration");
+  return { ...verified, durationMs };
+}
+
+/**
+ * What Relic Desktop shows and then confirms. `--review` and `--desktop` both use this, because
+ * the app compares the two field by field and refuses any other field.
+ */
+export function toApproveAction({
+  review,
+  recipientKeyFingerprint,
+  durationMs,
+}: VerifiedReview & { durationMs: number }) {
+  const { request, source, projectKeyVersion } = review;
+  return {
+    kind: "access.approve",
+    requestId: request.id,
+    requestKind: request.kind ?? "secrets",
+    projectId: request.projectId,
+    projectName: request.projectName,
+    requesterId: request.requester.id,
+    requesterEmail: request.requester.email,
+    requesterName: request.requester.name ?? null,
+    recipientKeyFingerprint,
+    environmentId: source.environmentId,
+    environment: source.environmentName,
+    folderId: source.folderId ?? null,
+    folder: source.folderName ?? null,
+    requestedEnvironment: request.environment,
+    requestedFolder: request.folder ?? null,
+    keys: [...request.keys].sort(),
+    allKeys: request.allKeys === true,
+    durationMs,
+    reason: request.reason ?? null,
+    projectKeyVersion,
+  };
+}
+
 export type ApproveOutcome =
   | { approved: false }
   | { approved: true; expiresAt: number; keyCount: number };
@@ -574,15 +630,21 @@ export async function approveAccessRequest(
     confirm(review: VerifiedReview & { durationMs: number }): Promise<boolean>;
   },
 ): Promise<ApproveOutcome> {
-  const verified = await prepareReview(deps, requestId);
+  const verified = await prepareApproval(deps, requestId, options.durationMs);
+  const { durationMs } = verified;
   const { request } = verified.review;
-  const durationMs = options.durationMs ?? request.requestedDurationMs;
-  if (!isValidGrantDuration(durationMs)) throw new AccessRequestError("Invalid grant duration");
 
-  if (!(await options.confirm({ ...verified, durationMs }))) return { approved: false };
+  if (!(await options.confirm(verified))) return { approved: false };
 
   if (request.kind === "protected_read") {
-    const result = await deps.api.approveProtectedRead(request.id, deps.now() + durationMs);
+    const { environmentId, folderId } = verified.review.source;
+    // `prepareReview` refused a review without an environment.
+    const reviewed = { environmentId: environmentId!, folderId };
+    const result = await deps.api.approveProtectedRead(
+      request.id,
+      deps.now() + durationMs,
+      reviewed,
+    );
     return {
       approved: true,
       expiresAt: result.expiresAt,
