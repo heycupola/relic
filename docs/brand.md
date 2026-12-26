@@ -15,4 +15,4 @@ The mark is a Greek key, an ancient pattern named after the Meander river. One l
 - Use one colour. Do not add gradients, shadows, or 3D effects, and do not rotate or mirror the mark.
 - The word is Geist Medium with -0.03em tracking, stored as outlines.
 
-These places keep their own copy: `apps/docs/assets`, `apps/browser-extension`, `apps/vscode-extension/images`, `RelicGlyphShape` in the desktop app, and the share card in `apps/og-worker`. Emails load `relic-logo-dark.png` from the website.
+These places keep their own copy: `apps/docs/assets`, `apps/browser-extension/icons`, `apps/vscode-extension/images`, `RelicGlyphShape` in the desktop app, and the share card in `apps/og-worker`. Emails load `relic-logo-dark.png` from the website.

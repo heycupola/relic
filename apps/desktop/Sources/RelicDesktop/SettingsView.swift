@@ -62,7 +62,7 @@ struct SettingsView: View {
                             Label("Not configured", systemImage: "questionmark.circle").foregroundStyle(.secondary)
                         }
                         Spacer()
-                        if isValidating { ProgressView().controlSize(.small) }
+                        if isValidating { DotSpinner(shape: .bits, label: "Checking") }
                         if settings.trustedExecutable != nil {
                             Button("Forget", role: .destructive) {
                                 environment.trust(nil)

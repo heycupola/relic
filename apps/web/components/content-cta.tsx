@@ -5,15 +5,16 @@ import Link from "next/link";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
 import { primaryButton } from "@/lib/styles";
-import { Installer } from "./installer";
+import { type InstallPlace, Installer } from "./installer";
 import { SectionWrapper } from "./section-wrapper";
 
 interface ContentCtaProps {
   titleId: MessageKey;
   descriptionId: MessageKey;
+  place: InstallPlace;
 }
 
-export function ContentCta({ titleId, descriptionId }: ContentCtaProps) {
+export function ContentCta({ titleId, descriptionId, place }: ContentCtaProps) {
   const { t } = useI18n();
 
   return (
@@ -34,7 +35,7 @@ export function ContentCta({ titleId, descriptionId }: ContentCtaProps) {
             <ArrowRight className="size-4 shrink-0 rtl:rotate-180" aria-hidden="true" />
           </Link>
         </div>
-        <Installer />
+        <Installer place={place} />
       </div>
     </SectionWrapper>
   );

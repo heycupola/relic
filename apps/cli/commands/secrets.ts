@@ -41,6 +41,7 @@ import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { findByIdOrName } from "../lib/location";
 import { type Profile, projectProfile, readProfile } from "../lib/profiles";
 import ora from "../lib/spinner";
+import { stdinChunks } from "../lib/stdin";
 import { exitWithTelemetry } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
 import * as ui from "../lib/ui";
@@ -617,7 +618,7 @@ function requireValueOfType(value: string, type: SecretValueType): void {
 async function readStdinValue(maxBytes: number): Promise<string> {
   const chunks: Uint8Array[] = [];
   let total = 0;
-  for await (const chunk of process.stdin) {
+  for await (const chunk of stdinChunks()) {
     const bytes = typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
     total += bytes.byteLength;
     if (total > maxBytes) {

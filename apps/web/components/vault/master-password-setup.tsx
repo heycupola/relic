@@ -1,9 +1,10 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { Check, Circle, Eye, EyeOff, LoaderCircle, ShieldCheck } from "lucide-react";
+import { Check, Circle, Eye, EyeOff, ShieldCheck } from "lucide-react";
 import { useId, useState } from "react";
 import { dashboardInput, DashboardCard } from "@/components/dashboard/primitives";
+import { DotSpinner } from "@/components/dot-spinner";
 import { type MessageKey, useI18n } from "@/lib/i18n";
 import { vaultErrorMessage } from "@/lib/vault-errors";
 import { focusRing, primaryButton } from "@/lib/styles";
@@ -178,7 +179,7 @@ export function MasterPasswordSetup({ onCreate, onCreated }: MasterPasswordSetup
           aria-busy={busy}
           className={`inline-flex w-full items-center justify-center gap-2 min-h-11 px-5 text-sm sm:w-auto ${primaryButton}`}
         >
-          {busy && <LoaderCircle className="size-4 motion-safe:animate-spin" aria-hidden="true" />}
+          {busy && <DotSpinner shape="lock" />}
           {t(busy ? "vault.creatingKeys" : "vault.createPassword")}
         </button>
       </form>

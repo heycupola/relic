@@ -28,6 +28,7 @@ import {
 import { type Failure, toFailure, toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import ora from "../lib/spinner";
+import { stdinChunks } from "../lib/stdin";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 const MAX_PASSWORD_INPUT_BYTES = 16 * 1024;
@@ -159,7 +160,7 @@ export const defaultPasswordDeps: PasswordCommandDeps = {
   promptInput: defaultPromptInput,
   promptPassword: defaultPromptPassword,
   stdinIsTTY: () => !!process.stdin.isTTY,
-  readStdin: (maxBytes) => readBoundedStdin(process.stdin, maxBytes),
+  readStdin: (maxBytes) => readBoundedStdin(stdinChunks(), maxBytes),
   now: () => Date.now(),
   exit: exitWithTelemetry,
 };

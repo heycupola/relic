@@ -122,7 +122,7 @@ struct AddCredentialView: View {
                 Button("Cancel", action: cancel)
                 Spacer()
                 if store.isSaving {
-                    ProgressView().controlSize(.small).accessibilityLabel("Saving")
+                    DotSpinner(shape: .lock, label: "Saving")
                 }
                 Button(action: save) {
                     HStack(spacing: 6) {
