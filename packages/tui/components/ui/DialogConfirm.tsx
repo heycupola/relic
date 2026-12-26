@@ -2,20 +2,28 @@
 import { useKeyboard } from "@opentui/react";
 import { useTheme } from "../../theme/context";
 import { Dialog, useDialogLayout } from "./Dialog";
-import { cells } from "./segments";
+import { breakText, cells, printable } from "./segments";
 
-/** Breaks a sentence into lines of at most `width` cells, at spaces. */
+/**
+ * Breaks a sentence into lines of at most `width` cells, at spaces. A word that is longer than a
+ * line, such as a link, is broken where the line is full. Every line is safe to draw.
+ */
 export function wrapText(text: string, width: number): string[] {
   const lines: string[] = [];
-  for (const paragraph of text.split("\n")) {
+  for (const paragraph of text.split(/\r?\n/)) {
     let line = "";
-    for (const word of paragraph.split(" ")) {
+    for (const word of printable(paragraph).split(" ")) {
       const next = line ? `${line} ${word}` : word;
       if (cells(next) > width && line) {
         lines.push(line);
         line = word;
       } else {
         line = next;
+      }
+      if (cells(line) > width) {
+        const parts = breakText(line, width);
+        line = parts.pop() ?? "";
+        lines.push(...parts);
       }
     }
     lines.push(line);

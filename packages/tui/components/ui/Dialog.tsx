@@ -3,7 +3,7 @@ import { useTerminalDimensions } from "@opentui/react";
 import type { ReactNode } from "react";
 import { useTheme } from "../../theme/context";
 import { fitHints, type Hint, Hints } from "./Hints";
-import { clip } from "./segments";
+import { cells, clip, printable } from "./segments";
 
 /** Columns between the edge of a dialog and what is in it. */
 export const DIALOG_PAD = 2;
@@ -22,6 +22,15 @@ export interface DialogLayout {
 }
 
 /**
+ * Rows a dialog leaves free at the top and at the bottom of the terminal. A short terminal
+ * gives a tall dialog all but one row at each end. A tall one keeps up to three, so the page's
+ * header and footer stay whole around the dialog instead of showing at its sides.
+ */
+function edgeRows(height: number): number {
+  return Math.max(1, Math.min(3, Math.floor((height - 24) / 3)));
+}
+
+/**
  * Where a dialog goes and how much of what it asks for it gets. It hangs a quarter down the
  * terminal and moves up before its body is cut. Ask for the rows of the dialog at its largest,
  * so it keeps its size while it is open.
@@ -32,11 +41,12 @@ export function dialogLayout(
 ): DialogLayout {
   // Padding, title and the row under it, plus the hints and the row over them.
   const chrome = 4 + (want.hints === false ? 0 : 2);
+  const edge = edgeRows(terminal.height);
   const width = Math.max(24, Math.min(want.width ?? DIALOG_WIDTH, terminal.width - 4));
-  const rows = Math.max(1, Math.min(want.rows, terminal.height - chrome - 2));
+  const rows = Math.max(1, Math.min(want.rows, terminal.height - chrome - edge * 2));
   const top = Math.max(
     0,
-    Math.min(Math.floor(terminal.height / 4), terminal.height - chrome - rows - 1),
+    Math.min(Math.floor(terminal.height / 4), terminal.height - chrome - rows - edge),
   );
   return { width, inner: width - DIALOG_PAD * 2, rows, top };
 }
@@ -85,10 +95,10 @@ export function Dialog({ title, aside = "esc", layout, hints, children }: Dialog
       >
         <box height={1} flexDirection="row" justifyContent="space-between">
           <text fg={theme.text} wrapMode="none">
-            <b>{clip(title, layout.inner - aside.length - 2)}</b>
+            <b>{clip(title, layout.inner - cells(aside) - 2)}</b>
           </text>
           <text fg={theme.muted} wrapMode="none">
-            {aside}
+            {printable(aside)}
           </text>
         </box>
         <box height={1} />

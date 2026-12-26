@@ -4,7 +4,7 @@ import { createContext, type ReactNode, useContext } from "react";
 import { useTheme } from "../../theme/context";
 import type { Tone } from "../../theme/types";
 import { fitHints, type Hint, Hints } from "./Hints";
-import { cells, clip } from "./segments";
+import { cells, clip, printable } from "./segments";
 
 /** Columns kept free at the left and right edge of every screen. */
 export const PAD_X = 2;
@@ -106,12 +106,14 @@ export function Shell({
   // The right end of the footer gives way to the hints: first the version goes, then the email.
   // The plan is the last to go.
   const email = info.email ? clip(info.email, Math.max(8, Math.floor(bodyWidth / 3))) : "";
+  const planName = info.planName && printable(info.planName);
+  const version = info.version && printable(info.version);
   const pinned = palette ? [PALETTE_HINT] : [];
   const wanted = Math.min(hints.length, MIN_HINTS) + pinned.length;
   const accounts = [
-    { email, planName: info.planName, version: info.version },
-    { email, planName: info.planName, version: undefined },
-    { email: "", planName: info.planName, version: undefined },
+    { email, planName, version },
+    { email, planName, version: undefined },
+    { email: "", planName, version: undefined },
     { email: "", planName: undefined, version: undefined },
   ];
   let account = accounts[0]!;
@@ -163,7 +165,7 @@ export function Shell({
             {badges.map((badge, index) => (
               <span key={badge.text}>
                 {index > 0 && <span fg={theme.dim}> · </span>}
-                <span fg={theme[badge.tone]}>{badge.text}</span>
+                <span fg={theme[badge.tone]}>{printable(badge.text)}</span>
               </span>
             ))}
           </text>

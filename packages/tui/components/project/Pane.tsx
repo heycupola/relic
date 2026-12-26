@@ -21,9 +21,11 @@ interface PaneProps<T> {
   count?: string;
   focused: boolean;
   filter: PaneFilter | null;
+  /** A dialog is open over the pane and takes the keys. */
+  covered: boolean;
   onFilterChange: (query: string) => void;
   /** Enter in the filter: the list keeps the filter and takes the keys again. */
-  onFilterKeep: () => void;
+  onFilterKeep: (query: string) => void;
   onFilterClear: () => void;
   /** The data of the list is on the way. */
   loading: boolean;
@@ -49,6 +51,7 @@ export function Pane<T>({
   count,
   focused,
   filter,
+  covered,
   onFilterChange,
   onFilterKeep,
   onFilterClear,
@@ -72,7 +75,9 @@ export function Pane<T>({
           prefix="/"
           placeholder="Filter"
           maxLength={FILTER_MAX_LENGTH}
-          focused={filter.typing}
+          // A resize can mount the pane again while its list is filtered.
+          initialValue={filter.query}
+          focused={filter.typing && !covered}
           allowEmpty
           resubmit
           onChange={onFilterChange}

@@ -421,6 +421,7 @@ export function HomePage() {
     [selectedProject, canManage],
   );
 
+  const covered = dialog.kind !== "none" || payment.isModalOpen || proNotice.visible;
   const busy = isProcessing || loading.anyLoading();
   const hints: Hint[] = filter?.editing
     ? [
@@ -470,7 +471,7 @@ export function HomePage() {
                 prefix="/"
                 placeholder="Filter projects"
                 maxLength={CHAR_LIMITS.envName}
-                focused={filter.editing}
+                focused={filter.editing && !covered}
                 allowEmpty
                 resubmit
                 onChange={(value) =>

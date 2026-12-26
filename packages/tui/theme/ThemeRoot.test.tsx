@@ -37,19 +37,23 @@ function Probe() {
 }
 
 async function renderRoot(props: Partial<ComponentProps<typeof ThemeRoot>> = {}) {
-  setup = await testRender(
-    <ThemeRoot
-      theme="relic"
-      modePreference="auto"
-      terminalMode="dark"
-      directory={directory}
-      {...props}
-    >
-      <Probe />
-    </ThemeRoot>,
-    { width: 60, height: 20 },
-  );
-  return setup;
+  let rendered!: Awaited<ReturnType<typeof testRender>>;
+  await act(async () => {
+    rendered = await testRender(
+      <ThemeRoot
+        theme="relic"
+        modePreference="auto"
+        terminalMode="dark"
+        directory={directory}
+        {...props}
+      >
+        <Probe />
+      </ThemeRoot>,
+      { width: 60, height: 20 },
+    );
+  });
+  setup = rendered;
+  return rendered;
 }
 
 beforeEach(() => {
@@ -57,7 +61,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
-  setup?.renderer.destroy();
+  act(() => setup?.renderer.destroy());
   setup = null;
   rmSync(directory, { recursive: true, force: true });
 });
@@ -89,7 +93,7 @@ test("auto follows the terminal, and a fixed mode does not", async () => {
   act(() => void auto.renderer.emit(CliRenderEvents.THEME_MODE, "light"));
   expect(theme).toBe(relic.light);
   expect(controls.mode).toBe("light");
-  auto.renderer.destroy();
+  act(() => auto.renderer.destroy());
 
   const fixed = await renderRoot({ modePreference: "dark" });
   act(() => void fixed.renderer.emit(CliRenderEvents.THEME_MODE, "light"));
@@ -112,22 +116,26 @@ test("system asks for the palette when it is first shown", async () => {
 
 test("a dialog of the system theme shades the page in the terminal's own colors", async () => {
   const system = systemTheme(LIGHT_TERMINAL)!;
-  setup = await testRender(
-    <ThemeProvider theme={system}>
-      <Shell breadcrumb={["api"]}>
-        <text fg={system.text}>page</text>
-      </Shell>
-      <Dialog
-        title="Theme"
-        layout={dialogLayout({ width: 60, height: 20 }, { rows: 3, width: 30 })}
-      >
-        <text fg={system.text}>inside</text>
-      </Dialog>
-    </ThemeProvider>,
-    { width: 60, height: 20 },
-  );
-  await setup.renderOnce();
-  const spans = setup.captureSpans().lines.flatMap((line) => line.spans);
+  let rendered!: Awaited<ReturnType<typeof testRender>>;
+  await act(async () => {
+    rendered = await testRender(
+      <ThemeProvider theme={system}>
+        <Shell breadcrumb={["api"]}>
+          <text fg={system.text}>page</text>
+        </Shell>
+        <Dialog
+          title="Theme"
+          layout={dialogLayout({ width: 60, height: 20 }, { rows: 3, width: 30 })}
+        >
+          <text fg={system.text}>inside</text>
+        </Dialog>
+      </ThemeProvider>,
+      { width: 60, height: 20 },
+    );
+  });
+  setup = rendered;
+  await rendered.renderOnce();
+  const spans = rendered.captureSpans().lines.flatMap((line) => line.spans);
   const find = (text: string) => spans.find((span) => span.text.includes(text))!;
 
   expect(find("inside").bg.toInts()).toEqual(parseColor(system.panel).toInts());

@@ -1,6 +1,7 @@
 import { extractErrorMessage } from "@repo/auth";
 import type { Tone } from "../../theme/types";
 import type { ProjectStatus, ViewLevel } from "../../types/models";
+import { cells } from "../ui/segments";
 
 export interface ProjectNotice {
   text: string;
@@ -8,6 +9,10 @@ export interface ProjectNotice {
 }
 
 interface NoticeContext {
+  /** The rows on the screen are from an earlier load, because the last one failed. */
+  reloadFailed: boolean;
+  /** The cells of the line. Left out, the line is taken to be long enough. */
+  width?: number;
   status: ProjectStatus;
   isOwner: boolean;
   /** The person's plan lets them write. */
@@ -20,10 +25,17 @@ interface NoticeContext {
 }
 
 /**
- * The one line under the header: what stops this person here, or what waits for them. What they
- * can act on comes first, and a project that is read-only for everyone says only that.
+ * The one line under the header: what stops this person here, or what waits for them. Rows that
+ * may be old come before everything else. Then what they can act on comes first, and a project
+ * that is read-only for everyone says only that.
  */
 export function projectNotice(context: NoticeContext): ProjectNotice | null {
+  if (context.reloadFailed) {
+    return {
+      text: "Could not load the latest secrets. Open the environment again to retry.",
+      tone: "error",
+    };
+  }
   if (context.status === "archived") {
     return { text: "This project is archived and read-only.", tone: "warning" };
   }
@@ -47,7 +59,12 @@ export function projectNotice(context: NoticeContext): ProjectNotice | null {
         : `${context.waitingMembers} members are waiting for access. Press a to approve them.`,
     );
   }
-  if (waiting.length > 0) return { text: waiting.join("  "), tone: "warning" };
+  if (waiting.length > 0) {
+    const all = waiting.join("  ");
+    // Where both do not fit, the second shows once the first is done. A cut one says nothing.
+    const fits = context.width === undefined || cells(all) <= context.width;
+    return { text: fits ? all : waiting[0]!, tone: "warning" };
+  }
 
   if (context.isViewer) {
     return {

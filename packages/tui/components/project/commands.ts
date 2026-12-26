@@ -35,13 +35,15 @@ export interface CommandContext {
   canManage: boolean;
   waitingMembers: number;
   pendingRotation: boolean;
+  /** The rows are from an earlier load, so they are not edited: saving would write them back. */
+  reloadFailed: boolean;
 }
 
 type Command = SelectOption<CommandId>;
 
 /** The commands of the project screen, for where the focus is. The key that does the same is at the right. */
 export function projectCommands(context: CommandContext): Command[] {
-  const { viewLevel, selected, readOnly, restricted } = context;
+  const { viewLevel, selected, readOnly, restricted, reloadFailed } = context;
   const commands: Command[] = [];
   const add = (group: string, value: CommandId, title: string, aside?: string, disabled = false) =>
     commands.push({ value, title, aside, group, disabled });
@@ -55,7 +57,7 @@ export function projectCommands(context: CommandContext): Command[] {
       add("Environments", "policy", "Set rotation policy", "r", readOnly);
     }
   } else {
-    add("Secrets", "edit", "Edit secrets", "e", readOnly);
+    add("Secrets", "edit", "Edit secrets", "e", readOnly || reloadFailed);
     add("Secrets", "values", context.showSecrets ? "Hide values" : "Show values", "v");
     if (selected?.type === "secret") {
       add("Secrets", "copy", "Copy value", "y");
@@ -117,7 +119,7 @@ export function projectHints(context: HintContext): Hint[] {
     hints.push(hint("d", "delete", readOnly || !selected));
   } else {
     if (selected?.type === "folder") hints.push(hint("enter", "open"));
-    hints.push(hint("e", "edit", readOnly));
+    hints.push(hint("e", "edit", readOnly || context.reloadFailed));
     hints.push(hint("v", context.showSecrets ? "hide values" : "show values"));
     if (selected?.type === "secret") {
       hints.push(hint("y", "copy"), hint("t", "history"));

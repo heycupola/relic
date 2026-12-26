@@ -1,14 +1,24 @@
 /** @jsxImportSource @opentui/react */
 import { useTheme } from "../../theme/context";
 import type { Theme } from "../../theme/types";
-import { clipSegs, type Seg, segsWidth } from "./segments";
+import { cells, clip, clipSegs, type Seg, segsWidth } from "./segments";
 
 export interface RowContent {
   left: Seg[];
-  /** Kept whole at the right edge; the left side is cut to make room. */
+  /** At the right edge. The left side is cut to make room for it, down to `MIN_LEFT` cells. */
   right?: Seg[];
   /** The whole row is drawn dim, for something that cannot be chosen. */
   disabled?: boolean;
+}
+
+/** Cells between the two sides of a line. */
+export const SIDE_GAP = 2;
+/** What the left side of a row keeps, or its own width when it is shorter. */
+export const MIN_LEFT = 12;
+
+/** The cells the right side of a row can take before the left side goes under its least width. */
+export function rightRoom(width: number, leftWidth: number): number {
+  return Math.max(0, width - 2 - SIDE_GAP - Math.min(MIN_LEFT, leftWidth));
 }
 
 interface RowProps extends RowContent {
@@ -61,8 +71,9 @@ export function Row({
 }: RowProps) {
   const theme = useTheme();
   const inner = Math.max(0, width - 2);
-  const rightWidth = segsWidth(right);
-  const leftRoom = Math.max(0, inner - (rightWidth > 0 ? rightWidth + 2 : 0));
+  const shownRight = clipSegs(right, rightRoom(width, segsWidth(left)));
+  const rightWidth = segsWidth(shownRight);
+  const leftRoom = Math.max(0, inner - (rightWidth > 0 ? rightWidth + SIDE_GAP : 0));
   const background = selected ? (focused ? theme.selection : theme.element) : undefined;
 
   return (
@@ -82,7 +93,7 @@ export function Row({
         disabled={disabled}
       />
       {rightWidth > 0 && (
-        <SegText segs={right} selected={selected} focused={focused} disabled={disabled} />
+        <SegText segs={shownRight} selected={selected} focused={focused} disabled={disabled} />
       )}
     </box>
   );
@@ -102,6 +113,9 @@ export function ListHead({
   focused?: boolean;
 }) {
   const theme = useTheme();
+  const inner = Math.max(0, width - 2);
+  const shownCount = clip(count ?? "", inner);
+  const labelRoom = inner - (shownCount ? cells(shownCount) + SIDE_GAP : 0);
   return (
     <box
       width={width}
@@ -112,11 +126,11 @@ export function ListHead({
       paddingRight={1}
     >
       <text fg={focused ? theme.text : theme.muted} wrapMode="none">
-        <b>{label}</b>
+        <b>{clip(label, labelRoom)}</b>
       </text>
-      {count && (
+      {shownCount && (
         <text fg={theme.muted} wrapMode="none">
-          {count}
+          {shownCount}
         </text>
       )}
     </box>
@@ -131,7 +145,8 @@ interface ScrollListProps<T> {
   width: number;
   height: number;
   focused?: boolean;
-  row: (item: T, index: number) => RowContent;
+  /** `width` is that of the row: the list's, less the thumb where there is one. */
+  row: (item: T, index: number, width: number) => RowContent;
   itemKey: (item: T) => string;
 }
 
@@ -161,7 +176,7 @@ export function ScrollList<T>({
         {visible.map((item, index) => (
           <Row
             key={itemKey(item)}
-            {...row(item, offset + index)}
+            {...row(item, offset + index, rowWidth)}
             width={rowWidth}
             selected={offset + index === selectedIndex}
             focused={focused}

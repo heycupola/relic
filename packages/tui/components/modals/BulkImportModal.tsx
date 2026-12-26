@@ -25,6 +25,8 @@ interface BulkImportModalProps {
   format: "env" | "json";
   validation: ValidationResult;
   collisions: CollisionInfo[];
+  /** Secrets that are left out of the text, because the editor cannot draw them safely. */
+  hiddenCount?: number;
   onContentChange: () => void;
 }
 
@@ -105,6 +107,7 @@ export function BulkImportModal({
   format,
   validation,
   collisions,
+  hiddenCount = 0,
   onContentChange,
 }: BulkImportModalProps) {
   const theme = useTheme();
@@ -146,10 +149,15 @@ export function BulkImportModal({
           collisions.length === 1 ? "was" : "were"
         } added elsewhere.`
       : null;
+  const hidden =
+    hiddenCount > 0
+      ? `${plural(hiddenCount, "secret")} with control characters ${
+          hiddenCount === 1 ? "is" : "are"
+        } not shown here.`
+      : null;
+  const says = problem ?? overwrites ?? hidden ?? "";
   // A long problem takes the row of the sentence under it as well. Both rows are always there.
-  const status = showsSentence
-    ? wrapText(problem ?? overwrites ?? "", layout.inner)
-    : [clip(problem ?? overwrites ?? "", layout.inner)];
+  const status = showsSentence ? wrapText(says, layout.inner) : [clip(says, layout.inner)];
   const second = status.length > 2 ? clip(status.slice(1).join(" "), layout.inner) : status[1];
   const statusColor = problem ? theme.error : theme.warning;
 

@@ -1,13 +1,13 @@
 /** @jsxImportSource @opentui/react */
 import { useKeyboard } from "@opentui/react";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTheme } from "../../theme/context";
 import { fuzzyFilter } from "../../utils/fuzzy";
 import { Dialog, useDialogLayout } from "./Dialog";
 import { Field } from "./Field";
 import type { Hint } from "./Hints";
 import { Row } from "./List";
-import type { Seg } from "./segments";
+import { clip, printable, type Seg } from "./segments";
 
 export interface SelectOption<T = string> {
   value: T;
@@ -52,6 +52,14 @@ function toLines<T>(options: readonly SelectOption<T>[], grouped: boolean): Line
 /** Options in the order `toLines` lists them, so an index means the same in both. */
 function inGroupOrder<T>(options: readonly SelectOption<T>[]): SelectOption<T>[] {
   return toLines(options, true).flatMap((line) => (line.kind === "option" ? [line.option] : []));
+}
+
+/** The options a query leaves, best match first. Without one they stay in their order. */
+function matching<T>(options: SelectOption<T>[], query: string): SelectOption<T>[] {
+  if (!query.trim()) return options;
+  return fuzzyFilter(options, query, (option) =>
+    [option.title, option.keywords, option.group].filter(Boolean).join(" "),
+  );
 }
 
 function step<T>(options: readonly SelectOption<T>[], from: number, by: number): number {
@@ -106,15 +114,7 @@ export function DialogSelect<T>({
   const filtering = query.trim().length > 0;
 
   const ordered = useMemo(() => inGroupOrder(options), [options]);
-  const shown = useMemo(
-    () =>
-      filtering
-        ? fuzzyFilter(ordered, query, (option) =>
-            [option.title, option.keywords, option.group].filter(Boolean).join(" "),
-          )
-        : ordered,
-    [ordered, query, filtering],
-  );
+  const shown = useMemo(() => matching(ordered, query), [ordered, query]);
   const lines = useMemo(() => toLines(shown, !filtering), [shown, filtering]);
   // The dialog is as tall as its whole list needs, so filtering does not resize it.
   const fullLength = useMemo(() => toLines(ordered, true).length, [ordered]);
@@ -122,32 +122,42 @@ export function DialogSelect<T>({
   const layout = useDialogLayout({ width, rows: head + fullLength });
   const listRows = Math.max(1, layout.rows - head);
 
-  const firstEnabled = useCallback(
-    (list: readonly SelectOption<T>[]) => {
-      const wanted = current === undefined ? -1 : list.findIndex((o) => o.value === current);
-      if (wanted >= 0 && !list[wanted]?.disabled) return wanted;
-      const first = list.findIndex((option) => !option.disabled);
-      return Math.max(0, first);
-    },
-    [current],
-  );
-  const [selected, setSelected] = useState(() => firstEnabled(ordered));
+  /** Where the highlight starts: the option in use, and in a search the best match. */
+  const startOf = (list: readonly SelectOption<T>[], search: string) => {
+    if (current !== undefined && !search.trim()) {
+      const inUse = list.findIndex((option) => option.value === current);
+      if (inUse >= 0 && !list[inUse]?.disabled) return inUse;
+    }
+    return Math.max(
+      0,
+      list.findIndex((option) => !option.disabled),
+    );
+  };
+  const [selected, setSelected] = useState(() => startOf(ordered, ""));
   const [offset, setOffset] = useState(0);
 
-  // A new query starts at its best match.
-  const lastQuery = useRef(query);
-  useEffect(() => {
-    if (lastQuery.current === query) return;
-    lastQuery.current = query;
-    setSelected(
-      filtering
-        ? Math.max(
-            0,
-            shown.findIndex((o) => !o.disabled),
-          )
-        : firstEnabled(shown),
-    );
-  }, [query, filtering, shown, firstEnabled]);
+  // Several keys can arrive before React renders. Each one starts from here, not from what the
+  // last render drew, so enter runs the option the keys before it led to.
+  const latest = useRef({ query, selected });
+  const highlight = (next: number) => {
+    latest.current.selected = next;
+    setSelected(next);
+  };
+  const search = (next: string) => {
+    if (next === latest.current.query) return;
+    latest.current.query = next;
+    setQuery(next);
+    highlight(startOf(matching(ordered, next), next));
+  };
+  const now = () => {
+    const list = matching(ordered, latest.current.query);
+    return { list, at: Math.min(latest.current.selected, Math.max(0, list.length - 1)) };
+  };
+  const choose = () => {
+    const { list, at } = now();
+    const option = list[at];
+    if (option && !option.disabled) onSelect(option);
+  };
 
   const index = Math.min(selected, Math.max(0, shown.length - 1));
   const selectedLine = lines.findIndex((line) => line.kind === "option" && line.index === index);
@@ -184,19 +194,23 @@ export function DialogSelect<T>({
     }
     const letters = !searchable && !key.ctrl && !key.meta;
     if (key.name === "up" || (key.ctrl && key.name === "p") || (letters && key.name === "k")) {
-      setSelected(step(shown, index, -1));
+      const { list, at } = now();
+      highlight(step(list, at, -1));
     } else if (
       key.name === "down" ||
       (key.ctrl && key.name === "n") ||
       (letters && key.name === "j")
     ) {
-      setSelected(step(shown, index, 1));
+      const { list, at } = now();
+      highlight(step(list, at, 1));
     } else if (key.name === "pageup") {
-      setSelected(step(shown, Math.max(1, index - listRows + 1), -1));
+      const { list, at } = now();
+      highlight(step(list, Math.max(1, at - listRows + 1), -1));
     } else if (key.name === "pagedown") {
-      setSelected(step(shown, Math.min(shown.length - 2, index + listRows - 1), 1));
+      const { list, at } = now();
+      highlight(step(list, Math.min(list.length - 2, at + listRows - 1), 1));
     } else if (key.name === "return" && !searchable) {
-      if (highlighted && !highlighted.disabled) onSelect(highlighted);
+      choose();
     }
   });
 
@@ -212,10 +226,8 @@ export function DialogSelect<T>({
             placeholder={placeholder}
             maxLength={60}
             allowEmpty
-            onChange={setQuery}
-            onSubmit={() => {
-              if (highlighted && !highlighted.disabled) onSelect(highlighted);
-            }}
+            onChange={search}
+            onSubmit={choose}
             onCancel={onClose}
             resubmit
           />
@@ -224,7 +236,9 @@ export function DialogSelect<T>({
       )}
       {shown.length === 0 ? (
         <box height={1} paddingLeft={1}>
-          <text fg={theme.muted}>{empty}</text>
+          <text fg={theme.muted} wrapMode="none">
+            {clip(empty, layout.inner - 1)}
+          </text>
         </box>
       ) : (
         visible.map((line, row) => {
@@ -233,7 +247,7 @@ export function DialogSelect<T>({
             return (
               <box key={`group:${line.label}`} height={1} paddingLeft={1}>
                 <text fg={theme.accent} wrapMode="none">
-                  <b>{line.label}</b>
+                  <b>{clip(line.label, layout.inner - 1)}</b>
                 </text>
               </box>
             );
@@ -248,7 +262,7 @@ export function DialogSelect<T>({
               key={`option:${String(option.value)}`}
               width={layout.inner}
               left={left}
-              right={option.aside ? [{ text: option.aside, tone: "muted" }] : []}
+              right={option.aside ? [{ text: printable(option.aside), tone: "muted" }] : []}
               selected={line.index === index}
               disabled={option.disabled}
             />

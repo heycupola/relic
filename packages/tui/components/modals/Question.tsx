@@ -2,7 +2,7 @@
 import { useTheme } from "../../theme/context";
 import type { DialogLayout } from "../ui/Dialog";
 import { wrapText } from "../ui/DialogConfirm";
-import { cells } from "../ui/segments";
+import { cells, printable } from "../ui/segments";
 
 /** One answer to a question: the key and what it does. */
 export interface QuestionKey {
@@ -50,8 +50,8 @@ export function QuestionKeys({ keys, width }: { keys: readonly QuestionKey[]; wi
           {line.map((item, index) => (
             <span key={item.key}>
               {index > 0 && " ".repeat(GAP)}
-              <span fg={item.destructive ? theme.error : theme.text}>{item.key}</span>
-              <span fg={theme.muted}> {item.label}</span>
+              <span fg={item.destructive ? theme.error : theme.text}>{printable(item.key)}</span>
+              <span fg={theme.muted}> {printable(item.label)}</span>
             </span>
           ))}
         </text>

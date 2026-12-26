@@ -9,6 +9,9 @@ import type { Project } from "../types/models";
 const noop = () => {};
 const asyncNoop = async () => {};
 
+const HOSTILE = "x\x07\x1b]52;c;ZXZpbA==\x07\x1b[31my\u202ez";
+const UNSAFE = /(?![\u200d\u200c\n])[\p{Cc}\p{Cf}\u2028\u2029]/u;
+
 const PROJECTS: Project[] = [
   {
     id: "p1",
@@ -50,6 +53,7 @@ const account = {
   archivedCount: 0,
   organizations: [] as { id: string; name: string }[],
   isLoading: false,
+  proVisible: false,
   grace: null as number | null,
   publicKey: "not-a-key",
   createProject: mock(async (..._args: unknown[]) => ({ status: "success" as const })),
@@ -111,6 +115,10 @@ mock.module("../convex/hooks/useUserKeys", () => ({
     salt: "salt",
     updatePassword: asyncNoop,
   }),
+}));
+
+mock.module("../hooks/useProUpgradeNotice", () => ({
+  useProUpgradeNotice: () => ({ visible: useAccount().proVisible, dismiss: noop }),
 }));
 
 mock.module("@repo/logger", () => ({
@@ -196,6 +204,7 @@ beforeEach(() => {
     archivedCount: 0,
     organizations: [],
     isLoading: false,
+    proVisible: false,
     grace: null,
     publicKey: "not-a-key",
   });
@@ -315,11 +324,49 @@ describe("HomePage filter", () => {
     expect(route).toMatchObject({ name: "project", projectId: "p2" });
   });
 
+  test("keeps a filter whose query and enter come in one chunk", async () => {
+    await renderHome();
+    await press("/", (input) => {
+      for (const key of "bil") input.pressKey(key);
+      input.pressEnter();
+    });
+    expect(frame()).toContain("/ bil");
+    expect(frame()).toContain("esc clear filter");
+    expect(frame()).not.toContain("marketing-site");
+  });
+
+  test("leaves the filter alone while a dialog is open over it", async () => {
+    await renderHome();
+    await press("/", "sh");
+    await act(async () => arrive({ proVisible: true }));
+    await settle();
+    await press("op");
+    expect(frame()).toContain("/ sh ");
+    expect(frame()).not.toContain("/ shop");
+  });
+
   test("says when nothing matches", async () => {
     await renderHome();
     await press("/", "zzz");
     expect(frame()).toContain('No project matches "zzz".');
   });
+});
+
+test("HomePage draws nothing the terminal would act on", async () => {
+  account.publicKey = (await createUserKeys("Tr0ub4dor&3")).publicKey;
+  account.projects = [{ ...PROJECTS[0]!, name: HOSTILE, organizationName: HOSTILE }];
+  account.organizations = [{ id: "o1", name: HOSTILE }];
+  await renderHome();
+  const safe = () => {
+    expect(frame()).toContain("x??]52;c;");
+    expect(UNSAFE.test(frame())).toBe(false);
+  };
+  safe();
+  for (const steps of [["n", tab], ["u"], ["d"]] satisfies Step[][]) {
+    await press(...steps);
+    safe();
+    await press(escape);
+  }
 });
 
 describe("HomePage commands", () => {

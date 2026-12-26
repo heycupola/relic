@@ -153,10 +153,10 @@ function close() {
 afterEach(close);
 
 describe("LoginPage", () => {
-  test("shows the logo, the tagline and one action", async () => {
+  test("shows the logo and one action, and no slogan", async () => {
     await render(<LoginPage onLogin={async () => {}} />);
     expect(frame()).toContain("██████████");
-    expect(frame()).toContain("Secrets for your code, not your prompts.");
+    expect(frame()).not.toContain("Secrets for your code");
     expect(frame()).toContain("Log in with your browser");
     expect(frame()).toContain("enter log in");
     expect(frame()).toContain("q quit");
@@ -166,7 +166,7 @@ describe("LoginPage", () => {
   test("fills in the code and the address without moving anything", async () => {
     await render(<LoginPage onLogin={async () => {}} />);
     const buttonRow = rowOf("Log in with your browser");
-    const taglineRow = rowOf("Secrets for your code");
+    const logoRow = rowOf("██████████");
 
     await press(enter);
     expect(startAuth).toHaveBeenCalledTimes(1);
@@ -186,7 +186,7 @@ describe("LoginPage", () => {
     expect(frame()).toContain("Waiting for you to approve it in the browser");
     expect(frame()).toContain("enter open link");
     expect(rowOf("Log in with your browser")).toBe(buttonRow);
-    expect(rowOf("Secrets for your code")).toBe(taglineRow);
+    expect(rowOf("██████████")).toBe(logoRow);
   });
 
   test("goes back with esc", async () => {
@@ -375,6 +375,47 @@ describe("PasswordInput", () => {
     );
     await press(escape);
     expect(onCancel).toHaveBeenCalledTimes(1);
+  });
+});
+
+const HOSTILE = "x\x07\x1b]52;c;ZXZpbA==\x07\x1b[31my\u202ez";
+const UNSAFE = /(?!\u200c|\u200d|\n)[\p{Cc}\p{Cf}\u2028\u2029]/u;
+
+describe("text from the server", () => {
+  test("is safe in the code, the address and the reason of a login", async () => {
+    await render(<LoginPage onLogin={async () => {}} />);
+    await press(enter);
+    await act(async () =>
+      arrive({ status: "pending", userCode: HOSTILE, verificationUri: `https://${HOSTILE}` }),
+    );
+    await settle();
+    expect(lineWith("Code")).toContain("Code x??]52");
+    expect(frame()).toContain("https://x??]52");
+    expect(UNSAFE.test(frame())).toBe(false);
+
+    await act(async () => arrive({ status: "error", error: new Error(`Refused: ${HOSTILE}`) }));
+    await settle();
+    expect(frame()).toContain("Refused: x??]52");
+    expect(UNSAFE.test(frame())).toBe(false);
+  });
+
+  test("is safe in the message of a render error", async () => {
+    function Boom(): ReactNode {
+      throw new Error(`Could not read ${HOSTILE}`);
+    }
+    const originalError = console.error;
+    console.error = noop;
+    try {
+      await render(
+        <ErrorBoundary onRecover={noop} onQuit={noop}>
+          <Boom />
+        </ErrorBoundary>,
+      );
+      expect(frame()).toContain("Could not read x??]52");
+      expect(UNSAFE.test(frame())).toBe(false);
+    } finally {
+      console.error = originalError;
+    }
   });
 });
 

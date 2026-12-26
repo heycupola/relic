@@ -15,7 +15,6 @@ import { openUrl } from "../utils/ui";
 
 const logger = createLogger("tui");
 
-const TAGLINE = "Secrets for your code, not your prompts.";
 // The drawing in front of the state and the space after it.
 const STATE_INDENT = 4;
 // A gap, the sentence, the code, the address, a gap, the state and its reason.
@@ -23,6 +22,7 @@ const STATE_INDENT = 4;
 const ADDRESS_ROWS = 2;
 const REASON_ROWS = 2;
 const LOGIN_ROWS = 5 + ADDRESS_ROWS + REASON_ROWS;
+const CODE_LABEL = "Code ";
 // The dots of every state are the ones for waiting on an answer.
 const DOT_MESSAGE = "waiting for the server";
 
@@ -155,11 +155,11 @@ export function LoginPage({ onLogin }: LoginPageProps) {
   const address = failed ? null : verificationUri;
 
   // The large mark needs a tall terminal; a short one gets the small mark, then none.
-  const tall = MARK_LARGE.length + 2 + 1 + 2 + 1 + LOGIN_ROWS;
-  const short = MARK.length + 1 + 1 + 1 + 1 + LOGIN_ROWS;
+  const tall = MARK_LARGE.length + 2 + 1 + LOGIN_ROWS;
+  const short = MARK.length + 1 + 1 + LOGIN_ROWS;
   const logo = bodyHeight >= tall ? "large" : bodyHeight >= short ? "small" : "none";
   const gap = logo === "large" ? 2 : 1;
-  const rows = logo === "large" ? tall : logo === "small" ? short : 1 + gap + 1 + LOGIN_ROWS;
+  const rows = logo === "large" ? tall : logo === "small" ? short : 1 + LOGIN_ROWS;
 
   return (
     <AuthFrame
@@ -189,12 +189,6 @@ export function LoginPage({ onLogin }: LoginPageProps) {
           <box height={gap} />
         </>
       )}
-      <box height={1}>
-        <text fg={theme.muted} wrapMode="none">
-          {clip(TAGLINE, width)}
-        </text>
-      </box>
-      <box height={gap} />
       <LoginButton label="Log in with your browser" width={width} pressed={started && !failed} />
 
       <box height={1} />
@@ -208,9 +202,9 @@ export function LoginPage({ onLogin }: LoginPageProps) {
       <box height={1}>
         {started && code && (
           <text wrapMode="none">
-            <span fg={theme.muted}>Code </span>
+            <span fg={theme.muted}>{CODE_LABEL}</span>
             <span fg={theme.text}>
-              <b>{formatCode(code)}</b>
+              <b>{clip(formatCode(code), width - CODE_LABEL.length)}</b>
             </span>
           </text>
         )}

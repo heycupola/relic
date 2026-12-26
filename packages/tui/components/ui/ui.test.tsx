@@ -16,7 +16,7 @@ import { Field } from "./Field";
 import { fitHints } from "./Hints";
 import { ListHead, type RowContent, ScrollList, SkeletonRows } from "./List";
 import { Logo } from "./Logo";
-import { clip, clipSegs } from "./segments";
+import { cells, clip, clipSegs, editable, printable } from "./segments";
 import { MIN_HEIGHT, MIN_WIDTH, Shell, ShellInfoProvider } from "./Shell";
 import { ThemeDialog } from "./ThemeDialog";
 import { Toast, toastText } from "./Toast";
@@ -107,6 +107,55 @@ describe("segments", () => {
       { text: "post…", tone: "muted" },
     ]);
     expect(clipSegs(segs, 10)).toEqual([{ text: "DATABASE_…" }]);
+  });
+});
+
+describe("printable", () => {
+  const HOSTILE = "a\u0007\u001b]52;c;ZXZpbA==\u0007b\u001b[31mc\u009b31md\u202ee\u2028f";
+
+  test("leaves ordinary text as it is", () => {
+    for (const text of [
+      "staging",
+      "DATABASE_URL",
+      "Ünïcödé 日本語 🚀",
+      "",
+      "می\u200cخواهم",
+      "👨\u200d👩\u200d👧",
+    ]) {
+      expect(printable(text)).toBe(text);
+    }
+  });
+
+  test("draws a mark for what a terminal would act on", () => {
+    expect(printable(HOSTILE)).toBe("a??]52;c;ZXZpbA==?b?[31mc?31md?e?f");
+    expect(printable("a\u200bb\u00adc\ufeffd\u{e0041}e\u007ff")).toBe("a?b?c?d?e?f");
+    expect(printable("one\ntwo\r")).toBe("one?two?");
+  });
+
+  test("draws a tab as a space", () => {
+    expect(printable("a\tb")).toBe("a b");
+  });
+
+  test("counts and cuts the text as it is drawn", () => {
+    expect(cells("a\u001bb")).toBe(3);
+    expect(clip("a\u001bb", 10)).toBe("a?b");
+    expect(clip(HOSTILE, 6)).toBe("a??]5…");
+    expect(clipSegs([{ text: "a\u001bb" }, { text: "ok", tone: "muted" }], 10)).toEqual([
+      { text: "a?b" },
+      { text: "ok", tone: "muted" },
+    ]);
+  });
+
+  test("keeps the segment itself when there is nothing to change", () => {
+    const seg = { text: "plain" };
+    expect(clipSegs([seg], 10)[0]).toBe(seg);
+  });
+
+  test("tells which values the editor can hold", () => {
+    expect(editable("line one\n\tline two\r\n")).toBe(true);
+    expect(editable("می\u200cخواهم")).toBe(true);
+    expect(editable("a\u001b[31mb")).toBe(false);
+    expect(editable("a\u202eb")).toBe(false);
   });
 });
 

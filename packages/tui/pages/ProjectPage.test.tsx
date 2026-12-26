@@ -1,15 +1,35 @@
 /** @jsxImportSource @opentui/react */
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, mock, spyOn, test } from "bun:test";
+import { CliRenderer } from "@opentui/core";
 import { testRender } from "@opentui/react/test-utils";
 import { act, useCallback, useState } from "react";
-import { projectCommands } from "../components/project/commands";
+import { getProtectedApi } from "../api";
+import { projectCommands, projectHints } from "../components/project/commands";
 import { projectNotice } from "../components/project/notices";
 import { ProjectScreen, type ProjectScreenProps } from "../components/project/ProjectScreen";
-import { itemRow, keyColumnWidth, MASKED_VALUE } from "../components/project/rows";
+import {
+  environmentRow,
+  itemRow,
+  keyColumnWidth,
+  MASKED_VALUE,
+  rightColumns,
+} from "../components/project/rows";
 import { Toast } from "../components/ui/Toast";
+import { useSecrets } from "../hooks/useSecrets";
 import { TaskProvider } from "../hooks/useTaskQueue";
+import type { EnvironmentData } from "../types/api";
 import type { Secret } from "../types/models";
 import { buildProjectItems, type ProjectItem } from "../utils/projectItems";
+
+const noop = () => {};
+mock.module("@repo/logger", () => ({
+  trackEvent: noop,
+  trackError: noop,
+  createLogger: () => ({ error: noop, debug: noop, info: noop, warn: noop }),
+}));
+
+const HOSTILE = "x\x07\x1b]52;c;ZXZpbA==\x07\x1b[31my\u202ez";
+const UNSAFE = /(?![\u200d\u200c\n])[\p{Cc}\p{Cf}\u2028\u2029]/u;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const NOW = Date.now();
@@ -169,6 +189,26 @@ function Harness({
   );
 }
 
+/** The screen with the loading of environments the app has. The test answers each request. */
+function LoadingHarness({ calls, overrides, props }: Parameters<typeof Harness>[0]) {
+  const live = useSecrets(null, null, null, noop);
+  return (
+    <Harness
+      calls={calls}
+      overrides={{
+        folders: live.folders,
+        secrets: live.secrets,
+        loadedEnvironmentId: live.loadedEnvironmentId,
+        isLoadingSecrets: live.isLoading,
+        secretsError: live.error,
+        loadEnvironment: live.loadEnvironment,
+        ...overrides,
+      }}
+      props={props}
+    />
+  );
+}
+
 type Setup = Awaited<ReturnType<typeof testRender>>;
 let current: Setup | null = null;
 
@@ -186,11 +226,13 @@ async function open(
     props?: Partial<ProjectScreenProps>;
     width?: number;
     height?: number;
+    harness?: typeof Harness;
   } = {},
 ) {
   const calls: Calls = {};
+  const Screen = options.harness ?? Harness;
   const setup = await testRender(
-    <Harness calls={calls} overrides={options.overrides} props={options.props} />,
+    <Screen calls={calls} overrides={options.overrides} props={options.props} />,
     { width: options.width ?? 120, height: options.height ?? 32 },
   );
   current = setup;
@@ -211,6 +253,13 @@ async function open(
     listeners: () => setup.renderer.listenerCount("resize"),
     press: (key: string, modifiers?: { ctrl?: boolean; shift?: boolean }) =>
       input(() => setup.mockInput.pressKey(key, modifiers)),
+    /** Keys of one chunk: React does not render between them. */
+    chunk: (text: string, end?: "enter") =>
+      input(() => {
+        for (const character of text) setup.mockInput.pressKey(character);
+        if (end) setup.mockInput.pressEnter();
+      }),
+    resize: (width: number, height: number) => input(() => setup.resize(width, height)),
     enter: () => input(() => setup.mockInput.pressEnter()),
     escape: () => input(() => setup.mockInput.pressEscape()),
     type: async (text: string) => {
@@ -438,6 +487,20 @@ describe("ProjectScreen", () => {
     expect(screen.frame()).not.toContain("Rotation policy for production");
   });
 
+  test("shows the two lists side by side from 100 columns", async () => {
+    // Beside the sidebar a shown value would keep only a few cells in the default 80 columns.
+    const narrow = await open({ width: 99, height: 24 });
+    await narrow.toProduction();
+    expect(narrow.frame()).toContain("Environments");
+    expect(narrow.frame()).not.toContain("DATABASE_URL");
+    act(() => current?.renderer.destroy());
+
+    const wide = await open({ width: 100, height: 24 });
+    await wide.toProduction();
+    expect(wide.frame()).toContain("Environments");
+    expect(wide.frame()).toContain("DATABASE_URL");
+  });
+
   test("shows one list at a time in a narrow terminal", async () => {
     const screen = await open({ width: 60, height: 20 });
     await screen.toProduction();
@@ -566,6 +629,195 @@ describe("ProjectScreen", () => {
     expect(frame).toContain("━━━━");
     expect(frame).not.toContain("No environments");
   });
+
+  test("keeps a filter whose query and enter come in one chunk", async () => {
+    const screen = await open();
+    await screen.toProduction();
+    await screen.enter();
+    await screen.press("/");
+    await screen.chunk("url", "enter");
+    expect(screen.frame()).toContain("/ url");
+    expect(screen.frame()).toContain("esc clear filter");
+    expect(screen.frame()).not.toContain("SESSION_SECRET");
+  });
+
+  test("leaves the filter alone while a dialog is open over it", async () => {
+    let show = noop;
+    function WithNotice(options: Parameters<typeof Harness>[0]) {
+      const [visible, setVisible] = useState(false);
+      show = () => setVisible(true);
+      return <Harness {...options} props={{ proNotice: { visible, dismiss: noop } }} />;
+    }
+    const screen = await open({ harness: WithNotice });
+    await screen.press("/");
+    await screen.type("st");
+    expect(screen.frame()).toContain("/ st");
+
+    await act(async () => show());
+    await screen.type("ag");
+    expect(screen.frame()).toContain("/ st ");
+    expect(screen.frame()).not.toContain("/ stag");
+  });
+
+  test("shows the filter again when a resize changes the layout", async () => {
+    const screen = await open();
+    await screen.toProduction();
+    await screen.enter();
+    await screen.press("/");
+    await screen.type("url");
+    await screen.resize(60, 20);
+    expect(screen.frame()).not.toContain("Environments");
+    expect(screen.frame()).toContain("/ url");
+    expect(screen.frame()).toContain("REDIS_URL");
+    expect(screen.frame()).not.toContain("SESSION_SECRET");
+
+    await screen.enter();
+    await screen.resize(120, 32);
+    expect(screen.frame()).toContain("/ url");
+    expect(screen.frame()).not.toContain("SESSION_SECRET");
+  });
+
+  test("draws nothing the terminal would act on, and keeps it out of the title", async () => {
+    const title = spyOn(CliRenderer.prototype, "setTerminalTitle");
+    try {
+      const screen = await open({
+        overrides: {
+          project: { id: "p1", name: HOSTILE, ownerId: "u1", canEdit: true, canManage: true },
+          environments: [{ id: "e1", name: HOSTILE }],
+          folders: [{ id: "f1", name: HOSTILE, environmentId: "e1" }],
+          secrets: [
+            secret("s1", HOSTILE, "e1", 1),
+            secret("s2", "INNER", "e1", 1, { folderId: "f1" }),
+          ],
+          decryptSecrets: async (list: Secret[]) =>
+            new Map(list.map((item) => [item.id, `value ${HOSTILE}`])),
+        },
+      });
+      expect(screen.frame()).toContain("x??]52;c;");
+      expect(UNSAFE.test(screen.frame())).toBe(false);
+
+      await screen.enter();
+      await screen.press("v");
+      expect(screen.frame()).toContain("value x??]52;c;");
+      expect(UNSAFE.test(screen.frame())).toBe(false);
+
+      await screen.enter();
+      expect(screen.frame()).toContain("INNER");
+      expect(UNSAFE.test(screen.frame())).toBe(false);
+
+      const titles = title.mock.calls.map(([text]) => text);
+      expect(titles.some((text) => text.includes("52;c;"))).toBe(true);
+      expect(titles.filter((text) => UNSAFE.test(text))).toEqual([]);
+    } finally {
+      title.mockRestore();
+    }
+  });
+});
+
+describe("ProjectScreen loading an environment again", () => {
+  const NOTICE = "Could not load the latest secrets. Open the environment again to retry.";
+  const rows = { folders: [], secrets: secrets.filter((item) => item.id === "d1") };
+  const answer = rows as unknown as EnvironmentData;
+
+  /** Opens the first environment after its preview has loaded. The reload waits for an answer. */
+  async function reopen(decryptable = true) {
+    const api = getProtectedApi();
+    const auth = spyOn(api, "ensureAuth").mockResolvedValue(undefined);
+    const data = spyOn(api, "getEnvironmentData").mockResolvedValue(answer);
+    restore = () => {
+      auth.mockRestore();
+      data.mockRestore();
+    };
+    const decrypted: string[][] = [];
+    const screen = await open({
+      harness: LoadingHarness,
+      overrides: {
+        decryptSecrets: async (list: Secret[]) => {
+          decrypted.push(list.map((item) => item.id));
+          return new Map(decryptable ? list.map((item) => [item.id, "the value"]) : []);
+        },
+      },
+    });
+    expect(screen.frame()).toContain("DEBUG");
+
+    let reload = Promise.withResolvers<EnvironmentData>();
+    const enterAgain = async () => {
+      reload = Promise.withResolvers<EnvironmentData>();
+      data.mockImplementationOnce(() => reload.promise);
+      await screen.enter();
+    };
+    await enterAgain();
+    return {
+      ...screen,
+      decrypted,
+      enterAgain,
+      succeed: async () => {
+        reload.resolve(answer);
+        await screen.settle();
+      },
+      fail: async () => {
+        reload.reject(new Error("offline"));
+        await screen.settle();
+      },
+    };
+  }
+  let restore = noop;
+  afterEach(() => restore());
+
+  const rowOf = (frame: string) => frame.split("\n").findIndex((line) => line.includes("DEBUG"));
+
+  test("does not use the old values until the new ones are there", async () => {
+    const screen = await reopen();
+    const row = rowOf(screen.frame());
+    expect(row).toBeGreaterThan(0);
+    await screen.press("e");
+    await screen.press("v");
+    await screen.press("y");
+    await screen.press("y", { shift: true });
+    expect(screen.decrypted).toEqual([]);
+    expect(screen.frame()).not.toContain("the value");
+
+    await screen.succeed();
+    expect(screen.frame()).not.toContain(NOTICE);
+    expect(rowOf(screen.frame())).toBe(row);
+    await screen.press("e");
+    expect(screen.decrypted).toEqual([["d1"]]);
+    expect(screen.frame()).toContain("DEBUG=");
+  });
+
+  test("says that it failed, keeps the rows and does not edit them", async () => {
+    const screen = await reopen();
+    const row = rowOf(screen.frame());
+    await screen.fail();
+    expect(screen.frame()).toContain(NOTICE);
+    expect(rowOf(screen.frame())).toBe(row);
+
+    await screen.press("e");
+    expect(screen.decrypted).toEqual([]);
+    expect(screen.frame()).not.toContain("DEBUG=");
+
+    await screen.press("v");
+    expect(screen.frame()).toContain("the value");
+    expect(screen.frame()).toContain(NOTICE);
+    await screen.press("v");
+
+    // Opening it again is the retry the notice asks for.
+    await screen.escape();
+    expect(screen.frame()).toContain(NOTICE);
+    await screen.enterAgain();
+    await screen.succeed();
+    expect(screen.frame()).not.toContain(NOTICE);
+    await screen.press("e");
+    expect(screen.frame()).toContain("DEBUG=");
+  });
+
+  test("copies under the notice after a failed reload", async () => {
+    const screen = await reopen(false);
+    await screen.fail();
+    // An empty answer ends the copy before it reaches the clipboard of the machine.
+    await screen.press("y");
+    expect(screen.decrypted).toEqual([["d1"]]);
+  });
 });
 
 describe("project rows", () => {
@@ -627,10 +879,44 @@ describe("project rows", () => {
     expect(keyColumnWidth(items, 90)).toBe("FEATURE_NEW_CHECKOUT".length);
     expect(keyColumnWidth(items, 30)).toBe(12);
   });
+
+  test("a label keeps its column in every row once one secret has it", () => {
+    const columns = rightColumns(items, 30, NOW);
+    expect(columns).toEqual({ label: "due soon".length, age: 4 });
+    const options = { width: 80, keyWidth: 20, columns, environmentRotateEveryDays: 30, now: NOW };
+    const right = (name: string) =>
+      text(itemRow(find(name), { ...options, display: "masked" }).right);
+
+    expect(right("REDIS_URL")).toBe(" overdue   80d");
+    expect(right("DATABASE_URL")).toBe("           12d");
+    // The types end in one column, whether a label follows them or not.
+    expect(right("MAX_UPLOAD_MB")).toBe(`number   ${" ".repeat("due soon".length)}   20d`);
+    expect(right("FEATURE_NEW_CHECKOUT")).toBe("boolean   due soon   27d");
+    // The values of every row get the same room.
+    const lefts = ["REDIS_URL", "DATABASE_URL"].map(
+      (name) => text(itemRow(find(name), { ...options, display: "masked" }).left).length,
+    );
+    expect(lefts[0]).toBe(lefts[1]);
+  });
+
+  test("a list without a label keeps no column for one", () => {
+    expect(rightColumns(items, undefined, NOW)).toEqual({ label: 0, age: 4 });
+    expect(rightColumns([find("database")], 30, NOW)).toEqual({ label: 0, age: 0 });
+  });
+
+  test("an environment marks its rotation policy, so it is not read as an age", () => {
+    const row = (name: string) => {
+      const environment = environments.find((item) => item.name === name);
+      return environmentRow({ type: "env", ...environment } as ProjectItem);
+    };
+    expect(text(row("production").right)).toBe("↻ 30d");
+    expect(row("development").right).toEqual([]);
+  });
 });
 
 describe("projectNotice", () => {
   const base = {
+    reloadFailed: false,
     status: "owned",
     isOwner: true,
     canWrite: true,
@@ -644,11 +930,32 @@ describe("projectNotice", () => {
     expect(projectNotice(base)).toBeNull();
   });
 
+  test("puts rows that may be old before everything else", () => {
+    for (const status of ["owned", "archived", "restricted"] as const) {
+      const notice = projectNotice({ ...base, status, pendingRotation: true, reloadFailed: true });
+      expect(notice).toEqual({
+        text: "Could not load the latest secrets. Open the environment again to retry.",
+        tone: "error",
+      });
+    }
+  });
+
   test("puts what the person can act on first", () => {
     const notice = projectNotice({ ...base, waitingMembers: 1, pendingRotation: true });
     expect(notice?.tone).toBe("warning");
     expect(notice?.text).toBe(
       "A key rotation is pending. Press R to complete it.  1 member is waiting for access. Press a to approve them.",
+    );
+  });
+
+  test("says one thing at a time where two would be cut", () => {
+    const waiting = { ...base, waitingMembers: 2, pendingRotation: true };
+    expect(projectNotice({ ...waiting, width: 76 })?.text).toBe(
+      "A key rotation is pending. Press R to complete it.",
+    );
+    expect(projectNotice({ ...waiting, width: 120 })?.text).toContain("2 members are waiting");
+    expect(projectNotice({ ...base, waitingMembers: 2, width: 76 })?.text).toBe(
+      "2 members are waiting for access. Press a to approve them.",
     );
   });
 
@@ -676,8 +983,20 @@ describe("projectCommands", () => {
     canManage: true,
     waitingMembers: 0,
     pendingRotation: false,
+    reloadFailed: false,
   } as const;
   const titles = (commands: { title: string }[]) => commands.map((command) => command.title);
+
+  test("turns editing off while the rows are from an earlier load", () => {
+    const edit = (context: Parameters<typeof projectCommands>[0]) => ({
+      command: projectCommands(context).find((command) => command.value === "edit")?.disabled,
+      hint: projectHints({ ...context, busy: false, filtered: false }).find(
+        (hint) => hint.key === "e",
+      )?.disabled,
+    });
+    expect(edit(base)).toEqual({ command: false, hint: false });
+    expect(edit({ ...base, reloadFailed: true })).toEqual({ command: true, hint: true });
+  });
 
   test("lists what applies to where the focus is", () => {
     const onSecret = projectCommands({

@@ -66,7 +66,9 @@ export function Toast() {
       border
       borderStyle="rounded"
       borderColor={task.status === "running" ? theme.border : tone}
-      backgroundColor={theme.panel}
+      // The fill of a box reaches under its border, so a fill of its own would show as a band
+      // outside the line. The page's color leaves only the line.
+      backgroundColor={theme.background}
       paddingLeft={1}
       paddingRight={1}
       flexDirection="column"

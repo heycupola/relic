@@ -176,6 +176,22 @@ describe("ManageCollaboratorsModal", () => {
     expect(frame).not.toContain("make editor");
   });
 
+  test("leaves no hole under the title when the plan's limits are not known", async () => {
+    const { captureCharFrame } = await render(
+      <ManageCollaboratorsModal
+        visible={true}
+        projectName="api"
+        collaborators={[viewer]}
+        shareLimits={null}
+        onClose={noop}
+      />,
+    );
+    const lines = captureCharFrame().split("\n");
+    const title = lines.findIndex((line) => line.includes("Collaborators"));
+    // The title, the row under it, then the list.
+    expect(lines.findIndex((line) => line.includes("a@example.com"))).toBe(title + 2);
+  });
+
   test("changes roles in an organization's project, except for its admins", async () => {
     const changes: string[] = [];
     const { captureCharFrame, press } = await render(
@@ -339,6 +355,7 @@ describe("ManageCollaboratorsModal", () => {
         visible={true}
         projectName="api"
         collaborators={many}
+        shareLimits={limits}
         onClose={noop}
       />,
     );

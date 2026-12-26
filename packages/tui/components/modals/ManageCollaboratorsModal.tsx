@@ -100,8 +100,10 @@ export function ManageCollaboratorsModal({
     // One line on what is included, a gap, and the list with a row for someone being added.
     rows: 2 + Math.min(MAX_VISIBLE, Math.max(MIN_VISIBLE, collaborators.length + 1)),
   });
-  // A short terminal gives the rows of the sentence over the list to the list.
-  const showsIncluded = layout.rows >= 4;
+  const included = hasRoles ? ROLES : includedText(collaborators.length, shareLimits);
+  // A short terminal gives the rows of the sentence over the list to the list, and so does a
+  // plan whose limits could not be loaded: an empty line would leave a hole under the title.
+  const showsIncluded = layout.rows >= 4 && included !== "";
   const listRows = Math.max(1, layout.rows - (showsIncluded ? 2 : 0));
   const list = useListNavigation({ items: collaborators, pageSize: listRows });
   const selectedIndex = list.selectedIndex;
@@ -281,10 +283,7 @@ export function ManageCollaboratorsModal({
         <>
           <box height={1} paddingLeft={1}>
             <text fg={theme.muted} wrapMode="none">
-              {clip(
-                hasRoles ? ROLES : includedText(collaborators.length, shareLimits),
-                layout.inner - 2,
-              )}
+              {clip(included, layout.inner - 2)}
             </text>
           </box>
           <box height={1} />

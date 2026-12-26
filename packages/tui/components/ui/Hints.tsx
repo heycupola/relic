@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/react */
 import { useTheme } from "../../theme/context";
-import { cells } from "./segments";
+import { cells, printable } from "./segments";
 
 /** A key and what it does, as the footer and a dialog list them. */
 export interface Hint {
@@ -40,8 +40,8 @@ export function Hints({ hints }: { hints: readonly Hint[] }) {
       {hints.map((hint, index) => (
         <span key={`${hint.key}:${hint.label}`}>
           {index > 0 && " ".repeat(GAP)}
-          <span fg={hint.disabled ? theme.dim : theme.text}>{hint.key}</span>
-          <span fg={hint.disabled ? theme.dim : theme.muted}> {hint.label}</span>
+          <span fg={hint.disabled ? theme.dim : theme.text}>{printable(hint.key)}</span>
+          <span fg={hint.disabled ? theme.dim : theme.muted}> {printable(hint.label)}</span>
         </span>
       ))}
     </text>

@@ -35,13 +35,14 @@ import { ManageCollaboratorsModal } from "../modals/ManageCollaboratorsModal";
 import { ProWelcomeModal } from "../modals/ProWelcomeModal";
 import { SecretHistoryModal } from "../modals/SecretHistoryModal";
 import { DialogSelect } from "../ui/DialogSelect";
+import { printable } from "../ui/segments";
 import { type Badge, Shell, useShellLayout } from "../ui/Shell";
 import { ThemeDialog } from "../ui/ThemeDialog";
 import { type CommandId, FILTER_HINTS, projectCommands, projectHints } from "./commands";
 import { noEnvironments, noItems, projectNotice } from "./notices";
 import { Pane, type PaneFilter } from "./Pane";
 import { ITEM_DIALOGS, type ItemDialog, ProjectDialogs } from "./ProjectDialogs";
-import { environmentRow, itemRow, keyColumnWidth } from "./rows";
+import { environmentRow, itemRow, keyColumnWidth, rightColumns } from "./rows";
 import { useListCursor } from "./useListCursor";
 import { useRevealedValues } from "./useRevealedValues";
 import { type PolicyTarget, useRotationPolicy } from "./useRotationPolicy";
@@ -60,8 +61,12 @@ export interface ProjectScreenProps {
   onLeave: () => void;
 }
 
-/** A body at least this wide shows the environments beside what is in one of them. */
-const WIDE_BODY = 72;
+/**
+ * A body at least this wide shows the environments beside what is in one of them: a terminal of
+ * 100 columns. Under it the sidebar would leave a shown value only a few cells, so the default
+ * 80 columns get one list at a time.
+ */
+const WIDE_BODY = 96;
 const SIDEBAR_WIDTH = 26;
 const PANE_GAP = 2;
 /** How long the highlight has to rest on an environment before its preview is loaded. */
@@ -131,6 +136,7 @@ export function ProjectScreen({
     folders,
     secrets,
     loadedEnvironmentId,
+    isLoadingSecrets,
     secretsError,
     loadEnvironment,
     decryptSecrets,
@@ -184,6 +190,13 @@ export function ProjectScreen({
   const shownEnv = environments.find((environment) => environment.id === shownEnvId);
   const selectedFolder = folders.find((folder) => folder.id === selectedFolderId);
   const isEnvLoaded = shownEnvId !== null && loadedEnvironmentId === shownEnvId;
+  const loadError = secretsError?.environmentId === shownEnvId ? secretsError : null;
+  // The rows stay while an environment is loaded again, but they may be old until it is done.
+  // Nothing reads their values then, and after a failure they are still not edited: saving
+  // would write old values over newer ones.
+  const canReadValues = !inSidebar && isEnvLoaded && !isLoadingSecrets;
+  const reloadFailed = isEnvLoaded && loadError !== null;
+  const canEditValues = canReadValues && !reloadFailed;
   const mainLevel: ViewLevel = viewLevel === "folder" ? "folder" : "environment";
 
   const location = useMemo<ProjectLocation>(
@@ -247,10 +260,10 @@ export function ProjectScreen({
   const settledRef = useRef(false);
   if (firstLoadDone) settledRef.current = true;
   const pageLoading = !settledRef.current;
-  const mainLoading = pageLoading || (shownEnvId !== null && !isEnvLoaded && secretsError === null);
+  const mainLoading = pageLoading || (shownEnvId !== null && !isEnvLoaded && loadError === null);
 
   useEffect(() => {
-    renderer.setTerminalTitle(`${displayName} · relic`);
+    renderer.setTerminalTitle(`${printable(displayName)} · relic`);
     return () => renderer.setTerminalTitle("relic");
   }, [renderer, displayName]);
 
@@ -389,12 +402,12 @@ export function ProjectScreen({
     });
 
   const toggleSecrets = () => {
-    if (inSidebar) return;
     if (showSecrets) setShowSecrets(false);
-    else unlock.requireUnlock(() => setShowSecrets(true));
+    else if (canReadValues) unlock.requireUnlock(() => setShowSecrets(true));
   };
 
   const copySecret = (withKey: boolean) => {
+    if (!canReadValues) return;
     const secret = secretsInLocation.find((s) => s.id === selectedSecret?.id);
     if (!secret) return;
     unlock.requireUnlock(() => {
@@ -522,8 +535,7 @@ export function ProjectScreen({
     });
 
   const startEdit = () => {
-    // An environment that is still on the way would open as an empty editor.
-    if (!inSidebar && isEnvLoaded) whenWritable(openEditor);
+    if (canEditValues) whenWritable(openEditor);
   };
 
   const startFilter = () => setFilter((current) => ({ query: current?.query ?? "", typing: true }));
@@ -537,6 +549,7 @@ export function ProjectScreen({
     canManage,
     waitingMembers: waitingMembers.length,
     pendingRotation: pendingRotation !== null,
+    reloadFailed,
   };
 
   const commands: Record<CommandId, () => void> = {
@@ -674,6 +687,8 @@ export function ProjectScreen({
 
   const badge = STATUS_BADGES[projectStatus];
   const notice = projectNotice({
+    width: bodyWidth,
+    reloadFailed,
     status: projectStatus,
     isOwner: data.isOwner,
     canWrite,
@@ -692,17 +707,19 @@ export function ProjectScreen({
     paneCursor: { reset: () => void },
   ) => ({
     filter: pane,
+    covered: overlay !== "none",
     onFilterChange: (query: string) => {
-      if (!pane || pane.query === query) return;
-      setPane({ ...pane, query });
-      // A new query starts at its best match.
-      paneCursor.reset();
+      // Several changes can come before a render, so each one starts from the state now.
+      setPane((now) => (now && now.query !== query ? { ...now, query } : now));
+      // A new query starts at its best match. A field that mounts again reports the old one.
+      if (pane?.query !== query) paneCursor.reset();
     },
-    onFilterKeep: () => setPane(pane?.query ? { ...pane, typing: false } : null),
+    onFilterKeep: (query: string) => setPane(query ? { query, typing: false } : null),
     onFilterClear: () => setPane(null),
   });
 
   const keyWidth = keyColumnWidth(mainItems, mainWidth);
+  const columns = rightColumns(mainItems, shownEnv?.rotateEveryDays);
   // A list that is longer than its pane gives a cell to its scroll thumb.
   const rowWidth = mainItems.length > listHeight ? mainWidth - 1 : mainWidth;
 
@@ -751,7 +768,7 @@ export function ProjectScreen({
           mainItems.length > 0
             ? null
             : noItems({
-                error: isEnvLoaded ? null : secretsError,
+                error: isEnvLoaded ? null : loadError,
                 filtered: allMainItems.length > 0,
                 readOnly: isReadOnly,
                 level: mainLevel,
@@ -765,6 +782,7 @@ export function ProjectScreen({
           itemRow(item, {
             width: rowWidth,
             keyWidth,
+            columns,
             display: revealed.display,
             environmentRotateEveryDays: shownEnv?.rotateEveryDays,
           })
@@ -893,6 +911,7 @@ export function ProjectScreen({
           format={bulkImport.format}
           validation={bulkImport.validation}
           collisions={bulkImport.collisions}
+          hiddenCount={bulkImport.hiddenCount}
           onContentChange={bulkImport.syncContent}
         />
       )}

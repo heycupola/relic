@@ -36,6 +36,7 @@ import { createLogger } from "@repo/logger";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { HomeSkeleton } from "./components/home/HomeFrame";
 import { ErrorBoundary } from "./components/shared/ErrorBoundary";
+import { printable } from "./components/ui/segments";
 import { Shell, type ShellInfo, ShellInfoProvider } from "./components/ui/Shell";
 import { Toast } from "./components/ui/Toast";
 import { AppProvider, useUser } from "./context";
@@ -354,7 +355,11 @@ if (!isDev) {
 // Wait for terminal restore to finish before exiting
 renderer.on("destroy", () =>
   setTimeout(() => {
-    if (crashError) console.error("Relic crashed:", extractErrorMessage(crashError));
+    if (crashError) {
+      // The message can come from the backend, and this goes straight to the terminal.
+      const lines = extractErrorMessage(crashError).split(/\r?\n/).map(printable);
+      console.error("Relic crashed:", lines.join("\n"));
+    }
     void disposeClipboard().finally(() => process.exit(exitCode));
   }, 50),
 );

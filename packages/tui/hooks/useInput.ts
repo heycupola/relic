@@ -1,6 +1,16 @@
 import { useCallback, useRef, useState } from "react";
 import type { Key } from "../types/keyboard";
 
+const CONTROL = /\p{Cc}/u;
+const CONTROL_ALL = /\p{Cc}/gu;
+
+const graphemes = new Intl.Segmenter();
+
+/** The characters of a text as a person counts them: an emoji is one, however it is stored. */
+export function characters(text: string): string[] {
+  return Array.from(graphemes.segment(text), (part) => part.segment);
+}
+
 function insertAt(
   str: string,
   pos: number,
@@ -10,13 +20,22 @@ function insertAt(
   const before = str.slice(0, pos);
   const after = str.slice(pos);
   const newText = before + text + after;
-  const limited = maxLength ? newText.slice(0, maxLength) : newText;
+  // The limit must not leave half of a character that is stored in two parts.
+  const limited = maxLength ? newText.slice(0, maxLength).replace(/[\ud800-\udbff]$/, "") : newText;
   return { value: limited, cursor: Math.min(pos + text.length, limited.length) };
 }
 
 function deleteAt(str: string, pos: number): { value: string; cursor: number } {
-  if (pos === 0) return { value: str, cursor: 0 };
-  return { value: str.slice(0, pos - 1) + str.slice(pos), cursor: pos - 1 };
+  const start = characterBefore(str, pos);
+  return { value: str.slice(0, start) + str.slice(pos), cursor: start };
+}
+
+function characterBefore(str: string, pos: number): number {
+  return pos - (characters(str.slice(0, pos)).at(-1)?.length ?? 0);
+}
+
+function characterAfter(str: string, pos: number): number {
+  return pos + (characters(str.slice(pos))[0]?.length ?? 0);
 }
 
 function wordBoundaryBefore(str: string, pos: number): number {
@@ -52,6 +71,9 @@ export function useSingleLineInput(options: SingleLineInputOptions = {}) {
     setState(next);
   }, []);
 
+  /** The value now, with the keys React has not rendered yet. */
+  const getValue = useCallback(() => stateRef.current.value, []);
+
   const setValue = useCallback(
     (value: string) => apply({ value, cursor: Math.min(stateRef.current.cursor, value.length) }),
     [apply],
@@ -69,7 +91,8 @@ export function useSingleLineInput(options: SingleLineInputOptions = {}) {
   const handlePaste = useCallback(
     (text: string) => {
       const current = stateRef.current;
-      apply(insertAt(current.value, current.cursor, text, maxLength));
+      const line = text.replace(CONTROL_ALL, "");
+      if (line) apply(insertAt(current.value, current.cursor, line, maxLength));
     },
     [apply, maxLength],
   );
@@ -95,13 +118,13 @@ export function useSingleLineInput(options: SingleLineInputOptions = {}) {
       if (key.name === "left") {
         if (key.meta) apply({ value, cursor: 0 });
         else if (key.option) apply({ value, cursor: wordBoundaryBefore(value, cursor) });
-        else apply({ value, cursor: Math.max(0, cursor - 1) });
+        else apply({ value, cursor: characterBefore(value, cursor) });
         return true;
       }
       if (key.name === "right") {
         if (key.meta) apply({ value, cursor: value.length });
         else if (key.option) apply({ value, cursor: wordBoundaryAfter(value, cursor) });
-        else apply({ value, cursor: Math.min(value.length, cursor + 1) });
+        else apply({ value, cursor: characterAfter(value, cursor) });
         return true;
       }
 
@@ -120,9 +143,7 @@ export function useSingleLineInput(options: SingleLineInputOptions = {}) {
         return true;
       }
       if (key.sequence && !key.ctrl && !key.meta && !key.option) {
-        const charCode = key.sequence.charCodeAt(0);
-        const isPrintable = key.sequence.length === 1 && charCode >= 32 && charCode !== 127;
-        if (!isPrintable) return false;
+        if (key.sequence.length !== 1 || CONTROL.test(key.sequence)) return false;
 
         apply(insertAt(value, cursor, key.sequence, maxLength));
         return true;
@@ -136,6 +157,7 @@ export function useSingleLineInput(options: SingleLineInputOptions = {}) {
   return {
     value: state.value,
     cursor: state.cursor,
+    getValue,
     setValue,
     setCursor,
     reset,

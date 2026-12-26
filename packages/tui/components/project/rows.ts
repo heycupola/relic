@@ -32,12 +32,48 @@ export function keyColumnWidth(items: readonly ProjectItem[], rowWidth: number):
   return Math.min(longest, most);
 }
 
+/** The mark of a rotation policy. It tells "every 30 days" from the age of a value, "30d". */
+const POLICY_MARK = "↻";
+
 export function environmentRow(item: ProjectItem): RowContent {
   const policy = item.type === "env" ? formatPolicyLabel(item.rotateEveryDays) : null;
   return {
     left: [{ text: item.name }],
-    right: policy ? [{ text: policy, tone: "muted" }] : [],
+    right: policy ? [{ text: `${POLICY_MARK} ${policy}`, tone: "muted" }] : [],
   };
+}
+
+/** The widths of what stands at the right of the secrets of one list. */
+export interface RightColumns {
+  /** "overdue" or "due soon". No width when no secret of the list has one. */
+  label: number;
+  age: number;
+}
+
+function columnsOf(badge: ReturnType<typeof getSecretRotationBadge>): RightColumns {
+  return {
+    label: badge?.label ? cells(badge.label) : 0,
+    age: badge ? Math.max(AGE_WIDTH, cells(badge.text)) : 0,
+  };
+}
+
+/**
+ * The columns at the right of a list of secrets. A label keeps its column in every row once one
+ * secret has it, so the types before it stand under each other and values get the same room.
+ */
+export function rightColumns(
+  items: readonly ProjectItem[],
+  environmentRotateEveryDays?: number,
+  now?: number,
+): RightColumns {
+  const columns: RightColumns = { label: 0, age: 0 };
+  for (const item of items) {
+    if (item.type !== "secret") continue;
+    const own = columnsOf(getSecretRotationBadge(item, environmentRotateEveryDays, now));
+    columns.label = Math.max(columns.label, own.label);
+    columns.age = Math.max(columns.age, own.age);
+  }
+  return columns;
 }
 
 /** The cells a row keeps for its key and value beside what stands at its right. */
@@ -60,6 +96,8 @@ interface ItemRowOptions {
   width: number;
   keyWidth: number;
   display: ValueDisplay;
+  /** From `rightColumns` for the whole list. Left out, the row stands for itself. */
+  columns?: RightColumns;
   environmentRotateEveryDays?: number;
   now?: number;
 }
@@ -80,9 +118,16 @@ export function itemRow(item: ProjectItem, options: ItemRowOptions): RowContent 
   const name = key + " ".repeat(Math.max(0, options.keyWidth - cells(key)) + KEY_GAP);
   const badge = getSecretRotationBadge(item, options.environmentRotateEveryDays, options.now);
 
+  const columns = options.columns ?? columnsOf(badge);
+
   let right: Seg[] = [];
-  if (badge?.label) right.push({ text: `${badge.label}  `, tone: badge.tone });
-  if (badge) right.push({ text: badge.text.padStart(AGE_WIDTH), tone: "muted" });
+  if (columns.label > 0) {
+    const label = (badge?.label ?? "").padStart(columns.label);
+    right.push({ text: `${label}  `, tone: badge?.tone ?? "muted" });
+  }
+  if (columns.age > 0) {
+    right.push({ text: (badge?.text ?? "").padStart(columns.age), tone: "muted" });
+  }
   // The type is the first to go where the key and a whole mask would not fit beside it.
   if (item.secretType !== "string") {
     const withType: Seg[] = [{ text: `${item.secretType}   `, tone: "dim" }, ...right];

@@ -1,6 +1,7 @@
 import type { CliRenderer, KeyEvent, TextareaRenderable } from "@opentui/core";
 import { createLogger, trackEvent } from "@repo/logger";
 import { useMemo, useRef, useState } from "react";
+import { editable, printable } from "../components/ui/segments";
 import type { Key } from "../types/keyboard";
 import type { Secret, SecretScope, SecretValueType } from "../types/models";
 import {
@@ -105,6 +106,7 @@ export function useBulkImport({
   const [scopes, setScopes] = useState<Map<string, string>>(new Map());
   const [types, setTypes] = useState<Map<string, SecretValueType>>(new Map());
   const [originals, setOriginals] = useState<Map<string, OriginalSecret>>(new Map());
+  const [hiddenCount, setHiddenCount] = useState(0);
   const savingRef = useRef(false);
 
   const originalValues = useMemo(
@@ -145,9 +147,16 @@ export function useBulkImport({
 
   const open = (secrets: Secret[], values: ReadonlyMap<string, string>) => {
     const loaded = new Map<string, OriginalSecret>();
+    let hidden = 0;
     for (const s of secrets) {
       const value = values.get(s.id);
       if (value === undefined) continue;
+      // The editor draws its text raw, so a control character in it would run in the terminal.
+      // A secret that is not in `originals` is neither changed nor deleted by a save.
+      if (printable(s.key) !== s.key || !editable(value)) {
+        hidden += 1;
+        continue;
+      }
       loaded.set(s.key, {
         secretId: s.id,
         value,
@@ -156,6 +165,7 @@ export function useBulkImport({
       });
     }
     setOriginals(loaded);
+    setHiddenCount(hidden);
     setScopes(new Map([...loaded].map(([key, o]) => [key, o.scope])));
     setTypes(new Map([...loaded].map(([key, o]) => [key, o.type])));
 
@@ -178,6 +188,17 @@ export function useBulkImport({
     setOriginals(new Map());
     setScopes(new Map());
     setTypes(new Map());
+    setHiddenCount(0);
+  };
+
+  /**
+   * The other format can hold a character that this one escapes, such as a "\u001b" in JSON.
+   * Such a text stays in the format it is in, because the editor would draw the character raw.
+   */
+  const canShow = (text: string) => {
+    if (editable(text)) return true;
+    showError("A value has control characters that the other format can't show.");
+    return false;
   };
 
   const toggleFormat = () => {
@@ -186,7 +207,7 @@ export function useBulkImport({
 
     if (format === "env") {
       const json = envToJson(current, scopes, types);
-      if (json && json !== "[]") {
+      if (json && json !== "[]" && canShow(json)) {
         setEditorText(json);
         setFormat("json");
       }
@@ -211,7 +232,7 @@ export function useBulkImport({
       // Invalid JSON keeps the previous scopes and types
     }
     const env = jsonToEnv(current, originalValues);
-    if (env) {
+    if (env && canShow(env)) {
       setEditorText(env);
       setFormat("env");
     }
@@ -330,5 +351,6 @@ export function useBulkImport({
     format,
     validation,
     collisions,
+    hiddenCount,
   };
 }
