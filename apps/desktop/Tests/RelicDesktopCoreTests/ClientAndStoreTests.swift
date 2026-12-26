@@ -135,6 +135,42 @@ struct RelicCLIClientTests {
             try await client(runner).add(.login(name: "n", username: "u", password: secret, url: nil))
         }
     }
+
+    @Test func showUsesFixedArgumentsAndNoStdin() async throws {
+        let runner = MockRunner { _ in CommandResult(status: 0, stdout: Fixtures.showJSON) }
+        let detail = try await client(runner).showItem("itm_a1")
+        #expect(detail.id == "itm_a1")
+        #expect(runner.requests.count == 1)
+        let request = try #require(runner.requests.first)
+        #expect(request.executableURL.path == Fixtures.executable.resolvedPath)
+        #expect(request.arguments == ["vault", "show", "itm_a1", "--json"])
+        #expect(request.standardInput == nil)
+        #expect(request.environment == ["PATH": "/usr/bin"])
+        #expect(request.timeout == 20)
+        #expect(request.stdoutLimit == 256 * 1024)
+    }
+
+    @Test(arguments: ["", "has space", "a/b", "a;b", "-h", "--json", String(repeating: "a", count: 129)])
+    func showNeverLaunchesForAnInvalidReference(_ id: String) async {
+        let runner = MockRunner { _ in CommandResult(status: 0, stdout: Fixtures.showJSON) }
+        await #expect(throws: VaultError.invalidInput("That isn't a valid item reference.")) {
+            _ = try await client(runner).showItem(id)
+        }
+        #expect(runner.requests.isEmpty)
+    }
+
+    @Test func showReportsFailuresAndUnexpectedOutput() async {
+        let signedOut = MockRunner { _ in
+            CommandResult(status: 1, stdout: Data(#"{"error":{"code":"not_logged_in","message":"Not logged in."}}"#.utf8))
+        }
+        await #expect(throws: VaultError.signedOut(detail: "Not logged in.")) {
+            _ = try await client(signedOut).showItem("itm_a1")
+        }
+        let otherItem = MockRunner { _ in CommandResult(status: 0, stdout: Fixtures.showJSON) }
+        await #expect(throws: VaultError.invalidOutput) {
+            _ = try await client(otherItem).showItem("itm_b2")
+        }
+    }
 }
 
 @MainActor
@@ -255,5 +291,136 @@ struct VaultStoreTests {
         await #expect(throws: VaultError.cliLocked(detail: nil)) { try await store.add(.api(name: "n", value: "v")) }
         #expect(!store.isSaving)
         #expect(store.phase == .ready)
+    }
+
+    // MARK: Item detail
+
+    @Test func detailLoadsOncePerRevision() async {
+        let client = MockVaultClient(items: [Fixtures.item("1", "One")])
+        await client.setDetail(Fixtures.detail("1"))
+        let store = makeStore(client: client, requireAuth: false)
+
+        await store.loadDetail(for: "1")
+        #expect(store.details.isEmpty)
+
+        await store.unlock()
+        await store.loadDetail(for: "missing")
+        #expect(await client.showCalls.isEmpty)
+
+        await store.loadDetail(for: "1")
+        await store.loadDetail(for: "1")
+        #expect(store.details["1"] == .loaded(Fixtures.detail("1")))
+        #expect(await client.showCalls == ["1"])
+    }
+
+    @Test func detailIsNotRequestedTwiceWhileLoading() async {
+        let client = MockVaultClient(items: [Fixtures.item("1", "One")])
+        await client.setDetail(Fixtures.detail("1"))
+        let store = makeStore(client: client, requireAuth: false)
+        await store.unlock()
+        await client.holdNextDetail()
+        let loading = Task { await store.loadDetail(for: "1") }
+        while await !client.isHolding { await Task.yield() }
+        #expect(store.details["1"] == .loading)
+        await store.loadDetail(for: "1")
+        #expect(await client.showCalls == ["1"])
+        await client.release()
+        await loading.value
+        #expect(store.details["1"] == .loaded(Fixtures.detail("1")))
+    }
+
+    @Test func detailFailureCanBeRetried() async {
+        let client = MockVaultClient(items: [Fixtures.item("1", "One")])
+        await client.setDetailError(.timedOut, for: "1")
+        let store = makeStore(client: client, requireAuth: false)
+        await store.unlock()
+        await store.loadDetail(for: "1")
+        #expect(store.details["1"] == .failed(.timedOut))
+        #expect(store.phase == .ready)
+
+        await client.setDetail(Fixtures.detail("1"))
+        await store.loadDetail(for: "1")
+        #expect(store.details["1"] == .loaded(Fixtures.detail("1")))
+    }
+
+    @Test func lockClearsDetailsAndDiscardsLateOnes() async {
+        let client = MockVaultClient(items: [Fixtures.item("1", "One"), Fixtures.item("2", "Two")])
+        await client.setDetail(Fixtures.detail("1"))
+        await client.setDetail(Fixtures.detail("2"))
+        let store = makeStore(client: client, requireAuth: false)
+        await store.unlock()
+        await store.loadDetail(for: "1")
+        await client.holdNextDetail()
+        let loading = Task { await store.loadDetail(for: "2") }
+        while await !client.isHolding { await Task.yield() }
+        store.lock()
+        #expect(store.details.isEmpty)
+        await client.release()
+        await loading.value
+        #expect(store.details.isEmpty)
+    }
+
+    @Test func reloadDropsDetailsOfChangedAndMissingItems() async {
+        let client = MockVaultClient(items: [
+            Fixtures.item("same", "Same"), Fixtures.item("edited", "Edited"), Fixtures.item("gone", "Gone"),
+        ])
+        for id in ["same", "edited", "gone"] { await client.setDetail(Fixtures.detail(id)) }
+        let store = makeStore(client: client, requireAuth: false)
+        await store.unlock()
+        for id in ["same", "edited", "gone"] { await store.loadDetail(for: id) }
+        #expect(store.details.count == 3)
+
+        await client.setItems([Fixtures.item("same", "Same"), Fixtures.item("edited", "Edited", revision: 2)])
+        await store.reload()
+        let kept: [String: VaultStore.DetailState] = ["same": .loaded(Fixtures.detail("same"))]
+        #expect(store.details == kept)
+
+        await client.setDetail(Fixtures.detail("edited", revision: 2))
+        await store.loadDetail(for: "edited")
+        #expect(store.details["edited"] == .loaded(Fixtures.detail("edited", revision: 2)))
+    }
+
+    @Test func failedReloadClearsDetails() async {
+        let client = MockVaultClient(items: [Fixtures.item("1", "One")])
+        await client.setDetail(Fixtures.detail("1"))
+        let store = makeStore(client: client, requireAuth: false)
+        await store.unlock()
+        await store.loadDetail(for: "1")
+        #expect(store.details.count == 1)
+
+        await client.setListError(.timedOut)
+        await store.reload()
+        #expect(store.phase == .failed(.timedOut))
+        #expect(store.details.isEmpty)
+    }
+
+    @Test func detailNewerThanTheListIsKept() async {
+        let client = MockVaultClient(items: [Fixtures.item("1", "One")])
+        await client.setDetail(Fixtures.detail("1", revision: 2))
+        let store = makeStore(client: client, requireAuth: false)
+        await store.unlock()
+        await store.loadDetail(for: "1")
+        await store.loadDetail(for: "1")
+        #expect(await client.showCalls == ["1"])
+
+        await client.setItems([Fixtures.item("1", "One", revision: 2)])
+        await store.reload()
+        #expect(store.details["1"] == .loaded(Fixtures.detail("1", revision: 2)))
+    }
+
+    @Test func reloadDuringADetailRequestNeverLeavesTheOldRevision() async {
+        let client = MockVaultClient(items: [Fixtures.item("1", "One")])
+        await client.setDetail(Fixtures.detail("1"))
+        let store = makeStore(client: client, requireAuth: false)
+        await store.unlock()
+        await client.holdNextDetail()
+        let loading = Task { await store.loadDetail(for: "1") }
+        while await !client.isHolding { await Task.yield() }
+        await client.setItems([Fixtures.item("1", "One", revision: 2)])
+        await client.setDetail(Fixtures.detail("1", revision: 2))
+        await store.reload()
+        await client.release()
+        await loading.value
+        #expect(store.details["1"] == .loaded(Fixtures.detail("1", revision: 2)))
     }
 }

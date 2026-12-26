@@ -50,7 +50,7 @@ public enum VaultError: Error, Equatable, Sendable {
         case .outputTooLarge:
             "The command produced more output than allowed and was stopped."
         case .invalidOutput:
-            "The CLI's response didn't match the expected vault list format. Your CLI may be too old or too new for this app."
+            "The CLI's response didn't match the expected format. Your CLI may be too old or too new for this app."
         case .signedOut(let detail):
             detail ?? "Run `relic login` in Terminal, then reload."
         case .cliLocked(let detail):
@@ -109,7 +109,7 @@ public enum ExecutableTrustError: Error, Equatable, Sendable {
         case .unreadable:
             "The file couldn't be read for fingerprinting."
         case .changedSinceTrusted:
-            "The executable changed since you trusted it (for example after an update). Review it in Settings and trust it again."
+            "The executable changed since you trusted it, for example after an update. Trust it again."
         }
     }
 }

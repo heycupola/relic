@@ -14,8 +14,16 @@ public final class VaultStore {
         case failed(VaultError)
     }
 
+    public enum DetailState: Equatable, Sendable {
+        case loading
+        case loaded(VaultItemDetail)
+        case failed(VaultError)
+    }
+
     public private(set) var phase: Phase
     public private(set) var items: [VaultItem] = []
+    /// Field names and links of the items that were opened, only while unlocked.
+    public private(set) var details: [VaultItem.ID: DetailState] = [:]
     public private(set) var isUnlocked = false
     public private(set) var isRefreshing = false
     public private(set) var isSaving = false
@@ -88,11 +96,13 @@ public final class VaultStore {
             let list = try await client.listItems()
             guard token == generation else { return }
             items = list
+            dropStaleDetails()
             lastRefreshed = now()
             phase = .ready
         } catch {
             guard token == generation else { return }
             items = []
+            details = [:]
             let vaultError = Self.vaultError(from: error)
             if case .untrustedExecutable = vaultError {
                 phase = .needsSetup(vaultError)
@@ -101,6 +111,58 @@ public final class VaultStore {
             }
         }
         isRefreshing = false
+    }
+
+    /// Loads the field names and links of a listed item. Does nothing while they load, or when
+    /// they are loaded for the listed revision or a newer one. Call again after a failure to retry.
+    public func loadDetail(for id: VaultItem.ID) async {
+        guard isUnlocked, let revision = currentRevision(of: id), let client = makeClient() else { return }
+        if let state = details[id] {
+            switch state {
+            case .loading: return
+            case .loaded(let detail): if detail.revision >= revision { return }
+            case .failed: break
+            }
+        }
+        let token = generation
+        details[id] = .loading
+        do {
+            var detail = try await client.showItem(id)
+            guard token == generation else { return }
+            // A reload can bring a newer revision while the older one is on its way. Ask once more.
+            if let latest = currentRevision(of: id), latest > detail.revision {
+                detail = try await client.showItem(id)
+                guard token == generation else { return }
+            }
+            finishDetail(id, .loaded(detail))
+        } catch {
+            guard token == generation else { return }
+            finishDetail(id, .failed(Self.vaultError(from: error)))
+        }
+    }
+
+    private func finishDetail(_ id: VaultItem.ID, _ state: DetailState) {
+        if currentRevision(of: id) == nil {
+            details.removeValue(forKey: id)
+        } else {
+            details[id] = state
+        }
+    }
+
+    private func currentRevision(of id: VaultItem.ID) -> Int? {
+        items.first(where: { $0.id == id })?.revision
+    }
+
+    private func dropStaleDetails() {
+        var revisions: [VaultItem.ID: Int] = [:]
+        for item in items { revisions[item.id] = item.revision }
+        var kept: [VaultItem.ID: DetailState] = [:]
+        for (id, state) in details {
+            guard let revision = revisions[id] else { continue }
+            if case .loaded(let detail) = state, detail.revision < revision { continue }
+            kept[id] = state
+        }
+        details = kept
     }
 
     /// Saves through the CLI, then refreshes the list. Throws `VaultError` for the form to show.
@@ -128,6 +190,7 @@ public final class VaultStore {
         isRefreshing = false
         isSaving = false
         items = []
+        details = [:]
         lastRefreshed = nil
         lockCount += 1
         phase = makeClient() == nil ? .needsSetup(nil) : .locked(nil)

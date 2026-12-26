@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds a release binary and wraps it in a menu-bar-only app bundle at
+# Builds a release binary and wraps it in an app bundle at
 # .build/Relic Desktop.app. Does not install, launch, notarize or publish anything.
 #
 # Environment:

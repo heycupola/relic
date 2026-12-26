@@ -84,14 +84,16 @@ public struct VaultItem: Identifiable, Hashable, Sendable {
         }
     }
 
-    public var symbolName: String {
-        switch kindRawValue {
+    public var symbolName: String { Self.symbolName(forKind: kindRawValue) }
+
+    static func symbolName(forKind rawValue: String) -> String {
+        switch rawValue {
         case "database": "cylinder"
         case "certificate": "checkmark.seal"
         case "ssh": "terminal"
         case "file": "doc"
         case "note": "note.text"
-        default: kind?.symbolName ?? "questionmark.square.dashed"
+        default: CredentialKind(rawValue: rawValue)?.symbolName ?? "questionmark.square.dashed"
         }
     }
 }
@@ -179,7 +181,7 @@ public enum VaultListDecoder {
         return items
     }
 
-    private static func integer(_ value: Double, field: String) throws(VaultListDecodingError) -> Int {
+    static func integer(_ value: Double, field: String) throws(VaultListDecodingError) -> Int {
         guard value.isFinite, value >= 0, value <= 1e12, value.rounded() == value else {
             throw .invalidField(field)
         }

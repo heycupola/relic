@@ -64,6 +64,10 @@ final class AppSettings {
         didSet { defaults.set(clearClipboardAfterSave, forKey: Keys.clearClipboard) }
     }
 
+    var vaultSort: VaultSort {
+        didSet { defaults.set(vaultSort.rawValue, forKey: Keys.vaultSort) }
+    }
+
     init(defaults: UserDefaults = UserDefaults(suiteName: "com.relic.desktop") ?? .standard) {
         self.defaults = defaults
         trustedExecutable = defaults.data(forKey: Keys.trustedExecutable)
@@ -73,6 +77,7 @@ final class AppSettings {
         autoLockMinutes = Self.autoLockChoices.contains(minutes) ? minutes : 5
         hotKey = defaults.string(forKey: Keys.hotKey).flatMap(HotKeyPreset.init(rawValue:)) ?? .controlOptionR
         clearClipboardAfterSave = defaults.bool(forKey: Keys.clearClipboard)
+        vaultSort = defaults.string(forKey: Keys.vaultSort).flatMap(VaultSort.init(rawValue:)) ?? .name
     }
 
     private enum Keys {
@@ -81,5 +86,6 @@ final class AppSettings {
         static let autoLockMinutes = "autoLockMinutes"
         static let hotKey = "hotKey"
         static let clearClipboard = "clearClipboardAfterSave"
+        static let vaultSort = "vaultSort"
     }
 }

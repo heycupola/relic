@@ -16,7 +16,6 @@ struct PaletteView: View {
     enum Mode: Equatable {
         case search
         case add(prefillName: String)
-        case settings
     }
 
     @State private var mode: Mode = .search
@@ -62,8 +61,6 @@ struct PaletteView: View {
                         showToast("Saved “\(name)”")
                     }
                 )
-            case .settings:
-                SettingsView(environment: environment, onDone: { returnToSearch() })
             }
             Divider()
             footer(results: results, selected: selected)
@@ -161,7 +158,7 @@ struct PaletteView: View {
                 title: error?.title ?? "Connect the Relic CLI",
                 message: error?.message ?? "Choose the trusted relic executable. Relic Desktop runs only that file, directly, with no shell.",
                 tint: error == nil ? .secondary : .orange,
-                primary: ("Open Settings", "↩", { mode = .settings })
+                primary: ("Open Settings", "↩", { environment.showSettings() })
             )
         case .locked(let error):
             StateMessageView(
@@ -184,7 +181,7 @@ struct PaletteView: View {
                 message: error.message,
                 tint: .orange,
                 primary: ("Try Again", "⌘R", { reload() }),
-                secondary: ("Settings", { mode = .settings })
+                secondary: ("Settings", { environment.showSettings() })
             )
         case .ready where store.items.isEmpty:
             StateMessageView(
@@ -279,6 +276,8 @@ struct PaletteView: View {
 
     private var moreMenu: some View {
         Menu {
+            Button("Open Relic  ⌘O") { openMainWindow() }
+            Divider()
             Button("New Credential  ⌘N") { startAdd() }.disabled(!store.isUnlocked)
             Button("Reload  ⌘R") { reload() }.disabled(!store.isUnlocked)
             if store.isUnlocked {
@@ -287,7 +286,7 @@ struct PaletteView: View {
                 Button("Unlock  ↩") { unlock() }.disabled(!store.isConfigured)
             }
             Divider()
-            Button("Settings…  ⌘,") { mode = .settings }
+            Button("Settings…  ⌘,") { environment.showSettings() }
             Divider()
             Button("Quit Relic  ⌘Q") { NSApp.terminate(nil) }
         } label: {
@@ -319,7 +318,6 @@ struct PaletteView: View {
     private func hints(selected: VaultItem?) -> [(keys: String, label: String)] {
         switch mode {
         case .add: return [("⌘G", "Generate"), ("⌘↩", "Save"), ("esc", "Cancel")]
-        case .settings: return [("esc", "Back")]
         case .search: break
         }
         switch store.phase {
@@ -344,13 +342,10 @@ struct PaletteView: View {
             switch character {
             case "q": NSApp.terminate(nil); return true
             case "l": store.lock(); return true
-            case ",": mode = .settings; return true
+            case ",": environment.showSettings(); return true
+            case "o": openMainWindow(); return true
             default: break
             }
-        }
-        if mode == .settings, flags.isEmpty, event.keyCode == Key.escape {
-            returnToSearch()
-            return true
         }
         guard mode == .search else {
             return Key.handleEditing(event)
@@ -409,7 +404,7 @@ struct PaletteView: View {
 
     private func primaryAction(results: [VaultItem], selected: VaultItem?) {
         switch store.phase {
-        case .needsSetup: mode = .settings
+        case .needsSetup: environment.showSettings()
         case .locked: unlock()
         case .failed: reload()
         case .ready:
@@ -443,6 +438,11 @@ struct PaletteView: View {
     private func select(_ item: VaultItem) {
         store.noteActivity()
         selectionID = item.id
+    }
+
+    private func openMainWindow() {
+        if case .panel(let close) = presentation { close() }
+        environment.showMainWindow()
     }
 
     private func startAdd() {

@@ -2,6 +2,8 @@ import Foundation
 
 public protocol VaultClient: Sendable {
     func listItems() async throws -> [VaultItem]
+    /// Field names and links of one item, never its values.
+    func showItem(_ id: String) async throws -> VaultItemDetail
     func add(_ credential: NewCredential) async throws
 }
 
@@ -13,14 +15,19 @@ public protocol UserAuthenticating: Sendable {
 public struct RelicCLIClient: VaultClient {
     public struct Limits: Sendable {
         public var listTimeout: TimeInterval = 20
+        public var showTimeout: TimeInterval = 20
         public var addTimeout: TimeInterval = 45
         public var listOutputLimit = VaultListDecoder.defaultMaxBytes
+        public var showOutputLimit = VaultDetailDecoder.defaultMaxBytes
         public var addOutputLimit = 64 * 1024
         public var stderrLimit = 64 * 1024
         public init() {}
     }
 
     public static let listArguments = ["vault", "list", "--json"]
+    /// The item's reference goes between these two.
+    public static let showArgumentsPrefix = ["vault", "show"]
+    public static let showArgumentsSuffix = ["--json"]
     public static let addArguments = ["vault", "add", "--stdin"]
 
     private let trusted: ValidatedExecutable
@@ -67,6 +74,25 @@ public struct RelicCLIClient: VaultClient {
         }
         do {
             return try VaultListDecoder.decode(result.stdout, maxBytes: limits.listOutputLimit)
+        } catch {
+            throw VaultError.invalidOutput
+        }
+    }
+
+    public func showItem(_ id: String) async throws -> VaultItemDetail {
+        // The CLI would read an ID that starts with "-" as an option.
+        guard VaultListDecoder.isReference(id), !id.hasPrefix("-") else {
+            throw VaultError.invalidInput("That isn't a valid item reference.")
+        }
+        let result = try await execute(
+            arguments: Self.showArgumentsPrefix + [id] + Self.showArgumentsSuffix, input: nil,
+            timeout: limits.showTimeout, outputLimit: limits.showOutputLimit
+        )
+        guard result.status == 0 else {
+            throw Self.classifyFailure(status: result.status, stderr: result.stderr, stdout: result.stdout)
+        }
+        do {
+            return try VaultDetailDecoder.decode(result.stdout, expecting: id, maxBytes: limits.showOutputLimit)
         } catch {
             throw VaultError.invalidOutput
         }
