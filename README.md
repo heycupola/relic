@@ -15,6 +15,7 @@
   <a href="https://github.com/heycupola/relic/stargazers"><img src="https://img.shields.io/github/stars/heycupola/relic?style=flat" alt="GitHub Stars"></a>
   <a href="https://github.com/heycupola/relic/blob/canary/LICENSE"><img src="https://img.shields.io/github/license/heycupola/relic" alt="License"></a>
   <a href="https://docs.withrelic.com"><img src="https://img.shields.io/badge/docs-withrelic.com-blue" alt="Docs"></a>
+  <a href="https://glama.ai/mcp/servers/heycupola/relic"><img src="https://glama.ai/mcp/servers/heycupola/relic/badges/score.svg" alt="Relic MCP server on Glama"></a>
 </p>
 
 <p align="center">
