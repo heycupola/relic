@@ -270,8 +270,7 @@ function reach(root: Command, argv: string[]): { command: Command; rest: string[
 
 /**
  * The word that was meant as a command of the group. The search ends at an option the group does
- * not have: the word after it can be its value, even a secret one, so it is not repeated. Only
- * `--json` is known to take no value anywhere.
+ * not have: the word after it can be its value. Only `--json` is known to take no value anywhere.
  */
 function commandWord(command: Command, rest: string[]): string | undefined {
   for (let index = 0; index < rest.length; index++) {
@@ -310,83 +309,106 @@ function isUnderPassword(command: Command): boolean {
 }
 
 /**
+ * The option that was typed, without its value. Undefined for what can be a value itself, such as
+ * a key file that starts with dashes.
+ */
+function optionName(typed: string): string | undefined {
+  // `-psecret` holds its value without a `=`.
+  return /^(--[a-z][a-z-]{0,29})(?:=|$)/.exec(typed)?.[1] ?? /^-[A-Za-z]/.exec(typed)?.[0];
+}
+
+/**
  * A parse error of commander as one message: what is wrong, then the one next step. `ui` puts the
  * first sentence on the status line and the rest under it.
+ *
+ * Commander repeats what was typed, and that can be a secret value in the wrong place. So only the
+ * names that the program declares and the name of an unknown option are taken from its message.
  */
 export function parseErrorMessage(error: CommanderError, root: Command, argv: string[]): string {
   const text = error.message.replace(/^error:\s*/i, "");
-  const [first = ""] = text.split("\n");
-  const quoted = /'(.+?)'/.exec(first)?.[1] ?? "";
   const { command, rest } = reach(root, argv);
   const path = pathOf(command);
   const usage = `Run \`${path} --help\` for usage.`;
 
-  const similarCommand = (name: string) =>
-    closest(
-      name,
+  const unknownCommand = (word: string | undefined, otherwise: string) => {
+    const similar = closest(
+      word ?? "",
       command.commands.map((sub) => sub.name()),
     );
+    // One next step: the command that was probably meant, or else where the commands are listed.
+    return similar ? `Unknown command. Did you mean \`${path} ${similar}\`?` : otherwise;
+  };
+  const seeCommands = `Unknown command. Run \`${path} --help\` to see the commands.`;
 
-  // What was typed here can be a password, so it is not repeated.
+  const typedOption = /^unknown option '(.*)'/s.exec(text)?.[1] ?? "";
+  const option = optionName(typedOption);
+  const unknownOption = option ? `Unknown option ${option}.` : "Unknown option.";
+
   if (isUnderPassword(command)) {
     const advice = `A password is never taken as an argument: use the prompt or stdin. ${usage}`;
     switch (error.code) {
-      case "commander.unknownCommand": {
-        const similar = similarCommand(quoted);
-        if (similar) return `Unknown command. Did you mean \`${path} ${similar}\`?`;
-        return `Unexpected argument. ${advice}`;
-      }
+      case "commander.unknownCommand":
+        return unknownCommand(commandWord(command, rest), `Unexpected argument. ${advice}`);
       case "commander.excessArguments":
         return `Unexpected argument. ${advice}`;
-      case "commander.unknownOption": {
-        // `-psecret` holds its value without a `=`.
-        const name = quoted.startsWith("--") ? quoted.split("=")[0]! : quoted.slice(0, 2);
-        return `Unknown option ${name}. ${advice}`;
-      }
+      case "commander.unknownOption":
+        return `${unknownOption} ${advice}`;
     }
   }
 
-  const unknownCommand = (name: string) => {
-    const similar = similarCommand(name);
-    // One next step: the command that was probably meant, or else where the commands are listed.
-    const next = similar
-      ? `Did you mean \`${path} ${similar}\`?`
-      : `Run \`${path} --help\` to see the commands.`;
-    return `Unknown command "${name}". ${next}`;
-  };
-
   switch (error.code) {
     case "commander.unknownCommand":
-      return unknownCommand(quoted);
+      return unknownCommand(commandWord(command, rest), seeCommands);
     case "commander.excessArguments": {
-      const got = /Expected (\d+) arguments? but got \d+: (.+?)\.?$/.exec(first);
-      const extra = got ? got[2]!.split(", ").slice(Number(got[1])) : [];
-      if (extra.length === 0) break;
       // A group of commands takes no arguments of its own, so the word was meant as a command.
-      if (command.commands.length > 0) return unknownCommand(extra[0]!);
-      const list = extra.map((argument) => `"${argument}"`).join(", ");
-      return `Unexpected argument${extra.length > 1 ? "s" : ""} ${list}. ${usage}`;
+      if (command.commands.length > 0) {
+        return unknownCommand(commandWord(command, rest), seeCommands);
+      }
+      const got = /^too many arguments[^.]*\. Expected (\d+) arguments? but got (\d+):/.exec(text);
+      if (!got) return `Unexpected arguments. ${usage}`;
+      const extra = Number(got[2]) - Number(got[1]);
+      return `${extra} unexpected argument${extra === 1 ? "" : "s"}. ${usage}`;
     }
-    case "commander.missingArgument":
-      return `Missing argument <${quoted}>. ${usage}`;
-    case "commander.missingMandatoryOptionValue":
-      return `Missing option ${quoted}. ${usage}`;
-    case "commander.optionMissingArgument":
-      return `Option ${quoted} needs a value. ${usage}`;
+    case "commander.missingArgument": {
+      const name = /^missing required argument '([^']+)'$/.exec(text)?.[1];
+      return `Missing argument${name ? ` <${name}>` : ""}. ${usage}`;
+    }
+    case "commander.missingMandatoryOptionValue": {
+      const flags = /^required option '([^']+)' not specified$/.exec(text)?.[1];
+      return `Missing option${flags ? ` ${flags}` : ""}. ${usage}`;
+    }
+    case "commander.optionMissingArgument": {
+      const flags = /^option '([^']+)' argument missing$/.exec(text)?.[1];
+      return `${flags ? `Option ${flags}` : "An option"} needs a value. ${usage}`;
+    }
+    case "commander.invalidArgument": {
+      const flags = /^option '([^']+)' /.exec(text)?.[1];
+      if (!flags) return `Invalid argument. ${usage}`;
+      const choices = command.options.find((candidate) => candidate.flags === flags)?.argChoices;
+      return `Invalid value for option ${flags}. ${choices ? `Allowed choices are ${choices.join(", ")}.` : usage}`;
+    }
+    case "commander.conflictingOption": {
+      const flags = /^option '([^']+)' cannot be used with option '([^']+)'$/.exec(text);
+      if (!flags) return `These options cannot be used together. ${usage}`;
+      return `Option ${flags[1]} cannot be used with option ${flags[2]}. ${usage}`;
+    }
     case "commander.unknownOption": {
       // Commander checks the options first, also when the mistake is the name of the command.
       if (command.commands.length > 0 && command.registeredArguments.length === 0) {
         const word = commandWord(command, rest);
-        if (word !== undefined) return unknownCommand(word);
+        if (word !== undefined) return unknownCommand(word, seeCommands);
+      }
+      if (option && typedOption.includes("=") && optionOf(command, option)) {
+        return `Option ${option} takes no value. ${usage}`;
       }
       if (argv.includes("run")) {
-        return `Unknown option ${quoted}. If it is for your command, put it after \`--\`: \`relic run -e <environment> -- <command> ${quoted}\``;
+        const own = option ? ` ${option}` : "";
+        return `${unknownOption} If it is for your command, put it after \`--\`: \`relic run -e <environment> -- <command>${own}\``;
       }
-      const similar = /\(Did you mean (.+?)\?\)/.exec(text)?.[1];
-      return `Unknown option ${quoted}. ${similar ? `Did you mean \`${similar}\`?` : usage}`;
+      const similar = /\n\(Did you mean (.+)\?\)$/.exec(text)?.[1];
+      return `${unknownOption} ${similar ? `Did you mean \`${similar}\`?` : usage}`;
     }
   }
 
-  const message = first.charAt(0).toUpperCase() + first.slice(1);
-  return /\.\s+\S/.test(message) ? message : `${message.replace(/\.$/, "")}. ${usage}`;
+  return `The arguments are not valid. ${usage}`;
 }

@@ -255,6 +255,10 @@ export async function orgWaiting(
   }
 }
 
+function isProject(item: { id: string; name: string }, reference: string): boolean {
+  return item.id.toLowerCase() === reference || item.name.toLowerCase() === reference;
+}
+
 /** Keeps the people who can receive a key now, narrowed to the given emails and project. */
 export function selectGrants(
   pending: PendingGrant[],
@@ -265,10 +269,7 @@ export function selectGrants(
   const reference = project?.trim().toLowerCase();
   return pending
     .filter(
-      (item) =>
-        !reference ||
-        item.projectId.toLowerCase() === reference ||
-        item.projectName.toLowerCase() === reference,
+      (item) => !reference || isProject({ id: item.projectId, name: item.projectName }, reference),
     )
     .map((item) => ({
       ...item,
@@ -279,6 +280,24 @@ export function selectGrants(
       ),
     }))
     .filter((item) => item.members.length > 0);
+}
+
+/** A project where nobody waits is not among the pending ones, so all of them are asked for. */
+async function requireProject(
+  org: OrgApi,
+  organizationId: string,
+  pending: PendingGrant[],
+  project: string,
+): Promise<void> {
+  const reference = project.trim().toLowerCase();
+  if (pending.some((item) => isProject({ id: item.projectId, name: item.projectName }, reference)))
+    return;
+  const { projects } = await org.listOrganizationProjects(organizationId);
+  if (projects.some((item) => isProject(item, reference))) return;
+  throw new ResourceCommandError(
+    `Project "${ui.toTerminalText(project.trim())}" not found. Check \`relic org projects\`.`,
+    "project_not_found",
+  );
 }
 
 export async function orgApprove(
@@ -292,6 +311,13 @@ export async function orgApprove(
     await requireUserSession(deps);
     const organization = await resolveOrganization(deps.api(), options.org);
     const pending = await deps.org.listPendingKeyGrants(organization.id);
+    if (options.project !== undefined) {
+      // An empty name, such as from an unset variable, would select every project.
+      if (!options.project.trim()) {
+        throw new ResourceCommandError("--project needs a name or an ID.", "invalid_option");
+      }
+      await requireProject(deps.org, organization.id, pending, options.project);
+    }
     const selected = selectGrants(pending, emails, options.project);
 
     const found = new Set(

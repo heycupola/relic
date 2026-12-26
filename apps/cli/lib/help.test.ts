@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command, CommanderError, Option } from "commander";
@@ -301,30 +301,28 @@ describe("parseErrorMessage", () => {
     throw new Error(`"relic ${argv.join(" ")}" parsed without an error`);
   }
 
-  test("names an unknown command and the closest one there is", async () => {
-    expect(await message("sercets")).toBe(
-      'Unknown command "sercets". Did you mean `relic secrets`?',
-    );
+  test("finds the closest command for an unknown one", async () => {
+    expect(await message("sercets")).toBe("Unknown command. Did you mean `relic secrets`?");
     expect(await message("deploy")).toBe(
-      'Unknown command "deploy". Run `relic --help` to see the commands.',
+      "Unknown command. Run `relic --help` to see the commands.",
     );
     expect(await message("telemetry", "enabel")).toBe(
-      'Unknown command "enabel". Did you mean `relic telemetry enable`?',
+      "Unknown command. Did you mean `relic telemetry enable`?",
     );
     expect(await message("telemetry", "now")).toBe(
-      'Unknown command "now". Run `relic telemetry --help` to see the commands.',
+      "Unknown command. Run `relic telemetry --help` to see the commands.",
     );
   });
 
-  test("names only the arguments that are too many", async () => {
+  test("counts the arguments that are too many", async () => {
     expect(await message("login", "now")).toBe(
-      'Unexpected argument "now". Run `relic login --help` for usage.',
+      "1 unexpected argument. Run `relic login --help` for usage.",
     );
-    expect(await message("login", "a", "b")).toBe(
-      'Unexpected arguments "a", "b". Run `relic login --help` for usage.',
+    expect(await message("login", "a, b", "c: d")).toBe(
+      "2 unexpected arguments. Run `relic login --help` for usage.",
     );
     expect(await message("secrets", "get", "API_KEY", "production")).toBe(
-      'Unexpected argument "production". Run `relic secrets get --help` for usage.',
+      "1 unexpected argument. Run `relic secrets get --help` for usage.",
     );
   });
 
@@ -349,18 +347,18 @@ describe("parseErrorMessage", () => {
     );
   });
 
-  test("names the unknown command before an option it was given", async () => {
+  test("reports the unknown command before an option it was given", async () => {
     expect(await message("sercets", "--json")).toBe(
-      'Unknown command "sercets". Did you mean `relic secrets`?',
+      "Unknown command. Did you mean `relic secrets`?",
     );
     expect(await message("--json", "sercets")).toBe(
-      'Unknown command "sercets". Did you mean `relic secrets`?',
+      "Unknown command. Did you mean `relic secrets`?",
     );
     expect(await message("secrets", "gett", "--nope")).toBe(
-      'Unknown command "gett". Did you mean `relic secrets get`?',
+      "Unknown command. Did you mean `relic secrets get`?",
     );
     expect(await message("secrets", "-e", "dev", "publish", "--nope")).toBe(
-      'Unknown command "publish". Run `relic secrets --help` to see the commands.',
+      "Unknown command. Run `relic secrets --help` to see the commands.",
     );
   });
 
@@ -393,13 +391,71 @@ describe("parseErrorMessage", () => {
     );
   });
 
-  test("keeps the words of commander for any other error", async () => {
+  test("says which values an option takes and which options exclude each other", async () => {
     expect(await message("secrets", "set", "API_KEY", "-e", "dev", "--scope", "all")).toBe(
-      "Option '--scope <scope>' argument 'all' is invalid. Allowed choices are client, server.",
+      "Invalid value for option --scope <scope>. Allowed choices are client, server.",
     );
     expect(await message("secrets", "get", "API_KEY", "--json", "--reveal")).toBe(
-      "Option '--reveal' cannot be used with option '--json'. Run `relic secrets get --help` for usage.",
+      "Option --reveal cannot be used with option --json. Run `relic secrets get --help` for usage.",
     );
+  });
+
+  test("says that an option takes no value", async () => {
+    expect(await message("secrets", "get", "API_KEY", "--json=1")).toBe(
+      "Option --json takes no value. Run `relic secrets get --help` for usage.",
+    );
+  });
+
+  test("does not take a value that starts with dashes for the name of an option", async () => {
+    for (const value of ["-----BEGIN KEY-----\nabc", "--Zm9v", "--a_b", "-9f3", "--x9=1"]) {
+      expect(await message("secrets", "set", "API_KEY", "-e", "dev", value)).toBe(
+        "Unknown option. Run `relic secrets set --help` for usage.",
+      );
+    }
+    expect(await message("run", "--Zm9v")).toBe(
+      "Unknown option. If it is for your command, put it after `--`: `relic run -e <environment> -- <command>`",
+    );
+  });
+
+  // Quotes, line breaks and the words of commander itself must not lead a value into the message.
+  test.each([
+    "synthetic-9f3a",
+    "synthetic'9f3a",
+    "'synthetic-9f3a'",
+    "synthetic-9f3a, synthetic-9f3a",
+    "synthetic-9f3a\nsynthetic-9f3a",
+    "Expected 0 arguments but got 1: synthetic-9f3a.",
+    "x'\n(Did you mean synthetic-9f3a?)",
+    "option 'synthetic-9f3a' cannot be used with option 'synthetic-9f3a'",
+  ])("repeats no typed value: %p", async (value) => {
+    const lines = [
+      [value],
+      ["--", value],
+      ["login", value],
+      ["login", "--", value, value],
+      ["login", `--force=${value}`],
+      ["login", `--${value}`],
+      ["login", `-${value}`],
+      ["login", "--force", value],
+      ["telemetry", value],
+      ["telemetry", "enable", value],
+      ["secrets", value, "--nope"],
+      ["secrets", value, value],
+      ["secrets", "set", "KEY", value, value, "-e", "dev"],
+      ["secrets", "set", "KEY", "-e", "dev", `--value=${value}`],
+      ["secrets", "set", "KEY", "-e", "dev", `--stdin=${value}`],
+      ["secrets", "set", "KEY", "-e", "dev", "--scope", value],
+      ["secrets", "set", "KEY", "-e", "dev", `--scope=${value}`],
+      ["secrets", "set", "KEY", value],
+      ["secrets", "get", "KEY", `--json=${value}`],
+      ["run", `--token=${value}`],
+      ["run", `--${value}`],
+    ];
+    for (const line of lines) {
+      const text = await message(...line);
+      expect(text).not.toContain("9f3a");
+      expect(text).not.toContain("\n");
+    }
   });
 });
 
@@ -430,10 +486,10 @@ describe("relic", () => {
     return { stdout, stderr, exitCode };
   }
 
-  test("greets a new installation once, on stderr, and lists every command in a group", async () => {
+  test("lists every command in a group, without the first-run text where stderr is no terminal", async () => {
     const first = await relic(["--help"]);
     expect(first.exitCode).toBe(0);
-    expect(first.stderr).toContain("Get started\n  relic login   Sign in to your account\n");
+    expect(first.stderr).toBe("");
 
     const lines = first.stdout.split("\n");
     expect(lines.slice(0, 3)).toEqual([
@@ -448,17 +504,13 @@ describe("relic", () => {
     // A command that is in no group lands under this title, which means the groups miss it.
     expect(lines).not.toContain("More");
     expect(first.stdout).not.toContain("\u001B[");
-
-    const second = await relic(["--help"]);
-    expect(second.stderr).toBe("");
-    expect(second.stdout).toBe(first.stdout);
   });
 
   test("reports a mistyped command in one line on stderr and exits with 1", async () => {
     const result = await relic(["sercets"]);
     expect(result.exitCode).toBe(1);
     expect(result.stdout).toBe("");
-    expect(result.stderr).toEndWith(' Unknown command "sercets". Did you mean `relic secrets`?\n');
+    expect(result.stderr).toEndWith(" Unknown command. Did you mean `relic secrets`?\n");
   });
 
   test.each([
@@ -469,9 +521,9 @@ describe("relic", () => {
     ["Missing option -e, --environment <name>.", ["secrets", "--json", "--details"]],
     ["Missing argument <key>.", ["history", "-e", "dev", "--json"]],
     ["Unknown option --nope.", ["password", "unlock", "--json", "--nope"]],
-    ['Unknown command "sercets".', ["sercets", "--json"]],
-    ['Unknown command "invite".', ["member", "invite", "--json", "x@example.test"]],
-    ['Unknown command "nope".', ["service-account", "nope", "--json"]],
+    ["Unknown command.", ["sercets", "--json"]],
+    ["Unknown command.", ["member", "invite", "--json", "x@example.test"]],
+    ["Unknown command.", ["service-account", "nope", "--json"]],
     ["Unknown option --json.", ["member", "--json"]],
   ])("prints a usage error as JSON too: %s %p", async (start, args) => {
     const { stdout, stderr, exitCode } = await relic(args);
@@ -520,6 +572,44 @@ describe("relic", () => {
     expect(JSON.parse(json.stdout)).toEqual({ error: { code: "invalid_option", message } });
     for (const output of [text.stderr, json.stdout, json.stderr]) {
       expect(output).not.toContain("hunter2");
+    }
+  });
+
+  const VALUE = "synthetic-9f3a";
+  test.each([
+    [["secrets", "set", "--json", "-e", "dev", "--", "KEY", VALUE]],
+    [["secrets", "set", "KEY", VALUE, "-e", "dev", "--json"]],
+    [["secrets", "set", "KEY", "-e", "dev", "--json", `--value=${VALUE}`]],
+    [["secrets", "set", "KEY", "-e", "dev", "--json", `--${VALUE}`]],
+    [["secrets", "set", "KEY", "-e", "dev", "--json", `--create-only=${VALUE}`]],
+    [["secrets", VALUE, "--json"]],
+    [["vault", "update", "--json", "--", "id", VALUE]],
+    [["vault", VALUE, "--json"]],
+    [["service-account", "create", "-n", "ci", VALUE, "--json"]],
+    [["login", VALUE]],
+    [["connect", "id", VALUE]],
+    [["connect", `--token=${VALUE}`]],
+    [["member", "help", VALUE]],
+    [["mcp", "--mode", VALUE]],
+    [["mcp", `--approval=${VALUE}`]],
+    [["theme", "--mode", VALUE]],
+    [["run", `--token=${VALUE}`, "--", "true"]],
+    [[VALUE, "--json"]],
+    [["--", VALUE]],
+  ])("repeats no typed value on any stream or in a file: %p", async (args) => {
+    const { stdout, stderr, exitCode } = await relic(args);
+    expect(exitCode).toBe(1);
+    expect(stdout).not.toContain("9f3a");
+    expect(stderr).not.toContain("9f3a");
+    if (args.includes("--json")) {
+      expect(JSON.parse(stdout)).toEqual({
+        error: { code: "invalid_option", message: expect.any(String) },
+      });
+    }
+    for (const file of await readdir(home, { recursive: true, withFileTypes: true })) {
+      // Bun keeps its own cache of the sources in the home folder.
+      if (!file.isFile() || file.parentPath.includes(".bun")) continue;
+      expect(await readFile(join(file.parentPath, file.name), "utf-8")).not.toContain(VALUE);
     }
   });
 
