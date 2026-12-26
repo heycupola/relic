@@ -24,8 +24,8 @@ Each secret has a value age, measured from the last time its value changed.
 Because the server only sees ciphertext, a value counts as changed when its ciphertext changes. The TUI reuses the stored ciphertext when a value is unchanged, so editing other fields doesn't reset the age.
 
 <Note>
-  The TUI bulk editor treats a renamed key as a deleted secret plus a new one, so renaming a key
-  inside the bulk editor resets its age.
+  The TUI's secrets editor treats a renamed key as a deleted secret plus a new one, so renaming a key
+  there resets its age.
 </Note>
 
 ### Secrets created before rotation tracking
@@ -67,8 +67,8 @@ For example, with a 90-day policy a secret is due soon from day 76 and overdue f
     ```
   </Tab>
   <Tab title="TUI">
-    Select a secret and press `r` to set its policy. Press `r` on an environment, or on a folder or
-    empty space inside an environment, to set the environment policy.
+    Select a secret and press `r` to set its policy. Press `r` on an environment, or on a folder
+    inside it, to set the environment policy.
 
     Enter the number of days and press `Enter`. Enter `0` to clear the policy.
   </Tab>
@@ -87,17 +87,19 @@ relic rotation status --json
 ```
 
 ```text
-  KEY                    ENV         AGE  POLICY     STATUS
-  STRIPE_SECRET_KEY      production  41d  30d        overdue
-  database/DATABASE_URL  production  80d  90d (env)  due soon
-  SENTRY_DSN             production  12d  90d (env)  ok
+KEY                    ENV         AGE  POLICY     STATUS
+STRIPE_SECRET_KEY      production  41d  30d        overdue
+database/DATABASE_URL  production  80d  90d (env)  due soon
+SENTRY_DSN             production  12d  90d (env)  ok
+
+✖ 1 overdue · 1 due soon · 1 ok
 ```
 
 `(env)` means the policy comes from the environment.
 
 ### TUI
 
-Each secret shows its value age on the right of the row. Overdue secrets are marked with `!` in red, and secrets that are due soon with `~` in yellow. Environments with a policy show it as `↻ 90d`.
+Each secret shows its value age at the right of its row, with `overdue` or `due soon` before it when it needs attention. An environment with a policy shows it as `↻ 90d`.
 
 ### Web dashboard
 

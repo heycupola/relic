@@ -30,7 +30,7 @@ Your tests need `DATABASE_URL`. A coding agent investigating a failure might onl
 - **Encrypted on your device:** Relic encrypts secret values with AES-256-GCM before upload. Secret names stay visible so you can search and organize them.
 - **Run without a plaintext `.env` file:** Paste `.env` content into the TUI or import from Doppler, Infisical, Vercel, and 1Password. Use `relic run` for one command or `relic shell` for an interactive session.
 - **Built-in MCP server:** [Check names or review a run](#work-with-a-coding-agent) from a local project.
-- **Direct platform sync (`relic push`):** Decrypt locally and sync straight to Vercel, Cloudflare Workers, GitHub Actions, Fly.io, and more with diff plans (`+`, `~`, `-`).
+- **Direct platform sync (`relic push`):** Decrypt locally and sync straight to Vercel, Cloudflare Workers, GitHub Actions, Fly.io, and more with a plan of every change first.
 - **Shift-left protection (`relic guard`, `relic scan` & `relic check`):** Block accidental `.env` or secret leaks in pre-commit hooks, scan CI logs and GitHub for leaked values, and validate missing keys in your IDE or CI.
 - **Encrypted team sharing & OIDC CI/CD:** Share projects using per-collaborator public keys, keep them in an organization with viewer and editor roles, and run pipelines with passwordless OIDC service accounts.
 - **Protected environments, SSO & SCIM:** Require a second member's approval or a recorded break-glass reason before anyone reads production, and provision teams from Okta or Microsoft Entra ID.

@@ -32,9 +32,9 @@ Shared projects are read-only for collaborators. They can browse environments an
 
 ## Adding a Collaborator
 
-Open the TUI and navigate to any environment in the project:
+Open the project in the TUI:
 
-1. Press `c` to open the collaborator management modal
+1. Press `c` to list the collaborators
 2. Press `n` to add a new collaborator
 3. Enter their email address
 
@@ -44,11 +44,11 @@ The collaborator must already have a Relic account with encryption keys set up. 
 
 | Key       | Action                     |
 | --------- | -------------------------- |
-| `c`       | Open collaborator modal    |
+| `c`       | List collaborators         |
 | `n`       | Add collaborator           |
 | `j` / `k` | Navigate collaborator list |
 | `d`       | Revoke collaborator        |
-| `Esc`     | Close modal                |
+| `Esc`     | Close the list             |
 
 ## Managing Collaborators from the CLI
 
@@ -78,7 +78,7 @@ Press `d` on a collaborator, then `s` to revoke only.
 
 For maximum security, revoke with key rotation. This generates a new project key and re-encrypts everything.
 
-Press `d` on a collaborator, then `Enter` to revoke and rotate.
+Press `d` on a collaborator, then `y` to revoke and rotate.
 
 <Steps>
   <Step title="Share revoked">The collaborator loses access immediately.</Step>

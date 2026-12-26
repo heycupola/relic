@@ -66,21 +66,18 @@ Ignored keys are excluded from every part of the report.
 ## Reading the Output
 
 ```text
-  relic check production
+KEY           STATUS   REQUIRED BY
+REDIS_URL     missing  src/cache.ts:4
+STRIPE_KEY    missing  .env.example
+LEGACY_TOKEN  unused
+
+✖ "production": 3/5 required keys present, 2 missing, 1 unused
   Required keys from .env.example, scan of . (42 files)
-
-  Missing (2)
-    REDIS_URL   src/cache.ts:4
-    STRIPE_KEY  .env.example
-
-  Unused (1)
-    LEGACY_TOKEN
-
-  ✗ 3/5 required keys present, 2 missing, 1 unused
+  Ignoring NODE_ENV
 ```
 
-- **Missing**: required by your code or templates, but not in the environment. Each key shows where it was found.
-- **Unused**: in the environment, but not required by any source. This is informational unless you pass `--strict`.
+- **missing**: required by your code or templates, but not in the environment. `REQUIRED BY` shows where each key was found.
+- **unused**: in the environment, but not required by any source. This is informational unless you pass `--strict`.
 
 Without `--folder`, Relic checks the secrets at the root of the environment, which matches what `relic run` injects. Use `-f` and `-s` to check the same folder and scope you pass to `relic run`.
 
@@ -102,6 +99,14 @@ Use `--compare` to see which key names exist in only one of two environments, fo
 
 ```bash
 relic check -e staging --compare production
+```
+
+```text
+KEY          ONLY IN
+DEBUG_TOKEN  staging
+SENTRY_DSN   production
+
+✔ "staging": 2 differ from "production"
 ```
 
 `--compare` works on its own or together with the required-key sources. Folder and scope filters apply to both environments.
