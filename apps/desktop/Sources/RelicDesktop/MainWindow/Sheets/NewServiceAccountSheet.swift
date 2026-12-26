@@ -65,19 +65,18 @@ struct NewServiceAccountSheet: View {
     private var store: ProjectStore { environment.projects }
 
     var body: some View {
-        content
-            // The token leaves memory with the sheet, and with the session.
-            .onDisappear { created = nil }
-            .onChange(of: environment.store.lockCount) { created = nil }
-    }
-
-    @ViewBuilder
-    private var content: some View {
-        if let created {
-            ServiceAccountToken(environment: environment, place: project.name.display, created: created)
-        } else {
-            form
+        // One container for both faces. A modifier on a bare `if` follows each face, and the form
+        // that leaves would then count as the sheet that closes.
+        ZStack {
+            if let created {
+                ServiceAccountToken(environment: environment, place: project.name.display, created: created)
+            } else {
+                form
+            }
         }
+        // The token leaves memory with the sheet, and with the session.
+        .onDisappear { created = nil }
+        .onChange(of: environment.store.lockCount) { created = nil }
     }
 
     // MARK: The form
@@ -124,6 +123,8 @@ struct NewServiceAccountSheet: View {
                 .autocorrectionDisabled()
                 .disabled(origin == .anywhere)
         }
+        // The answer of "Create" holds the token. No key may close the sheet under it.
+        .interactiveDismissDisabled(isRunning)
         .onAppear { isNameFocused = true }
         .onChange(of: name) { failure = nil }
         .onChange(of: expiry) { failure = nil }
@@ -147,11 +148,18 @@ struct NewServiceAccountSheet: View {
 
     /// What the token is worth, said before it exists: alone, or only with a pipeline's own token.
     private var slot: SheetSlot {
-        if let failure { return .error(failure.brief) }
+        if let failure { return .error(Self.sentence(for: failure)) }
         if origin == .anywhere {
-            return .note("The token alone is enough to read \(project.name.display)’s secrets. It is shown once, after you create it.")
+            return .note("The token alone is enough to read this project’s secrets. It is shown once, after you create it.")
         }
         return .note("The token works only in this repository’s pipelines, together with their OIDC token. It is shown once, after you create it.")
+    }
+
+    /// A request that didn't get through may still have reached Relic. The sheet stays for another
+    /// try, and says what to look for first: an account whose token nobody has.
+    private static func sentence(for failure: VaultError) -> String {
+        guard case .network = failure else { return failure.brief }
+        return "Couldn’t reach Relic. If the list has this account now, revoke it: its token was never shown."
     }
 
     private var draft: NewServiceAccount {

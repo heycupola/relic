@@ -163,6 +163,7 @@ final class AppEnvironment {
 
     func showMainWindow() {
         mainWindow.show()
+        showUnfinishedChange()
     }
 
     func showSettings() {
@@ -459,11 +460,18 @@ final class AppEnvironment {
             _ = projects.unfinished
         } onChange: { [weak self] in
             Task { @MainActor [weak self] in
-                guard let self else { return }
-                if let change = self.projects.unfinished { self.actions.showUnfinished(change) }
-                self.followUnfinishedChanges()
+                self?.showUnfinishedChange()
+                self?.followUnfinishedChanges()
             }
         }
+    }
+
+    /// The notice is over the main window's lists. The palette unlocks the app too, with that
+    /// window closed. The store then keeps the case until the window opens, so that a person who
+    /// wasn't removed after all doesn't go unnoticed.
+    private func showUnfinishedChange() {
+        guard mainWindow.isOpen, showsLists, let change = projects.unfinished else { return }
+        actions.showUnfinished(change)
     }
 
     /// The first time an executable is asked in a run of the app, the projects and the account

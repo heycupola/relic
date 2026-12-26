@@ -331,6 +331,42 @@ struct SharingStoreTests {
         #expect(setup.store.people.isEmpty)
     }
 
+    @Test func anUnseenUnfinishedRemovalComesBackAfterAnotherLock() async throws {
+        for isSeen in [false, true] {
+            let setup = await Setup()
+            await setup.people(dana)
+            await setup.store.loadPeople(ofProject: "prj_1")
+            await setup.client.setChangeError(.outcomeUnknown)
+            await setup.client.hold("remove")
+            let removing = Task { try await setup.store.removeCollaborator("shr_1", from: "prj_1") }
+            await setup.holding("remove")
+            setup.vault.lock()
+            await setup.client.release("remove")
+            await #expect(throws: VaultError.locked) { _ = try await removing.value }
+            await setup.vault.unlock()
+            await setup.store.loadProjects()
+            for _ in 0..<100_000 where setup.store.unfinished == nil { await Task.yield() }
+            #expect(setup.store.unfinished == .removal(dana, "prj_1"))
+
+            // The app locks again, with the notice shown or with nobody at the window.
+            if isSeen { setup.store.dismissUnfinished() }
+            setup.vault.lock()
+            #expect(setup.store.unfinished == nil)
+            await setup.vault.unlock()
+            await setup.store.loadProjects()
+            for _ in 0..<(isSeen ? 1_000 : 100_000) where setup.store.unfinished == nil { await Task.yield() }
+            #expect(setup.store.unfinished == (isSeen ? nil : .removal(dana, "prj_1")))
+
+            // Seen once, it is over.
+            setup.store.dismissUnfinished()
+            setup.vault.lock()
+            await setup.vault.unlock()
+            await setup.store.loadProjects()
+            for _ in 0..<1_000 { await Task.yield() }
+            #expect(setup.store.unfinished == nil)
+        }
+    }
+
     @Test func aRotationIsCheckedInTheSameWay() async throws {
         let setup = await Setup(.shop(inOrganization: true))
         let pending = PendingRotation(projectID: "prj_1", requestedAt: start)

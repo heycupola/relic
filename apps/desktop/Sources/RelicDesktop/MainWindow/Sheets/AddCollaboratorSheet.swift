@@ -167,22 +167,23 @@ struct AddCollaboratorSheet: View {
     }
 
     /// What is encrypted and where, said once. For a personal project the plan's numbers follow.
+    /// The project's name stands under the title, and is not in here: the note has three lines
+    /// for names of any length.
     private var formNote: String {
         let key = "The project key is encrypted for them on this Mac."
         guard !hasRoles else { return "\(key)\nEditors can change secrets. Viewers can read them." }
-        let name = project.name.display
-        let reads = "They can read \(name)’s secrets."
+        let reads = "They can read this project’s secrets."
         guard let seats else { return "\(key)\n\(reads)" }
         if seats.limit == 0 { return "Relic Pro is needed to add collaborators." }
         if seats.used < seats.limit {
             let plan = store.account?.plan ?? "Your plan"
             let included = Plural.count(seats.limit, "collaborator")
-            return "\(key)\n\(reads)\n\(plan) includes \(included) per project. \(name) has \(seats.used.formatted())."
+            return "\(key)\n\(reads) \(plan) includes \(included) per project. This one has \(seats.used.formatted())."
         }
         let used = seats.limit == 1
             ? "The 1 included collaborator is used."
             : "The \(seats.limit.formatted()) included collaborators are used."
-        return "\(key)\n\(reads)\n\(used) Nothing is charged before you confirm."
+        return "\(key)\n\(reads) \(used) Nothing is charged before you confirm."
     }
 
     /// The fingerprint is there to be compared. A CLI without a review encrypts for the key that
@@ -278,13 +279,26 @@ struct AddCollaboratorSheet: View {
             case .failed(.reviewChanged):
                 isAdding = false
                 showForm(saying: .reviewChanged)
+            case .failed(.invalidInput(let sentence)):
+                // About the address or the role, which only the form can change. A CLI without a
+                // review says "User not found" here and not at "Continue".
+                isAdding = false
+                showForm(saying: .invalidInput(sentence))
             case .failed(let error):
                 isAdding = false
-                price = nil
+                if !Self.leavesPrice(error) { price = nil }
                 failure = error
             case .dropped:
                 isAdding = false
             }
+        }
+    }
+
+    /// The store keeps a price confirmable until the command has run. These three end before that.
+    private static func leavesPrice(_ error: VaultError) -> Bool {
+        switch error {
+        case .authenticationFailed, .authenticationUnavailable, .busy: true
+        default: false
         }
     }
 }

@@ -80,7 +80,9 @@ public final class ProjectStore {
     public private(set) var removing: (project: Project.ID, share: Collaborator.ID)?
     /// The project whose key `rotateKey` replaces.
     public private(set) var rotating: Project.ID?
-    /// Set after an unlock when a removal or a rotation from before the lock didn't happen.
+    /// Set after an unlock when a removal or a rotation from before the lock didn't happen. It stays
+    /// until `dismissUnfinished`. A lock before that takes it away with the lists, and the unlock
+    /// after it looks the change up again.
     public private(set) var unfinished: UnfinishedChange?
     public let values: SecretRevealer
 
@@ -95,6 +97,14 @@ public final class ProjectStore {
     private enum Unconfirmed: Equatable {
         case removal(Collaborator.ID, Project.ID)
         case rotation(Project.ID)
+
+        /// The question behind an answer that nobody has seen.
+        init(_ change: UnfinishedChange) {
+            switch change {
+            case .removal(let collaborator, let project): self = .removal(collaborator.id, project)
+            case .rotation(let project): self = .rotation(project)
+            }
+        }
 
         var project: Project.ID {
             switch self {
@@ -1358,6 +1368,12 @@ public final class ProjectStore {
         accessTimers = [:]
         serviceAccounts = [:]
         serviceAccountTickets = [:]
+        // Nobody has seen this one. It names a person, so it goes with the lists, and its question
+        // stays: somebody who wasn't removed after all must not go unnoticed.
+        if let unfinished {
+            let change = Unconfirmed(unfinished)
+            if !unconfirmed.contains(change) { unconfirmed.append(change) }
+        }
         unfinished = nil
         guarded = nil
         organizations = .idle

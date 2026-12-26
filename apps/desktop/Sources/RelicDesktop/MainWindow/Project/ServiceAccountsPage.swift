@@ -152,14 +152,15 @@ private struct ServiceAccountRow: View {
 
     // MARK: Lines
 
-    /// Within 30 days the date gives way to how long is left.
+    /// Within 30 days the date gives way to how long is left, in whole days: "in 1 week" would
+    /// hide up to six of them.
     private var expiry: (text: String, tone: Tone) {
         guard let date = account.expiresAt else { return ("No expiration", .quiet) }
         if date <= now { return ("Expired \(VaultFormat.shortDay(date, now: now))", .error) }
-        if date.timeIntervalSince(now) <= 30 * 86_400 {
-            return ("Expires \(VaultFormat.relative(date, to: now))", .warning)
-        }
-        return ("Expires \(VaultFormat.day(date))", .quiet)
+        let days = Int(date.timeIntervalSince(now) / 86_400)
+        if days > 30 { return ("Expires \(VaultFormat.day(date))", .quiet) }
+        if days >= 1 { return ("Expires in \(Plural.count(days, "day"))", .warning) }
+        return ("Expires \(VaultFormat.relative(date, to: now))", .warning)
     }
 
     private var lastUse: String {

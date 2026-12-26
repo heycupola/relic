@@ -46,7 +46,8 @@ struct CollaboratorsPage: View {
 
     // MARK: Header
 
-    /// "Add…" waits for the list: the sheet says how many collaborators the plan still includes.
+    /// "Add…" waits for the list, so that its sheet knows who is there and what the plan includes.
+    /// The Project menu's command doesn't wait. Its sheet then leaves that to the CLI's answer.
     private func header(isLoaded: Bool) -> some View {
         let name = project.name.display
         var add = ProjectCommands(environment: environment, project: project).addCollaborator("Add…")
