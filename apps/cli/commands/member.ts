@@ -38,6 +38,7 @@ import * as ui from "../lib/ui";
 import { isCiEnvironment } from "./run";
 
 const ADD_WHAT = "Adding a collaborator";
+const ALREADY_MEMBER_MESSAGE = "This person already has access to this project.";
 const MAX_ROTATION_ATTEMPTS = 3;
 
 export type MemberRole = "viewer" | "editor" | "admin";
@@ -379,9 +380,11 @@ function toMemberFailure(err: unknown): Failure {
   const code: JsonErrorCode =
     parsed.code === "PROJECT_NOT_FOUND"
       ? "project_not_found"
-      : parsed.code === "INVALID_ARGUMENTS"
-        ? "invalid_option"
-        : "failed";
+      : parsed.code === "SHARE_NOT_FOUND"
+        ? "item_not_found"
+        : parsed.code === "INVALID_ARGUMENTS"
+          ? "invalid_option"
+          : "failed";
   return { code, message: parsed.message };
 }
 
@@ -451,6 +454,27 @@ function normalizeShareResult(result: ShareProjectResult): AddOutcome {
     };
   }
   return { kind: "failed", message: result.message };
+}
+
+/** The server checks the person again, because the answer can change after the review. */
+function toShareError(err: unknown): unknown {
+  const { code, message } = parseConvexError(err);
+  if (code === "USER_NOT_FOUND") return new MemberCommandError(message, "user_not_found");
+  if (code === "RESOURCE_ALREADY_EXISTS") {
+    return new MemberCommandError(ALREADY_MEMBER_MESSAGE, "already_member");
+  }
+  return err;
+}
+
+async function shareProject(
+  deps: MemberDeps,
+  args: Parameters<MemberApi["shareProject"]>[0],
+): Promise<AddOutcome> {
+  try {
+    return normalizeShareResult(await deps.api.shareProject(args));
+  } catch (err) {
+    throw toShareError(err);
+  }
 }
 
 export async function withTransientRetry(
@@ -611,9 +635,18 @@ export async function memberAdd(
     }
 
     spinner.text = "Looking up collaborator...";
-    const collaborator = await deps.api.getUserPublicKeyByEmail(userEmail);
+    const [members, collaborator] = await Promise.all([
+      deps.api.listMembers(projectId),
+      deps.api.getUserPublicKeyByEmail(userEmail),
+    ]);
+    if (members.some((member) => member.email.toLowerCase() === userEmail.toLowerCase())) {
+      throw new MemberCommandError(ALREADY_MEMBER_MESSAGE, "already_member");
+    }
     if (!collaborator) {
-      throw new MemberCommandError("User not found or hasn't set up their account yet.");
+      throw new MemberCommandError(
+        "User not found or hasn't set up their account yet.",
+        "user_not_found",
+      );
     }
 
     const { publicKey } = collaborator;
@@ -626,6 +659,10 @@ export async function memberAdd(
     ]);
     if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
       throw new MemberCommandError(NO_KEYS_MESSAGE);
+    }
+    // The owner is not in the list of members. Only an organization admin can get here for them.
+    if (project.ownerId !== user.id && project.ownerPublicKey === publicKey) {
+      throw new MemberCommandError(ALREADY_MEMBER_MESSAGE, "already_member");
     }
 
     const action = memberAddAction(project, userEmail, role ?? "viewer", fingerprint);
@@ -656,15 +693,13 @@ export async function memberAdd(
     const encryptedProjectKey = await deps.wrapProjectKeyFor(projectKey, publicKey);
 
     spinner.text = "Adding collaborator...";
-    let outcome = normalizeShareResult(
-      await deps.api.shareProject({
-        projectId,
-        userEmail,
-        encryptedProjectKey,
-        confirmPayment: false,
-        ...(role === undefined ? {} : { role }),
-      }),
-    );
+    let outcome = await shareProject(deps, {
+      projectId,
+      userEmail,
+      encryptedProjectKey,
+      confirmPayment: false,
+      ...(role === undefined ? {} : { role }),
+    });
 
     let confirmedPayment = false;
     if (outcome.kind === "requiresConfirmation") {
@@ -682,15 +717,13 @@ export async function memberAdd(
         spinner.start("Adding collaborator...");
       }
       confirmedPayment = true;
-      outcome = normalizeShareResult(
-        await deps.api.shareProject({
-          projectId,
-          userEmail,
-          encryptedProjectKey,
-          confirmPayment: true,
-          ...(role === undefined ? {} : { role }),
-        }),
-      );
+      outcome = await shareProject(deps, {
+        projectId,
+        userEmail,
+        encryptedProjectKey,
+        confirmPayment: true,
+        ...(role === undefined ? {} : { role }),
+      });
     }
 
     if (outcome.kind === "requiresProPlan") {
@@ -750,7 +783,10 @@ export async function memberRole(
     spinner.text = "Loading collaborators...";
     const target = resolveMember(await deps.api.listMembers(projectId), identifier);
     if (!target) {
-      throw new MemberCommandError(`Collaborator "${identifier}" not found in this project.`);
+      throw new MemberCommandError(
+        `Collaborator "${identifier}" not found in this project.`,
+        "item_not_found",
+      );
     }
     if (target.role === "admin") {
       throw new MemberCommandError(
@@ -791,7 +827,10 @@ export async function memberRemove(
     const members = await deps.api.listMembers(projectId);
     const target = resolveMember(members, identifier);
     if (!target) {
-      throw new MemberCommandError(`Collaborator "${identifier}" not found in this project.`);
+      throw new MemberCommandError(
+        `Collaborator "${identifier}" not found in this project.`,
+        "item_not_found",
+      );
     }
 
     const rotate = options.rotate !== false;

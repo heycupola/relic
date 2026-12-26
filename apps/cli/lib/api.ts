@@ -658,9 +658,13 @@ export class ProtectedApi {
     return this.withAuth(() => this.client.action(api.project.getProjectLimits, {}));
   }
 
-  async getShareLimits(
-    projectId: string,
-  ): Promise<{ hasPro: boolean; totalSharesCount: number; freeShareLimit: number }> {
+  async getShareLimits(projectId: string): Promise<{
+    hasPro: boolean;
+    totalSharesCount: number;
+    freeShareLimit: number;
+    /** Null for a viewer. Older servers don't send it. */
+    serviceAccounts?: { used: number; limit: number } | null;
+  }> {
     return this.withAuth(() =>
       this.client.action(api.projectShare.getShareLimits, {
         projectId: toId<"project">(projectId),

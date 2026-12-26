@@ -4,6 +4,7 @@ import { getProjectOrThrow } from "./lib/data";
 import { doc } from "convex-helpers/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
+import type { QueryCtx } from "./_generated/server";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { assertProjectAccess, assertProjectManager, getProjectPlanState } from "./lib/access";
 import {
@@ -65,6 +66,19 @@ async function assertPlanCovers(
     message: project.organizationId === undefined ? personalMessage : undefined,
     severity: ErrorSeverity.Medium,
   });
+}
+
+/** The accounts that count for the maximum of a project: neither revoked nor expired. */
+export async function countActiveServiceAccounts(
+  ctx: Pick<QueryCtx, "db">,
+  projectId: Id<"project">,
+  now = Date.now(),
+): Promise<number> {
+  const accounts = await ctx.db
+    .query("serviceAccount")
+    .withIndex("by_project_revoked", (q) => q.eq("projectId", projectId).eq("revokedAt", undefined))
+    .collect();
+  return accounts.filter((sa) => !sa.expiresAt || sa.expiresAt >= now).length;
 }
 
 export const createServiceAccount = protectedMutation({
@@ -152,17 +166,13 @@ export const createServiceAccount = protectedMutation({
       }
     }
 
-    const existing = await ctx.db
-      .query("serviceAccount")
-      .withIndex("by_project", (q) => q.eq("projectId", args.projectId))
-      .collect();
-
-    const active = existing.filter((sa) => !sa.revokedAt && (!sa.expiresAt || sa.expiresAt >= now));
-    if (active.length >= MAX_SERVICE_ACCOUNTS_PER_PROJECT) {
+    const active = await countActiveServiceAccounts(ctx, args.projectId, now);
+    if (active >= MAX_SERVICE_ACCOUNTS_PER_PROJECT) {
       throw createError({
         code: ErrorCode.RATE_LIMIT_EXCEEDED,
         message: `Maximum ${MAX_SERVICE_ACCOUNTS_PER_PROJECT} active service accounts per project`,
         severity: ErrorSeverity.Medium,
+        metadata: { limit: MAX_SERVICE_ACCOUNTS_PER_PROJECT },
       });
     }
 

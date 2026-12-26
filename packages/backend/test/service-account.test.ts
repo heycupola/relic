@@ -5,6 +5,7 @@ import {
   wrapAESKeyWithRSA,
 } from "@repo/crypto";
 import { convexTest, type TestConvex } from "convex-test";
+import { ConvexError } from "convex/values";
 import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { api, components } from "../convex/_generated/api";
 import type { Id } from "../convex/_generated/dataModel";
@@ -86,6 +87,12 @@ async function buildServiceAccountArgs(
     tokenPrefix,
     rawToken,
   };
+}
+
+/** The error data, which convex-test hands over as JSON text. */
+function convexErrorData(error: unknown): unknown {
+  if (!(error instanceof ConvexError)) throw error;
+  return typeof error.data === "string" ? JSON.parse(error.data) : error.data;
 }
 
 describe("Service Account Management", () => {
@@ -301,15 +308,66 @@ describe("Service Account Management", () => {
         encryptedProjectKey,
       );
 
-      await expectConvexError(
-        () =>
-          owner.asUser.mutation(api.serviceAccount.createServiceAccount, {
-            projectId,
-            name: "SA 6",
-            ...saArgs,
-          }),
-        ErrorCode.RATE_LIMIT_EXCEEDED,
-      );
+      const refused: unknown = await owner.asUser
+        .mutation(api.serviceAccount.createServiceAccount, { projectId, name: "SA 6", ...saArgs })
+        .catch((error: unknown) => error);
+      // Older clients read the message, newer ones the number.
+      expect(convexErrorData(refused)).toEqual({
+        code: ErrorCode.RATE_LIMIT_EXCEEDED,
+        message: "Maximum 5 active service accounts per project",
+        severity: expect.any(String),
+        limit: 5,
+      });
+    });
+
+    test("getShareLimits counts the active accounts for those who can list them", async () => {
+      const row = {
+        projectId,
+        publicKey: "pk",
+        encryptedPrivateKey: "epk",
+        salt: "salt",
+        encryptedProjectKey,
+        tokenPrefix: "rsk_test",
+        createdBy: owner.userId,
+        createdAt: 1,
+        updatedAt: 1,
+      };
+      await t.run(async (ctx) => {
+        await ctx.db.insert("serviceAccount", { ...row, name: "a", hashedToken: "a" });
+        await ctx.db.insert("serviceAccount", {
+          ...row,
+          name: "b",
+          hashedToken: "b",
+          expiresAt: futureExpiry(),
+        });
+        await ctx.db.insert("serviceAccount", {
+          ...row,
+          name: "expired",
+          hashedToken: "c",
+          expiresAt: 1,
+        });
+        await ctx.db.insert("serviceAccount", {
+          ...row,
+          name: "revoked",
+          hashedToken: "d",
+          revokedAt: 1,
+        });
+      });
+      await owner.asUser.action(api.projectShare.shareProject, {
+        projectId,
+        userEmail: collaborator.email,
+        encryptedProjectKey,
+      });
+
+      const forOwner = await owner.asUser.action(api.projectShare.getShareLimits, { projectId });
+      expect(forOwner).toMatchObject({
+        totalSharesCount: 1,
+        serviceAccounts: { used: 2, limit: 5 },
+      });
+      const forViewer = await collaborator.asUser.action(api.projectShare.getShareLimits, {
+        projectId,
+      });
+      expect(forViewer).toMatchObject({ totalSharesCount: 1, serviceAccounts: null });
     });
 
     test("should allow creating after revoking one at limit", async () => {

@@ -17,6 +17,7 @@ import {
   type SerializedKeyPair,
 } from "@repo/crypto";
 import { Command, CommanderError } from "commander";
+import { ConvexError } from "convex/values";
 import type { ServiceAccount } from "../lib/api";
 import { NO_PASSWORD_MESSAGE } from "../lib/cli";
 import { fingerprintPublicKey, formatFingerprint } from "../lib/access-request";
@@ -129,7 +130,7 @@ function makeApi(overrides: Partial<MemberApi> = {}): MemberApi {
     throw new Error(`unexpected api call: ${name}`);
   };
   return {
-    listMembers: unexpected("listMembers"),
+    listMembers: async () => [],
     getShareLimits: unexpected("getShareLimits"),
     getProPlan: unexpected("getProPlan"),
     getUserPublicKeyByEmail: unexpected("getUserPublicKeyByEmail"),
@@ -425,6 +426,37 @@ describe("member role", () => {
       captureJsonFailure(() => memberRole("share_alice", role, { json: true }, deps));
     expect((await run("owner")).payload.error.code).toBe("invalid_option");
     expect((await run("editor")).payload.error.message).toContain("organization admin");
+  });
+});
+
+describe("a collaborator who is not in the project", () => {
+  test("is item_not_found for role and remove", async () => {
+    const { deps } = makeDeps(makeApi());
+    const expected = {
+      code: "item_not_found",
+      message: 'Collaborator "x@example.com" not found in this project.',
+    };
+    const role = await captureJsonFailure(() =>
+      memberRole("x@example.com", "viewer", { json: true }, deps),
+    );
+    expect(role.payload.error).toEqual(expected);
+    const remove = await captureJsonFailure(() =>
+      memberRemove("x@example.com", { json: true, yes: true }, deps),
+    );
+    expect(remove.payload.error).toEqual(expected);
+  });
+
+  test("is item_not_found when the share is gone at the server", async () => {
+    const api = makeApi({
+      listMembers: async () => [member({ id: "share_alice", email: "alice@example.com" })],
+      revokeShare: async () => {
+        throw new ConvexError({ code: "SHARE_NOT_FOUND", message: "Project share not found" });
+      },
+    });
+    const { payload } = await captureJsonFailure(() =>
+      memberRemove("share_alice", { json: true, yes: true, rotate: false }, makeDeps(api).deps),
+    );
+    expect(payload.error).toEqual({ code: "item_not_found", message: "Project share not found" });
   });
 });
 
@@ -796,6 +828,9 @@ async function addSetup(overrides: Parameters<typeof makeDeps>[1] = {}) {
       totalSharesCount: 1,
       unusedShares: 4,
     })),
+    listMembers: record("members", async () => [
+      member({ id: "share_bob", email: "bob@example.com" }),
+    ]),
     getUserPublicKeyByEmail: record("publicKey", async () => ({
       publicKey: alice.keys.publicKey,
     })),
@@ -847,7 +882,7 @@ async function runText(email: string, options: MemberAddOptions, deps: MemberDep
 }
 
 describe("member add needs a person", () => {
-  const LOADED = ["session", "limits", "publicKey", "project"];
+  const LOADED = ["session", "limits", "members", "publicKey", "project"];
   const REVIEW = { review: true, json: true };
 
   const expectedAction = async (role = "viewer") => ({
@@ -998,10 +1033,88 @@ describe("member add needs a person", () => {
       return payload.error.code;
     };
     expect(await code({ role: "admin" })).toBe("invalid_option");
-    expect(await code({}, { getUserPublicKeyByEmail: async () => null })).toBe("failed");
+    expect(await code({}, { getUserPublicKeyByEmail: async () => null })).toBe("user_not_found");
     expect(
       await code({}, { getFullUser: async () => ({ ...ownerFullUser(), salt: undefined }) }),
     ).toBe("no_keys");
+  });
+
+  test("names a person who is unknown or has access already, before anyone is asked", async () => {
+    const notFound = {
+      code: "user_not_found",
+      message: "User not found or hasn't set up their account yet.",
+    };
+    const already = {
+      code: "already_member",
+      message: "This person already has access to this project.",
+    };
+    const share = member({ id: "share_alice", email: "Alice@Example.com" });
+    const ownedByAlice = {
+      ...project("wrapped"),
+      ownerId: "user_alice",
+      ownerPublicKey: alice.keys.publicKey,
+    };
+    const cases: Array<[Partial<MemberApi>, typeof notFound]> = [
+      [{ getUserPublicKeyByEmail: async () => null }, notFound],
+      [{ listMembers: async () => [share] }, already],
+      // The lookup by email is case-sensitive, so it can miss a person who is in the project.
+      [{ listMembers: async () => [share], getUserPublicKeyByEmail: async () => null }, already],
+      [{ getProject: async () => ownedByAlice }, already],
+    ];
+    for (const [change, expected] of cases) {
+      for (const flags of [REVIEW, DESKTOP]) {
+        const { deps, api, events, consents } = await addSetup();
+        Object.assign(api, change);
+        const { code, payload } = await captureJsonFailure(() =>
+          memberAdd("alice@example.com", flags, deps),
+        );
+        expect(code).toBe(1);
+        expect(payload).toEqual({ error: expected });
+        expect(consents).toEqual([]);
+        expect(events).not.toContain("unlock");
+        expect(events).not.toContain("share");
+      }
+      const { deps, api, questions } = await addSetup({ typed: "alice@example.com" });
+      Object.assign(api, change);
+      const { stdout, stderr, exitCode } = await runText("alice@example.com", {}, deps);
+      expect(exitCode).toBe(1);
+      expect(stdout).toBe("");
+      expect(stderr).toContain(expected.message);
+      expect(questions).toEqual([]);
+    }
+  });
+
+  test("a person who can't manage the project is refused before the lookup is judged", async () => {
+    // The server answers null for the lookup of an account without a plan.
+    const { deps, api } = await addSetup();
+    api.getUserPublicKeyByEmail = async () => null;
+    api.listMembers = async () => {
+      throw new ConvexError({ code: "INSUFFICIENT_PERMISSION", message: "Only the owner can." });
+    };
+    const { payload } = await captureJsonFailure(() =>
+      memberAdd("alice@example.com", REVIEW, deps),
+    );
+    expect(payload.error).toEqual({ code: "permission_denied", message: "Only the owner can." });
+  });
+
+  test("the server's own check of the person has the same codes", async () => {
+    const cases: Array<[string, JsonErrorCode]> = [
+      ["RESOURCE_ALREADY_EXISTS", "already_member"],
+      ["USER_NOT_FOUND", "user_not_found"],
+      ["INVALID_OPERATION", "failed"],
+      ["PROJECT_SHARES_LIMIT_REACHED", "plan_required"],
+    ];
+    for (const [server, expected] of cases) {
+      const { deps, api } = await addSetup();
+      api.shareProject = async () => {
+        throw new ConvexError({ code: server, message: "Refused." });
+      };
+      const { payload } = await captureJsonFailure(() =>
+        memberAdd("alice@example.com", DESKTOP, deps),
+      );
+      expect(payload.error.code).toBe(expected);
+      expect(JSON.stringify(payload)).not.toContain(TICKET);
+    }
   });
 
   test("--desktop asks for the reviewed action before it unlocks the key", async () => {

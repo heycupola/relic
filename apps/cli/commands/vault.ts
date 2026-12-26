@@ -25,7 +25,7 @@ import {
   requestDesktopConsent,
 } from "../lib/desktop-consent";
 import { type Failure, serverRefusal, sharedFailure } from "../lib/failure";
-import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import { type JsonErrorCode, type JsonErrorDetails, printJson, printJsonError } from "../lib/json";
 import { ProfileError, resolveProfile } from "../lib/profiles";
 import { stdinChunks } from "../lib/stdin";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -117,6 +117,7 @@ export class VaultCommandError extends Error {
   constructor(
     message: string,
     readonly code: JsonErrorCode = "failed",
+    readonly details: JsonErrorDetails = {},
   ) {
     super(message);
   }
@@ -174,7 +175,10 @@ async function requireSession(deps: VaultDeps): Promise<void> {
 
 function requireReference(id: string): void {
   if (!isVaultReference(id))
-    throw new VaultCommandError("Invalid vault item reference.", "invalid_option");
+    throw new VaultCommandError(
+      "Not a vault item ID. Run `relic vault list` to see the IDs.",
+      "invalid_option",
+    );
 }
 
 function requireInteractive(deps: VaultDeps, message: string): void {
@@ -470,7 +474,7 @@ export async function vaultUpdate(
   const store = await deps.store();
   const item = await store.getVaultItem(id);
   if (revision !== undefined && item.revision !== revision) {
-    throw new VaultCommandError(ITEM_CHANGED_MESSAGE);
+    throw new VaultCommandError(ITEM_CHANGED_MESSAGE, "item_changed");
   }
   const skip = options.generate ? generatedField(item.kind) : undefined;
 
@@ -847,9 +851,14 @@ export async function vaultLink(
     );
   }
   if (existing.has(link.as) && !link.override) {
+    const exists = `${link.as} already exists in ${target}.`;
     throw new VaultCommandError(
-      `${link.as} already exists in ${target}. Pass --override to replace it with the personal value.`,
+      `${exists} Pass --override to replace it with the personal value.`,
       "invalid_option",
+      {
+        confirmation: "override",
+        confirmationMessage: `${exists} The personal value replaces it in personal runs.`,
+      },
     );
   }
   if (!existing.has(link.as) && link.override) {
@@ -1233,7 +1242,10 @@ export function createVaultDeps(): VaultDeps {
 }
 
 export function toVaultFailure(err: unknown): Failure {
-  if (err instanceof VaultCommandError || err instanceof DesktopConsentError) {
+  if (err instanceof VaultCommandError) {
+    return { code: err.code, message: err.message, ...err.details };
+  }
+  if (err instanceof DesktopConsentError) {
     return { code: err.code, message: err.message };
   }
   if (err instanceof VaultValidationError || err instanceof ProfileError) {
@@ -1246,7 +1258,7 @@ export function toVaultFailure(err: unknown): Failure {
   // Do not forward arbitrary transport/parser errors, which can echo the request.
   const { code } = parseConvexError(err);
   if (code === "INVALID_RESOURCE_STATE") {
-    return { code: "failed", message: ITEM_CHANGED_MESSAGE };
+    return { code: "item_changed", message: ITEM_CHANGED_MESSAGE };
   }
   // The backend's answer when the item was deleted between the read and the write.
   if (code === "SECRET_NOT_FOUND") return toVaultFailure(new VaultItemNotFoundError());

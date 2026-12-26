@@ -52,12 +52,26 @@ const environments: Environment[] = [
 const rootNames = ["DATABASE_URL", "STRIPE_SECRET_KEY"];
 const folderNames: Record<string, string[]> = { payments: ["STRIPE_WEBHOOK_SECRET"] };
 
+function itemId(n: number): string {
+  return `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+}
+
+/** What the server answers to a write at a revision that is no longer current. */
+function revisionConflict(): Error {
+  return new ConvexError({ code: "INVALID_RESOURCE_STATE", message: SECRET });
+}
+
+const ITEM_CHANGED = {
+  code: "item_changed",
+  message: "Item changed elsewhere. Reload your vault and try again.",
+} as const;
+
 class FakeStore implements VaultStore {
   items = new Map<string, VaultRecord>();
   next = 1;
 
   seed(input: VaultInput, links: VaultLink[] = []): VaultRecord {
-    const id = `item_${this.next++}`;
+    const id = itemId(this.next++);
     const record = { ...input, id, revision: 1, updatedAt: 1_700_000_000_000, links };
     this.items.set(id, record);
     return record;
@@ -76,12 +90,13 @@ class FakeStore implements VaultStore {
   }
   async updateVaultItem(item: VaultRecord) {
     const current = this.items.get(item.id);
-    if (!current || current.revision !== item.revision) throw new Error("Stale write.");
+    if (!current || current.revision !== item.revision) throw revisionConflict();
     const updated = { ...item, revision: item.revision + 1, updatedAt: item.updatedAt + 1 };
     this.items.set(item.id, updated);
     return updated;
   }
   async removeVaultItem(item: VaultRecord) {
+    if (this.items.get(item.id)?.revision !== item.revision) throw revisionConflict();
     this.items.delete(item.id);
   }
 }
@@ -231,7 +246,7 @@ describe("vault list", () => {
 
     expect(jsonOutput()).toEqual([
       {
-        id: "item_1",
+        id: itemId(1),
         name: "Stripe sandbox",
         kind: "login",
         revision: 1,
@@ -239,7 +254,7 @@ describe("vault list", () => {
         linkCount: 1,
       },
       {
-        id: "item_2",
+        id: itemId(2),
         name: "Stripe key",
         kind: "api",
         revision: 1,
@@ -282,7 +297,7 @@ describe("vault add", () => {
 
     expect([...store.items.values()][0]).toMatchObject(apiKey);
     expect(jsonOutput()).toEqual({
-      id: "item_1",
+      id: itemId(1),
       name: "Stripe key",
       kind: "api",
       revision: 1,
@@ -365,7 +380,7 @@ describe("vault add", () => {
 
     await vaultAdd({ stdin: true, generate: true, length: "40", json: true }, deps());
 
-    const stored = store.items.get("item_1")!;
+    const stored = store.items.get(itemId(1))!;
     expect(stored.fields).toEqual({ ...fields, [field]: expect.any(String) });
     expect(stored.fields[field]).toHaveLength(40);
     expect(output()).not.toContain(stored.fields[field]!);
@@ -438,12 +453,6 @@ describe("vault update", () => {
     );
     expect(store.items.get(linked.id)!.revision).toBe(1);
   });
-
-  test("rejects malformed references before reaching the store", async () => {
-    expect((await failure(vaultUpdate("../x", { stdin: true }, deps()))).message).toBe(
-      "Invalid vault item reference.",
-    );
-  });
 });
 
 describe("vault update --stdin --generate", () => {
@@ -506,7 +515,7 @@ describe("vault update --stdin --merge", () => {
     expect(store.items.get(item.id)).toMatchObject({ name: "Renamed", links: item.links });
     expect(store.items.get(item.id)!.fields).toEqual(full.fields);
     expect(jsonOutput()).toEqual({
-      id: "item_1",
+      id: itemId(1),
       name: "Renamed",
       kind: "login",
       revision: 2,
@@ -524,7 +533,7 @@ describe("vault update --stdin --merge", () => {
       url: "https://admin.internal.test",
     });
     expect(notes).toEqual([]);
-    expect(output()).toContain('Updated "Admin" (item_1)');
+    expect(output()).toContain(`Updated "Admin" (${itemId(1)})`);
     expect(output()).not.toContain("rotated");
   });
 
@@ -608,10 +617,9 @@ describe("vault update --if-revision", () => {
       [{ stdin: true, merge: true }, `{"name":"Merged"}`],
     ] as const) {
       terminal = createTerminal({ stdinIsTTY: !("stdin" in options), stdin });
-      expect(await failure(vaultUpdate(item.id, { ...options, ifRevision: "1" }, deps()))).toEqual({
-        code: "failed",
-        message: "Item changed elsewhere. Reload your vault and try again.",
-      });
+      expect(await failure(vaultUpdate(item.id, { ...options, ifRevision: "1" }, deps()))).toEqual(
+        ITEM_CHANGED,
+      );
       expect(terminal.prompts).toEqual([]);
       expect(store.items.get(item.id)!.revision).toBe(2);
     }
@@ -650,7 +658,7 @@ describe("vault delete", () => {
     expect(store.items.size).toBe(1);
 
     await vaultDelete(item.id, { yes: true, json: true }, deps());
-    expect(jsonOutput()).toEqual({ id: "item_1", deleted: true });
+    expect(jsonOutput()).toEqual({ id: itemId(1), deleted: true });
     expect(terminal.prompts).toEqual([]);
     expect(store.items.size).toBe(0);
 
@@ -697,8 +705,8 @@ describe("vault output", () => {
     ];
     expect(printed((to) => renderVaultList(items, to))).toEqual([
       "NAME            KIND   LINKS  ID",
-      "Stripe sandbox  login      1  item_1",
-      "Stripe key      api           item_2",
+      `Stripe sandbox  login      1  ${itemId(1)}`,
+      `Stripe key      api           ${itemId(2)}`,
     ]);
     expect(
       printed((to) =>
@@ -708,8 +716,8 @@ describe("vault output", () => {
         ),
       ),
     ).toEqual([
-      "NAME        KIND  EXPIRES                   ID      NOTE",
-      "Stripe key  api   2027-01-01T00:00:00.000Z  item_2  check certificate",
+      `NAME        KIND  EXPIRES                   ${"ID".padEnd(36)}  NOTE`,
+      `Stripe key  api   2027-01-01T00:00:00.000Z  ${itemId(2)}  check certificate`,
     ]);
     expect(printed((to) => renderVaultList([], to))).toEqual([
       expect.stringMatching(/^\S No vault items\. Add one with relic vault add\.$/),
@@ -718,7 +726,7 @@ describe("vault output", () => {
 
   test("shows an item and its links by name, never by value", () => {
     const text = printed((to) => renderVaultItem(store.seed(login, [devLink]), to));
-    expect(text).toContain("ID        item_1");
+    expect(text).toContain(`ID        ${itemId(1)}`);
     expect(text).toContain("Fields    username, password");
     expect(text.at(-2)).toMatch(/^LINKED AS\s+FIELD\s+TARGET\s+PROJECT$/);
     expect(text.at(-1)).toContain(devLink.as);
@@ -942,6 +950,80 @@ describe("vault reveal --desktop", () => {
   });
 });
 
+describe("a vault item ID", () => {
+  const target = { as: "X", environment: "development" };
+  const commands: [string, (id: string, d: VaultDeps) => Promise<void>][] = [
+    ["show", (id, d) => vaultShow(id, { json: true }, d)],
+    ["update", (id, d) => vaultUpdate(id, { stdin: true, json: true }, d)],
+    ["delete", (id, d) => vaultDelete(id, { yes: true, json: true }, d)],
+    ["reveal", (id, d) => vaultReveal(id, "password", d)],
+    ["link", (id, d) => vaultLink(id, { ...target, field: "value" }, d)],
+    [
+      "link --review",
+      (id, d) => vaultLink(id, { ...target, field: "value", review: true, json: true }, d),
+    ],
+    ["unlink", (id, d) => vaultUnlink(id, { ...target, json: true }, d)],
+    ["links", (id, d) => vaultLinks(id, { json: true }, d)],
+    ["expiry", (id, d) => vaultExpiry(id, { clear: true, json: true }, d)],
+  ];
+
+  test.each(commands)("%s refuses anything else before any request", async (_, run) => {
+    const unreachable = async () => {
+      throw new Error("a request was made");
+    };
+    const offline = deps({
+      hasSession: unreachable,
+      store: unreachable,
+      resolveProjectId: unreachable,
+    });
+    const id = itemId(1);
+    for (const bad of [
+      "",
+      "--yes",
+      "../x",
+      "Stripe",
+      SECRET,
+      id.replace("-4", "-1"),
+      `${id}\n`,
+      "3F0D6C1E-8A52-4B7E-9C1D-2F6A7B8C9D0E",
+    ]) {
+      expect(await failure(run(bad, offline))).toEqual({
+        code: "invalid_option",
+        message: "Not a vault item ID. Run `relic vault list` to see the IDs.",
+      });
+    }
+  });
+});
+
+describe("an item that changes between the read and the write", () => {
+  test.each([
+    ["update", (id, d) => vaultUpdate(id, { stdin: true, merge: true, json: true }, d)],
+    ["delete", (id, d) => vaultDelete(id, { yes: true, json: true }, d)],
+    ["expiry", (id, d) => vaultExpiry(id, { at: "2027-01-31T00:00:00Z", json: true }, d)],
+    [
+      "unlink",
+      (id, d) => vaultUnlink(id, { as: devLink.as, environment: "development", json: true }, d),
+    ],
+  ] as [string, (id: string, d: VaultDeps) => Promise<void>][])(
+    "%s fails with item_changed and keeps the other change",
+    async (_, run) => {
+      const item = store.seed(apiKey, [devLink]);
+      const changed = { ...item, revision: 2 };
+      const read = store.getVaultItem.bind(store);
+      store.getVaultItem = async (id) => {
+        const current = await read(id);
+        store.items.set(id, changed);
+        return current;
+      };
+      terminal = createTerminal({ stdinIsTTY: false, stdin: `{"name":"Renamed"}` });
+
+      expect(await failure(run(item.id, deps()))).toEqual(ITEM_CHANGED);
+      expect(store.items.get(item.id)).toEqual(changed);
+      expect(output()).toBe("");
+    },
+  );
+});
+
 describe("vault link", () => {
   const base = { as: "STRIPE_TEST_KEY", field: "value", environment: "development" };
 
@@ -1004,7 +1086,7 @@ describe("vault link", () => {
     const other = store.seed({ kind: "secret", name: "other", fields: { value: "v" } });
 
     const err = await failure(vaultLink(other.id, base, deps()));
-    expect(err.message).toContain("item_1");
+    expect(err.message).toContain(itemId(1));
     expect(store.items.get(other.id)!.links).toEqual([]);
   });
 
@@ -1076,7 +1158,7 @@ describe("vault link asks a person", () => {
   const base = { as: "STRIPE_TEST_KEY", field: "value", environment: "development" };
   const action = {
     kind: "vault.link",
-    itemId: "item_1",
+    itemId: itemId(1),
     revision: 1,
     field: "value",
     as: "STRIPE_TEST_KEY",
@@ -1220,6 +1302,35 @@ describe("vault link asks a person", () => {
     expectNothingWritten();
   });
 
+  test.each([
+    ["review", REVIEW],
+    ["desktop", DESKTOP],
+    ["terminal", {}],
+  ] as const)("in %s mode a value that exists needs --override", async (_, flags) => {
+    const item = store.seed(apiKey);
+    folderNames.payments!.push(base.as);
+    try {
+      for (const [options, target] of [
+        [{ as: "STRIPE_SECRET_KEY" }, "STRIPE_SECRET_KEY already exists in development."],
+        [{ folder: "payments" }, "STRIPE_TEST_KEY already exists in development/payments."],
+      ] as const) {
+        expect(
+          await failure(vaultLink(item.id, { ...base, ...options, ...flags }, linkDeps())),
+        ).toEqual({
+          code: "invalid_option",
+          message: `${target} Pass --override to replace it with the personal value.`,
+          confirmation: "override",
+          confirmationMessage: `${target} The personal value replaces it in personal runs.`,
+        });
+      }
+    } finally {
+      folderNames.payments!.pop();
+    }
+    expect(calls).not.toContain("consent");
+    expect(terminal.prompts).toEqual([]);
+    expectNothingWritten();
+  });
+
   test("the action names the folder or the profile, and an override", async () => {
     withoutTerminal();
     const item = store.seed(apiKey);
@@ -1264,7 +1375,7 @@ describe("vault link asks a person", () => {
     expect(terminal.prompts).toEqual([]);
     expect(store.items.get(item.id)!.links).toEqual([devLink]);
     const document = {
-      id: "item_1",
+      id: itemId(1),
       name: "Stripe key",
       kind: "api",
       revision: 2,
@@ -1305,7 +1416,7 @@ describe("vault link asks a person", () => {
     const err = await failure(
       vaultLink(item.id, { ...base, ...DESKTOP }, linkDeps({ requestConsent })),
     );
-    expect(err.code).toBe("failed");
+    expect(err).toEqual(ITEM_CHANGED);
     expect(store.items.get(item.id)).toEqual(changed);
   });
 
@@ -1372,7 +1483,7 @@ describe("vault unlink and links", () => {
     await vaultUnlink(item.id, target, deps());
 
     expect(jsonOutput()).toEqual({
-      id: "item_1",
+      id: itemId(1),
       name: "Stripe key",
       kind: "api",
       revision: 2,
@@ -1390,7 +1501,7 @@ describe("vault unlink and links", () => {
 
     await vaultLinks(undefined, { json: true }, deps());
 
-    expect(jsonOutput()).toEqual([{ itemId: "item_1", itemName: "Stripe key", ...devLink }]);
+    expect(jsonOutput()).toEqual([{ itemId: itemId(1), itemName: "Stripe key", ...devLink }]);
     expect(output()).not.toContain(SECRET);
   });
 });
@@ -1637,7 +1748,7 @@ describe("vault health", () => {
       counts: { total: 4, overdue: 1, due_soon: 1, unknown: 1, ok: 1 },
       items: [
         {
-          id: "item_2",
+          id: itemId(2),
           name: "DB",
           kind: "database",
           status: "overdue",
@@ -1647,7 +1758,7 @@ describe("vault health", () => {
           linkCount: 0,
         },
         {
-          id: "item_1",
+          id: itemId(1),
           name: "Admin",
           kind: "login",
           status: "due_soon",
@@ -1657,7 +1768,7 @@ describe("vault health", () => {
           linkCount: 1,
         },
         {
-          id: "item_3",
+          id: itemId(3),
           name: "TLS",
           kind: "certificate",
           status: "unknown",
@@ -1667,7 +1778,7 @@ describe("vault health", () => {
           linkCount: 0,
         },
         {
-          id: "item_4",
+          id: itemId(4),
           name: "Token",
           kind: "secret",
           status: "ok",
@@ -1691,7 +1802,7 @@ describe("vault health", () => {
     expect(text).toContain("certificate unreadable");
     expect(plain(text)).toMatch(/NAME\s+KIND\s+STATUS\s+EXPIRES\s+LINKS\s+ID\s+NOTE/);
     expect(plain(text)).toMatch(
-      /DB\s+database\s+overdue\s+2026-12-01T00:00:00\.000Z \(31d ago\)\s+item_2/,
+      /DB\s+database\s+overdue\s+2026-12-01T00:00:00\.000Z \(31d ago\)\s+00000000-0000-4000-8000-000000000002/,
     );
     expect(text).not.toContain("Recovery codes");
     expectNoLeak();
@@ -1781,8 +1892,8 @@ describe("toVaultFailure", () => {
     [
       "a concurrent change",
       backend("INVALID_RESOURCE_STATE"),
-      "failed",
-      "Item changed elsewhere. Reload your vault and try again.",
+      ITEM_CHANGED.code,
+      ITEM_CHANGED.message,
     ],
     ["another backend error", backend("INVALID_ARGUMENTS"), "failed", GENERIC],
     ["an arbitrary error", new Error(SECRET), "failed", GENERIC],
@@ -1909,6 +2020,7 @@ describe("through the real parser, logged out", () => {
     [`update ${ID} --stdin --merge --json`, "not_logged_in"],
     [`update ${ID} --stdin --merge --if-revision 0 --json`, "invalid_option"],
     [`delete ${ID} --json`, "invalid_option"],
+    ["show --json -- --yes", "invalid_option"],
     [`link ${ID} --as X --field value -e dev --project p --json`, "approval_required"],
     [`link ${ID} --as X --field value -e dev --project p --review --json`, "not_logged_in"],
     [

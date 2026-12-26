@@ -6,7 +6,7 @@ import { createProjectKey, createUserKeys, type SerializedKeyPair } from "@repo/
 import * as logger from "@repo/logger";
 import { ConvexError } from "convex/values";
 import { NetworkError, type ServiceAccount, UPGRADE_URL } from "../lib/api";
-import { NO_PASSWORD_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
+import { NO_KEYS_MESSAGE, NO_PASSWORD_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
 import * as telemetry from "../lib/telemetry";
 import { capturePrinter, plain } from "../lib/ui.capture";
 import {
@@ -427,6 +427,11 @@ describe("--json", () => {
     expect(failure().code).toBe("password_incorrect");
     await run(makeDeps({ getFullUser: async () => ({ id: "user_1" }) }));
     expect(failure().code).toBe("no_keys");
+    // An account without keys has no password either.
+    await run(
+      makeDeps({ getFullUser: async () => ({ id: "user_1" }) }, { getPassword: async () => null }),
+    );
+    expect(failure()).toEqual({ code: "no_keys", message: NO_KEYS_MESSAGE });
     await run(
       makeDeps({
         getProject: async () => {
@@ -447,11 +452,53 @@ describe("--json", () => {
       account({ id: "c", name: "old", revokedAt: 1 }),
     ];
     const deps = makeDeps({ listServiceAccounts: async () => accounts });
-    for (const target of [{ id: "x" }, { name: "x" }, { name: "old" }, { name: "deploy" }]) {
+    const targets = [
+      [{ id: "x" }, "item_not_found"],
+      [{ name: "x" }, "item_not_found"],
+      [{ id: "c" }, "failed"],
+      [{ name: "old" }, "failed"],
+      [{ name: "deploy" }, "failed"],
+    ] as const;
+    for (const [target, code] of targets) {
       await serviceAccountRevoke({ ...json, ...target }, deps);
-      expect(failure().code).toBe("failed");
+      expect(failure().code).toBe(code);
     }
     expect(requests).not.toContain("revokeServiceAccount");
+  });
+
+  test("revoke reports an account that is gone at the server", async () => {
+    await serviceAccountRevoke(
+      { ...json, id: "sa_1" },
+      makeDeps({
+        revokeServiceAccount: async () => {
+          throw new ConvexError({
+            code: "REQUEST_NOT_FOUND",
+            message: "Service account not found",
+          });
+        },
+      }),
+    );
+    expect(failure()).toEqual({ code: "item_not_found", message: "Service account not found" });
+  });
+
+  test("create names the maximum, and tells it from too many requests", async () => {
+    const message = "Maximum 5 active service accounts per project";
+    const refuse = (data: Record<string, string | number>) =>
+      serviceAccountCreate(
+        { ...json, name: "deploy" },
+        makeDeps({
+          createServiceAccount: async () => {
+            throw new ConvexError({ code: "RATE_LIMIT_EXCEEDED", message, ...data });
+          },
+        }),
+      );
+    await refuse({ limit: 5 });
+    expect(failure()).toEqual({ code: "limit_reached", message, limit: 5 });
+    await refuse({ retryAfterSeconds: 7 });
+    expect(failure()).toEqual({ code: "rate_limited", message, retryAfterSeconds: 7 });
+    // A server from before the number was in the error.
+    await refuse({});
+    expect(failure()).toEqual({ code: "failed", message });
   });
 
   test("the plan error names the upgrade page and never waits for Enter", async () => {

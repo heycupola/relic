@@ -21,8 +21,12 @@ export interface LimitsOptions {
 export interface LimitsJson {
   projects: { used: number; limit: number };
   shares: { used: number; included: number } | null;
+  /** Null without a project, for a viewer, and from a server that doesn't count them yet. */
+  serviceAccounts: { used: number; limit: number } | null;
   gracePeriodDaysRemaining: number | null;
 }
+
+type ProjectLimits = Pick<LimitsJson, "shares" | "serviceAccounts">;
 
 type LimitsApi = Pick<
   ProtectedApi,
@@ -67,14 +71,15 @@ async function loadLimits(projectOption: string | undefined, deps: LimitsCommand
   }
   const projectId = await deps.resolveProjectId(projectOption);
   const api = deps.api();
-  const [projects, shares, billing] = await Promise.all([
+  const [projects, project, billing] = await Promise.all([
     api.getProjectLimits(),
-    projectId ? loadShares(api, projectId, projectOption !== undefined) : null,
+    projectId ? loadProjectLimits(api, projectId, projectOption !== undefined) : NO_PROJECT,
     api.getBillingOverview(),
   ]);
   return {
     projects: { used: projects.totalProjectsCount, limit: projects.freeLimit },
-    shares,
+    shares: project.shares,
+    serviceAccounts: project.serviceAccounts,
     gracePeriodDaysRemaining: billing.inGracePeriod ? billing.gracePeriodDaysRemaining : null,
   } satisfies LimitsJson;
 }
@@ -82,23 +87,32 @@ async function loadLimits(projectOption: string | undefined, deps: LimitsCommand
 /** What the server answers for a project that is gone, archived or out of the caller's reach. */
 const PROJECT_REFUSED = ["PROJECT_NOT_FOUND", "PROJECT_INACCESSIBLE", "INSUFFICIENT_PERMISSION"];
 
-async function loadShares(
+const NO_PROJECT: ProjectLimits = { shares: null, serviceAccounts: null };
+
+async function loadProjectLimits(
   api: LimitsApi,
   projectId: string,
   named: boolean,
-): Promise<LimitsJson["shares"]> {
+): Promise<ProjectLimits> {
   try {
-    const [project, shares] = await Promise.all([
+    const [project, limits] = await Promise.all([
       api.getProject(projectId),
       api.getShareLimits(projectId),
     ]);
-    // An organization pays for its members, so its projects have no share quota of their own.
-    if (project.organizationId) return null;
-    // Without Pro, the server answers with what Pro would include.
-    return { used: shares.totalSharesCount, included: shares.hasPro ? shares.freeShareLimit : 0 };
+    const { hasPro, serviceAccounts } = limits;
+    return {
+      // An organization pays for its members, so its projects have no share quota of their own.
+      // Without a plan, the server answers with what a plan would include.
+      shares: project.organizationId
+        ? null
+        : { used: limits.totalSharesCount, included: hasPro ? limits.freeShareLimit : 0 },
+      serviceAccounts: serviceAccounts
+        ? { used: serviceAccounts.used, limit: hasPro ? serviceAccounts.limit : 0 }
+        : null,
+    };
   } catch (err) {
     // The project came from relic.toml or the environment, so the account's own numbers still hold.
-    if (!named && PROJECT_REFUSED.includes(parseConvexError(err).code ?? "")) return null;
+    if (!named && PROJECT_REFUSED.includes(parseConvexError(err).code ?? "")) return NO_PROJECT;
     throw err;
   }
 }
