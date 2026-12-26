@@ -8,15 +8,20 @@ import type {
   DeviceTokenResponse,
 } from "./types";
 
-function createClient(): ConvexHttpClient {
-  return new ConvexHttpClient(CONVEX_URL);
+export interface PublicApiOptions {
+  /** Replaces the global `fetch`, such as with one that has a timeout. */
+  fetch?: typeof globalThis.fetch;
+}
+
+function createClient(options: PublicApiOptions): ConvexHttpClient {
+  return new ConvexHttpClient(CONVEX_URL, options);
 }
 
 export class PublicApi {
   private client: ConvexHttpClient;
 
-  constructor() {
-    this.client = createClient();
+  constructor(options: PublicApiOptions = {}) {
+    this.client = createClient(options);
   }
 
   async requestDeviceCode(args: DeviceCodeRequest = {}): Promise<DeviceCodeResponse> {

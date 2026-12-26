@@ -44,6 +44,7 @@ import {
   ADD_ON_PRICES_USD,
   getPlanState,
   isNewPricingLive,
+  MAX_SERVICE_ACCOUNTS_PER_PROJECT,
   PLANS,
   paidSharesFor,
 } from "./lib/plans";
@@ -52,6 +53,7 @@ import { EmailKind, ErrorSeverity } from "./lib/types";
 import { createCheckoutUrlSafely } from "./project";
 import schema from "./schema";
 import { rotateProjectHistory } from "./secretHistory";
+import { countActiveServiceAccounts } from "./serviceAccount";
 
 const log = createLogger("projectShare");
 
@@ -128,6 +130,13 @@ export const _getShareLimits = internalQuery({
     await assertProjectAccess({ ...ctx, userId }, project);
 
     const totalSharesCount = (await listActiveSharesByProject(ctx, projectId)).length;
+    // Null for those who can't list the service accounts of the project.
+    const serviceAccounts = canManageProject(await getProjectRole(ctx, project, userId))
+      ? {
+          used: await countActiveServiceAccounts(ctx, projectId),
+          limit: MAX_SERVICE_ACCOUNTS_PER_PROJECT,
+        }
+      : null;
     if (project.organizationId !== undefined) {
       // Members are paid for by the organization, so there is always room for one more here.
       const plan = await getProjectPlanState(ctx, project);
@@ -138,6 +147,7 @@ export const _getShareLimits = internalQuery({
         purchasedSharesCount: 0,
         totalSharesCount,
         unusedShares: 1,
+        serviceAccounts,
       };
     }
 
@@ -153,6 +163,7 @@ export const _getShareLimits = internalQuery({
       purchasedSharesCount: isPro ? paidSharesFor(totalSharesCount, limits) : 0,
       totalSharesCount,
       unusedShares: isPro ? Math.max(0, included - totalSharesCount) : 0,
+      serviceAccounts,
     };
   },
 });
@@ -168,6 +179,7 @@ export const getShareLimits = protectedAction({
     purchasedSharesCount: number;
     totalSharesCount: number;
     unusedShares: number;
+    serviceAccounts: { used: number; limit: number } | null;
   }> => {
     return await ctx.runQuery(internal.projectShare._getShareLimits, {
       userId: ctx.userId,

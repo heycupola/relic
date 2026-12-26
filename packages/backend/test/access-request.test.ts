@@ -412,6 +412,19 @@ describe("Access requests", () => {
       }
     });
 
+    test("the location IDs of a request appear once it is approved", async () => {
+      const request = await fileRequest();
+      expect(request).toMatchObject({ environmentId: null, folderId: null });
+      const [waiting] = await alice.asUser.query(accessRequest.listForOwner, {});
+      expect(waiting).toMatchObject({ environmentId: null, folderId: null });
+
+      await alice.asUser.mutation(accessRequest.approve, await prepareApproval(request.id));
+      const [incoming] = await alice.asUser.query(accessRequest.listForOwner, {});
+      expect(incoming).toMatchObject({ environmentId, folderId });
+      const [mine] = await bob.asUser.query(accessRequest.listMine, {});
+      expect(mine).toMatchObject({ environmentId, folderId });
+    });
+
     test("names are resolved only by the owner, never for the requester", async () => {
       const request = await fileRequest({ environment: "no-such-env", keys: ["NOPE"] });
       expect(request.status).toBe("pending");
@@ -466,7 +479,9 @@ describe("Access requests", () => {
           },
         });
       });
-      await expectConvexError(() => fileRequest(), ErrorCode.INVALID_RESOURCE_STATE, "keys");
+      await expectConvexError(() => fileRequest(), ErrorCode.INVALID_RESOURCE_STATE, "keys", {
+        noKeys: true,
+      });
     });
 
     test.each([
@@ -495,7 +510,9 @@ describe("Access requests", () => {
 
     test("bounds duplicate, pending and daily requests", async () => {
       const first = await fileRequest();
-      await expectConvexError(() => fileRequest(), ErrorCode.RESOURCE_ALREADY_EXISTS, first.id);
+      await expectConvexError(() => fileRequest(), ErrorCode.RESOURCE_ALREADY_EXISTS, first.id, {
+        requestId: first.id,
+      });
 
       const filed = [first];
       for (let i = 1; i < MAX_PENDING_REQUESTS_PER_REQUESTER; i++) {
@@ -679,10 +696,14 @@ describe("Access requests", () => {
       await expectConvexError(
         () => alice.asUser.mutation(accessRequest.approve, approval),
         ErrorCode.INVALID_OPERATION,
+        "This request is already approved",
+        { requestClosed: true },
       );
       await expectConvexError(
         () => alice.asUser.mutation(accessRequest.deny, { requestId: request.id }),
         ErrorCode.INVALID_OPERATION,
+        "This request is already approved",
+        { requestClosed: true },
       );
 
       const denied = await fileRequest({ keys: ["UNRELATED_TOKEN"] });
@@ -693,7 +714,11 @@ describe("Access requests", () => {
         ErrorCode.INVALID_OPERATION,
       );
       const result = await fetchGrant(bob, denied.id);
-      expect(result).toMatchObject({ ok: false, code: ErrorCode.INVALID_RESOURCE_STATE });
+      expect(result).toMatchObject({
+        ok: false,
+        code: ErrorCode.INVALID_RESOURCE_STATE,
+        requestClosed: true,
+      });
 
       const row = await loadRow(denied.id);
       expect(row?.events.map((event) => event.type)).toEqual(["requested", "denied"]);
@@ -708,6 +733,7 @@ describe("Access requests", () => {
         () => alice.asUser.mutation(accessRequest.approve, approval),
         ErrorCode.INVALID_RESOURCE_STATE,
         "expired",
+        { requestClosed: true },
       );
       const [mine] = await bob.asUser.query(accessRequest.listMine, { includeClosed: true });
       expect(mine!.status).toBe("expired");
@@ -719,11 +745,13 @@ describe("Access requests", () => {
   describe("fetching grants", () => {
     test("nothing is delivered before approval", async () => {
       const request = await fileRequest();
-      expect(await fetchGrant(bob, request.id)).toMatchObject({
+      const result = await fetchGrant(bob, request.id);
+      expect(result).toMatchObject({
         ok: false,
         code: ErrorCode.INVALID_RESOURCE_STATE,
         message: expect.stringContaining("not been approved"),
       });
+      expect(result).not.toHaveProperty("requestClosed");
     });
 
     test("expiry is checked server-side and drops the ciphertext", async () => {
@@ -755,6 +783,8 @@ describe("Access requests", () => {
       await expectConvexError(
         () => alice.asUser.mutation(accessRequest.revoke, { requestId: request.id }),
         ErrorCode.INVALID_OPERATION,
+        "This request is already revoked",
+        { requestClosed: true },
       );
     });
 

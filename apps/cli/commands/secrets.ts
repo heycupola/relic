@@ -530,8 +530,10 @@ function findSecret(target: SecretsTarget, key: string, scope?: SecretScope): Se
   );
   if (!secret) {
     const scopeNote = scope ? ` with scope ${scope}` : "";
+    // `KEY=value` in the place of the key would repeat the value.
+    const name = isValidKey(key) ? `Secret "${key}"` : "Secret";
     throw new SecretsCommandError(
-      `Secret "${key}" not found in ${target.location}${scopeNote}.`,
+      `${name} not found in ${target.location}${scopeNote}.`,
       "secret_not_found",
     );
   }
@@ -565,7 +567,7 @@ type EncryptedValue = Pick<
 async function readGrantedSecret(
   api: ProtectedApi,
   args: { projectId: string; target: SecretsTarget; secret: Secret; grant?: string },
-): Promise<{ row: EncryptedValue; user: FullUser; encryptedProjectKey: string }> {
+): Promise<{ row: EncryptedValue; encryptedProjectKey: string }> {
   const { projectId, target, secret, grant } = args;
   const notFound = () =>
     new SecretsCommandError(
@@ -573,7 +575,6 @@ async function readGrantedSecret(
       "secret_not_found",
     );
 
-  const user = await api.getFullUser();
   const result = await api
     .exportSecrets({
       projectId,
@@ -589,7 +590,7 @@ async function readGrantedSecret(
   if (!found) throw notFound();
   // These rows carry no location, and a value that is bound to one is checked against it.
   const row = { ...found, environmentId: target.environment.id, folderId: target.folder?.id };
-  return { row, user, encryptedProjectKey: result.encryptedProjectKey };
+  return { row, encryptedProjectKey: result.encryptedProjectKey };
 }
 
 function resolveValueType(value: string, existing?: SecretValueType): SecretValueType {
@@ -852,14 +853,27 @@ export async function secretsGet(
     }
 
     spinner.start("Decrypting...");
+    // The granted read counts a use of the grant and is recorded, so the key is unlocked first: a
+    // missing or wrong password must not cost a use.
+    const { user, encryptedProjectKey } = await resolveProjectContext(api, projectId);
+    let projectKey = await deps.unlockProjectKey(encryptedProjectKey, user);
+    let row: EncryptedValue = secret;
     // The ordinary read of a protected environment has no ciphertext, and the server records
     // only the export call in the activity log.
-    const source =
-      options.audit || options.grant !== undefined || target.environment.isProtected === true
-        ? await readGrantedSecret(api, { projectId, target, secret, grant: options.grant })
-        : { row: secret, ...(await resolveProjectContext(api, projectId)) };
-    const projectKey = await deps.unlockProjectKey(source.encryptedProjectKey, source.user);
-    const value = await decryptSecretValue(projectKey, source.row.encryptedValue, source.row);
+    if (options.audit || options.grant !== undefined || target.environment.isProtected === true) {
+      const granted = await readGrantedSecret(api, {
+        projectId,
+        target,
+        secret,
+        grant: options.grant,
+      });
+      row = granted.row;
+      // The key was rotated between the two requests.
+      if (granted.encryptedProjectKey !== encryptedProjectKey) {
+        projectKey = await deps.unlockProjectKey(granted.encryptedProjectKey, user);
+      }
+    }
+    const value = await decryptSecretValue(projectKey, row.encryptedValue, row);
     spinner.stop();
 
     trackEvent("cli_command_executed", { command: "secrets", action: "get", json });
@@ -868,10 +882,10 @@ export async function secretsGet(
         projectId,
         environment: target.environment.name,
         folder: target.folder?.name ?? null,
-        key: source.row.key,
+        key: row.key,
         value,
-        scope: source.row.scope,
-        valueType: source.row.valueType,
+        scope: row.scope,
+        valueType: row.valueType,
       });
     } else {
       deps.terminal.writeValue(value);

@@ -109,6 +109,26 @@ export function desktopMode(
   return "desktop";
 }
 
+/**
+ * The mode for a command that printed JSON before it needed a person. `--json` alone was a valid
+ * call then, so it is answered as a request that came without consent, not as a wrong option.
+ * `what` starts both sentences, for example "Removing protection".
+ */
+export function guardedMode(flags: DesktopFlags, what: string): "terminal" | "review" | "desktop" {
+  if (flags.json && !flags.review && !flags.desktop && !flags.stdin) {
+    throw new DesktopConsentError(
+      `${what} needs a person. Run this command in a terminal, or confirm it in Relic Desktop.`,
+      "approval_required",
+    );
+  }
+  return desktopMode(flags);
+}
+
+/** What a guarded command says in a shell without a person: a pipe, a script or CI. */
+export function needsTerminalMessage(what: string): string {
+  return `${what} needs a person at an interactive terminal. Run this command yourself, or confirm it in Relic Desktop.`;
+}
+
 /** Mirrors `isCiEnvironment` in commands/run.ts, which would pull the whole `run` command in here. */
 const CI_VARIABLES = [
   "CI",
@@ -119,11 +139,14 @@ const CI_VARIABLES = [
   "BUILDKITE",
 ] as const;
 
+/** True in a CI job, where no person can answer. */
+export function isCi(env: NodeJS.ProcessEnv = process.env): boolean {
+  return CI_VARIABLES.some((name) => !!env[name]);
+}
+
 /** `--desktop` needs a person at this computer and their own login. */
 export function assertDesktopAllowed(env: NodeJS.ProcessEnv = process.env): void {
-  if (CI_VARIABLES.some((name) => env[name])) {
-    throw invalidOption("--desktop can't be used in CI.");
-  }
+  if (isCi(env)) throw invalidOption("--desktop can't be used in CI.");
   if (env.RELIC_API_KEY || env.RELIC_SERVICE_TOKEN) {
     throw invalidOption("--desktop can't be used with RELIC_API_KEY or RELIC_SERVICE_TOKEN.");
   }

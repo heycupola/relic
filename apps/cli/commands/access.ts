@@ -1,5 +1,6 @@
 import * as p from "@clack/prompts";
 import { getPasswordFromStorage } from "@repo/auth";
+import { DEFAULT_BREAK_GLASS_DURATION_MS } from "@repo/backend/convex/lib/accessRequestSchema";
 import { decryptPrivateKeyWithPassword } from "@repo/crypto";
 import { createLogger, trackEvent } from "@repo/logger";
 import type { Command } from "commander";
@@ -26,8 +27,9 @@ import {
   validateRequestInput,
   type VerifiedReview,
 } from "../lib/access-request";
-import { getApi, UPGRADE_URL } from "../lib/api";
+import { type Environment, type Folder, getApi, type Project, UPGRADE_URL } from "../lib/api";
 import {
+  convexErrorData,
   failWithUpgradePrompt,
   hasActiveSession,
   NO_KEYS_MESSAGE,
@@ -39,8 +41,11 @@ import {
 } from "../lib/cli";
 import {
   assertDesktopAllowed,
+  type ConsentAction,
   type DesktopFlags,
   desktopMode,
+  guardedMode,
+  needsTerminalMessage,
   readTicket,
   requestDesktopConsent,
 } from "../lib/desktop-consent";
@@ -56,9 +61,15 @@ const log = createLogger("cli");
 
 const COMMAND_NOT_FOUND_EXIT_CODE = 127;
 
-export interface AccessRequestOptions {
-  environment: string;
+/** Where a command acts: an environment by name or ID, and for some a folder by name or ID. */
+interface LocationOptions {
+  environment?: string;
+  environmentId?: string;
   folder?: string;
+  folderId?: string;
+}
+
+export interface AccessRequestOptions extends LocationOptions {
   project?: string;
   keys?: string;
   all?: boolean;
@@ -81,25 +92,29 @@ export interface AccessRunOptions {
   inheritEnv?: boolean;
 }
 
-export interface AccessProtectOptions {
-  environment: string;
+export interface AccessProtectOptions extends Pick<
+  LocationOptions,
+  "environment" | "environmentId"
+> {
   project?: string;
   json?: boolean;
+}
+
+export interface AccessUnprotectOptions
+  extends DesktopFlags, Pick<LocationOptions, "environment" | "environmentId"> {
+  project?: string;
 }
 
 export interface AccessDecisionOptions {
   json?: boolean;
 }
 
-export interface AccessOverrideOptions {
-  environment: string;
-  folder?: string;
+export interface AccessOverrideOptions extends DesktopFlags, LocationOptions {
   project?: string;
   keys?: string;
   all?: boolean;
   duration?: string;
   reason: string;
-  json?: boolean;
 }
 
 class AccessCommandError extends Error {
@@ -147,6 +162,7 @@ function sessionDeps(): AccessDeps {
   return {
     api: createAccessRequestApi(protectedApi),
     now: () => Date.now(),
+    accountId: async () => (await protectedApi.getFullUser()).id,
     async identity() {
       const user = await protectedApi.getFullUser();
       if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
@@ -200,6 +216,15 @@ function toAccessFailure(err: unknown): Failure {
   }
   if (code === "REVIEW_MISMATCH" || changedSinceReview(err)) {
     return { code: "review_changed", message };
+  }
+  // The server uses this code for other things too, so only these commands can name it.
+  if (code === "REQUEST_NOT_FOUND") return { code: "request_not_found", message };
+  const data = convexErrorData(err);
+  if (data?.requestClosed === true) return { code: "request_closed", message };
+  // The server's sentence sends people to the terminal UI, which the standalone binary lacks.
+  if (data?.noKeys === true) return { code: "no_keys", message: NO_KEYS_MESSAGE };
+  if (code === "RESOURCE_ALREADY_EXISTS" && typeof data?.requestId === "string") {
+    return { code: "request_exists", message, requestId: data.requestId };
   }
   return { ...toFailure(err), message };
 }
@@ -270,6 +295,15 @@ function toRequestJson(request: AccessRequestSummary) {
     pendingUntil: request.pendingUntil,
     expiresAt: request.expiresAt,
     recipientKeyFingerprint: request.recipientKeyFingerprint,
+    ...locationIds(request),
+  };
+}
+
+/** Null for the root, for names that nobody resolved yet, and from an older server. */
+function locationIds(request: AccessRequestSummary) {
+  return {
+    environmentId: request.environmentId ?? null,
+    folderId: request.folderId ?? null,
   };
 }
 
@@ -293,13 +327,41 @@ function parseSelection(options: { keys?: string; all?: boolean }): {
   return { keys: checkOptions(() => parseKeyList(options.keys!)), allKeys: false };
 }
 
-async function resolveEnvironmentByName(
+/** What was given for the environment and the folder: a name or an ID, never both. */
+function givenLocation(options: LocationOptions): { environment: string; folder?: string } {
+  if (options.environment !== undefined && options.environmentId !== undefined) {
+    throw new AccessCommandError(
+      "Use either --environment or --environment-id, not both.",
+      "invalid_option",
+    );
+  }
+  if (options.folder !== undefined && options.folderId !== undefined) {
+    throw new AccessCommandError("Use either --folder or --folder-id, not both.", "invalid_option");
+  }
+  const environment = options.environment ?? options.environmentId;
+  if (environment === undefined) {
+    throw new AccessCommandError(
+      "Provide --environment <name> or --environment-id <id>.",
+      "invalid_option",
+    );
+  }
+  return { environment, folder: options.folder ?? options.folderId };
+}
+
+async function resolveEnvironment(
   api: ReturnType<typeof getApi>,
   projectId: string,
-  name: string,
-) {
+  options: LocationOptions,
+  { matchSlug = false } = {},
+): Promise<Environment> {
+  const { environment: name } = givenLocation(options);
   const environments = await api.getProjectEnvironments(projectId);
-  const match = environments.find((e) => e.name.toLowerCase() === name.trim().toLowerCase());
+  const typed = name.trim().toLowerCase();
+  const match = environments.find((e) =>
+    options.environmentId === undefined
+      ? e.name.toLowerCase() === typed || (matchSlug && e.slug === typed)
+      : e.id === options.environmentId,
+  );
   if (!match) {
     const available = environments.map((e) => e.name).join(", ");
     throw new AccessCommandError(
@@ -308,6 +370,31 @@ async function resolveEnvironmentByName(
     );
   }
   return match;
+}
+
+/** The folder that was given, by its ID or by its name as the server matches it. Null for the root. */
+async function resolveFolder(
+  api: ReturnType<typeof getApi>,
+  environment: Environment,
+  options: Pick<LocationOptions, "folder" | "folderId">,
+): Promise<Folder | null> {
+  const given = options.folderId ?? options.folder?.trim();
+  if (given === undefined) return null;
+  const { folders } = await api.getEnvironmentData(environment.id);
+  const typed = given.toLowerCase();
+  const matches = folders.filter((f) =>
+    options.folderId === undefined
+      ? f.name.toLowerCase() === typed || f.slug === typed
+      : f.id === options.folderId,
+  );
+  if (matches.length !== 1) {
+    const available = folders.map((f) => f.name).join(", ");
+    throw new AccessCommandError(
+      `Folder "${given}" not found in environment "${environment.name}".${available ? ` Available: ${available}` : ""}`,
+      "folder_not_found",
+    );
+  }
+  return matches[0]!;
 }
 
 export function renderSentRequest(request: AccessRequestSummary, to: ui.Printer = ui.out): void {
@@ -344,6 +431,7 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
     const { keys, allKeys } = parseSelection(options);
+    const given = givenLocation(options);
     const durationMs = checkOptions(() => parseDuration(options.duration));
     await requireSession();
 
@@ -351,8 +439,7 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
 
     const input = {
       projectId,
-      environment: options.environment,
-      folder: options.folder,
+      ...given,
       keys,
       allKeys,
       durationMs,
@@ -360,12 +447,22 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
     };
     checkOptions(() => validateRequestInput(input));
 
+    // Names go to the server as they were typed: someone outside the project can't look them up.
+    if (options.environmentId !== undefined || options.folderId !== undefined) {
+      const api = getApi();
+      const environment = await resolveEnvironment(api, projectId, options, { matchSlug: true });
+      input.environment = environment.name;
+      if (options.folderId !== undefined) {
+        input.folder = (await resolveFolder(api, environment, options))?.name;
+      }
+    }
+
     if (spinner) spinner.text = "Sending access request...";
     const request = await submitAccessRequest(accessApi(), input);
     trackEvent("cli_access_requested", {
       key_count: keys.length,
       all_keys: allKeys,
-      has_folder: !!options.folder,
+      has_folder: !!input.folder,
     });
 
     if (options.json) {
@@ -380,67 +477,245 @@ export async function accessRequest(options: AccessRequestOptions): Promise<void
   }
 }
 
-export async function accessProtect(
-  options: AccessProtectOptions,
-  isProtected = true,
-): Promise<void> {
+interface Guard {
+  mode: ReturnType<typeof guardedMode>;
+  /** Empty unless the mode is `desktop`. */
+  ticket: string;
+}
+
+/** The checks of a guarded command that come before any request to Relic. */
+async function openGuard(options: DesktopFlags, what: string): Promise<Guard> {
+  const mode = guardedMode(options, what);
+  if (mode === "terminal" && (!process.stdin.isTTY || !process.stdout.isTTY || isCiEnvironment())) {
+    throw new AccessCommandError(needsTerminalMessage(what));
+  }
+  if (mode !== "desktop") return { mode, ticket: "" };
+  assertDesktopAllowed();
+  return { mode, ticket: await readTicket() };
+}
+
+/**
+ * Prints the action for `--review`, or gets a person's consent to it. Only true lets the command
+ * go on. A refusal by Relic Desktop throws.
+ */
+async function passGuard(
+  { mode, ticket }: Guard,
+  action: ConsentAction,
+  terminal: { spinner: Ora | null; render: () => void; expected: string; question: string },
+): Promise<boolean> {
+  if (mode === "review") {
+    printJson({ action });
+    return false;
+  }
+  if (mode === "desktop") {
+    await requestDesktopConsent(action, ticket);
+    return true;
+  }
+  terminal.spinner?.stop();
+  terminal.render();
+  const confirmed = await confirmByTyping(terminal.expected, terminal.question);
+  if (!confirmed) ui.out.note("Cancelled. Nothing was changed.");
+  return confirmed;
+}
+
+async function setProtection(
+  api: ReturnType<typeof getApi>,
+  environment: Environment,
+  isProtected: boolean,
+) {
+  const result = await api.setEnvironmentProtection(environment.id, isProtected);
+  trackEvent("cli_environment_protection_updated", {
+    protected: isProtected,
+    environment_id: environment.id,
+  });
+  return result;
+}
+
+export async function accessProtect(options: AccessProtectOptions): Promise<void> {
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
+    givenLocation(options);
     await requireSession();
     const projectId = await requireProjectId(options.project);
     const api = getApi();
-    if (spinner) {
-      spinner.text = isProtected ? "Protecting environment..." : "Removing protection...";
-    }
-    const environment = await resolveEnvironmentByName(api, projectId, options.environment);
-    const result = await api.setEnvironmentProtection(environment.id, isProtected);
-    trackEvent("cli_environment_protection_updated", {
-      protected: isProtected,
-      environment_id: environment.id,
-    });
+    if (spinner) spinner.text = "Protecting environment...";
+    const environment = await resolveEnvironment(api, projectId, options);
+    const result = await setProtection(api, environment, true);
     if (options.json) {
-      printJson({
-        projectId,
-        environment: environment.name,
-        isProtected: result.isProtected,
-      });
+      printJson({ projectId, environment: environment.name, isProtected: result.isProtected });
       return;
     }
     spinner?.succeed(
-      isProtected
-        ? `"${toTerminalText(environment.name)}" is now protected. Reads need an approved grant or break-glass override.`
-        : `"${toTerminalText(environment.name)}" is no longer protected`,
+      `"${toTerminalText(environment.name)}" is now protected. Reads need an approved grant or break-glass override.`,
     );
   } catch (err) {
     await (options.json ? failWithJson(err) : fail(spinner, err));
   }
 }
 
-export async function accessUnprotect(options: AccessProtectOptions): Promise<void> {
-  await accessProtect(options, false);
+function toUnprotectAction(project: Project, environment: Environment) {
+  return {
+    kind: "access.unprotect",
+    projectId: project.id,
+    projectName: project.name,
+    environmentId: environment.id,
+    environment: environment.name,
+  };
+}
+
+export function renderUnprotectReview(
+  action: ReturnType<typeof toUnprotectAction>,
+  to: ui.Printer = ui.out,
+): void {
+  to.kv([
+    ["Project", toTerminalText(action.projectName)],
+    ["Environment", toTerminalText(action.environment)],
+  ]);
+  to.blank();
+  to.hint("Every member of the project can then read this environment without a grant.");
+  to.blank();
+}
+
+/** The server's own check, made before a person is asked. */
+function assertCanChangeProtection(project: Project): void {
+  if (project.canManage !== false) return;
+  throw new AccessCommandError(
+    `Only the project owner${project.organizationId ? " or an organization admin" : ""} can change environment protection`,
+    "permission_denied",
+  );
+}
+
+export async function accessUnprotect(options: AccessUnprotectOptions): Promise<void> {
+  const spinner = options.json ? null : ora("Checking authentication...").start();
+  try {
+    givenLocation(options);
+    const guard = await openGuard(options, "Removing protection");
+    await requireSession();
+    const projectId = await requireProjectId(options.project);
+    const api = getApi();
+    if (spinner) spinner.text = "Loading environment...";
+    const project = await api.getProject(projectId);
+    assertCanChangeProtection(project);
+    const environment = await resolveEnvironment(api, projectId, options);
+
+    const action = toUnprotectAction(project, environment);
+    const confirmed = await passGuard(guard, action, {
+      spinner,
+      render: () => renderUnprotectReview(action),
+      expected: action.environment,
+      question: `Type ${toTerminalText(action.environment)} to remove its protection (anything else cancels)`,
+    });
+    if (!confirmed) return;
+
+    spinner?.start("Removing protection...");
+    const result = await setProtection(api, environment, false);
+    if (options.json) {
+      printJson({ projectId, environment: environment.name, isProtected: result.isProtected });
+      return;
+    }
+    spinner?.succeed(`"${toTerminalText(environment.name)}" is no longer protected`);
+  } catch (err) {
+    await (options.json ? failWithJson(err) : fail(spinner, err));
+  }
+}
+
+function toOverrideAction(
+  project: Project,
+  environment: Environment,
+  folder: Folder | null,
+  selection: {
+    keys: string[];
+    allKeys: boolean;
+    durationMs: number;
+    reason: string;
+  },
+) {
+  return {
+    kind: "access.override",
+    projectId: project.id,
+    projectName: project.name,
+    environmentId: environment.id,
+    environment: environment.name,
+    folderId: folder?.id ?? null,
+    folder: folder?.name ?? null,
+    keys: [...selection.keys].sort(),
+    allKeys: selection.allKeys,
+    durationMs: selection.durationMs,
+    reason: selection.reason,
+  };
+}
+
+export function renderOverrideReview(
+  action: ReturnType<typeof toOverrideAction>,
+  to: ui.Printer = ui.out,
+): void {
+  to.kv([
+    ["Project", toTerminalText(action.projectName)],
+    ["Environment", toTerminalText(action.environment)],
+    ["Folder", action.folder === null ? null : toTerminalText(action.folder)],
+    ["Keys", selectionLabel(action)],
+    ["Duration", formatDuration(action.durationMs)],
+    ["Reason", toTerminalText(action.reason)],
+  ]);
+  to.blank();
+  to.hint("Every project owner is notified and the override is written to the audit log.");
+  to.blank();
 }
 
 export async function accessOverride(options: AccessOverrideOptions): Promise<void> {
   const spinner = options.json ? null : ora("Checking authentication...").start();
   try {
+    const given = givenLocation(options);
+    const guard = await openGuard(options, "A break-glass override");
     const { keys, allKeys } = parseSelection(options);
-    const durationMs = checkOptions(() => parseOverrideDuration(options.duration));
+    // The server's default, sent as a number so that it is the duration that was confirmed.
+    const durationMs =
+      checkOptions(() => parseOverrideDuration(options.duration)) ??
+      DEFAULT_BREAK_GLASS_DURATION_MS;
     await requireSession();
     const projectId = await requireProjectId(options.project);
 
     const input = {
       projectId,
-      environment: options.environment,
-      folder: options.folder,
+      environment: given.environment,
+      folder: given.folder?.trim(),
       keys,
       allKeys,
       durationMs,
-      reason: options.reason,
+      reason: options.reason.trim(),
     };
     checkOptions(() => validateOverrideInput(input));
 
-    if (spinner) spinner.text = "Recording break-glass override...";
-    const request = await submitOverride(accessApi(), input);
+    const api = getApi();
+    if (spinner) spinner.text = "Loading environment...";
+    const project = await api.getProject(projectId);
+    // The server takes a slug here too.
+    const environment = await resolveEnvironment(api, projectId, options, { matchSlug: true });
+    if (!environment.isProtected) {
+      throw new AccessCommandError("This environment is not protected");
+    }
+    const folder = await resolveFolder(api, environment, options);
+    // The stored names, so that the review shows what the server then finds.
+    input.environment = environment.name;
+    input.folder = folder?.name;
+    checkOptions(() => validateOverrideInput(input));
+
+    const action = toOverrideAction(project, environment, folder, input);
+    const confirmed = await passGuard(guard, action, {
+      spinner,
+      render: () => renderOverrideReview(action),
+      expected: action.environment,
+      question: `Type ${toTerminalText(action.environment)} to record the override (anything else cancels)`,
+    });
+    if (!confirmed) return;
+
+    spinner?.start("Recording break-glass override...");
+    // With the IDs, the server refuses names that point somewhere else by now.
+    const request = await submitOverride(accessApi(), {
+      ...input,
+      environmentId: environment.id,
+      folderId: folder?.id,
+    });
     trackEvent("cli_access_override", { key_count: keys.length, all_keys: allKeys });
 
     if (options.json) {
@@ -522,24 +797,31 @@ export async function accessList(options: AccessListOptions): Promise<void> {
     if (spinner) spinner.text = "Fetching access requests...";
     const includeClosed = !!options.all;
     const api = accessApi();
+    const listed = api.listMine(includeClosed);
     const [mine, incoming] = await Promise.all([
-      api.listMine(includeClosed),
-      api.listForOwner({ projectId: options.project, includeClosed }).catch((err: unknown) => {
-        const { code } = parseConvexError(err);
-        if (
-          options.project &&
-          (code === "PROJECT_NOT_FOUND" || code === "INSUFFICIENT_PERMISSION")
-        ) {
-          return [];
-        }
-        throw err;
-      }),
+      listed,
+      api
+        .listForOwner({ projectId: options.project, includeClosed })
+        .catch(async (err: unknown) => {
+          const { code } = parseConvexError(err);
+          if (options.project && code === "INSUFFICIENT_PERMISSION") return [];
+          if (options.project && code === "PROJECT_NOT_FOUND") {
+            // Someone outside the project who asked for its secrets knows it, also when all of
+            // their requests are closed.
+            const asked = [...(await listed), ...(includeClosed ? [] : await api.listMine(true))];
+            if (asked.some((r) => r.projectId === options.project)) return [];
+          }
+          throw err;
+        }),
     ]);
     const own = options.project ? mine.filter((r) => r.projectId === options.project) : mine;
     spinner?.stop();
 
     if (options.json) {
-      printJson({ incoming, outgoing: own.map(toRequestJson) });
+      printJson({
+        incoming: incoming.map((request) => ({ ...request, ...locationIds(request) })),
+        outgoing: own.map(toRequestJson),
+      });
       return;
     }
 
@@ -589,12 +871,10 @@ export function renderAccessReview(
   to.blank();
 }
 
-async function confirmByTypingEmail(email: string): Promise<boolean> {
-  const answer = await p.text({
-    message: `Type ${toTerminalText(email)} to approve (anything else cancels)`,
-  });
-  if (p.isCancel(answer)) return false;
-  return answer.trim().toLowerCase() === email.toLowerCase();
+/** Ignores case and surrounding spaces. A cancelled or empty prompt is not a string or not equal. */
+async function confirmByTyping(expected: string, message: string): Promise<boolean> {
+  const answer = await p.text({ message });
+  return typeof answer === "string" && answer.trim().toLowerCase() === expected.toLowerCase();
 }
 
 /** `--review` and `--desktop`: one JSON document on stdout, and never a prompt or a spinner. */
@@ -666,7 +946,11 @@ export async function accessApprove(id: string, options: AccessApproveOptions): 
       async confirm(verified) {
         spinner.stop();
         renderAccessReview(verified);
-        const confirmed = await confirmByTypingEmail(verified.review.request.requester.email!);
+        const email = verified.review.request.requester.email!;
+        const confirmed = await confirmByTyping(
+          email,
+          `Type ${toTerminalText(email)} to approve (anything else cancels)`,
+        );
         if (confirmed) spinner.start("Encrypting the selected values for the requester...");
         return confirmed;
       },
@@ -773,7 +1057,7 @@ export interface AccessHandlers {
   revoke(id: string, options: AccessDecisionOptions): Promise<void>;
   run(id: string, command: string[], options: AccessRunOptions): Promise<void>;
   protect(options: AccessProtectOptions): Promise<void>;
-  unprotect(options: AccessProtectOptions): Promise<void>;
+  unprotect(options: AccessUnprotectOptions): Promise<void>;
   override(options: AccessOverrideOptions): Promise<void>;
 }
 
@@ -822,8 +1106,10 @@ export function registerAccessCommands(
   access
     .command("request")
     .description("Ask for selected secrets or a protected environment for a limited time")
-    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-e, --environment <name>", "Environment name (required unless --environment-id)")
+    .option("--environment-id <id>", "Environment ID, instead of the name")
     .option("-f, --folder <name>", "Folder name (optional)")
+    .option("--folder-id <id>", "Folder ID, instead of the name")
     .option(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
@@ -841,7 +1127,8 @@ export function registerAccessCommands(
   access
     .command("protect")
     .description("Mark an environment as protected (owner only)")
-    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-e, --environment <name>", "Environment name (required unless --environment-id)")
+    .option("--environment-id <id>", "Environment ID, instead of the name")
     .option(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
@@ -852,19 +1139,31 @@ export function registerAccessCommands(
   access
     .command("unprotect")
     .description("Remove protection from an environment (owner only)")
-    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-e, --environment <name>", "Environment name (required unless --environment-id)")
+    .option("--environment-id <id>", "Environment ID, instead of the name")
     .option(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
     )
+    .option(
+      "--review",
+      "For Relic Desktop: print what there is to review and change nothing (needs --json)",
+    )
+    .option(
+      "--desktop",
+      "For Relic Desktop: confirm in the app instead of the terminal (needs --stdin and --json)",
+    )
+    .option("--stdin", "Read the one-time ticket from stdin")
     .option("--json", "Output machine-readable JSON")
-    .action((options: AccessProtectOptions) => handlers.unprotect(options));
+    .action((options: AccessUnprotectOptions) => handlers.unprotect(options));
 
   access
     .command("override")
     .description("Record a break-glass override for a protected environment")
-    .requiredOption("-e, --environment <name>", "Environment name (required)")
+    .option("-e, --environment <name>", "Environment name (required unless --environment-id)")
+    .option("--environment-id <id>", "Environment ID, instead of the name")
     .option("-f, --folder <name>", "Folder name (optional)")
+    .option("--folder-id <id>", "Folder ID, instead of the name")
     .option(
       "-p, --project <id>",
       "Project ID (optional, defaults to relic.toml or RELIC_PROJECT_ID)",
@@ -876,6 +1175,15 @@ export function registerAccessCommands(
       "How long the override lasts, e.g. 30m or 2h (default: 30m, max: 4h)",
     )
     .requiredOption("--reason <text>", "Written reason for the override (required)")
+    .option(
+      "--review",
+      "For Relic Desktop: print what there is to review and change nothing (needs --json)",
+    )
+    .option(
+      "--desktop",
+      "For Relic Desktop: confirm in the app instead of the terminal (needs --stdin and --json)",
+    )
+    .option("--stdin", "Read the one-time ticket from stdin")
     .option("--json", "Print the override as JSON")
     .action((options: AccessOverrideOptions) => handlers.override(options));
 

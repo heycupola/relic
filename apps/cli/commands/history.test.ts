@@ -39,6 +39,11 @@ const getFullUser = mock();
 const restoreSecretVersion = mock();
 const getProjectEnvironments = mock();
 const getEnvironmentData = mock();
+// The history of a protected environment comes without the wrapped key, so it is looked up.
+const getProject = mock(async () => ({ ownerId: "user_owner", encryptedProjectKey: "owner-key" }));
+const getProjectShare = mock(async (): Promise<{ encryptedProjectKey: string } | null> => ({
+  encryptedProjectKey: "encrypted-project-key",
+}));
 
 mock.module("../lib/api", () => ({
   ...realApi,
@@ -49,6 +54,8 @@ mock.module("../lib/api", () => ({
     restoreSecretVersion,
     getProjectEnvironments,
     getEnvironmentData,
+    getProject,
+    getProjectShare,
   }),
 }));
 
@@ -61,9 +68,10 @@ mock.module("../lib/cli", () => ({
 }));
 
 const decryptSecretValue = mock(async () => "decrypted-value");
+const getProjectKey = mock(async (_wrapped: string) => "project-key" as unknown as CryptoKey);
 mock.module("../lib/crypto", () => ({
   ...realCrypto,
-  getProjectKey: async () => "project-key" as unknown as CryptoKey,
+  getProjectKey,
   decryptSecretValue,
 }));
 
@@ -337,6 +345,68 @@ describe("history and rollback --json", () => {
       changedBy: "alice@example.com",
     });
     expect(versions[1]).toMatchObject({ version: 1, value: "decrypted-value" });
+  });
+
+  test("a CLI that can't open the key stops before the audited read", async () => {
+    const reveal = { ...target, reveal: true, yes: true, grant: "req_1", audit: true };
+    getProjectKey.mockImplementationOnce(async () => {
+      throw new realCrypto.ProjectKeyError(realCli.NO_PASSWORD_MESSAGE, "NO_PASSWORD");
+    });
+    expect(await failure(() => history("API_KEY", reveal))).toEqual({
+      code: "password_required",
+      message: realCli.NO_PASSWORD_MESSAGE,
+    });
+
+    getFullUser.mockImplementationOnce(async () => ({ id: "user_1" }));
+    expect((await failure(() => history("API_KEY", reveal))).message).toBe(
+      realCli.NO_KEYS_HISTORY_MESSAGE,
+    );
+
+    getProjectShare.mockImplementationOnce(async () => null);
+    expect((await failure(() => history("API_KEY", reveal))).message).toBe(
+      "You don't have access to this project's encryption key.",
+    );
+    expect(revealSecretHistory).not.toHaveBeenCalled();
+  });
+
+  test("opens the key of this account first, and again after a rotation", async () => {
+    const reveal = { ...target, reveal: true, yes: true };
+    const order: string[] = [];
+    getProjectKey.mockClear();
+    getProject.mockClear();
+    getProjectKey.mockImplementation(async (wrapped) => {
+      order.push(`open ${wrapped}`);
+      return "project-key" as unknown as CryptoKey;
+    });
+    revealSecretHistory.mockImplementation(async () => {
+      order.push("reveal");
+      return REVEALED;
+    });
+    try {
+      // A collaborator: the key of the share, which is the one that the read returns.
+      await history("API_KEY", reveal);
+      expect(order).toEqual(["open encrypted-project-key", "reveal"]);
+
+      // The owner, whose key was rotated between the two requests.
+      order.length = 0;
+      getFullUser.mockImplementation(async () => ({
+        id: "user_owner",
+        encryptedPrivateKey: "enc",
+        salt: "salt",
+      }));
+      await history("API_KEY", reveal);
+      expect(order).toEqual(["open owner-key", "reveal", "open encrypted-project-key"]);
+
+      // An open environment sends the wrapped key with the history, so nothing is looked up.
+      order.length = 0;
+      getProject.mockClear();
+      getSecretHistory.mockImplementation(async () => REVEALED);
+      await history("API_KEY", reveal);
+      expect(order).toEqual(["open encrypted-project-key", "reveal"]);
+      expect(getProject).not.toHaveBeenCalled();
+    } finally {
+      getProjectKey.mockImplementation(async () => "project-key" as unknown as CryptoKey);
+    }
   });
 
   test("--version shows one value in the table", async () => {

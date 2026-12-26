@@ -70,7 +70,8 @@ export function isOnboardingTelemetryEnabled(
 ): boolean {
   if (env.RELIC_TELEMETRY === "false") return false;
   if (env.CI || env.DEV === "true") return false;
-  return preference !== false;
+  // Without a saved choice nobody has seen the notice yet.
+  return preference === true;
 }
 
 /**

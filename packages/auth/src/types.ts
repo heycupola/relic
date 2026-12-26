@@ -53,6 +53,10 @@ export interface DeviceAuthResult {
 
 export interface DeviceAuthOptions {
   openUrl?: (url: string) => Promise<void>;
+  api?: {
+    requestDeviceCode(): Promise<DeviceCodeResponse>;
+    pollDeviceToken(args: DeviceTokenRequest): Promise<DeviceTokenResponse>;
+  };
 }
 
 export interface JwtTokenResponse {

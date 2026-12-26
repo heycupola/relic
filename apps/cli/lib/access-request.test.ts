@@ -79,7 +79,7 @@ class FakeServer {
   sourceKeys = ["DATABASE_URL", "STRIPE_SECRET_KEY"];
   encryptedProjectKey = "";
   encryptedValues: Record<string, string> = {};
-  fetchFailure: { code: string; message: string } | null = null;
+  fetchFailure: { code: string; message: string; requestClosed?: true } | null = null;
   grantOverrides: Partial<AccessGrant> = {};
   sourceOverrides: Partial<ApprovalSource> = {};
 
@@ -215,6 +215,7 @@ function deps(server: FakeServer, who: Party, unlocked: string[] = []): AccessDe
   return {
     api: server.api(),
     now: () => NOW,
+    accountId: async () => who.identity.userId,
     identity: async () => who.identity,
     unlockPrivateKey: async (identity) => {
       unlocked.push(identity.userId);
@@ -485,6 +486,58 @@ describe("approveAccessRequest", () => {
     expect(unlocked).toEqual([]);
   });
 
+  test("an account without keys approves a protected read, and is named as the approver", async () => {
+    server.review.request.kind = "protected_read";
+    let approverId = "";
+    const outcome = await approveAccessRequest(
+      {
+        ...deps(server, owner),
+        identity: async () => {
+          throw new Error("no keys");
+        },
+      },
+      "req_1",
+      {
+        confirm: async (verified) => {
+          ({ approverId } = verified);
+          return true;
+        },
+      },
+    );
+    expect(outcome.approved).toBe(true);
+    expect(approverId).toBe(owner.identity.userId);
+  });
+
+  test.each(["secrets", "protected_read"] as const)(
+    "a login that changes during the review of a %s request approves nothing",
+    async (kind) => {
+      server.review.request.kind = kind;
+      let who = owner;
+      const unlocked: string[] = [];
+      const error = await approveAccessRequest(
+        {
+          ...deps(server, owner, unlocked),
+          accountId: async () => who.identity.userId,
+          identity: async () => who.identity,
+        },
+        "req_1",
+        {
+          confirm: async () => {
+            who = outsider;
+            return true;
+          },
+        },
+      ).catch((err: unknown) => err);
+      expect(error).toMatchObject({
+        code: "REVIEW_MISMATCH",
+        message:
+          "The signed-in account changed between review and approval. Run `relic access approve` again.",
+      });
+      expect(server.calls).toEqual(["getForReview"]);
+      expect(unlocked).toEqual([]);
+    },
+  );
+
   test("binds an owner-chosen duration into the sealed payload", async () => {
     await approve(server, 30 * MINUTE_MS);
     expect(server.submission!.expiresAt).toBe(NOW + 30 * MINUTE_MS);
@@ -627,6 +680,19 @@ describe("loadGrantedSecrets", () => {
       "expired",
     );
     expect(unlocked).toEqual([]);
+  });
+
+  test("tells a closed request from one that still waits", async () => {
+    const server = await new FakeServer().init();
+    const failure = { code: "INVALID_RESOURCE_STATE", message: "This request was denied" };
+    for (const [requestClosed, code] of [
+      [true, "request_closed"],
+      [undefined, "INVALID_RESOURCE_STATE"],
+    ] as const) {
+      server.fetchFailure = { ...failure, requestClosed };
+      const error = await loadGrantedSecrets(deps(server, requester), "req_1").catch((err) => err);
+      expect(error).toMatchObject({ ...failure, code });
+    }
   });
 
   test("refuses a grant for a different request before unlocking", async () => {

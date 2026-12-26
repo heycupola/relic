@@ -14,7 +14,7 @@ import { history, rollback } from "./commands/history";
 import importSecrets, { type ImportOptions } from "./commands/import";
 import init from "./commands/init";
 import { registerLimitsCommand } from "./commands/limits";
-import login from "./commands/login";
+import login, { type LoginOptions } from "./commands/login";
 import logout, { type LogoutOptions } from "./commands/logout";
 import { registerMemberCommands } from "./commands/member";
 import { registerPasswordCommands } from "./commands/password";
@@ -41,7 +41,13 @@ import {
   serviceAccountRevoke,
 } from "./commands/service-account";
 import shell from "./commands/shell";
-import { telemetryDisable, telemetryEnable, telemetryStatus } from "./commands/telemetry";
+import {
+  isTelemetryStatusJson,
+  telemetryDisable,
+  telemetryEnable,
+  type TelemetryOptions,
+  telemetryStatus,
+} from "./commands/telemetry";
 import { registerThemeCommand } from "./commands/theme";
 import { registerTimelineCommands } from "./commands/timeline";
 import upgrade from "./commands/upgrade";
@@ -79,7 +85,8 @@ if (process.argv[2] === "browser-fill") {
 
 await initLogger();
 
-if (isFirstRun()) {
+// `telemetry status --json` only reads the setting, so it leaves the notice to the next run.
+if (isFirstRun() && !isTelemetryStatusJson(process.argv.slice(2))) {
   process.stderr.write(firstRunText(pkg));
   saveTelemetryPreference(true);
 }
@@ -189,7 +196,11 @@ const program = new Command()
     await loadTui();
   });
 
-program.command("login").description("Authenticate with Relic").action(login);
+program
+  .command("login")
+  .description("Authenticate with Relic")
+  .option("--json", "Output machine-readable JSON and open no browser")
+  .action((options: LoginOptions) => login(options));
 program
   .command("logout")
   .description("Clear authentication")
@@ -228,9 +239,21 @@ registerThemeCommand(program);
 const telemetryCmd = program
   .command("telemetry")
   .description("Manage anonymous usage data collection");
-telemetryCmd.command("status").description("Show telemetry status").action(telemetryStatus);
-telemetryCmd.command("enable").description("Enable telemetry").action(telemetryEnable);
-telemetryCmd.command("disable").description("Disable telemetry").action(telemetryDisable);
+telemetryCmd
+  .command("status")
+  .description("Show telemetry status")
+  .option("--json", "Output machine-readable JSON")
+  .action((options: TelemetryOptions) => telemetryStatus(options));
+telemetryCmd
+  .command("enable")
+  .description("Enable telemetry")
+  .option("--json", "Output machine-readable JSON")
+  .action((options: TelemetryOptions) => telemetryEnable(options));
+telemetryCmd
+  .command("disable")
+  .description("Disable telemetry")
+  .option("--json", "Output machine-readable JSON")
+  .action((options: TelemetryOptions) => telemetryDisable(options));
 
 const saCmd = program.command("service-account").description("Manage service accounts for CI/CD");
 

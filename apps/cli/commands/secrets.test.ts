@@ -21,6 +21,7 @@ import { decryptSecretValue, encryptSecretValue, ProjectKeyError } from "../lib/
 import type { Profile } from "../lib/profiles";
 import { capturePrinter, plain } from "../lib/ui.capture";
 import secrets, {
+  createSecretsDeps,
   listProfileSecretNames,
   listSecretNames,
   registerSecretsCommands,
@@ -778,6 +779,8 @@ function createFakeApi(
     share?: { encryptedProjectKey: string } | null;
     /** The ordinary read then has no ciphertext, as on the server. */
     isProtected?: boolean;
+    /** Another key than the project's, as after a rotation. */
+    exportedProjectKey?: string;
   } = {},
 ) {
   const calls: RecordedCalls = {
@@ -826,7 +829,7 @@ function createFakeApi(
           valueType,
         })),
         count: rows.length,
-        encryptedProjectKey: "export_project_key",
+        encryptedProjectKey: options.exportedProjectKey ?? project.encryptedProjectKey,
         environmentId: args.environmentId,
         folderId: args.folderId ?? null,
       };
@@ -1545,7 +1548,7 @@ describe("secrets set, get, and delete", () => {
         keys: ["STRIPE_KEY"],
       });
       expect(calls.exportSecrets[0]).not.toHaveProperty("authorizationId");
-      expect(unlocked).toEqual(["export_project_key"]);
+      expect(unlocked).toEqual(["enc_project_key"]);
       expect(stdoutText()).toBe(
         JSON.stringify(
           {
@@ -1625,7 +1628,7 @@ describe("secrets set, get, and delete", () => {
           keys: ["STRIPE_KEY"],
           ...(grant ? { authorizationId: grant } : {}),
         });
-        expect(unlocked).toEqual(["export_project_key"]);
+        expect(unlocked).toEqual(["enc_project_key"]);
         expect(JSON.parse(stdoutText())).toEqual({
           projectId: "proj_1",
           environment: "development",
@@ -1637,6 +1640,66 @@ describe("secrets set, get, and delete", () => {
         });
       },
     );
+
+    test.each([
+      [
+        "password_required",
+        NO_PASSWORD_MESSAGE,
+        new ProjectKeyError(NO_PASSWORD_MESSAGE, "NO_PASSWORD"),
+      ],
+      ["password_incorrect", "Wrong.", new ProjectKeyError("Wrong.", "DECRYPTION_FAILED")],
+      ["no_keys", NO_KEYS_MESSAGE, new Error(NO_KEYS_MESSAGE)],
+    ])("%s is found before the read that is counted", async (code, message, failure) => {
+      const { api, calls } = createFakeApi(await seedEnvironmentData([entry]), {
+        isProtected: true,
+      });
+      const { deps } = createDeps(api, piped());
+      deps.unlockProjectKey = async () => {
+        throw failure;
+      };
+
+      for (const options of [{}, { grant: "grant_1" }, { audit: true }]) {
+        logSpy.mockClear();
+        await expect(
+          secretsGet("STRIPE_KEY", { environment: "development", json: true, ...options }, deps),
+        ).rejects.toThrow("exit 1");
+        expect(JSON.parse(stdoutText())).toEqual({ error: { code, message } });
+      }
+      expect(calls.exportSecrets).toEqual([]);
+    });
+
+    test("without a stored password the real unlock stops before the read", async () => {
+      const passwordSpy = spyOn(auth, "getPasswordFromStorage").mockResolvedValue(null);
+      try {
+        const { api, calls } = createFakeApi(await seedEnvironmentData([entry]), {
+          isProtected: true,
+        });
+        const { deps } = createDeps(api, piped());
+        deps.unlockProjectKey = createSecretsDeps().unlockProjectKey;
+
+        await expect(
+          secretsGet("STRIPE_KEY", { environment: "development", json: true }, deps),
+        ).rejects.toThrow("exit 1");
+        expect(JSON.parse(stdoutText()).error.code).toBe("password_required");
+        expect(calls.exportSecrets).toEqual([]);
+      } finally {
+        passwordSpy.mockRestore();
+      }
+    });
+
+    test("unlocks the key of the read when it was rotated in between", async () => {
+      const { api, calls } = createFakeApi(await seedEnvironmentData([entry]), {
+        isProtected: true,
+        exportedProjectKey: "rotated_project_key",
+      });
+      const terminal = piped();
+      const { deps, unlocked } = createDeps(api, terminal);
+
+      await secretsGet("STRIPE_KEY", { environment: "development" }, deps);
+      expect(unlocked).toEqual(["enc_project_key", "rotated_project_key"]);
+      expect(calls.exportSecrets).toHaveLength(1);
+      expect(terminal.written).toEqual([VALUE]);
+    });
 
     test("a protected environment without a grant is grant_required", async () => {
       const { api } = createFakeApi(await seedEnvironmentData([entry]), { isProtected: true });
@@ -1855,6 +1918,23 @@ describe("secrets set, get, and delete", () => {
         },
       });
       expect(terminal.written).toEqual([]);
+    });
+
+    test("does not repeat what was typed for the key when it cannot be a key", async () => {
+      const { api } = createFakeApi(await seedEnvironmentData([]));
+      const typed = `STRIPE_KEY=${VALUE}`;
+      const { deps } = createDeps(api, createTerminal({ stdinIsTTY: false, stdoutIsTTY: false }));
+      const options = { environment: "development", yes: true };
+      for (const json of [true, false]) {
+        await expect(secretsGet(typed, { ...options, json }, deps)).rejects.toThrow("exit 1");
+        await expect(secretsDelete(typed, { ...options, json }, deps)).rejects.toThrow("exit 1");
+        await expect(secretsScope(typed, "client", { ...options, json }, deps)).rejects.toThrow(
+          "exit 1",
+        );
+        await expect(secretsSet(typed, { ...options, json }, deps)).rejects.toThrow("exit 1");
+      }
+      expect(output()).toContain("Secret not found in development.");
+      expect(output()).not.toContain(VALUE);
     });
 
     test("uses the share key for a shared project", async () => {

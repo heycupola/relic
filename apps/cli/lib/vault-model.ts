@@ -209,6 +209,8 @@ function fail(message: string): never {
   throw new VaultValidationError(message);
 }
 
+// The backend refuses every other item reference.
+const VAULT_REFERENCE = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const RESOURCE_ID = /^[A-Za-z0-9_-]{1,128}$/;
 const FIELD_NAME = /^[a-z][a-z0-9_]{0,31}$/;
 // oxlint-disable-next-line no-control-regex
@@ -233,7 +235,7 @@ export function isVaultKind(value: unknown): value is VaultKind {
 }
 
 export function isVaultReference(value: string): boolean {
-  return RESOURCE_ID.test(value);
+  return VAULT_REFERENCE.test(value);
 }
 
 export function isVaultFieldName(value: string): boolean {

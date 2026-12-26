@@ -2,6 +2,7 @@ import { getPasswordFromStorage } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
 import { getApi, type ProtectedApi, type ServiceAccount, UPGRADE_URL } from "../lib/api";
 import {
+  convexErrorData,
   failWithUpgradePrompt,
   hasActiveSession,
   NO_KEYS_MESSAGE,
@@ -85,6 +86,12 @@ function invalidOption(message: string): ServiceAccountCommandError {
 
 function toServiceAccountFailure(err: unknown): Failure {
   const { code, message } = parseConvexError(err);
+  if (code === "REQUEST_NOT_FOUND") return { code: "item_not_found", message };
+  // Too many requests have the same code, but come with a wait and without a maximum.
+  const limit = convexErrorData(err)?.limit;
+  if (code === "RATE_LIMIT_EXCEEDED" && typeof limit === "number") {
+    return { code: "limit_reached", message, limit };
+  }
   // The upgrade prompt of the text output can wait for Enter, so JSON names the page instead.
   return code === "PRO_PLAN_REQUIRED"
     ? {
@@ -219,7 +226,10 @@ export function selectServiceAccountToRevoke(
   if (options.id) {
     const byId = accounts.find((sa) => sa.id === options.id);
     if (!byId) {
-      throw new ServiceAccountCommandError(`Service account with id "${options.id}" not found.`);
+      throw new ServiceAccountCommandError(
+        `Service account with id "${options.id}" not found.`,
+        "item_not_found",
+      );
     }
     if (byId.revokedAt) {
       throw new ServiceAccountCommandError(`Service account "${byId.name}" is already revoked.`);
@@ -234,7 +244,7 @@ export function selectServiceAccountToRevoke(
 
   const matches = accounts.filter((sa) => sa.name === name);
   if (matches.length === 0) {
-    throw new ServiceAccountCommandError(`Service account "${name}" not found.`);
+    throw new ServiceAccountCommandError(`Service account "${name}" not found.`, "item_not_found");
   }
 
   const active = matches.filter((sa) => !sa.revokedAt);
@@ -323,12 +333,6 @@ export async function serviceAccountCreate(
 
     await requireSession(deps);
 
-    if (spinner) spinner.text = "Verifying password...";
-    const password = await deps.getPassword();
-    if (!password) {
-      throw new ServiceAccountCommandError(NO_PASSWORD_MESSAGE, "password_required");
-    }
-
     if (spinner) spinner.text = "Loading configuration...";
     const projectId = await requireProjectId(deps, options.project);
 
@@ -338,6 +342,12 @@ export async function serviceAccountCreate(
 
     if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
       throw new ServiceAccountCommandError(NO_KEYS_MESSAGE, "no_keys");
+    }
+
+    // After the keys, because an account without them has no password to unlock.
+    const password = await deps.getPassword();
+    if (!password) {
+      throw new ServiceAccountCommandError(NO_PASSWORD_MESSAGE, "password_required");
     }
 
     const project = await api.getProject(projectId);

@@ -184,6 +184,73 @@ describe("org approve", () => {
     expect(exits).toEqual([1, 1]);
   });
 
+  const WEB = {
+    id: "proj_web",
+    name: "Web",
+    organizationAccess: "viewer" as const,
+    memberCount: 2,
+    role: "owner",
+    canManage: true,
+  };
+
+  test("an unknown --project is project_not_found", async () => {
+    const asked: string[] = [];
+    const { deps, exits, confirms } = setup({
+      listPendingKeyGrants: async () => [pending("unused")],
+      listOrganizationProjects: async (id) => {
+        asked.push(id);
+        return { canAddProjects: true, projects: [WEB] };
+      },
+    });
+    for (const emails of [[], ["alice@acme.test"]]) {
+      await orgApprove(emails, { yes: true, json: true, project: "nope" }, deps);
+      expect(json()).toEqual({
+        error: {
+          code: "project_not_found",
+          // `plain` drops the backticks.
+          message: 'Project "nope" not found. Check relic org projects.',
+        },
+      });
+    }
+    expect(exits).toEqual([1, 1]);
+    expect(asked).toEqual([ACME.id, ACME.id]);
+    expect(confirms).toEqual([]);
+  });
+
+  test("an empty --project selects nothing", async () => {
+    const { deps, exits, confirms } = setup({ listPendingKeyGrants: async () => [pending("a")] });
+    for (const project of ["", "  "]) {
+      await orgApprove([], { yes: true, json: true, project }, deps);
+      expect(json()).toEqual({
+        error: { code: "invalid_option", message: "--project needs a name or an ID." },
+      });
+    }
+    expect(exits).toEqual([1, 1]);
+    expect(confirms).toEqual([]);
+  });
+
+  test("a project where nobody waits is still a success with an empty list", async () => {
+    const { deps, exits } = setup({
+      listPendingKeyGrants: async () => [pending("unused")],
+      listOrganizationProjects: async () => ({ canAddProjects: true, projects: [WEB] }),
+    });
+    for (const project of ["proj_web", "WEB", " Web "]) {
+      await orgApprove([], { yes: true, json: true, project }, deps);
+      expect(json()).toEqual({ status: "approved", projects: [] });
+    }
+    await orgApprove([], { yes: true, project: "Web" }, deps);
+    expect(output.at(-1)).toContain("Nobody is ready to approve");
+    expect(exits).toEqual([]);
+  });
+
+  test("asks for no list of projects when the project has people waiting", async () => {
+    const grant = { ...pending("unused"), members: [pending("unused").members[1]!] };
+    const { deps, exits } = setup({ listPendingKeyGrants: async () => [grant] });
+    await orgApprove([], { yes: true, json: true, project: "api" }, deps);
+    expect(json()).toEqual({ status: "approved", projects: [] });
+    expect(exits).toEqual([]);
+  });
+
   test("narrows by project and email", () => {
     const items = [pending("a"), { ...pending("b"), projectId: "proj_2", projectName: "Web" }];
     expect(selectGrants(items, [], "web").map((item) => item.projectId)).toEqual(["proj_2"]);
