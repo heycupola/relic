@@ -10,10 +10,12 @@ import {
 } from "@repo/auth";
 import { api } from "@repo/backend";
 import {
+  createUserKeys,
   CryptoError,
   decryptPrivateKeyWithPassword,
   encryptPrivateKeyWithPassword,
   generateSalt,
+  type SerializedKeyPair,
 } from "@repo/crypto";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
@@ -32,6 +34,8 @@ import { stdinChunks } from "../lib/stdin";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 const MAX_PASSWORD_INPUT_BYTES = 16 * 1024;
+const KEYS_EXIST_MESSAGE =
+  "This account already has encryption keys. Run `relic password unlock` to save its master password on this device.";
 
 export interface PasswordChangeInput {
   currentPassword: string;
@@ -48,15 +52,22 @@ export interface PasswordUnlockOptions {
   json?: boolean;
 }
 
+export interface PasswordSetOptions {
+  stdin?: boolean;
+  json?: boolean;
+}
+
 export interface PasswordCommandDeps {
   hasSession(): Promise<boolean>;
   getFullUser(): Promise<FullUser>;
+  storeUserKeys(keys: SerializedKeyPair): Promise<void>;
   updatePassword(args: { encryptedPrivateKey: string; salt: string }): Promise<void>;
   savePassword(password: string, account?: PasswordAccount): Promise<void>;
   clearPassword(): Promise<void>;
   cacheUserKeys(keys: CachedUserKeys): Promise<void>;
   promptInput(): Promise<PasswordChangeInput>;
   promptPassword(): Promise<string>;
+  promptFirstPassword(): Promise<string>;
   stdinIsTTY(): boolean;
   readStdin(maxBytes: number): Promise<string>;
   now(): number;
@@ -81,15 +92,16 @@ function unwrapPrompt<T>(
   return value as Exclude<T, symbol>;
 }
 
-async function defaultPromptInput(): Promise<PasswordChangeInput> {
+/** Asks for a password that does not exist yet, twice. */
+async function promptTwice(
+  message: string,
+  confirmMessage: string,
+  cancelled?: string,
+): Promise<string> {
   const output = process.stderr;
-  const required = (value: string | undefined) => (value ? undefined : "Required");
-  const currentPassword = unwrapPrompt(
-    await p.password({ message: "Current password", output, validate: required }),
-  );
-  const newPassword = unwrapPrompt(
+  const password = unwrapPrompt(
     await p.password({
-      message: "New password",
+      message,
       output,
       validate: (value) => {
         if (!value) return "Required";
@@ -97,14 +109,25 @@ async function defaultPromptInput(): Promise<PasswordChangeInput> {
         return validation.isValid ? undefined : validation.errors.join(", ");
       },
     }),
+    cancelled,
   );
   unwrapPrompt(
     await p.password({
-      message: "Confirm new password",
+      message: confirmMessage,
       output,
-      validate: (value) => (value === newPassword ? undefined : "Passwords do not match"),
+      validate: (value) => (value === password ? undefined : "Passwords do not match"),
     }),
+    cancelled,
   );
+  return password;
+}
+
+async function defaultPromptInput(): Promise<PasswordChangeInput> {
+  const required = (value: string | undefined) => (value ? undefined : "Required");
+  const currentPassword = unwrapPrompt(
+    await p.password({ message: "Current password", output: process.stderr, validate: required }),
+  );
+  const newPassword = await promptTwice("New password", "Confirm new password");
   return { currentPassword, newPassword };
 }
 
@@ -143,6 +166,15 @@ async function readBoundedStdin(
 export const defaultPasswordDeps: PasswordCommandDeps = {
   hasSession: hasActiveSession,
   getFullUser: () => getApi().getFullUser(),
+  async storeUserKeys(keys) {
+    await getApi().withClient((client) =>
+      client.mutation(api.userKey.storeUserKeys, {
+        publicKey: keys.publicKey,
+        encryptedPrivateKey: keys.encryptedPrivateKey,
+        salt: keys.salt,
+      }),
+    );
+  },
   async updatePassword(args) {
     await getApi().withClient((client) =>
       client.mutation(api.userKey.updatePassword, {
@@ -159,6 +191,12 @@ export const defaultPasswordDeps: PasswordCommandDeps = {
   },
   promptInput: defaultPromptInput,
   promptPassword: defaultPromptPassword,
+  promptFirstPassword: () =>
+    promptTwice(
+      "Master password",
+      "Confirm master password",
+      "Cancelled. No encryption keys were created.",
+    ),
   stdinIsTTY: () => !!process.stdin.isTTY,
   readStdin: (maxBytes) => readBoundedStdin(stdinChunks(), maxBytes),
   now: () => Date.now(),
@@ -319,7 +357,8 @@ export async function changePasswordWithInput(
     // The stored password no longer matches the keys, so drop it and require an unlock.
     await deps.clearPassword().catch(() => {});
     throw new PasswordCommandError(
-      "Password changed, but it couldn't be saved on this device. Unlock with your new password.",
+      "Password changed, but it couldn't be saved on this device. Run `relic password unlock` to save the new password.",
+      "password_not_saved",
     );
   }
 
@@ -448,18 +487,108 @@ export async function passwordUnlock(
   }
 }
 
+/** Creates the first keys of the account and stores their password on this device. */
+async function createFirstKeys(
+  password: string,
+  user: FullUser,
+  deps: PasswordCommandDeps,
+): Promise<void> {
+  const validation = validatePassword(password);
+  if (!validation.isValid) {
+    throw new PasswordCommandError(
+      `Password does not meet requirements: ${validation.errors.join(", ")}`,
+      "invalid_option",
+    );
+  }
+
+  let keys: SerializedKeyPair;
+  try {
+    keys = await createUserKeys(password);
+  } catch {
+    throw new PasswordCommandError("Could not create the encryption keys.");
+  }
+
+  try {
+    await deps.storeUserKeys(keys);
+  } catch (err) {
+    // The server refuses this way when another device created the keys since the check.
+    if (parseConvexError(err).code === "INVALID_OPERATION") {
+      throw new PasswordCommandError(KEYS_EXIST_MESSAGE, "keys_exist");
+    }
+    throw err;
+  }
+  await deps.cacheUserKeys({ ...keys, keysUpdatedAt: deps.now() }).catch(() => {
+    // The server has the keys; a local cache miss only costs one extra fetch.
+  });
+
+  try {
+    await deps.savePassword(password, { userId: user.id, email: user.email });
+  } catch {
+    // An older stored password can't open the new keys, so it is dropped too.
+    await deps.clearPassword().catch(() => {});
+    throw new PasswordCommandError(
+      "Encryption keys created, but the password couldn't be saved on this device. Run `relic password unlock` to save it.",
+      "password_not_saved",
+    );
+  }
+}
+
+export async function passwordSet(
+  options: PasswordSetOptions,
+  deps: PasswordCommandDeps = defaultPasswordDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = json ? null : ora("Checking authentication...").start();
+  try {
+    if (!(await deps.hasSession())) {
+      throw new PasswordCommandError(NOT_LOGGED_IN_MESSAGE, "not_logged_in");
+    }
+    const fromStdin = readsStdin(options, deps);
+
+    const user = await deps.getFullUser();
+    // One of the two is enough for the server to refuse new keys.
+    if (user.publicKey || user.encryptedPrivateKey) {
+      throw new PasswordCommandError(KEYS_EXIST_MESSAGE, "keys_exist");
+    }
+
+    let password: string;
+    if (fromStdin) {
+      password = parsePasswordUnlockInput(await deps.readStdin(MAX_PASSWORD_INPUT_BYTES));
+    } else {
+      spinner?.stop();
+      password = await deps.promptFirstPassword();
+      spinner?.start("Creating encryption keys...");
+    }
+
+    await createFirstKeys(password, user, deps);
+    trackEvent("cli_command_executed", { command: "password", action: "set", json });
+    trackEvent("password_setup_completed", { success: true });
+    if (json) printJson({ status: "created" });
+    else spinner?.succeed("Encryption keys created and password saved on this device");
+  } catch (err) {
+    const failure = toFailure(err);
+    const { message } = failure;
+    if (json) printJsonError(failure);
+    else if (message.startsWith("Cancelled")) spinner?.info(message);
+    else spinner?.fail(message);
+    await deps.exit(1);
+  }
+}
+
 export interface PasswordHandlers {
   change(options: PasswordChangeOptions): Promise<void>;
   unlock(options: PasswordUnlockOptions): Promise<void>;
+  set(options: PasswordSetOptions): Promise<void>;
 }
 
 const defaultHandlers: PasswordHandlers = {
   change: passwordChange,
   unlock: passwordUnlock,
+  set: passwordSet,
 };
 
 const PASSWORD_HELP = `
-Passwords are never accepted as command arguments. In a terminal, relic asks for
+Passwords are never accepted as command arguments. In a terminal, change asks for
 the current password and the new password twice with hidden input. When stdin is
 piped (or --stdin is passed), it reads either a JSON object:
 
@@ -470,11 +599,15 @@ or two lines: the current password, then the new password.
 unlock checks your master password and saves it on this device. It asks for the
 password once, or reads {"password":"..."} or one line from stdin.
 
+set creates the encryption keys of an account that has none and saves the master
+password on this device. It asks for the password twice, or reads stdin as unlock does.
+
 Examples:
   $ relic password change
   $ printf '{"currentPassword":"...","newPassword":"..."}' | relic password change --stdin
   $ relic password change --stdin --json < password.json
-  $ printf '{"password":"..."}' | relic password unlock --stdin`;
+  $ printf '{"password":"..."}' | relic password unlock --stdin
+  $ printf '{"password":"..."}' | relic password set --stdin`;
 
 export function registerPasswordCommands(
   program: Command,
@@ -498,4 +631,13 @@ export function registerPasswordCommands(
     .option("--stdin", "Read the password from stdin as JSON or one line")
     .option("--json", "Output machine-readable JSON")
     .action((options: PasswordUnlockOptions) => handlers.unlock(options));
+
+  password
+    .command("set")
+    .description(
+      "Create your first encryption keys and master password using a hidden prompt or stdin",
+    )
+    .option("--stdin", "Read the password from stdin as JSON or one line")
+    .option("--json", "Output machine-readable JSON")
+    .action((options: PasswordSetOptions) => handlers.set(options));
 }

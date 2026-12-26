@@ -19,7 +19,13 @@ interface DotOptions {
  * it is a plain ora spinner.
  */
 export default function dots(options?: string | Options, { landing = true }: DotOptions = {}): Ora {
-  const spinner = ora(options);
+  const settings = typeof options === "string" ? { text: options } : options;
+  const stream = (settings?.stream ?? process.stderr) as NodeJS.WriteStream;
+  // ora divides by the width to know how many lines to clear, and with 0 it clears without end.
+  const hasNoWidth = () => stream.columns === 0;
+  const spinner = ora(hasNoWidth() ? { ...settings, isEnabled: false } : settings);
+  const render = spinner.render.bind(spinner);
+  spinner.render = () => (hasNoWidth() ? spinner : render());
   if (!drawsDots(spinner)) return spinner;
 
   let text = spinner.text;
@@ -41,7 +47,6 @@ export default function dots(options?: string | Options, { landing = true }: Dot
     },
   });
 
-  const stream = process.stderr;
   const persist = (kind: Status, message = text) => {
     spinner.stop();
     for (const line of statusLines(kind, message, stream)) stream.write(`${line}\n`);

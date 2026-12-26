@@ -21,13 +21,15 @@ export class DeviceAuthService {
   private isPolling: boolean = false;
   private abortController: AbortController | null = null;
   private openUrl: (url: string) => Promise<void>;
+  private api: NonNullable<DeviceAuthOptions["api"]>;
 
   constructor(options: DeviceAuthOptions = {}) {
     this.openUrl = options.openUrl ?? defaultOpenUrl;
+    this.api = options.api ?? publicApi;
   }
 
   async requestDeviceCode(): Promise<DeviceCodeResponse> {
-    return publicApi.requestDeviceCode();
+    return this.api.requestDeviceCode();
   }
 
   async pollForToken(
@@ -44,7 +46,7 @@ export class DeviceAuthService {
         }
 
         try {
-          const tokenResponse = await publicApi.pollDeviceToken({
+          const tokenResponse = await this.api.pollDeviceToken({
             device_code: deviceCode,
           });
 

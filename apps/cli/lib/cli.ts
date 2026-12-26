@@ -6,16 +6,16 @@ import { exitWithTelemetry } from "./telemetry";
 import { err, type Printer } from "./ui";
 
 export const NOT_LOGGED_IN_MESSAGE = "Not logged in. Run `relic login` first.";
+// The Mac app and the Raycast extension recognize these sentences by their first words, so those
+// stay. Each names a command, because the standalone binary has no terminal UI to send people to.
 export const NO_PASSWORD_MESSAGE =
-  "No password set. Run `relic` to open the TUI and set up your password first.";
-export const NO_KEYS_MESSAGE =
-  "No encryption keys found. Run `relic` to open the TUI and set up your keys first.";
+  "No password set on this device. Run `relic password unlock` to save your master password.";
+export const NO_KEYS_MESSAGE = "No encryption keys found. Run `relic password set` to create them.";
 /** The wording of `relic import`. */
 export const NO_PASSWORD_AVAILABLE_MESSAGE =
-  "No password available. Run `relic` to set up or unlock your password.";
-/** The wording of `relic history --reveal`. */
-export const NO_KEYS_HISTORY_MESSAGE =
-  "No encryption keys found. Run 'relic' to set up your keys first.";
+  "No password available. Run `relic password unlock` to save your master password on this device.";
+/** `relic history --reveal` had a wording of its own. */
+export const NO_KEYS_HISTORY_MESSAGE = NO_KEYS_MESSAGE;
 export const PROJECT_ID_REQUIRED_MESSAGE =
   "Project ID is required. Use `--project <id>`, set `RELIC_PROJECT_ID`, or run `relic init`.";
 
