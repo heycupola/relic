@@ -13,8 +13,10 @@ import {
   DesktopConsentError,
   type DesktopFlags,
   desktopMode,
+  guardedMode,
   MAX_CONSENT_MESSAGE_BYTES,
   MAX_TICKET_INPUT_BYTES,
+  needsTerminalMessage,
   readTicket,
   requestDesktopConsent,
 } from "./desktop-consent";
@@ -453,6 +455,37 @@ describe("flags", () => {
   test("--json alone names the flags that the command has", () => {
     expect(() => desktopMode({ json: true })).toThrow("--json needs --review or --desktop.");
     expect(() => desktopMode({ json: true }, false)).toThrow("--json needs --desktop.");
+  });
+
+  test("a command that printed JSON before answers --json alone as a missing approval", () => {
+    const refusal = thrown(() => guardedMode({ json: true }, "Removing protection"));
+    expectRefusal(refusal, "approval_required");
+    expect((refusal as Error).message).toBe(
+      "Removing protection needs a person. Run this command in a terminal, or confirm it in Relic Desktop.",
+    );
+    // Every other combination is the same as for a command that never printed JSON.
+    for (let bits = 0; bits < 16; bits += 1) {
+      if (bits === 1) continue;
+      const flags: DesktopFlags = {
+        desktop: (bits & 8) !== 0,
+        review: (bits & 4) !== 0,
+        stdin: (bits & 2) !== 0,
+        json: (bits & 1) !== 0,
+      };
+      const outcome = (check: () => string) => {
+        try {
+          return check();
+        } catch (err) {
+          return `${(err as DesktopConsentError).code}: ${(err as Error).message}`;
+        }
+      };
+      expect(outcome(() => guardedMode(flags, "Removing protection"))).toBe(
+        outcome(() => desktopMode(flags)),
+      );
+    }
+    expect(needsTerminalMessage("Removing protection")).toBe(
+      "Removing protection needs a person at an interactive terminal. Run this command yourself, or confirm it in Relic Desktop.",
+    );
   });
 
   test("--desktop is refused in CI and with a token of a machine", () => {
