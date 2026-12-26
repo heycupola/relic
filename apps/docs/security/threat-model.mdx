@@ -113,6 +113,15 @@ An AI assistant connected to `relic mcp` can list project metadata and secret na
 - **Mitigations:** Keep the default `--approval ask`, especially when the assistant can modify files or commands, prefer a dedicated service account with an OIDC policy and minimal project access, avoid exposing production environments to agents, and treat all MCP output as untrusted.
 - **Residual risk:** A prompt-injected agent can request a command that prints or exfiltrates the secrets it is allowed to receive, within the scope of the credentials and approvals granted. Redaction and env-dump blocking reduce accidental leaks, not a determined exfiltration.
 
+### Actions that need a person
+
+`relic vault reveal` prints a credential. `relic access approve`, `relic env share`, and `relic env refresh` decrypt values and encrypt them for another account. Each of these four commands asks a person first.
+
+- **At a terminal:** The command needs an interactive terminal and refuses to run in CI. Approving access and publishing a share first show the recipient, the key fingerprint, the location, and the names, and go on only after you type the recipient's email.
+- **In Relic Desktop:** With `--desktop`, the CLI asks the running app instead and never falls back to a prompt. It sends the action it is about to carry out and the app's ticket over the app's Unix socket in the config directory. It goes on only when the answer carries a valid HMAC made with the app's token and approves that same action. This mode is refused in CI and with `RELIC_API_KEY` or `RELIC_SERVICE_TOKEN`, and `relic vault reveal --desktop` writes the value only to a pipe or a socket. Asking for Touch ID or the Mac password, and issuing a ticket for one action and one use, is the app's part.
+- **Review:** `--review` prints the names, emails, IDs, and fingerprints of the action. It decrypts nothing and prints no value, ciphertext, or key. When the approval or the publication arrives, the server refuses it if the location changed since the review. For a sealed grant and for a share, it also refuses when the recipient's key or the selected secrets changed.
+- **Residual risk:** The question belongs to these four commands, not to the values. A program that runs as you can still receive values from a command such as `relic run`, as described under [Malicious or vulnerable command receiving secrets](#malicious-or-vulnerable-command-receiving-secrets). A program that runs as you and imitates a terminal or the app is the compromised device above.
+
 ### Revoked collaborator or malicious insider
 
 Project keys are shared by wrapping them for each collaborator's RSA public key.

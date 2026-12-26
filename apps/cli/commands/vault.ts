@@ -1,3 +1,4 @@
+import { fstatSync } from "node:fs";
 import * as p from "@clack/prompts";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
@@ -11,6 +12,14 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { type ConfigResult, findConfig } from "../lib/config";
+import {
+  assertDesktopAllowed,
+  DesktopConsentError,
+  type DesktopFlags,
+  desktopMode,
+  readTicket,
+  requestDesktopConsent,
+} from "../lib/desktop-consent";
 import { type Failure, serverRefusal, sharedFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import { ProfileError, resolveProfile } from "../lib/profiles";
@@ -75,6 +84,8 @@ export interface VaultTerminal {
   /** stdin and the prompt stream (stderr) are both terminals. */
   readonly interactive: boolean;
   readonly stdinIsTTY: boolean;
+  /** stdout goes to another process, not to a terminal or a file. */
+  readonly stdoutIsPipe: boolean;
   readStdin(maxBytes: number): Promise<string>;
   confirm(message: string): Promise<boolean>;
   select(message: string, options: { value: string; label: string }[]): Promise<string>;
@@ -92,6 +103,8 @@ export interface VaultDeps {
   resolveProjectId(project?: string): Promise<string | null>;
   findConfig(): Promise<ConfigResult | null>;
   terminal: VaultTerminal;
+  readTicket(): Promise<string>;
+  requestConsent: typeof requestDesktopConsent;
   env: Record<string, string | undefined>;
 }
 
@@ -593,11 +606,32 @@ export function renderVaultItem(item: VaultRecord, to: ui.Printer = ui.out): voi
   );
 }
 
-/** Reveals exactly one field, and only after a person confirms it at a terminal. */
-export async function vaultReveal(id: string, field: string, deps: VaultDeps): Promise<void> {
+export type VaultRevealOptions = Pick<DesktopFlags, "desktop" | "stdin" | "json">;
+
+/** The checks that need neither the network nor the item, then the ticket. */
+async function readRevealTicket(deps: VaultDeps): Promise<string> {
+  assertDesktopAllowed(deps.env);
+  if (!deps.terminal.stdoutIsPipe) {
+    throw new VaultCommandError(
+      "--desktop writes the value only to a pipe or a socket.",
+      "invalid_option",
+    );
+  }
+  return deps.readTicket();
+}
+
+/** Reveals exactly one field, and only after a person confirms it at a terminal or in the app. */
+export async function vaultReveal(
+  id: string,
+  field: string,
+  deps: VaultDeps,
+  options: VaultRevealOptions = {},
+): Promise<void> {
+  const ticket =
+    desktopMode(options, false) === "desktop" ? await readRevealTicket(deps) : undefined;
   requireReference(id);
   if (!isVaultFieldName(field)) throw new VaultCommandError("Unknown field.", "invalid_option");
-  if (deps.env.CI || !deps.terminal.interactive) {
+  if (ticket === undefined && (deps.env.CI || !deps.terminal.interactive)) {
     throw new VaultCommandError(
       "Revealing a value needs a person at an interactive terminal. It is not available in CI or non-interactive shells.",
       "invalid_option",
@@ -611,6 +645,14 @@ export async function vaultReveal(id: string, field: string, deps: VaultDeps): P
       `This ${item.kind} item has no \`${field}\` field. Fields: ${presentFieldNames(item).join(", ")}.`,
       "invalid_option",
     );
+  }
+
+  if (ticket !== undefined) {
+    const { id: itemId, revision } = item;
+    await deps.requestConsent({ kind: "vault.reveal", itemId, field, revision }, ticket);
+    const document = { id: itemId, field, revision, value: item.fields[field]! };
+    deps.terminal.reveal(`${JSON.stringify(document, null, 2)}\n`);
+    return;
   }
 
   const label = getVaultFieldSpec(item.kind, field)?.label ?? field;
@@ -1094,6 +1136,14 @@ function createTerminal(): VaultTerminal {
     get stdinIsTTY() {
       return !!process.stdin.isTTY;
     },
+    get stdoutIsPipe() {
+      try {
+        const stdout = fstatSync(1);
+        return stdout.isFIFO() || stdout.isSocket();
+      } catch {
+        return false;
+      }
+    },
     readStdin: (maxBytes) => readBoundedStdin(stdinChunks(), maxBytes),
     confirm: async (message) =>
       unwrapPrompt(await p.confirm({ message, initialValue: false, output })),
@@ -1120,12 +1170,16 @@ export function createVaultDeps(): VaultDeps {
     resolveProjectId: resolveProjectIdWithConfig,
     findConfig: () => findConfig(),
     terminal: createTerminal(),
+    readTicket: () => readTicket(),
+    requestConsent: requestDesktopConsent,
     env: process.env,
   };
 }
 
 export function toVaultFailure(err: unknown): Failure {
-  if (err instanceof VaultCommandError) return { code: err.code, message: err.message };
+  if (err instanceof VaultCommandError || err instanceof DesktopConsentError) {
+    return { code: err.code, message: err.message };
+  }
   if (err instanceof VaultValidationError || err instanceof ProfileError) {
     return { code: "invalid_option", message: err.message };
   }
@@ -1257,8 +1311,14 @@ export function registerVaultCommands(program: Command): void {
     .description("Print one field after confirming at an interactive terminal")
     .argument("<id>", "Vault item ID")
     .argument("<field>", "Field name (see relic vault show)")
-    .action((id: string, field: string) =>
-      runVaultAction("reveal", false, (deps) => vaultReveal(id, field, deps)),
+    .option(
+      "--desktop",
+      "For Relic Desktop: confirm in the app instead of the terminal (needs --stdin and --json)",
+    )
+    .option("--stdin", "Read the one-time ticket from stdin")
+    .option("--json", "Print the result as JSON")
+    .action((id: string, field: string, options: VaultRevealOptions) =>
+      runVaultAction("reveal", options.json, (deps) => vaultReveal(id, field, deps, options)),
     );
 
   vault

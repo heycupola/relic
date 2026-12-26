@@ -9,6 +9,7 @@ import { ConvexError } from "convex/values";
 import { type Environment, NetworkError } from "../lib/api";
 import { NO_KEYS_MESSAGE, NO_PASSWORD_MESSAGE, NOT_LOGGED_IN_MESSAGE } from "../lib/cli";
 import type { ConfigResult } from "../lib/config";
+import { type ConsentAction, DesktopConsentError } from "../lib/desktop-consent";
 import * as telemetry from "../lib/telemetry";
 import { capturePrinter, plain } from "../lib/ui.capture";
 import { type VaultInput, VaultItemNotFoundError, type VaultLink } from "../lib/vault-model";
@@ -96,6 +97,7 @@ function createTerminal(overrides: Partial<FakeTerminal> = {}): FakeTerminal {
   const terminal: FakeTerminal = {
     interactive: true,
     stdinIsTTY: true,
+    stdoutIsPipe: false,
     answers: [],
     prompts: [],
     revealed: [],
@@ -158,6 +160,12 @@ function deps(overrides: Partial<VaultDeps> = {}): VaultDeps {
     resolveProjectId: async (project) => project ?? "proj_1",
     findConfig: async () => config,
     terminal,
+    readTicket: async () => {
+      throw new Error("the ticket was read");
+    },
+    requestConsent: async () => {
+      throw new Error("consent was asked");
+    },
     env: {},
     ...overrides,
   };
@@ -779,6 +787,140 @@ describe("vault show and reveal", () => {
     expect((await failure(vaultReveal(item.id, "url", deps()))).message).toContain("no `url`");
     const err = await failure(vaultReveal(item.id, SECRET.toUpperCase(), deps()));
     expect(err.message).toBe("Unknown field.");
+  });
+});
+
+describe("vault reveal --desktop", () => {
+  const TICKET = "fedcba9876543210".repeat(4);
+  const DESKTOP = { desktop: true, stdin: true, json: true };
+  let calls: string[];
+  let asked: [ConsentAction, string][];
+
+  beforeEach(() => {
+    calls = [];
+    asked = [];
+    terminal = createTerminal({ interactive: false, stdinIsTTY: false, stdoutIsPipe: true });
+  });
+
+  function desktopDeps(overrides: Partial<VaultDeps> = {}): VaultDeps {
+    return deps({
+      readTicket: async () => {
+        calls.push("ticket");
+        return TICKET;
+      },
+      hasSession: async () => {
+        calls.push("session");
+        return true;
+      },
+      store: async () => {
+        calls.push("store");
+        return store;
+      },
+      requestConsent: async (action, ticket) => {
+        calls.push("consent");
+        asked.push([action, ticket]);
+      },
+      ...overrides,
+    });
+  }
+
+  test("prints the value in one document after the app approved exactly this action", async () => {
+    const item = { ...store.seed(login), revision: 3 };
+    store.items.set(item.id, item);
+
+    await vaultReveal(item.id, "password", desktopDeps(), DESKTOP);
+
+    expect(calls).toEqual(["ticket", "session", "store", "consent"]);
+    expect(asked).toEqual([
+      [{ kind: "vault.reveal", itemId: item.id, field: "password", revision: 3 }, TICKET],
+    ]);
+    expect(Object.keys(asked[0]![0])).toEqual(["kind", "itemId", "field", "revision"]);
+    expect(terminal.revealed).toHaveLength(1);
+    expect(JSON.parse(terminal.revealed[0]!)).toEqual({
+      id: item.id,
+      field: "password",
+      revision: 3,
+      value: SECRET,
+    });
+    expect(terminal.prompts).toEqual([]);
+    expect(output()).toBe("");
+  });
+
+  test.each([
+    "ticket_rejected",
+    "review_changed",
+    "desktop_unavailable",
+    "desktop_unsupported",
+    "approval_busy",
+    "approval_failed",
+  ] as const)("a refusal with %s passes through without the value", async (code) => {
+    const item = store.seed(login);
+    const refusal = new DesktopConsentError(`Refused: ${code}`, code);
+    const requestConsent = async () => {
+      throw refusal;
+    };
+
+    const err = await failure(
+      vaultReveal(item.id, "password", desktopDeps({ requestConsent }), DESKTOP),
+    );
+
+    expect(err).toEqual({ code, message: `Refused: ${code}` });
+    expect(terminal.revealed).toEqual([]);
+    expect(terminal.prompts).toEqual([]);
+    expect(output()).toBe("");
+  });
+
+  test("refuses a stdout that is not a pipe before it reads the ticket or the item", async () => {
+    const item = store.seed(login);
+    terminal = createTerminal({ stdoutIsPipe: false });
+    expect(await failure(vaultReveal(item.id, "password", desktopDeps(), DESKTOP))).toEqual({
+      code: "invalid_option",
+      message: "--desktop writes the value only to a pipe or a socket.",
+    });
+    expect(calls).toEqual([]);
+    expect(terminal.revealed).toEqual([]);
+  });
+
+  test.each([
+    [{ desktop: true, json: true }, "approval_required"],
+    [{ desktop: true, stdin: true }, "invalid_option"],
+    [{ json: true }, "invalid_option"],
+    [{ stdin: true }, "invalid_option"],
+  ] as const)("refuses the flags %o with %s", async (options, code) => {
+    const item = store.seed(login);
+    const err = await failure(vaultReveal(item.id, "password", desktopDeps(), options));
+    expect(err.code).toBe(code);
+    expect(calls).toEqual([]);
+    expect(terminal.revealed).toEqual([]);
+  });
+
+  test.each(["CI", "RELIC_API_KEY", "RELIC_SERVICE_TOKEN"])(
+    "is refused with %s before the ticket is read",
+    async (name) => {
+      const item = store.seed(login);
+      const env = { [name]: "fixture" };
+      const err = await failure(vaultReveal(item.id, "password", desktopDeps({ env }), DESKTOP));
+      expect(err.code).toBe("invalid_option");
+      expect(calls).toEqual([]);
+    },
+  );
+
+  test("does not ask for a field that the item does not have, or without a session", async () => {
+    const item = store.seed(login);
+    const missing = await failure(vaultReveal(item.id, "url", desktopDeps(), DESKTOP));
+    expect(missing.code).toBe("invalid_option");
+    expect(missing.message).toContain("no `url`");
+    expect(missing.message).not.toContain(SECRET);
+
+    calls = [];
+    const hasSession = async () => false;
+    const loggedOut = await failure(
+      vaultReveal(item.id, "password", desktopDeps({ hasSession }), DESKTOP),
+    );
+    expect(loggedOut.code).toBe("not_logged_in");
+    expect(calls).toEqual(["ticket"]);
+    expect(asked).toEqual([]);
+    expect(terminal.revealed).toEqual([]);
   });
 });
 
@@ -1466,6 +1608,62 @@ describe("through the real parser, logged out", () => {
       expect(json).toEqual({ error: { code, message: expect.any(String) } });
       // A first run prints its welcome text there, so only the failure must be absent.
       expect(stderr).not.toContain(json.error.message);
+    },
+    30_000,
+  );
+});
+
+describe("vault reveal --desktop through the real command line", () => {
+  async function reveal(args: string[], stdout: "pipe" | "file" = "pipe") {
+    const home = await mkdtemp(join(tmpdir(), "relic-vault-reveal-"));
+    try {
+      const file = Bun.file(join(home, "stdout.txt"));
+      const child = Bun.spawn(
+        [
+          process.execPath,
+          "--no-env-file",
+          join(import.meta.dir, "..", "index.ts"),
+          "vault",
+          "reveal",
+          ...args,
+        ],
+        {
+          cwd: home,
+          env: {
+            PATH: process.env.PATH,
+            HOME: home,
+            APPDATA: home,
+            USERPROFILE: home,
+            RELIC_TELEMETRY: "false",
+            RELIC_SITE_URL: "http://127.0.0.1:9",
+            RELIC_CONVEX_URL: "http://127.0.0.1:9",
+            RELIC_CONVEX_SITE_URL: "http://127.0.0.1:9",
+          },
+          stdin: new Uint8Array(),
+          stdout: stdout === "pipe" ? "pipe" : file,
+          stderr: "ignore",
+        },
+      );
+      const piped =
+        child.stdout instanceof ReadableStream ? await new Response(child.stdout).text() : "";
+      const exitCode = await child.exited;
+      return { exitCode, json: JSON.parse(stdout === "pipe" ? piped : await file.text()) };
+    } finally {
+      await rm(home, { recursive: true, force: true });
+    }
+  }
+
+  test.each([
+    ["--desktop --json ID password", "pipe", "approval_required", "needs --stdin"],
+    ["--desktop --stdin --json -- ID password", "pipe", "invalid_option", "ticket document"],
+    ["--desktop --stdin --json -- ID password", "file", "invalid_option", "only to a pipe"],
+  ] as const)(
+    "%s with stdout as a %s fails with %s",
+    async (line, stdout, code, message) => {
+      expect(await reveal(line.split(" "), stdout)).toEqual({
+        exitCode: 1,
+        json: { error: { code, message: expect.stringContaining(message) } },
+      });
     },
     30_000,
   );

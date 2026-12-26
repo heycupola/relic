@@ -147,6 +147,7 @@ export const expectConvexError = async (
   fn: () => Promise<unknown>,
   expectedCode: ErrorCode,
   expectedMessage?: string,
+  expectedData?: Record<string, unknown>,
 ) => {
   try {
     await fn();
@@ -171,6 +172,7 @@ export const expectConvexError = async (
       if (expectedMessage) {
         expect(errorData.message).toContain(expectedMessage);
       }
+      if (expectedData) expect(errorData).toMatchObject(expectedData);
     }
   }
 };

@@ -79,6 +79,33 @@ A command line that is wrong fails with `invalid_option`. That includes a comman
 
 `relic history`, `relic access request`, `relic access override`, and `relic access list` print the error document on stdout and the same failure as text on stderr. So does any command for a wrong command line. Text on stderr is for people. Read the document from stdout.
 
+### Confirming in Relic Desktop
+
+Four commands print a credential or give another account access, so they ask you at a terminal first: `relic vault reveal`, `relic access approve`, `relic env share`, and `relic env refresh`. [Relic Desktop](/guides/desktop-app) can ask instead. The app runs them with the flags below. They aren't for scripts: the ticket comes from the app.
+
+| Flags                      | What the command does                                                                             |
+| -------------------------- | ------------------------------------------------------------------------------------------------- |
+| `--review --json`          | Prints what there is to confirm as `{ "action": { ... } }`. It changes nothing and unlocks no key |
+| `--desktop --stdin --json` | Reads the app's ticket from stdin, asks the app about exactly that action, then carries it out    |
+
+`relic vault reveal` has no `--review`. With `--desktop` it prints `{ "id", "field", "revision", "value" }`, and only to a pipe or a socket, never to a terminal or a file. `relic access approve` prints `{ "id", "status", "projectId", "environment", "folder", "keys", "allKeys", "expiresAt" }`. `relic env share` and `relic env refresh` print `{ "id", "revision", "projectId", "environment", "recipient", "recipientFingerprint", "keyCount" }`.
+
+With `--desktop`, a command never falls back to a terminal prompt. It is refused in CI and when `RELIC_API_KEY` or `RELIC_SERVICE_TOKEN` is set. The CLI sends the action and the ticket to the running app, and goes on only when the app's answer approves that same action.
+
+These commands have error codes of their own:
+
+| Code                  | Meaning                                                                                        |
+| --------------------- | ---------------------------------------------------------------------------------------------- |
+| `desktop_unavailable` | Relic Desktop isn't running, didn't answer in time, or this isn't a Mac                        |
+| `desktop_unsupported` | The running app doesn't know this kind of request. Update the app                              |
+| `approval_required`   | `--desktop` was given without `--stdin`, so there is no ticket                                 |
+| `approval_busy`       | The app has too many requests open. Try again in a moment                                      |
+| `approval_failed`     | The app's answer couldn't be verified, or the action is too large to confirm. Nothing was done |
+| `ticket_rejected`     | The app didn't accept the ticket. Start the action in the app again                            |
+| `review_changed`      | The action is no longer the one that was reviewed. Review it again                             |
+
+If the connection to Relic drops after the confirmation, the code is `network` and the result is unknown. Load the request or the share again before you retry.
+
 ## Commands
 
 ### `relic`

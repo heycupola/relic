@@ -435,6 +435,75 @@ describe("Protected environments", () => {
     expectNoSecretMaterial(logs);
   });
 
+  test("an approval names the reviewed location and is refused for any other", async () => {
+    await protect(true);
+    const request = await fileProtectedRead(bob);
+    const { source } = await alice.asUser.query(api.accessRequest.getForReview, {
+      requestId: request.id,
+    });
+    expect(source).toMatchObject({ environmentId, folderId });
+    const approve = (location: { environmentId?: Id<"environment">; folderId?: Id<"folder"> }) =>
+      alice.asUser.mutation(api.accessRequest.approveProtectedRead, {
+        requestId: request.id,
+        expiresAt: Date.now() + HOUR_MS,
+        ...location,
+      });
+
+    // The request names a folder, so neither the root nor a folder without its environment is it.
+    for (const location of [{ environmentId }, { folderId }]) {
+      await expectConvexError(
+        () => approve(location),
+        ErrorCode.INVALID_RESOURCE_STATE,
+        "changed during review",
+        { reviewChanged: true },
+      );
+    }
+
+    // After the review, the names of the request move to another protected environment.
+    await alice.asUser.mutation(api.environment.updateEnvironment, {
+      environmentId,
+      name: "archive",
+    });
+    const other = (
+      await alice.asUser.mutation(api.environment.createEnvironment, {
+        projectId,
+        name: "production",
+      })
+    ).id;
+    await alice.asUser.mutation(api.folder.createFolder, { environmentId: other, name: "api" });
+    await alice.asUser.mutation(api.environment.setEnvironmentProtection, {
+      environmentId: other,
+      isProtected: true,
+    });
+
+    await expectConvexError(
+      () => approve({ environmentId, folderId }),
+      ErrorCode.INVALID_RESOURCE_STATE,
+      "changed during review",
+    );
+    expect((await loadRows()).requests).toMatchObject([{ status: "pending" }]);
+
+    // An older CLI names no location, and its approval covers what the names mean now.
+    await approve({});
+    expect((await loadRows()).requests).toMatchObject([
+      { status: "approved", environmentId: other },
+    ]);
+  });
+
+  test("an approval that names the reviewed location is granted for it", async () => {
+    await protect(true);
+    const request = await fileProtectedRead(bob);
+    await alice.asUser.mutation(api.accessRequest.approveProtectedRead, {
+      requestId: request.id,
+      expiresAt: Date.now() + HOUR_MS,
+      environmentId,
+      folderId,
+    });
+    expect((await loadRows()).requests).toMatchObject([
+      { status: "approved", environmentId, folderId },
+    ]);
+  });
+
   test("a grant expires and stops releasing values", async () => {
     await protect(true);
     const request = await fileProtectedRead(bob, { keys: [], allKeys: true });

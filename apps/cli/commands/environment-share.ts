@@ -3,6 +3,7 @@ import { getPasswordFromStorage } from "@repo/auth";
 import { api, type Id } from "@repo/backend";
 import { decryptPrivateKeyWithPassword } from "@repo/crypto";
 import type { Command } from "commander";
+import type { FunctionArgs } from "convex/server";
 import { fingerprintPublicKey, formatFingerprint, toTerminalText } from "../lib/access-request";
 import { getApi } from "../lib/api";
 import {
@@ -15,6 +16,16 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import {
+  assertDesktopAllowed,
+  DesktopConsentError,
+  type DesktopFlags,
+  desktopMode,
+  readTicket,
+  requestDesktopConsent,
+} from "../lib/desktop-consent";
+import {
+  checkPublicationReview,
+  environmentShareAction,
   type EnvironmentPage,
   type EnvironmentReview,
   EnvironmentShareError,
@@ -22,7 +33,7 @@ import {
   preparePublication,
   sourcePath,
 } from "../lib/environment-share";
-import { type Failure, toJsonFailure } from "../lib/failure";
+import { changedSinceReview, type Failure, toJsonFailure } from "../lib/failure";
 import { printJson, printJsonError } from "../lib/json";
 import { ProfileError, readProfile } from "../lib/profiles";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -69,6 +80,7 @@ async function identity() {
 }
 
 export function toShareFailure(err: unknown): Failure {
+  if (err instanceof DesktopConsentError) return { code: err.code, message: err.message };
   const server = parseConvexError(err);
   const message =
     err instanceof EnvironmentShareError || err instanceof ProfileError
@@ -76,15 +88,26 @@ export function toShareFailure(err: unknown): Failure {
       : server.code
         ? server.message
         : "Environment share failed. Check the selection, login and encryption keys.";
-  return { code: "failed", message };
+  if (changedSinceReview(err)) return { code: "review_changed", message };
+  return { code: err instanceof EnvironmentShareError ? err.code : "failed", message };
 }
 
 async function localAction(
   action: () => Promise<void>,
-  { needsTerminal = true, json = false }: { needsTerminal?: boolean; json?: boolean } = {},
+  {
+    needsTerminal = true,
+    json = false,
+    prepare,
+  }: {
+    needsTerminal?: boolean;
+    json?: boolean;
+    /** Runs before every other check. */
+    prepare?: () => Promise<void>;
+  } = {},
   deps: ShareCommandDeps = defaultShareDeps,
 ) {
   try {
+    await prepare?.();
     if (!deps.isLocalLogin()) {
       throw new EnvironmentShareError("Environment sharing requires your own login outside CI.");
     }
@@ -142,27 +165,119 @@ async function confirmPublication(review: EnvironmentReview) {
   );
 }
 
-async function publish(target: ShareTarget) {
-  const client = getApi();
-  const owner = await identity();
-  const review = await client.withClient((c) => c.mutation(endpoints.review, { target }));
-  const { descriptor } = review;
-  if (
-    "email" in target &&
-    (descriptor.projectId !== target.projectId ||
-      descriptor.environment.toLowerCase() !== target.environment.toLowerCase() ||
-      descriptor.recipientEmail.toLowerCase() !== target.email.trim().toLowerCase())
-  )
-    throw new EnvironmentShareError("Relic returned a different share target.");
+export interface PublicationDeps extends ShareCommandDeps {
+  resolveProject: (projectId?: string) => Promise<string | null>;
+  identity: () => Promise<{ id: string; unlock: () => Promise<CryptoKey> }>;
+  review: (target: ShareTarget) => Promise<EnvironmentReview>;
+  confirmPublication: (review: EnvironmentReview) => Promise<boolean>;
+  publish: (publication: FunctionArgs<typeof endpoints.publish>) => Promise<string>;
+  assertDesktopAllowed: () => void;
+  readTicket: () => Promise<string>;
+  requestConsent: typeof requestDesktopConsent;
+}
 
-  const envelope = await preparePublication(review, owner.id, confirmPublication, owner.unlock);
-  const id = await client.withClient((c) =>
-    c.mutation(endpoints.publish, {
-      ...envelope,
-      shareId: "shareId" in target ? target.shareId : undefined,
-    }),
+const defaultPublicationDeps: PublicationDeps = {
+  ...defaultShareDeps,
+  resolveProject: resolveProjectIdWithConfig,
+  identity,
+  review: (target) => getApi().withClient((c) => c.mutation(endpoints.review, { target })),
+  confirmPublication,
+  publish: (publication) => getApi().withClient((c) => c.mutation(endpoints.publish, publication)),
+  assertDesktopAllowed: () => assertDesktopAllowed(),
+  readTicket: () => readTicket(),
+  requestConsent: requestDesktopConsent,
+};
+
+async function publish(
+  flags: DesktopFlags,
+  resolveTarget: () => Promise<ShareTarget>,
+  deps: PublicationDeps,
+) {
+  // With --json the mode is review or desktop, and neither has a terminal to ask at.
+  const json = !!flags.json;
+  let mode: ReturnType<typeof desktopMode>;
+  let ticket = "";
+
+  await localAction(
+    async () => {
+      const target = await resolveTarget();
+      const shareId = "shareId" in target ? target.shareId : undefined;
+      const owner = await deps.identity();
+      const review = await deps.review(target);
+      const { descriptor } = review;
+      if (
+        "email" in target &&
+        (descriptor.projectId !== target.projectId ||
+          descriptor.environment.toLowerCase() !== target.environment.toLowerCase() ||
+          descriptor.recipientEmail.toLowerCase() !== target.email.trim().toLowerCase())
+      )
+        throw new EnvironmentShareError("Relic returned a different share target.");
+
+      if (mode === "review") {
+        await checkPublicationReview(review, owner.id);
+        return printJson({ action: environmentShareAction(review, shareId ?? null) });
+      }
+
+      const confirmInDesktop = async (checked: EnvironmentReview) => {
+        await deps.requestConsent(environmentShareAction(checked, shareId ?? null), ticket);
+        return true;
+      };
+      const envelope = await preparePublication(
+        review,
+        owner.id,
+        mode === "desktop" ? confirmInDesktop : deps.confirmPublication,
+        owner.unlock,
+      );
+      const id = await deps.publish({ ...envelope, shareId });
+      if (mode === "desktop") {
+        return printJson({
+          id,
+          revision: descriptor.revision,
+          projectId: descriptor.projectId,
+          environment: descriptor.environment,
+          recipient: descriptor.recipientEmail,
+          recipientFingerprint: descriptor.recipientFingerprint,
+          keyCount: review.entries.length,
+        });
+      }
+      ui.out.ok(`Published revision ${descriptor.revision}. Share ID: ${id}`);
+    },
+    {
+      needsTerminal: !json,
+      json,
+      prepare: async () => {
+        mode = desktopMode(flags);
+        if (mode !== "desktop") return;
+        deps.assertDesktopAllowed();
+        ticket = await deps.readTicket();
+      },
+    },
+    deps,
   );
-  ui.out.ok(`Published revision ${descriptor.revision}. Share ID: ${id}`);
+}
+
+export async function envShare(
+  email: string,
+  options: DesktopFlags & { project?: string; environment: string },
+  deps: PublicationDeps = defaultPublicationDeps,
+): Promise<void> {
+  await publish(
+    options,
+    async () => {
+      const id = await deps.resolveProject(options.project);
+      if (!id) throw new EnvironmentShareError(PROJECT_ID_REQUIRED_MESSAGE, "no_config");
+      return { projectId: id as Id<"project">, environment: options.environment, email };
+    },
+    deps,
+  );
+}
+
+export async function envRefresh(
+  shareId: ShareId,
+  options: DesktopFlags = {},
+  deps: PublicationDeps = defaultPublicationDeps,
+): Promise<void> {
+  await publish(options, async () => ({ shareId }), deps);
 }
 
 type ShareRow = Pick<
@@ -306,26 +421,39 @@ export async function envRevoke(
   );
 }
 
+function withDesktopOptions(command: Command): Command {
+  return command
+    .option(
+      "--review",
+      "For Relic Desktop: print what there is to review and change nothing (needs --json)",
+    )
+    .option(
+      "--desktop",
+      "For Relic Desktop: confirm in the app instead of the terminal (needs --stdin and --json)",
+    )
+    .option("--stdin", "Read the one-time ticket from stdin")
+    .option("--json", "Print the result as JSON");
+}
+
 export function registerEnvironmentShareCommands(env: Command) {
-  env
+  const share = env
     .command("share")
     .description("Publish a read-only copy of one environment to a verified user")
     .argument("<email>", "Recipient email")
     .requiredOption("-e, --environment <name>", "Environment including all folders")
-    .option("-p, --project <id>", "Project ID")
-    .action((email: string, options: { project?: string; environment: string }) =>
-      localAction(async () => {
-        const id = await resolveProjectIdWithConfig(options.project);
-        if (!id) throw new EnvironmentShareError(PROJECT_ID_REQUIRED_MESSAGE);
-        await publish({ projectId: id as Id<"project">, environment: options.environment, email });
-      }),
-    );
+    .option("-p, --project <id>", "Project ID");
+  withDesktopOptions(share).action(
+    (email: string, options: DesktopFlags & { project?: string; environment: string }) =>
+      envShare(email, options),
+  );
 
-  env
+  const refresh = env
     .command("refresh")
     .description("Review and republish an environment share after changes")
-    .argument("<id>", "Share ID")
-    .action((shareId: ShareId) => localAction(() => publish({ shareId })));
+    .argument("<id>", "Share ID");
+  withDesktopOptions(refresh).action((shareId: ShareId, options: DesktopFlags) =>
+    envRefresh(shareId, options),
+  );
 
   env
     .command("shares")

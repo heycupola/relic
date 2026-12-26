@@ -17,8 +17,10 @@ import {
   parseDuration,
   parseKeyList,
   parseOverrideDuration,
+  prepareApproval,
   submitAccessRequest,
   submitOverride,
+  toApproveAction,
   toTerminalText,
   validateOverrideInput,
   validateRequestInput,
@@ -35,8 +37,15 @@ import {
   parseConvexError,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
+import {
+  assertDesktopAllowed,
+  type DesktopFlags,
+  desktopMode,
+  readTicket,
+  requestDesktopConsent,
+} from "../lib/desktop-consent";
 import { buildChildEnv } from "../lib/env";
-import { type Failure, sharedFailure, toFailure } from "../lib/failure";
+import { changedSinceReview, type Failure, sharedFailure, toFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
 import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
@@ -64,7 +73,7 @@ export interface AccessListOptions {
   json?: boolean;
 }
 
-export interface AccessApproveOptions {
+export interface AccessApproveOptions extends DesktopFlags {
   duration?: string;
 }
 
@@ -188,6 +197,9 @@ function toAccessFailure(err: unknown): Failure {
       message: `${message} Upgrade at ${UPGRADE_URL}`,
       upgradeUrl: UPGRADE_URL,
     };
+  }
+  if (code === "REVIEW_MISMATCH" || changedSinceReview(err)) {
+    return { code: "review_changed", message };
   }
   return { ...toFailure(err), message };
 }
@@ -585,9 +597,61 @@ async function confirmByTypingEmail(email: string): Promise<boolean> {
   return answer.trim().toLowerCase() === email.toLowerCase();
 }
 
+/** `--review` and `--desktop`: one JSON document on stdout, and never a prompt or a spinner. */
+async function approveWithDesktop(id: string, options: AccessApproveOptions): Promise<void> {
+  try {
+    const mode = desktopMode(options);
+    let ticket = "";
+    if (mode === "desktop") {
+      assertDesktopAllowed();
+      ticket = await readTicket();
+    }
+    const durationMs = checkOptions(() => parseDuration(options.duration));
+    await requireSession();
+
+    if (mode === "review") {
+      printJson({
+        action: toApproveAction(await prepareApproval(sessionDeps(), id, durationMs)),
+      });
+      return;
+    }
+
+    let action!: ReturnType<typeof toApproveAction>;
+    const outcome = await approveAccessRequest(sessionDeps(), id, {
+      durationMs,
+      async confirm(verified) {
+        action = toApproveAction(verified);
+        await requestDesktopConsent(action, ticket);
+        return true;
+      },
+    });
+    // A refusal throws in `confirm`, so this only narrows the type.
+    if (!outcome.approved) throw new AccessCommandError("Nothing was approved.");
+    trackEvent("cli_access_approved", {
+      key_count: outcome.keyCount,
+      duration_ms: outcome.expiresAt - Date.now(),
+    });
+    printJson({
+      id: action.requestId,
+      status: "approved",
+      projectId: action.projectId,
+      environment: action.environment,
+      folder: action.folder,
+      keys: action.keys,
+      allKeys: action.allKeys,
+      expiresAt: new Date(outcome.expiresAt).toISOString(),
+    });
+  } catch (err) {
+    await failWithJson(err);
+  }
+}
+
 export async function accessApprove(id: string, options: AccessApproveOptions): Promise<void> {
+  if (options.json) return await approveWithDesktop(id, options);
   const spinner = ora("Checking authentication...").start();
   try {
+    // --review, --desktop and --stdin are refused here, because each needs --json.
+    desktopMode(options);
     const durationMs = parseDuration(options.duration);
     await requireSession();
     if (!process.stdin.isTTY || !process.stdout.isTTY || isCiEnvironment()) {
@@ -830,6 +894,16 @@ export function registerAccessCommands(
     )
     .argument("<id>", "Access request ID")
     .option("-d, --duration <time>", "Grant length, e.g. 30m or 2h (default: requested, max: 24h)")
+    .option(
+      "--review",
+      "For Relic Desktop: print what there is to review and change nothing (needs --json)",
+    )
+    .option(
+      "--desktop",
+      "For Relic Desktop: confirm in the app instead of the terminal (needs --stdin and --json)",
+    )
+    .option("--stdin", "Read the one-time ticket from stdin")
+    .option("--json", "Print the result as JSON")
     .action((id: string, options: AccessApproveOptions) => handlers.approve(id, options));
 
   access

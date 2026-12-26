@@ -8,6 +8,8 @@ Use an environment share when a teammate needs the whole development environment
 
 Both people need to sign in with `relic login`, verify their email addresses and set up their encryption keys. Sharing requires a Pro project owner. Use an interactive terminal outside CI, without service or API tokens.
 
+On `relic env share` and `relic env refresh`, `--review` and `--desktop` are for [Relic Desktop](/guides/desktop-app), which asks for the confirmation in the app. See [Confirming in Relic Desktop](/guides/cli#confirming-in-relic-desktop).
+
 ## Publish the first copy
 
 1. Ask the recipient to run `relic env shares` and send their public key fingerprint through a trusted channel.
