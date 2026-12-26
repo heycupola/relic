@@ -15,7 +15,11 @@ public protocol VaultClient: Sendable {
     func setExpiry(_ date: Date?, of id: String) async throws
     /// Hands a field to the person's own development runs from then on. Authenticate the person first.
     /// Throws `.linkWouldReplace` when the variable exists and the link doesn't say to replace it.
-    func link(_ link: NewVaultLink, of id: String) async throws
+    /// `reviewed` is what `reviewLink` returned.
+    func link(_ link: NewVaultLink, of id: String, reviewed: ConsentAction.VaultLink?) async throws
+    /// What linking changes, for the person to confirm. Changes nothing, and refuses what `link` refuses. Nil
+    /// when this CLI links without a consent.
+    func reviewLink(_ link: NewVaultLink, of id: String) async throws -> ConsentAction.VaultLink?
     func unlink(_ link: VaultLink, of id: String) async throws
     /// Returns the plaintext of one field. Authenticate the person first. `revision` is the one of the
     /// detail that they look at. Throws `.reviewChanged` when the item has another one by now.

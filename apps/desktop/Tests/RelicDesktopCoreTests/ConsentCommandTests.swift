@@ -1,0 +1,304 @@
+import Foundation
+import Testing
+@testable import RelicDesktopCore
+
+@Suite("Four commands that need the consent on a newer CLI only")
+struct ConsentCommandTests {
+    private typealias F = ConsentFixtures
+
+    /// One command: how it is reviewed and run, what the review prints, and what the run answers.
+    struct Command: Sendable {
+        let name: String
+        /// Returns whether there was a review.
+        let review: @Sendable (RelicCLIClient) async throws -> ConsentAction?
+        let run: @Sendable (RelicCLIClient, ConsentAction?) async throws -> Void
+        let words: [String]
+        let rest: [String]
+        let timeout: TimeInterval
+        let action: String
+        /// Another value for each field that must be the one that was asked for, as JSON text.
+        let others: [(field: String, value: String)]
+        let answer: String
+    }
+
+    private static let override = SecretAddress(projectID: "prj_1", environment: "Production", folder: " Caf\u{E9} ", key: "API_KEY")
+    private static let link = NewVaultLink(field: "password", variable: "GITHUB_TOKEN", projectID: "prj_1", environment: "Development",
+                                           folder: " Caf\u{E9}")
+
+    static let commands: [Command] = [
+        Command(
+            name: "member add",
+            review: { try await $0.reviewCollaborator(" Jos\u{E9}@example.test ", role: nil, inProject: "prj_1").map(ConsentAction.memberAdd) },
+            run: { client, action in
+                var reviewed: ConsentAction.MemberAdd?
+                if case .memberAdd(let fields)? = action { reviewed = fields }
+                try await client.addCollaborator(" Jos\u{E9}@example.test ", role: nil, toProject: "prj_1", priceConfirmed: false, reviewed: reviewed)
+            },
+            words: ["member", "add"], rest: ["--project=prj_1", "--", "Jos\u{E9}@example.test"], timeout: 195,
+            action: F.changing(F.texts[5], ["email": "Jos\u{E9}@example.test"]),
+            others: [("projectId", #""prj_2""#), ("email", #""Jose\u0301@example.test""#), ("email", #""jos\u00e9@example.test""#),
+                     ("role", #""editor""#)],
+            answer: #"{"status":"added","projectId":"prj_1","email":"jos\u00e9@example.test"}"#),
+        Command(
+            name: "access unprotect",
+            review: { try await $0.reviewUnprotection(of: EnvironmentAddress(projectID: "prj_1", environment: "Production"), id: "env_1")
+                .map(ConsentAction.accessUnprotect) },
+            run: { client, action in
+                var reviewed: ConsentAction.AccessUnprotect?
+                if case .accessUnprotect(let fields)? = action { reviewed = fields }
+                try await client.setProtection(false, of: EnvironmentAddress(projectID: "prj_1", environment: "Production"), reviewed: reviewed)
+            },
+            words: ["access", "unprotect"], rest: ["--project=prj_1", "--environment=Production"], timeout: 75,
+            action: F.texts[6],
+            others: [("projectId", #""prj_2""#), ("environmentId", #""env_2""#), ("environment", #""production""#)],
+            answer: #"{"projectId":"prj_1","environment":"Production","isProtected":false}"#),
+        Command(
+            name: "access override",
+            review: { try await $0.reviewOverride(of: override, environmentID: "env_1", allKeys: false, for: .m30, reason: " INC \u{E9} ")
+                .map(ConsentAction.accessOverride) },
+            run: { client, action in
+                var reviewed: ConsentAction.AccessOverride?
+                if case .accessOverride(let fields)? = action { reviewed = fields }
+                _ = try await client.overrideProtection(of: override, allKeys: false, for: .m30, reason: " INC \u{E9} ", reviewed: reviewed)
+            },
+            words: ["access", "override"],
+            rest: ["--project=prj_1", "--environment=Production", "--folder= Caf\u{E9} ", "--keys=API_KEY", "--duration=30m", "--reason=INC \u{E9}"],
+            timeout: 75,
+            action: F.changing(F.texts[7], ["folder": "Caf\u{E9}", "keys": ["API_KEY"], "reason": "INC \u{E9}"]),
+            others: [("projectId", #""prj_2""#), ("environmentId", #""env_2""#), ("environment", #""Staging""#), ("folder", "null"),
+                     ("folder", #""Cafe\u0301""#), ("keys", #"["API_KEY","B"]"#), ("keys", "[]"), ("allKeys", "true"),
+                     ("durationMs", "3600000"), ("reason", #""INC e\u0301""#)],
+            answer: SharingFixtures.row("acc_1", status: "approved", folder: #"" caf\u00e9 ""#, expiresAt: "1798201838000",
+                                        via: #""break_glass""#, requester: false)),
+        Command(
+            name: "vault link",
+            review: { try await $0.reviewLink(link, of: "itm_1").map(ConsentAction.vaultLink) },
+            run: { client, action in
+                var reviewed: ConsentAction.VaultLink?
+                if case .vaultLink(let fields)? = action { reviewed = fields }
+                try await client.link(link, of: "itm_1", reviewed: reviewed)
+            },
+            words: ["vault", "link"],
+            rest: ["--as=GITHUB_TOKEN", "--field=password", "--environment=Development", "--project=prj_1", "--folder= Caf\u{E9}", "--", "itm_1"],
+            timeout: 255,
+            // The stored name can have another case than the one that was sent.
+            action: F.changing(F.texts[4], ["folder": " Caf\u{E9}", "environment": "development"]),
+            others: [("itemId", #""itm_2""#), ("field", #""url""#), ("as", #""TOKEN""#), ("projectId", #""prj_2""#),
+                     ("environment", #""dev""#), ("profile", #""server""#), ("folder", "null"), ("folder", #""Caf\u00e9""#),
+                     ("folder", #"" Cafe\u0301""#), ("override", "true")],
+            answer: #"{"id":"itm_1","link":{"projectId":"prj_1","as":"GITHUB_TOKEN","field":"password"}}"#),
+    ]
+
+    private static func client(_ runner: any CommandRunning, tickets: ConsentTickets? = ConsentTickets()) -> RelicCLIClient {
+        RelicCLIClient(trusted: Fixtures.executable, verify: { $0 }, runner: runner, environment: { _ in ["PATH": "/usr/bin"] },
+                       support: CLIOptionSupport(), sessionSupport: SessionSupport(), tickets: tickets)
+    }
+
+    private static func review(_ action: String) -> CommandResult {
+        CommandResult(status: 0, stdout: Data(#"{"action":\#(action)}"#.utf8))
+    }
+
+    private static func refusal(_ code: String, _ message: String) -> CommandResult {
+        CommandResult(status: 1, stdout: ProjectFixtures.error(code, message))
+    }
+
+    private static func unknown(_ option: String) -> CommandResult {
+        CommandResult(status: 1, stdout: Data("\n".utf8), stderr: Data("error: unknown option '\(option)'\n".utf8))
+    }
+
+    /// `text` with one field replaced by JSON text, so that the bytes are exactly these.
+    private static func replacing(_ field: String, with value: String, in text: String) -> String {
+        let marker = "synthetic-marker"
+        return F.changing(text, [field: marker]).replacingOccurrences(of: "\"\(marker)\"", with: value)
+    }
+
+    // MARK: The review
+
+    @Test(arguments: commands.indices)
+    func aReviewSaysWhatWasAskedFor(_ index: Int) async throws {
+        let command = Self.commands[index]
+        let runner = MockRunner { _ in Self.review(command.action) }
+        let action = try await command.review(Self.client(runner))
+        #expect(action == (try ConsentAction(text: command.action)))
+        #expect(runner.requests.map(\.arguments) == [command.words + ["--json", "--review"] + command.rest])
+        #expect(runner.requests.map(\.timeout) == [command.timeout])
+        #expect(runner.requests.map(\.standardInput) == [nil])
+    }
+
+    @Test(arguments: commands.indices)
+    func anyDifferenceIsRefused(_ index: Int) async {
+        let command = Self.commands[index]
+        for (field, value) in command.others {
+            let other = Self.replacing(field, with: value, in: command.action)
+            #expect(throws: Never.self, "\(field)") { try ConsentAction(text: other) }
+            await #expect(throws: VaultError.invalidOutput, "\(field) \(value)") {
+                _ = try await command.review(Self.client(MockRunner { _ in Self.review(other) }))
+            }
+        }
+        // Another kind, and no action at all.
+        for output in [Self.review(F.texts[index == 0 ? 6 : 5]), Self.review("{}"), CommandResult(status: 0)] {
+            await #expect(throws: VaultError.invalidOutput) {
+                _ = try await command.review(Self.client(MockRunner { _ in output }))
+            }
+        }
+    }
+
+    @Test func whatWasAskedForInOtherForms() async throws {
+        let member = MockRunner { _ in Self.review(F.changing(F.texts[5], ["role": "editor"])) }
+        #expect(try await Self.client(member).reviewCollaborator("alice@example.test", role: .editor, inProject: "prj_1")?.role == .editor)
+        #expect(member.requests[0].arguments
+            == ["member", "add", "--json", "--review", "--role=editor", "--project=prj_1", "--", "alice@example.test"])
+
+        let all = MockRunner { _ in Self.review(F.changing(F.texts[7], ["folder": NSNull(), "keys": [String](), "allKeys": true, "reason": "x"])) }
+        let root = SecretAddress(projectID: "prj_1", environment: "Production", key: "API_KEY")
+        #expect(try await Self.client(all).reviewOverride(of: root, environmentID: "env_1", allKeys: true, for: .m30, reason: "x")?.allKeys == true)
+
+        let replacing = MockRunner { _ in Self.review(F.changing(F.texts[4], ["override": true])) }
+        let link = NewVaultLink(field: "password", variable: "GITHUB_TOKEN", projectID: "prj_1", environment: "development", replacesExisting: true)
+        #expect(try await Self.client(replacing).reviewLink(link, of: "itm_1")?.override == true)
+        #expect(replacing.requests[0].arguments == ["vault", "link", "--json", "--review", "--as=GITHUB_TOKEN", "--field=password",
+                                                    "--environment=development", "--project=prj_1", "--override", "--", "itm_1"])
+    }
+
+    @Test(arguments: commands.indices)
+    func aCLIWithoutTheReviewIsAskedOnce(_ index: Int) async throws {
+        let command = Self.commands[index]
+        let runner = MockRunner { _ in Self.unknown("--review") }
+        let client = Self.client(runner)
+        for _ in 0..<2 { #expect(try await command.review(client) == nil) }
+        #expect(runner.requests.count == 1)
+        // The refusal is about this command alone, and about this file.
+        for other in Self.commands where other.name != command.name { #expect(try await other.review(client) == nil) }
+        #expect(runner.requests.count == Self.commands.count)
+        #expect(client.support.mayAccept("\(command.name) --review --json", Fixtures.executable))
+        let updated = ValidatedExecutable(configuredPath: "/a", resolvedPath: "/a", sha256: "cd", size: 1)
+        #expect(client.support.mayAccept("\(command.name) --review", updated))
+    }
+
+    @Test(arguments: commands.indices)
+    func aCLIWithoutJSONCantDoItAtAll(_ index: Int) async {
+        let command = Self.commands[index]
+        let runner = MockRunner { _ in Self.unknown("--json") }
+        let client = Self.client(runner)
+        for _ in 0..<2 { await #expect(throws: VaultError.unsupportedCLI) { _ = try await command.review(client) } }
+        #expect(runner.requests.count == 1)
+    }
+
+    /// Nothing was sent, so no end of a review is an unknown outcome.
+    @Test(arguments: commands.indices)
+    func aReviewFailsLikeARead(_ index: Int) async {
+        let command = Self.commands[index]
+        let ends: [(@Sendable () throws -> CommandResult, VaultError)] = [
+            ({ throw CommandRunnerError.timedOut }, .timedOut), ({ throw CommandRunnerError.outputLimitExceeded }, .outputTooLarge),
+            ({ CommandResult(status: 9) }, .commandFailed(status: 9, detail: nil)),
+            ({ Self.refusal("network", "Request timed out.") }, .network(detail: "Request timed out.")),
+            ({ Self.refusal("not_logged_in", "Not logged in.") }, .signedOut(detail: "Not logged in.")),
+            ({ Self.refusal("environment_not_found", "No.") }, .notFound(.environment, detail: "No.")),
+        ]
+        for (end, error) in ends {
+            await #expect(throws: error) { _ = try await command.review(Self.client(MockRunner { _ in try end() })) }
+        }
+    }
+
+    // MARK: The run
+
+    @Test(arguments: commands.indices)
+    func theRunShowsATicketForTheReviewedAction(_ index: Int) async throws {
+        let command = Self.commands[index]
+        let tickets = ConsentTickets()
+        let runner = MockRunner { request in
+            let text = String(decoding: request.standardInput ?? Data(), as: UTF8.self)
+            let ticket = String(try #require(text.wholeMatch(of: #/\{"ticket":"([0-9a-f]{64})"\}/#)).1)
+            #expect(!request.arguments.joined().contains(ticket))
+            #expect(tickets.decide(ticketDigest: ConsentCrypto.digest(ticket), action: command.action, processID: getpid()) == .approve)
+            return CommandResult(status: 0, stdout: Data(command.answer.utf8))
+        }
+        try await command.run(Self.client(runner, tickets: tickets), ConsentAction(text: command.action))
+        #expect(runner.requests.map(\.arguments) == [command.words + ["--json", "--desktop", "--stdin"] + command.rest])
+        #expect(runner.requests.map(\.timeout) == [command.timeout])
+        #expect(tickets.count == 0)
+    }
+
+    @Test(arguments: commands.indices)
+    func withoutAnActionItIsTheRunOfToday(_ index: Int) async throws {
+        let command = Self.commands[index]
+        let runner = MockRunner { _ in CommandResult(status: 0, stdout: Data(command.answer.utf8)) }
+        try await command.run(Self.client(runner, tickets: nil), nil)
+        #expect(runner.requests.map(\.arguments) == [command.words + ["--json"] + command.rest])
+        #expect(runner.requests.map(\.timeout) == [command.timeout])
+        #expect(runner.requests.map(\.standardInput) == [nil])
+    }
+
+    @Test(arguments: commands.indices)
+    func theRunNeedsAClearAnswer(_ index: Int) async throws {
+        let command = Self.commands[index]
+        let action = try ConsentAction(text: command.action)
+        let ends: [(@Sendable () throws -> CommandResult, VaultError)] = [
+            ({ throw CommandRunnerError.timedOut }, .outcomeUnknown), ({ CommandResult(status: 9) }, .outcomeUnknown),
+            ({ CommandResult(status: 0) }, .outcomeUnknown), ({ CommandResult(status: 0, stdout: Data("{}".utf8)) }, .outcomeUnknown),
+            ({ Self.refusal("review_changed", "Run it again.") }, .reviewChanged),
+            ({ Self.refusal("ticket_rejected", "Run it again.") }, .confirmationFailed),
+        ]
+        for (end, error) in ends {
+            await #expect(throws: error) { try await command.run(Self.client(MockRunner { _ in try end() }), action) }
+        }
+        await #expect(throws: VaultError.confirmationFailed) {
+            try await command.run(Self.client(MockRunner { _ in CommandResult(status: 0) }, tickets: nil), action)
+        }
+    }
+
+    @Test func onlyAConfirmedPriceIsSent() async throws {
+        let runner = MockRunner { _ in CommandResult(status: 0, stdout: Data(#"{"status":"added","projectId":"prj_1","email":"alice@example.test"}"#.utf8)) }
+        guard case .memberAdd(let member) = F.action(5) else { return }
+        try await Self.client(runner).addCollaborator("alice@example.test", role: .viewer, toProject: "prj_1", priceConfirmed: true, reviewed: member)
+        #expect(runner.requests.map(\.arguments) == [["member", "add", "--json", "--desktop", "--stdin", "--yes", "--role=viewer",
+                                                      "--project=prj_1", "--", "alice@example.test"]])
+    }
+
+    @Test func protectingNeverHasAConsent() async throws {
+        let runner = MockRunner { _ in CommandResult(status: 0, stdout: Data(#"{"projectId":"prj_1","environment":"Production","isProtected":true}"#.utf8)) }
+        guard case .accessUnprotect(let removal) = F.action(6) else { return }
+        try await Self.client(runner).setProtection(true, of: EnvironmentAddress(projectID: "prj_1", environment: "Production"), reviewed: removal)
+        #expect(runner.requests.map(\.arguments) == [["access", "protect", "--json", "--project=prj_1", "--environment=Production"]])
+    }
+
+    // MARK: The same refusal on both ways
+
+    @Test func aRefusalIsTheSameFromTheReviewAndFromBothRuns() async throws {
+        let taken = "GITHUB_TOKEN already exists in Development. Pass --override to replace it with the personal value."
+        let cases: [(Int, CommandResult, VaultError)] = [
+            (0, Self.refusal("failed", "User not found"), .invalidInput("User not found")),
+            (0, Self.refusal("no_keys", "They have no keys."), .noKeys(detail: "They have no keys.")),
+            (1, Self.refusal("failed", "Something else."), .commandFailed(status: 1, detail: "Something else.")),
+            (1, Self.refusal("permission_denied", "Only the owner."), .readOnly(detail: "Only the owner.")),
+            (2, Self.refusal("failed", "That isn't open."), .invalidInput("That isn't open.")),
+            (3, Self.refusal("invalid_option", taken), .linkWouldReplace(variable: "GITHUB_TOKEN", place: "Development/Caf\u{E9}")),
+            (3, Self.refusal("invalid_option", "No such field."), .invalidInput("No such field.")),
+        ]
+        for (index, result, error) in cases {
+            let command = Self.commands[index], action = try ConsentAction(text: command.action)
+            await #expect(throws: error) { _ = try await command.review(Self.client(MockRunner { _ in result })) }
+            await #expect(throws: error) { try await command.run(Self.client(MockRunner { _ in result }), nil) }
+            await #expect(throws: error) { try await command.run(Self.client(MockRunner { _ in result }), action) }
+        }
+    }
+
+    /// The app locked before the ticket was made. The CLI's words about its input aren't about the form.
+    @Test(arguments: commands.indices)
+    func aRunWithoutATicketSaysSo(_ index: Int) async throws {
+        struct Locking: CommandRunning {
+            let tickets: ConsentTickets
+            func run(_ request: CommandRequest) async throws -> CommandResult { CommandResult(status: 9) }
+            func run(_ request: CommandRequest, lateInput: @escaping @Sendable (Int32) -> Data?) async throws -> CommandResult {
+                tickets.removeAll()
+                #expect(lateInput(getpid()) == nil)
+                return ConsentCommandTests.refusal("invalid_option", "--stdin needs the ticket document.")
+            }
+        }
+        let command = Self.commands[index], tickets = ConsentTickets()
+        let action = try ConsentAction(text: command.action)
+        await #expect(throws: VaultError.confirmationFailed) {
+            try await command.run(Self.client(Locking(tickets: tickets), tickets: tickets), action)
+        }
+    }
+}

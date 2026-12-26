@@ -17,6 +17,11 @@ enum AuthenticationReason {
         "override the protection of \(shortened(environment.display)) in \(shortened(project.display))"
     }
 
+    static func approveAccess(of email: String, environment: String, project: String) -> String {
+        "approve \(shortened(CLIDocument.label(email)))’s access to \(shortened(ListedName(environment).display))"
+            + " in \(shortened(ListedName(project).display))"
+    }
+
     static func createServiceAccount(for project: ListedName) -> String {
         "create a service account for \(shortened(project.display))"
     }
@@ -25,6 +30,9 @@ enum AuthenticationReason {
     static func link(_ item: String, to project: ListedName?) -> String {
         "link a field of \(shortened(item)) to \(project.map { shortened($0.display) } ?? "a project")"
     }
+
+    static func show(_ field: String, of item: String) -> String { "show \(field) of \(shortened(item))" }
+    static func copy(_ field: String, of item: String) -> String { "copy \(field) of \(shortened(item))" }
 
     /// Cut in the middle, because names often differ only at their ends.
     static func shortened(_ name: String) -> String {

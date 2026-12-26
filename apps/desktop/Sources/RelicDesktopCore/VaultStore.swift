@@ -58,6 +58,8 @@ public final class VaultStore {
     /// Set by the project store: whether one of its changes runs, and the name of a listed project.
     @ObservationIgnored var isBusyElsewhere: @MainActor () -> Bool = { false }
     @ObservationIgnored var projectName: @MainActor (Project.ID) -> ListedName? = { _ in nil }
+    /// Set by the project store. Runs when an item or its detail was replaced or is gone.
+    @ObservationIgnored var itemsChanged: @MainActor () -> Void = {}
 
     public static let authenticationReason = "unlock your Relic credential list"
 
@@ -143,6 +145,7 @@ public final class VaultStore {
         }
         listTicket = nil
         isRefreshing = false
+        itemsChanged()
     }
 
     /// Loads the field names and links of a listed item. Does nothing while they load, or when
@@ -157,6 +160,7 @@ public final class VaultStore {
             }
         }
         details[id] = .loading
+        itemsChanged()
         await fetchDetail(id, with: client)
     }
 
@@ -184,6 +188,26 @@ public final class VaultStore {
         } else {
             details[id] = state
         }
+        itemsChanged()
+    }
+
+    /// Loads an item again that isn't what it was. The detail comes first: a list with a newer revision
+    /// drops the old one, and the page would show its skeleton.
+    func reload(item id: VaultItem.ID) async {
+        if isUnlocked, details[id] != nil, let client = makeClient() { await fetchDetail(id, with: client) }
+        await loadList()
+    }
+
+    /// The item's name and the client that reads the field. Throws before anybody is asked when the field
+    /// isn't what the person looks at.
+    func readableField(_ ref: VaultFieldRef) throws(VaultError) -> (client: any VaultClient, itemName: String) {
+        let item = try listedItem(ref.itemID)
+        guard item.revision <= ref.revision else { throw .reviewChanged }
+        guard case .loaded(let detail)? = details[ref.itemID] else { throw .invalidInput("Load this item first.") }
+        guard detail.revision == ref.revision else { throw .reviewChanged }
+        guard detail.fields.contains(ref.field) else { throw .invalidInput("This item doesn’t have that field.") }
+        guard let client = makeClient() else { throw .notConfigured }
+        return (client, item.name)
     }
 
     private func currentRevision(of id: VaultItem.ID) -> Int? {
@@ -255,13 +279,17 @@ public final class VaultStore {
     }
 
     /// Asks for Touch ID or the login password first: from then on `relic run --personal` prints the field
-    /// without a question.
+    /// without a question. A newer CLI refuses before the question, so `.linkWouldReplace` can come first.
     public func link(_ id: VaultItem.ID, as link: NewVaultLink) async throws {
         let item = try listedItem(id)
         // Before the question, so nobody authenticates for something that can't be sent.
         _ = try VaultArguments.link(link, of: id)
         let reason = AuthenticationReason.link(item.name, to: projectName(link.projectID))
-        try await changeItem(id, asking: reason) { client in try await client.link(link, of: id) }
+        try await changeItem(id, reviewing: { client in
+            try await client.reviewLink(link, of: id)
+        }, asking: reason) { client, reviewed in
+            try await client.link(link, of: id, reviewed: reviewed)
+        }
     }
 
     public func unlink(_ link: VaultLink, of id: VaultItem.ID) async throws {
@@ -275,8 +303,21 @@ public final class VaultStore {
         return item
     }
 
-    private func changeItem(_ id: VaultItem.ID, asking reason: String? = nil, removes: Bool = false,
+    private func changeItem(_ id: VaultItem.ID, removes: Bool = false,
                             _ operation: @MainActor (any VaultClient) async throws -> Void) async throws {
+        let noReview: (@MainActor (any VaultClient) async throws -> Never?)? = nil
+        try await changeItem(id, reviewing: noReview, asking: nil, removes: removes) { client, _ in
+            try await operation(client)
+        }
+    }
+
+    /// `review` runs before the question and changes nothing. The change gets what it returned, which is nil
+    /// on a CLI that needs no consent for it.
+    private func changeItem<Review: Sendable>(
+        _ id: VaultItem.ID, reviewing review: (@MainActor (any VaultClient) async throws -> Review?)?,
+        asking reason: String?, removes: Bool = false,
+        _ operation: @MainActor (any VaultClient, _ reviewed: Review?) async throws -> Void
+    ) async throws {
         guard isUnlocked else { throw VaultError.locked }
         guard let client = makeClient() else { throw VaultError.notConfigured }
         guard !isSaving, !isChangingSession else { throw VaultError.busy }
@@ -287,6 +328,20 @@ public final class VaultStore {
             guarded = nil
         }
         noteActivity()
+        var reviewed: Review?
+        if let review {
+            guarded = .checking
+            do {
+                reviewed = try await review(client)
+            } catch {
+                let error = Self.vaultError(from: error)
+                guard token == generation else { throw VaultError.locked }
+                if error.isAboutSession { endSession(error) } else if error.saysListsAreOld { await reload(item: id) }
+                guard error.isAboutSession || token == generation else { throw VaultError.locked }
+                throw error
+            }
+            guard token == generation else { throw VaultError.locked }
+        }
         if let reason {
             guarded = .authenticating
             try await authenticator.confirm(reason: reason)
@@ -297,7 +352,7 @@ public final class VaultStore {
 
         var failure: VaultError?
         do {
-            try await operation(client)
+            try await operation(client, reviewed)
         } catch {
             failure = Self.vaultError(from: error)
         }
@@ -310,11 +365,9 @@ public final class VaultStore {
             endSession(failure)
             throw failure
         }
-        if failure == nil || failure == .itemChanged || failure?.leavesListsInDoubt == true {
-            // The detail comes first: a list with a newer revision drops the old one, and the page would
-            // show its skeleton. A link doesn't change the revision, so the detail is never kept as it was.
-            if !removes, details[id] != nil { await fetchDetail(id, with: client) }
-            await loadList()
+        if failure == nil || failure?.saysListsAreOld == true || failure?.leavesListsInDoubt == true {
+            // Only the detail has the links.
+            if removes { await loadList() } else { await reload(item: id) }
         }
         if let failure { throw failure }
         guard token == generation else { throw VaultError.locked }

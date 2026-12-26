@@ -53,17 +53,23 @@ extension RelicCLIClient {
         else { throw VaultError.outcomeUnknown }
     }
 
-    public func link(_ link: NewVaultLink, of id: String) async throws {
-        let report = try await changeItem(VaultArguments.link(link, of: id), requests: 8, formCodes: Self.formCodes) { error in
-            guard error.code == "invalid_option", !link.replacesExisting else { return nil }
-            // A newer CLI is asked to say it with `confirmation`. Until then only the sentence's end tells.
-            let isTaken = error.confirmation == "override"
-                || error.message.hasSuffix(" Pass --override to replace it with the personal value.")
-            return isTaken ? .linkWouldReplace(variable: link.variable, place: link.place) : nil
-        }
+    public func link(_ link: NewVaultLink, of id: String, reviewed action: ConsentAction.VaultLink? = nil) async throws {
+        let arguments = try VaultArguments.link(link, of: id, mode: action == nil ? .plain : .desktop)
+        let report = try changeReport(try await change(
+            arguments, for: action.map(ConsentAction.vaultLink), requests: 8, formCodes: Self.formCodes,
+            naming: { Self.replacement($0, by: link) }))
         guard report.id == id, let made = report.link, made.variable == link.variable, made.field == link.field,
               made.projectId == link.projectID
         else { throw VaultError.outcomeUnknown }
+    }
+
+    /// The refusal of a link whose variable exists in its place.
+    static func replacement(_ error: ErrorBody, by link: NewVaultLink) -> VaultError? {
+        guard error.code == "invalid_option", !link.replacesExisting else { return nil }
+        // A newer CLI is asked to say it with `confirmation`. Until then only the sentence's end tells.
+        let isTaken = error.confirmation == "override"
+            || error.message.hasSuffix(" Pass --override to replace it with the personal value.")
+        return isTaken ? .linkWouldReplace(variable: link.variable, place: link.place) : nil
     }
 
     public func unlink(_ link: VaultLink, of id: String) async throws {
@@ -72,9 +78,8 @@ extension RelicCLIClient {
         else { throw VaultError.outcomeUnknown }
     }
 
-    private func changeItem(_ arguments: [String], requests: Int, formCodes: Set<String> = [],
-                            naming: (ErrorBody) -> VaultError? = { _ in nil }) async throws -> ChangeReport {
-        try await report(formCodes: formCodes, naming: naming) {
+    private func changeItem(_ arguments: [String], requests: Int) async throws -> ChangeReport {
+        try await report {
             try await execute(arguments: arguments, input: nil, timeout: limits.timeout(requests: requests),
                               outputLimit: limits.changeOutputLimit)
         }

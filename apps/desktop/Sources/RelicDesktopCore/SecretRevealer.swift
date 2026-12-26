@@ -41,28 +41,41 @@ public final class SecretRevealer {
         case copy(SecretRef)
         case showVersion(Int, of: SecretRef)
         case copyVersion(Int, of: SecretRef)
+        case showField(VaultFieldRef)
+        case copyField(VaultFieldRef)
 
-        public var ref: SecretRef {
+        /// Nil for a field of a vault item.
+        public var ref: SecretRef? {
             switch self {
             case .show(let ref), .copy(let ref), .showVersion(_, let ref), .copyVersion(_, let ref): ref
+            case .showField, .copyField: nil
+            }
+        }
+
+        public var field: VaultFieldRef? {
+            switch self {
+            case .showField(let field), .copyField(let field): field
+            case .show, .copy, .showVersion, .copyVersion: nil
             }
         }
 
         var isCopy: Bool {
             switch self {
-            case .copy, .copyVersion: true
-            case .show, .showVersion: false
+            case .copy, .copyVersion, .copyField: true
+            case .show, .showVersion, .showField: false
             }
         }
 
-        /// The system puts this after "Relic is trying to".
-        public var authenticationReason: String {
-            let key = AuthenticationReason.shortened(ListedName(ref.secret.key).display)
+        /// The system puts this after "Relic is trying to". `item` is the listed name of a field's item.
+        func authenticationReason(item: String = "") -> String {
+            func key(_ ref: SecretRef) -> String { AuthenticationReason.shortened(ListedName(ref.secret.key).display) }
             return switch self {
-            case .show: "show the value of \(key)"
-            case .copy: "copy the value of \(key)"
-            case .showVersion(let version, _): "show version \(version) of \(key)"
-            case .copyVersion(let version, _): "copy version \(version) of \(key)"
+            case .show(let ref): "show the value of \(key(ref))"
+            case .copy(let ref): "copy the value of \(key(ref))"
+            case .showVersion(let version, let ref): "show version \(version) of \(key(ref))"
+            case .copyVersion(let version, let ref): "copy version \(version) of \(key(ref))"
+            case .showField(let field): AuthenticationReason.show(field.field, of: item)
+            case .copyField(let field): AuthenticationReason.copy(field.field, of: item)
             }
         }
     }
@@ -76,17 +89,20 @@ public final class SecretRevealer {
     public enum Content: Equatable, Sendable {
         case value(SecretRef, RevealedSecret)
         case version(Int, of: SecretRef, SecretValue)
+        case field(VaultFieldRef, SecretValue)
 
-        public var ref: SecretRef {
+        /// Nil for a field of a vault item.
+        public var ref: SecretRef? {
             switch self {
             case .value(let ref, _), .version(_, let ref, _): ref
+            case .field: nil
             }
         }
 
         var value: SecretValue {
             switch self {
             case .value(_, let secret): secret.value
-            case .version(_, _, let value): value
+            case .version(_, _, let value), .field(_, let value): value
             }
         }
     }
@@ -114,6 +130,11 @@ public final class SecretRevealer {
     /// Set by the store that owns this object. Throws when the app is locked or the value can't be read.
     @ObservationIgnored var resolve: @MainActor (SecretRef) throws -> (client: any ProjectClient, secret: SecretAddress)
         = { _ in throw VaultError.locked }
+    /// Set by the store that owns this object. Throws when the app is locked or the field isn't what its item shows.
+    @ObservationIgnored var resolveField: @MainActor (VaultFieldRef) throws -> (client: any VaultClient, itemName: String)
+        = { _ in throw VaultError.locked }
+    /// Set by the store that owns this object. Loads the item again, because it has another revision.
+    @ObservationIgnored var fieldHasChanged: @MainActor (VaultFieldRef) async -> Void = { _ in }
     /// Set by the store that owns this object. Ends the session, which locks this object too.
     @ObservationIgnored var endSession: @MainActor (VaultError) -> Void = { _ in }
     /// Set by the store that owns this object. Runs when the CLI refused a read for want of a grant.
@@ -164,6 +185,22 @@ public final class SecretRevealer {
         return await load(.copyVersion(version, of: ref), as: .value)
     }
 
+    /// Shows a field of a vault item for 30 seconds. Hides whatever was shown before. With `.reviewChanged`
+    /// the item has another revision and was loaded again.
+    public func showField(_ field: VaultFieldRef) async {
+        await present(.showField(field))
+    }
+
+    /// Copies a field of a vault item. Returns true once it is on the clipboard.
+    @discardableResult
+    public func copyField(_ field: VaultFieldRef) async -> Bool {
+        if case .shown(.field(field, let value), _) = state {
+            write(value)
+            return true
+        }
+        return await load(.copyField(field), as: .value)
+    }
+
     /// Call when the selection changes or the window closes. A copy that was already asked for goes on.
     public func hide() {
         if let request = state.request, request.isCopy { return }
@@ -192,7 +229,7 @@ public final class SecretRevealer {
     private func load(_ request: Request, as format: CopyFormat) async -> Bool {
         guard let content = await fetch(request) else { return false }
         state = .hidden
-        write(content.value, of: content.ref, as: format)
+        if let ref = content.ref { write(content.value, of: ref, as: format) } else { write(content.value) }
         return true
     }
 
@@ -203,22 +240,15 @@ public final class SecretRevealer {
         let token = generation
         do {
             // Before the prompt, so nobody authenticates for something that can't be loaded.
-            let target = try resolve(request.ref)
+            let target = try target(of: request)
             state = .authenticating(request)
-            do {
-                try await authenticator.authenticate(reason: request.authenticationReason)
-            } catch {
-                throw error as? VaultError ?? .authenticationFailed
-            }
+            try await authenticator.confirm(reason: target.reason)
             guard token == generation else { return nil }
             state = .loading(request)
-            let content: Content = switch request {
-            case .show(let ref), .copy(let ref):
-                .value(ref, try await target.client.secretValue(target.secret))
-            case .showVersion(let version, let ref), .copyVersion(let version, let ref):
-                .version(version, of: ref, try await target.client.value(ofVersion: version, of: target.secret))
-            }
+            let content = try await target.load()
             guard token == generation else { return nil }
+            // The item can have changed while the CLI read it.
+            if let field = request.field { _ = try resolveField(field) }
             return content
         } catch {
             guard token == generation else { return nil }
@@ -229,9 +259,33 @@ public final class SecretRevealer {
             } else {
                 let wasSent = state == .loading(request)
                 state = vaultError == .locked ? .hidden : .failed(request, vaultError)
-                if wasSent, case .protectedEnvironment = vaultError { readWasRefused(request.ref) }
+                if wasSent, case .protectedEnvironment = vaultError, let ref = request.ref { readWasRefused(ref) }
+                if vaultError == .reviewChanged, let field = request.field { await fieldHasChanged(field) }
             }
             return nil
+        }
+    }
+
+    private struct Target {
+        let reason: String
+        let load: @MainActor () async throws -> Content
+    }
+
+    private func target(of request: Request) throws -> Target {
+        switch request {
+        case .show(let ref), .copy(let ref):
+            let (client, secret) = try resolve(ref)
+            return Target(reason: request.authenticationReason()) { .value(ref, try await client.secretValue(secret)) }
+        case .showVersion(let version, let ref), .copyVersion(let version, let ref):
+            let (client, secret) = try resolve(ref)
+            return Target(reason: request.authenticationReason()) {
+                .version(version, of: ref, try await client.value(ofVersion: version, of: secret))
+            }
+        case .showField(let field), .copyField(let field):
+            let (client, item) = try resolveField(field)
+            return Target(reason: request.authenticationReason(item: item)) {
+                .field(field, try await client.value(ofField: field.field, item: field.itemID, revision: field.revision))
+            }
         }
     }
 

@@ -42,6 +42,11 @@ enum ConsentFixtures {
         self.text(object(text).merging(changes) { $1 })
     }
 
+    /// The action of `texts[index]` with other fields.
+    static func action(_ index: Int, _ changes: [String: Any] = [:]) -> ConsentAction {
+        try! ConsentAction(text: changing(texts[index], changes))
+    }
+
     static func approval(requestId: String = "acc_1", durationMs: Int = 1_800_000) -> ConsentAction.AccessApprove {
         let text = changing(texts[1], ["requestId": requestId, "durationMs": durationMs])
         guard case .accessApprove(let request) = try! ConsentAction(text: text) else { fatalError() }

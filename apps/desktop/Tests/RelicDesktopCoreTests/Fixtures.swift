@@ -123,6 +123,12 @@ actor MockVaultClient: VaultClient, SessionClient {
     nonisolated let steps = StepSwitch()
     var changeError: VaultError?
     private(set) var changes: [String] = []
+    /// False is a CLI that links without a consent.
+    var hasReviews = false
+    var reviewError: VaultError?
+    private(set) var reviews: [String] = []
+    var fieldError: VaultError?
+    var fieldValue = SecretValue("synthetic-field")
     private var holdNextChange = false
     var listResult: Result<VaultList, VaultError>
     var addError: VaultError?
@@ -185,11 +191,14 @@ actor MockVaultClient: VaultClient, SessionClient {
     private func change(_ call: String) async throws {
         changes.append(call)
         let error = changeError
-        if holdNextChange {
-            holdNextChange = false
-            await withCheckedContinuation { gate = $0 }
-        }
+        await waitIfHeld()
         if let error { throw error }
+    }
+
+    private func waitIfHeld() async {
+        guard holdNextChange else { return }
+        holdNextChange = false
+        await withCheckedContinuation { gate = $0 }
     }
 
     func update(_ change: VaultItemChange, of id: String, ifRevision revision: Int) async throws {
@@ -202,13 +211,34 @@ actor MockVaultClient: VaultClient, SessionClient {
         try await change("expiry \(id) \(date.map { String(Int($0.timeIntervalSince1970)) } ?? "none")")
     }
 
-    func link(_ link: NewVaultLink, of id: String) async throws {
-        try await change("link \(id) \(link.variable)\(link.replacesExisting ? " replacing" : "")")
+    func setReviews(_ hasReviews: Bool, error: VaultError? = nil) {
+        self.hasReviews = hasReviews
+        reviewError = error
+    }
+
+    func setFieldError(_ error: VaultError?) { fieldError = error }
+
+    func reviewLink(_ link: NewVaultLink, of id: String) async throws -> ConsentAction.VaultLink? {
+        reviews.append("link \(id) \(link.variable)\(link.replacesExisting ? " replacing" : "")")
+        let error = reviewError
+        await waitIfHeld()
+        if let error { throw error }
+        guard hasReviews, case .vaultLink(let action) = ConsentFixtures.action(4, ["itemId": id, "as": link.variable,
+                                                                                   "override": link.replacesExisting])
+        else { return nil }
+        return action
+    }
+
+    func link(_ link: NewVaultLink, of id: String, reviewed: ConsentAction.VaultLink?) async throws {
+        try await change("link \(id) \(link.variable)\(link.replacesExisting ? " replacing" : "")"
+            + (reviewed.map { " consented \($0.variable)\($0.override ? " replacing" : "")" } ?? ""))
     }
 
     func value(ofField field: String, item id: String, revision: Int) async throws -> SecretValue {
+        let error = fieldError
         try await change("reveal \(id) \(field) \(revision)")
-        return SecretValue("synthetic-field")
+        if let error { throw error }
+        return fieldValue
     }
 
     func unlink(_ link: VaultLink, of id: String) async throws { try await change("unlink \(id) \(link.variable)") }
@@ -232,15 +262,16 @@ final class StepSwitch: @unchecked Sendable {
 
 final class MockAuthenticator: UserAuthenticating, @unchecked Sendable {
     private let lock = NSLock()
-    private var _calls = 0
+    private var _reasons: [String] = []
     var error: VaultError?
 
     init(error: VaultError? = nil) { self.error = error }
 
-    var calls: Int { lock.lock(); defer { lock.unlock() }; return _calls }
+    var reasons: [String] { lock.withLock { _reasons } }
+    var calls: Int { reasons.count }
 
     func authenticate(reason: String) async throws {
-        lock.withLock { _calls += 1 }
+        lock.withLock { _reasons.append(reason) }
         if let error { throw error }
     }
 }

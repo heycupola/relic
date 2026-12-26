@@ -49,7 +49,9 @@ struct SharingStoreTests {
     // MARK: The question
 
     nonisolated static let guardedActions: [(reason: String, call: String, run: @MainActor @Sendable (ProjectStore) async throws -> Void)] = [
-        ("add noor@example.test to Shop", "add noor@example.test none prj_1", { try await $0.addCollaborator("noor@example.test", to: "prj_1") }),
+        ("add noor@example.test to Shop", "add noor@example.test none prj_1", {
+            try await $0.addCollaborator($0.reviewCollaborator("noor@example.test", in: "prj_1"))
+        }),
         ("give bob@example.test access to Shop", "give bob@example.test prj_1 org_1", { try await $0.giveAccess(to: "bob@example.test", in: "prj_1") }),
         ("override the protection of production in Shop", "override API_KEY 30m", {
             _ = try await $0.overrideProtection(AccessAsk(secret: api, duration: .m30, reason: "x"))
@@ -166,25 +168,27 @@ struct SharingStoreTests {
     @Test func aPriceCountsOnceAndForOnePersonOnly() async throws {
         let prompt = MockAuthenticator()
         let setup = await Setup(authenticator: prompt)
-        let store = setup.store
+        func add(_ email: String, _ role: CollaboratorRole? = nil, price: String? = nil) async throws {
+            try await setup.store.addCollaborator(setup.store.reviewCollaborator(email, role: role, in: "prj_1"), confirmedPrice: price)
+        }
         await setup.client.setChangeError(.paymentConfirmationNeeded(price: "$1"))
-        await #expect(throws: VaultError.paymentConfirmationNeeded(price: "$1")) { try await store.addCollaborator("a@b", to: "prj_1") }
+        await #expect(throws: VaultError.paymentConfirmationNeeded(price: "$1")) { try await add("a@b") }
         await setup.client.setChangeError(nil)
         await setup.client.resetCalls()
         // A cancelled question keeps the price.
         prompt.error = .authenticationCancelled
-        await #expect(throws: VaultError.authenticationCancelled) { try await store.addCollaborator("a@b", to: "prj_1", confirmedPrice: "$1") }
+        await #expect(throws: VaultError.authenticationCancelled) { try await add("a@b", price: "$1") }
         prompt.error = nil
-        try await store.addCollaborator("a@b", to: "prj_1", confirmedPrice: "$1")
-        try await store.addCollaborator("a@b", to: "prj_1", confirmedPrice: "$1")
+        try await add("a@b", price: "$1")
+        try await add("a@b", price: "$1")
         #expect(await setup.calls.filter { $0.hasPrefix("add") } == ["add a@b none prj_1 confirmed", "add a@b none prj_1"])
 
         for (email, role, price) in [("c@d", nil, "$1"), ("a@b", .viewer, "$1"), ("a@b", nil, "$2")] as [(String, CollaboratorRole?, String)] {
             await setup.client.setChangeError(.paymentConfirmationNeeded(price: "$1"))
-            _ = try? await store.addCollaborator("a@b", to: "prj_1")
+            _ = try? await add("a@b")
             await setup.client.setChangeError(nil)
             await setup.client.resetCalls()
-            try await store.addCollaborator(email, role: role, to: "prj_1", confirmedPrice: price)
+            try await add(email, role, price: price)
             #expect(await setup.calls.first?.hasSuffix("confirmed") == false)
         }
         #expect(prompt.calls == 10)

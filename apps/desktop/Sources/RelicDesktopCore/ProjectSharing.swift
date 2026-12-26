@@ -37,6 +37,85 @@ extension ProjectStore {
         public internal(set) var omitted = 0
     }
 
+    /// What adding a person gives, and to whom. Only `reviewCollaborator` makes one. The text is safe to show.
+    public struct CollaboratorReview: Equatable, Sendable {
+        public let projectID: Project.ID
+        public let email: String
+        /// Nil for a personal project.
+        public let role: CollaboratorRole?
+        /// Of the key that gets the project key. Nil when the CLI has no review.
+        public let keyFingerprint: String?
+
+        /// As it was sent, which the run has to repeat.
+        let sentEmail: String
+        let action: ConsentAction?
+        /// The store's generation when it was made.
+        let generation: Int
+
+        init(projectID: Project.ID, sentEmail: String, role: CollaboratorRole?, reviewed: ConsentAction.MemberAdd?,
+             generation: Int) {
+            self.projectID = projectID
+            self.email = CLIDocument.label(sentEmail)
+            self.role = role
+            self.keyFingerprint = reviewed.map { CLIDocument.label($0.recipientKeyFingerprint) }
+            self.sentEmail = sentEmail
+            self.action = reviewed.map(ConsentAction.memberAdd)
+            self.generation = generation
+        }
+
+        var reviewed: ConsentAction.MemberAdd? {
+            if case .memberAdd(let member)? = action { member } else { nil }
+        }
+    }
+
+    /// What approving one request gives, to whom and for how long, as its review prints it. Only
+    /// `reviewAccess` makes one. The text is safe to show.
+    public struct AccessApproval: Equatable, Sendable {
+        public let requestID: AccessRequest.ID
+        /// False for somebody outside of the project, who gets the values and never the project key.
+        public let isFromMember: Bool
+        public let project: String
+        public let environment: String
+        /// Nil for the root.
+        public let folder: String?
+        public let requesterEmail: String
+        public let requesterName: String?
+        public let keys: [String]
+        public let allKeys: Bool
+        public let duration: TimeInterval
+        public let reason: String?
+        public let keyFingerprint: String
+
+        let request: ConsentAction.AccessApprove
+        /// The one that was asked for. The run has to repeat it.
+        let sentDuration: AccessDuration?
+        /// The store's generation when it was made.
+        let generation: Int
+
+        init(_ request: ConsentAction.AccessApprove, for duration: AccessDuration?, generation: Int) {
+            requestID = request.requestId
+            isFromMember = request.requestKind == .protectedRead
+            project = ListedName(request.projectName).display
+            environment = ListedName(request.environment).display
+            folder = request.folder.map { ListedName($0).display }
+            requesterEmail = CLIDocument.label(request.requesterEmail)
+            requesterName = request.requesterName.flatMap(CLIDocument.visibleLabel)
+            keys = request.keys.map { ListedName($0).display }
+            allKeys = request.allKeys
+            self.duration = TimeInterval(request.durationMs) / 1000
+            reason = request.reason.flatMap(CLIDocument.visibleLabel)
+            keyFingerprint = CLIDocument.label(request.recipientKeyFingerprint)
+            self.request = request
+            sentDuration = duration
+            self.generation = generation
+        }
+
+        public static func == (left: AccessApproval, right: AccessApproval) -> Bool {
+            ConsentAction.accessApprove(left.request) == .accessApprove(right.request)
+                && left.sentDuration == right.sentDuration && left.generation == right.generation
+        }
+    }
+
     /// A change that ran while the app was locked and that the lists say didn't happen.
     public enum UnfinishedChange: Equatable, Sendable {
         case removal(Collaborator, Project.ID)

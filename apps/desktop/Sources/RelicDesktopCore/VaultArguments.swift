@@ -31,7 +31,7 @@ enum VaultArguments {
         return ["vault", "expiry", "--json", "--at=\(date.ISO8601Format())", "--", try reference(id)]
     }
 
-    static func link(_ link: NewVaultLink, of id: String) throws(VaultError) -> [String] {
+    static func link(_ link: NewVaultLink, of id: String, mode: ConsentMode = .plain) throws(VaultError) -> [String] {
         guard SecretKeyRule.violation(of: link.variable) == nil else {
             throw .invalidInput(
                 "Use only letters, digits and underscores, at most \(SecretKeyRule.maxLength), and don't start with a digit.")
@@ -42,9 +42,10 @@ enum VaultArguments {
         guard VaultDetailDecoder.isFieldName(link.field), link.field != "expires_at" else {
             throw .invalidInput("This field can’t be linked.")
         }
-        return ["vault", "link", "--json", "--as=\(link.variable)", "--field=\(link.field)",
-                "--environment=\(try ProjectArguments.existingName(link.environment, "environment"))",
-                "--project=\(try ProjectArguments.reference(link.projectID))"]
+        return ["vault", "link", "--json"] + mode.options
+            + ["--as=\(link.variable)", "--field=\(link.field)",
+               "--environment=\(try ProjectArguments.existingName(link.environment, "environment"))",
+               "--project=\(try ProjectArguments.reference(link.projectID))"]
             + (try named(link.folder, option: "folder"))
             + (link.replacesExisting ? ["--override"] : []) + ["--", try reference(id)]
     }

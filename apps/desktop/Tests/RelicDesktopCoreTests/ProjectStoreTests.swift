@@ -897,7 +897,7 @@ struct SecretRevealerTests {
     }
 
     @Test func thePromptNamesTheKeySafely() {
-        func reason(_ key: String) -> String { Request.show(SecretRef(environmentID: "e", key: key)).authenticationReason }
+        func reason(_ key: String) -> String { Request.show(SecretRef(environmentID: "e", key: key)).authenticationReason() }
         #expect(reason("A\u{202E}B\nC") == "show the value of A B C")
         #expect(reason(String(repeating: "a", count: 64)) == "show the value of " + String(repeating: "a", count: 64))
         let cut = String(repeating: "a", count: 32) + "…" + String(repeating: "b", count: 31)

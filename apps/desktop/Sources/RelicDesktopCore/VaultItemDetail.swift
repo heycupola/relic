@@ -58,6 +58,20 @@ public struct VaultItemDetail: Identifiable, Hashable, Sendable {
     }
 }
 
+/// One field of a vault item as its detail shows it. Compare `itemID` and `field` to find the field on
+/// screen: after the item changed, the new detail has another revision than a failed request.
+public struct VaultFieldRef: Hashable, Sendable {
+    public let itemID: VaultItem.ID
+    public let field: String
+    public let revision: Int
+
+    public init(itemID: VaultItem.ID, field: String, revision: Int) {
+        self.itemID = itemID
+        self.field = field
+        self.revision = revision
+    }
+}
+
 /// Decodes `relic vault show <id> --json`. Only the documented metadata keys are read;
 /// anything else in the payload (including value-like keys) is ignored and dropped.
 public enum VaultDetailDecoder {

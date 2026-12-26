@@ -1,5 +1,23 @@
 import Foundation
 
+/// How a command is run that a newer CLI refuses without the person's consent.
+enum ConsentMode {
+    /// As every CLI before the consent runs it.
+    case plain
+    case review
+    /// Reads the ticket from stdin.
+    case desktop
+
+    /// What goes right behind `--json`.
+    var options: [String] {
+        switch self {
+        case .plain: []
+        case .review: [RelicCLIClient.reviewOption]
+        case .desktop: [RelicCLIClient.desktopOption, "--stdin"]
+        }
+    }
+}
+
 /// Commands that need a person. The app shows what `--review` prints, asks for Touch ID or the login
 /// password, and then runs the command with a ticket for exactly that action.
 extension RelicCLIClient {
@@ -7,14 +25,17 @@ extension RelicCLIClient {
     static let reviewOption = "--review"
     static let desktopOption = "--desktop"
 
-    /// What the person is asked to agree to. Changes nothing. `arguments` have `--review --json`.
-    /// Throws `.unsupportedCLI` when the CLI has no review for this command.
-    func review(_ arguments: [String], timeout: TimeInterval) async throws -> ConsentAction {
-        let result = try await executeConfirmable(arguments, option: Self.reviewOption, timeout: timeout,
-                                                  outputLimit: ConsentProtocol.maxMessageBytes)
-        guard result.status == 0 else {
-            throw Self.classifyFailure(status: result.status, stderr: result.stderr, stdout: result.stdout)
-        }
+    /// What the person is asked to agree to. Changes nothing. `arguments` have `--json --review`, in this
+    /// order, because the CLI names the first option that it doesn't know.
+    /// Nil when the CLI has no review for this command and runs it with `--json` alone. Throws
+    /// `.unsupportedCLI` when it doesn't know `--json` either.
+    /// `formCodes` and `naming` are the ones of the command's run, so that both refuse with the same error.
+    func review(_ arguments: [String], timeout: TimeInterval, formCodes: Set<String> = [],
+                naming: (ErrorBody) -> VaultError? = { _ in nil }) async throws -> ConsentAction? {
+        guard let result = try await executeConfirmable(arguments, option: Self.reviewOption, timeout: timeout,
+                                                        outputLimit: ConsentProtocol.maxMessageBytes)
+        else { return nil }
+        guard result.status == 0 else { throw Self.failure(of: result, formCodes: formCodes, naming: naming) }
         guard result.stdout.count <= ConsentProtocol.maxMessageBytes, let action = try? ConsentAction(review: result.stdout)
         else { throw VaultError.invalidOutput }
         return action
@@ -28,51 +49,82 @@ extension RelicCLIClient {
     ///
     /// With `changes`, an end that says nothing is `.outcomeUnknown`. A command that only reads passes false.
     func consented(_ arguments: [String], for action: ConsentAction, timeout: TimeInterval,
-                   outputLimit: Int, changes: Bool = true) async throws -> CommandResult {
+                   outputLimit: Int, changes: Bool = true, formCodes: Set<String> = [],
+                   naming: (ErrorBody) -> VaultError? = { _ in nil }) async throws -> CommandResult {
         guard let tickets else { throw VaultError.confirmationFailed }
         let round = tickets.round
         let issued = IssuedTicket()
         defer { if let digest = issued.digest { tickets.remove(ticketDigest: digest) } }
 
         let run = { () async throws -> CommandResult in
-            try await executeConfirmable(arguments, option: Self.desktopOption, timeout: timeout,
-                                         outputLimit: outputLimit) { processID in
+            let result = try await executeConfirmable(arguments, option: Self.desktopOption, timeout: timeout,
+                                                      outputLimit: outputLimit) { processID in
                 guard let ticket = tickets.issue(for: action, processID: processID, validFor: timeout, in: round)
                 else { return nil }
                 issued.digest = ConsentCrypto.digest(ticket)
                 return Data(#"{"ticket":"\#(ticket)"}"#.utf8)
             }
+            guard let result else { throw VaultError.unsupportedCLI }
+            return result
         }
         var result = changes ? try await started(run) : try await run()
         do {
             if changes {
-                try requireChange(result)
+                try requireChange(result, formCodes: formCodes, naming: naming)
             } else if result.status != 0 {
-                throw Self.classifyFailure(status: result.status, stderr: result.stderr, stdout: result.stdout)
+                throw Self.failure(of: result, formCodes: formCodes, naming: naming)
             }
         } catch {
             // The output can hold a value also when the command failed.
             result.stdout.resetBytes(in: 0..<result.stdout.count)
             // The app locked before the ticket was made. The CLI then complains about its input.
-            if issued.digest == nil, case VaultError.commandFailed = error { throw VaultError.confirmationFailed }
+            if issued.digest == nil {
+                switch error {
+                case VaultError.commandFailed, VaultError.invalidInput: throw VaultError.confirmationFailed
+                default: break
+                }
+            }
             throw error
         }
         return result
     }
 
-    /// Remembers for each command whether this file refused its option: `--review` of one command says
-    /// nothing about another one.
+    /// Runs a command that changes something, and checks that it did. With an action the person confirmed
+    /// it, and `arguments` have `--desktop --stdin`. Without one this is a CLI that asks for no consent.
+    func change(_ arguments: [String], for action: ConsentAction?, requests: Int, formCodes: Set<String>,
+                naming: (ErrorBody) -> VaultError? = { _ in nil }) async throws -> CommandResult {
+        let timeout = limits.timeout(requests: requests)
+        if let action {
+            return try await consented(arguments, for: action, timeout: timeout, outputLimit: limits.changeOutputLimit,
+                                       formCodes: formCodes, naming: naming)
+        }
+        let result = try await started {
+            try await execute(arguments: arguments, input: nil, timeout: timeout, outputLimit: limits.changeOutputLimit)
+        }
+        try requireChange(result, formCodes: formCodes, naming: naming)
+        return result
+    }
+
+    /// Nil when the CLI refused `option`. Throws `.unsupportedCLI` when it refused `--json`. Remembers for
+    /// each command whether this file refused its option: `--review` of one command says nothing about
+    /// another one.
     private func executeConfirmable(_ arguments: [String], option: String, timeout: TimeInterval, outputLimit: Int,
-                                    lateInput: (@Sendable (Int32) -> Data?)? = nil) async throws -> CommandResult {
-        let remembered = (arguments.prefix { !$0.hasPrefix("-") } + [option]).joined(separator: " ")
-        guard support.mayAccept(remembered, trusted) else { throw VaultError.unsupportedCLI }
+                                    lateInput: (@Sendable (Int32) -> Data?)? = nil) async throws -> CommandResult? {
+        let command = arguments.prefix { !$0.hasPrefix("-") }.joined(separator: " ")
+        let remembered = "\(command) \(option)", json = "\(remembered) \(Self.jsonOption)"
+        guard support.mayAccept(json, trusted) else { throw VaultError.unsupportedCLI }
+        guard support.mayAccept(remembered, trusted) else { return nil }
         let result = try await execute(arguments: arguments, input: nil, timeout: timeout, outputLimit: outputLimit,
                                        lateInput: lateInput)
-        // CLI 0.16.1 names the first option that it doesn't know, which is `--json`. No CLI has the other
-        // one without it.
-        if Self.rejectsOption(option, result) || Self.rejectsOption(Self.jsonOption, result) {
+        if Self.rejectsOption(Self.jsonOption, result) {
+            // No CLI has the other option without this one.
+            support.reject(json, trusted)
             support.reject(remembered, trusted)
             throw VaultError.unsupportedCLI
+        }
+        if Self.rejectsOption(option, result) {
+            support.reject(remembered, trusted)
+            return nil
         }
         return result
     }
@@ -89,12 +141,13 @@ extension RelicCLIClient {
     }
 }
 
-// MARK: The two commands
+// MARK: The two commands that always need it
 
 extension RelicCLIClient {
     public func reviewAccess(_ id: String, for duration: AccessDuration?) async throws -> ConsentAction.AccessApprove {
         let action = try await review(ProjectArguments.reviewAccess(id, duration: duration),
                                       timeout: limits.timeout(requests: 6))
+        guard let action else { throw VaultError.unsupportedCLI }
         guard case .accessApprove(let request) = action, request.requestId == id,
               duration == nil || request.durationMs == duration?.milliseconds
         else { throw VaultError.invalidOutput }
@@ -140,5 +193,70 @@ extension RelicCLIClient {
               answer.id == id, answer.field == field, answer.revision == revision
         else { throw VaultError.invalidOutput }
         return SecretValue(answer.value)
+    }
+}
+
+// MARK: The reviews of the commands that need it on a newer CLI only
+
+/// Nil when this CLI has no review for the command. What a review says must be what was asked for, or it
+/// throws `.invalidOutput`.
+extension RelicCLIClient {
+    public func reviewCollaborator(_ email: String, role: CollaboratorRole?,
+                                   inProject id: String) async throws -> ConsentAction.MemberAdd? {
+        let arguments = try ProjectArguments.addCollaborator(email, role: role, projectID: id, priceConfirmed: false,
+                                                             mode: .review)
+        let sent = try ProjectArguments.email(email)
+        guard let action = try await review(arguments, timeout: limits.timeout(requests: 6), formCodes: Self.formCodes)
+        else { return nil }
+        guard case .memberAdd(let member) = action, member.projectId == id, Self.isSameText(member.email, sent),
+              member.role.rawValue == (role ?? .viewer).rawValue
+        else { throw VaultError.invalidOutput }
+        return member
+    }
+
+    public func reviewUnprotection(of environment: EnvironmentAddress,
+                                   id: String) async throws -> ConsentAction.AccessUnprotect? {
+        let arguments = try ProjectArguments.setProtection(false, of: environment, mode: .review)
+        guard let action = try await review(arguments, timeout: limits.timeout(requests: 2)) else { return nil }
+        guard case .accessUnprotect(let removal) = action, removal.projectId == environment.projectID,
+              removal.environmentId == id, Self.isSameText(removal.environment, environment.environment)
+        else { throw VaultError.invalidOutput }
+        return removal
+    }
+
+    public func reviewOverride(of secret: SecretAddress, environmentID: String, allKeys: Bool,
+                               for duration: AccessDuration, reason: String) async throws -> ConsentAction.AccessOverride? {
+        let arguments = try ProjectArguments.overrideProtection(of: secret, allKeys: allKeys, duration: duration,
+                                                                reason: reason, mode: .review)
+        let sentReason = try ProjectArguments.reason(reason)
+        guard let action = try await review(arguments, timeout: limits.timeout(requests: 2), formCodes: Self.formCodes)
+        else { return nil }
+        // The CLI removes the spaces around this folder, and around no other one.
+        let folder = secret.folder?.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard case .accessOverride(let override) = action, override.projectId == secret.projectID,
+              override.environmentId == environmentID, Self.isSameText(override.environment, secret.environment),
+              Self.isSameText(override.folder, folder), override.allKeys == allKeys,
+              override.keys == (allKeys ? [] : [secret.key]), override.durationMs == duration.milliseconds,
+              Self.isSameText(override.reason, sentReason)
+        else { throw VaultError.invalidOutput }
+        return override
+    }
+
+    public func reviewLink(_ link: NewVaultLink, of id: String) async throws -> ConsentAction.VaultLink? {
+        let arguments = try VaultArguments.link(link, of: id, mode: .review)
+        guard let action = try await review(arguments, timeout: limits.timeout(requests: 8), formCodes: Self.formCodes,
+                                            naming: { Self.replacement($0, by: link) })
+        else { return nil }
+        guard case .vaultLink(let made) = action, made.itemId == id, made.field == link.field,
+              made.variable == link.variable, made.projectId == link.projectID,
+              Self.isSameText(made.environment.lowercased(), link.environment.lowercased()), made.profile == nil,
+              Self.isSameText(made.folder, link.folder), made.override == link.replacesExisting
+        else { throw VaultError.invalidOutput }
+        return made
+    }
+
+    /// By bytes. Swift's `==` calls two spellings of "é" equal, and they are two names.
+    private static func isSameText(_ left: String?, _ right: String?) -> Bool {
+        left.map { Array($0.utf8) } == right.map { Array($0.utf8) }
     }
 }

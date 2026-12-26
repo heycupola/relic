@@ -300,6 +300,13 @@ actor MockProjectClient: ProjectClient {
     var overrideEnd = Date(timeIntervalSince1970: 1_700_001_800)
     var changeError: VaultError?
     private(set) var calls: [String] = []
+    /// False is a CLI that asks for no consent.
+    var hasReviews = false
+    var reviewError: VaultError?
+    /// Changes the fields of what `reviewAccess` returns.
+    var requestChanges: [String: String] = [:]
+    /// The reviews that came before a command. They aren't in `calls`, because they change nothing.
+    private(set) var reviews: [String] = []
     private var heldNames: Set<String> = []
     private var waiting: [String: CheckedContinuation<Void, Never>] = [:]
 
@@ -325,7 +332,15 @@ actor MockProjectClient: ProjectClient {
     func setAccounts(_ result: Result<ServiceAccountList, VaultError>) { accounts = result }
     func setRemovalRotates(_ rotates: Bool) { removalRotates = rotates }
     func setChangeError(_ error: VaultError?) { changeError = error }
-    func resetCalls() { calls = [] }
+    func setReviews(_ hasReviews: Bool, error: VaultError? = nil) {
+        self.hasReviews = hasReviews
+        reviewError = error
+    }
+    func setRequestChanges(_ changes: [String: String]) { requestChanges = changes }
+    func resetCalls() {
+        calls = []
+        reviews = []
+    }
 
     /// The next call whose text starts with `name` waits for `release(name)`.
     func hold(_ name: String) { heldNames.insert(name) }
@@ -334,6 +349,18 @@ actor MockProjectClient: ProjectClient {
 
     private func record(_ call: String) async {
         calls.append(call)
+        await waitIfHeld(call)
+    }
+
+    private func review(_ call: String, _ index: Int, _ changes: [String: Any]) async throws -> ConsentAction? {
+        reviews.append(call)
+        let error = reviewError, action = hasReviews ? ConsentFixtures.action(index, changes) : nil
+        await waitIfHeld("check \(call)")
+        if let error { throw error }
+        return action
+    }
+
+    private func waitIfHeld(_ call: String) async {
         guard let name = heldNames.first(where: call.hasPrefix) else { return }
         heldNames.remove(name)
         await withCheckedContinuation { waiting[name] = $0 }
@@ -499,8 +526,16 @@ actor MockProjectClient: ProjectClient {
         return try result.get()
     }
 
-    func addCollaborator(_ email: String, role: CollaboratorRole?, toProject id: String, priceConfirmed: Bool) async throws {
-        try await change("add \(email) \(role?.rawValue ?? "none") \(id)\(priceConfirmed ? " confirmed" : "")")
+    func reviewCollaborator(_ email: String, role: CollaboratorRole?, inProject id: String) async throws -> ConsentAction.MemberAdd? {
+        let action = try await review("add \(email) \(role?.rawValue ?? "none") \(id)", 5,
+                                      ["email": email, "role": role?.rawValue ?? "viewer", "projectId": id])
+        if case .memberAdd(let member)? = action { return member } else { return nil }
+    }
+
+    func addCollaborator(_ email: String, role: CollaboratorRole?, toProject id: String, priceConfirmed: Bool,
+                         reviewed: ConsentAction.MemberAdd?) async throws {
+        try await change("add \(email) \(role?.rawValue ?? "none") \(id)\(priceConfirmed ? " confirmed" : "")"
+            + (reviewed.map { " consented \($0.email)" } ?? ""))
     }
 
     func setRole(_ role: CollaboratorRole, ofCollaborator shareID: String, inProject id: String) async throws {
@@ -530,15 +565,23 @@ actor MockProjectClient: ProjectClient {
         return ProjectFixtures.access("acc_new", isGranted: false)
     }
 
-    func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration,
-                            reason: String) async throws -> AccessRequest {
-        try await change("override \(allKeys ? "all" : secret.key) \(duration.rawValue)")
+    func reviewOverride(of secret: SecretAddress, environmentID: String, allKeys: Bool, for duration: AccessDuration,
+                        reason: String) async throws -> ConsentAction.AccessOverride? {
+        let action = try await review("override \(environmentID) \(allKeys ? "all" : secret.key) \(duration.rawValue)", 7, [:])
+        if case .accessOverride(let override)? = action { return override } else { return nil }
+    }
+
+    func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String,
+                            reviewed: ConsentAction.AccessOverride?) async throws -> AccessRequest {
+        try await change("override \(allKeys ? "all" : secret.key) \(duration.rawValue)\(reviewed == nil ? "" : " consented")")
         return ProjectFixtures.access("acc_new", isGranted: true, endsAt: overrideEnd)
     }
 
     func reviewAccess(_ id: String, for duration: AccessDuration?) async throws -> ConsentAction.AccessApprove {
         try await change("review \(id) \(duration?.rawValue ?? "-")")
-        return ConsentFixtures.approval(requestId: id, durationMs: duration?.milliseconds ?? 1_800_000)
+        let changes = (["requestId": id, "durationMs": duration?.milliseconds ?? 1_800_000] as [String: Any]).merging(requestChanges) { $1 }
+        guard case .accessApprove(let request) = ConsentFixtures.action(1, changes) else { fatalError() }
+        return request
     }
 
     func approveAccess(_ review: ConsentAction.AccessApprove, for duration: AccessDuration?) async throws -> Date {
@@ -549,8 +592,14 @@ actor MockProjectClient: ProjectClient {
     func denyAccess(_ id: String) async throws { try await change("deny \(id)") }
     func revokeAccess(_ id: String) async throws { try await change("revoke \(id)") }
 
-    func setProtection(_ isProtected: Bool, of environment: EnvironmentAddress) async throws {
-        try await change("\(isProtected ? "protect" : "unprotect") \(environment.environment)")
+    func reviewUnprotection(of environment: EnvironmentAddress, id: String) async throws -> ConsentAction.AccessUnprotect? {
+        let action = try await review("unprotect \(environment.environment) \(id)", 6, [:])
+        if case .accessUnprotect(let removal)? = action { return removal } else { return nil }
+    }
+
+    func setProtection(_ isProtected: Bool, of environment: EnvironmentAddress,
+                       reviewed: ConsentAction.AccessUnprotect?) async throws {
+        try await change("\(isProtected ? "protect" : "unprotect") \(environment.environment)\(reviewed == nil ? "" : " consented")")
     }
 
     func serviceAccounts(ofProject id: String) async throws -> ServiceAccountList {

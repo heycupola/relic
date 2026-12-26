@@ -87,7 +87,8 @@ public final class ProjectStore {
     private enum PaidAction: Equatable {
         case create(name: String, OrganizationPlacement?)
         case unarchive(Project.ID)
-        case addCollaborator(email: String, role: CollaboratorRole?, Project.ID)
+        /// `email` is its bytes, because `==` calls two spellings of one text equal.
+        case addCollaborator(email: Data, role: CollaboratorRole?, Project.ID, ConsentAction?)
     }
 
     /// A removal or a rotation that ended in another generation without a confirmation.
@@ -161,11 +162,18 @@ public final class ProjectStore {
             self.vault.noteActivity()
             return (client, address)
         }
+        values.resolveField = { [vault] field in
+            let target = try vault.readableField(field)
+            vault.noteActivity()
+            return target
+        }
+        values.fieldHasChanged = { [vault] field in await vault.reload(item: field.itemID) }
         values.endSession = { [vault] error in vault.endSession(error) }
         values.readWasRefused = { [weak self] ref in
             Task { await self?.reloadAccess(afterRefusalOf: ref) }
         }
         vault.isBusyElsewhere = { [weak self] in self?.isChanging ?? false }
+        vault.itemsChanged = { [weak self] in self?.hideMissingValue() }
         vault.projectName = { [weak self] id in self?.project(id)?.name }
         vault.onLock { [weak self] in self?.clear() }
     }
@@ -488,19 +496,34 @@ public final class ProjectStore {
         }
     }
 
+    /// Checks that the person can be added and finds their key. Adds nobody and asks nothing. An older CLI
+    /// can't look: the review then has no fingerprint, and what is wrong shows when the person is added.
+    public func reviewCollaborator(_ email: String, role: CollaboratorRole? = nil,
+                                   in id: Project.ID) async throws -> CollaboratorReview {
+        try requireProject(id)
+        let sent = try ProjectArguments.email(email)
+        _ = try ProjectArguments.addCollaborator(sent, role: role, projectID: id, priceConfirmed: false)
+        let reviewed = try await look { client in
+            try await client.reviewCollaborator(sent, role: role, inProject: id)
+        } reload: {
+            await self.reloadPeople(ofProject: id)
+        }
+        return CollaboratorReview(projectID: id, sentEmail: sent, role: role, reviewed: reviewed, generation: generation)
+    }
+
     /// Gives the person the project key. When it costs money this throws `.paymentConfirmationNeeded` and
-    /// adds nobody. Call it again with that price as `createProject` says. Asks for Touch ID or the login
-    /// password on both runs.
-    public func addCollaborator(_ email: String, role: CollaboratorRole? = nil, to id: Project.ID,
-                                confirmedPrice: String? = nil) async throws {
+    /// adds nobody. Call it again with the same review and that price, as `createProject` says. Asks for
+    /// Touch ID or the login password on both runs. `.reviewChanged` needs a new review, also after a lock.
+    public func addCollaborator(_ review: CollaboratorReview, confirmedPrice: String? = nil) async throws {
+        let id = review.projectID, email = review.sentEmail
         let project = try listedProject(id)
-        // Before the question, so nobody authenticates for something that can't be sent.
-        _ = try ProjectArguments.addCollaborator(email, role: role, projectID: id, priceConfirmed: false)
+        guard review.generation == generation else { throw VaultError.reviewChanged }
         try await paidChange(
-            .addCollaborator(email: email, role: role, id), confirmedPrice: confirmedPrice,
+            .addCollaborator(email: Data(email.utf8), role: review.role, id, review.action), confirmedPrice: confirmedPrice,
             asking: AuthenticationReason.addCollaborator(email, to: project.name)
         ) { client, priceConfirmed in
-            try await client.addCollaborator(email, role: role, toProject: id, priceConfirmed: priceConfirmed)
+            try await client.addCollaborator(email, role: review.role, toProject: id, priceConfirmed: priceConfirmed,
+                                             reviewed: review.reviewed)
         } reload: { _ in
             await self.reloadPeople(ofProject: id)
         }
@@ -735,11 +758,45 @@ public final class ProjectStore {
         _ = try ProjectArguments.overrideProtection(of: address, allKeys: ask.allKeys, duration: ask.duration,
                                                     reason: ask.reason)
         let reason = AuthenticationReason.overrideProtection(of: found.environment.name, project: found.project.name)
-        return try await change(asking: reason, reloadingAlways: true) { client in
+        return try await change(reviewing: { client in
+            try await client.reviewOverride(of: address, environmentID: found.environment.id, allKeys: ask.allKeys,
+                                            for: ask.duration, reason: ask.reason)
+        }, asking: reason, reloadingAlways: true) { client, reviewed in
             try await client.overrideProtection(of: address, allKeys: ask.allKeys, for: ask.duration,
-                                                reason: ask.reason).endsAt
+                                                reason: ask.reason, reviewed: reviewed).endsAt
         } reload: { _ in
             await self.reloadAccess(ofProject: address.projectID)
+        }
+    }
+
+    /// What approving a request gives, to whom and for how long. Approves nothing and asks nothing. Nil keeps
+    /// the time that was asked for. Throws `.unsupportedCLI` on a CLI that only approves in Terminal.
+    public func reviewAccess(_ id: AccessRequest.ID, in project: Project.ID,
+                             for duration: AccessDuration? = nil) async throws -> AccessApproval {
+        try requireProject(project)
+        let request = try await look { client in
+            let request = try await client.reviewAccess(id, for: duration)
+            // The question names the project, and its list is loaded again afterwards.
+            guard request.projectId == project else { throw VaultError.invalidOutput }
+            return request
+        } reload: {
+            await self.reloadAccess(ofProject: project)
+        }
+        return AccessApproval(request, for: duration, generation: generation)
+    }
+
+    /// Asks for Touch ID or the login password, then approves exactly what the review says. Throws
+    /// `.reviewChanged` when the request isn't the same any more, and for a review from before a lock.
+    public func approveAccess(_ review: AccessApproval) async throws {
+        let request = review.request
+        try requireProject(request.projectId)
+        guard review.generation == generation else { throw VaultError.reviewChanged }
+        let reason = AuthenticationReason.approveAccess(of: request.requesterEmail, environment: request.environment,
+                                                        project: request.projectName)
+        try await change(asking: reason, reloadingAlways: true) { client in
+            _ = try await client.approveAccess(request, for: review.sentDuration)
+        } reload: { _ in
+            await self.reloadAccess(ofProject: request.projectId)
         }
     }
 
@@ -766,14 +823,21 @@ public final class ProjectStore {
     public func setProtection(_ isProtected: Bool, of id: ProjectEnvironment.ID) async throws {
         let address = try environmentAddress(id)
         guard let found = environment(id) else { throw VaultError.notFound(.environment, detail: nil) }
-        let reason = isProtected ? nil
-            : AuthenticationReason.removeProtection(from: found.environment.name, project: found.project.name)
-        try await change(asking: reason) { client in
-            try await client.setProtection(isProtected, of: address)
-        } reload: { _ in
+        let reload: @MainActor (Void?) async -> Void = { _ in
             await self.reloadProject(address.projectID)
             await self.reloadAccess(ofProject: address.projectID)
         }
+        guard !isProtected else {
+            return try await change({ client in
+                try await client.setProtection(true, of: address, reviewed: nil)
+            }, reload: reload)
+        }
+        let reason = AuthenticationReason.removeProtection(from: found.environment.name, project: found.project.name)
+        try await change(reviewing: { client in
+            try await client.reviewUnprotection(of: address, id: id)
+        }, asking: reason, { client, reviewed in
+            try await client.setProtection(false, of: address, reviewed: reviewed)
+        }, reload: reload)
     }
 
     // MARK: Service accounts
@@ -1060,15 +1124,58 @@ public final class ProjectStore {
         try await change(operation) { _ in await self.reloadProject(id) }
     }
 
-    /// Runs one change, then reloads what it affects. `reload` gets the change's result, or nil when the
-    /// change failed in a way that may have changed something or shows that the lists are out of date.
-    /// With `reloadingAlways` it runs after every failure of the command. With a `reason` the person has to
-    /// authenticate first, every time. `missed` runs when the app locked meanwhile and the change wasn't
-    /// confirmed.
+    /// Runs a command that changes nothing, for something that the person decides on next. It runs beside a
+    /// change. `reload` runs when the error says that the lists are out of date. Throws `.locked` when the
+    /// app locked meanwhile.
+    private func look<Output: Sendable>(
+        _ load: @MainActor (any ProjectClient) async throws -> Output, reload: @MainActor () async -> Void
+    ) async throws -> Output {
+        let client = try unlockedClient()
+        guard !vault.isChangingSession else { throw VaultError.busy }
+        vault.noteActivity()
+        let token = generation
+        let result: Result<Output, VaultError>
+        do {
+            result = .success(try await load(client))
+        } catch {
+            result = .failure(VaultStore.vaultError(from: error))
+        }
+        guard token == generation else { throw VaultError.locked }
+        if let error = result.failure {
+            if error.isAboutSession {
+                vault.endSession(error)
+                throw error
+            }
+            if error.saysListsAreOld { await reload() }
+            guard token == generation else { throw VaultError.locked }
+        }
+        return try result.get()
+    }
+
     private func change<Output: Sendable>(
         asking reason: String? = nil,
         reloadingAlways: Bool = false,
         _ operation: @MainActor (any ProjectClient) async throws -> Output,
+        missed: @MainActor () -> Void = {},
+        reload: @MainActor (Output?) async -> Void
+    ) async throws -> Output {
+        let noReview: (@MainActor (any ProjectClient) async throws -> Never?)? = nil
+        return try await change(reviewing: noReview, asking: reason, reloadingAlways: reloadingAlways, { client, _ in
+            try await operation(client)
+        }, missed: missed, reload: reload)
+    }
+
+    /// Runs one change, then reloads what it affects. `reload` gets the change's result, or nil when the
+    /// change failed in a way that may have changed something or shows that the lists are out of date.
+    /// With `reloadingAlways` it runs after every failure of the command. With a `reason` the person has to
+    /// authenticate first, every time. `missed` runs when the app locked meanwhile and the change wasn't
+    /// confirmed. `review` runs before the question, and the change gets what it returned. It is nil on a CLI
+    /// that needs no consent for this change.
+    private func change<Review: Sendable, Output: Sendable>(
+        reviewing review: (@MainActor (any ProjectClient) async throws -> Review?)?,
+        asking reason: String? = nil,
+        reloadingAlways: Bool = false,
+        _ operation: @MainActor (any ProjectClient, _ reviewed: Review?) async throws -> Output,
         missed: @MainActor () -> Void = {},
         reload: @MainActor (Output?) async -> Void
     ) async throws -> Output {
@@ -1083,6 +1190,11 @@ public final class ProjectStore {
         vault.noteActivity()
         values.hide()
         let token = generation
+        var reviewed: Review?
+        if let review {
+            guarded = .checking
+            reviewed = try await look(review) { await reload(nil) }
+        }
         if let reason {
             guarded = .authenticating
             try await authenticator.confirm(reason: reason)
@@ -1093,7 +1205,7 @@ public final class ProjectStore {
 
         let result: Result<Output, VaultError>
         do {
-            result = .success(try await operation(client))
+            result = .success(try await operation(client, reviewed))
         } catch {
             result = .failure(VaultStore.vaultError(from: error))
         }
@@ -1110,7 +1222,7 @@ public final class ProjectStore {
                 vault.endSession(error)
                 throw error
             }
-            if reloadingAlways || error.leavesListsInDoubt { await reload(nil) }
+            if reloadingAlways || error.leavesListsInDoubt || error.saysListsAreOld { await reload(nil) }
         }
         // The caller may show names from the result or the error.
         guard token == generation else { throw VaultError.locked }
@@ -1169,11 +1281,16 @@ public final class ProjectStore {
         hideMissingValue()
     }
 
-    /// Hides a shown value whose environment or secret is gone from the lists, or whose grant has ended.
+    /// Hides a shown value whose environment or secret is gone from the lists, or whose grant has ended, and
+    /// a field whose item is gone or has another revision.
     private func hideMissingValue() {
         guard case .shown(let shown, _) = values.state else { return }
-        guard environment(shown.ref.environmentID) != nil else { return values.hide() }
-        switch readAccess(to: shown.ref) {
+        if case .field(let field, _) = shown {
+            if (try? vault.readableField(field)) == nil { values.hide() }
+            return
+        }
+        guard let ref = shown.ref, environment(ref.environmentID) != nil else { return values.hide() }
+        switch readAccess(to: ref) {
         case .open, .granted: break
         case .checking, .unknown, .none, .requested: return values.hide()
         }

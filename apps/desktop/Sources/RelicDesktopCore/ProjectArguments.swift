@@ -203,10 +203,10 @@ enum ProjectArguments {
     }
 
     /// `role` is for an organization's project only. Without `priceConfirmed` it answers with the price
-    /// when it costs money.
-    static func addCollaborator(_ email: String, role: CollaboratorRole?, projectID: String,
-                                priceConfirmed: Bool) throws(VaultError) -> [String] {
-        ["member", "add", "--json"] + (priceConfirmed ? ["--yes"] : [])
+    /// when it costs money. A review names no price, so it never has `priceConfirmed`.
+    static func addCollaborator(_ email: String, role: CollaboratorRole?, projectID: String, priceConfirmed: Bool,
+                                mode: ConsentMode = .plain) throws(VaultError) -> [String] {
+        ["member", "add", "--json"] + mode.options + (priceConfirmed ? ["--yes"] : [])
             + (try role.map { role throws(VaultError) in ["--role=\(try givable(role))"] } ?? [])
             + ["--project=\(try reference(projectID))", "--", try self.email(email)]
     }
@@ -243,8 +243,10 @@ enum ProjectArguments {
         ["access", "list", "--json", "--project=\(try reference(projectID))"]
     }
 
-    static func setProtection(_ isProtected: Bool, of address: EnvironmentAddress) throws(VaultError) -> [String] {
-        ["access", isProtected ? "protect" : "unprotect", "--json"] + (try location(address))
+    /// Only removing protection has another `mode` than the plain one.
+    static func setProtection(_ isProtected: Bool, of address: EnvironmentAddress,
+                              mode: ConsentMode = .plain) throws(VaultError) -> [String] {
+        ["access", isProtected ? "protect" : "unprotect", "--json"] + mode.options + (try location(address))
     }
 
     static func requestAccess(to address: SecretAddress, allKeys: Bool, duration: AccessDuration,
@@ -255,13 +257,13 @@ enum ProjectArguments {
     }
 
     static func overrideProtection(of address: SecretAddress, allKeys: Bool, duration: AccessDuration,
-                                   reason: String) throws(VaultError) -> [String] {
+                                   reason: String, mode: ConsentMode = .plain) throws(VaultError) -> [String] {
         guard AccessDuration.forOverride.contains(duration) else {
             throw .invalidInput("An override can last 4 hours at most.")
         }
         let reason = try self.reason(reason)
         guard !reason.isEmpty else { throw .invalidInput("Enter a reason.") }
-        return ["access", "override", "--json"] + (try location(address)) + [try keys(address, all: allKeys)]
+        return ["access", "override", "--json"] + mode.options + (try location(address)) + [try keys(address, all: allKeys)]
             + ["--duration=\(duration.rawValue)", "--reason=\(reason)"]
     }
 
@@ -309,7 +311,8 @@ enum ProjectArguments {
         duration.map { ["--duration=\($0.rawValue)"] } ?? []
     }
 
-    private static func email(_ email: String) throws(VaultError) -> String {
+    /// As it is sent.
+    static func email(_ email: String) throws(VaultError) -> String {
         guard email.contains(where: { !$0.isWhitespace }) else { throw .invalidInput("Enter an email address.") }
         let email = try newName(email)
         guard email.contains("@") else { throw .invalidInput("Enter an email address.") }
@@ -331,7 +334,7 @@ enum ProjectArguments {
     }
 
     /// Trimmed, and empty when there is none.
-    private static func reason(_ text: String) throws(VaultError) -> String {
+    static func reason(_ text: String) throws(VaultError) -> String {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         // The CLI counts UTF-16 units.
         let length = trimmed.utf16.count, maxLength = AccessAsk.maxReasonLength

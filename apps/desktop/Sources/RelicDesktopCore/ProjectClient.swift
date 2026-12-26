@@ -70,10 +70,15 @@ public protocol ProjectClient: Sendable {
     func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember]
     /// Of all projects that the person may rotate.
     func pendingRotations() async throws -> [PendingRotation]
-    /// Gives the person the project key. The CLI asks nothing, so authenticate the person first. `role` is
-    /// for an organization's project only. Throws `.paymentConfirmationNeeded` when it costs money and
-    /// `priceConfirmed` is false.
-    func addCollaborator(_ email: String, role: CollaboratorRole?, toProject id: String, priceConfirmed: Bool) async throws
+    // Three commands need the person's consent on a newer CLI. Each has a review, which changes nothing and
+    // refuses what the command refuses. It returns nil when this CLI runs the command without a consent.
+    // `reviewed` is what the review returned. Authenticate the person before the command in both cases.
+
+    func reviewCollaborator(_ email: String, role: CollaboratorRole?, inProject id: String) async throws -> ConsentAction.MemberAdd?
+    /// Gives the person the project key. `role` is for an organization's project only. Throws
+    /// `.paymentConfirmationNeeded` when it costs money and `priceConfirmed` is false.
+    func addCollaborator(_ email: String, role: CollaboratorRole?, toProject id: String, priceConfirmed: Bool,
+                         reviewed: ConsentAction.MemberAdd?) async throws
     func setRole(_ role: CollaboratorRole, ofCollaborator shareID: String, inProject id: String) async throws
     /// Replaces the project key, which can take minutes. Returns whether the key was rotated.
     func removeCollaborator(_ shareID: String, fromProject id: String) async throws -> Bool
@@ -83,9 +88,12 @@ public protocol ProjectClient: Sendable {
 
     func accessList(ofProject id: String) async throws -> AccessList
     func requestAccess(to secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String) async throws -> AccessRequest
-    /// Every call makes another override and emails every owner, so it is never tried again. The CLI asks
-    /// nothing, so authenticate the person first.
-    func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String) async throws -> AccessRequest
+    /// `environmentID` is the one of the secret's environment.
+    func reviewOverride(of secret: SecretAddress, environmentID: String, allKeys: Bool, for duration: AccessDuration,
+                        reason: String) async throws -> ConsentAction.AccessOverride?
+    /// Every call makes another override and emails every owner, so it is never tried again.
+    func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String,
+                            reviewed: ConsentAction.AccessOverride?) async throws -> AccessRequest
     /// What approving a request gives, to whom and for how long. Changes nothing. Nil keeps the time that
     /// was asked for. Throws `.unsupportedCLI` when the CLI can't be asked from here.
     func reviewAccess(_ id: String, for duration: AccessDuration?) async throws -> ConsentAction.AccessApprove
@@ -95,8 +103,11 @@ public protocol ProjectClient: Sendable {
     func denyAccess(_ id: String) async throws
     /// Withdraws or ends the person's own request, and takes a grant from somebody else.
     func revokeAccess(_ id: String) async throws
-    /// The CLI asks nothing, so authenticate the person before protection is removed.
-    func setProtection(_ isProtected: Bool, of environment: EnvironmentAddress) async throws
+    /// What removing protection changes. `id` is the environment's.
+    func reviewUnprotection(of environment: EnvironmentAddress, id: String) async throws -> ConsentAction.AccessUnprotect?
+    /// Only removing protection has a review and needs the person.
+    func setProtection(_ isProtected: Bool, of environment: EnvironmentAddress,
+                       reviewed: ConsentAction.AccessUnprotect?) async throws
 
     func serviceAccounts(ofProject id: String) async throws -> ServiceAccountList
     /// Returns the only copy of the token. Authenticate the person first.
@@ -388,11 +399,12 @@ extension RelicCLIClient: ProjectClient {
         return try decoded { try PendingRotationDecoder.decode(output, maxBytes: maxBytes) }
     }
 
-    public func addCollaborator(_ email: String, role: CollaboratorRole?, toProject id: String,
-                                priceConfirmed: Bool) async throws {
-        let arguments = try ProjectArguments.addCollaborator(email, role: role, projectID: id,
-                                                             priceConfirmed: priceConfirmed)
-        let report = try await change(arguments, requests: 6, formCodes: Self.formCodes)
+    public func addCollaborator(_ email: String, role: CollaboratorRole?, toProject id: String, priceConfirmed: Bool,
+                                reviewed action: ConsentAction.MemberAdd? = nil) async throws {
+        let arguments = try ProjectArguments.addCollaborator(
+            email, role: role, projectID: id, priceConfirmed: priceConfirmed, mode: action == nil ? .plain : .desktop)
+        let report = try changeReport(try await change(
+            arguments, for: action.map(ConsentAction.memberAdd), requests: 6, formCodes: Self.formCodes))
         guard report.status == "added", report.projectId == id, let added = report.email,
               Self.isSameEmail(added, email)
         else { throw VaultError.outcomeUnknown }
@@ -442,26 +454,24 @@ extension RelicCLIClient: ProjectClient {
     public func requestAccess(to secret: SecretAddress, allKeys: Bool, for duration: AccessDuration,
                               reason: String) async throws -> AccessRequest {
         let arguments = try ProjectArguments.requestAccess(to: secret, allKeys: allKeys, duration: duration, reason: reason)
-        let request = try await ownRequest(arguments, to: secret, allKeys: allKeys)
+        let request = try await ownRequest(arguments, for: nil, to: secret, allKeys: allKeys)
         guard !request.isGranted, request.isFromMember else { throw VaultError.outcomeUnknown }
         return request
     }
 
-    public func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration,
-                                   reason: String) async throws -> AccessRequest {
-        let arguments = try ProjectArguments.overrideProtection(of: secret, allKeys: allKeys, duration: duration,
-                                                                reason: reason)
-        let grant = try await ownRequest(arguments, to: secret, allKeys: allKeys)
+    public func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String,
+                                   reviewed action: ConsentAction.AccessOverride? = nil) async throws -> AccessRequest {
+        let arguments = try ProjectArguments.overrideProtection(
+            of: secret, allKeys: allKeys, duration: duration, reason: reason, mode: action == nil ? .plain : .desktop)
+        let grant = try await ownRequest(arguments, for: action.map(ConsentAction.accessOverride), to: secret,
+                                         allKeys: allKeys)
         guard grant.isGranted, grant.isOverride else { throw VaultError.outcomeUnknown }
         return grant
     }
 
-    private func ownRequest(_ arguments: [String], to secret: SecretAddress, allKeys: Bool) async throws -> AccessRequest {
-        let result = try await started {
-            try await execute(arguments: arguments, input: nil, timeout: limits.timeout(requests: 2),
-                              outputLimit: limits.changeOutputLimit)
-        }
-        try requireChange(result, formCodes: Self.formCodes)
+    private func ownRequest(_ arguments: [String], for action: ConsentAction?, to secret: SecretAddress,
+                            allKeys: Bool) async throws -> AccessRequest {
+        let result = try await change(arguments, for: action, requests: 2, formCodes: Self.formCodes)
         guard let request = try? AccessDecoder.decodeOwn(result.stdout, expecting: secret, allKeys: allKeys, now: Date(),
                                                          maxBytes: limits.changeOutputLimit)
         else { throw VaultError.outcomeUnknown }
@@ -479,8 +489,13 @@ extension RelicCLIClient: ProjectClient {
         else { throw VaultError.outcomeUnknown }
     }
 
-    public func setProtection(_ isProtected: Bool, of environment: EnvironmentAddress) async throws {
-        let report = try await change(ProjectArguments.setProtection(isProtected, of: environment), requests: 2)
+    public func setProtection(_ isProtected: Bool, of environment: EnvironmentAddress,
+                              reviewed action: ConsentAction.AccessUnprotect? = nil) async throws {
+        let action = isProtected ? nil : action
+        let arguments = try ProjectArguments.setProtection(isProtected, of: environment,
+                                                           mode: action == nil ? .plain : .desktop)
+        let report = try changeReport(try await change(
+            arguments, for: action.map(ConsentAction.accessUnprotect), requests: 2, formCodes: []))
         guard report.projectId == environment.projectID, report.isProtected == isProtected,
               let name = report.environment, AccessRequest.isSameName(name, environment.environment)
         else { throw VaultError.outcomeUnknown }
@@ -526,13 +541,12 @@ extension RelicCLIClient: ProjectClient {
             try await execute(arguments: arguments, input: nil, timeout: timeout, outputLimit: outputLimit))
     }
 
-    private func change(_ arguments: [String], requests: Int, formCodes: Set<String> = []) async throws -> ChangeReport {
-        try await change(arguments, timeout: limits.timeout(requests: requests), formCodes: formCodes)
+    private func change(_ arguments: [String], requests: Int) async throws -> ChangeReport {
+        try await change(arguments, timeout: limits.timeout(requests: requests))
     }
 
-    private func change(_ arguments: [String], timeout: TimeInterval,
-                        formCodes: Set<String> = []) async throws -> ChangeReport {
-        try await report(formCodes: formCodes) {
+    private func change(_ arguments: [String], timeout: TimeInterval) async throws -> ChangeReport {
+        try await report {
             try await execute(arguments: arguments, input: nil, timeout: timeout, outputLimit: limits.changeOutputLimit)
         }
     }
@@ -545,6 +559,11 @@ extension RelicCLIClient: ProjectClient {
                 of run: () async throws -> CommandResult) async throws -> ChangeReport {
         let result = try await started(run)
         try requireChange(result, redacting: secrets, formCodes: formCodes, naming: naming)
+        return try changeReport(result)
+    }
+
+    /// Of a command that succeeded.
+    func changeReport(_ result: CommandResult) throws -> ChangeReport {
         guard let report = try? CLIDocument.decode(ChangeReport.self, from: result.stdout, maxBytes: limits.changeOutputLimit)
         else { throw VaultError.outcomeUnknown }
         return report
@@ -561,18 +580,25 @@ extension RelicCLIClient: ProjectClient {
     func requireChange(_ result: CommandResult, redacting secrets: [String] = [], formCodes: Set<String> = [],
                        naming: (ErrorBody) -> VaultError? = { _ in nil }) throws {
         guard result.status != 0 else { return }
-        let error = Self.jsonError(result.stdout)
-        if let error, let named = naming(error) { throw named }
-        do {
-            try Self.requireSuccess(result, redacting: secrets)
-        } catch VaultError.network(let detail) where detail?.contains("timed out") == true {
-            throw VaultError.outcomeUnknown
-        } catch VaultError.commandFailed(_, detail: nil) {
-            // It ended without a word, for example because it was killed.
-            throw VaultError.outcomeUnknown
-        } catch VaultError.commandFailed(_, let sentence?) where formCodes.contains(error?.code ?? "failed") {
-            throw VaultError.invalidInput(sentence)
+        switch Self.failure(of: result, redacting: secrets, formCodes: formCodes, naming: naming) {
+        case .network(let detail) where detail?.contains("timed out") == true: throw VaultError.outcomeUnknown
+        // It ended without a word, for example because it was killed.
+        case .commandFailed(_, detail: nil): throw VaultError.outcomeUnknown
+        case let error: throw error
         }
+    }
+
+    /// Why a command failed. An error that `naming` picks comes first. A refusal with one of `formCodes`, or
+    /// without a code, is about the form.
+    static func failure(of result: CommandResult, redacting secrets: [String] = [], formCodes: Set<String> = [],
+                        naming: (ErrorBody) -> VaultError? = { _ in nil }) -> VaultError {
+        let body = jsonError(result.stdout)
+        if let named = body.flatMap(naming) { return named }
+        let error = classifyFailure(status: result.status, stderr: result.stderr, stdout: result.stdout, redacting: secrets)
+        if case .commandFailed(_, let sentence?) = error, formCodes.contains(body?.code ?? "failed") {
+            return .invalidInput(sentence)
+        }
+        return error
     }
 
     private static func successfulOutput(_ result: CommandResult, redacting secrets: [String] = []) throws -> Data {

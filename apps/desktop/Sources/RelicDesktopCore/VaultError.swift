@@ -225,6 +225,14 @@ extension VaultError {
         }
     }
 
+    /// Something that a list shows is gone or different. Also a command that changes nothing can find that out.
+    var saysListsAreOld: Bool {
+        switch self {
+        case .notFound, .itemChanged, .reviewChanged: true
+        default: false
+        }
+    }
+
     private var link: DashboardLink? { cliSentence.flatMap(DashboardLink.init) }
 
     private var cliSentence: String? {

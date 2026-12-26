@@ -8,6 +8,8 @@ public enum SessionStep: String, Sendable {
 
 /// Where an action is that asks for Touch ID or the login password first.
 public enum GuardedStep: Equatable, Sendable {
+    /// The CLI checks the action and says what it would do. Nothing has changed yet.
+    case checking
     case authenticating
     case running
 }
