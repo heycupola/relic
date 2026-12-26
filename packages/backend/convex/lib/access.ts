@@ -1,11 +1,18 @@
 import type { Doc } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { findActiveShare, findUser, listActiveOwnedProjects } from "./data";
+import {
+  findActiveShare,
+  findUser,
+  listActiveOwnedProjects,
+  listActiveSharesByUser,
+  type User,
+} from "./data";
 import { CHOOSE_PLAN_URL, createError, ErrorCode, permissionError } from "./errors";
 import {
   findOrganizationMember,
   getOrganizationPlanState,
   isOrganizationAdmin,
+  listMemberOrganizationIds,
 } from "./organizations";
 import { getAccessibleProjectIds, getPlanState, type PlanFields, type PlanState } from "./plans";
 import { ErrorSeverity } from "./types";
@@ -231,4 +238,51 @@ export async function assertProjectManager(
         : `Only the project owner or an organization admin can ${action}`,
     severity: ErrorSeverity.High,
   });
+}
+
+/** Stands in for the target of `canFindUser` when no account has the email. */
+export const NO_ACCOUNT_ID = "no-account";
+
+/**
+ * Whether the caller may learn that this account exists and has keys: it is their own, it allowed
+ * their email, or the two already see each other through an organization or a shared project.
+ *
+ * Every read starts from the caller's own organizations, shares and projects and looks for this
+ * one account in them, so the work doesn't grow with what the account holds. When no account has
+ * the email, pass `NO_ACCOUNT_ID`, which no account has. The same reads then run and find nothing,
+ * so the caller needs no separate path that would tell the cases apart.
+ */
+export async function canFindUser(
+  ctx: ReaderCtx,
+  caller: User,
+  targetId: string,
+): Promise<boolean> {
+  if (caller._id === targetId) return true;
+  const [allowed, organizationIds, heldShares, ownedProjects] = await Promise.all([
+    ctx.db
+      .query("allowedKeyLookup")
+      .withIndex("by_user_email", (q) =>
+        q.eq("userId", targetId).eq("email", caller.email.toLowerCase()),
+      )
+      .first(),
+    listMemberOrganizationIds(ctx, caller._id),
+    listActiveSharesByUser(ctx, caller._id),
+    // Archived ones too: the people in them already see each other.
+    ctx.db
+      .query("project")
+      .withIndex("by_owner", (q) => q.eq("ownerId", caller._id))
+      .collect(),
+  ]);
+  const [memberships, projectsSharedWithCaller, sharesFromCaller] = await Promise.all([
+    Promise.all(organizationIds.map((id) => findOrganizationMember(ctx, id, targetId))),
+    Promise.all(heldShares.map((share) => ctx.db.get(share.projectId))),
+    Promise.all(ownedProjects.map((project) => findActiveShare(ctx, project._id, targetId))),
+  ]);
+  return (
+    // Anyone can sign up with an email they don't own, so only a verified one counts.
+    (allowed !== null && caller.emailVerified) ||
+    memberships.some((member) => member !== null) ||
+    projectsSharedWithCaller.some((project) => project?.ownerId === targetId) ||
+    sharesFromCaller.some((share) => share !== null)
+  );
 }

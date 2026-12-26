@@ -38,11 +38,15 @@ import {
   type MemberRecord,
   memberAdd,
   type MemberAddOptions,
+  memberAllow,
+  memberAllowed,
+  memberDisallow,
   memberList,
   memberRemove,
   memberRole,
   prepareRotation,
   registerMemberCommands,
+  renderAllowedLookups,
   renderMemberAddReview,
   renderMemberList,
   resolveMember,
@@ -53,6 +57,8 @@ const PASSWORD = "Synthetic owner password 123!";
 const SA_TOKEN = "relic_sa_test_token";
 const PROJECT_ID = "project_1";
 const TICKET = "ab".repeat(32);
+const NOBODY_FOUND =
+  "No account that you can share with has this email. Its owner first has to run `relic member allow owner@example.com`.";
 /** How Relic Desktop calls `member add`. */
 const DESKTOP = { desktop: true, stdin: true, json: true };
 
@@ -144,6 +150,9 @@ function makeApi(overrides: Partial<MemberApi> = {}): MemberApi {
     listServiceAccounts: unexpected("listServiceAccounts"),
     getAllSecretsForProject: unexpected("getAllSecretsForProject"),
     getAllSecretHistoryForProject: unexpected("getAllSecretHistoryForProject"),
+    allowKeyLookup: unexpected("allowKeyLookup"),
+    disallowKeyLookup: unexpected("disallowKeyLookup"),
+    listAllowedKeyLookups: unexpected("listAllowedKeyLookups"),
     ...overrides,
   };
 }
@@ -249,6 +258,15 @@ function setupCli() {
     remove: async (identifier, options) => {
       calls.push(["remove", identifier, options]);
     },
+    allow: async (email, options) => {
+      calls.push(["allow", email, options]);
+    },
+    allowed: async (options) => {
+      calls.push(["allowed", options]);
+    },
+    disallow: async (email, options) => {
+      calls.push(["disallow", email, options]);
+    },
   };
   const program = new Command()
     .name("relic")
@@ -265,10 +283,18 @@ function plain(value: unknown) {
 }
 
 describe("member command parsing", () => {
-  test("registers list, add, role and remove", () => {
+  test("registers every member command", () => {
     const { program } = setupCli();
     const member = program.commands.find((cmd) => cmd.name() === "member");
-    expect(member?.commands.map((cmd) => cmd.name())).toEqual(["list", "add", "role", "remove"]);
+    expect(member?.commands.map((cmd) => cmd.name())).toEqual([
+      "list",
+      "add",
+      "role",
+      "remove",
+      "allow",
+      "allowed",
+      "disallow",
+    ]);
   });
 
   test("parses list, add and remove options", async () => {
@@ -289,11 +315,25 @@ describe("member command parsing", () => {
     ]);
   });
 
+  test("parses allow, allowed and disallow", async () => {
+    const { calls, parse } = setupCli();
+    await parse("member", "allow", "alice@example.com");
+    await parse("member", "allowed", "--json");
+    await parse("member", "disallow", "alice@example.com", "--json");
+    expect(plain(calls)).toEqual([
+      ["allow", "alice@example.com", {}],
+      ["allowed", { json: true }],
+      ["disallow", "alice@example.com", { json: true }],
+    ]);
+  });
+
   test("requires an email or member identifier", async () => {
     const { parse } = setupCli();
     for (const argv of [
       ["member", "add"],
       ["member", "remove"],
+      ["member", "allow"],
+      ["member", "disallow"],
     ]) {
       const error = await parse(...argv).catch((err: unknown) => err);
       expect(error).toBeInstanceOf(CommanderError);
@@ -857,8 +897,20 @@ async function addSetup(overrides: Parameters<typeof makeDeps>[1] = {}) {
   return { ...made, api, events, shares, wrappedFor };
 }
 
-/** Runs the command in text mode and returns both streams and the exit code, if it exited. */
-async function runText(email: string, options: MemberAddOptions, deps: MemberDeps) {
+/**
+ * The words of a printed failure. A terminal styles commands instead of quoting them, and prints
+ * two sentences on one line or, without the first period, on two.
+ */
+function words(text: string): string {
+  return text.replaceAll("`", "").replace(/\.(?= |$)/g, "");
+}
+
+function runText(email: string, options: MemberAddOptions, deps: MemberDeps) {
+  return captureText(() => memberAdd(email, options, deps));
+}
+
+/** Runs a command in text mode and returns both streams and the exit code, if it exited. */
+async function captureText(run: () => Promise<void>) {
   let stdout = "";
   let stderr = "";
   const log = spyOn(console, "log").mockImplementation((...args: unknown[]) => {
@@ -870,7 +922,7 @@ async function runText(email: string, options: MemberAddOptions, deps: MemberDep
   });
   let exitCode: number | null = null;
   try {
-    await memberAdd(email, options, deps);
+    await run();
   } catch (error) {
     if (!(error instanceof ExitError)) throw error;
     exitCode = error.code;
@@ -882,7 +934,7 @@ async function runText(email: string, options: MemberAddOptions, deps: MemberDep
 }
 
 describe("member add needs a person", () => {
-  const LOADED = ["session", "limits", "members", "publicKey", "project"];
+  const LOADED = ["session", "limits", "members", "project", "publicKey"];
   const REVIEW = { review: true, json: true };
 
   const expectedAction = async (role = "viewer") => ({
@@ -1077,7 +1129,7 @@ describe("member add needs a person", () => {
   test("names a person who is unknown or has access already, before anyone is asked", async () => {
     const notFound = {
       code: "user_not_found",
-      message: "User not found or hasn't set up their account yet.",
+      message: NOBODY_FOUND,
     };
     const already = {
       code: "already_member",
@@ -1089,8 +1141,20 @@ describe("member add needs a person", () => {
       ownerId: "user_alice",
       ownerPublicKey: alice.keys.publicKey,
     };
+    // Only members can be added to an organization's project, so there the answer names the
+    // invitation and not `relic member allow`.
+    const notMember = {
+      code: "user_not_found",
+      message:
+        "No member of the organization that you can add has this email. Invite them to it first, or ask them to set a master password.",
+    };
+    const inOrganization = { ...project("wrapped"), organizationId: "org_1" };
     const cases: Array<[Partial<MemberApi>, typeof notFound]> = [
       [{ getUserPublicKeyByEmail: async () => null }, notFound],
+      [
+        { getUserPublicKeyByEmail: async () => null, getProject: async () => inOrganization },
+        notMember,
+      ],
       [{ listMembers: async () => [share] }, already],
       // The lookup by email is case-sensitive, so it can miss a person who is in the project.
       [{ listMembers: async () => [share], getUserPublicKeyByEmail: async () => null }, already],
@@ -1114,7 +1178,7 @@ describe("member add needs a person", () => {
       const { stdout, stderr, exitCode } = await runText("alice@example.com", {}, deps);
       expect(exitCode).toBe(1);
       expect(stdout).toBe("");
-      expect(stderr).toContain(expected.message);
+      expect(words(stderr)).toContain(words(expected.message));
       expect(questions).toEqual([]);
     }
   });
@@ -1125,6 +1189,7 @@ describe("member add needs a person", () => {
       // By the key, whatever the email is, and by the email, whatever the key is.
       ["alias@example.com", { getUserPublicKeyByEmail: async () => owner.keys }],
       ["Owner@Example.com", {}],
+      ["owner@example.com", { getUserPublicKeyByEmail: async () => null }],
     ];
     for (const [email, change] of cases) {
       for (const flags of [REVIEW, DESKTOP]) {
@@ -1184,6 +1249,17 @@ describe("member add needs a person", () => {
       memberAdd("alice@example.com", REVIEW, deps),
     );
     expect(payload.error).toEqual({ code: "permission_denied", message: "Only the owner can." });
+  });
+
+  test("the server's own answer for a person who can't be found is shown unchanged", async () => {
+    const { deps, api } = await addSetup();
+    api.shareProject = async () => {
+      throw new ConvexError({ code: "USER_NOT_FOUND", message: NOBODY_FOUND });
+    };
+    const { payload } = await captureJsonFailure(() =>
+      memberAdd("alice@example.com", DESKTOP, deps),
+    );
+    expect(payload.error).toEqual({ code: "user_not_found", message: NOBODY_FOUND });
   });
 
   test("the server's own check of the person has the same codes", async () => {
@@ -1516,5 +1592,158 @@ describe("member remove", () => {
     expect(code).toBe(1);
     expect(payload.error.message).toContain("--yes");
     expect(removed).toBe(false);
+  });
+});
+
+describe("who can find the account by email", () => {
+  const json = { json: true };
+
+  test("allow and disallow send the email in lowercase and print what the server stored", async () => {
+    const sent: string[] = [];
+    const { deps } = makeDeps(
+      makeApi({
+        allowKeyLookup: async (email) => {
+          sent.push(`allow ${email}`);
+          return { email, hasKeys: true };
+        },
+        disallowKeyLookup: async (email) => {
+          sent.push(`disallow ${email}`);
+          return { removed: true };
+        },
+      }),
+      { resolveProjectId: async () => null },
+    );
+    expect(await captureJson(() => memberAllow(" Alice@Example.com ", json, deps))).toEqual({
+      status: "allowed",
+      email: "alice@example.com",
+      hasKeys: true,
+    });
+    expect(await captureJson(() => memberDisallow("ALICE@example.com", json, deps))).toEqual({
+      status: "removed",
+      email: "alice@example.com",
+    });
+    expect(sent).toEqual(["allow alice@example.com", "disallow alice@example.com"]);
+
+    const allowed = await captureText(() => memberAllow("alice@example.com", {}, deps));
+    expect(allowed.exitCode).toBeNull();
+    expect(allowed.stdout + allowed.stderr).toContain("alice@example.com can now share with you");
+    expect(allowed.stdout).not.toContain("No encryption keys");
+    const removed = await captureText(() => memberDisallow("alice@example.com", {}, deps));
+    expect(removed.exitCode).toBeNull();
+    expect(removed.stdout + removed.stderr).toContain(
+      "alice@example.com can no longer find you by email",
+    );
+  });
+
+  test("allow says when the account itself has no keys yet", async () => {
+    const { deps } = makeDeps(
+      makeApi({ allowKeyLookup: async (email) => ({ email, hasKeys: false }) }),
+    );
+    expect(await captureJson(() => memberAllow("alice@example.com", json, deps))).toEqual({
+      status: "allowed",
+      email: "alice@example.com",
+      hasKeys: false,
+    });
+    const { stdout, stderr, exitCode } = await captureText(() =>
+      memberAllow("alice@example.com", {}, deps),
+    );
+    expect(exitCode).toBeNull();
+    expect(stdout + stderr).toContain("alice@example.com can now share with you");
+    expect(words(stdout)).toContain(
+      words("No encryption keys found. Run `relic password set` to create them."),
+    );
+  });
+
+  test("allowed prints the list", async () => {
+    const rows = [
+      { email: "alice@example.com", allowedAt: Date.UTC(2026, 11, 21) },
+      { email: "bad\u001b[2J@example.com", allowedAt: Date.UTC(2026, 11, 20) },
+    ];
+    const { deps } = makeDeps(makeApi({ listAllowedKeyLookups: async () => rows }));
+    expect(await captureJson(() => memberAllowed(json, deps))).toEqual({
+      allowed: [
+        { email: "alice@example.com", allowedAt: "2026-12-21T00:00:00.000Z" },
+        { email: "bad\u001b[2J@example.com", allowedAt: "2026-12-20T00:00:00.000Z" },
+      ],
+    });
+
+    const list = capturePrinter();
+    renderAllowedLookups(rows, list.to);
+    expect(list.lines).toEqual([
+      "EMAIL                SINCE",
+      "alice@example.com    2026-12-21",
+      "bad?[2J@example.com  2026-12-20",
+    ]);
+
+    const empty = capturePrinter();
+    renderAllowedLookups([], empty.to);
+    expect(empty.lines).toEqual([
+      expect.stringMatching(/^\S Nobody is allowed to find you by email$/),
+    ]);
+  });
+
+  test("each one needs a session", async () => {
+    const { deps } = makeDeps(makeApi(), { hasSession: async () => false });
+    for (const run of [
+      () => memberAllow("alice@example.com", json, deps),
+      () => memberAllowed(json, deps),
+      () => memberDisallow("alice@example.com", json, deps),
+    ]) {
+      const { code, payload } = await captureJsonFailure(run);
+      expect(code).toBe(1);
+      expect(payload.error.code).toBe("not_logged_in");
+    }
+  });
+
+  test("a malformed email is invalid_option and never sent", async () => {
+    const { deps } = makeDeps(makeApi());
+    for (const email of ["", "alice", "alice@example"]) {
+      for (const run of [memberAllow, memberDisallow]) {
+        const { payload } = await captureJsonFailure(() => run(email, json, deps));
+        expect(payload.error).toEqual({
+          code: "invalid_option",
+          message: "Enter a valid email address.",
+        });
+      }
+    }
+  });
+
+  test("an email that isn't in the list is item_not_found", async () => {
+    const { deps } = makeDeps(makeApi({ disallowKeyLookup: async () => ({ removed: false }) }));
+    const { code, payload } = await captureJsonFailure(() =>
+      memberDisallow("Alice@example.com", json, deps),
+    );
+    expect(code).toBe(1);
+    expect(payload.error).toEqual({
+      code: "item_not_found",
+      message: "alice@example.com is not in your list. Check `relic member allowed`.",
+    });
+  });
+
+  test("the server's refusals keep their message and get a code", async () => {
+    const cases: Array<[Record<string, string | number>, Record<string, unknown>]> = [
+      [{ code: "INVALID_ARGUMENTS" }, { code: "invalid_option" }],
+      [
+        { code: "RATE_LIMIT_EXCEEDED", limit: 100 },
+        { code: "limit_reached", limit: 100 },
+      ],
+      [
+        { code: "RATE_LIMIT_EXCEEDED", retryAfterSeconds: 7 },
+        { code: "rate_limited", retryAfterSeconds: 7 },
+      ],
+    ];
+    for (const [server, expected] of cases) {
+      const { deps } = makeDeps(
+        makeApi({
+          allowKeyLookup: async () => {
+            throw new ConvexError({ ...server, message: "Refused." });
+          },
+        }),
+      );
+      const { payload } = await captureJsonFailure(() =>
+        memberAllow("alice@example.com", json, deps),
+      );
+      expect(payload.error).toEqual({ ...expected, message: "Refused." } as typeof payload.error);
+    }
   });
 });

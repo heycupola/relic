@@ -51,7 +51,7 @@ Use `code` in scripts. The text of `message` can change.
 | `secret_exists`         | A secret with this name is already in that location, from `relic secrets set --create-only`                                         |
 | `item_not_found`        | There is no [vault](/guides/personal-vault) item, collaborator, or service account with this ID or name                             |
 | `item_changed`          | The vault item was changed somewhere else since it was read. Load it again                                                          |
-| `user_not_found`        | No account has this email, or the account has no encryption keys yet, from `relic member add`                                       |
+| `user_not_found`        | No account that you can add has this email, from `relic member add`. The message names the step that is missing                     |
 | `already_member`        | The person already has access to the project, from `relic member add`                                                               |
 | `request_not_found`     | There is no access request with this ID, or it isn't yours to see                                                                   |
 | `request_closed`        | The access request was already decided, withdrawn, or has expired                                                                   |
@@ -554,6 +554,9 @@ relic member list [-p <project>] [--json]
 relic member add <email> [-p <project>] [--role <viewer|editor>] [--yes]
 relic member role <email-or-share-id> <viewer|editor> [-p <project>] [--json]
 relic member remove <email-or-share-id> [-p <project>] [--yes] [--no-rotate] [--json]
+relic member allow <email> [--json]
+relic member allowed [--json]
+relic member disallow <email> [--json]
 ```
 
 | Flag            | Description                                                                                |
@@ -564,7 +567,7 @@ relic member remove <email-or-share-id> [-p <project>] [--yes] [--no-rotate] [--
 | `--role`        | On add, `viewer` (default) or `editor`. Organization projects only                         |
 | `--no-rotate`   | On remove, revoke the share without rotating the project key                               |
 
-`member add` wraps the project key for the collaborator's public key. The collaborator must already have a Relic account with encryption keys set up.
+`member add` wraps the project key for the collaborator's public key. The collaborator must already have a Relic account with encryption keys set up. Someone outside your organizations and projects first has to [allow your email](/guides/project-collaboration#who-you-can-add).
 
 The new collaborator can decrypt every secret of the project, so `member add` asks you first. At a terminal it shows the project, the email, the role, and the fingerprint of the person's public key, and goes on only after you type the email. Verify the fingerprint with them over a trusted channel. In an organization's project it also shows the access that every member of the organization has, because a member keeps that access when the role given here is lower, and an owner or admin of the organization manages every project whatever the role is. In a review this is `organizationAccess`: `none`, `viewer` or `editor`, and `null` outside an organization. It needs an interactive terminal and refuses to run in CI. With `--json` alone it fails with `approval_required`: `--review` and `--desktop` are for [Relic Desktop](/guides/desktop-app), see [Confirming in Relic Desktop](#confirming-in-relic-desktop).
 
@@ -588,13 +591,31 @@ With `--json`, `member list` prints:
 
 `member remove` prints `{"status":"removed","projectId":"...","member":{"id":"...","email":"..."},"rotated":true}`. When a collaborator needs a paid share, `member add` without `--yes` fails with `invalid_option` and the [confirmation fields](#json-output) when Relic Desktop runs it.
 
-`member add` fails with `user_not_found` when no account has the email or the account has no encryption keys yet, and with `already_member` when the person already has access or the email is your own. Both come before you are asked. An email that finds nobody as it was typed is looked up in lowercase too, and the review shows the email of the account that was found. `member role` and `member remove` fail with `item_not_found` for someone who is not a collaborator.
+`member add` fails with `user_not_found` when no account has the email, the account has no encryption keys yet, or its owner hasn't allowed you. The answer is the same for all three, and says what the owner has to run. In an organization's project only its members can be added, so there the answer says to invite the person. It fails with `already_member` when the person already has access or the email is your own. Both come before you are asked. An email that finds nobody as it was typed is looked up in lowercase too, and the review shows the email of the account that was found. `member role` and `member remove` fail with `item_not_found` for someone who is not a collaborator.
 
 ```bash
 relic member list -p your-project-id --json
 relic member add alice@example.com
 relic member remove alice@example.com --yes
 ```
+
+`member allow`, `member allowed`, and `member disallow` manage who can find your own account by email. They need no project and work for every account with a session. Run `member allow` before a person outside your organizations and projects adds you to a project or shares an environment with you. Relic doesn't say whether that person has an account. You can allow up to 100 emails; one more fails with `limit_reached`.
+
+```bash
+relic member allow alice@example.com
+relic member allowed
+relic member disallow alice@example.com
+```
+
+`member allow --json` prints `{ "status": "allowed", "email": "alice@example.com", "hasKeys": true }` with the email in lowercase, as it is stored. `hasKeys` is `false` while your own account has no encryption keys. Nobody can share with you until you create them with `relic password set`, and in a terminal `member allow` says so. `member allowed --json` prints the newest first:
+
+```json
+{
+  "allowed": [{ "email": "alice@example.com", "allowedAt": "2026-12-21T00:00:00.000Z" }]
+}
+```
+
+`member disallow --json` prints `{ "status": "removed", "email": "alice@example.com" }`, and fails with `item_not_found` when the email isn't in your list. Shares that exist stay. A malformed email fails with `invalid_option`, and so does your own email with `member allow`.
 
 ### `relic org`
 

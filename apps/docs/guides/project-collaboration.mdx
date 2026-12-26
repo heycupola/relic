@@ -50,6 +50,23 @@ The collaborator must already have a Relic account with encryption keys set up. 
 | `d`       | Revoke collaborator        |
 | `Esc`     | Close the list             |
 
+### Who you can add
+
+You can add these people right away:
+
+- Members of an [organization](/guides/organizations) that you belong to
+- People who have access to a project you own, and owners of a project you have access to
+
+Everyone else first has to let you find their account. They run this with the email you sign in with, which has to be verified:
+
+```bash
+relic member allow <your email>
+```
+
+Until then Relic answers that there is no account you can share with. The answer is the same for an email without an account, for an account without encryption keys, and for an account that hasn't allowed you, so nobody can use it to check who has an account. If the person has no encryption keys yet, `relic member allow` tells them to create them with `relic password set`.
+
+`relic member allowed` lists the emails you have allowed, and `relic member disallow <email>` removes one. Removing an email doesn't end the shares you already have.
+
 ## Managing Collaborators from the CLI
 
 The same actions are available without the TUI:
@@ -58,6 +75,9 @@ The same actions are available without the TUI:
 relic member list [-p <project>] [--json]
 relic member add <email> [-p <project>] [--yes]
 relic member remove <email-or-share-id> [-p <project>] [--yes] [--no-rotate] [--json]
+relic member allow <email> [--json]
+relic member allowed [--json]
+relic member disallow <email> [--json]
 ```
 
 `member add` wraps the project key for the collaborator's public key. It shows the project, the email, the role, and the fingerprint of that key, and goes on only after you type the email. Verify the fingerprint with the person over a trusted channel first. The command needs an interactive terminal and refuses to run in CI, and with `--json` alone it fails with `approval_required`. If the project is already at its included share limit, Relic asks about the paid share too, and `--yes` answers that question ahead.

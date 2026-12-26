@@ -50,14 +50,15 @@ export function randomString(length = 6) {
   return result;
 }
 
-const createTestUser = async (
+export const createTestUser = async (
   t: ReturnType<typeof convexTest>,
   args: {
     hasKeys: boolean;
+    email?: string;
   },
 ): Promise<TestUser> => {
   const name = "name".concat(randomString());
-  const email = name.concat("@withrelic.com");
+  const email = args.email ?? name.concat("@withrelic.com");
 
   const now = Date.now();
   const userId = await t.run(async (ctx) => {
@@ -139,6 +140,21 @@ export async function getTestUsers(
 
     testUsers.push(user);
   }
+
+  // The suites model people who already work together, so everyone here has allowed everyone else.
+  // `key-lookup.test.ts` covers accounts that haven't.
+  await t.run(async (ctx) => {
+    for (const { userId } of testUsers) {
+      for (const other of testUsers) {
+        if (other.userId === userId) continue;
+        await ctx.db.insert("allowedKeyLookup", {
+          userId,
+          email: other.email.toLowerCase(),
+          createdAt: Date.now(),
+        });
+      }
+    }
+  });
 
   return testUsers;
 }

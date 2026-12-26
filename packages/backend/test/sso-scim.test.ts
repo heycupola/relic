@@ -254,6 +254,8 @@ async function createSharedProject(owner: TestAccount, collaborators: TestAccoun
     await importPublicKey(userKeys.publicKey),
   );
   for (const collaborator of collaborators) {
+    // The two aren't always in one organization.
+    await collaborator.asUser.mutation(api.user.allowKeyLookup, { email: owner.email });
     const share = await owner.asUser.action(api.projectShare.shareProject, {
       projectId,
       userEmail: collaborator.email,

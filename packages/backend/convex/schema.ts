@@ -392,6 +392,15 @@ export default defineSchema({
     lastSentAt: v.optional(v.number()),
     createdAt: v.number(),
   }).index("by_user", ["userId"]),
+  // The account `userId` lets the account with this verified email find it by email.
+  // `email` is stored in lowercase, whether or not an account has it.
+  allowedKeyLookup: defineTable({
+    userId: v.string(),
+    email: v.string(),
+    createdAt: v.number(),
+  })
+    .index("by_user", ["userId"])
+    .index("by_user_email", ["userId", "email"]),
   // A server-side collaborator removal (SCIM) cannot re-encrypt secrets, so it revokes
   // shares immediately and queues the project key rotation for the owner's device.
   pendingKeyRotation: defineTable({
