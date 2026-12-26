@@ -88,6 +88,16 @@ function invalidState(message: string): never {
   createError({ code: ErrorCode.INVALID_RESOURCE_STATE, message, severity: ErrorSeverity.Medium });
 }
 
+/** The marker tells a client to show the review again, whatever it does with the sentence. */
+function changedDuringReview(message: string): never {
+  createError({
+    code: ErrorCode.INVALID_RESOURCE_STATE,
+    message,
+    severity: ErrorSeverity.Medium,
+    metadata: { reviewChanged: true },
+  });
+}
+
 function requestNotFound(): never {
   createError({
     code: ErrorCode.REQUEST_NOT_FOUND,
@@ -1278,7 +1288,7 @@ export const approve = protectedMutation({
       invalidState("This approval was prepared for a different recipient key");
     }
     if (args.projectKeyVersion !== project.keyVersion) {
-      invalidState("The project key changed during review. Run approve again.");
+      changedDuringReview("The project key changed during review. Run approve again.");
     }
 
     const source = await resolveRequestedSource(ctx, project, request);
@@ -1295,7 +1305,7 @@ export const approve = protectedMutation({
       folderId !== args.folderId ||
       fingerprint !== args.sourceFingerprint
     ) {
-      invalidState("The selected secrets changed during review. Run approve again.");
+      changedDuringReview("The selected secrets changed during review. Run approve again.");
     }
 
     const expiresAt = Math.min(args.expiresAt, now + MAX_GRANT_DURATION_MS);
@@ -1342,9 +1352,23 @@ export const approve = protectedMutation({
 
 /** Approves a protected-environment read; any other active project member can approve it. */
 export const approveProtectedRead = protectedMutation({
-  args: { requestId: v.string(), expiresAt: v.number() },
+  args: {
+    requestId: v.string(),
+    expiresAt: v.number(),
+    // The location that the approver reviewed. Older CLIs send neither.
+    environmentId: v.optional(v.id("environment")),
+    folderId: v.optional(v.id("folder")),
+  },
   returns: v.object({ expiresAt: v.number() }),
-  handler: async (ctx: ProtectedMutationCtx, args: { requestId: string; expiresAt: number }) => {
+  handler: async (
+    ctx: ProtectedMutationCtx,
+    args: {
+      requestId: string;
+      expiresAt: number;
+      environmentId?: Id<"environment">;
+      folderId?: Id<"folder">;
+    },
+  ) => {
     const { request, project } = await loadRequestAsReviewer(
       ctx,
       args.requestId,
@@ -1388,6 +1412,13 @@ export const approveProtectedRead = protectedMutation({
 
     const source = await resolveRequestedSource(ctx, project, request);
     if (!source.ok) invalidState(`${source.problem}. Deny this request or fix the source first.`);
+    // A request holds names, and a rename during the review can point them at another location.
+    if (
+      (args.environmentId !== undefined || args.folderId !== undefined) &&
+      (source.environment._id !== args.environmentId || source.folder?._id !== args.folderId)
+    ) {
+      changedDuringReview("The requested location changed during review. Run approve again.");
+    }
     if (!isEnvironmentProtected(source.environment)) {
       invalidState("This environment is no longer protected. Deny this request instead.");
     }
