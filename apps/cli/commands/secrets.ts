@@ -40,6 +40,7 @@ import { type Profile, projectProfile, readProfile } from "../lib/profiles";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
+import * as ui from "../lib/ui";
 
 const SCOPES: SecretScope[] = ["client", "server", "shared"];
 
@@ -180,28 +181,32 @@ export async function listProfileSecretNames(
   };
 }
 
-function renderSecretNames(result: SecretNamesResult): void {
+/** The names in a table, then one line that counts them and says where they are. */
+export function renderSecretNames(result: SecretNamesResult, to: ui.Printer = ui.out): void {
   const location = result.folder ? `${result.environment}/${result.folder}` : result.environment;
-  const profile = result.profile ? pc.dim(` · profile ${result.profile}`) : "";
-  const count = result.secrets.length;
-  console.log(
-    `${pc.bold(location)}${profile} ${pc.dim(`· ${count} secret${count !== 1 ? "s" : ""}`)}`,
-  );
-
-  if (count === 0) return;
-  console.log();
-
-  const width = Math.max(...result.secrets.map((s) => s.name.length));
-  for (const secret of result.secrets) {
-    const folder = secret.folder && !result.folder ? `${secret.folder}/` : "";
-    const source =
-      secret.source !== undefined
-        ? pc.dim(` ← ${folder}${secret.source}`)
-        : folder
-          ? pc.dim(` ${folder}`)
-          : "";
-    console.log(`  ${secret.name.padEnd(width)}  ${pc.dim(secret.scope)}${source}`);
+  if (result.secrets.length === 0) {
+    const profile = result.profile ? `, profile "${result.profile}"` : "";
+    to.note(`No secrets in "${location}"${profile}`);
+    return;
   }
+  const where = result.profile ? `${location}, profile ${result.profile}` : location;
+
+  // A listing of one folder does not repeat the folder on every row.
+  const folderOf = (secret: SecretNameEntry) => (result.folder ? null : secret.folder);
+  const columns: ui.Column[] = [{ header: "NAME" }, { header: "SCOPE", style: pc.dim }];
+  if (result.profile) columns.push({ header: "SOURCE", style: pc.dim });
+  else if (result.secrets.some(folderOf)) columns.push({ header: "FOLDER", style: pc.dim });
+
+  to.table(
+    columns,
+    result.secrets.map((secret) => [
+      secret.name,
+      secret.scope,
+      [folderOf(secret), secret.source].filter(Boolean).join("/"),
+    ]),
+  );
+  to.blank();
+  to.hint(`${ui.plural(result.secrets.length, "secret")} in ${where}`);
 }
 
 export default async function secrets(options: SecretsOptions) {
@@ -213,7 +218,7 @@ export default async function secrets(options: SecretsOptions) {
       printJsonError(code, message);
     } else {
       spinner?.stop();
-      console.error(pc.red(message));
+      ui.err.fail(message.replace(/^Error: /, ""));
     }
     return exitWithTelemetry(1);
   };
@@ -584,7 +589,7 @@ export async function secretsSet(
 
     const value = await readSecretValue(key, target.location, deps.terminal);
     if (value === undefined) {
-      console.error(pc.dim("Cancelled"));
+      ui.err.note("Cancelled");
       return;
     }
     validateSecretValue(value);
@@ -633,14 +638,14 @@ export async function secretsSet(
       });
       return;
     }
-    spinner.succeed(pc.green(`${existing ? "Updated" : "Created"} ${key} in ${target.location}`));
+    spinner.succeed(`${existing ? "Updated" : "Created"} ${key} in "${target.location}"`);
   } catch (err) {
     const failure = toSecretsFailure(err);
     if (json) {
       spinner.stop();
       printJsonError(failure.code, failure.message);
     } else {
-      spinner.fail(pc.red(failure.message));
+      spinner.fail(failure.message);
     }
     await deps.exit(1);
   }
@@ -675,7 +680,7 @@ export async function secretsGet(
         `Print the value of ${key} in ${target.location} to this terminal?`,
       );
       if (!confirmed) {
-        console.error(pc.dim("Cancelled"));
+        ui.err.note("Cancelled");
         return;
       }
     }
@@ -706,7 +711,7 @@ export async function secretsGet(
     if (json) {
       printJsonError(failure.code, failure.message);
     } else {
-      console.error(pc.red(failure.message));
+      ui.err.fail(failure.message);
     }
     await deps.exit(1);
   }
@@ -743,7 +748,7 @@ export async function secretsDelete(
         `Delete ${key} from ${target.location}? You can restore it from history.`,
       );
       if (!confirmed) {
-        console.error(pc.dim("Cancelled"));
+        ui.err.note("Cancelled");
         return;
       }
     }
@@ -762,14 +767,14 @@ export async function secretsDelete(
       });
       return;
     }
-    spinner.succeed(pc.green(`Deleted ${key} from ${target.location}`));
+    spinner.succeed(`Deleted ${key} from "${target.location}"`);
   } catch (err) {
     const failure = toSecretsFailure(err);
     if (json) {
       spinner.stop();
       printJsonError(failure.code, failure.message);
     } else {
-      spinner.fail(pc.red(failure.message));
+      spinner.fail(failure.message);
     }
     await deps.exit(1);
   }
@@ -790,7 +795,9 @@ export function registerSecretsCommands(program: Command): void {
     .option("--json", "Output machine-readable JSON")
     .action(async (options: SecretsOptions) => {
       if (!options.environment) {
-        console.error(pc.red("Error: -e, --environment is required"));
+        ui.err.fail(
+          "Missing option -e, --environment <name>. Run `relic secrets --help` for usage.",
+        );
         await exitWithTelemetry(1);
       }
       await secrets(options);

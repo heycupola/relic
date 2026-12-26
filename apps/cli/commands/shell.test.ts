@@ -183,7 +183,7 @@ describe("shell command", () => {
     exitSpy = spyOn(process, "exit").mockImplementation(() => {
       throw new Error("process.exit");
     });
-    errorSpy = spyOn(console, "error").mockImplementation(() => {});
+    errorSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
   });
 
   afterEach(() => {
@@ -219,7 +219,7 @@ describe("shell command", () => {
 
     expect(exitSpy).toHaveBeenCalledWith(1);
     expect(stderr()).toContain("Already inside a relic shell");
-    expect(stderr()).toContain("staging");
+    expect(stderr()).toContain('relic shell ("staging").');
     expect(stderr()).toContain("--force");
     expect(mockTrackEvent).not.toHaveBeenCalled();
   });

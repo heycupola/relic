@@ -7,6 +7,7 @@ import {
 import { createLogger, trackEvent } from "@repo/logger";
 import { useCallback, useState } from "react";
 import { useUser } from "../context";
+import { useTaskQueue } from "./useTaskQueue";
 
 const logger = createLogger("tui");
 
@@ -26,27 +27,31 @@ export function useChangePassword({
   onLocalSaveFailed,
 }: UseChangePasswordOptions) {
   const { user } = useUser();
+  const { showProgress, cancelTask } = useTaskQueue();
   const [isChanging, setIsChanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
+  // The form says why a try failed, so the progress goes without a result of its own.
   const fail = (message: string) => {
+    cancelTask();
     setIsChanging(false);
     setError(message);
   };
 
   const changePassword = async (currentPassword: string, newPassword: string) => {
     if (!encryptedPrivateKey || !salt) {
-      setError("Unable to change password: encryption keys not found");
+      setError("Your encryption keys could not be found.");
       return;
     }
 
     if (currentPassword === newPassword) {
-      setError("New password must be different from current password");
+      setError("The new password is the same as the current one.");
       return;
     }
 
     setError(null);
     setIsChanging(true);
+    showProgress("Changing password...");
 
     let privateKey: CryptoKey;
     try {
@@ -67,7 +72,7 @@ export function useChangePassword({
       );
     } catch (err) {
       logger.error("Failed to rewrap private key:", err);
-      fail("Failed to encrypt with new password");
+      fail("Could not encrypt your key with the new password.");
       return;
     }
 
@@ -75,7 +80,7 @@ export function useChangePassword({
       await updatePassword({ encryptedPrivateKey: newEncryptedPrivateKey, salt: newSalt });
     } catch (err) {
       logger.error("Failed to update password on backend:", err);
-      fail("Failed to save new password");
+      fail("Could not save the new password.");
       return;
     }
 
@@ -89,9 +94,10 @@ export function useChangePassword({
       await clearPassword().catch((clearError: unknown) => {
         logger.error("Failed to clear stale local password:", clearError);
       });
+      cancelTask();
       setIsChanging(false);
       onLocalSaveFailed(
-        "Password changed, but it couldn't be saved on this device. Unlock with your new password.",
+        "Password changed, but it could not be saved on this device. Unlock with your new password.",
       );
       return;
     }

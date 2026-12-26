@@ -12,64 +12,35 @@ import { printJson, printJsonError } from "../lib/json";
 import { loadProjectTree, type ProjectWithDetails } from "../lib/projects";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 
-const TREE = {
-  BRANCH: "├── ",
-  LAST_BRANCH: "└── ",
-  VERTICAL: "│   ",
-  EMPTY: "    ",
-} as const;
+/** A project's exceptions, beside its name: where it lives if not with you, and if it is archived. */
+function projectLabel(project: ProjectWithDetails): string {
+  const badges = [
+    project.organizationName ?? (project.isShared ? "shared" : null),
+    project.isArchived ? "archived" : null,
+  ].filter(Boolean);
+  const name = project.isArchived ? pc.dim(project.name) : pc.bold(project.name);
+  return badges.length > 0 ? `${name}${ui.GUTTER}${pc.dim(badges.join(", "))}` : name;
+}
 
-function renderProjectTree(projects: ProjectWithDetails[]): void {
+/** One tree for each project: its environments, and their folders. */
+export function renderProjectTree(projects: ProjectWithDetails[], to: ui.Printer = ui.out): void {
   if (projects.length === 0) {
-    console.log(pc.dim("No projects found"));
-    console.log(pc.dim("Run `relic` to open the TUI and create a project"));
+    to.note("No projects yet. Run `relic` to open the terminal UI and create one.");
     return;
   }
 
-  console.log(pc.bold("Your Projects"));
-  console.log();
-
-  for (let projectIndex = 0; projectIndex < projects.length; projectIndex++) {
-    const project = projects[projectIndex]!;
-    const isLastProject = projectIndex === projects.length - 1;
-    const projectPrefix = isLastProject ? TREE.LAST_BRANCH : TREE.BRANCH;
-    const childPrefix = isLastProject ? TREE.EMPTY : TREE.VERTICAL;
-
-    const badges: string[] = [];
-    if (project.organizationName) badges.push(project.organizationName);
-    else if (project.isShared) badges.push("shared");
-    if (project.isArchived) badges.push("archived");
-    const badgeText = badges.length > 0 ? pc.dim(` (${badges.join(", ")})`) : "";
-
-    const projectName = project.isArchived ? pc.dim(project.name) : pc.bold(project.name);
-
-    console.log(`${pc.dim(projectPrefix)}${projectName}${badgeText}`);
-
-    for (let envIndex = 0; envIndex < project.environments.length; envIndex++) {
-      const env = project.environments[envIndex]!;
-      const isLastEnv = envIndex === project.environments.length - 1;
-      const envPrefix = isLastEnv ? TREE.LAST_BRANCH : TREE.BRANCH;
-      const envChildPrefix = isLastEnv ? TREE.EMPTY : TREE.VERTICAL;
-
-      const envColor = env.color || "white";
-      const colorFn =
-        envColor in pc
-          ? (pc as unknown as Record<string, (s: string) => string>)[envColor]!
-          : (s: string) => s;
-      console.log(`${pc.dim(childPrefix)}${pc.dim(envPrefix)}${colorFn(env.name)}`);
-
-      for (let folderIndex = 0; folderIndex < env.folders.length; folderIndex++) {
-        const folder = env.folders[folderIndex]!;
-        const isLastFolder = folderIndex === env.folders.length - 1;
-        const folderPrefix = isLastFolder ? TREE.LAST_BRANCH : TREE.BRANCH;
-
-        console.log(
-          `${pc.dim(childPrefix)}${pc.dim(envChildPrefix)}${pc.dim(folderPrefix)}${pc.dim(`${folder.name}/`)}`,
-        );
-      }
-    }
-  }
+  projects.forEach((project, index) => {
+    if (index > 0) to.blank();
+    to.tree({
+      label: projectLabel(project),
+      children: project.environments.map((env) => ({
+        label: env.name,
+        children: env.folders.map((folder) => ({ label: pc.dim(`${folder.name}/`) })),
+      })),
+    });
+  });
 }
 
 export interface ProjectsOptions {
@@ -148,7 +119,7 @@ export default async function projects(options: ProjectsOptions = {}) {
     if (json) {
       printJsonError("failed", message);
     } else {
-      spinner?.fail(pc.red(`Error: ${message}`));
+      spinner?.fail(message);
     }
     await exitWithTelemetry(1);
   }

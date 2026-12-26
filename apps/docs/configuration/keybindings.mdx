@@ -1,145 +1,156 @@
 ---
-title: Keybindings & Themes
-description: Keyboard shortcuts and visual appearance of the Relic TUI.
+title: Keybindings
+description: Keyboard shortcuts of the Relic TUI.
 ---
-
-## Keybindings
 
 Keybinding customization is not available yet. The shortcuts below are built into the TUI.
 
+The bottom line of each screen lists a few keys. The [command palette](/guides/tui#command-palette) lists every command the screen has, with its key. To change the colors, see [Themes](/configuration/themes).
+
 <Note>
-  `⌥` is the Option key on macOS (Alt on Linux). Full Vim bindings for the secret editor are planned
-  for a future release.
+  `⌥` is the Option key on macOS (Alt on Linux and Windows). It works only in terminals that send it
+  as Meta, so every `⌥` shortcut has an alternative.
 </Note>
 
-## Global
+## Lists
 
-| Key                    | Action             |
-| ---------------------- | ------------------ |
-| `j` / `k` or `↑` / `↓` | Move up / down     |
-| `Enter`                | Select             |
-| `Esc` / `Backspace`    | Go back            |
-| `g`                    | Open web dashboard |
-| `?`                    | Command palette    |
-| `q`                    | Quit               |
+These keys work on the home screen and in a project.
+
+| Key                        | Action              |
+| -------------------------- | ------------------- |
+| `j` / `k` or `↑` / `↓`     | Move down / up      |
+| `Enter` / `l` / `→`        | Open                |
+| `/`                        | Filter the list     |
+| `Ctrl+P` / `Ctrl+K` / `?`  | Command palette     |
+| `g`                        | Open web dashboard  |
+| `q`                        | Quit                |
+
+While you type a filter:
+
+| Key       | Action                                 |
+| --------- | -------------------------------------- |
+| `↑` / `↓` | Move                                   |
+| `Enter`   | Keep the filter and return to the list |
+| `Esc`     | Clear the filter                       |
+
+`Esc` also clears a filter you kept.
 
 ## Home
 
-| Key      | Action          |
-| -------- | --------------- |
-| `n`      | Create project  |
-| `u`      | Rename project  |
-| `d`      | Archive project |
-| `p`      | Change password |
-| `Ctrl+L` | Logout          |
+| Key      | Action                                             |
+| -------- | -------------------------------------------------- |
+| `n`      | Create project (`Tab` picks the organization)      |
+| `u`      | Rename project                                     |
+| `d`      | Archive project                                    |
+| `p`      | Change password                                    |
+| `Ctrl+L` | Log out                                            |
 
-## Environments
+## Project
 
-| Key                 | Action                   |
-| ------------------- | ------------------------ |
-| `Enter` / `l` / `→` | Open environment         |
-| `n`                 | Create environment       |
-| `u`                 | Rename environment       |
-| `r`                 | Set rotation policy                               |
-| `R`                 | Complete pending key rotation (when pending)      |
-| `a`                 | Give waiting organization members access          |
-| `d`                 | Delete environment                                |
-| `c`                 | Manage collaborators     |
-| `v`                 | Toggle secret visibility |
+| Key                             | Action                                                |
+| ------------------------------- | ----------------------------------------------------- |
+| `Esc`                           | Clear the filter, then go back                        |
+| `h` / `←` / `Backspace`         | Go back                                               |
+| `c`                             | Manage collaborators                                  |
+| `a`                             | Give waiting organization members access              |
+| `R`                             | Complete a pending key rotation                       |
 
-## Folders
+### Environments
 
-| Key                 | Action                          |
-| ------------------- | ------------------------------- |
-| `Enter` / `l` / `→` | Open folder                     |
-| `n`                 | Create folder                   |
-| `u`                 | Rename folder                   |
-| `r`                 | Set environment rotation policy |
-| `d`                 | Delete folder                   |
-| `⌥i`                | Bulk import secrets             |
-| `v`                 | Toggle secret visibility        |
+| Key | Action              |
+| --- | ------------------- |
+| `n` | Create environment  |
+| `u` | Rename environment  |
+| `d` | Delete environment  |
+| `r` | Set rotation policy |
 
-## Secrets
+### Folders and secrets
 
-| Key  | Action                                  |
-| ---- | --------------------------------------- |
-| `y`  | Copy value to the clipboard             |
-| `Y`  | Copy as `KEY=value`                     |
-| `t`  | Open secret history                     |
-| `r`  | Set secret rotation policy              |
-| `d`  | Delete secret                           |
-| `v`  | Toggle show / hide values               |
-| `⌥i` | Bulk import secrets                     |
+These keys work inside an environment. `n` and `u` don't apply inside a folder.
+
+| Key               | Action                                                                    |
+| ----------------- | ------------------------------------------------------------------------- |
+| `e` / `⌥i` / `⌥u` | Edit secrets                                                              |
+| `v`               | Show or hide values                                                       |
+| `n`               | Create folder                                                             |
+| `u`               | Rename folder                                                             |
+| `d`               | Delete the selected folder or secret                                      |
+| `r`               | Set the secret's rotation policy, or the environment's when on a folder   |
+| `y`               | Copy value to the clipboard                                               |
+| `Y`               | Copy as `KEY=value`                                                       |
+| `t`               | Open secret history                                                       |
 
 Copied values are cleared from the clipboard after 30 seconds, unless you copied something else in
 the meantime. Over SSH, copying uses OSC 52, so your terminal must allow clipboard access.
 
-## Rotation Policy Input
+## Secrets editor
 
-| Key     | Action                                    |
-| ------- | ----------------------------------------- |
-| `Enter` | Save the interval in days (`0` clears it) |
-| `Esc`   | Cancel                                    |
-
-## Secret History Modal
-
-| Key                 | Action                      |
-| ------------------- | --------------------------- |
-| `j` / `k`           | Navigate versions           |
-| `r` / `Enter`       | Restore the selected version |
-| `y` / `n`           | Confirm / cancel restore    |
-| `Esc` / `h`         | Close                       |
-
-Values are masked unless secret visibility is on (`v`). See [Secret History](/guides/secret-history).
-
-## Bulk Import Editor
-
-| Key                            | Action                          |
-| ------------------------------ | ------------------------------- |
-| `Ctrl+T` / `⌥j`                | Toggle format (env / JSON)      |
-| `Ctrl+S` / `⌥s`                | Save                            |
-| `Shift` + arrows / `Home`/`End` | Select text                    |
-| `Ctrl+A`                       | Select all                      |
-| `⌥c` / `⌘c` / `Ctrl+Shift+C`   | Copy selection                  |
-| `Ctrl+X`                       | Cut selection                   |
-| `Ctrl+Z`                       | Undo                            |
-| `Ctrl+Y` / `Ctrl+Shift+Z`      | Redo                            |
-| `Home` / `End`                 | Start / end of line             |
-| `Tab`                          | Insert two spaces               |
-| `Esc`                          | Cancel                          |
+| Key                             | Action                      |
+| ------------------------------- | --------------------------- |
+| `Ctrl+S` / `⌥s` / `⌥Enter`      | Save                        |
+| `Ctrl+T` / `⌥j`                 | Switch between .env and JSON |
+| `Shift` + arrows / `Home`/`End` | Select text                 |
+| `Ctrl+A`                        | Select all                  |
+| `⌥c` / `⌘c` / `Ctrl+Shift+C`    | Copy selection              |
+| `Ctrl+X`                        | Cut selection               |
+| `Ctrl+Z`                        | Undo                        |
+| `Ctrl+Y` / `Ctrl+Shift+Z`       | Redo                        |
+| `Home` / `End`                  | Start / end of line         |
+| `Tab`                           | Indent by two spaces        |
+| `Esc`                           | Close without saving        |
 
 `Ctrl+C` still quits Relic. `⌘c` only reaches the editor in terminals that support the kitty
 keyboard protocol. To copy text from anywhere else in the TUI, select it with the mouse as usual.
 
-## Collaborator Modal
+## Secret history
 
-| Key       | Action              |
-| --------- | ------------------- |
-| `n`       | Add collaborator    |
-| `j` / `k` | Navigate list       |
+| Key           | Action                       |
+| ------------- | ---------------------------- |
+| `j` / `k`     | Move through the versions    |
+| `r` / `Enter` | Restore the selected version |
+| `y` / `n`     | Confirm / cancel the restore |
+| `Esc` / `h`   | Close                        |
+
+Values are masked unless secret visibility is on (`v`). See [Secret History](/guides/secret-history).
+
+## Collaborators
+
+| Key       | Action                                                   |
+| --------- | -------------------------------------------------------- |
+| `j` / `k` | Move through the list                                    |
+| `n`       | Add collaborator                                         |
 | `e`       | Switch between viewer and editor (organization projects) |
-| `d`       | Revoke collaborator |
-| `Esc`     | Close               |
+| `d`       | Revoke collaborator                                      |
+| `Esc`     | Close                                                    |
 
-### Revoke Confirmation
+When you revoke someone, Relic asks how:
 
-| Key         | Action                   |
-| ----------- | ------------------------ |
-| `Enter`     | Revoke with key rotation |
-| `s`         | Revoke only              |
-| `n` / `Esc` | Cancel                   |
+| Key         | Action                    |
+| ----------- | ------------------------- |
+| `y`         | Revoke and rotate the key |
+| `s`         | Revoke only               |
+| `n` / `Esc` | Cancel                    |
 
-## Delete Confirmation
+## Dialogs
 
-| Key         | Action         |
-| ----------- | -------------- |
-| `y`         | Confirm delete |
-| `n` / `Esc` | Cancel         |
+| Dialog                                | Key         | Action                                                  |
+| ------------------------------------- | ----------- | ------------------------------------------------------- |
+| Name or rotation policy               | `Enter`     | Save (`0` clears a rotation policy)                     |
+|                                       | `Esc`       | Cancel                                                  |
+| Delete, archive, log out, give access | `y`         | Confirm                                                 |
+|                                       | `n` / `Esc` | Cancel                                                  |
+| Command palette, themes               | `↑` / `↓`   | Move                                                    |
+|                                       | `Enter`     | Select                                                  |
+|                                       | `Esc`       | Close                                                   |
 
-## Theme
+## Login and password
 
-The TUI uses a single built-in dark theme inspired by Tokyo Night. Theme customization is not available yet.
-
-<Note>
-  Custom themes, additional color schemes, and light mode are planned for a future release.
-</Note>
+| Screen    | Key                 | Action                                      |
+| --------- | ------------------- | ------------------------------------------- |
+| Login     | `Enter`             | Log in, then open the link in your browser  |
+|           | `Esc`               | Cancel the login                            |
+|           | `q`                 | Quit, before a login has started            |
+| Password  | `Enter`             | Continue                                    |
+|           | `Tab` / `Shift+Tab` | Next / previous field                       |
+|           | `Ctrl+V`            | Show or hide the password                   |
+|           | `Ctrl+L`            | Log out (when you set up or enter it)       |

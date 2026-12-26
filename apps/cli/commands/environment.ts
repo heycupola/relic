@@ -1,7 +1,5 @@
-import * as p from "@clack/prompts";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import pc from "picocolors";
 import { printJson } from "../lib/json";
 import {
   confirmAction,
@@ -14,6 +12,7 @@ import {
   reportResourceError,
   resolveEnvironment,
 } from "../lib/resources";
+import * as ui from "../lib/ui";
 
 export interface EnvironmentCreateOptions {
   project?: string;
@@ -53,7 +52,7 @@ export async function environmentCreate(
       printJson({ id: created.id, name: environmentName, projectId });
       return;
     }
-    spinner.succeed(pc.green(`Created environment "${environmentName}" (${created.id})`));
+    spinner.succeed(`Created environment "${environmentName}" (${created.id})`);
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -86,7 +85,7 @@ export async function environmentRename(
       printJson({ id: environment.id, name: environmentName, projectId });
       return;
     }
-    spinner.succeed(pc.green(`Renamed environment "${environment.name}" to "${environmentName}"`));
+    spinner.succeed(`Renamed environment "${environment.name}" to "${environmentName}"`);
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -115,7 +114,7 @@ export async function environmentDelete(
       deps,
     );
     if (!confirmed) {
-      p.cancel("Cancelled. Nothing was deleted.");
+      ui.out.note("Cancelled. Nothing was deleted.");
       return;
     }
 
@@ -133,7 +132,7 @@ export async function environmentDelete(
       });
       return;
     }
-    spinner.succeed(pc.green(`Deleted environment "${environment.name}"`));
+    spinner.succeed(`Deleted environment "${environment.name}"`);
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }

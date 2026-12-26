@@ -3,11 +3,13 @@ import { isatty } from "node:tty";
 import type { Command } from "commander";
 import { type Connection, ConnectError, connectionFor, connectionPrompt } from "../lib/connect";
 import { runNativeConnection } from "../lib/connect-native";
+import * as ui from "../lib/ui";
 import { assessVaultItem } from "../lib/vault-health";
 import type { VaultRecord } from "../lib/vault-store";
 
 const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
 const USAGE = "Expected only `relic connect <id>` with a personal vault item UUID.";
+const CANCELLED = "Cancelled. Nothing was opened.";
 const TERMINAL_REQUIRED = "Connect requires a local, interactive macOS or Linux terminal.";
 const DISALLOWED = [
   "RELIC_API_KEY",
@@ -95,7 +97,7 @@ export async function connect(id: string, deps: ConnectDeps): Promise<void> {
     const answer = terminal.reply(
       `\n${connectionPrompt(target)}\nType "connect" to proceed once: `,
     );
-    if (answer !== "connect\n") throw new ConnectError("Cancelled.");
+    if (answer !== "connect\n") throw new ConnectError(CANCELLED);
     checkExpiry(item, deps.now());
     await deps.run(target, terminal.fd);
   } finally {
@@ -133,7 +135,9 @@ export function registerConnectCommands(program: Command): void {
           run: runNativeConnection,
         });
       } catch (err) {
-        console.error(connectFailure(err));
+        const message = connectFailure(err);
+        if (message === CANCELLED) ui.err.note(message);
+        else ui.err.fail(message);
         process.exitCode = 1;
       }
     });

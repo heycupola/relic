@@ -3,6 +3,7 @@ import type { ConvexHttpClient } from "convex/browser";
 import pc from "picocolors";
 import { formatRelativeTime, parseVersion } from "./history";
 import type { SecretScope } from "./types";
+import * as ui from "./ui";
 
 export const MAX_TIMELINE_RESTORE = 100;
 
@@ -272,86 +273,61 @@ export function summarizeTimeline(plan: TimelinePlan): TimelineSummary {
   return summary;
 }
 
-function colorStatus(status: TimelineStatus, text: string): string {
-  switch (status) {
-    case "changed":
-    case "removed":
-      return pc.yellow(text);
-    case "unavailable":
-      return pc.red(text);
-    case "added":
-    case "renamed":
-      return pc.cyan(text);
-    case "unchanged":
-      return pc.dim(text);
-  }
-}
-
 export function restoreCommand(plan: TimelinePlan, keys: string[]): string {
   const folder = plan.folderName ? ` -f ${plan.folderName}` : "";
   return `relic timeline -e ${plan.environmentName}${folder} --at ${new Date(plan.at).toISOString()} --restore ${keys.join(",")}`;
 }
 
 /** Names and metadata only; unchanged secrets are counted, not listed. */
-export function formatTimelinePlan(plan: TimelinePlan, now = Date.now()): string[] {
-  const when = new Date(plan.at).toISOString();
-  const lines = [
-    "",
-    `  ${pc.bold(locationLabel(plan))} ${pc.dim(`compared with ${when} (${formatRelativeTime(plan.at, now)})`)}`,
-    "",
-  ];
-
-  const rows = plan.items
-    .filter((item) => item.status !== "unchanged")
-    .map((item) => ({
-      item,
-      cells: [item.status, item.key, atTargetLabel(item), restoreLabel(item), itemNote(item)],
-    }));
-
-  if (rows.length === 0) {
-    lines.push(pc.dim("  Nothing differs from retained history at that time."));
-  } else {
-    const header = ["STATUS", "KEY", "AT TARGET", "RESTORE", "NOTE"];
-    const widths = header.map((title, column) =>
-      Math.max(title.length, ...rows.map((row) => row.cells[column]!.length)),
-    );
-    const pad = (cells: string[]) =>
-      cells.map((cell, column) =>
-        column === cells.length - 1 ? cell : cell.padEnd(widths[column]!),
-      );
-    lines.push(pc.dim(`  ${pad(header).join("  ")}`));
-    for (const { item, cells } of rows) {
-      const [status, ...rest] = pad(cells);
-      lines.push(`  ${colorStatus(item.status, status!)}  ${rest.join("  ")}`);
-    }
-  }
-
+export function renderTimelinePlan(
+  plan: TimelinePlan,
+  now = Date.now(),
+  to: ui.Printer = ui.out,
+): void {
+  const since = `${new Date(plan.at).toISOString()} (${formatRelativeTime(plan.at, now)})`;
+  const where = locationLabel(plan);
   const summary = summarizeTimeline(plan);
-  const parts = (["changed", "removed", "renamed", "unavailable", "added", "unchanged"] as const)
+  const counts = (["changed", "removed", "renamed", "unavailable", "added", "unchanged"] as const)
     .filter((status) => summary[status] > 0)
-    .map((status) => `${summary[status]} ${status}`);
-  lines.push("");
-  lines.push(pc.dim(`  ${parts.length > 0 ? parts.join(" · ") : "No secrets"}`));
+    .map((status) => `${summary[status]} ${status}`)
+    .join(" · ");
+  const differing = plan.items.filter((item) => item.status !== "unchanged");
+
+  if (differing.length === 0) {
+    to.note(`Nothing differs in "${where}" since ${since}`);
+    to.detail(counts || "No secrets");
+  } else {
+    to.table(
+      [
+        { header: "STATUS" },
+        { header: "KEY" },
+        { header: "AT TARGET" },
+        { header: "RESTORE" },
+        { header: "NOTE", style: pc.dim },
+      ],
+      differing.map((item) => [
+        item.status,
+        item.key,
+        atTargetLabel(item),
+        restoreLabel(item),
+        itemNote(item),
+      ]),
+    );
+    to.blank();
+    to.hint(`${counts} in ${where} since ${since}`);
+  }
 
   const restorable = plan.items.filter((item) => item.restorable).map((item) => item.key);
   if (!plan.canRestore) {
-    lines.push(pc.dim("  Read-only: only the project owner can restore secrets."));
+    to.hint("Read-only. Only the project owner can restore secrets.");
   } else if (restorable.length > 0) {
-    lines.push(pc.dim("  Restore a reviewed selection with:"));
-    lines.push(pc.dim(`  ${restoreCommand(plan, restorable)}`));
+    to.hint(`Restore a reviewed selection with \`${restoreCommand(plan, restorable)}\``);
   }
   if (summary.unavailable > 0) {
-    lines.push(
-      pc.dim(
-        "  Unavailable secrets can only be restored from a version you pick: --restore KEY@<version> (see relic history KEY).",
-      ),
+    to.hint(
+      `History keeps the last ${plan.retentionLimit} versions. Unavailable secrets can only be restored from a version you pick with --restore KEY@<version>. See the versions with \`relic history KEY\`.`,
     );
   }
-  lines.push(
-    pc.dim(`  Values are never shown. History keeps the last ${plan.retentionLimit} versions.`),
-  );
-  lines.push("");
-  return lines;
 }
 
 function versionJson(version: TimelineVersion) {
@@ -475,24 +451,27 @@ export function resolveRestoreSelection(
   );
 }
 
-export function formatRestoreReview(plan: TimelinePlan, selections: TimelineSelection[]): string[] {
-  const width = Math.max(...selections.map((selection) => selection.key.length));
-  return [
-    "",
-    `  ${pc.bold(`Restore in ${locationLabel(plan)}`)} ${pc.dim(`to the state at ${new Date(plan.at).toISOString()}`)}`,
-    "",
-    ...selections.map((selection) => {
-      const action = selection.explicit
-        ? pc.yellow("explicit version; not proven to be the value at that time")
+export function renderRestoreReview(
+  plan: TimelinePlan,
+  selections: TimelineSelection[],
+  to: ui.Printer = ui.out,
+): void {
+  to.table(
+    [{ header: "KEY" }, { header: "VERSION" }, { header: "ACTION" }],
+    selections.map((selection) => [
+      selection.key,
+      `v${selection.version}`,
+      selection.explicit
+        ? "explicit version; not proven to be the value at that time"
         : selection.wasDeleted
           ? "recreate the deleted secret"
-          : "replace the current value";
-      return `    ${selection.key.padEnd(width)}  v${selection.version}  ${action}`;
-    }),
-    "",
-    pc.dim("  All selected secrets are restored together, or none are."),
-    "",
-  ];
+          : "replace the current value",
+    ]),
+  );
+  to.blank();
+  to.hint(
+    `In ${locationLabel(plan)}, to the state at ${new Date(plan.at).toISOString()}. All selected secrets are restored together, or none are.`,
+  );
 }
 
 export function createTimelineApi(withClient: WithClient) {

@@ -1,0 +1,77 @@
+---
+title: Themes
+description: Choose the colors of the Relic TUI, and a dark or light look.
+---
+
+A theme sets the colors of the [TUI](/guides/tui). Each one has a dark and a light look, and Relic uses the one that fits your terminal.
+
+| ID           | Name                                 |
+| ------------ | ------------------------------------ |
+| `relic`      | Relic (default)                      |
+| `system`     | System, your terminal's own colors   |
+| `catppuccin` | Catppuccin                           |
+| `github`     | GitHub                               |
+| `gruvbox`    | Gruvbox                              |
+| `nord`       | Nord                                 |
+| `rosepine`   | Rosé Pine                            |
+| `tokyonight` | Tokyo Night                          |
+
+System takes its background, text, and accent colors from your terminal. If the terminal doesn't report them, System looks like the Relic theme.
+
+## Switch in the TUI
+
+1. Press `Ctrl+P` on the home screen or in a project.
+2. Choose **Switch theme**.
+3. Move through the list. The page behind it previews each theme.
+4. Press `Enter` to keep the highlighted theme, or `Esc` to go back to the one you had.
+
+## Switch from the shell
+
+```bash
+relic theme                      # Show the current theme and list the others
+relic theme nord                 # Use a theme
+relic theme --mode light         # Always use the light look
+relic theme nord --mode auto     # Set both
+```
+
+| Option          | Description                                              |
+| --------------- | -------------------------------------------------------- |
+| `[id]`          | Theme to use. Omit it to list the themes                 |
+| `--mode <mode>` | `auto`, `dark`, or `light`                               |
+| `--json`        | Print the choice and the available themes as JSON        |
+
+A TUI that is already open keeps its colors until you start it again.
+
+### Mode
+
+`auto` is the default. It follows the terminal, also when the terminal changes between dark and light while Relic is open. If the terminal doesn't say which one it is, Relic uses the dark look. `dark` and `light` stay the same whatever the terminal reports.
+
+System always uses the colors your terminal reports, so the mode changes it only when there are none.
+
+### JSON output
+
+With `--json`, the command prints the saved choice after any change, and every theme you can pick. `themes` is shortened here:
+
+```json
+{
+  "theme": "nord",
+  "mode": "auto",
+  "themes": [
+    { "id": "relic", "label": "Relic" },
+    { "id": "system", "label": "System" }
+  ]
+}
+```
+
+An unknown theme or mode exits with code `1` and changes nothing. With `--json`, an unknown theme is printed as `{"error": {"code": "invalid_option", "message": "..."}}`.
+
+## Where the choice is stored
+
+The theme and mode are saved in `tui.json` on this device:
+
+| Platform      | Path                       |
+| ------------- | -------------------------- |
+| macOS / Linux | `~/.config/relic/tui.json` |
+| Windows       | `%APPDATA%\relic\tui.json` |
+
+To go back to the defaults, delete the file.

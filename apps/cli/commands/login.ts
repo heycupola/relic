@@ -9,6 +9,7 @@ import { createLogger, trackEvent } from "@repo/logger";
 import pc from "picocolors";
 import ora from "../lib/spinner";
 import { exitWithTelemetry, recordLoginForOnboarding } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 
 const log = createLogger("cli");
 
@@ -43,7 +44,7 @@ export default async function login() {
     // Check if already logged in
     const sessionValidation = await validateSession();
     if (sessionValidation.isValid && !sessionValidation.isExpired) {
-      spinner.succeed(pc.green("Already logged in"));
+      spinner.succeed("Already logged in");
       return;
     }
 
@@ -59,16 +60,12 @@ export default async function login() {
         verificationUri = normalizeVerificationUri(code.verification_uri_complete);
 
         spinner.stop();
-        console.log();
-        console.log("Your verification code:");
-        console.log();
-        console.log(`  ${pc.bold(pc.green(formatCode(userCode)))}`);
-        console.log();
-        if (verificationUri) {
-          console.log(pc.dim(`Opening browser to: ${verificationUri}`));
-        }
-        console.log();
-        spinner.start("Waiting for authorization...");
+        // The person compares the code with the one in the browser, so it is the one bold thing.
+        ui.out.kv([
+          ["Code", pc.bold(formatCode(userCode))],
+          ["URL", verificationUri],
+        ]);
+        spinner.start("Waiting for approval in the browser...");
       },
       onStatusChange: (newStatus: DeviceAuthStatus) => {
         currentStatus = newStatus;
@@ -77,7 +74,7 @@ export default async function login() {
         currentStatus = "approved";
       },
       onError: (error: Error) => {
-        spinner.fail(pc.red(`Error: ${error.message}`));
+        spinner.fail(error.message);
         process.exit(1);
       },
     });
@@ -85,22 +82,22 @@ export default async function login() {
     if (result.success) {
       recordLoginForOnboarding();
       trackEvent("cli_login_completed", { success: true });
-      spinner.succeed(pc.green("Login successful!"));
+      spinner.succeed("Logged in");
     } else if (result.error) {
       trackEvent("cli_login_completed", { success: false, reason: currentStatus });
       if ((currentStatus as string) === "denied") {
-        spinner.fail(pc.red("Authorization denied"));
+        spinner.fail("Authorization denied");
       } else if ((currentStatus as string) === "expired") {
-        spinner.fail(pc.red("Code expired. Please try again."));
+        spinner.fail("The code expired. Run `relic login` again.");
       } else {
-        spinner.fail(pc.red(`Error: ${result.error.message}`));
+        spinner.fail(result.error.message);
       }
       await exitWithTelemetry(1);
     }
   } catch (err) {
     log.error("Login failed", err);
     trackEvent("cli_login_completed", { success: false });
-    spinner.fail(pc.red(err instanceof Error ? err.message : String(err)));
+    spinner.fail(err instanceof Error ? err.message : String(err));
     await exitWithTelemetry(1);
   }
 }

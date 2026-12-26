@@ -1,11 +1,11 @@
 import { existsSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { createLogger, trackEvent } from "@repo/logger";
-import pc from "picocolors";
 import { resolveProjectIdWithConfig } from "../lib/cli";
 import { buildChildEnv } from "../lib/env";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 import {
   failRun,
   getAuthMode,
@@ -70,17 +70,9 @@ export default async function shell(options: ShellOptions) {
 
   if (isInsideRelicShell() && !options.force) {
     const current = process.env.RELIC_ENVIRONMENT;
-    console.error();
-    console.error(
-      `  ${pc.red(pc.bold("Already inside a relic shell"))}${current ? pc.dim(` (${current})`) : ""}`,
+    ui.err.fail(
+      `Already inside a relic shell${current ? ` ("${current}")` : ""}. Type \`exit\` to leave it first, or pass --force to nest.`,
     );
-    console.error();
-    console.error(
-      pc.dim(
-        `  Type ${pc.white("exit")} to leave it first, or pass ${pc.white("--force")} to nest.`,
-      ),
-    );
-    console.error();
     await exitWithTelemetry(1);
   }
 
@@ -102,7 +94,7 @@ export default async function shell(options: ShellOptions) {
   try {
     const { secrets, count } = await loadSecrets(spinner, options, mode);
     secretCount = count;
-    spinner.succeed(pc.green(injectedMessage(count)));
+    spinner.succeed(injectedMessage(count));
 
     const projectId =
       mode === "service_token" ? undefined : await resolveProjectIdWithConfig(options.project);
@@ -114,12 +106,7 @@ export default async function shell(options: ShellOptions) {
       scope: options.scope,
     });
 
-    console.error(
-      pc.dim(
-        `  Entering relic shell for ${pc.white(options.environment)}. Type ${pc.white("exit")} to leave.`,
-      ),
-    );
-    console.error();
+    ui.err.detail(`Entering relic shell for "${options.environment}". Type \`exit\` to leave.`);
 
     // On macOS and Linux the shell replaces this process, so everything below the call only
     // runs on Windows, or when the shell could not be started.
@@ -130,8 +117,7 @@ export default async function shell(options: ShellOptions) {
     return failRun(spinner, err);
   }
 
-  console.error();
-  console.error(pc.dim(`  Left relic shell for ${options.environment}.`));
+  ui.err.note(`Left relic shell for "${options.environment}"`);
 
   trackEvent("cli_shell_completed", {
     secret_count: secretCount,

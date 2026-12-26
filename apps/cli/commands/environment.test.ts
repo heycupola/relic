@@ -239,6 +239,7 @@ describe("environmentDelete", () => {
     const declined = makeDeps(api, { confirm: async () => false });
     await environmentDelete("development", {}, declined.deps);
     expect(deleted).toEqual([]);
+    expect(output.join("\n")).toContain("Cancelled. Nothing was deleted.");
     expect(declined.confirms).toEqual(['Delete environment "development"?']);
 
     const accepted = makeDeps(api);

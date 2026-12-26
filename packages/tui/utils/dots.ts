@@ -22,6 +22,9 @@ const ZERO = points([".###..", ".#.#..", ".#.#..", ".###.."]);
 const ONE = points(["..#...", ".##...", "..#...", ".###.."]);
 const LOCK = points([".###..", ".#.#..", "#####.", "#####."]);
 const TICK = points([".....#", "....#.", "#..#..", ".##..."]);
+const CROSS = points([".#..#.", "..##..", "..##..", ".#..#."]);
+const BANG = points(["..##..", "..##..", "......", "..##.."]);
+const POINT = points(["......", "..##..", "..##..", "......"]);
 const RING = [
   [1, 0],
   [2, 0],
@@ -111,6 +114,11 @@ export const DOT_DONE: Record<DotShape, readonly string[]> = {
 };
 
 export const DOT_TICK = braille(TICK);
+
+/** Still drawings in the same three characters, for a result that is not a success. */
+export const DOT_CROSS = braille(CROSS);
+export const DOT_BANG = braille(BANG);
+export const DOT_POINT = braille(POINT);
 
 function landing(from: readonly Point[]): string[] {
   return Array.from({ length: 6 }, (_, frame) => morph(from, TICK, 0.45 + (frame / 5) * 0.55));

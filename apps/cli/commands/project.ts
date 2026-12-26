@@ -1,8 +1,6 @@
-import * as p from "@clack/prompts";
 import { createProjectKey } from "@repo/crypto";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import pc from "picocolors";
 import type { CreateProjectResult, OrganizationAccess } from "../lib/api";
 import { NO_KEYS_MESSAGE } from "../lib/cli";
 import { printJson } from "../lib/json";
@@ -19,6 +17,7 @@ import {
   resolveManagedProject,
   resolveOrganization,
 } from "../lib/resources";
+import * as ui from "../lib/ui";
 
 export interface ProjectCreateOptions {
   json?: boolean;
@@ -102,7 +101,7 @@ export async function projectCreate(
       spinner.stop();
       const confirmed = await deps.confirm(message);
       if (!confirmed) {
-        p.cancel("Cancelled. Nothing was created.");
+        ui.out.note("Cancelled. Nothing was created.");
         return;
       }
       spinner.start(`Creating project "${projectName}"...`);
@@ -144,9 +143,9 @@ export async function projectCreate(
       });
       return;
     }
-    const location = organization ? ` in ${organization.name}` : "";
-    spinner.succeed(pc.green(`Created project "${projectName}"${location} (${result.projectId})`));
-    if (organization) console.log(pc.dim(`  ${describeAccess(access ?? "none")}`));
+    const location = organization ? ` in "${organization.name}"` : "";
+    spinner.succeed(`Created project "${projectName}"${location} (${result.projectId})`);
+    if (organization) ui.out.detail(describeAccess(access ?? "none"));
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -186,7 +185,7 @@ export async function projectMove(
       deps,
     );
     if (!confirmed) {
-      p.cancel("Cancelled. Nothing was moved.");
+      ui.out.note("Cancelled. Nothing was moved.");
       return;
     }
 
@@ -208,8 +207,8 @@ export async function projectMove(
       });
       return;
     }
-    spinner.succeed(pc.green(`Moved "${project.name}" to ${organization.name}`));
-    console.log(pc.dim(`  ${describeAccess(access)}`));
+    spinner.succeed(`Moved "${project.name}" to "${organization.name}"`);
+    ui.out.detail(describeAccess(access));
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -247,8 +246,8 @@ export async function projectAccess(
       printJson({ id: project.id, name: project.name, organizationAccess: access });
       return;
     }
-    spinner.succeed(pc.green(`Updated access to "${project.name}"`));
-    console.log(pc.dim(`  ${describeAccess(access)}`));
+    spinner.succeed(`Updated access to "${project.name}"`);
+    ui.out.detail(describeAccess(access));
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -280,7 +279,7 @@ export async function projectRename(
       printJson({ id: project.id, name: projectName });
       return;
     }
-    spinner.succeed(pc.green(`Renamed project "${project.name}" to "${projectName}"`));
+    spinner.succeed(`Renamed project "${project.name}" to "${projectName}"`);
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -304,7 +303,7 @@ export async function projectArchive(
     spinner.stop();
     const confirmed = await confirmAction(`Archive project "${project.name}"?`, options, deps);
     if (!confirmed) {
-      p.cancel("Cancelled. Nothing was archived.");
+      ui.out.note("Cancelled. Nothing was archived.");
       return;
     }
 
@@ -317,7 +316,7 @@ export async function projectArchive(
       printJson({ id: project.id, name: project.name, isArchived: true });
       return;
     }
-    spinner.succeed(pc.green(`Archived project "${project.name}"`));
+    spinner.succeed(`Archived project "${project.name}"`);
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }

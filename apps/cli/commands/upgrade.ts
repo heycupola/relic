@@ -1,9 +1,9 @@
 import { exec, execSync } from "node:child_process";
 import { dirname } from "node:path";
 import { trackEvent } from "@repo/logger";
-import pc from "picocolors";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 import pkg from "../package.json";
 import {
   canUpgradeInPlace,
@@ -69,6 +69,48 @@ async function probeInstallMethod(): Promise<InstallMethod> {
   return "unknown";
 }
 
+export function renderDuplicateInstallations(
+  upgraded: string,
+  others: string[],
+  to: ui.Printer = ui.out,
+): void {
+  to.warn("Multiple relic installs on PATH. You may still run an older copy in new shells.");
+  to.detail(`Upgraded: ${upgraded}`);
+  for (const other of others) to.detail(`Also on PATH: ${other}`);
+  to.detail(
+    "Remove the extra install, for example with `bun remove -g relic`, or reorder PATH. Then run `relic version`.",
+  );
+}
+
+/** The ways to upgrade when nothing says how this copy was installed. */
+export function renderUnknownMethod(
+  update: string | null,
+  platform: NodeJS.Platform = process.platform,
+  to: ui.Printer = ui.out,
+): void {
+  to.warn("Could not detect how relic was installed");
+  if (update) to.detail(`Update available: ${update}`);
+  to.blank();
+  to.hint("Upgrade with one of these:");
+  const commands =
+    platform === "win32"
+      ? [POWERSHELL_INSTALL_COMMAND, "npm install -g relic@latest"]
+      : ["brew upgrade relic", "npm install -g relic@latest", SHELL_INSTALL_COMMAND];
+  for (const command of commands) to.line(ui.cmdLine(command));
+  to.blank();
+  to.hint("Or download it from https://github.com/heycupola/relic/releases");
+}
+
+/** Windows cannot replace a running binary, so the person runs the command. */
+export function renderLockedUpgrade(
+  update: string | null,
+  command: string,
+  to: ui.Printer = ui.out,
+): void {
+  const locked = `Windows locks relic.exe while it runs. Run \`${command}\` to upgrade.`;
+  to.note(update ? `Update available: ${update}. ${locked}` : locked);
+}
+
 async function warnAboutDuplicateInstallations(currentExe: string | null): Promise<void> {
   if (!currentExe) return;
 
@@ -83,21 +125,7 @@ async function warnAboutDuplicateInstallations(currentExe: string | null): Promi
 
     if (others.length === 0) return;
 
-    console.log();
-    console.log(
-      pc.yellow(
-        "  Multiple relic installs on PATH. You may still run an older copy in new shells.",
-      ),
-    );
-    console.log(pc.dim(`  Upgraded via this binary: ${currentResolved}`));
-    for (const other of others) {
-      console.log(pc.dim(`  Also on PATH: ${other}`));
-    }
-    console.log(
-      pc.dim(
-        "  Remove the extra install (e.g. bun remove -g relic) or reorder PATH, then run relic version.",
-      ),
-    );
+    renderDuplicateInstallations(currentResolved, others);
   } catch {
     // ignore
   }
@@ -137,68 +165,35 @@ export default async function upgrade() {
   const currentVersion = pkg.version;
 
   if (latestVersion && latestVersion === currentVersion) {
-    spinner.succeed(pc.green(`Already on the latest version (v${currentVersion})`));
+    spinner.succeed(`Already on the latest version (v${currentVersion})`);
     trackEvent("cli_command_executed", { command: "upgrade", already_latest: true });
     return;
   }
 
+  const update = latestVersion ? `v${currentVersion} → v${latestVersion}` : null;
+
   if (method === "unknown") {
     spinner.stop();
-    console.log();
-    console.log(`  ${pc.yellow(pc.bold("Could not detect installation method."))}`);
-    console.log();
-    if (latestVersion && latestVersion !== currentVersion) {
-      console.log(
-        `  ${pc.dim("Update available:")} ${pc.white(`v${currentVersion}`)} ${pc.dim("→")} ${pc.green(`v${latestVersion}`)}`,
-      );
-      console.log();
-    }
-    console.log(`  ${pc.dim("Upgrade manually using one of:")}`);
-    if (process.platform === "win32") {
-      console.log(`    ${pc.cyan(POWERSHELL_INSTALL_COMMAND)}`);
-    } else {
-      console.log(`    ${pc.cyan("brew upgrade relic")}`);
-    }
-    console.log(`    ${pc.cyan("npm install -g relic@latest")}`);
-    if (process.platform !== "win32") console.log(`    ${pc.cyan(SHELL_INSTALL_COMMAND)}`);
-    console.log();
-    console.log(
-      `  ${pc.dim("Or download from")} ${pc.white("https://github.com/heycupola/relic/releases")}`,
-    );
-    console.log();
+    renderUnknownMethod(update);
     trackEvent("cli_command_executed", { command: "upgrade", method: "unknown" });
     return;
   }
 
   const upgradeCmd = getUpgradeCommand(method);
-  const versionInfo = latestVersion
-    ? `${pc.white(`v${currentVersion}`)} ${pc.dim("→")} ${pc.green(`v${latestVersion}`)}`
-    : "";
 
   if (!canUpgradeInPlace(method)) {
     spinner.stop();
-    console.log();
-    if (latestVersion) {
-      console.log(`  ${pc.dim("Update available:")} ${versionInfo}`);
-      console.log();
-    }
-    console.log(`  ${pc.dim("Windows locks relic.exe while it runs. Upgrade with:")}`);
-    console.log(`    ${pc.cyan(upgradeCmd)}`);
-    console.log();
+    renderLockedUpgrade(update, upgradeCmd);
     trackEvent("cli_command_executed", { command: "upgrade", method, in_place: false });
     return;
   }
 
-  spinner.text = latestVersion
-    ? `Upgrading ${versionInfo} via ${method}...`
-    : `Upgrading via ${method}...`;
+  spinner.text = update ? `Upgrading ${update} via ${method}...` : `Upgrading via ${method}...`;
 
   try {
     execSync(upgradeCmd, { stdio: "inherit", env: upgradeEnv(method, exePath) });
     spinner.succeed(
-      latestVersion
-        ? `Upgraded to ${pc.green(`v${latestVersion}`)} via ${method}`
-        : `Upgraded successfully via ${method}`,
+      latestVersion ? `Upgraded to v${latestVersion} via ${method}` : `Upgraded via ${method}`,
     );
     trackEvent("cli_command_executed", {
       command: "upgrade",
@@ -208,8 +203,8 @@ export default async function upgrade() {
     });
     await warnAboutDuplicateInstallations(runningExe);
   } catch {
-    spinner.fail(pc.red(`Failed to upgrade via ${method}`));
-    console.log(pc.dim(`  Try manually: ${upgradeCmd}`));
+    spinner.fail(`Failed to upgrade via ${method}`);
+    ui.out.detail(`Try it by hand with \`${upgradeCmd}\``);
     trackEvent("cli_command_executed", {
       command: "upgrade",
       method,

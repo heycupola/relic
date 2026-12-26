@@ -1,7 +1,5 @@
-import * as p from "@clack/prompts";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
-import pc from "picocolors";
 import { printJson } from "../lib/json";
 import {
   confirmAction,
@@ -15,6 +13,7 @@ import {
   resolveEnvironment,
   resolveFolder,
 } from "../lib/resources";
+import * as ui from "../lib/ui";
 
 export interface FolderCreateOptions {
   environment: string;
@@ -69,9 +68,7 @@ export async function folderCreate(
       });
       return;
     }
-    spinner.succeed(
-      pc.green(`Created folder "${folderName}" in environment "${environment.name}"`),
-    );
+    spinner.succeed(`Created folder "${folderName}" in environment "${environment.name}"`);
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -112,7 +109,7 @@ export async function folderRename(
       });
       return;
     }
-    spinner.succeed(pc.green(`Renamed folder "${folder.name}" to "${folderName}"`));
+    spinner.succeed(`Renamed folder "${folder.name}" to "${folderName}"`);
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }
@@ -144,7 +141,7 @@ export async function folderDelete(
       deps,
     );
     if (!confirmed) {
-      p.cancel("Cancelled. Nothing was deleted.");
+      ui.out.note("Cancelled. Nothing was deleted.");
       return;
     }
 
@@ -163,7 +160,7 @@ export async function folderDelete(
       });
       return;
     }
-    spinner.succeed(pc.green(`Deleted folder "${folder.name}"`));
+    spinner.succeed(`Deleted folder "${folder.name}"`);
   } catch (err) {
     return reportResourceError(err, json, spinner, deps);
   }

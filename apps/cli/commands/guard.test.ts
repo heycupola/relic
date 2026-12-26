@@ -4,7 +4,15 @@ import { parse } from "smol-toml";
 import type { ConfigResult, RelicConfig } from "../lib/config";
 import type { ValuesDeps } from "../lib/guard/values";
 import { createTempRepo, type TempRepo } from "../lib/guard/test-repo";
-import { EXIT_CLEAN, EXIT_ERROR, EXIT_FINDINGS, formatReport, runGuardScan } from "./guard";
+import { capturePrinter } from "../lib/ui.capture";
+import {
+  EXIT_CLEAN,
+  EXIT_ERROR,
+  EXIT_FINDINGS,
+  type GuardReport,
+  renderReport,
+  runGuardScan,
+} from "./guard";
 
 const STRIPE_KEY = "sk_live_9fJq2LmXv81";
 const DB_PASSWORD = "hunter2-correct-horse";
@@ -27,6 +35,12 @@ const offlineDeps: ValuesDeps = {
   env: {},
   validateSession: mock(() => Promise.reject(new Error("fetch failed"))),
 };
+
+function render(report: GuardReport, requireValues?: boolean): string[] {
+  const { lines, to } = capturePrinter();
+  renderReport(report, requireValues, to);
+  return lines;
+}
 
 async function findTestConfig(dir: string): Promise<ConfigResult | null> {
   const file = Bun.file(join(dir, "relic.toml"));
@@ -88,7 +102,19 @@ describe("runGuardScan", () => {
     ]);
 
     const json = JSON.stringify(report);
-    const text = formatReport(report);
+    const text = render(report).join("\n");
+    expect(render(report)).toEqual([
+      "FILE                  FOUND                     PREVIEW",
+      ".env.production       dotenv file",
+      ".env.production:1:13  DB_PASSWORD (production)  hu********",
+      "src/billing.ts:1:24   STRIPE_KEY (production)   sk********",
+      "",
+      expect.stringMatching(/^\S relic guard: 3 findings in 3 files \(staged\)$/),
+      "  Matched 2 secret values from: production",
+      "",
+      'Silence a line with a "relic-guard-ignore" comment, or list paths in .relicguardignore.',
+      "Dotenv files should not be committed. Allow one with [guard] allow = [...] in relic.toml.",
+    ]);
     for (const value of [STRIPE_KEY, DB_PASSWORD]) {
       expect(json).not.toContain(value);
       expect(text).not.toContain(value);
@@ -154,6 +180,10 @@ describe("runGuardScan", () => {
         commit: leak,
       },
     ]);
+    expect(render(report).slice(0, 2)).toEqual([
+      "COMMIT   FILE                FOUND                     PREVIEW",
+      `${leak.slice(0, 7)}  src/config.ts:2:13  DB_PASSWORD (production)  hu********`,
+    ]);
   });
 
   test("still detects dotenv files when values can't be loaded", async () => {
@@ -167,7 +197,12 @@ describe("runGuardScan", () => {
       status: "skipped",
       reason: "could not load secrets (fetch failed)",
     });
-    expect(formatReport(report)).toContain("Value matching skipped");
+    const lines = render(report);
+    expect(lines).toContainEqual(
+      expect.stringMatching(/^\S Value matching skipped: could not load secrets \(fetch failed\)$/),
+    );
+    expect(lines).toContain("  Only dotenv files were checked");
+    expect(render(report, true)).toContain("  --require-values is set, so this scan fails");
   });
 
   test("passes when values are skipped unless --require-values is set", async () => {
@@ -189,6 +224,10 @@ describe("runGuardScan", () => {
     expect(report.values).toEqual({ status: "disabled" });
     expect(report.findings).toEqual([]);
     expect(deps.exportWithServiceToken).not.toHaveBeenCalled();
+    expect(render(report)).toEqual([
+      expect.stringMatching(/^\S relic guard: no leaks found in 1 file \(staged\)$/),
+      "  Value matching is off (--no-values)",
+    ]);
   });
 
   test("scans paths in the working tree", async () => {

@@ -7,6 +7,7 @@ import {
 import pc from "picocolors";
 import type { BulkSecretInput, BulkUpdateResult } from "./api";
 import type { SkippedEntry, SourceResult } from "./import-sources";
+import * as ui from "./ui";
 
 export const IMPORT_BATCH_SIZE = 100;
 
@@ -144,7 +145,7 @@ export function decideImport(
     if (!options.interactive) {
       return {
         action: "error",
-        message: `${plan.overwrite.length} secret(s) already exist with different values. Re-run with --overwrite or --skip-existing.`,
+        message: `${ui.plural(plan.overwrite.length, "secret already exists with a different value", "secrets already exist with different values")}. Re-run with --overwrite or --skip-existing.`,
       };
     }
     return { action: "prompt-conflicts" };
@@ -241,65 +242,50 @@ export async function applyImportPlan(
   return { created, updated };
 }
 
-function section(
-  lines: string[],
-  title: string,
-  rows: Array<{ label: string; note?: string }>,
-  marker: string,
-) {
-  if (rows.length === 0) return;
-  lines.push(`  ${title} ${pc.dim(`(${rows.length})`)}`);
-  const width = Math.min(Math.max(...rows.map((r) => r.label.length)), 40);
-  for (const row of rows) {
-    const note = row.note ? `  ${pc.dim(row.note)}` : "";
-    lines.push(`    ${marker} ${row.label.padEnd(width)}${note}`);
+const CONFLICT_LABELS: Record<ConflictMode, string> = { overwrite: "overwrite", skip: "keep" };
+
+/** Every entry in one table, then one line that counts them. Names only, never values. */
+export function renderImportPlan(
+  plan: ImportPlan,
+  context: { source: string; destination: string; mode?: ConflictMode },
+  to: ui.Printer = ui.out,
+): void {
+  const conflict = context.mode ? CONFLICT_LABELS[context.mode] : "different";
+  const rows = [
+    ...plan.create.map((s) => [s.key, "new", s.scope, ""]),
+    ...plan.overwrite.map((s) => [s.key, conflict, s.scope, ""]),
+    ...plan.unchanged.map((s) => [s.key, "unchanged", s.scope, ""]),
+    ...plan.skipped.map((s) => [s.key, "skipped", "", s.reason]),
+    ...plan.invalid.map((s) => [s.label, "invalid", "", s.message]),
+  ];
+  if (rows.length === 0) {
+    to.note(`No secrets in "${context.source}"`);
+    return;
   }
-  lines.push("");
-}
 
-export function formatImportPlan(plan: ImportPlan, mode?: ConflictMode): string[] {
-  const lines: string[] = [];
+  const columns: ui.Column[] = [
+    { header: "NAME" },
+    { header: "CHANGE" },
+    { header: "SCOPE", style: pc.dim },
+  ];
+  if (rows.some((row) => row[3])) columns.push({ header: "NOTE", style: pc.dim });
+  to.table(columns, rows);
+  to.blank();
 
-  section(
-    lines,
-    pc.green("New"),
-    plan.create.map((s) => ({ label: s.key, note: s.scope })),
-    pc.green("+"),
-  );
-
-  const overwriteTitle =
-    mode === "overwrite"
-      ? pc.yellow("Existing, will be overwritten")
-      : mode === "skip"
-        ? pc.dim("Existing, kept as is")
-        : pc.yellow("Existing with different values");
-  section(
-    lines,
-    overwriteTitle,
-    plan.overwrite.map((s) => ({ label: s.key, note: s.scope })),
-    mode === "skip" ? pc.dim("=") : pc.yellow("~"),
-  );
-
-  section(
-    lines,
-    pc.dim("Unchanged"),
-    plan.unchanged.map((s) => ({ label: s.key })),
-    pc.dim("="),
-  );
-
-  section(
-    lines,
-    pc.dim("Skipped"),
-    plan.skipped.map((s) => ({ label: s.key, note: s.reason })),
-    pc.dim("-"),
-  );
-
-  section(
-    lines,
-    pc.red("Invalid"),
-    plan.invalid.map((s) => ({ label: s.label, note: s.message })),
-    pc.red("!"),
-  );
-
-  return lines;
+  const conflicts: Record<string, string> = {
+    overwrite: "to overwrite",
+    keep: "kept as is",
+    different: "with a different value",
+  };
+  const counts = [
+    [plan.create.length, "new"],
+    [plan.overwrite.length, conflicts[conflict]],
+    [plan.unchanged.length, "unchanged"],
+    [plan.skipped.length, "skipped"],
+    [plan.invalid.length, "invalid"],
+  ] as const;
+  const summary = counts
+    .filter(([count]) => count > 0)
+    .map(([count, label]) => `${count} ${label}`);
+  to.hint(`${summary.join(" · ")}, from ${context.source} to ${context.destination}`);
 }

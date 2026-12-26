@@ -17,6 +17,20 @@ export function isProjectKeyChangedError(error: unknown): boolean {
   return extractErrorMessage(error).toLowerCase().includes("project key changed");
 }
 
+/** Why an environment could not be loaded, and which one: the screen may show another by then. */
+export class EnvironmentLoadError extends Error {
+  override name = "EnvironmentLoadError";
+
+  constructor(
+    readonly environmentId: string,
+    cause: unknown,
+  ) {
+    super(cause instanceof Error ? extractErrorMessage(cause) : "Failed to load environment", {
+      cause,
+    });
+  }
+}
+
 export function useSecrets(
   projectKey: ProjectKeySource | null,
   encryptedPrivateKey: string | null,
@@ -27,7 +41,7 @@ export function useSecrets(
   const [secrets, setSecrets] = useState<Secret[]>([]);
   const [loadedEnvironmentId, setLoadedEnvironmentId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState<Error | null>(null);
+  const [error, setError] = useState<EnvironmentLoadError | null>(null);
   const requestIdRef = useRef(0);
 
   const loadEnvironment = useCallback(async (environmentId: string) => {
@@ -46,7 +60,7 @@ export function useSecrets(
       if (requestId !== requestIdRef.current) return;
       logger.error("Failed to load environment:", err);
       trackError("tui", err, { action: "load_environment" });
-      setError(err instanceof Error ? err : new Error("Failed to load environment"));
+      setError(new EnvironmentLoadError(environmentId, err));
     } finally {
       if (requestId === requestIdRef.current) setIsLoading(false);
     }

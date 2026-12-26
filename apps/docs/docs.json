@@ -104,7 +104,8 @@
           "configuration/session",
           "configuration/telemetry",
           "configuration/audit-logs",
-          "configuration/keybindings"
+          "configuration/keybindings",
+          "configuration/themes"
         ]
       },
       {

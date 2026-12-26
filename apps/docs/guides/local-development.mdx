@@ -107,9 +107,7 @@ If you use a prompt framework such as starship or a zsh theme, use its configura
 Running `relic shell` inside a relic shell is refused, so you don't lose track of which environment is active:
 
 ```text
-  Already inside a relic shell (development)
-
-  Type exit to leave it first, or pass --force to nest.
+✖ Already inside a relic shell ("development"). Type `exit` to leave it first, or pass --force to nest.
 ```
 
 Pass `--force` to open a nested shell anyway. The default environment filter still applies. Avoid combining `--force` with `--inherit-env` if the outer shell contains secrets you don't want in the nested shell.

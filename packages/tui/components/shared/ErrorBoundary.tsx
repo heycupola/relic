@@ -1,10 +1,11 @@
 /** @jsxImportSource @opentui/react */
-import { useKeyboard, useTerminalDimensions } from "@opentui/react";
+import { useKeyboard } from "@opentui/react";
 import { extractErrorMessage } from "@repo/auth";
 import { createLogger } from "@repo/logger";
 import { Component, type ReactNode } from "react";
-import { KEY_SYMBOLS, THEME_COLORS } from "../../utils/constants";
-import { GuideBar } from "./GuideBar";
+import { useTheme } from "../../theme/context";
+import { AuthFrame, useAuthLayout } from "../auth/AuthFrame";
+import { wrapText } from "../ui/DialogConfirm";
 
 const logger = createLogger("tui");
 
@@ -19,6 +20,7 @@ interface ErrorBoundaryState {
 }
 
 const NO_ERROR: ErrorBoundaryState = { error: null };
+const MAX_LINES = 6;
 
 /** Catches render errors (e.g. a Convex query rejecting access) and offers a way home. */
 export class ErrorBoundary extends Component<ErrorBoundaryProps, ErrorBoundaryState> {
@@ -68,8 +70,9 @@ function ErrorScreen({
   onRecover: () => void;
   onQuit: () => void;
 }) {
-  const { width, height } = useTerminalDimensions();
-  const boxWidth = Math.min(60, Math.max(20, width - 4));
+  const theme = useTheme();
+  const layout = useAuthLayout();
+  const lines = wrapText(message, layout.width).slice(0, MAX_LINES);
 
   useKeyboard((key) => {
     if (key.name === "return" || key.name === "escape" || key.name === "h") onRecover();
@@ -77,38 +80,27 @@ function ErrorScreen({
   });
 
   return (
-    <box
-      width={width}
-      height={height - 1}
-      justifyContent="center"
-      alignItems="center"
-      backgroundColor={THEME_COLORS.background}
+    <AuthFrame
+      layout={layout}
+      rows={2 + lines.length}
+      hints={[
+        { key: "enter", label: "go home" },
+        { key: "q", label: "quit" },
+      ]}
     >
-      <box
-        flexDirection="column"
-        width={boxWidth}
-        backgroundColor={THEME_COLORS.header}
-        paddingTop={1}
-        paddingBottom={1}
-        paddingLeft={2}
-        paddingRight={2}
-      >
-        <text fg={THEME_COLORS.error}>
-          <strong>Something went wrong</strong>
+      <box height={1}>
+        <text fg={theme.error} wrapMode="none">
+          <b>Something went wrong</b>
         </text>
-        <box marginTop={1}>
-          <text fg={THEME_COLORS.textMuted}>{message}</text>
-        </box>
-        <box marginTop={1}>
-          <GuideBar
-            shortcuts={[
-              { key: KEY_SYMBOLS.enter, description: "go home" },
-              { key: "q", description: "quit" },
-            ]}
-            customWidth={boxWidth - 4}
-          />
-        </box>
       </box>
-    </box>
+      <box height={1} />
+      {lines.map((line, index) => (
+        <box key={index} height={1}>
+          <text fg={theme.muted} wrapMode="none">
+            {line}
+          </text>
+        </box>
+      ))}
+    </AuthFrame>
   );
 }

@@ -26,7 +26,7 @@ Secrets are decrypted on your machine and sent only to the platform's API or CLI
     Relic fetches the environment from the server and decrypts it locally. This records a `secrets.pushed` [audit log](/configuration/audit-logs) entry with the target, destination, and count. It never contains values.
   </Step>
   <Step title="Show the plan">
-    The plan lists names only, grouped as added (`+`), updated (`~`), removed (`-`, only with `--prune`), and unchanged (`=`).
+    The plan lists names only, each marked `add`, `update`, `remove` (only with `--prune`), or `unchanged`.
   </Step>
   <Step title="Confirm and write">
     Production-like targets ask for confirmation. In CI and other non-interactive shells you must pass `--yes`.
@@ -34,14 +34,13 @@ Secrets are decrypted on your machine and sent only to the platform's API or CLI
 </Steps>
 
 ```text
-  Push plan → Vercel prj_8f2a (production)
+NAME                   CHANGE
+STRIPE_WEBHOOK_SECRET  add
+DATABASE_URL           update
+LEGACY_API_TOKEN       remove
+NEXT_PUBLIC_APP_URL    unchanged
 
-    + STRIPE_WEBHOOK_SECRET
-    ~ DATABASE_URL
-    - LEGACY_API_TOKEN
-    = NEXT_PUBLIC_APP_URL
-
-  1 to add, 1 to update, 1 unchanged, 1 to remove
+1 to add · 1 to update · 1 to remove · 1 unchanged in Vercel prj_8f2a (production)
 ```
 
 ## Options

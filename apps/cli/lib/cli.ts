@@ -1,9 +1,9 @@
 import { AuthenticationError, validateSession } from "@repo/auth";
 import { ConvexError } from "convex/values";
-import pc from "picocolors";
 import { findConfig } from "./config";
 import type { Ora } from "./spinner";
 import { exitWithTelemetry } from "./telemetry";
+import { err, type Printer } from "./ui";
 
 export const NOT_LOGGED_IN_MESSAGE = "Not logged in. Run `relic login` first.";
 export const NO_PASSWORD_MESSAGE =
@@ -56,9 +56,9 @@ export async function hasActiveSession(): Promise<boolean> {
   return session.isValid && !session.isExpired;
 }
 
-export function printNotLoggedIn(): void {
-  console.error(pc.yellow("Not logged in"));
-  console.error(pc.dim("Run `relic login` to authenticate"));
+/** Says it on stderr, or on the stream a command already reports to. */
+export function printNotLoggedIn(to: Printer = err): void {
+  to.fail(NOT_LOGGED_IN_MESSAGE);
 }
 
 export function resolveProjectIdFromEnv(projectId?: string): string | null {
@@ -77,15 +77,12 @@ export async function failWithUpgradePrompt(
   message: string,
   upgradeUrl: string,
 ): Promise<never> {
-  spinner.fail(pc.red(message));
-  console.error();
-  console.error(pc.dim("  Upgrade at: ") + pc.underline(upgradeUrl));
-  console.error();
+  spinner.fail(message);
 
   if (process.stdin.isTTY) {
     const readline = await import("node:readline");
     const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
-    console.error(pc.dim("  Press Enter to open the upgrade page, or Ctrl+C to exit."));
+    err.detail(`Press Enter to open ${upgradeUrl}, or Ctrl+C to exit`);
     await new Promise<void>((resolve) =>
       rl.once("line", () => {
         rl.close();
@@ -94,6 +91,8 @@ export async function failWithUpgradePrompt(
     );
     const openModule = await import("open");
     await openModule.default(upgradeUrl);
+  } else {
+    err.detail(`Upgrade at ${upgradeUrl}`);
   }
 
   return exitWithTelemetry(1);

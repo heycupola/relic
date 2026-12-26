@@ -1,5 +1,4 @@
 import { trackEvent } from "@repo/logger";
-import pc from "picocolors";
 import {
   getApi,
   listSecretNamesViaApiKey,
@@ -11,8 +10,8 @@ import {
   buildCheckReport,
   type CheckReport,
   collectRequiredKeys,
-  formatCheckReport,
   readCheckIgnore,
+  renderCheckReport,
 } from "../lib/check";
 import { findConfig } from "../lib/config";
 import {
@@ -28,6 +27,7 @@ import { type Profile, projectProfile, readProfile, type ResolvedProfile } from 
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
+import * as ui from "../lib/ui";
 import { type AuthMode, getAuthMode, loadSecrets, type RunOptions } from "./run";
 
 export interface CheckOptions {
@@ -262,18 +262,11 @@ async function runCheck(
   return { report, mode, profile: profiles?.base ?? null };
 }
 
-function formatProfileCheckReport(report: CheckReport, profile: ResolvedProfile): string {
-  const lines = formatCheckReport(report).split("\n");
-  const header = lines.findIndex((line) => line.includes("relic check"));
-  lines.splice(header + 1, 0, `  ${pc.dim(`Profile ${profile.name} (output names)`)}`);
-  return lines.join("\n");
-}
-
 async function exitWithError(options: CheckOptions, message: string): Promise<never> {
   if (options.json) {
     console.log(JSON.stringify({ ok: false, error: message }, null, 2));
   } else {
-    console.error(pc.red(`Error: ${message}`));
+    ui.err.fail(message);
   }
   return exitWithTelemetry(1);
 }
@@ -308,9 +301,9 @@ export default async function check(options: CheckOptions) {
       return exitWithError(options, message);
     }
 
-    spinner?.fail(pc.red(message));
+    spinner?.fail(message);
     if (err instanceof ProPlanRequiredError) {
-      console.error(pc.dim("  Upgrade at: ") + pc.underline(err.upgradeUrl));
+      ui.err.detail(`Upgrade at ${err.upgradeUrl}`);
     }
     return exitWithTelemetry(1);
   }
@@ -337,7 +330,7 @@ export default async function check(options: CheckOptions) {
   if (options.json) {
     console.log(JSON.stringify(profile ? { ...report, profile: profile.name } : report, null, 2));
   } else {
-    console.log(profile ? formatProfileCheckReport(report, profile) : formatCheckReport(report));
+    renderCheckReport(report, profile?.name);
   }
   await exitWithTelemetry(report.ok ? 0 : 1);
 }

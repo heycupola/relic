@@ -3,11 +3,11 @@ import { getFunctionName } from "convex/server";
 import {
   buildTimelineJson,
   createTimelineApi,
-  formatRestoreReview,
-  formatTimelinePlan,
   MAX_TIMELINE_RESTORE,
   parseAtTimestamp,
   parseRestoreList,
+  renderRestoreReview,
+  renderTimelinePlan,
   resolveRestoreSelection,
   summarizeTimeline,
   type TimelineItem,
@@ -15,10 +15,10 @@ import {
   type TimelineVersion,
   type WithClient,
 } from "./timeline";
+import { capturePrinter } from "./ui.capture";
 
 const AT = Date.UTC(2026, 11, 1, 9, 30);
 const NOW = AT + 3 * 24 * 60 * 60 * 1000;
-const ANSI = new RegExp(`${String.fromCharCode(27)}\\[\\d+m`, "g");
 
 function version(overrides: Partial<TimelineVersion> = {}): TimelineVersion {
   return {
@@ -225,11 +225,17 @@ describe("resolveRestoreSelection", () => {
 });
 
 describe("plan output", () => {
+  function printed(render: (to: ReturnType<typeof capturePrinter>["to"]) => void): string[] {
+    const { lines, to } = capturePrinter();
+    render(to);
+    return lines;
+  }
+
   test("lists differences by name, hides unchanged rows and suggests a restore", () => {
-    const lines = formatTimelinePlan(plan(ITEMS), NOW).map((line) => line.replace(ANSI, ""));
+    const lines = printed((to) => renderTimelinePlan(plan(ITEMS), NOW, to));
     const text = lines.join("\n");
 
-    expect(text).toContain("production compared with 2026-12-01T09:30:00.000Z (3d ago)");
+    expect(lines[0]).toMatch(/^STATUS\s+KEY\s+AT TARGET\s+RESTORE\s+NOTE$/);
     expect(lines.find((l) => l.includes("API_URL"))).toMatch(
       /changed\s+API_URL\s+v4\s+yes\s+value, type changed/,
     );
@@ -240,7 +246,7 @@ describe("plan output", () => {
     expect(lines.find((l) => l.includes("NEW_FLAG"))).toMatch(/added\s+NEW_FLAG\s+absent\s+no/);
     expect(text).not.toContain("STABLE");
     expect(text).toContain(
-      "2 changed · 1 removed · 1 renamed · 1 unavailable · 1 added · 1 unchanged",
+      "2 changed · 1 removed · 1 renamed · 1 unavailable · 1 added · 1 unchanged in production since 2026-12-01T09:30:00.000Z (3d ago)",
     );
     expect(text).toContain(
       "relic timeline -e production --at 2026-12-01T09:30:00.000Z --restore API_URL,OLD_TOKEN",
@@ -249,16 +255,15 @@ describe("plan output", () => {
   });
 
   test("says when nothing differs and when the caller is read-only", () => {
-    const text = formatTimelinePlan(
-      plan([item({ key: "STABLE" })], { canRestore: false, folderName: "db" }),
-      NOW,
-    )
-      .join("\n")
-      .replace(ANSI, "");
-    expect(text).toContain("production/db");
-    expect(text).toContain("Nothing differs");
-    expect(text).toContain("Read-only");
-    expect(text).not.toContain("--restore");
+    const readOnly = plan([item({ key: "STABLE" })], { canRestore: false, folderName: "db" });
+    const lines = printed((to) => renderTimelinePlan(readOnly, NOW, to));
+    expect(lines).toEqual([
+      expect.stringMatching(
+        /^\S Nothing differs in "production\/db" since 2026-12-01T09:30:00\.000Z \(3d ago\)$/,
+      ),
+      "  1 unchanged",
+      "Read-only. Only the project owner can restore secrets.",
+    ]);
   });
 
   test("builds JSON with ISO times and no ids, revisions or values", () => {
@@ -290,10 +295,11 @@ describe("plan output", () => {
       { key: "OLD_TOKEN", version: null },
       { key: "STRIPE_KEY", version: 7 },
     ]);
-    const text = formatRestoreReview(plan(ITEMS), selections).join("\n").replace(ANSI, "");
+    const text = printed((to) => renderRestoreReview(plan(ITEMS), selections, to)).join("\n");
     expect(text).toMatch(/API_URL\s+v4\s+replace the current value/);
     expect(text).toMatch(/OLD_TOKEN\s+v2\s+recreate the deleted secret/);
     expect(text).toMatch(/STRIPE_KEY\s+v7\s+explicit version; not proven/);
+    expect(text).toContain("In production, to the state at 2026-12-01T09:30:00.000Z");
     expect(text).toContain("restored together, or none are");
   });
 });

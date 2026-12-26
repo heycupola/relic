@@ -3,12 +3,17 @@ import { Command } from "commander";
 import { ConvexError } from "convex/values";
 import type { Environment } from "../lib/api";
 import type { ConfigResult } from "../lib/config";
+import { capturePrinter, plain } from "../lib/ui.capture";
 import type { VaultInput, VaultLink } from "../lib/vault-model";
 import type { VaultRecord } from "../lib/vault-store";
 import {
   readBoundedStdin,
   registerVaultCommands,
+  renderVaultItem,
+  renderVaultLinks,
+  renderVaultList,
   toVaultFailure,
+  toVaultSummary,
   type VaultDeps,
   type VaultStore,
   type VaultTerminal,
@@ -118,6 +123,7 @@ let terminal: FakeTerminal;
 let config: ConfigResult | null;
 let logSpy: ReturnType<typeof spyOn>;
 let errorSpy: ReturnType<typeof spyOn>;
+let stderrSpy: ReturnType<typeof spyOn>;
 
 function deps(overrides: Partial<VaultDeps> = {}): VaultDeps {
   return {
@@ -150,7 +156,7 @@ function deps(overrides: Partial<VaultDeps> = {}): VaultDeps {
 }
 
 function output(): string {
-  return [...logSpy.mock.calls, ...errorSpy.mock.calls]
+  return [...logSpy.mock.calls, ...errorSpy.mock.calls, ...stderrSpy.mock.calls]
     .map((args: unknown[]) => args.join(" "))
     .join("\n");
 }
@@ -190,11 +196,13 @@ beforeEach(() => {
   config = null;
   logSpy = spyOn(console, "log").mockImplementation(() => {});
   errorSpy = spyOn(console, "error").mockImplementation(() => {});
+  stderrSpy = spyOn(process.stderr, "write").mockImplementation(() => true);
 });
 
 afterEach(() => {
   logSpy.mockRestore();
   errorSpy.mockRestore();
+  stderrSpy.mockRestore();
 });
 
 describe("vault list", () => {
@@ -413,6 +421,63 @@ describe("vault delete", () => {
   });
 });
 
+describe("vault output", () => {
+  function printed(render: (to: ReturnType<typeof capturePrinter>["to"]) => void): string[] {
+    const { lines, to } = capturePrinter();
+    render(to);
+    return lines;
+  }
+
+  test("lists items in a table with whole IDs, without empty columns", () => {
+    const items = [
+      toVaultSummary(store.seed(login, [devLink])),
+      toVaultSummary(store.seed(apiKey)),
+    ];
+    expect(printed((to) => renderVaultList(items, to))).toEqual([
+      "NAME            KIND   LINKS  ID",
+      "Stripe sandbox  login      1  item_1",
+      "Stripe key      api           item_2",
+    ]);
+    expect(
+      printed((to) =>
+        renderVaultList(
+          [{ ...items[1]!, expiresAt: "2027-01-01T00:00:00.000Z", certificateUnreadable: true }],
+          to,
+        ),
+      ),
+    ).toEqual([
+      "NAME        KIND  EXPIRES                   ID      NOTE",
+      "Stripe key  api   2027-01-01T00:00:00.000Z  item_2  check certificate",
+    ]);
+    expect(printed((to) => renderVaultList([], to))).toEqual([
+      expect.stringMatching(/^\S No vault items\. Add one with relic vault add\.$/),
+    ]);
+  });
+
+  test("shows an item and its links by name, never by value", () => {
+    const text = printed((to) => renderVaultItem(store.seed(login, [devLink]), to));
+    expect(text).toContain("ID        item_1");
+    expect(text).toContain("Fields    username, password");
+    expect(text.at(-2)).toMatch(/^LINKED AS\s+FIELD\s+TARGET\s+PROJECT$/);
+    expect(text.at(-1)).toContain(devLink.as);
+    expect(text.at(-1)).toContain(devLink.projectId);
+    expect(text.join("\n")).not.toContain(SECRET);
+    expect(text.join("\n")).not.toContain("alice");
+  });
+
+  test("lists links with the item they come from and marks an override", () => {
+    const link = { ...devLink, override: true };
+    const item = store.seed(login, [link]);
+    const lines = printed((to) => renderVaultLinks([{ item, link }], true, to));
+    expect(lines[0]).toMatch(/^LINKED AS\s+ITEM\s+FIELD\s+TARGET\s+PROJECT\s+NOTE$/);
+    expect(lines[1]).toMatch(/Stripe sandbox\s.*\soverride$/);
+    expect(lines.join("\n")).not.toContain(SECRET);
+    expect(printed((to) => renderVaultLinks([], true, to))).toEqual([
+      expect.stringMatching(/^\S No links\. /),
+    ]);
+  });
+});
+
 describe("vault show and reveal", () => {
   test("show prints field names and links but never values", async () => {
     const item = store.seed(login, [devLink]);
@@ -473,6 +538,7 @@ describe("vault link", () => {
     await vaultLink(item.id, base, deps());
 
     expect(store.items.get(item.id)!.links).toEqual([devLink]);
+    expect(output()).toContain(`to ${devLink.as} in "development"`);
     expect(output()).not.toContain(SECRET);
   });
 
@@ -585,6 +651,7 @@ describe("vault unlink and links", () => {
     const item = store.seed(apiKey, [devLink, folderLink]);
 
     await vaultUnlink(item.id, { as: devLink.as, environment: "development" }, deps());
+    expect(output()).toContain(`Unlinked ${devLink.as} in "development" from "${item.name}"`);
 
     expect(store.items.get(item.id)!.links).toEqual([folderLink]);
     const err = await failure(
@@ -898,6 +965,10 @@ describe("vault health", () => {
     expect(text).toContain("1 overdue · 1 due soon · 1 unknown · 1 ok");
     expect(text).toContain("within 7 days");
     expect(text).toContain("certificate unreadable");
+    expect(plain(text)).toMatch(/NAME\s+KIND\s+STATUS\s+EXPIRES\s+LINKS\s+ID\s+NOTE/);
+    expect(plain(text)).toMatch(
+      /DB\s+database\s+overdue\s+2026-12-01T00:00:00\.000Z \(31d ago\)\s+item_2/,
+    );
     expect(text).not.toContain("Recovery codes");
     expectNoLeak();
   });

@@ -6,12 +6,13 @@ import {
   canDeleteSource,
   decideImport,
   type ExistingSecret,
-  formatImportPlan,
   ImportBatchError,
   type ImportPlan,
   type PlannedSecret,
+  renderImportPlan,
   selectWrites,
 } from "./import-plan";
+import { capturePrinter } from "./ui.capture";
 
 const EXISTING: ExistingSecret[] = [
   { id: "s1", key: "SAME", scope: "server", valueType: "string", value: "same-value" },
@@ -278,7 +279,7 @@ describe("applyImportPlan", () => {
   });
 });
 
-describe("formatImportPlan", () => {
+describe("renderImportPlan", () => {
   test("lists names and never values", () => {
     const plan = buildImportPlan(
       source(
@@ -293,12 +294,48 @@ describe("formatImportPlan", () => {
       EXISTING,
     );
 
-    const output = formatImportPlan(plan, "overwrite").join("\n");
-    for (const key of ["NEW_KEY", "CHANGED", "SAME", "bad-key", "SENSITIVE"]) {
-      expect(output).toContain(key);
-    }
-    expect(output).toContain("will be overwritten");
+    const { lines, to } = capturePrinter();
+    renderImportPlan(plan, { source: ".env", destination: "shop / dev", mode: "overwrite" }, to);
+
+    expect(lines[0]).toMatch(/^NAME\s+CHANGE\s+SCOPE\s+NOTE$/);
+    expect(lines[1]).toMatch(/^NEW_KEY\s+new\s+shared$/);
+    expect(lines[2]).toMatch(/^CHANGED\s+overwrite\s+shared$/);
+    expect(lines[3]).toMatch(/^SAME\s+unchanged\s+server$/);
+    expect(lines[4]).toMatch(/^SENSITIVE\s+skipped\s+Vercel sensitive value \(not readable\)$/);
+    expect(lines[5]).toMatch(/^bad-key\s+invalid\s+\S/);
+    expect(lines.slice(6)).toEqual([
+      "",
+      "1 new · 1 to overwrite · 1 unchanged · 1 skipped · 1 invalid, from .env to shop / dev",
+    ]);
+    const output = lines.join("\n");
     expect(output).not.toContain("plaintext");
     expect(output).not.toContain("same-value");
+  });
+
+  test("says what happens to secrets with another value in each mode", () => {
+    const plan = emptyPlan({ overwrite: [planned("CHANGED", "s2")] });
+    const render = (mode?: "skip") => {
+      const { lines, to } = capturePrinter();
+      renderImportPlan(plan, { source: ".env", destination: "shop / dev", mode }, to);
+      return lines;
+    };
+    expect(render("skip")).toEqual([
+      "NAME     CHANGE  SCOPE",
+      "CHANGED  keep    shared",
+      "",
+      "1 kept as is, from .env to shop / dev",
+    ]);
+    expect(render()).toEqual([
+      "NAME     CHANGE     SCOPE",
+      "CHANGED  different  shared",
+      "",
+      "1 with a different value, from .env to shop / dev",
+    ]);
+  });
+
+  test("is one line when the source is empty", () => {
+    const { lines, to } = capturePrinter();
+    renderImportPlan(emptyPlan(), { source: ".env", destination: "shop / dev" }, to);
+    expect(lines).toEqual([expect.stringMatching(/^\S No secrets in "\.env"$/)]);
   });
 });

@@ -36,7 +36,3 @@ export function buildRotateNowHints(secrets: SecretSource[]): RotateNowHint[] {
   }
   return [...hints.values()];
 }
-
-export function plural(count: number, word: string): string {
-  return `${count} ${word}${count === 1 ? "" : "s"}`;
-}

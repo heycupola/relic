@@ -6,6 +6,14 @@ description: Command reference and usage for the Relic CLI.
 
 The Relic CLI handles authentication, project initialization, and secret injection. For interactive use, see the [TUI](/guides/tui).
 
+## Output
+
+Results start with a small mark in front of the message: done, failed, warning, or note. In a terminal the mark is drawn with dots. In a pipe or a log it is a symbol such as `✔`, `✖`, `⚠`, or `ℹ`, as in the examples in these docs. Lists are plain tables with a header row.
+
+For scripts, use `--json` where a command offers it instead of reading the text.
+
+Add `--help` to any command to see its arguments and options.
+
 ## Commands
 
 ### `relic`
@@ -58,7 +66,7 @@ The new password must meet the same requirements as password setup. Changing you
 
 ### `relic projects`
 
-List all projects you own or have been shared with, including their environments and folders.
+List all projects you own or have been shared with, as a tree with their environments and folders.
 
 ```bash
 relic projects
@@ -777,6 +785,27 @@ relic rotation clear STRIPE_SECRET_KEY -e production
 ```
 
 With `RELIC_SERVICE_TOKEN` set, `relic rotation status` authenticates with the service account and checks the project it belongs to.
+
+### `relic theme`
+
+Show or choose the theme of the TUI. See [Themes](/configuration/themes) for the list of themes and the JSON format.
+
+```bash
+relic theme [id] [--mode <mode>] [--json]
+```
+
+| Flag            | Description                                                            |
+| --------------- | ---------------------------------------------------------------------- |
+| `--mode <mode>` | `dark` or `light` look, or `auto` (default) to follow the terminal     |
+| `--json`        | Print the choice and the available themes as JSON                      |
+
+**Examples:**
+
+```bash
+relic theme
+relic theme nord
+relic theme --mode light
+```
 
 ### `relic telemetry`
 

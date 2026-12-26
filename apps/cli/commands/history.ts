@@ -1,6 +1,5 @@
 import * as p from "@clack/prompts";
 import { createLogger, trackEvent } from "@repo/logger";
-import pc from "picocolors";
 import { getApi, type ProtectedApi, type SecretHistory } from "../lib/api";
 import {
   hasActiveSession,
@@ -19,6 +18,7 @@ import {
 } from "../lib/history";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 
 const log = createLogger("cli");
 
@@ -61,7 +61,7 @@ async function confirmOrExit(message: string, yes: boolean | undefined): Promise
 
   const confirmed = await p.confirm({ message, initialValue: false });
   if (p.isCancel(confirmed) || !confirmed) {
-    p.cancel("Cancelled");
+    ui.out.note("Cancelled");
     await exitWithTelemetry(0);
   }
 }
@@ -145,31 +145,31 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
       return;
     }
 
-    console.log();
-    console.log(
-      `  ${pc.bold(key)} ${pc.dim(`in ${locationLabel(options)}`)}${result.secret.isDeleted ? pc.red(" (deleted)") : ""}`,
-    );
-    console.log();
     for (const line of renderHistoryTable(rows, values)) {
-      console.log(`  ${line}`);
+      ui.out.line(line);
     }
-    console.log();
+    ui.out.blank();
+
+    const folderFlag = options.folder ? ` -f ${options.folder}` : "";
+    const restore = `relic rollback ${key} -e ${options.environment}${folderFlag} --to <version>`;
     if (result.versions.length === 0) {
-      console.log(pc.dim("  No previous versions yet. History starts with the next change."));
+      ui.out.hint("No previous versions yet. History starts with the next change.");
+    } else if (result.secret.isDeleted) {
+      ui.out.warn(`${key} is deleted. Restore it with \`${restore}\`.`);
     } else {
-      console.log(pc.dim(`  Keeping the last ${result.retentionLimit} versions. Roll back with:`));
-      const folderFlag = options.folder ? ` -f ${options.folder}` : "";
-      console.log(
-        pc.dim(`  relic rollback ${key} -e ${options.environment}${folderFlag} --to <version>`),
-      );
+      // The limit is worth a word only once it has dropped a version.
+      const kept =
+        result.versions.length >= result.retentionLimit
+          ? `Only the last ${result.retentionLimit} versions are kept. `
+          : "";
+      ui.out.hint(`${kept}Roll back with \`${restore}\``);
     }
-    console.log();
   } catch (err) {
     log.error("History failed", err);
     if (spinner) {
-      spinner.fail(pc.red(parseConvexError(err).message));
+      spinner.fail(parseConvexError(err).message);
     } else {
-      console.error(pc.red(parseConvexError(err).message));
+      ui.err.fail(parseConvexError(err).message);
     }
     await exitWithTelemetry(1);
   }
@@ -178,7 +178,7 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
 export async function rollback(key: string, options: RollbackOptions): Promise<void> {
   const version = parseVersion(options.to);
   if (version === null) {
-    console.error(pc.red("Error: --to must be a version number, e.g. --to 3"));
+    ui.err.fail("--to must be a version number, e.g. --to 3");
     return exitWithTelemetry(1);
   }
 
@@ -228,15 +228,13 @@ export async function rollback(key: string, options: RollbackOptions): Promise<v
     });
 
     spinner.succeed(
-      pc.green(
-        restored.wasDeleted
-          ? `Restored deleted secret ${key} from v${version}`
-          : `Rolled back ${key} to v${version}`,
-      ),
+      restored.wasDeleted
+        ? `Restored deleted secret ${key} from v${version}`
+        : `Rolled back ${key} to v${version}`,
     );
   } catch (err) {
     log.error("Rollback failed", err);
-    spinner.fail(pc.red(parseConvexError(err).message));
+    spinner.fail(parseConvexError(err).message);
     await exitWithTelemetry(1);
   }
 }
