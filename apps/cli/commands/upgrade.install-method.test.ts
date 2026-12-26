@@ -6,8 +6,10 @@ import {
   getLocateCommand,
   getUpgradeCommand,
   parseLocateOutput,
+  parseVersionOutput,
   POWERSHELL_INSTALL_COMMAND,
   SHELL_INSTALL_COMMAND,
+  upgradedExecutablePath,
 } from "./upgrade.install-method";
 
 describe("detectInstallMethodFromExecutablePath", () => {
@@ -113,5 +115,32 @@ describe("locating other installs", () => {
       "C:\\Users\\dev\\.relic\\bin\\relic.exe",
       "C:\\Users\\dev\\AppData\\Roaming\\npm\\relic.cmd",
     ]);
+  });
+});
+
+describe("finding the upgraded version", () => {
+  test("keeps the path of an install that is replaced in place", () => {
+    const path = "/Users/dev/.bun/install/global/node_modules/relic-cli-darwin-arm64/bin/relic";
+    expect(upgradedExecutablePath(path)).toBe(path);
+  });
+
+  test("follows Homebrew's link instead of the old Cellar folder", () => {
+    expect(upgradedExecutablePath("/opt/homebrew/Cellar/relic/0.16.0/bin/relic")).toBe(
+      "/opt/homebrew/bin/relic",
+    );
+  });
+
+  test("gives no path inside a store that keeps every version", () => {
+    expect(
+      upgradedExecutablePath(
+        "/x/node_modules/.bun/relic-cli-linux-x64@0.16.0/node_modules/relic-cli-linux-x64/bin/relic",
+      ),
+    ).toBe(null);
+  });
+
+  test("reads the version below a welcome message", () => {
+    expect(parseVersionOutput("\n  relic v0.16.1\n  Ready to use\n\n0.16.1\n")).toBe("0.16.1");
+    expect(parseVersionOutput("0.16.1\r\n")).toBe("0.16.1");
+    expect(parseVersionOutput("command not found")).toBe(null);
   });
 });

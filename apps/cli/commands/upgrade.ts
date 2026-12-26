@@ -1,4 +1,4 @@
-import { exec, execSync } from "node:child_process";
+import { exec, execFile, execSync } from "node:child_process";
 import { dirname } from "node:path";
 import { trackEvent } from "@repo/logger";
 import ora from "../lib/spinner";
@@ -13,9 +13,11 @@ import {
   type InstallMethod,
   POWERSHELL_INSTALL_COMMAND,
   parseLocateOutput,
+  parseVersionOutput,
   resolveExecutablePath,
   resolveRealPath,
   SHELL_INSTALL_COMMAND,
+  upgradedExecutablePath,
 } from "./upgrade.install-method";
 
 function tryExec(cmd: string): Promise<string> {
@@ -111,6 +113,23 @@ export function renderLockedUpgrade(
   to.note(update ? `Update available: ${update}. ${locked}` : locked);
 }
 
+/** Says that the package manager finished without replacing the binary. */
+export function renderUnchangedVersion(command: string, to: ui.Printer = ui.out): void {
+  to.detail("A new version can take a few minutes to reach every download server.");
+  to.detail(`Try again later, or run \`${command}\``);
+}
+
+/** Asks the binary on disk, because a package manager can succeed and leave the old one in place. */
+export function readInstalledVersion(exePath: string | null): Promise<string | null> {
+  const path = exePath && upgradedExecutablePath(exePath);
+  if (!path) return Promise.resolve(null);
+  return new Promise((resolve) => {
+    execFile(path, ["--version"], { encoding: "utf-8", timeout: 10_000 }, (err, stdout) => {
+      resolve(err ? null : parseVersionOutput(stdout));
+    });
+  });
+}
+
 async function warnAboutDuplicateInstallations(currentExe: string | null): Promise<void> {
   if (!currentExe) return;
 
@@ -192,6 +211,17 @@ export default async function upgrade() {
 
   try {
     execSync(upgradeCmd, { stdio: "inherit", env: upgradeEnv(method, exePath) });
+    if (latestVersion && (await readInstalledVersion(exePath)) === currentVersion) {
+      spinner.fail(`Still on v${currentVersion}. v${latestVersion} was not installed.`);
+      renderUnchangedVersion(upgradeCmd);
+      trackEvent("cli_command_executed", {
+        command: "upgrade",
+        method,
+        success: false,
+        unchanged: true,
+      });
+      return await exitWithTelemetry(1);
+    }
     spinner.succeed(
       latestVersion ? `Upgraded to v${latestVersion} via ${method}` : `Upgraded via ${method}`,
     );
