@@ -1,9 +1,10 @@
 /** @jsxImportSource @opentui/react */
 import { useKeyboard } from "@opentui/react";
 import { useEffect, useState } from "react";
+import { useDots } from "../../hooks/useDots";
 import { useTaskQueue } from "../../hooks/useTaskQueue";
 import type { ProjectRole, ShareLimits, ShareRole } from "../../types/api";
-import { PRICING, SPINNER_FRAMES, SPINNER_INTERVAL, THEME_COLORS } from "../../utils/constants";
+import { PRICING, THEME_COLORS } from "../../utils/constants";
 import { truncate } from "../../utils/ui";
 import { InlineInput } from "../forms/InlineInput";
 import { Modal } from "../shared/Modal";
@@ -75,16 +76,10 @@ export function ManageCollaboratorsModal({
   const [creatingCollab, setCreatingCollab] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState<Collaborator | null>(null);
   const [emailError, setEmailError] = useState<string | null>(null);
-  const [spinnerFrame, setSpinnerFrame] = useState(0);
   const [emailValue, setEmailValue] = useState("");
 
-  useEffect(() => {
-    if (!pendingEmail) return;
-    const interval = setInterval(() => {
-      setSpinnerFrame((prev) => (prev + 1) % SPINNER_FRAMES.length);
-    }, SPINNER_INTERVAL);
-    return () => clearInterval(interval);
-  }, [pendingEmail]);
+  // The project key is encrypted for the new collaborator.
+  const dots = useDots("Encrypting the project key", pendingEmail ? "running" : "off");
 
   useEffect(() => {
     setSelectedIndex((index) => Math.min(index, Math.max(0, collaborators.length - 1)));
@@ -264,9 +259,9 @@ export function ManageCollaboratorsModal({
               {showPendingEmail && (
                 <box height={1}>
                   <text>
-                    <span fg={THEME_COLORS.primary}>{SPINNER_FRAMES[spinnerFrame]} </span>
+                    <span fg={THEME_COLORS.primary}>{dots} </span>
                     <span fg={THEME_COLORS.textMuted}>
-                      {truncate(pendingEmail ?? "", INNER_WIDTH - 14)}
+                      {truncate(pendingEmail ?? "", INNER_WIDTH - 16)}
                     </span>
                     <span fg={THEME_COLORS.textMuted}> (adding...)</span>
                   </text>

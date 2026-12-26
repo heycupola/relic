@@ -10,12 +10,15 @@ import { InstallPanel } from "./installer";
 import { LocalizedSection } from "./localized-section";
 import { LockArt } from "./lock-art";
 
-/** A claim in the pitch. It leads to the section that shows it. */
+/**
+ * A claim in the pitch. It leads to the section that shows it. The line under it marks the link
+ * for a reader who cannot tell its colour from the text around it.
+ */
 function Claim({ href, id }: { href: string; id: MessageKey }) {
   return (
     <a
       href={href}
-      className={`bg-electric-ink/10 box-decoration-clone sm:whitespace-nowrap px-1 py-0.5 text-ink transition-colors hover:bg-electric-ink/20 ${focusRing}`}
+      className={`border-b border-electric-ink/50 bg-electric-ink/10 box-decoration-clone px-1 py-0.5 text-ink transition-colors hover:border-electric-ink hover:bg-electric-ink/20 sm:whitespace-nowrap ${focusRing}`}
     >
       <Trans id={id} />
     </a>

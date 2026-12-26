@@ -12,6 +12,8 @@ interface CopyCommandProps {
   compact?: boolean;
   /** Leaves out the box, for a command in a row of a list. */
   bare?: boolean;
+  /** Called when the reader presses the button, whether or not the browser lets the page copy. */
+  onCopy?: () => void;
 }
 
 interface CopyButtonProps {
@@ -47,7 +49,13 @@ export function CopyButton({ state, children, label, onClick }: CopyButtonProps)
   );
 }
 
-export function CopyCommand({ command, label, compact = false, bare = false }: CopyCommandProps) {
+export function CopyCommand({
+  command,
+  label,
+  compact = false,
+  bare = false,
+  onCopy,
+}: CopyCommandProps) {
   const { t } = useI18n();
   const { state, copy } = useCopyToClipboard();
   const copyLabel = label ?? t("common.copyCommand", { command });
@@ -77,7 +85,10 @@ export function CopyCommand({ command, label, compact = false, bare = false }: C
         </code>
         <button
           type="button"
-          onClick={() => copy(command)}
+          onClick={() => {
+            onCopy?.();
+            void copy(command);
+          }}
           aria-label={copyLabel}
           title={copyLabel}
           className={cn(

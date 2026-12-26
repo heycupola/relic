@@ -1,5 +1,4 @@
 import { trackEvent } from "@repo/logger";
-import ora from "ora";
 import pc from "picocolors";
 import {
   getApi,
@@ -26,6 +25,7 @@ import {
 import { compileIgnore } from "../lib/env-keys";
 import { resolveOidcToken } from "../lib/oidc";
 import { type Profile, projectProfile, readProfile, type ResolvedProfile } from "../lib/profiles";
+import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
 import { type AuthMode, getAuthMode, loadSecrets, type RunOptions } from "./run";

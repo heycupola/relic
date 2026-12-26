@@ -1,14 +1,8 @@
 /** @jsxImportSource @opentui/react */
-import { useEffect, useState } from "react";
+import { useDots } from "../../hooks/useDots";
 import type { useListNavigation } from "../../hooks/useListNavigation";
 import type { Project } from "../../types/models";
-import {
-  SPINNER_FRAMES,
-  SPINNER_INTERVAL,
-  STATUS_COLORS,
-  STATUS_ICONS,
-  THEME_COLORS,
-} from "../../utils/constants";
+import { STATUS_COLORS, STATUS_ICONS, THEME_COLORS } from "../../utils/constants";
 import { truncate } from "../../utils/ui";
 import { InlineInput } from "../forms/InlineInput";
 import { DeleteConfirmation } from "../shared/DeleteConfirmation";
@@ -42,14 +36,7 @@ interface ProjectListProps {
 }
 
 function PendingProjectRow({ name }: { name: string }) {
-  const [spinnerFrame, setSpinnerFrame] = useState(0);
-
-  useEffect(() => {
-    const interval = setInterval(() => {
-      setSpinnerFrame((prev) => (prev + 1) % SPINNER_FRAMES.length);
-    }, SPINNER_INTERVAL);
-    return () => clearInterval(interval);
-  }, []);
+  const dots = useDots("Creating project");
 
   return (
     <box
@@ -60,8 +47,8 @@ function PendingProjectRow({ name }: { name: string }) {
       alignItems="center"
     >
       <text fg={THEME_COLORS.textMuted}>
-        <span fg={THEME_COLORS.primary}>{SPINNER_FRAMES[spinnerFrame]} </span>
-        {truncate(name, MAX_NAME_LENGTH)}
+        <span fg={THEME_COLORS.primary}>{dots} </span>
+        {truncate(name, MAX_NAME_LENGTH - 2)}
       </text>
       <text fg={THEME_COLORS.textMuted}>(creating...)</text>
     </box>

@@ -46,10 +46,12 @@ interface CodeBlockProps {
   language?: string;
   label?: string;
   wrap?: boolean;
+  /** Called when the reader presses the copy button. */
+  onCopy?: () => void;
   children: React.ReactNode;
 }
 
-export function CodeBlock({ language, label, wrap, children }: CodeBlockProps) {
+export function CodeBlock({ language, label, wrap, onCopy, children }: CodeBlockProps) {
   const { locale, t } = useI18n();
   const preRef = useRef<HTMLPreElement>(null);
   const { state, copy } = useCopyToClipboard();
@@ -68,7 +70,10 @@ export function CodeBlock({ language, label, wrap, children }: CodeBlockProps) {
         </bdi>
         <button
           type="button"
-          onClick={() => copy(preRef.current?.textContent?.trimEnd() ?? "")}
+          onClick={() => {
+            onCopy?.();
+            void copy(preRef.current?.textContent?.trimEnd() ?? "");
+          }}
           aria-label={
             state === "copied"
               ? t("editorial.copiedToClipboard")

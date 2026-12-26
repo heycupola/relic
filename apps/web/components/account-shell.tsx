@@ -7,6 +7,7 @@ import type { ReactNode } from "react";
 import { ContainerLines } from "@/components/container-lines";
 import { DotSpinner } from "@/components/dot-spinner";
 import { LanguageSwitcher } from "@/components/language-switcher";
+import { LocaleLink } from "@/components/locale-link";
 import { Logo } from "@/components/logo";
 import { ViewControls } from "@/components/view-controls";
 import { useI18n } from "@/lib/i18n";
@@ -20,13 +21,13 @@ export function AccountShell({ children, className }: { children: ReactNode; cla
       <ContainerLines />
       <header className="border-b border-border pt-[env(safe-area-inset-top)]">
         <div className="site-container flex h-16 items-center justify-between md:h-[4.5rem]">
-          <Link
+          <LocaleLink
             href="/"
             aria-label={t("common.home")}
             className={`inline-flex min-h-11 items-center py-2 ${focusRing}`}
           >
             <Logo />
-          </Link>
+          </LocaleLink>
           <ViewControls themeOnly />
         </div>
       </header>

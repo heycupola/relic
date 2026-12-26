@@ -1,7 +1,6 @@
 "use client";
 
 import { ArrowUpRight } from "lucide-react";
-import Link from "next/link";
 import { useI18n, type MessageKey } from "@/lib/i18n";
 import {
   AGENTS_PATH,
@@ -20,6 +19,7 @@ import {
 import { focusRing } from "@/lib/styles";
 import { FooterWordmark } from "./footer-wordmark";
 import { LanguageSwitcher } from "./language-switcher";
+import { LocaleLink } from "./locale-link";
 
 const groups: {
   title: MessageKey;
@@ -81,7 +81,7 @@ export function Footer() {
             >
               <h2 className="mb-1 font-medium text-foreground sm:mb-2">{t(group.title)}</h2>
               {group.links.map(({ label, href, translate }) => (
-                <Link
+                <LocaleLink
                   key={href}
                   href={href}
                   target={href.startsWith("https:") ? "_blank" : undefined}
@@ -89,16 +89,16 @@ export function Footer() {
                   className={`inline-flex min-h-11 max-w-full min-w-11 items-center hyphens-auto wrap-anywhere transition-colors hover:text-foreground pointer-fine:min-h-8 ${focusRing}`}
                 >
                   {translate ? t(label as MessageKey) : label}
-                </Link>
+                </LocaleLink>
               ))}
             </nav>
           ))}
         </div>
       </div>
       <div className="site-container mt-10 sm:mt-20">
-        <Link href="/" aria-label={t("common.home")} className={`block ${focusRing}`}>
+        <LocaleLink href="/" aria-label={t("common.home")} className={`block ${focusRing}`}>
           <FooterWordmark />
-        </Link>
+        </LocaleLink>
       </div>
       <div className="border-t border-border">
         <div className="site-container flex flex-wrap items-center justify-between gap-x-6 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] text-[13px]">

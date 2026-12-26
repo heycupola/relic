@@ -8,7 +8,6 @@ import {
   validateSession,
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
-import ora from "ora";
 import { getApi } from "../lib/api";
 import { resolveProjectIdWithConfig } from "../lib/cli";
 import { loadProfileSecrets, type SourceLoader } from "../lib/delivery";
@@ -17,6 +16,7 @@ import { createDefaultDeps } from "../lib/push/deps";
 import { executePush, type ReceiptRecorder, type RelicSecretsRequest } from "../lib/push/execute";
 import { assertReceiptScope, writeReceipt } from "../lib/push/receipts";
 import { PushError, PushExitCode, type PushOptions, PushUsageError } from "../lib/push/types";
+import ora from "../lib/spinner";
 import {
   isCiEnvironment,
   type PrepareSecretsResult,

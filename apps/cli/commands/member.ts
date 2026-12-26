@@ -9,7 +9,6 @@ import {
 import { trackEvent } from "@repo/logger";
 import { ConvexError } from "convex/values";
 import type { Command } from "commander";
-import ora, { type Ora } from "ora";
 import pc from "picocolors";
 import { getApi, type FullUser, type Project, type ServiceAccount } from "../lib/api";
 import {
@@ -23,6 +22,7 @@ import {
 } from "../lib/cli";
 import { getProjectKey } from "../lib/crypto";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 const MAX_ROTATION_ATTEMPTS = 3;
