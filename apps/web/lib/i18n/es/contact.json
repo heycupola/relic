@@ -1,0 +1,12 @@
+{
+  "contact.title": "Contacto",
+  "contact.description": "Escríbenos sobre ventas, soporte o un problema de seguridad.",
+  "contact.sales": "Ventas",
+  "contact.salesText": "Pregunta por una instancia dedicada, el autoalojamiento o un presupuesto para tu empresa.",
+  "contact.form": "Formulario de contacto",
+  "contact.supportText": "Recibe ayuda con la aplicación, tu cuenta o la facturación. Incluye tu versión de Relic y el mensaje de error, pero nunca el valor de un secreto.",
+  "contact.security": "Seguridad",
+  "contact.securityText": "Informa de una vulnerabilidad en privado. No abras un issue público.",
+  "contact.expect": "Procuramos confirmar la recepción de los informes de seguridad en unos días.",
+  "contact.policy": "Política de seguridad"
+}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { AGENTS_PATH, DOWNLOAD_PATH, ENTERPRISE_PATH } from "../site";
+import { AGENTS_PATH, CONTACT_PATH, DOWNLOAD_PATH, ENTERPRISE_PATH } from "../site";
 import {
   DEFAULT_LOCALE,
   hreflang,
@@ -50,8 +50,14 @@ describe("locale matching", () => {
 });
 
 describe("localized addresses", () => {
-  test("the home, download, agents and enterprise pages have an address in each language", () => {
-    expect([...LOCALIZED_PATHS]).toEqual(["/", DOWNLOAD_PATH, AGENTS_PATH, ENTERPRISE_PATH]);
+  test("the home, download, agents, enterprise and contact pages have an address in each language", () => {
+    expect([...LOCALIZED_PATHS]).toEqual([
+      "/",
+      DOWNLOAD_PATH,
+      AGENTS_PATH,
+      ENTERPRISE_PATH,
+      CONTACT_PATH,
+    ]);
     expect(localizePath("/", "de")).toBe("/de");
     expect(localizePath(DOWNLOAD_PATH, "pt-BR")).toBe("/pt-br/download");
     expect(localizePath(AGENTS_PATH, "zh-Hans")).toBe("/zh-hans/agents");

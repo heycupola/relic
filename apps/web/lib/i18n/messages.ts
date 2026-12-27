@@ -1,6 +1,7 @@
 import account from "./en/account.json";
 import agents from "./en/agents.json";
 import common from "./en/common.json";
+import contact from "./en/contact.json";
 import dashboard from "./en/dashboard.json";
 import download from "./en/download.json";
 import editorial from "./en/editorial.json";
@@ -15,6 +16,7 @@ export const englishMessages = {
   ...account,
   ...agents,
   ...common,
+  ...contact,
   ...dashboard,
   ...download,
   ...editorial,
@@ -32,6 +34,7 @@ const CATALOGS = [
   "account",
   "agents",
   "common",
+  "contact",
   "dashboard",
   "download",
   "editorial",

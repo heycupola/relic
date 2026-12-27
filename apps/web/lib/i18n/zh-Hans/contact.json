@@ -1,0 +1,12 @@
+{
+  "contact.title": "联系方式",
+  "contact.description": "如有销售、支持或安全问题，请联系我们。",
+  "contact.sales": "销售",
+  "contact.salesText": "咨询专用实例、自托管或企业报价。",
+  "contact.form": "联系表单",
+  "contact.supportText": "获取有关应用、账户或账单的帮助。请附上 Relic 版本和错误信息，但切勿发送密钥的值。",
+  "contact.security": "安全",
+  "contact.securityText": "请私下报告漏洞，不要提交公开 issue。",
+  "contact.expect": "我们力争在几天内确认收到安全报告。",
+  "contact.policy": "安全政策"
+}

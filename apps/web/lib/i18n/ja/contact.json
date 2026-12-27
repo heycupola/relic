@@ -1,0 +1,12 @@
+{
+  "contact.title": "お問い合わせ",
+  "contact.description": "営業、サポート、セキュリティに関するご連絡はこちらからお願いします。",
+  "contact.sales": "営業",
+  "contact.salesText": "専用インスタンス、セルフホスト、企業向けの見積もりについてご相談ください。",
+  "contact.form": "お問い合わせフォーム",
+  "contact.supportText": "アプリ、アカウント、請求についてサポートします。Relic のバージョンとエラーメッセージをお書きください。シークレットの値は絶対に送らないでください。",
+  "contact.security": "セキュリティ",
+  "contact.securityText": "脆弱性は非公開でご報告ください。公開の issue は作成しないでください。",
+  "contact.expect": "セキュリティ報告には、数日以内に受領のご連絡をするよう努めています。",
+  "contact.policy": "セキュリティポリシー"
+}
