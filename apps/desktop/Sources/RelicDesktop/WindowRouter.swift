@@ -72,6 +72,8 @@ final class WindowRouter {
         case editItem(VaultItem.ID)
         case itemExpiry(VaultItem.ID)
         case linkItem(VaultItem.ID)
+        /// The path of a file that the person chose in the open panel.
+        case importSecrets(path: String, in: ProjectEnvironment.ID, folder: ProjectFolder.ID?)
 
         var id: Sheet { self }
     }
@@ -89,7 +91,15 @@ final class WindowRouter {
     /// A question from a command that already runs, until the window is free to ask it.
     @ObservationIgnored private var waiting: WindowAlert?
 
-    var isPresenting: Bool { sheet != nil || alert != nil }
+    /// True while a panel of the system is a sheet of the window. `FilePanels` opens it, and nothing else may
+    /// open over it.
+    var isChoosingFile = false {
+        didSet {
+            if !isChoosingFile { askWaitingSoon() }
+        }
+    }
+
+    var isPresenting: Bool { sheet != nil || alert != nil || isChoosingFile }
 
     func present(_ sheet: Sheet) {
         guard !isPresenting else { return }

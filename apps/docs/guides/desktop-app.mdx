@@ -1,7 +1,7 @@
 ---
 title: Desktop app
 description: Browse your vault and projects on macOS, show or copy a secret with Touch ID, manage who has access, and approve AI agent requests.
-keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "protected environments"]
+keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "protected environments", "import", "export", "dotenv"]
 ---
 
 Relic Desktop is a small macOS app (macOS 14 or later) with a main window, a menu bar icon and a command palette. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
@@ -78,6 +78,17 @@ Click **+** or press **⌘N** in an environment to add a secret. The value you t
 
 **Secret > Edit Value…** replaces the value, and the old one goes to the history. To change only the scope, leave the value empty. **Secret > Delete…** asks first, and **Edit > Undo** brings the secret back.
 
+## Import and export
+
+Select an environment or a folder, then **File > Import…** or **File > Export…**. Both are also in the menu you get when you Control-click the row.
+
+- **Import…** reads a `.env` or JSON file. Before anything is written, a sheet shows which secrets are new, which exist with another value, and which entries can't be read. Choose whether to keep or replace the secrets that exist. A replaced value goes to the history.
+- **Export…** writes every value to a `.env` or JSON file. An environment's folders are included, unless it is protected. The app asks for Touch ID or your Mac password every time. The file isn't encrypted, and only your account on this Mac can read it. Delete it when you no longer need it.
+
+An entry without a value stops the import, so remove such lines from the file first. A [protected environment](/guides/protected-environments) needs a grant for all its secrets before you can export it.
+
+See [Migrating to Relic](/guides/importing) for the file formats and for moving from another provider.
+
 ## Manage projects
 
 Select a project to see its ID and the secrets that are overdue or due soon. The commands below are in the **Project** menu and in the menu you get when you Control-click a row. Commands that your role doesn't allow are disabled or left out.
@@ -120,7 +131,7 @@ The environment's page lists the requests that wait and the grants that run. **A
 
 ## When the app asks for Touch ID
 
-Besides **Show** and **Copy**, the app asks for Touch ID or your Mac password every time you add a collaborator, give a waiting member access, approve a request, remove or override a protection, create a service account, or link a vault field. Turning off Touch ID for unlocking doesn't change that.
+Besides **Show** and **Copy**, the app asks for Touch ID or your Mac password every time you add a collaborator, give a waiting member access, approve a request, remove or override a protection, create a service account, link a vault field, or export secrets. Turning off Touch ID for unlocking doesn't change that.
 
 Changing a role or **Every member**, moving a project, and taking access away don't ask.
 
@@ -139,6 +150,7 @@ Browsing projects, showing and copying values, adding, editing, and deleting sec
 - create and revoke service accounts
 - show or copy a field of a vault item, edit or delete an item, and remove a link
 - choose a new secret's type
+- import and export files
 
 With an older CLI, a field of a vault item has **Copy Command** in the place of **Show** and **Copy**. It copies the `relic vault reveal` command to run in Terminal.
 

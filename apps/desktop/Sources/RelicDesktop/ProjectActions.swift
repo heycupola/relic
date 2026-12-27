@@ -35,6 +35,8 @@ final class ProjectActions {
         case revokingAccess(AccessRequest.ID)
         case deletingItem(VaultItem.ID)
         case unlinking(VaultLink, of: VaultItem.ID)
+        /// Nothing on screen belongs to it either.
+        case exporting(ProjectEnvironment.ID)
 
         /// The vault runs its own changes, one at a time, beside those of the projects.
         var isOfVault: Bool {
@@ -61,6 +63,7 @@ final class ProjectActions {
     @ObservationIgnored let feedback: WindowFeedback
     @ObservationIgnored let vault: VaultStore
     @ObservationIgnored let browser: VaultBrowserModel
+    @ObservationIgnored let panels = FilePanels()
     /// The main window's undo manager, for "Undo Delete Secret".
     @ObservationIgnored var undoManager: @MainActor () -> UndoManager? = { nil }
 
@@ -215,6 +218,7 @@ final class ProjectActions {
 
     /// For a lock: the change that ran belongs to the session that ended.
     func reset() {
+        panels.close()
         busy = nil
         vaultBusy = nil
         // Another CLI may be trusted by the next unlock.

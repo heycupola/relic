@@ -131,6 +131,39 @@ enum ProjectArguments {
         }
     }
 
+    // MARK: Files
+
+    static func importPlan(of path: String, into place: EnvironmentPlace) throws(VaultError) -> [String] {
+        ["import", "--json", "--dry-run"] + (try location(place)) + ["--", try filePath(path)]
+    }
+
+    /// `existing` is nil when the plan had no conflicts. The CLI then refuses to write if it finds one.
+    static func importSecrets(from path: String, into place: EnvironmentPlace,
+                              existing: ExistingSecrets?) throws(VaultError) -> [String] {
+        let choice: [String] = switch existing {
+        case .replace: ["--overwrite"]
+        case .keep: ["--skip-existing"]
+        case nil: []
+        }
+        return ["import", "--json", "--yes"] + choice + (try location(place)) + ["--", try filePath(path)]
+    }
+
+    /// Always with `--output`: without it the CLI prints every value. `--json` is the file's format. The save
+    /// panel has asked about a file that exists, so `--yes` is always there.
+    static func exportSecrets(of place: EnvironmentPlace, as format: ExportFormat, to path: String) throws(VaultError) -> [String] {
+        ["export"] + (format == .json ? ["--json"] : []) + ["--yes"] + (try location(place))
+            + ["--output=\(try filePath(path))"]
+    }
+
+    /// The CLI would start a relative path at the working directory, and can repeat a path in a message.
+    static func filePath(_ path: String) throws(VaultError) -> String {
+        guard path.hasPrefix("/") else { throw .invalidInput("Choose the file again. Its path isn't absolute.") }
+        guard ListedName.isArgument(path) else {
+            throw .invalidInput("This file can't be used. Its path is too long or has a line break or another control character.")
+        }
+        return path
+    }
+
     // MARK: Environments and folders
 
     static func createEnvironment(named name: String, projectID: String) throws(VaultError) -> [String] {
@@ -369,6 +402,12 @@ enum ProjectArguments {
         guard let folder = address.folder else { return environment }
         // The CLI reads an empty folder as the root, so an empty name must not get this far.
         return environment + ["--folder=\(try existingName(folder, "folder"))"]
+    }
+
+    private static func location(_ place: EnvironmentPlace) throws(VaultError) -> [String] {
+        // The CLI reads an empty folder as none, and `reference` refuses it.
+        ["--project=\(try reference(place.projectID))", "--environment=\(try reference(place.environmentID))"]
+            + (try place.folderID.map { id throws(VaultError) in ["--folder=\(try reference(id))"] } ?? [])
     }
 
     private static func placement(_ organization: OrganizationPlacement?) throws(VaultError) -> [String] {

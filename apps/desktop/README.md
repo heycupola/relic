@@ -50,6 +50,7 @@ Homebrew cask.
   - protecting an environment, and its requests and grants
   - showing or copying a field of a vault item
   - editing or deleting a vault item, and removing a link
+  - importing and exporting a file
 - These parts need CLI 0.18.0 or newer:
   - signing in, and creating an account's first master password
   - the fingerprint of a new collaborator's key
@@ -156,6 +157,19 @@ first time a trusted file is used in a run of the app, the vault's list runs alo
 the other two wait for its answer, because macOS can ask about the CLI's keychain item
 and would ask for each command.
 
+## Import and export
+
+**Import…** and **Export…** are in the **File** menu, for the environment or the folder that
+the window shows, and in the context menu of an environment and of a folder.
+
+- **Import…** takes a `.env` or a JSON file. The sheet lists what is new, what exists with
+  another value and what can't be read, and asks once what to do with the secrets that exist:
+  keep or replace. A replaced value stays in the history. Nothing is written before **Import**.
+- **Export…** asks where to save and in which format, then for Touch ID or the login password.
+  The CLI writes the file, which isn't encrypted and is readable only by your account
+  (mode `0600`). An environment is exported with its folders, a protected one without them.
+  The app says when a `.env` file has a key more than once because folders share it.
+
 ## People and access
 
 A project that you manage lists **Collaborators** and **Service Accounts**.
@@ -260,12 +274,12 @@ in the palette.
   to `/dev/null` unless a payload is sent. **A value, a password and a token are never an
   argument.** The variable parts are IDs, names, keys, scopes, access levels, roles, version
   and revision numbers, numbers of days, durations, dates, emails, a reason, and a
-  repository's path and branch. Each is checked before anything starts. An ID must match
+  repository's path and branch, and the path of a file to import or export. Each is checked before anything starts. An ID must match
   `[A-Za-z0-9_-]{1,128}`. A name, a key or an email can't be empty, have control characters
   or be longer than 1,024 bytes. A key that the app writes a value to has only letters,
   digits and underscores, at most 100, and no digit at its start. A reason has at most 200
-  characters. A variable part follows `=` or `--`, so it is never read as an option, and a
-  vault item's ID that starts with `-` is refused. An email, a name and a reason are
+  characters. A file's path is absolute, with the same limits as a name. A variable part follows `=` or `--`, so it is never read as an option, and a
+  vault item's ID that starts with `-` is refused. An email, a name, a reason and a path are
   arguments, so other processes of your user can see them while the command runs.
 - **Older CLIs.** When a CLI answers that it doesn't know `--with-expiry`, `--details`,
   `--create-only`, `--version` or `--audit`, or `--json` on `logout`, the app runs the
@@ -314,11 +328,24 @@ in the palette.
   - Reads are recorded in the project's activity log with a CLI that has `--audit`. The
     entry has the secret's name and never its value. If such a read can't be recorded, it
     fails and no value is shown. With an older CLI the app reads without a record.
+- **Files.** The app never opens a file that it imports or exports. It passes the path, and the
+  CLI reads or writes the file in its own process. For macOS that process belongs to the app,
+  so macOS can ask in the app's name for access to a folder such as Documents, with the reason
+  from `Info.plist`. After "Don't Allow" the app says where to change that.
+  - Import runs the CLI with `--dry-run` for the sheet, which writes nothing and prints
+    names and counts, and after **Import** with `--yes`. The dry run runs once more right
+    before the write, and nothing is written if its plan is not the one in the sheet. The
+    names come from the file, and in a broken file a part of a value can look like one. So
+    they are only in the sheet, and never in a notice or a log.
+  - Export always has `--output`, because without it the CLI prints the values. On success
+    stdout has to be empty. Anything there is overwritten and the export counts as failed.
+    The app deletes no file afterwards. Of the warning about repeated keys on stderr it takes
+    only that there is one, never the keys.
 - **What asks.** Besides Show and Copy, the app calls LocalAuthentication
   (`deviceOwnerAuthentication`) before each of these: adding a collaborator (again when a
   price is confirmed), giving a waiting member the project key, approving an access request,
   removing an environment's protection, overriding a protection, creating a service account,
-  and linking a vault field to an environment. It asks on every run, with a new context, and
+  linking a vault field to an environment, and exporting an environment or a folder. It asks on every run, with a new context, and
   remembers nothing. The setting for unlocking doesn't turn it off. The question is part of
   the change itself, so no screen can leave it out. What takes access away never asks:
   removing a collaborator, rotating a key, protecting an environment, denying a request,
@@ -510,6 +537,9 @@ Projects and secrets:
 | `rollback --json --yes --to=<n> <secret> -- <key>` | 75 s | 64 KiB |
 | `rotation set --json --every=<days> <secret> [-- <key>]` | 105 s | 64 KiB |
 | `rotation clear --json <secret> [-- <key>]` | 105 s | 64 KiB |
+| `import --json --dry-run --project=<id> --environment=<id> [--folder=<id>] -- <path>` | 165 s | 4 MiB |
+| `import --json --yes [--overwrite \| --skip-existing] --project=<id> --environment=<id> [--folder=<id>] -- <path>` | 495 s | 4 MiB |
+| `export [--json] --yes --project=<id> --environment=<id> [--folder=<id>] --output=<path>` | 135 s, and 30 s more for each folder in an environment | 64 KiB, must be empty |
 | `environment create --json --project=<id> -- <name>` | 45 s | 64 KiB |
 | `environment rename --json --project=<id> -- <id> <name>` | 75 s | 64 KiB |
 | `environment delete --json --yes --project=<id> -- <id>` | 75 s | 64 KiB |
@@ -591,6 +621,12 @@ and 15 seconds after its code ran out. CLI 0.16.1 gets `logout` without `--json`
   answer, but doesn't stop the CLI: a command that was started runs on to its end or its
   time limit. Removing a collaborator and rotating a key can take minutes. The app asks
   before it quits meanwhile, and the CLI finishes without it.
+- An exported file is plain text, and the app doesn't track or delete it. The CLI writes a
+  temporary file beside the target and renames it. If the CLI is killed in between, that file
+  can stay there with values in it. A lock doesn't stop an export that runs.
+- An import writes 100 secrets at a time. If it fails later, a part is in the environment. The
+  app says so and loads the list again. An empty value stops the import.
+- macOS remembers the folder that you last used in the open and save panels.
 - CLI 0.17.0 and older save "on" as their telemetry setting at their first run on a Mac, also
   when the app starts them. The app's own commands still aren't counted. What you run in
   Terminal later is, until you run `relic telemetry disable`.
@@ -649,6 +685,17 @@ folder; new project with a price; rename, archive, unarchive, move and access; a
 policy on a secret and on an environment; a new secret as a number and as true or false;
 delete a secret, undo it, and no undo after a lock; the same window with CLI 0.16.1 and
 with a newer CLI.
+
+Import and export: the panels as sheets on the window; hidden files such as `.env` in the
+open panel; a file in Desktop, Documents, iCloud Drive and on another volume, with the
+permission question of macOS; new, existing and unreadable entries, Keep Existing and
+Replace Existing, the choice while the list scrolls, more than 300 entries of a kind, more
+entries than fit, and the new plan after that failure; the format menu and the name's
+extension; a name that exists; a cancelled Touch ID leaves no file; the file's mode; a
+protected environment with and without a grant; the notice after a `.env` export with a key
+in two folders; a lock with each panel and with the sheet open; the **File** menu and the
+context menus; VoiceOver on the sheet; no key in a notice or in the unified log; the same
+with CLI 0.16.1.
 
 Stored values: Show and the countdown; each way a value hides (30 seconds, **Hide**, another
 secret, another place, search, a change, closing the window, lock); Copy of a hidden and of a

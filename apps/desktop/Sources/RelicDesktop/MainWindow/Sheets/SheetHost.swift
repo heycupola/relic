@@ -28,6 +28,7 @@ struct SheetHost: View {
         case itemExpiry(VaultItem, hasOwnDate: Bool)
         /// With the names of the item's fields, which only its loaded detail has.
         case linkItem(VaultItem, fields: [String])
+        case importSecrets(path: String, Project, ProjectEnvironment, ProjectFolder?)
         /// What the sheet was about left the lists before it could open.
         case nothing
     }
@@ -95,6 +96,8 @@ struct SheetHost: View {
             ItemExpirySheet(environment: environment, item: item, hasOwnDate: hasOwnDate)
         case .linkItem(let item, let fields):
             LinkItemSheet(environment: environment, item: item, fields: fields)
+        case .importSecrets(let path, let project, let listed, let folder):
+            ImportSheet(environment: environment, path: path, project: project, listed: listed, folder: folder)
         case .nothing:
             Color.clear
                 .onAppear { environment.router.closeSheet() }
@@ -138,6 +141,8 @@ struct SheetHost: View {
             designed = ItemExpirySheet.size
         case .linkItem:
             designed = LinkItemSheet.size
+        case .importSecrets:
+            designed = ImportSheet.size
         case .nothing:
             return CGSize(width: 420, height: 208)
         }
@@ -222,6 +227,12 @@ struct SheetHost: View {
             guard let item = item(id, in: environment),
                   case .loaded(let detail)? = environment.store.details[id] else { return .nothing }
             return .linkItem(item, fields: detail.fields.filter { $0 != "expires_at" })
+        case .importSecrets(let path, let environmentID, let folderID):
+            guard let found = projects.environment(environmentID) else { return .nothing }
+            let folder = found.environment.folders.first { $0.id == folderID }
+            // Without its folder the import would go to another place.
+            guard folderID == nil || folder != nil else { return .nothing }
+            return .importSecrets(path: path, found.project, found.environment, folder)
         }
     }
 

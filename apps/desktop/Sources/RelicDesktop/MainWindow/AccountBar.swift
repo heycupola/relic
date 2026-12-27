@@ -3,7 +3,7 @@ import RelicDesktopCore
 import SwiftUI
 
 /// The bottom of the sidebar: who is signed in and on which plan, the account's menu, and the
-/// dots of a reload or a sign-out. It is always there at one height, so neither the account nor
+/// dots of a reload, an export or a sign-out. It is always there at one height, so neither the account nor
 /// the dots move the rows.
 struct AccountBar: View {
     static let height: CGFloat = 40
@@ -30,6 +30,9 @@ struct AccountBar: View {
             Spacer(minLength: 0)
             if environment.store.isSigningOut {
                 DotSpinner(shape: .bits, size: 16, label: "Signing out")
+                    .foregroundStyle(.secondary)
+            } else if isExporting {
+                DotSpinner(shape: .bits, size: 16, label: "Exporting")
                     .foregroundStyle(.secondary)
             } else if isReloading {
                 DotSpinner(shape: .bits, size: 16, label: "Reloading")
@@ -80,6 +83,10 @@ struct AccountBar: View {
         case 1: return "\(lead) tomorrow."
         default: return "\(lead) in \(Plural.count(days, "day"))."
         }
+    }
+
+    private var isExporting: Bool {
+        if case .exporting = environment.actions.busy { true } else { false }
     }
 
     /// Any list that loads again while its rows are on screen, and a change that no row shows.

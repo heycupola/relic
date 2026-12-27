@@ -45,6 +45,18 @@ public protocol ProjectClient: Sendable {
     /// Nil clears the policy.
     func setRotationPolicy(_ target: RotationTarget, everyDays days: Int?) async throws
 
+    /// What importing a `.env` or JSON file would do. Changes nothing. `path` is absolute, and only the CLI reads
+    /// the file. Throws `.invalidInput` for a file with too many entries.
+    func importPlan(of path: String, into place: EnvironmentPlace) async throws -> ImportPlan
+    /// Adds the file's secrets. `existing` is nil when the plan had no conflicts: this then throws
+    /// `.reviewChanged` and writes nothing when there is one by now. After another failure a part can be in.
+    func importSecrets(from path: String, into place: EnvironmentPlace, existing: ExistingSecrets?) async throws -> ImportResult
+    /// Writes every value of a place to a file in plain text, which only the person's account can read, and
+    /// replaces a file that exists. Authenticate the person first. `locations` is how many places the CLI
+    /// reads, the root and each folder, for the time limit.
+    func exportSecrets(of place: EnvironmentPlace, as format: ExportFormat, to path: String,
+                       locations: Int) async throws -> ExportReport
+
     /// The three `create` methods return the new object's ID.
     func createEnvironment(named name: String, inProject projectID: String) async throws -> String
     func renameEnvironment(_ id: String, inProject projectID: String, to name: String) async throws

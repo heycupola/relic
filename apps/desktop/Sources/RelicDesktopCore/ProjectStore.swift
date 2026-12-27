@@ -1062,6 +1062,82 @@ public final class ProjectStore {
         }
     }
 
+    // MARK: Files
+
+    /// What importing a file would do. The app gives the path to the CLI and never opens the file. Writes nothing.
+    public func importPlan(of path: String, into id: ProjectEnvironment.ID,
+                           folder: ProjectFolder.ID? = nil) async throws -> ImportPlan {
+        let (place, _) = try listedPlace(id, folder: folder)
+        _ = try ProjectArguments.importPlan(of: path, into: place)
+        guard !isChanging else { throw VaultError.busy }
+        return try await look { client in
+            try await client.importPlan(of: path, into: place)
+        } reload: {
+            await self.reloadProject(place.projectID)
+        }
+    }
+
+    /// Writes what `plan` says, with the person's choice for the secrets that exist. Throws `.reviewChanged` and
+    /// writes nothing when the file or the environment gives another plan by now. After a failure a part can be
+    /// in, so the secrets are always loaded again.
+    public func importSecrets(from path: String, into id: ProjectEnvironment.ID, folder: ProjectFolder.ID? = nil,
+                              plan: ImportPlan, existing: ExistingSecrets) async throws -> ImportResult {
+        let (place, _) = try listedPlace(id, folder: folder)
+        let choice = plan.conflicts.isEmpty ? nil : existing
+        _ = try ProjectArguments.importSecrets(from: path, into: place, existing: choice)
+        let token = generation
+        return try await change(reloadingAlways: true) { client in
+            // The CLI reads the file again for the write and can't tell what the person saw.
+            guard try await client.importPlan(of: path, into: place) == plan else { throw VaultError.reviewChanged }
+            // The app can have locked between the two runs.
+            guard token == self.generation else { throw VaultError.locked }
+            return try await client.importSecrets(from: path, into: place, existing: choice)
+        } reload: { result in
+            // A failure can mean that the environment or the folder is gone.
+            if result == nil { await self.reloadProject(place.projectID) }
+            await self.reloadSecrets(in: id)
+        }
+    }
+
+    /// Writes every value of an environment or of a folder to a file. Asks for Touch ID or the login password
+    /// first, every time. In a protected environment the CLI needs a grant and leaves the folders out.
+    public func exportSecrets(of id: ProjectEnvironment.ID, folder: ProjectFolder.ID? = nil, as format: ExportFormat,
+                              to path: String) async throws -> ExportReport {
+        let (place, found) = try listedPlace(id, folder: folder)
+        _ = try ProjectArguments.exportSecrets(of: place, as: format, to: path)
+        guard found.project.permissions.canReadValues else {
+            throw VaultError.readOnly(detail: "Secrets can't be read while their project is archived.")
+        }
+        let isOneLocation = folder != nil || found.environment.isProtected == true
+        let locations = isOneLocation ? 1 : 1 + found.environment.folders.count
+        let reason = AuthenticationReason.export(found.environment.name, folder: found.folder?.name, project: found.project.name)
+        var stillThere = false
+        do {
+            return try await change(asking: reason) { client in
+                try await client.exportSecrets(of: place, as: format, to: path, locations: locations)
+            } reload: { done in
+                guard done == nil else { return }
+                await self.reloadProject(place.projectID)
+                stillThere = self.environment(id) != nil
+            }
+        } catch VaultError.notFound(.environment, _) where stillThere {
+            // CLI 0.16.1 takes only a name here.
+            throw VaultError.unsupportedCLI
+        }
+    }
+
+    private func listedPlace(
+        _ id: ProjectEnvironment.ID, folder folderID: ProjectFolder.ID?
+    ) throws(VaultError) -> (EnvironmentPlace, (project: Project, environment: ProjectEnvironment, folder: ProjectFolder?)) {
+        guard vault.isUnlocked else { throw .locked }
+        guard let found = environment(id) else { throw .notFound(.environment, detail: nil) }
+        let folder = found.environment.folders.first { $0.id == folderID }
+        // Without its folder this would be another place.
+        guard folderID == nil || folder != nil else { throw .notFound(.folder, detail: nil) }
+        return (EnvironmentPlace(projectID: found.project.id, environmentID: id, folderID: folderID),
+                (found.project, found.environment, folder))
+    }
+
     // MARK: Changing environments and folders
 
     public func setRotationPolicy(ofEnvironment id: ProjectEnvironment.ID, everyDays days: Int?) async throws {

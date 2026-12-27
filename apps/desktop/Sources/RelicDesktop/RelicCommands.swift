@@ -26,6 +26,9 @@ struct RelicCommands: Commands {
             Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: .command)
         }
+        CommandGroup(replacing: .importExport) {
+            FileMenuItems(environment: environment)
+        }
         CommandGroup(before: .sidebar) {
             SectionMenuItems(environment: environment)
             Divider()
@@ -157,6 +160,17 @@ private struct NewMenuItems: View {
         return MenuEntry(title: "New Project…", isEnabled: !projects.isChanging) {
             environment.router.present(.newProject)
         }
+    }
+}
+
+/// Import and Export for the place in front. The Project menu leaves them to this one.
+private struct FileMenuItems: View {
+    let environment: AppEnvironment
+
+    var body: some View {
+        let files = FileCommands(environment: environment)
+        MenuBarItem(environment: environment, title: "Import…", entry: files?.importSecrets)
+        MenuBarItem(environment: environment, title: "Export…", entry: files?.exportSecrets)
     }
 }
 

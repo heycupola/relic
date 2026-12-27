@@ -92,6 +92,7 @@ final class AppEnvironment {
         navigation.onPlaceChange = { [weak self] keepsQuery in self?.placeDidChange(keepsQuery: keepsQuery) }
         browser.onSelectionChange = { [projects] in projects.values.hide() }
         actions.undoManager = { [weak self] in self?.mainWindow.undoManager }
+        actions.panels.window = { [weak self] in self?.mainWindow.sheetParent }
     }
 
     /// At login the app starts in the menu bar only. Any other launch opens the main window.

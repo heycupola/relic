@@ -115,6 +115,20 @@ struct EnvironmentCommands {
         }
     }
 
+    /// The new rows are the result, as for a new secret.
+    var importSecrets: MenuEntry {
+        MenuEntry(title: "Import…", isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.navigation.select(.environment(listed.id), revealing: true)
+            environment.actions.chooseImport(into: listed)
+        }
+    }
+
+    var exportSecrets: MenuEntry {
+        MenuEntry(title: "Export…", isAllowed: permissions.canReadValues, isEnabled: isFree) {
+            environment.actions.chooseExport(of: listed)
+        }
+    }
+
     func rename(_ title: String = "Rename…") -> MenuEntry {
         MenuEntry(title: title, isAllowed: permissions.canChange, isEnabled: isFree) {
             environment.router.present(.renameEnvironment(listed.id))
@@ -152,7 +166,7 @@ struct EnvironmentCommands {
 
     /// The context menu of the environment's row in the sidebar.
     var contextMenu: [[MenuEntry]] {
-        [[newSecret, newFolder], [rename(), rotationPolicy()], [delete()]]
+        [[newSecret, newFolder], [importSecrets, exportSecrets], [rename(), rotationPolicy()], [delete()]]
     }
 
     /// The context menu of the environment's row in the project's list.
@@ -184,6 +198,19 @@ struct FolderCommands {
         }
     }
 
+    var importSecrets: MenuEntry {
+        MenuEntry(title: "Import…", isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.navigation.select(.folder(folder.id, in: listed.id), revealing: true)
+            environment.actions.chooseImport(into: listed, folder: folder)
+        }
+    }
+
+    var exportSecrets: MenuEntry {
+        MenuEntry(title: "Export…", isAllowed: permissions.canReadValues, isEnabled: isFree) {
+            environment.actions.chooseExport(of: listed, folder: folder)
+        }
+    }
+
     func rename(_ title: String = "Rename…") -> MenuEntry {
         MenuEntry(title: title, isAllowed: permissions.canChange, isEnabled: isFree) {
             environment.router.present(.renameFolder(folder.id, in: listed.id))
@@ -197,6 +224,29 @@ struct FolderCommands {
     }
 
     var contextMenu: [[MenuEntry]] {
-        [[newSecret], [rename(), delete()]]
+        [[newSecret], [importSecrets, exportSecrets], [rename(), delete()]]
+    }
+}
+
+/// Import and Export of the menu bar. They are about the place in front, as "+" is: the selected folder, or
+/// else the environment.
+@MainActor
+struct FileCommands {
+    let importSecrets: MenuEntry
+    let exportSecrets: MenuEntry
+
+    /// Nil when no environment is in front.
+    init?(environment: AppEnvironment) {
+        let navigation = environment.navigation
+        guard let project = navigation.frontProject, let listed = navigation.frontEnvironment else { return nil }
+        if let folder = navigation.frontFolder {
+            let commands = FolderCommands(environment: environment, project: project, listed: listed, folder: folder)
+            importSecrets = commands.importSecrets
+            exportSecrets = commands.exportSecrets
+        } else {
+            let commands = EnvironmentCommands(environment: environment, project: project, listed: listed)
+            importSecrets = commands.importSecrets
+            exportSecrets = commands.exportSecrets
+        }
     }
 }

@@ -60,6 +60,9 @@ struct SharingStoreTests {
         ("create a service account for Shop", "create account ci", {
             _ = try await $0.createServiceAccount(NewServiceAccount(name: "ci", expiresInDays: nil), in: "prj_1")
         }),
+        ("export the values of production in Shop", "export env_1 dotenv /tmp/production.env 1", {
+            _ = try await $0.exportSecrets(of: "env_1", as: .dotenv, to: "/tmp/production.env")
+        }),
     ]
 
     @Test(arguments: guardedActions.indices)

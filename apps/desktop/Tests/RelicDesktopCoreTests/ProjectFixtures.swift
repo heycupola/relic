@@ -299,6 +299,9 @@ actor MockProjectClient: ProjectClient {
     var removalRotates = true
     var allowed: Result<AllowedEmailList, VaultError> = .success(AllowedEmailList(emails: []))
     var hasKeys = true
+    var plan: Result<ImportPlan, VaultError> = .success(ImportPlan(environment: "production", created: ["NEW_KEY"]))
+    var imported = ImportResult(created: 1)
+    var exported = ExportReport()
     var overrideEnd = Date(timeIntervalSince1970: 1_700_001_800)
     var changeError: VaultError?
     private(set) var calls: [String] = []
@@ -333,6 +336,8 @@ actor MockProjectClient: ProjectClient {
     func setAccess(_ result: Result<AccessList, VaultError>) { access = result }
     func setAccounts(_ result: Result<ServiceAccountList, VaultError>) { accounts = result }
     func setAllowed(_ result: Result<AllowedEmailList, VaultError>) { allowed = result }
+    func setPlan(_ result: Result<ImportPlan, VaultError>) { plan = result }
+    func setExported(_ report: ExportReport) { exported = report }
     func setHasKeys(_ hasKeys: Bool) { self.hasKeys = hasKeys }
     func setRemovalRotates(_ rotates: Bool) { removalRotates = rotates }
     func setChangeError(_ error: VaultError?) { changeError = error }
@@ -635,6 +640,22 @@ actor MockProjectClient: ProjectClient {
         let result = accounts
         await record("service accounts \(id)")
         return try result.get()
+    }
+
+    func importPlan(of path: String, into place: EnvironmentPlace) async throws -> ImportPlan {
+        let result = plan
+        await record("plan \(path) \(place.environmentID)\(place.folderID.map { "/\($0)" } ?? "")")
+        return try result.get()
+    }
+
+    func importSecrets(from path: String, into place: EnvironmentPlace, existing: ExistingSecrets?) async throws -> ImportResult {
+        try await change("import \(path) \(place.environmentID)\(place.folderID.map { "/\($0)" } ?? "") \(existing.map { "\($0)" } ?? "none")")
+        return imported
+    }
+
+    func exportSecrets(of place: EnvironmentPlace, as format: ExportFormat, to path: String, locations: Int) async throws -> ExportReport {
+        try await change("export \(place.environmentID)\(place.folderID.map { "/\($0)" } ?? "") \(format) \(path) \(locations)")
+        return exported
     }
 
     func createServiceAccount(_ new: NewServiceAccount, inProject id: String) async throws -> CreatedServiceAccount {
