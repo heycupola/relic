@@ -227,10 +227,12 @@ enum ProjectArguments {
 
     static let pendingRotations = ["org", "rotations", "--json"]
 
-    /// Without an email the CLI gives the key to everybody who waits, so one is always sent.
-    static func giveAccess(to email: String, projectID: String, organizationID: String) throws(VaultError) -> [String] {
-        ["org", "approve", "--json", "--yes", "--org=\(try reference(organizationID))",
-         "--project=\(try reference(projectID))", "--", try self.email(email)]
+    /// Without an email the CLI gives the key to everybody who waits, so one is always sent. Only a CLI
+    /// that asks for no consent needs `--yes`.
+    static func giveAccess(to email: String, projectID: String, organizationID: String,
+                           mode: ConsentMode = .plain) throws(VaultError) -> [String] {
+        ["org", "approve", "--json"] + mode.options + (mode == .plain ? ["--yes"] : [])
+            + ["--org=\(try reference(organizationID))", "--project=\(try reference(projectID))", "--", try self.email(email)]
     }
 
     static func rotateKey(projectID: String) throws(VaultError) -> [String] {

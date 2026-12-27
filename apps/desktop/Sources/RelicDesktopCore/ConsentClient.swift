@@ -227,6 +227,22 @@ extension RelicCLIClient {
         return removal
     }
 
+    public func reviewGiveAccess(to email: String, inProject id: String,
+                                 ofOrganization organizationID: String) async throws -> ConsentAction.OrgApprove? {
+        let arguments = try ProjectArguments.giveAccess(to: email, projectID: id, organizationID: organizationID,
+                                                        mode: .review)
+        let sent = try ProjectArguments.email(email)
+        guard let action = try await review(arguments, timeout: limits.timeout(requests: 4)) else { return nil }
+        // The CLI finds the member in any case, and names the address as the account has it. With a second
+        // project or member the ticket would be for more than the row that was clicked.
+        guard case .orgApprove(let approval) = action, Self.isSameText(approval.organizationId, organizationID),
+              approval.projects.count == 1, let project = approval.projects.first, Self.isSameText(project.projectId, id),
+              project.members.count == 1, let member = project.members.first,
+              Self.isSameText(member.email.lowercased(), sent.lowercased())
+        else { throw VaultError.invalidOutput }
+        return approval
+    }
+
     public func reviewOverride(of secret: SecretAddress, environmentID: String, folderID: String?, allKeys: Bool,
                                for duration: AccessDuration, reason: String) async throws -> ConsentAction.AccessOverride? {
         let arguments = try ProjectArguments.overrideProtection(of: secret, allKeys: allKeys, duration: duration,

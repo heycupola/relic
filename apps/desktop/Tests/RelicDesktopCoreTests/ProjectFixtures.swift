@@ -548,8 +548,18 @@ actor MockProjectClient: ProjectClient {
         return removalRotates
     }
 
-    func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws {
-        try await change("give \(email) \(id) \(organizationID)")
+    func reviewGiveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws -> ConsentAction.OrgApprove? {
+        // The CLI names the address as the account has it.
+        let member = ["userId": "usr_1", "email": email.lowercased(), "name": "Bob", "keyFingerprint": "ab12"]
+        let project: [String: Any] = ["projectId": id, "projectName": "Shop", "keyVersion": 2, "members": [member]]
+        let action = try await review("give \(email) \(id) \(organizationID)", 8, ["organizationId": organizationID, "projects": [project]])
+        if case .orgApprove(let approval)? = action { return approval } else { return nil }
+    }
+
+    func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String,
+                    reviewed: ConsentAction.OrgApprove?) async throws {
+        try await change("give \(email) \(id) \(organizationID)"
+            + (reviewed.map { " consented \($0.projects.flatMap(\.members).map(\.email).joined(separator: ","))" } ?? ""))
     }
 
     func rotateKey(ofProject id: String) async throws { try await change("rotate \(id)") }

@@ -70,7 +70,7 @@ public protocol ProjectClient: Sendable {
     func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember]
     /// Of all projects that the person may rotate.
     func pendingRotations() async throws -> [PendingRotation]
-    // Three commands need the person's consent on a newer CLI. Each has a review, which changes nothing and
+    // Four commands need the person's consent on a newer CLI. Each has a review, which changes nothing and
     // refuses what the command refuses. It returns nil when this CLI runs the command without a consent.
     // `reviewed` is what the review returned. Authenticate the person before the command in both cases.
 
@@ -82,8 +82,11 @@ public protocol ProjectClient: Sendable {
     func setRole(_ role: CollaboratorRole, ofCollaborator shareID: String, inProject id: String) async throws
     /// Replaces the project key, which can take minutes. Returns whether the key was rotated.
     func removeCollaborator(_ shareID: String, fromProject id: String) async throws -> Bool
-    /// Gives the person the project key. Authenticate the person first.
-    func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws
+    func reviewGiveAccess(to email: String, inProject id: String,
+                          ofOrganization organizationID: String) async throws -> ConsentAction.OrgApprove?
+    /// Gives a waiting member the project key.
+    func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String,
+                    reviewed: ConsentAction.OrgApprove?) async throws
     func rotateKey(ofProject id: String) async throws
 
     func accessList(ofProject id: String) async throws -> AccessList
@@ -427,9 +430,12 @@ extension RelicCLIClient: ProjectClient {
         return rotated
     }
 
-    public func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws {
-        let report = try await change(
-            ProjectArguments.giveAccess(to: email, projectID: id, organizationID: organizationID), requests: 4)
+    public func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String,
+                           reviewed action: ConsentAction.OrgApprove? = nil) async throws {
+        let arguments = try ProjectArguments.giveAccess(to: email, projectID: id, organizationID: organizationID,
+                                                        mode: action == nil ? .plain : .desktop)
+        let report = try changeReport(try await change(
+            arguments, for: action.map(ConsentAction.orgApprove), requests: 4, formCodes: []))
         // A project that matches nothing is a success without projects.
         guard report.status == "approved", let project = report.projects?.first(where: { $0.id == id }),
               project.members.contains(where: { Self.isSameEmail($0, email) })

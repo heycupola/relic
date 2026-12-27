@@ -56,6 +56,8 @@ Homebrew cask.
   - the CLI's own check of the app's question before a collaborator is added, a protection
     is removed or overridden, or a vault field is linked (see [Security model](#security-model))
   - the telemetry switch in Settings
+- The CLI's own check of the app's question before a waiting member gets the project key needs
+  a CLI newer than 0.18.0. **Give Access** works with older ones too.
 
 ## Build, test, run
 
@@ -324,9 +326,9 @@ in the palette.
   don't ask either: none of them hands out the project key or a token. A member gets the
   key through Give Access, which asks.
 - **The CLI checks the question.** `access approve` and `vault reveal`, and with CLI 0.18.0
-  or newer also `member add`, `access unprotect`, `access override` and `vault link`, don't
-  run for a script: with `--json` alone the CLI answers `approval_required`. The app runs them
-  in two steps.
+  or newer also `member add`, `access unprotect`, `access override` and `vault link`, and with a
+  CLI newer than 0.18.0 also `org approve` (**Give Access**), don't run for a script: with
+  `--json` alone the CLI answers `approval_required`. The app runs them in two steps.
   - `--review` changes nothing and prints the action: who gets what, where and for how long.
     The app compares it with what you asked for and refuses any difference before it asks
     you. What a sheet shows of a request or of a new collaborator comes from this answer.
@@ -342,9 +344,9 @@ in the palette.
     HMAC-SHA256 over the request ID, the action's SHA-256 and the decision.
   - A lock and quitting remove every ticket. A refused ticket never puts a question on
     screen. The app says that it and the CLI couldn't confirm the action, and nothing is done.
-  - With a CLI that has no `--review` for one of the four newer commands, the app asks its
-    own question and runs the command with `--json`. That gate is in the app only: the CLI
-    runs the same command from a script.
+  - With a CLI that has no `--review` for one of the five newer commands, the app asks its
+    own question and runs the command with `--json`, and `org approve` with `--yes` too. That
+    gate is in the app only: the CLI runs the same command from a script.
 - **New values.** New Credential uses `SecureField`s with an explicit show toggle. New
   Secret and Edit Value use the app's own text view, because a secure field has one line.
   It draws a bullet for every character until you press the eye. While it hides the text,
@@ -377,10 +379,11 @@ in the palette.
   that Relic's server returns for their email. With a CLI that has `member add --review`, the
   sheet shows that key's whole fingerprint before the question, and the ticket is for that
   key: if the server names another one by then, nothing is added. With an older CLI nothing
-  shows a fingerprint, and the step trusts the server. To remove a person, the CLI replaces
-  the project key and encrypts every secret and its history again on this Mac. The app never
-  sends `--no-rotate`. A lock doesn't stop that command, and after Quit the CLI goes on
-  without the app.
+  shows a fingerprint, and the step trusts the server. **Give Access** shows no fingerprint. With
+  a CLI that has `org approve --review`, its ticket is for the key that the server named in the
+  review. To remove a person, the CLI replaces the project key and encrypts every secret and
+  its history again on this Mac. The app never sends `--no-rotate`. A lock doesn't stop that
+  command, and after Quit the CLI goes on without the app.
 - **Protected environments.** An override is sent with the reason you typed, and Relic
   emails it to every owner. The requests and grants are kept in memory and are gone after a
   lock.
@@ -528,7 +531,7 @@ People:
 | `member remove --json --yes --project=<id> -- <share id>` | 600 s | 64 KiB |
 | `org waiting --json --org=<id>` | 75 s | 1 MiB |
 | `org rotations --json` | 45 s | 1 MiB |
-| `org approve --json --yes --org=<id> --project=<id> -- <email>` | 135 s | 64 KiB |
+| `org approve --json <consent> --org=<id> --project=<id> -- <email>`, with `--yes` in its place on a CLI that has neither | 135 s | 64 KiB |
 | `org rotate --json --yes -- <id>` | 600 s | 64 KiB |
 
 Protected environments:

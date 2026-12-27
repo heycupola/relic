@@ -551,18 +551,22 @@ public final class ProjectStore {
         }
     }
 
-    /// Gives a waiting member the project key.
+    /// Gives a waiting member the project key. Asks for Touch ID or the login password first.
     public func giveAccess(to member: WaitingMember.ID, in id: Project.ID) async throws {
         let project = try listedProject(id)
         guard let organization = project.organization else {
             throw VaultError.invalidInput("Only an organization's project has members who wait.")
         }
         _ = try ProjectArguments.giveAccess(to: member, projectID: id, organizationID: organization.id)
-        try await change(asking: AuthenticationReason.giveAccess(to: member, project: project.name)) { client in
-            try await client.giveAccess(to: member, inProject: id, ofOrganization: organization.id)
-        } reload: { _ in
+        try await change(reviewing: { client in
+            try await client.reviewGiveAccess(to: member, inProject: id, ofOrganization: organization.id)
+        }, asking: { reviewed in
+            AuthenticationReason.giveAccess(to: reviewed?.projects.first?.members.first?.email ?? member, project: project.name)
+        }, { client, reviewed in
+            try await client.giveAccess(to: member, inProject: id, ofOrganization: organization.id, reviewed: reviewed)
+        }, reload: { _ in
             await self.reloadPeople(ofProject: id)
-        }
+        })
     }
 
     /// Replaces the project key, which can take minutes and goes on when the app locks. Returns whether
@@ -778,7 +782,7 @@ public final class ProjectStore {
         return try await change(reviewing: { client in
             try await client.reviewOverride(of: address, environmentID: found.environment.id, folderID: folderID,
                                             allKeys: ask.allKeys, for: ask.duration, reason: ask.reason)
-        }, asking: reason, reloadingAlways: true) { client, reviewed in
+        }, asking: { _ in reason }, reloadingAlways: true) { client, reviewed in
             try await client.overrideProtection(of: address, allKeys: ask.allKeys, for: ask.duration,
                                                 reason: ask.reason, reviewed: reviewed).endsAt
         } reload: { _ in
@@ -856,7 +860,7 @@ public final class ProjectStore {
         let reason = AuthenticationReason.removeProtection(from: found.environment.name, project: found.project.name)
         try await change(reviewing: { client in
             try await client.reviewUnprotection(of: address, id: id)
-        }, asking: reason, { client, reviewed in
+        }, asking: { _ in reason }, { client, reviewed in
             try await client.setProtection(false, of: address, reviewed: reviewed)
         }, reload: reload)
     }
@@ -1181,20 +1185,20 @@ public final class ProjectStore {
         reload: @MainActor (Output?) async -> Void
     ) async throws -> Output {
         let noReview: (@MainActor (any ProjectClient) async throws -> Never?)? = nil
-        return try await change(reviewing: noReview, asking: reason, reloadingAlways: reloadingAlways, { client, _ in
+        return try await change(reviewing: noReview, asking: { _ in reason }, reloadingAlways: reloadingAlways, { client, _ in
             try await operation(client)
         }, missed: missed, reload: reload)
     }
 
     /// Runs one change, then reloads what it affects. `reload` gets the change's result, or nil when the
     /// change failed in a way that may have changed something or shows that the lists are out of date.
-    /// With `reloadingAlways` it runs after every failure of the command. With a `reason` the person has to
-    /// authenticate first, every time. `missed` runs when the app locked meanwhile and the change wasn't
-    /// confirmed. `review` runs before the question, and the change gets what it returned. It is nil on a CLI
-    /// that needs no consent for this change.
+    /// With `reloadingAlways` it runs after every failure of the command. When `reason` gives a sentence
+    /// the person has to authenticate first, every time. `missed` runs when the app locked meanwhile and the
+    /// change wasn't confirmed. `review` runs before the question, and the sentence and the change get what it
+    /// returned. That is nil on a CLI that needs no consent for this change.
     private func change<Review: Sendable, Output: Sendable>(
         reviewing review: (@MainActor (any ProjectClient) async throws -> Review?)?,
-        asking reason: String? = nil,
+        asking reason: @MainActor (Review?) -> String?,
         reloadingAlways: Bool = false,
         _ operation: @MainActor (any ProjectClient, _ reviewed: Review?) async throws -> Output,
         missed: @MainActor () -> Void = {},
@@ -1216,7 +1220,7 @@ public final class ProjectStore {
             guarded = .checking
             reviewed = try await look(review) { await reload(nil) }
         }
-        if let reason {
+        if let reason = reason(reviewed) {
             guarded = .authenticating
             try await authenticator.confirm(reason: reason)
             guard token == generation else { throw VaultError.locked }
