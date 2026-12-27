@@ -19,6 +19,7 @@ struct ProjectMenu: View {
         item("Rename Project…", project?.rename("Rename Project…"))
         item("Copy Project ID", project?.copyID)
         item("Move to Organization…", project?.move)
+        item("Previews…", project?.previews)
         archiveItem(project)
         Divider()
         item("Add Collaborator…", project?.addCollaborator())

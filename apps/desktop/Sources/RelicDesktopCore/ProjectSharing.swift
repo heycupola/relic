@@ -58,6 +58,21 @@ extension ProjectStore {
         public internal(set) var omitted = 0
     }
 
+    /// The person's own previews in one project.
+    public struct Previews: Equatable, Sendable {
+        public internal(set) var state: LoadState = .idle
+        public internal(set) var isRefreshing = false
+        /// By name. The time of one can run out while it is here.
+        public internal(set) var previews: [Preview] = []
+        /// Rows the app couldn't read.
+        public internal(set) var omitted = 0
+
+        /// What counts for a taken name and for the most that a project can have.
+        public func active(at time: Date) -> [Preview] {
+            previews.filter { $0.expiresAt > time }
+        }
+    }
+
     /// What adding a person gives, and to whom. Only `reviewCollaborator` makes one. The text is safe to show.
     public struct CollaboratorReview: Equatable, Sendable {
         public let projectID: Project.ID

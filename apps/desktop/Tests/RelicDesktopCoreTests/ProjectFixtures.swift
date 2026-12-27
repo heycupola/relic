@@ -283,6 +283,11 @@ enum ProjectFixtures {
             ])
     }
 
+    static func preview(_ name: String, expiresAt: Date = Date(timeIntervalSince1970: 1_700_086_400)) -> Preview {
+        Preview(name: name, source: "dev", keys: ["API_KEY"], expiresAt: expiresAt,
+                createdAt: Date(timeIntervalSince1970: 1_700_000_000))
+    }
+
     static func history() -> SecretHistory {
         SecretHistory(isDeleted: false, retentionLimit: 10, versions: [
             SecretVersion(id: 0, version: 2, isCurrent: true, changeType: .current,
@@ -320,6 +325,7 @@ actor MockProjectClient: ProjectClient {
     var removalRotates = true
     var allowed: Result<AllowedEmailList, VaultError> = .success(AllowedEmailList(emails: []))
     var shares: Result<EnvironmentShareList, VaultError> = .success(EnvironmentShareList(ownKey: "ab12"))
+    var previewList: Result<PreviewList, VaultError> = .success(PreviewList())
     var hasKeys = true
     var plan: Result<ImportPlan, VaultError> = .success(ImportPlan(environment: "production", created: ["NEW_KEY"]))
     var imported = ImportResult(created: 1)
@@ -361,6 +367,7 @@ actor MockProjectClient: ProjectClient {
     func setAccounts(_ result: Result<ServiceAccountList, VaultError>) { accounts = result }
     func setAllowed(_ result: Result<AllowedEmailList, VaultError>) { allowed = result }
     func setShares(_ result: Result<EnvironmentShareList, VaultError>) { shares = result }
+    func setPreviews(_ result: Result<PreviewList, VaultError>) { previewList = result }
     func setPlan(_ result: Result<ImportPlan, VaultError>) { plan = result }
     func setComparison(_ result: Result<TimelineComparison, VaultError>) { comparison = result }
     func setExported(_ report: ExportReport) { exported = report }
@@ -630,6 +637,22 @@ actor MockProjectClient: ProjectClient {
     }
 
     func revokeShare(_ id: String) async throws { try await change("revoke share \(id)") }
+
+    func previews(ofProject id: String) async throws -> PreviewList {
+        let result = previewList
+        await record("previews \(id)")
+        return try result.get()
+    }
+
+    func createPreview(_ draft: PreviewDraft) async throws {
+        let place = [draft.place.environment, draft.place.folder].compactMap { $0 }.joined(separator: "/")
+        try await change("create preview \(draft.name) \(draft.place.projectID) \(place) "
+            + "\(draft.keys.joined(separator: ",")) \(draft.lifetime.rawValue)")
+    }
+
+    func deletePreview(named name: String, inProject id: String) async throws {
+        try await change("delete preview \(name) \(id)")
+    }
 
     func pendingRotations() async throws -> [PendingRotation] {
         let result = rotations

@@ -1,7 +1,7 @@
 ---
 title: Desktop app
 description: Browse your vault and projects on macOS, show or copy a secret with Touch ID, manage who has access, and approve AI agent requests.
-keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "environment sharing", "protected environments", "import", "export", "dotenv", "timeline", "restore", "terminal"]
+keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "environment sharing", "protected environments", "import", "export", "dotenv", "timeline", "restore", "terminal", "previews"]
 ---
 
 Relic Desktop is a small macOS app (macOS 14 or later) with a main window, a menu bar icon and a command palette. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
@@ -114,6 +114,14 @@ For a database or SSH item in your vault, **Copy Connect Command** copies [`reli
 
 The commands hold IDs and names, never a value. If a name has a character that isn't safe to paste, such as a single quote, there is no command for it.
 
+## Create a preview
+
+A [preview](/guides/temporary-access#create-a-private-preview) is your own name for up to 50 secrets of a development environment. It expires, and only you can use it.
+
+Control-click a project you own and choose **Previews…**, then **New Preview…**. Enter a name, choose an environment named `dev`, `development`, or `local` or one of its folders, set when the preview expires, and tick the secrets.
+
+The **More** button of a preview has **Copy Run Command**, which copies `relic env run` with the preview and the project filled in. Paste it in Terminal and add your command after the two dashes. **Delete…** removes the preview. Commands that already run with it keep their secrets.
+
 ## Manage projects
 
 Select a project to see its ID and the secrets that are overdue or due soon. The commands below are in the **Project** menu and in the menu you get when you Control-click a row. Commands that your role doesn't allow are disabled or left out.
@@ -175,7 +183,7 @@ Changing a role or **Every member**, moving a project, and taking access away do
 
 ## Update the CLI for all features
 
-Browsing projects, showing and copying values, adding, editing, and deleting secrets, comparing with an earlier time, and managing collaborators work with CLI 0.16.1. You need CLI 0.17.0 or newer to:
+Browsing projects, showing and copying values, adding, editing, and deleting secrets, comparing with an earlier time, listing previews, and managing collaborators work with CLI 0.16.1. You need CLI 0.17.0 or newer to:
 
 - restore a version or undo a delete
 - set or remove a rotation policy
@@ -190,6 +198,7 @@ Browsing projects, showing and copying values, adding, editing, and deleting sec
 - choose a new secret's type
 - import and export files
 - share an environment, and refresh, revoke, or leave a share
+- create or delete a preview
 
 With an older CLI, a field of a vault item has **Copy Command** in the place of **Show** and **Copy**. It copies the `relic vault reveal` command to run in Terminal.
 

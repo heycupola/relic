@@ -73,6 +73,8 @@ public final class ProjectStore {
     public private(set) var people: [Project.ID: People] = [:]
     public private(set) var access: [Project.ID: Access] = [:]
     public private(set) var serviceAccounts: [Project.ID: ServiceAccounts] = [:]
+    /// Only while a project's list of previews is open.
+    public private(set) var previews: [Project.ID: Previews] = [:]
     public private(set) var allowedEmails = AllowedEmails()
     public private(set) var environmentShares = EnvironmentShares()
     /// One change runs at a time, including the reload after it.
@@ -146,6 +148,7 @@ public final class ProjectStore {
     @ObservationIgnored private var peopleTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var accessTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var serviceAccountTickets: [Project.ID: Int] = [:]
+    @ObservationIgnored private var previewTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var allowedEmailsTicket: Int?
     @ObservationIgnored private var environmentSharesTicket: Int?
     /// One for each project, for the access that ends next.
@@ -1120,6 +1123,79 @@ public final class ProjectStore {
         values.write(token)
     }
 
+    // MARK: Previews
+
+    /// Loads the person's previews in a project unless they are loaded or on their way. Call again after a
+    /// failure to retry.
+    public func loadPreviews(ofProject id: Project.ID) async {
+        switch previews[id]?.state {
+        case .ready, .loading: return
+        case .idle, .failed, nil: break
+        }
+        await reloadPreviews(ofProject: id)
+    }
+
+    /// Keeps the rows until the new ones are here.
+    public func reloadPreviews(ofProject id: Project.ID) async {
+        guard vault.isUnlocked, project(id)?.isArchived == false else { return }
+        let ticket = takeTicket()
+        previewTickets[id] = ticket
+        var shown = previews[id] ?? Previews()
+        if shown.state != .ready { shown.state = .loading }
+        shown.isRefreshing = true
+        previews[id] = shown
+        do {
+            let list = try await unlockedClient().previews(ofProject: id)
+            guard ticket == previewTickets[id] else { return }
+            previews[id] = Previews(state: .ready, previews: list.previews, omitted: list.omitted)
+        } catch {
+            guard ticket == previewTickets[id], let error = ownFailure(error) else { return }
+            previews[id] = Previews(state: .failed(error))
+        }
+    }
+
+    /// The list can change in Terminal, so the next look at it loads it again.
+    public func closePreviews(ofProject id: Project.ID) {
+        previewTickets[id] = nil
+        previews[id] = nil
+    }
+
+    /// Names secrets of the root of an environment, or of a folder, for `lifetime`. Asks nothing: it stores names,
+    /// and only the person can run with it. After a failure the project and the secrets are loaded again, because
+    /// something that the person chose can be gone.
+    public func createPreview(named name: String, from id: ProjectEnvironment.ID, folder: ProjectFolder.ID? = nil,
+                              keys: [String], lifetime: PreviewRules.Lifetime) async throws {
+        let (_, found) = try listedPlace(id, folder: folder)
+        let project = found.project
+        guard !project.isShared, project.permissions.canChange else { throw VaultError.readOnly(detail: nil) }
+        guard found.environment.isProtected != true else {
+            throw VaultError.protectedEnvironment(detail: "A preview can’t take secrets from a protected environment.")
+        }
+        let draft = PreviewDraft(
+            name: name, place: PlaceAddress(projectID: project.id, environment: found.environment.name.exact,
+                                            folder: found.folder?.name.exact), keys: keys, lifetime: lifetime)
+        _ = try ProjectArguments.createPreview(draft)
+        try await change(reloadingAlways: true) { client in
+            try await client.createPreview(draft)
+        } reload: { done in
+            if done == nil {
+                await self.reloadProject(project.id)
+                await self.reloadOpenedSecrets(in: id)
+            }
+            await self.reloadPreviews(ofProject: project.id)
+        }
+    }
+
+    /// Asks nothing, because it only takes a name away.
+    public func deletePreview(_ name: Preview.ID, in id: Project.ID) async throws {
+        try requireProject(id)
+        try await change { client in
+            try await client.deletePreview(named: name, inProject: id)
+        } reload: { _ in
+            await self.reloadPreviews(ofProject: id)
+        }
+    }
+
     // MARK: Changing secrets
 
     /// Creates a secret, or replaces its value when `replacing` is true. Without it this throws
@@ -1606,6 +1682,7 @@ public final class ProjectStore {
         for id in people.keys { await reloadPeople(ofProject: id) }
         for id in access.keys { await reloadAccess(ofProject: id) }
         for id in serviceAccounts.keys { await reloadServiceAccounts(ofProject: id) }
+        for id in previews.keys { await reloadPreviews(ofProject: id) }
         await reloadOpenedAllowedEmails()
         await reloadOpenedEnvironmentShares()
     }
@@ -1630,6 +1707,8 @@ public final class ProjectStore {
         }
         serviceAccounts = serviceAccounts.filter { active.contains($0.key) }
         serviceAccountTickets = serviceAccountTickets.filter { active.contains($0.key) }
+        previews = previews.filter { active.contains($0.key) }
+        previewTickets = previewTickets.filter { active.contains($0.key) }
         for id in rotations.keys { followRotation(ofProject: id) }
         if let ref = history?.ref, !known.contains(ref.environmentID) { closeHistory() }
         hideMissingValue()
@@ -1703,6 +1782,8 @@ public final class ProjectStore {
         accessTimers = [:]
         serviceAccounts = [:]
         serviceAccountTickets = [:]
+        previews = [:]
+        previewTickets = [:]
         allowedEmails = AllowedEmails()
         allowedEmailsTicket = nil
         environmentShares = EnvironmentShares()

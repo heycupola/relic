@@ -106,6 +106,11 @@ public protocol ProjectClient: Sendable {
     func refreshShare(reviewed: ConsentAction.EnvironmentShare) async throws
     /// Ends a sent share, or leaves a received one.
     func revokeShare(_ id: String) async throws
+    /// The person's own active previews in a project. Only its owner has any.
+    func previews(ofProject id: String) async throws -> PreviewList
+    /// Throws `.invalidInput` with the CLI's sentence for what only the server can refuse. Hands out no value.
+    func createPreview(_ draft: PreviewDraft) async throws
+    func deletePreview(named name: String, inProject id: String) async throws
     /// Of all projects of the organization.
     func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember]
     /// Of all projects that the person may rotate.

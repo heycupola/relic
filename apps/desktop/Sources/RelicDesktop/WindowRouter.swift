@@ -69,6 +69,7 @@ final class WindowRouter {
         case shareEnvironment(ProjectEnvironment.ID)
         case addCollaborator(Project.ID)
         case newServiceAccount(Project.ID)
+        case previews(Project.ID)
         case approveAccess(AccessRequest.ID, in: Project.ID)
         case access(SecretRef, AccessMode)
         case editItem(VaultItem.ID)

@@ -331,6 +331,37 @@ enum ProjectArguments {
         ["env", "revoke", "--json", "--yes", "--", try reference(id)]
     }
 
+    static func previews(projectID: String) throws(VaultError) -> [String] {
+        ["env", "list", "--json", "--project=\(try reference(projectID))"]
+    }
+
+    static func createPreview(_ draft: PreviewDraft) throws(VaultError) -> [String] {
+        if let problem = PreviewRules.nameProblem(draft.name) { throw .invalidInput(problem.message) }
+        let place = draft.place
+        guard VaultLink.accepts(environmentNamed: place.environment) else {
+            throw .invalidInput("A preview takes its secrets from an environment named dev, development or local.")
+        }
+        guard !draft.keys.isEmpty else { throw .invalidInput("Choose a secret.") }
+        guard draft.keys.count <= PreviewRules.maxKeys else {
+            throw .invalidInput("A preview holds at most \(PreviewRules.maxKeys) secrets.")
+        }
+        // The CLI splits the list at commas, and no name that a preview can hold has one.
+        guard PreviewRules.selection(from: draft.keys).count == draft.keys.count else {
+            throw .invalidInput("A preview can’t hold these secrets together.")
+        }
+        var arguments = [
+            "env", "create", "--json", "--project=\(try reference(place.projectID))", "--from=\(place.environment)",
+            "--keys=\(draft.keys.joined(separator: ","))", "--expires=\(draft.lifetime.rawValue)",
+        ]
+        if let folder = place.folder { arguments.append("--folder=\(try existingName(folder, "folder"))") }
+        return arguments + ["--", draft.name]
+    }
+
+    static func deletePreview(named name: String, projectID: String) throws(VaultError) -> [String] {
+        guard PreviewRules.isName(name) else { throw .invalidInput(PreviewRules.NameProblem.form.message) }
+        return ["env", "delete", "--json", "--project=\(try reference(projectID))", "--", name]
+    }
+
     static func waitingMembers(organizationID: String) throws(VaultError) -> [String] {
         ["org", "waiting", "--json", "--org=\(try reference(organizationID))"]
     }

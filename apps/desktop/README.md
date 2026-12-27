@@ -34,7 +34,8 @@ Homebrew cask.
 - Expiration review needs a CLI with `relic vault list --json --with-expiry`.
   Older CLI builds still support the basic list.
 - Links and field names in the main window need `relic vault show --json`.
-- Projects, their collaborators and **Timeline…** work with CLI 0.16.1. These parts need CLI 0.17.0 or newer:
+- Projects, their collaborators, **Timeline…** and the list of previews work with CLI 0.16.1. These
+  parts need CLI 0.17.0 or newer:
   - restoring a version, and undoing a delete
   - setting or removing a rotation policy
   - unarchiving a project
@@ -53,6 +54,7 @@ Homebrew cask.
   - importing and exporting a file
   - sharing an environment, and refreshing, revoking or leaving a share. The list of shares and
     your own key work with CLI 0.16.1.
+  - creating and deleting a preview
 - These parts need CLI 0.18.0 or newer:
   - signing in, and creating an account's first master password
   - the fingerprint of a new collaborator's key
@@ -209,6 +211,23 @@ IDs and the names filled in. No copy asks for Touch ID, because a command holds 
   with a space or is longer than 255 bytes, and for an archived project. The entry is then left
   out, and disabled in the menu bar.
 
+## Previews
+
+A preview is your own name for a few live secrets of a development environment. It expires, and
+only you can run with it. It holds the names of the secrets and no value.
+
+- **Previews…** is in the context menu of a project, under **More** on its page and in the
+  **Project** menu, for a project that you own. An admin of its organization has no previews in it.
+- **New Preview…** takes a name, a place, a time from 30 minutes to 7 days, and 1 to 50 secrets. The
+  place is an environment named `dev`, `development` or `local` that isn't protected, or one of its
+  folders. A name has at most 40 lowercase letters, digits and hyphens. A project can have 10
+  previews and an account 25.
+- The form leaves out secrets that a preview can't hold, such as `PATH` or a name that starts with
+  `RELIC_`, and says how many there are.
+- **Copy Run Command** copies `relic env run <name> -p <id> -- `. Type your own command after the two
+  dashes. The app never runs with a preview.
+- **Delete…** takes the name away. A command that already runs with it keeps its secrets.
+
 ## Environment shares
 
 A share is a read-only, encrypted copy of one environment's values for one other account. It
@@ -342,7 +361,7 @@ in the palette.
   argument.** The variable parts are IDs, names, keys, scopes, access levels, roles, version
   and revision numbers, numbers of days, durations, dates and times, emails, a reason, a
   repository's path and branch, the path of a file to import or export, and a list of up to
-  100 keys to restore. Each is checked before anything starts. An ID must match
+  100 keys to restore or 50 for a preview. Each is checked before anything starts. An ID must match
   `[A-Za-z0-9_-]{1,128}`. A name, a key or an email can't be empty, have control characters
   or be longer than 1,024 bytes. A key that the app writes a value to has only letters,
   digits and underscores, at most 100, and no digit at its start. A reason has at most 200
@@ -435,7 +454,8 @@ in the palette.
   key through Give Access, which asks. Allowing an email doesn't ask: it hands out no key, token
   or value and lowers no protection, and the CLI runs the same command for a script. A restore from
   the timeline doesn't ask, as an edit doesn't: it shows and hands out no value, and what it
-  replaces stays in the history.
+  replaces stays in the history. Creating or deleting a preview doesn't ask: it holds no value, nobody
+  else can use it, and only `relic env run` in your own Terminal reads the secrets.
 - **The CLI checks the question.** `access approve`, `vault reveal`, `env share` and `env
   refresh`, and with CLI 0.18.0
   or newer also `member add`, `access unprotect`, `access override` and `vault link`, and with a
@@ -519,8 +539,9 @@ in the palette.
   copies it, and a field's row has **Copy Command** in the place of Show and Copy. A received
   environment share has it with every CLI: it copies `relic env use <id> -- `, and you type your
   own command after it. An environment, a folder and a database or SSH item have the commands
-  under [Run in Terminal](#run-in-terminal). The text has fixed words, IDs, a field name and the
-  names of an environment and a folder, and no value. A name that isn't a plain word goes between
+  under [Run in Terminal](#run-in-terminal), and a preview has the one under
+  [Previews](#previews). The text has fixed words, IDs, a field name and the names of an
+  environment, a folder and a preview, and no value. A name that isn't a plain word goes between
   single quotes and after `=`, so the shell reads it as text and the CLI doesn't read it as an
   option. A name that can't be written that way gets no command. The app never runs
   these commands, never starts Terminal and never types into another app.
@@ -642,6 +663,9 @@ Projects and secrets:
 | `export [--json] --yes --project=<id> --environment=<id> [--folder=<id>] --output=<path>` | 135 s, and 30 s more for each folder in an environment | 64 KiB, must be empty |
 | `timeline --json --project=<id> --environment=<name> [--folder=<name>] --at=<time>` | 105 s | 2 MiB |
 | `timeline --json --yes --project=<id> --environment=<name> [--folder=<name>] --at=<time> --restore=<key>,<key>` | 135 s | 2 MiB |
+| `env list --json --project=<id>` | 45 s | 1 MiB |
+| `env create --json --project=<id> --from=<name> --keys=<key>,<key> --expires=<time> [--folder=<name>] -- <preview>` | 45 s | 64 KiB |
+| `env delete --json --project=<id> -- <preview>` | 45 s | 64 KiB |
 | `environment create --json --project=<id> -- <name>` | 45 s | 64 KiB |
 | `environment rename --json --project=<id> -- <id> <name>` | 75 s | 64 KiB |
 | `environment delete --json --yes --project=<id> -- <id>` | 75 s | 64 KiB |
@@ -827,6 +851,16 @@ name, a name with a space and one that starts with a dash; the entries missing, 
 **File** menu, for a name with a single quote and in an archived project; the **File** menu with the
 vault in front; **Copy Connect Command** for a database and an SSH item from the context menu, from
 **More** and from the **Vault** menu, and missing for other kinds.
+
+Previews: the sheet from the context menu, from **More** and from the **Project** menu, missing or
+disabled in somebody else's project and in an archived one; the skeleton, no preview, one and 10;
+**New Preview…** disabled with 10, without a development environment and without a plan, each with its
+reason; the keyboard in **Name** when the form opens; each sentence about a name; **From** with
+folders, and the ticks gone after a change; a click on a name and on its checkbox; **Select All** with
+more than 50; a secret deleted in Terminal before **Create**; the dots, and no way to close the sheet
+meanwhile; **Delete…**; a preview that expires while the sheet is open; Return and Escape in the list
+and in each step; **Copy Run Command**, pasted in Terminal; a lock in each step; the sheet keeps its
+size; VoiceOver on a row, its menu and a checkbox; the list alone with CLI 0.16.1.
 
 Stored values: Show and the countdown; each way a value hides (30 seconds, **Hide**, another
 secret, another place, search, a change, closing the window, lock); Copy of a hidden and of a

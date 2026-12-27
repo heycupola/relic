@@ -22,6 +22,7 @@ struct SheetHost: View {
         /// With what the page knew when the sheet opened: the plan's numbers and who is there already.
         case addCollaborator(Project, seats: PlanLimits.Count?, known: Set<String>)
         case newServiceAccount(Project)
+        case previews(Project)
         /// With the row that was clicked, which names the environment until the CLI has answered.
         case approveAccess(Project, AccessRequest)
         /// With why a request can't be sent, when only an override is left.
@@ -94,6 +95,8 @@ struct SheetHost: View {
             AddCollaboratorSheet(environment: environment, project: project, seats: seats, known: known)
         case .newServiceAccount(let project):
             NewServiceAccountSheet(environment: environment, project: project)
+        case .previews(let project):
+            PreviewsSheet(environment: environment, project: project)
         case .approveAccess(let project, let request):
             ApproveAccessSheet(environment: environment, project: project, listed: request)
         case .access(let context, let mode, let requestBlock):
@@ -144,6 +147,8 @@ struct SheetHost: View {
             designed = AddCollaboratorSheet.size(of: project)
         case .newServiceAccount:
             designed = NewServiceAccountSheet.size
+        case .previews:
+            designed = PreviewsSheet.size
         case .approveAccess:
             designed = ApproveAccessSheet.size
         case .access:
@@ -224,6 +229,9 @@ struct SheetHost: View {
         case .newServiceAccount(let id):
             guard let project = projects.project(id) else { return .nothing }
             return .newServiceAccount(project)
+        case .previews(let id):
+            guard let project = projects.project(id) else { return .nothing }
+            return .previews(project)
         case .approveAccess(let id, let projectID):
             guard let project = projects.project(projectID),
                   let request = projects.access[projectID]?.requests.first(where: { $0.id == id && !$0.isGranted })

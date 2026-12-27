@@ -35,6 +35,14 @@ struct ProjectCommands {
         }
     }
 
+    /// The person's own previews. Only the project's owner can have any: the server refuses an admin of its
+    /// organization too.
+    var previews: MenuEntry {
+        MenuEntry(title: "Previews…", isAllowed: !project.isShared && !project.isArchived, isEnabled: isFree) {
+            environment.router.present(.previews(project.id))
+        }
+    }
+
     func archive(_ title: String = "Archive…") -> MenuEntry {
         MenuEntry(title: title, isAllowed: permissions.canArchive, isEnabled: isFree) {
             environment.actions.askToArchive(project)
@@ -76,12 +84,12 @@ struct ProjectCommands {
 
     /// The context menu of the project's row.
     var contextMenu: [[MenuEntry]] {
-        [[newEnvironment], [rename(), copyID, move], [archive(), unarchive]]
+        [[newEnvironment], [rename(), copyID, move], [previews], [archive(), unarchive]]
     }
 
     /// "More" on the project's page. "Copy" stands beside the ID there.
     var moreMenu: [[MenuEntry]] {
-        [[rename(), move], [archive()]]
+        [[rename(), move], [previews], [archive()]]
     }
 }
 

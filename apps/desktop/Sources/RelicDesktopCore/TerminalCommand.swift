@@ -1,8 +1,8 @@
 /// Commands that a person runs in Terminal, as text to copy. They hold fixed words, IDs, field names and the
-/// names of environments and folders, and no value. IDs and field names go in as they are, because they have
-/// only letters, digits, dashes and underscores. A name goes in bare when it is a plain word, and otherwise
-/// between single quotes. So a shell reads every part as text and nothing else. Nil when a part can't be
-/// written that way.
+/// names of environments, folders and previews, and no value. IDs and field names go in as they are, because
+/// they have only letters, digits, dashes and underscores. A name goes in bare when it is a plain word, and
+/// otherwise between single quotes. So a shell reads every part as text and nothing else. Nil when a part
+/// can't be written that way.
 public enum TerminalCommand {
     public static func approveAccess(_ requestID: String) -> String? {
         command("relic access approve", [requestID])
@@ -22,6 +22,12 @@ public enum TerminalCommand {
     /// The start of a command that gets the place's secrets. The person types their own one after it.
     public static func run(in place: PlaceAddress) -> String? {
         location(place).map { "relic run \($0) -- " }
+    }
+
+    /// The start of a command that runs with a preview. The app itself never runs with one.
+    public static func runPreview(_ name: String, inProject id: String) -> String? {
+        guard PreviewRules.isName(name), VaultListDecoder.isReference(id), !id.hasPrefix("-") else { return nil }
+        return "relic env run \(name) -p \(id) -- "
     }
 
     /// Opens a shell that has the place's secrets.

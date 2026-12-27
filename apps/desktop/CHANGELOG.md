@@ -19,6 +19,7 @@
 - Export an environment or a folder to a .env or JSON file after Touch ID or your Mac password. This needs CLI 0.17.0 or newer.
 - Timeline compares an environment or a folder with an earlier time, by names and versions, and restores the secrets you tick. What a restore replaces stays in each secret's history.
 - Copy Run Command and Copy Shell Command copy the `relic run` or `relic shell` command for an environment or a folder, to use in Terminal. A database or SSH item has Copy Connect Command.
+- Previews, in the menus of a project you own, lists your expiring names for development secrets. Create or delete one there, or copy the command that runs with it. Creating and deleting need CLI 0.17.0 or newer.
 - The sidebar shows the projects of your organizations that you're still waiting for access to.
 - New Secret has a Type: text, number, or true or false.
 - New Project and Add Collaborator say when everything your plan includes is used.

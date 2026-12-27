@@ -18,6 +18,7 @@ public enum MissingObject: String, CaseIterable, Sendable {
     case allowedEmail = "allowed email"
     case environmentShare = "environment share"
     case serviceAccount = "service account"
+    case preview
 }
 
 public enum VaultError: Error, Equatable, Sendable {
@@ -145,6 +146,8 @@ public enum VaultError: Error, Equatable, Sendable {
             detail ?? "This email was already removed."
         case .notFound(.environmentShare, let detail):
             detail ?? "This share no longer exists."
+        case .notFound(.preview, let detail):
+            detail ?? "This preview no longer exists."
         case .notFound(let object, let detail):
             detail ?? "The \(object.rawValue) no longer exists. Reload to see what changed."
         case .protectedEnvironment(let detail):
