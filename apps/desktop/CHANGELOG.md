@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.0
 
 - Sign in from the window. It shows the code and opens Relic's page in your browser. This needs CLI 0.18.0 or newer.
 - Unlock the Relic CLI with your master password in the window. A new account creates its master password there.
