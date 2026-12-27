@@ -50,4 +50,13 @@ enum CLIDocument {
     static func visibleLabel(_ text: String) -> String? {
         VaultListDecoder.hasVisibleScalar(text.prefix(320)) ? label(text) : nil
     }
+
+    /// Whether an email shows exactly as it is. A space or a character that can't be seen, such as a zero-width
+    /// one, makes it look like another email. `label` keeps those.
+    static func isPlainlyVisible(email: String) -> Bool {
+        visibleLabel(email) == email && email.unicodeScalars.allSatisfy {
+            let properties = $0.properties
+            return properties.generalCategory != .format && !properties.isWhitespace && !properties.isDefaultIgnorableCodePoint
+        }
+    }
 }

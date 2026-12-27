@@ -68,9 +68,8 @@ public protocol ProjectClient: Sendable {
     func collaborators(ofProject id: String) async throws -> CollaboratorList
     /// The emails whose accounts may find this one.
     func allowedEmails() async throws -> AllowedEmailList
-    /// Hands out no key and no value. Returns false when this account has no keys yet, so that nobody can
-    /// share with it.
-    func allowEmail(_ email: String) async throws -> Bool
+    /// Hands out no key and no value.
+    func allowEmail(_ email: String) async throws -> AllowedEmailAnswer
     func disallowEmail(_ email: String) async throws
     /// Of all projects of the organization.
     func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember]
@@ -461,15 +460,16 @@ extension RelicCLIClient: ProjectClient {
         return try decoded { try AllowedEmailDecoder.decode(output, maxBytes: maxBytes) }
     }
 
-    public func allowEmail(_ email: String) async throws -> Bool {
+    public func allowEmail(_ email: String) async throws -> AllowedEmailAnswer {
         let arguments = try ProjectArguments.allowEmail(email), sent = try ProjectArguments.email(email)
         let report = try await report(formCodes: Self.formCodes.union(["limit_reached"])) {
             try await execute(arguments: arguments, input: nil, timeout: limits.timeout(requests: 1),
                               outputLimit: limits.changeOutputLimit)
         }
-        guard report.status == "allowed", Self.isSameText(report.email, sent.lowercased()), let hasKeys = report.hasKeys
+        guard report.status == "allowed", let allowed = report.email, Self.isSameText(allowed, sent.lowercased()),
+              let hasKeys = report.hasKeys
         else { throw VaultError.outcomeUnknown }
-        return hasKeys
+        return AllowedEmailAnswer(email: allowed, hasKeys: hasKeys)
     }
 
     public func disallowEmail(_ email: String) async throws {

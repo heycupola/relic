@@ -530,9 +530,9 @@ actor MockProjectClient: ProjectClient {
         return try result.get()
     }
 
-    func allowEmail(_ email: String) async throws -> Bool {
+    func allowEmail(_ email: String) async throws -> AllowedEmailAnswer {
         try await change("allow \(email)")
-        return hasKeys
+        return AllowedEmailAnswer(email: email.trimmingCharacters(in: .whitespaces).lowercased(), hasKeys: hasKeys)
     }
 
     func disallowEmail(_ email: String) async throws { try await change("disallow \(email)") }
@@ -566,8 +566,8 @@ actor MockProjectClient: ProjectClient {
     }
 
     func reviewGiveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws -> ConsentAction.OrgApprove? {
-        // The CLI names the address as the account has it.
-        let member = ["userId": "usr_1", "email": email.lowercased(), "name": "Bob", "keyFingerprint": "ab12"]
+        // The row and the review both have the address as the account has it.
+        let member = ["userId": "usr_1", "email": email, "name": "Bob", "keyFingerprint": "ab12"]
         let project: [String: Any] = ["projectId": id, "projectName": "Shop", "keyVersion": 2, "members": [member]]
         let action = try await review("give \(email) \(id) \(organizationID)", 8, ["organizationId": organizationID, "projects": [project]])
         if case .orgApprove(let approval)? = action { return approval } else { return nil }

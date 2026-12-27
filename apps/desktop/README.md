@@ -333,9 +333,9 @@ in the palette.
   `--json` alone the CLI answers `approval_required`. The app runs them in two steps.
   - `--review` changes nothing and prints the action: who gets what, where and for how long.
     The app compares it with what you asked for and refuses any difference before it asks
-    you. What a sheet shows of a request or of a new collaborator comes from this answer.
-    `vault reveal` has no review: its action is the item, the field and the revision on
-    screen.
+    you. What a sheet shows of a request or of a new collaborator comes from this answer, and
+    so does the email in Give Access's Touch ID sentence. `vault reveal` has no review: its
+    action is the item, the field and the revision on screen.
   - After Touch ID the app starts the command with `--desktop --stdin` and writes a ticket to
     its stdin: 32 random bytes, used once, for that action, that process ID and the
     command's time limit. The app keeps only the ticket's SHA-256, in memory.
@@ -666,8 +666,9 @@ secure keyboard entry while a master password field has the keyboard; no typed p
 People: add a collaborator to a personal and to an organization's project, with the
 fingerprint compared against `relic env shares` on the other account; a price; an unknown
 email; a cancelled Touch ID; a role change; **Give Access**; **Allowed Emails…** with no email
-and with more than fit, Return in the field, your own email, a removal, a lock; remove a collaborator on a
-large project, across a lock and with Quit; a key that waits for rotation.
+and with more than fit, Return in the field, your own email, an email that is already
+allowed, a removal, a lock; remove a collaborator on a large project, across a lock and with
+Quit; a key that waits for rotation.
 
 Protected environments: protect and unprotect; request, approve with another duration, deny,
 withdraw; override with a reason; Show and Copy with a grant and after its end; revoke; a

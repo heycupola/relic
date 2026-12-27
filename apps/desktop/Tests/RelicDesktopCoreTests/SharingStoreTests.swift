@@ -554,11 +554,11 @@ struct SharingStoreTests {
         #expect(store.allowedEmails == ProjectStore.AllowedEmails(state: .ready))
 
         await setup.client.setAllowed(.success(AllowedEmailList(emails: [noor], omitted: 1)))
-        #expect(try await store.allowEmail(" Noor@example.test ") == true)
+        #expect(try await store.allowEmail(" Noor@example.test ") == AllowedEmailAnswer(email: "noor@example.test", hasKeys: true))
         #expect(store.allowedEmails == ProjectStore.AllowedEmails(state: .ready, emails: [noor], omitted: 1))
         await setup.client.setHasKeys(false)
         await setup.client.setAllowed(.success(AllowedEmailList(emails: [dana, noor])))
-        #expect(try await store.allowEmail("dana@example.test") == false)
+        #expect(try await store.allowEmail("dana@example.test").hasKeys == false)
 
         // The rows stay until the new ones are here.
         await setup.client.setAllowed(.success(AllowedEmailList(emails: [dana])))
@@ -610,6 +610,15 @@ struct SharingStoreTests {
         await store.loadAllowedEmails()
         #expect(setup.vault.phase == .failed(.signedOut(detail: nil)))
         #expect(store.allowedEmails == ProjectStore.AllowedEmails())
+    }
+
+    @Test func anAllowedEmailIsASuccessWithoutTheListToo() async throws {
+        let setup = await Setup(), store = setup.store
+        await store.loadAllowedEmails()
+        await setup.client.setAllowed(.failure(.timedOut))
+        #expect(try await store.allowEmail("noor@example.test") == AllowedEmailAnswer(email: "noor@example.test", hasKeys: true))
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails(state: .failed(.timedOut)))
+        #expect(!store.isChanging)
     }
 
     /// A change that a lock interrupted loads everything that is open again.

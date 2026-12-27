@@ -2,8 +2,8 @@ import RelicDesktopCore
 import SwiftUI
 
 /// Who may find this account by email. "Allow" and "Remove" act at once and ask nothing: neither
-/// hands out a key or a value. The list stays open for the next one, so a result is its row, and
-/// the slot says why something failed.
+/// hands out a key or a value. The list stays open for the next one, and the slot says how each ended:
+/// the rows don't show it when the email was already allowed or when the list didn't load after it.
 struct AllowedEmailsSheet: View {
     static let size = CGSize(width: 480, height: 396)
 
@@ -13,13 +13,16 @@ struct AllowedEmailsSheet: View {
 
     @State private var email = ""
     @State private var failure: VaultError? = nil
-    @State private var needsPassword = false
+    /// How the last "Allow" or "Remove" ended, until the next one or until something is typed.
+    @State private var result: SheetSlot? = nil
     /// False until this sheet has asked for the list. What the store has before that is older.
     @State private var hasAsked = false
     @FocusState private var isEmailFocused: Bool
 
     private var store: ProjectStore { environment.projects }
     private var state: ProjectStore.LoadState { hasAsked ? store.allowedEmails.state : .loading }
+    /// Nobody can be allowed with this CLI.
+    private var isOutdated: Bool { state == .failed(.unsupportedCLI) }
     private var isAllowing: Bool { environment.actions.busy == .allowingEmail }
     private var isRemoving: Bool {
         if case .disallowingEmail? = environment.actions.busy { true } else { false }
@@ -53,8 +56,11 @@ struct AllowedEmailsSheet: View {
             if !typed.isEmpty { clearSlot() }
         }
         .task { await load() }
-        // Nothing shows the list after this.
-        .onDisappear { store.closeAllowedEmails() }
+        // Nothing shows the list after this, unless the sheet was opened again before this one was gone:
+        // the list is then the new one's.
+        .onDisappear {
+            if environment.router.sheet != .allowedEmails { store.closeAllowedEmails() }
+        }
     }
 
     /// Over the list and not in it: "Allow" must not act on a field that has scrolled away.
@@ -64,7 +70,7 @@ struct AllowedEmailsSheet: View {
             .labelsHidden()
             .focused($isEmailFocused)
             .autocorrectionDisabled()
-            .disabled(store.isChanging)
+            .disabled(store.isChanging || isOutdated)
             .accessibilityLabel("Email")
     }
 
@@ -106,15 +112,15 @@ struct AllowedEmailsSheet: View {
 
     private var slot: SheetSlot? {
         if let failure { return .error(failure.brief) }
-        if needsPassword { return .warning("Nobody can share with you until you set a master password.") }
-        // Nobody can be allowed with this CLI, so there is nothing to explain.
-        if state == .failed(.unsupportedCLI) { return nil }
+        if let result { return result }
+        // There is nothing to explain then.
+        if isOutdated { return nil }
         return .note("People outside your organizations and projects can add you or share an environment with you only after you allow their email.")
     }
 
     private func clearSlot() {
         failure = nil
-        needsPassword = false
+        result = nil
     }
 
     // MARK: Actions
@@ -126,6 +132,7 @@ struct AllowedEmailsSheet: View {
     private func load() async {
         hasAsked = true
         await store.loadAllowedEmails()
+        if isOutdated { isEmailFocused = false }
     }
 
     private func allow() {
@@ -134,10 +141,11 @@ struct AllowedEmailsSheet: View {
         clearSlot()
         Task {
             switch await environment.actions.run(.allowingEmail, { try await store.allowEmail(typed) }) {
-            case .success(let hasKeys)?:
+            case .success(let answer)?:
                 email = ""
-                needsPassword = !hasKeys
-                Announcer.announce("Allowed \(typed)")
+                result = answer.hasKeys
+                    ? .note("\(answer.email) is allowed.")
+                    : .warning("\(answer.email) is allowed, but nobody can share with you until you set a master password.")
             case .failure(let error)?:
                 failure = error
             case nil:
@@ -155,7 +163,7 @@ struct AllowedEmailsSheet: View {
         Task {
             switch await environment.actions.run(.disallowingEmail(id), { try await store.disallowEmail(id) }) {
             case .success?:
-                Announcer.announce("Removed \(allowed.email)")
+                result = .note("\(allowed.email) was removed. Shares that exist stay.")
             case .failure(let error)?:
                 failure = error
             case nil:
@@ -168,7 +176,7 @@ struct AllowedEmailsSheet: View {
     /// The field was disabled while the command ran, which takes the keyboard from it. It takes it
     /// back in the next turn.
     private func focusField() {
-        Task { isEmailFocused = true }
+        Task { isEmailFocused = !isOutdated }
     }
 }
 

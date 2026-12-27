@@ -32,7 +32,7 @@ struct ConsentCommandTests {
         return #"{"projectId":"\#(id)","projectName":"Shop","keyVersion":2,"members":[\#(members.joined(separator: ","))]}"#
     }
 
-    private static let bob = #"Bob\u00e9@example.test"#
+    private static let kelvin = #"kelvin\u00e9@example.test"#
 
     private static let override = SecretAddress(projectID: "prj_1", environment: "Production", folder: " Caf\u{E9} ", key: "API_KEY")
     private static let link = NewVaultLink(field: "password", variable: "GITHUB_TOKEN", projectID: "prj_1", environment: "Development",
@@ -104,22 +104,24 @@ struct ConsentCommandTests {
             answer: #"{"id":"itm_1","link":{"projectId":"prj_1","as":"GITHUB_TOKEN","field":"password"}}"#),
         Command(
             name: "org approve",
-            review: { try await $0.reviewGiveAccess(to: " bob\u{E9}@example.test ", inProject: "prj_1", ofOrganization: "org_1").map(ConsentAction.orgApprove) },
+            review: { try await $0.reviewGiveAccess(to: " kelvin\u{E9}@example.test ", inProject: "prj_1", ofOrganization: "org_1").map(ConsentAction.orgApprove) },
             run: { client, action in
                 var reviewed: ConsentAction.OrgApprove?
                 if case .orgApprove(let fields)? = action { reviewed = fields }
-                try await client.giveAccess(to: " bob\u{E9}@example.test ", inProject: "prj_1", ofOrganization: "org_1", reviewed: reviewed)
+                try await client.giveAccess(to: " kelvin\u{E9}@example.test ", inProject: "prj_1", ofOrganization: "org_1", reviewed: reviewed)
             },
-            words: ["org", "approve"], rest: ["--org=org_1", "--project=prj_1", "--", "bob\u{E9}@example.test"], timeout: 135,
-            // The account's address can have another case than the one that was sent.
-            action: approval(waitingProject("prj_1", bob)),
-            others: [("organizationId", #""org_2""#), ("projects", "[]"), ("projects", "[\(waitingProject("prj_2", bob))]"),
-                     ("projects", "[\(waitingProject("prj_1", bob)),\(waitingProject("prj_2", bob))]"),
-                     ("projects", "[\(waitingProject("prj_1", bob)),\(waitingProject("prj_1", bob))]"),
-                     ("projects", "[\(waitingProject("prj_1"))]"), ("projects", "[\(waitingProject("prj_1", bob, "alice@example.test"))]"),
-                     ("projects", "[\(waitingProject("prj_1", bob, bob))]"), ("projects", "[\(waitingProject("prj_1", "alice@example.test"))]"),
-                     ("projects", "[\(waitingProject("prj_1", #"bobe\u0301@example.test"#))]")],
-            answer: #"{"status":"approved","projects":[{"id":"prj_1","name":"Shop","members":["Bob\u00e9@example.test"]}]}"#,
+            words: ["org", "approve"], rest: ["--org=org_1", "--project=prj_1", "--", "kelvin\u{E9}@example.test"], timeout: 135,
+            action: approval(waitingProject("prj_1", kelvin)),
+            others: [("organizationId", #""org_2""#), ("projects", "[]"), ("projects", "[\(waitingProject("prj_2", kelvin))]"),
+                     ("projects", "[\(waitingProject("prj_1", kelvin)),\(waitingProject("prj_2", kelvin))]"),
+                     ("projects", "[\(waitingProject("prj_1", kelvin)),\(waitingProject("prj_1", kelvin))]"),
+                     ("projects", "[\(waitingProject("prj_1"))]"), ("projects", "[\(waitingProject("prj_1", kelvin, "alice@example.test"))]"),
+                     ("projects", "[\(waitingProject("prj_1", kelvin, kelvin))]"), ("projects", "[\(waitingProject("prj_1", "alice@example.test"))]"),
+                     ("projects", "[\(waitingProject("prj_1", #"kelvine\u0301@example.test"#))]"),
+                     // Another case is another address. The Kelvin sign is a "k" only in lowercase.
+                     ("projects", "[\(waitingProject("prj_1", #"Kelvin\u00e9@example.test"#))]"),
+                     ("projects", "[\(waitingProject("prj_1", #"\u212aelvin\u00e9@example.test"#))]")],
+            answer: #"{"status":"approved","projects":[{"id":"prj_1","name":"Shop","members":["kelvin\u00e9@example.test"]}]}"#,
             plainOptions: ["--yes"]),
     ]
 
@@ -317,6 +319,20 @@ struct ConsentCommandTests {
         let plain = ["org", "approve", "--json", "--yes"] + command.rest
         #expect(runner.requests.map(\.arguments) == [["org", "approve", "--json", "--review"] + command.rest, plain, plain])
         #expect(runner.requests.allSatisfy { $0.standardInput == nil })
+    }
+
+    /// A CLI that needs the consent and has no review gives nobody access.
+    @Test func givingAccessEndsWhenTheCLIStillWantsAConsent() async throws {
+        let command = Self.commands[4]
+        let runner = MockRunner { request in
+            request.arguments.contains("--review") ? Self.unknown("--review") : Self.refusal("approval_required", "Approve it in Relic Desktop.")
+        }
+        let client = Self.client(runner)
+        let reviewed = try await command.review(client)
+        #expect(reviewed == nil)
+        await #expect(throws: VaultError.confirmationFailed) { try await command.run(client, reviewed) }
+        #expect(runner.requests.map(\.arguments) == [["org", "approve", "--json", "--review"] + command.rest,
+                                                     ["org", "approve", "--json", "--yes"] + command.rest])
     }
 
     @Test func protectingNeverHasAConsent() async throws {

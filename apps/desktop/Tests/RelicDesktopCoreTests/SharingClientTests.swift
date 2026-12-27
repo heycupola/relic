@@ -186,8 +186,8 @@ struct SharingClientTests {
          #"{"status":"approved","projects":[{"id":"prj_1","name":"x","members":["a@b"]}]}"#,
          #"{"status":"approved","projects":[]}"#),
         ({
-            let hasKeys = try await $0.allowEmail(" Noor@Example.test ")
-            #expect(hasKeys)
+            let answer = try await $0.allowEmail(" Noor@Example.test ")
+            #expect(answer == AllowedEmailAnswer(email: "noor@example.test", hasKeys: true))
         },
          #"{"status":"allowed","email":"noor@example.test","hasKeys":true}"#, #"{"status":"allowed","email":"noor@example.test"}"#),
         ({ _ = try await $0.allowEmail("jos\u{E9}@example.test") },
@@ -308,7 +308,7 @@ struct SharingClientTests {
                 _ = try await refusing(code, sentence, extra: code == "limit_reached" ? #","limit":100"# : "").allowEmail("a@b")
             }
         }
-        #expect(try await answering(#"{"status":"allowed","email":"a@b","hasKeys":false}"#).0.allowEmail("a@b") == false)
+        #expect(try await answering(#"{"status":"allowed","email":"a@b","hasKeys":false}"#).0.allowEmail("a@b").hasKeys == false)
         let gone = VaultError.notFound(.allowedEmail, detail: nil)
         await #expect(throws: gone) {
             try await refusing("item_not_found", "a@b is not in your list. Check `relic member allowed`.").disallowEmail("a@b")
@@ -400,8 +400,10 @@ struct SharingClientTests {
         #expect(all == AllowedEmailList(emails: [AllowedEmail(email: "noor@example.test", allowedAt: Date(timeIntervalSince1970: 1_798_200_000)),
                                                  AllowedEmail(email: "alice@example.test", allowedAt: Date(timeIntervalSince1970: 1_769_860_800))]))
         #expect(try await answering(list()).0.allowedEmails() == AllowedEmailList(emails: []))
-        // One that would look like another on screen, or that the app couldn't send back, is counted and not shown.
-        let odd = [row(#"b\u202eob@example.test"#), row(#"a\n@example.test"#), row(" a@b"), row("nobody"), row("a@b", "yesterday"),
+        // One that isn't visible ASCII, or that the app couldn't send back, is counted and not shown.
+        let odd = [row(#"bo\u200bb@example.test"#), row(#"jos\u00e9@example.test"#), row(#"jose\u0301@example.test"#),
+                   row(#"\u212aelvin@example.test"#), row("a b@example.test"), row(#"a\u007f@example.test"#),
+                   row(#"b\u202eob@example.test"#), row(#"a\n@example.test"#), row(" a@b"), row("nobody"), row("a@b", "yesterday"),
                    #"{"email":"a@b"}"#, #"{"email":7,"allowedAt":"2026-12-25T12:00:00.000Z"}"#, "7"]
         let partial = try await answering(#"{"allowed":[\#((odd + [row("dana@example.test")]).joined(separator: ","))]}"#).0.allowedEmails()
         #expect(partial.emails.map(\.email) == ["dana@example.test"])
@@ -420,6 +422,19 @@ struct SharingClientTests {
         // An email that would look like another one on screen gives nobody a key.
         let disguised = SharingFixtures.waiting.replacingOccurrences(of: "bob@", with: #"b\u202eob@"#)
         #expect(try await answering(disguised).0.waitingMembers(ofOrganization: "org_1").map(\.email) == ["carol@example.test"])
+        // Zero-width, soft hyphen, byte order mark, a filler that shows as nothing, a variation selector, spaces.
+        for hidden in [#"\u200b"#, #"\u200d"#, #"\u00ad"#, #"\ufeff"#, #"\u3164"#, #"\ufe0f"#, " ", #"\u00a0"#, #"\u3000"#] {
+            for email in ["bo\(hidden)b@", "\(hidden)bob@"] {
+                let waiting = SharingFixtures.waiting.replacingOccurrences(of: "bob@", with: email)
+                #expect(try await answering(waiting).0.waitingMembers(ofOrganization: "org_1").map(\.email) == ["carol@example.test"], "\(email)")
+            }
+        }
+        // Other letters are fine, in either spelling.
+        for email in ["jos\u{E9}@", "jose\u{301}@", "\u{4F8B}\u{3048}@", "\u{212A}elvin@"] {
+            let waiting = SharingFixtures.waiting.replacingOccurrences(of: "bob@", with: email)
+            #expect(try await answering(waiting).0.waitingMembers(ofOrganization: "org_1").first.map { Array($0.email.utf8) }
+                == Array("\(email)example.test".utf8))
+        }
         await #expect(throws: VaultError.invalidOutput) {
             _ = try await answering(SharingFixtures.waiting).0.waitingMembers(ofOrganization: "org_2")
         }

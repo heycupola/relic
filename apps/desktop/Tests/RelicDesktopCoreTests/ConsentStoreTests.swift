@@ -357,12 +357,12 @@ struct ConsentStoreTests {
             try await running.value
             #expect(store.guarded == nil)
             let calls = await setup.calls
-            #expect(calls.first == Self.give + (hasReview ? " consented bob@example.test" : ""))
+            #expect(calls.first == Self.give + (hasReview ? " consented Bob@Example.test" : ""))
             #expect(calls.filter { $0.hasPrefix("give") }.count == 1)
             #expect(calls.contains("people prj_1") && calls.contains("waiting org_1"))
         }
-        // The reviewed address when there is one, else the row's.
-        #expect(await prompt.reasons == ["give bob@example.test access to Shop", "give Bob@Example.test access to Shop"])
+        // The reviewed address when there is one, else the row's. The client refuses a review with another one.
+        #expect(await prompt.reasons == ["give Bob@Example.test access to Shop", "give Bob@Example.test access to Shop"])
     }
 
     @Test func withoutTheQuestionNobodyGetsAccess() async throws {

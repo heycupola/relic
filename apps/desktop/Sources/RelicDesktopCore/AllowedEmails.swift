@@ -19,6 +19,19 @@ public struct AllowedEmail: Identifiable, Equatable, Sendable {
     }
 }
 
+/// What the CLI said after it allowed an email.
+public struct AllowedEmailAnswer: Equatable, Sendable {
+    /// As the server stores it, in lowercase.
+    public let email: String
+    /// False when this account has no keys yet, so that nobody can share with it.
+    public let hasKeys: Bool
+
+    public init(email: String, hasKeys: Bool) {
+        self.email = email
+        self.hasKeys = hasKeys
+    }
+}
+
 public struct AllowedEmailList: Equatable, Sendable {
     /// The newest first, as the CLI prints them.
     public var emails: [AllowedEmail]
@@ -52,9 +65,9 @@ enum AllowedEmailDecoder {
         var seen = Set<String>()
         var emails: [AllowedEmail] = []
         for row in rows {
-            // The email is shown and sent back. One that can't be shown as it is would name somebody else on
-            // screen than in the command.
-            guard let raw = row.value, CLIDocument.visibleLabel(raw.email) == raw.email,
+            // The email is shown and sent back. The server stores visible ASCII only, so anything else isn't from
+            // there, and could look like another email on screen.
+            guard let raw = row.value, raw.email.utf8.allSatisfy({ (0x21...0x7E).contains($0) }),
                   (try? ProjectArguments.email(raw.email)) == raw.email, let date = try? CLIDocument.date(raw.allowedAt)
             else {
                 omitted += 1

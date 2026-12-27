@@ -905,8 +905,8 @@ public final class ProjectStore {
     }
 
     /// Lets the account with this email find this one. Asks nothing, because it hands out no key and no value.
-    /// Returns false when this account has no keys yet, so that nobody can share with it.
-    public func allowEmail(_ email: String) async throws -> Bool {
+    /// The answer also comes when the list didn't load after it.
+    public func allowEmail(_ email: String) async throws -> AllowedEmailAnswer {
         _ = try ProjectArguments.allowEmail(email)
         return try await change { client in
             try await client.allowEmail(email)

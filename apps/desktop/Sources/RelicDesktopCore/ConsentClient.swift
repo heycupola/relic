@@ -234,12 +234,13 @@ extension RelicCLIClient {
         let sent = try ProjectArguments.email(email)
         guard let action = try await review(arguments, timeout: limits.timeout(requests: 4), naming: Self.waitingRefusal)
         else { return nil }
-        // The CLI finds the member in any case, and names the address as the account has it. With a second
-        // project or member the ticket would be for more than the row that was clicked.
+        // The row has the address as the account has it, and so has the review. Letters that only become equal in
+        // lowercase, such as "K" and the Kelvin sign, are another account. With a second project or member the
+        // ticket would be for more than the row that was clicked.
         guard case .orgApprove(let approval) = action, Self.isSameText(approval.organizationId, organizationID),
               approval.projects.count == 1, let project = approval.projects.first, Self.isSameText(project.projectId, id),
               project.members.count == 1, let member = project.members.first,
-              Self.isSameText(member.email.lowercased(), sent.lowercased())
+              Self.isSameText(member.email, sent)
         else { throw VaultError.invalidOutput }
         return approval
     }
