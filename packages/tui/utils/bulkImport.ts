@@ -1,4 +1,12 @@
-import { type BulkImportSecret, detectType } from "@repo/bulk-import";
+import {
+  type BulkImportSecret,
+  type DotenvParseResult,
+  detectType,
+  parseDotenv,
+  type ValidationError,
+  type ValidationResult,
+  validateBulkImportJson,
+} from "@repo/bulk-import";
 
 export {
   type BulkImportSecret,
@@ -26,12 +34,6 @@ export function resolveType(value: string, knownType?: SecretType): SecretType {
   return detectType(value) === knownType ? knownType : "string";
 }
 
-const ESCAPES: Record<string, string> = { n: "\n", r: "\r", '"': '"', "\\": "\\" };
-
-function unescapeDoubleQuoted(value: string): string {
-  return value.replace(/\\([nr"\\])/g, (_, char: string) => ESCAPES[char] ?? char);
-}
-
 function escapeDoubleQuoted(value: string): string {
   return value
     .replace(/\\/g, "\\\\")
@@ -40,83 +42,73 @@ function escapeDoubleQuoted(value: string): string {
     .replace(/\r/g, "\\r");
 }
 
-function findClosingQuote(text: string, from: number): number {
-  for (let i = from; i < text.length; i++) {
-    if (text[i] === "\\") i++;
-    else if (text[i] === '"') return i;
-  }
-  return -1;
+/** Whether the `.env` reader gives this exact value back when it stands without quotes. */
+function readsBackUnquoted(value: string): boolean {
+  const { secrets, invalidLines } = parseDotenv(`K=${value}`);
+  return secrets.length === 1 && invalidLines.length === 0 && secrets[0]?.value === value;
 }
 
 /** Multiline values (e.g. pretty-printed JSON) stay readable in single quotes, which take no escapes. */
 export function formatEnvValue(value: string): string {
   if (value.includes("\n") && !/['\r]/.test(value)) return `'${value}'`;
-  return /[\s#"']/.test(value) ? `"${escapeDoubleQuoted(value)}"` : value;
+  if (!/[\s#"']/.test(value) && readsBackUnquoted(value)) return value;
+  return `"${escapeDoubleQuoted(value)}"`;
 }
 
-/** An unterminated quote returns null so it is read as a literal single-line value. */
-function readSingleQuoted(
-  lines: string[],
-  startLine: number,
-  rawValue: string,
-): { value: string; endLine: number } | null {
-  let quoted = rawValue.slice(1);
-  let line = startLine;
-  let closing = quoted.indexOf("'");
-  while (closing === -1 && line + 1 < lines.length) {
-    line++;
-    quoted += `\n${lines[line] ?? ""}`;
-    closing = quoted.indexOf("'");
-  }
-  return closing === -1 ? null : { value: quoted.slice(0, closing), endLine: line };
+/** Reads `.env` text the way `relic import` does, and keeps the known types. */
+export function readEnvContent(
+  content: string,
+  knownTypes?: ReadonlyMap<string, SecretType>,
+): DotenvParseResult {
+  const reading = parseDotenv(content);
+  return {
+    ...reading,
+    secrets: reading.secrets.map((s) => ({
+      ...s,
+      type: resolveType(String(s.value), knownTypes?.get(s.key)),
+    })),
+  };
 }
 
 export function parseEnvContent(
   content: string,
   knownTypes?: ReadonlyMap<string, SecretType>,
 ): BulkImportSecret[] {
-  const secrets: BulkImportSecret[] = [];
-  const lines = content.split("\n");
+  return readEnvContent(content, knownTypes).secrets;
+}
 
-  for (let i = 0; i < lines.length; i++) {
-    const trimmed = (lines[i] ?? "").trim();
-    if (trimmed === "" || trimmed.startsWith("#")) continue;
+export interface EditorProblem extends ValidationError {
+  /** The 1-based line of the text the problem is on. */
+  line?: number;
+}
 
-    const eqIndex = trimmed.indexOf("=");
-    if (eqIndex === -1) continue;
+export interface EditorValidation extends ValidationResult {
+  errors: EditorProblem[];
+  /** A line of the `.env` text can't be read, so the text can't change its format without losing it. */
+  hasUnreadableLine: boolean;
+}
 
-    const key = trimmed.slice(0, eqIndex).trim();
-    if (key === "") continue;
-
-    // NOTE: Only the start is trimmed so a quoted value keeps whitespace before its line break.
-    const rawValue = (lines[i] ?? "").slice((lines[i] ?? "").indexOf("=") + 1).trimStart();
-    let value: string;
-
-    if (rawValue.startsWith('"')) {
-      let quoted = rawValue;
-      let closing = findClosingQuote(quoted, 1);
-      while (closing === -1 && i + 1 < lines.length) {
-        i++;
-        quoted += `\n${lines[i] ?? ""}`;
-        closing = findClosingQuote(quoted, 1);
-      }
-      value = unescapeDoubleQuoted(quoted.slice(1, closing === -1 ? undefined : closing));
-    } else if (rawValue.startsWith("'")) {
-      const singleQuoted = readSingleQuoted(lines, i, rawValue);
-      if (singleQuoted) {
-        value = singleQuoted.value;
-        i = singleQuoted.endLine;
-      } else {
-        value = rawValue.trimEnd();
-      }
-    } else {
-      value = rawValue.trimEnd();
-    }
-
-    secrets.push({ key, value, type: resolveType(value, knownTypes?.get(key)) });
+/** Problems are in the order of the text. */
+export function validateEnvContent(
+  content: string,
+  knownTypes?: ReadonlyMap<string, SecretType>,
+): EditorValidation {
+  const { secrets, lines, invalidLines } = readEnvContent(content, knownTypes);
+  const result = validateBulkImportJson(secrets);
+  if (invalidLines.length === 0) {
+    const errors = result.errors.map((error) => withLine(error, lines));
+    return { ...result, errors, hasUnreadableLine: false };
   }
+  // Without an index the error is that there are no secrets, which the lines explain better.
+  const entryErrors: EditorProblem[] = result.errors
+    .filter((error) => error.index !== undefined)
+    .map((error) => withLine(error, lines));
+  const errors = [...entryErrors, ...invalidLines].sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
+  return { ...result, valid: false, errors, hasUnreadableLine: true };
+}
 
-  return secrets;
+function withLine(error: ValidationError, lines: number[]): EditorProblem {
+  return { ...error, line: error.index === undefined ? undefined : lines[error.index] };
 }
 
 /** A value holding a JSON object or array is shown as nested JSON instead of an escaped string. */

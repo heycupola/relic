@@ -8,9 +8,11 @@ import {
   formatEnvValue,
   jsonToEnv,
   parseEnvContent,
+  readEnvContent,
   resolveType,
   stringifyJsonValue,
   validateBulkImportJson,
+  validateEnvContent,
 } from "./bulkImport";
 
 function roundTrip(value: string): string | number | boolean | undefined {
@@ -30,10 +32,44 @@ describe("env serialization", () => {
     ["leading and trailing spaces", "  padded  "],
     ["PEM key", "-----BEGIN KEY-----\nMIIB\\x/+==\n-----END KEY-----"],
     ["plain value", "simple"],
-    ["empty value", ""],
-    ["equals sign", "a=b=c"],
+    ["equals signs inside", "a=b=c"],
+    ["leading backtick", "`abc"],
+    ["value in backticks", "`abc`"],
+    ["single equals sign", "="],
+    ["double equals sign", "=="],
+    ["single PEM header line", "-----BEGIN X-----"],
+    ["hash sign after a space", "abc #def"],
+    ["leading hash sign", "#abc"],
+    ["export prefix", "export X"],
+    ["tab", "a\tb"],
+    ["leading tab", "\tab"],
+    ["backslash followed by t", "a\\tb"],
+    ["backslash followed by t, with a space", "a \\tb"],
+    ["value in double quotes", '"quoted"'],
+    ["lone carriage return", "a\rb"],
+    ["no-break space at the end", "abc\u00a0"],
+    [
+      "PEM block that ends in a line break",
+      "-----BEGIN X-----\nSYNTHETICtail==\n-----END X-----\n",
+    ],
+    ["pretty-printed JSON", JSON.stringify({ a: { b: [1, "it's"] } }, null, 2)],
   ])("round-trips %s", (_, value) => {
     expect(roundTrip(value)).toBe(value);
+    // It changes nothing around it either.
+    const { secrets, invalidLines } = readEnvContent(`A=1\nKEY=${formatEnvValue(value)}\nB=2`);
+    expect(invalidLines).toEqual([]);
+    expect(secrets.map((s) => [s.key, s.value])).toEqual([
+      ["A", "1"],
+      ["KEY", value],
+      ["B", "2"],
+    ]);
+  });
+
+  test("writes no quotes around a value that reads back without them", () => {
+    expect(formatEnvValue("a=b=c")).toBe("a=b=c");
+    expect(formatEnvValue("C:\\temp")).toBe("C:\\temp");
+    expect(formatEnvValue("==")).toBe('"=="');
+    expect(formatEnvValue("`abc`")).toBe('"`abc`"');
   });
 
   test("writes multi-line values with real line breaks in single quotes", () => {
@@ -65,11 +101,18 @@ describe("env serialization", () => {
     ]);
   });
 
-  test("reads an unterminated single quote as a literal single-line value", () => {
-    const secrets = parseEnvContent("A='open\nB=2");
+  test.each(["'", '"', "`"])("reports an unterminated %s and reads the lines below it", (quote) => {
+    const { secrets, lines, invalidLines } = readEnvContent(`A=${quote}open\nB=2`);
+    expect(secrets.map((s) => [s.key, s.value])).toEqual([["B", "2"]]);
+    expect(lines).toEqual([2]);
+    expect(invalidLines).toEqual([{ line: 1, message: `Unterminated ${quote} quote` }]);
+  });
+
+  test("drops an inline comment and the export prefix", () => {
+    const secrets = parseEnvContent("PORT=3000 # dev\nexport A=1");
     expect(secrets.map((s) => [s.key, s.value])).toEqual([
-      ["A", "'open"],
-      ["B", "2"],
+      ["PORT", "3000"],
+      ["A", "1"],
     ]);
   });
 
@@ -97,6 +140,35 @@ describe("env serialization", () => {
 
   test("ignores trailing text after a closing quote", () => {
     expect(parseEnvContent('KEY="value" # comment')[0]?.value).toBe("value");
+  });
+});
+
+describe("validateEnvContent", () => {
+  const problems = (text: string) =>
+    validateEnvContent(text).errors.map((error) => [error.line, error.message]);
+
+  test("gives the problems of lines and of entries in the order of the text", () => {
+    const text = ["", "A=1", "A=2", "FOO", "B='two", "lines'", `C=${"x".repeat(10001)}`, "D="];
+    const result = validateEnvContent(text.join("\n"));
+    expect(result.valid).toBe(false);
+    expect(result.hasUnreadableLine).toBe(true);
+    expect(result.errors.map((error) => error.line)).toEqual([3, 4, 7, 8]);
+    expect(result.errors[0]?.message).toBe("Duplicate key: A");
+    expect(result.errors[1]?.message).toBe("Expected KEY=value");
+    expect(result.errors[3]?.message).toBe("Value cannot be empty");
+  });
+
+  test("tells a line that can't be read from an entry that can't be saved", () => {
+    expect(validateEnvContent("A=1\nA=2")).toMatchObject({
+      valid: false,
+      hasUnreadableLine: false,
+    });
+    expect(validateEnvContent("A=1")).toMatchObject({ valid: true, hasUnreadableLine: false });
+  });
+
+  test("says that there are no secrets only when no line explains it", () => {
+    expect(problems("# a note")).toEqual([[undefined, "No secrets to import"]]);
+    expect(problems("FOO")).toEqual([[1, "Expected KEY=value"]]);
   });
 });
 
@@ -274,9 +346,10 @@ describe("bulkImportValidator", () => {
       expect(result.valid).toBe(true);
     });
 
-    test("allows empty values", () => {
+    test("rejects empty values", () => {
       const result = validateBulkImportJson([{ key: "EMPTY", value: "", type: "string" }]);
-      expect(result.valid).toBe(true);
+      expect(result.valid).toBe(false);
+      expect(result.errors[0]?.message).toBe("Value cannot be empty");
     });
   });
 

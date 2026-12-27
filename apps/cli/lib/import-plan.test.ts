@@ -122,6 +122,33 @@ describe("buildImportPlan", () => {
     expect(plan.invalid[2]?.message).toBe("Duplicate key (first occurrence kept)");
   });
 
+  test("reports the entries of a dotenv source by line", () => {
+    const plan = buildImportPlan(
+      source(
+        [
+          { key: "OK", value: "first" },
+          { key: "OK", value: "second" },
+          { key: "TOO_LONG", value: "x".repeat(10001) },
+        ],
+        {
+          lines: [1, 4, 6],
+          invalidLines: [
+            { line: 2, message: "Expected KEY=value" },
+            { line: 5, message: "Value cannot be empty" },
+          ],
+        },
+      ),
+      [],
+    );
+    expect(plan.create.map((s) => s.key)).toEqual(["OK"]);
+    expect(plan.invalid).toEqual([
+      { label: "line 2", message: "Expected KEY=value" },
+      { label: "line 4", message: "Duplicate key (first occurrence kept)" },
+      { label: "line 5", message: "Value cannot be empty" },
+      { label: "line 6", message: expect.stringContaining("Invalid value") },
+    ]);
+  });
+
   test("stringifies number and boolean values", () => {
     const plan = buildImportPlan(source([{ key: "PORT", value: 3000 }]), []);
     expect(plan.create[0]).toMatchObject({ value: "3000", valueType: "number" });
@@ -197,6 +224,26 @@ describe("selectWrites and canDeleteSource", () => {
     expect(canDeleteSource({ ...plan, skipped: [{ key: "x", reason: "" }] }, "overwrite")).toBe(
       false,
     );
+  });
+});
+
+describe("canDeleteSource needs an entry that is in Relic", () => {
+  test.each([
+    ["created", emptyPlan({ create: [planned("A")] }), true, true],
+    ["unchanged", emptyPlan({ unchanged: [planned("A", "s")] }), true, true],
+    ["different", emptyPlan({ overwrite: [planned("A", "s")] }), true, false],
+    ["no", emptyPlan(), false, false],
+  ])("with %s entries", (_name, plan, overwrite, skip) => {
+    expect(canDeleteSource(plan, "overwrite")).toBe(overwrite);
+    expect(canDeleteSource(plan, "skip")).toBe(skip);
+  });
+
+  test("an unchanged entry does not make up for one that was not imported", () => {
+    const plan = emptyPlan({
+      unchanged: [planned("A", "s")],
+      invalid: [{ label: "line 2", message: "" }],
+    });
+    expect(canDeleteSource(plan, "overwrite")).toBe(false);
   });
 });
 

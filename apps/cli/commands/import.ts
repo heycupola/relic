@@ -1,4 +1,4 @@
-import { unlink } from "node:fs/promises";
+import { lstat, unlink } from "node:fs/promises";
 import * as p from "@clack/prompts";
 import { getPasswordFromStorage, getUserKeyCacheDb, validateSession } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
@@ -15,6 +15,7 @@ import {
   canDeleteSource,
   decideImport,
   type ExistingSecret,
+  hasUnimportedEntries,
   ImportBatchError,
   type ImportJson,
   type ImportPlan,
@@ -222,40 +223,61 @@ async function promptConfirm(message: string): Promise<boolean> {
   return !p.isCancel(confirmed) && confirmed === true;
 }
 
-async function maybeDeleteSource(
+interface SourceDeletion {
+  deleted: boolean;
+  /** Why the file was kept, when the plan doesn't show it. */
+  warning?: string;
+}
+
+/**
+ * Deletes the source for `--delete-source`, or says why it stays. The secrets are stored by now,
+ * so a file that cannot be deleted is not a failed import.
+ */
+async function deleteSource(
   source: SourceResult,
   plan: ImportPlan,
   mode: ConflictMode,
   options: ImportOptions,
-) {
-  if (!options.deleteSource || !source.filePath) return;
+): Promise<SourceDeletion> {
+  if (!options.deleteSource || !source.filePath) return { deleted: false };
+
+  const json = !!options.json;
+  const keep = (warning: string): SourceDeletion => {
+    if (!json) ui.out.warn(warning);
+    return { deleted: false, warning };
+  };
 
   if (!canDeleteSource(plan, mode)) {
-    ui.out.warn(`Kept "${source.label}" because some entries were not imported`);
-    return;
+    if (!json && hasUnimportedEntries(plan, mode)) {
+      ui.out.warn(`Kept "${source.label}" because some entries were not imported`);
+    }
+    return { deleted: false };
   }
 
-  const confirmed = isInteractive()
-    ? await promptConfirm(`Delete ${source.label}?`)
-    : options.yes === true;
+  const stats = await lstat(source.filePath).catch(() => null);
+  if (!stats) return keep(`Could not delete "${source.label}"`);
+  if (stats.isSymbolicLink()) {
+    return keep(
+      `Kept "${source.label}" because it is a symbolic link. The file it points to still holds the values.`,
+    );
+  }
+
+  const confirmed =
+    !json && isInteractive()
+      ? await promptConfirm(`Delete ${source.label}?`)
+      : options.yes === true;
   if (!confirmed) {
-    ui.out.note(`Kept "${source.label}"`);
-    return;
+    if (!json) ui.out.note(`Kept "${source.label}"`);
+    return { deleted: false };
   }
 
-  await unlink(source.filePath);
-  ui.out.ok(`Deleted "${source.label}"`);
-}
-
-/** The secrets are stored by now, so a file that cannot be deleted is not a failed import. */
-async function deleteSourceSilently(source: SourceResult): Promise<boolean> {
-  if (!source.filePath) return false;
   try {
     await unlink(source.filePath);
-    return true;
   } catch {
-    return false;
+    return keep(`Could not delete "${source.label}"`);
   }
+  if (!json) ui.out.ok(`Deleted "${source.label}"`);
+  return { deleted: true };
 }
 
 function printNextSteps(source: SourceResult, target: ImportTarget, options: ImportOptions) {
@@ -305,7 +327,10 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
 
   const plan = buildImportPlan(sourceResult, target.existing, defaultScope);
   const explicitMode = options.overwrite ? "overwrite" : options.skipExisting ? "skip" : undefined;
-  const printResult = (status: ImportJson["status"], sourceDeleted = false) =>
+  const printResult = (
+    status: ImportJson["status"],
+    { deleted, warning }: SourceDeletion = { deleted: false },
+  ) =>
     printJson(
       toImportJson(plan, {
         status,
@@ -313,8 +338,8 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
         environment: target.environmentName,
         folder: target.folderName ?? null,
         mode: explicitMode,
-        warnings: sourceResult.warnings,
-        sourceDeleted: options.deleteSource ? sourceDeleted : undefined,
+        warnings: warning ? [...sourceResult.warnings, warning] : sourceResult.warnings,
+        sourceDeleted: options.deleteSource ? deleted : undefined,
       }),
     );
   if (!json) printPlan(sourceResult, target, plan, explicitMode);
@@ -337,10 +362,12 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
   switch (decision.action) {
     case "error":
       throw new ImportAbort(decision.message, "invalid_option");
-    case "nothing":
-      if (json) printResult("imported");
-      else ui.out.note("Nothing to import");
+    case "nothing": {
+      if (!json) ui.out.note("Nothing to import");
+      const deletion = await deleteSource(sourceResult, plan, explicitMode ?? "skip", options);
+      if (json) printResult("imported", deletion);
       return;
+    }
     case "prompt-conflicts":
       mode = await promptConflictMode(plan.overwrite.length);
       break;
@@ -400,16 +427,11 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
     duration_ms: Date.now() - startTime,
   });
 
+  const deletion = await deleteSource(sourceResult, plan, mode, options);
   if (json) {
-    const deleted =
-      !!options.deleteSource &&
-      canDeleteSource(plan, mode) &&
-      (await deleteSourceSilently(sourceResult));
-    printResult("imported", deleted);
+    printResult("imported", deletion);
     return;
   }
-
-  await maybeDeleteSource(sourceResult, plan, mode, options);
   printNextSteps(sourceResult, target, options);
 }
 

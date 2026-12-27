@@ -8,7 +8,7 @@ import type {
   BulkImportSecret,
   CollisionAction,
   CollisionInfo,
-  ValidationResult,
+  EditorValidation,
 } from "../../utils/bulkImport";
 import { highlightContent, type SyntaxRole } from "../../utils/ui";
 import { Dialog, DIALOG_WIDTH_LARGE, useDialogLayout } from "../ui/Dialog";
@@ -23,7 +23,7 @@ interface BulkImportModalProps {
   initialContent: string;
   content: string;
   format: "env" | "json";
-  validation: ValidationResult;
+  validation: EditorValidation;
   collisions: CollisionInfo[];
   /** Secrets that are left out of the text, because the editor cannot draw them safely. */
   hiddenCount?: number;
@@ -88,14 +88,17 @@ function plural(count: number, word: string): string {
 
 /** What is wrong with the text, with the line it is on when that can be told. */
 function problemText(
-  validation: ValidationResult,
+  validation: EditorValidation,
   content: string,
   format: "env" | "json",
 ): string | null {
   const problem = validation.errors[0];
   if (!problem) return null;
-  const line = problem.index === undefined ? null : entryLine(content, format, problem.index);
-  return line === null ? problem.message : `Line ${line}: ${problem.message}`;
+  const line =
+    format === "json" && problem.index !== undefined
+      ? entryLine(content, problem.index)
+      : problem.line;
+  return line == null ? problem.message : `Line ${line}: ${problem.message}`;
 }
 
 /** The editor for the secrets of one place, as a `.env` file or as JSON. */
@@ -131,11 +134,12 @@ export function BulkImportModal({
 
   const hints: Hint[] = [
     // Save does nothing while the text has a problem or no secret, and an empty text has no other form.
+    // A line that can't be read would be lost in the other form.
     { key: "ctrl+s", label: "save", disabled: isRunning || !validation.valid },
     {
       key: "ctrl+t",
       label: format === "env" ? "as JSON" : "as .env",
-      disabled: isRunning || content.trim() === "",
+      disabled: isRunning || content.trim() === "" || validation.hasUnreadableLine,
     },
     { key: "ctrl+z", label: "undo", disabled: isRunning },
     { key: "shift+arrows", label: "select", disabled: isRunning },
