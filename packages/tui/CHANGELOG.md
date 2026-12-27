@@ -1,5 +1,37 @@
 # @repo/tui
 
+## 0.5.2
+
+### Patch Changes
+
+- 3b8a0b4: An account can be found by email only by people it already works with or has allowed. `relic member add`, `relic env share` and the collaborators screen of the terminal UI give one answer for an email without an account, an account without encryption keys and an account that hasn't allowed you.
+
+  Before you add a person or share an environment with them, they run `relic member allow <your email>`. Your email has to be verified. No step is needed for members of an organization you both belong to, for people who have access to a project you own, or for the owner of a project you have access to. In an organization's project, where only its members can be added, the answer says to invite the person instead. Shares that exist keep working.
+
+  `relic member allowed` lists the emails an account has allowed, and `relic member disallow <email>` removes one. All three have `--json`. `relic member allow` also says when your own account has no encryption keys yet.
+
+  The server enforces this, so an older CLI says that the person was not found when they haven't allowed you.
+
+- a6ae230: `relic import` and the terminal UI's secrets editor import a `.env` line only when it is a whole assignment: a valid name, `=`, and a value. Every other line is reported by its line number, and its text is never printed: a line that is not `KEY=value`, a name that breaks the naming rules, an empty value, a quote that is never closed, and a value that spans lines without quotes, such as a pasted private key. Put such a value in quotes.
+
+  An empty value (`KEY=`, or `""` in JSON and from a provider) is reported as invalid in the plan. Before, it was listed as new, and the write then failed for its whole batch of 100.
+
+  In `relic import --json`, the `key` of an `invalid` entry of a `.env` source is always a position such as `line 3`, also for a duplicate name and for a value that is too long. The message for a quote that is never closed no longer names the key.
+
+  The terminal UI's editor now reads `.env` text with the reader of `relic import`. Inline comments after unquoted values, `export` and backtick quotes work as they do there. A line without `=` is no longer ignored, and a quote that is never closed no longer takes the lines below it into its value: both are named under the editor with their line and block the save. `ctrl+t` waits while a line can't be read.
+
+- cfbb8f5: The master password is no longer written to a file. On a device without a keychain that Relic can use, it was saved in plain text in `~/.config/relic/password` (`%APPDATA%\relic\password` on Windows). There it now stays only in the memory of the running process: a CLI command asks for it in a terminal when it needs it, and the terminal UI asks at each start. Nothing changes on a device with a keychain.
+
+  A script on a device without a keychain that relied on the file now fails with `password_required`. Use a service account with `RELIC_SERVICE_TOKEN` there. On such a device `relic password unlock` fails with `password_not_saved`, because there is nowhere to save the password.
+
+  A `password` file that exists is moved into a keychain that works and is empty, and deleted when the keychain already holds the same password. Without a keychain Relic doesn't use it, and deletes it when you type the password that it holds. Setting, changing or unlocking the password and `relic logout` delete it too.
+
+- 27a6030: Telemetry is off for an installation where CLI 0.18.0 or earlier had saved it as on. Versions up to 0.17.0 could save that without a terminal to show the notice in, and the file doesn't say which version saved it, so that setting is no longer used. The next run in a terminal says once that telemetry is off, and `relic telemetry enable` turns it on, also where you had run it before. If telemetry was off, it stays off without a notice.
+- Updated dependencies [cfbb8f5]
+- Updated dependencies [27a6030]
+  - @repo/auth@0.1.0
+  - @repo/logger@0.0.4
+
 ## 0.5.1
 
 ### Patch Changes
