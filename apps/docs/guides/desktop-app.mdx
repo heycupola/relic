@@ -1,7 +1,7 @@
 ---
 title: Desktop app
 description: Browse your vault and projects on macOS, show or copy a secret with Touch ID, manage who has access, and approve AI agent requests.
-keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "environment sharing", "protected environments", "import", "export", "dotenv", "timeline", "restore"]
+keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "environment sharing", "protected environments", "import", "export", "dotenv", "timeline", "restore", "terminal"]
 ---
 
 Relic Desktop is a small macOS app (macOS 14 or later) with a main window, a menu bar icon and a command palette. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
@@ -101,13 +101,26 @@ A restore never deletes a secret that was added later, never brings an old name 
 
 If you can only read a project, you can compare but not restore. See [Secret history](/guides/secret-history#compare-an-environment-with-an-earlier-time) for how Relic finds the earlier state.
 
+## Run a command in Terminal
+
+Control-click an environment or a folder and choose one of these. They are also in the **File** menu.
+
+- **Copy Run Command** copies the start of [`relic run`](/guides/cli#relic-run) with the project, the environment, and the folder filled in. Paste it in Terminal and add your command after the two dashes.
+- **Copy Shell Command** copies [`relic shell`](/guides/cli#relic-shell), which opens a shell with the secrets loaded.
+
+An environment's command gets the secrets outside of folders. Each folder has its own.
+
+For a database or SSH item in your vault, **Copy Connect Command** copies [`relic connect`](/guides/personal-vault#connect-to-postgresql-or-ssh) with the item's ID.
+
+The commands hold IDs and names, never a value. If a name has a character that isn't safe to paste, such as a single quote, there is no command for it.
+
 ## Manage projects
 
 Select a project to see its ID and the secrets that are overdue or due soon. The commands below are in the **Project** menu and in the menu you get when you Control-click a row. Commands that your role doesn't allow are disabled or left out.
 
 - **Environments and folders:** create, rename, or delete them. You can delete one only when it is empty, and you can't undo it. After a rename, commands, CI jobs, and `relic.toml` files that use the old name fail.
 - **Projects:** create, rename, archive, or unarchive them. Secrets in an archived project can't be read or changed. If a new or unarchived project costs money, the app shows the price and asks first.
-- **[Organizations](/guides/organizations):** create a project in an organization, or move a personal one there. You can't move it back. **Every member** on the project's page sets what all members can do.
+- **[Organizations](/guides/organizations):** create a project in an organization, or move a personal one there. You can't move it back. **Every member** on the project's page sets what all members can do. A project marked **waiting** in the sidebar opens after someone who manages it gives you access and you reload.
 - **[Rotation policies](/guides/rotation):** set how old a value may get, for an environment or for one secret. Relic marks the secrets that are due. It doesn't change their values.
 
 ## Share a project

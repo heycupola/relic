@@ -7,6 +7,7 @@ struct VaultMenu: View {
     var body: some View {
         let commands = commands
         item("Copy Reference", commands?.copyReference, KeyboardShortcut("c", modifiers: [.command, .shift]))
+        item("Copy Connect Command", commands?.copyConnect)
         Divider()
         item("Edit…", commands?.edit, KeyboardShortcut("e", modifiers: .command))
         item("Link to Environment…", commands?.link)

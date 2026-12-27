@@ -27,6 +27,12 @@ struct VaultItemCommands {
         }
     }
 
+    /// `relic connect` opens a session with a database or a server in Terminal.
+    var copyConnect: MenuEntry {
+        .copyCommand("Copy Connect Command", TerminalCommand.connect(toItem: item.id),
+                     isAllowed: ["database", "ssh"].contains(item.kindRawValue), with: environment.actions)
+    }
+
     var edit: MenuEntry {
         MenuEntry(title: "Edit…", isEnabled: isFree) {
             environment.router.present(.editItem(item.id))
@@ -63,13 +69,13 @@ struct VaultItemCommands {
 
     /// The context menu of the item's row.
     var contextMenu: [[MenuEntry]] {
-        [[copyReference], [edit, link, expiration()], [delete]]
+        [[copyReference, copyConnect], [edit, link, expiration()], [delete]]
     }
 
     /// "More" in the item's header. "Set Expiration…" is there while the page has no row for a date.
     var moreMenu: [[MenuEntry]] {
         var changes = [edit, link]
         if !hasExpiryRow { changes.append(expiration("Set Expiration…")) }
-        return [changes, [delete]]
+        return [[copyConnect], changes, [delete]]
     }
 }

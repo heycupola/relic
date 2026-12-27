@@ -19,14 +19,16 @@ struct SidebarProjectSections: View {
                     .tag(Place.projectsFailed)
             }
         case .ready:
-            ForEach(ProjectSidebar.sections(of: projects.projects)) { group in
+            ForEach(ProjectSidebar.sections(of: projects.projects, waiting: projects.waitingProjects)) { group in
                 titledSection(group.kind, title: group.title) {
-                    if group.projects.isEmpty {
+                    // An organization can have a section with nothing but projects that wait.
+                    if group.kind == .personal, group.projects.isEmpty {
                         SidebarNewProjectRow(environment: environment)
                     }
                     ForEach(group.projects) { project in
                         SidebarProjectRow(environment: environment, project: project)
                     }
+                    SidebarWaitingRows(projects: group.waiting)
                 }
             }
             if projects.omitted > 0 {

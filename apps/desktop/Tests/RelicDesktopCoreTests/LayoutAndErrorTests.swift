@@ -133,6 +133,42 @@ struct LayoutTests {
         #expect(ProjectSidebar.sections(of: [project("s", archived: true)]).map(\.kind) == [.archived])
     }
 
+    private func waiting(_ id: String, _ name: String = "Billing", in organization: String,
+                         _ title: String?) -> WaitingProject {
+        ProjectFixtures.waitingProject(id, name, organization: organization, title)
+    }
+
+    @Test func waitingProjectsAreInTheirOrganizationsSection() {
+        let sections = ProjectSidebar.sections(of: [project("p"), project("o", organization: acme)], waiting: [
+            waiting("w10", "Site 10", in: "org_1", "Acme"), waiting("w2b", "site 2", in: "org_1", "Acme"),
+            waiting("w2a", "site 2", in: "org_1", "Acme"), waiting("b", in: "org_2", "Beta"),
+        ])
+        #expect(sections.map(\.kind) == [.personal, .organization("org_1"), .organization("org_2")])
+        #expect(sections.map(\.organizationName) == [nil, "Acme", "Beta"])
+        #expect(sections.map { $0.projects.map(\.id) } == [["p"], ["o"], []])
+        #expect(sections.map { $0.waiting.map(\.id) } == [[], ["w2a", "w2b", "w10"], ["b"]])
+    }
+
+    @Test func organizationsWithOneNameAreOrderedByID() {
+        let same = ProjectOrganization(id: "org_2", name: "Acme")
+        let sections = ProjectSidebar.sections(of: [project("o", organization: same)], waiting: [
+            waiting("c", in: "org_3", "Acme"), waiting("a", in: "org_1", "Acme"), waiting("n", in: "org_0", nil),
+        ])
+        #expect(sections.map(\.kind) == [.organization("org_1"), .organization("org_2"), .organization("org_3"),
+                                         .organization("org_0")])
+        // A project of the list can lack the name that a waiting one has.
+        let unnamed = project("o", organization: ProjectOrganization(id: "org_1", name: nil))
+        let named = ProjectSidebar.sections(of: [unnamed], waiting: [waiting("w", in: "org_1", "Acme")])
+        #expect(named.map(\.organizationName) == ["Acme"])
+    }
+
+    @Test func projectsIsThereBesideNothingButWaitingProjects() {
+        let sections = ProjectSidebar.sections(of: [], waiting: [waiting("w", in: "org_1", "Acme")])
+        #expect(sections.map(\.kind) == [.personal, .organization("org_1")])
+        #expect(sections.map(\.projects.count) == [0, 0])
+        #expect(sections.map(\.waiting.count) == [0, 1])
+    }
+
     // MARK: Secrets
 
     private func secret(_ key: String, _ folder: String? = nil, updated: Double? = nil) -> ProjectSecret {

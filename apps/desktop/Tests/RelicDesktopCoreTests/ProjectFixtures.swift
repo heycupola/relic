@@ -250,6 +250,11 @@ enum ProjectFixtures {
     static let account = Account(id: "user_1", email: "ada@example.com", name: "Ada", plan: "Pro", canWrite: true)
     static let organization = Organization(id: "org_1", name: "Acme", role: "owner")
 
+    static func waitingProject(_ id: String = "prj_9", _ name: String = "Billing", organization: String = "org_1",
+                               _ organizationName: String? = "Acme") -> WaitingProject {
+        WaitingProject(id: id, name: name, organization: ProjectOrganization(id: organization, name: organizationName))
+    }
+
     static func access(_ id: String, isGranted: Bool, keys: [String] = ["API_KEY"], allKeys: Bool = false,
                        environment: String = "production", folder: String? = nil, isFromMember: Bool = true,
                        createdAt: Date = Date(timeIntervalSince1970: 1_699_999_000),
@@ -301,6 +306,11 @@ actor MockProjectClient: ProjectClient {
     var versionValues: [Int: SecretValue] = [2: SecretValue("synthetic-new"), 1: SecretValue("synthetic-old")]
     var person: Result<Account, VaultError> = .success(ProjectFixtures.account)
     var organizations: Result<[Organization], VaultError> = .success([ProjectFixtures.organization])
+    var waitingProjectsFound: Result<[WaitingProject], VaultError> = .success([])
+    /// Not in `calls`: every load of the projects makes one beside it.
+    private(set) var waitingLookups = 0
+    /// The lookups that were cancelled before they answered.
+    private(set) var cancelledLookups = 0
     var numbers: Result<PlanLimits, VaultError> = .success(PlanLimits(projects: .init(used: 1, limit: 3), shares: .init(used: 0, limit: 3)))
     var people: Result<CollaboratorList, VaultError> = .success(CollaboratorList(collaborators: []))
     var waitingMembers: Result<[WaitingMember], VaultError> = .success([])
@@ -342,6 +352,7 @@ actor MockProjectClient: ProjectClient {
     func setVersions(_ result: Result<SecretHistory, VaultError>) { versions = result }
     func setAccount(_ result: Result<Account, VaultError>) { person = result }
     func setOrganizations(_ result: Result<[Organization], VaultError>) { organizations = result }
+    func setWaitingProjects(_ result: Result<[WaitingProject], VaultError>) { waitingProjectsFound = result }
     func setLimits(_ result: Result<PlanLimits, VaultError>) { numbers = result }
     func setPeople(_ result: Result<CollaboratorList, VaultError>) { people = result }
     func setWaiting(_ result: Result<[WaitingMember], VaultError>) { waitingMembers = result }
@@ -400,6 +411,15 @@ actor MockProjectClient: ProjectClient {
     func listProjects() async throws -> ProjectTree {
         let result = tree
         await record("projects")
+        return try result.get()
+    }
+
+    /// Hold it with "lookup".
+    func waitingProjects() async throws -> [WaitingProject] {
+        let result = waitingProjectsFound
+        waitingLookups += 1
+        await waitIfHeld("lookup")
+        if Task.isCancelled { cancelledLookups += 1 }
         return try result.get()
     }
 

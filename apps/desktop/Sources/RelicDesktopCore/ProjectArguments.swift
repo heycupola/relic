@@ -74,6 +74,10 @@ enum ProjectArguments {
 
     // MARK: Reading
 
+    static func organizationProjects(_ id: String) throws(VaultError) -> [String] {
+        ["org", "projects", "--json", "--org=\(try reference(id))"]
+    }
+
     static func projects(id: String? = nil) throws(VaultError) -> [String] {
         guard let id else { return ["projects", "--json"] }
         return ["projects", "--json", "--project=\(try reference(id))"]

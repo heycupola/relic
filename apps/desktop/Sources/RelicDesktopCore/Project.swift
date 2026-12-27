@@ -87,10 +87,13 @@ public struct ProjectTree: Equatable, Sendable {
     public let projects: [Project]
     /// Projects, environments and folders that broke a rule and were left out.
     public let omitted: Int
+    /// Projects that the person has no key for yet. `relic projects` doesn't list them.
+    public let waiting: [WaitingProject]
 
-    public init(projects: [Project], omitted: Int = 0) {
+    public init(projects: [Project], omitted: Int = 0, waiting: [WaitingProject] = []) {
         self.projects = projects
         self.omitted = omitted
+        self.waiting = waiting
     }
 }
 

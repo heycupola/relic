@@ -61,6 +61,8 @@ public final class ProjectStore {
     public private(set) var projects: [Project] = []
     /// Projects, environments and folders the app couldn't read.
     public private(set) var omitted = 0
+    /// Projects of the person's organizations that they have no key for yet. Empty when the lookup failed.
+    public private(set) var waitingProjects: [WaitingProject] = []
     /// Only the environments that were opened.
     public private(set) var contents: [ProjectEnvironment.ID: Content] = [:]
     /// Only the projects whose report was asked for, by an environment or by `loadRotation`.
@@ -133,6 +135,7 @@ public final class ProjectStore {
     /// Tickets are never reused, so forgetting them on lock drops all late results.
     @ObservationIgnored private var lastTicket = 0
     @ObservationIgnored private var projectsTicket: Int?
+    @ObservationIgnored private var waitingLookup: Task<[WaitingProject], Never>?
     @ObservationIgnored private var contentTickets: [ProjectEnvironment.ID: Int] = [:]
     @ObservationIgnored private var rotationTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var historyTicket: Int?
@@ -266,8 +269,19 @@ public final class ProjectStore {
         await reloadProjects()
     }
 
+    /// The projects that wait for access come with the others in one turn. They are a hint, so a lookup that
+    /// fails only leaves them out.
     public func reloadProjects() async {
-        await reloadTree { client in try await client.listProjects() }
+        await reloadTree { client in
+            let lookup = Task { (try? await client.waitingProjects()) ?? [] }
+            // An earlier reload that still runs has lost its turn, and so has its lookup.
+            self.waitingLookup?.cancel()
+            self.waitingLookup = lookup
+            // Runs several commands, so it stops between them when nobody needs it any more.
+            defer { lookup.cancel() }
+            let tree = try await client.listProjects()
+            return ProjectTree(projects: tree.projects, omitted: tree.omitted, waiting: await lookup.value)
+        }
     }
 
     /// Reloads one project in place. Falls back to all of them while they load or after they failed.
@@ -276,7 +290,7 @@ public final class ProjectStore {
             await reloadProjects()
             return
         }
-        await reloadTree { [projects, omitted] client in
+        await reloadTree { [projects, omitted, waitingProjects] client in
             var updated = projects
             let index = updated.firstIndex { $0.id == id }
             do {
@@ -285,7 +299,7 @@ public final class ProjectStore {
             } catch VaultError.notFound(.project, _) {
                 if let index { updated.remove(at: index) }
             }
-            return ProjectTree(projects: updated, omitted: omitted)
+            return ProjectTree(projects: updated, omitted: omitted, waiting: waitingProjects)
         }
     }
 
@@ -300,11 +314,15 @@ public final class ProjectStore {
             guard ticket == projectsTicket else { return }
             projects = tree.projects
             omitted = tree.omitted
+            // Somebody can give access between the two commands, or before one project is loaded again.
+            let listed = Set(tree.projects.map(\.id))
+            waitingProjects = tree.waiting.filter { !listed.contains($0.id) }
             state = .ready
         } catch {
             guard ticket == projectsTicket, let error = ownFailure(error) else { return }
             projects = []
             omitted = 0
+            waitingProjects = []
             state = .failed(error)
         }
         isRefreshing = false
@@ -1666,6 +1684,8 @@ public final class ProjectStore {
     private func clear() {
         generation += 1
         projectsTicket = nil
+        waitingLookup?.cancel()
+        waitingLookup = nil
         contentTickets = [:]
         rotationTickets = [:]
         historyTicket = nil
@@ -1702,6 +1722,7 @@ public final class ProjectStore {
         isRefreshing = false
         projects = []
         omitted = 0
+        waitingProjects = []
         contents = [:]
         history = nil
         values.lock()

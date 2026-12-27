@@ -188,6 +188,27 @@ menu.
   When the history can't tell how a secret was, choose a version in its own **History**.
 - Everybody who can read the project can compare. Only a person who can change it can restore.
 
+## Run in Terminal
+
+The app doesn't run your own programs. It copies the start of the CLI's command for that, with the
+IDs and the names filled in. No copy asks for Touch ID, because a command holds no value.
+
+- **Copy Run Command** copies `relic run -p <id> -e <environment> -- `. Type your own command after
+  the two dashes. **Copy Shell Command** copies `relic shell` for the same place. Both are in the
+  **File** menu, in the context menu of an environment and of a folder, and under **More** on an
+  environment's page. An environment's command gets the secrets outside of folders, and a folder's
+  has `-f <folder>` and gets that folder's.
+- **Copy Connect Command** copies `relic connect <id>` for a database or an SSH item of the vault. It
+  is in the item's context menu, under **More** on its page and in the **Vault** menu.
+- A plain name goes in as it is: the letters A to Z, digits, `_`, `.` and `-`, at most 128, with a
+  letter, a digit or `_` at its start. Any other name goes between single quotes, as in
+  `--environment='Production EU'`.
+- There is no command for a name that has a single quote, a backslash, an exclamation mark, or a
+  character that is neither the usual space nor a letter, a mark, a number, punctuation or a
+  symbol, such as a tab or a zero-width character. The same goes for a name that starts or ends
+  with a space or is longer than 255 bytes, and for an archived project. The entry is then left
+  out, and disabled in the menu bar.
+
 ## Environment shares
 
 A share is a read-only, encrypted copy of one environment's values for one other account. It
@@ -227,6 +248,12 @@ A project that you manage lists **Collaborators** and **Service Accounts**.
   protected environment a secret has **Request Access…** or **Override…** in the place of
   **Show** until a grant covers it. The page lists the requests that wait, with **Approve…**
   and **Deny**, and the grants that run, with **Revoke…**.
+
+An organization's project that you may use, but whose key nobody has given you yet, is in the
+sidebar under the organization's other projects, dimmed and marked **waiting**. It opens nothing.
+Someone who manages it gives you the key with **Give Access**, and after a reload it is a project
+like the others. A section shows 8 of them, then how many more there are. If the app can't find out
+which projects wait, it shows none and says nothing.
 
 [Security model](#security-model) says which of these steps ask for Touch ID or the login
 password.
@@ -491,8 +518,12 @@ in the palette.
   and showing a vault field need a terminal. The Approve sheet then shows the command and
   copies it, and a field's row has **Copy Command** in the place of Show and Copy. A received
   environment share has it with every CLI: it copies `relic env use <id> -- `, and you type your
-  own command after it. The text has fixed words, an ID and a field name, and no value. The app
-  never starts Terminal and never types into another app.
+  own command after it. An environment, a folder and a database or SSH item have the commands
+  under [Run in Terminal](#run-in-terminal). The text has fixed words, IDs, a field name and the
+  names of an environment and a folder, and no value. A name that isn't a plain word goes between
+  single quotes and after `=`, so the shell reads it as text and the CLI doesn't read it as an
+  option. A name that can't be written that way gets no command. The app never runs
+  these commands, never starts Terminal and never types into another app.
 - **Telemetry.** The app sends none. It starts the CLI with `RELIC_TELEMETRY=false`, so the
   CLI counts no command that the app runs. The switch in Settings is the CLI's own setting,
   for what you run in Terminal.
@@ -592,6 +623,7 @@ Projects and secrets:
 | Arguments | Time | stdout |
 | --- | --- | --- |
 | `org list --json` | 45 s | 1 MiB |
+| `org projects --json --org=<id>` | 10 s | 1 MiB |
 | `projects --json` | 180 s | 8 MiB |
 | `projects --json --project=<id>` | 105 s | 8 MiB |
 | `secrets --json --details --project=<id> --environment=<name>` | 75 s | 4 MiB |
@@ -674,6 +706,12 @@ replaces a value is sent without it. `project create`, `project unarchive` and `
 get `--yes` only after you confirmed the price that the CLI named. A run with `--review` may
 print 1 MiB. `login --json` is also stopped 75 seconds after its start if it printed nothing,
 and 15 seconds after its code ran out. CLI 0.16.1 gets `logout` without `--json`.
+
+Each time the app loads all projects, it also looks for the ones that wait for access: `org list`,
+then `org projects` for the first 16 organizations, four at a time. The whole lookup has 10 s, and
+each of its commands gets what is left of them. The sidebar shows the projects when both answers
+are in. If the lookup fails or runs out of time, it shows them without the ones that wait, and the
+failure isn't shown. A row that can't be read is left out without a count.
 
 ## Limits and caveats
 
@@ -783,6 +821,13 @@ the restore with its dots and the toast; a secret that is deleted in Terminal be
 both forms of the sheet, also while a part of the time is selected; a lock while it loads and while
 it restores; the sheet keeps its size; VoiceOver on a row and its checkbox; the same with CLI 0.16.1.
 
+Run in Terminal: both entries from the context menus of an environment and of a folder, from
+**More** and from the **File** menu, with the toasts; each command pasted in Terminal, with a plain
+name, a name with a space and one that starts with a dash; the entries missing, and disabled in the
+**File** menu, for a name with a single quote and in an archived project; the **File** menu with the
+vault in front; **Copy Connect Command** for a database and an SSH item from the context menu, from
+**More** and from the **Vault** menu, and missing for other kinds.
+
 Stored values: Show and the countdown; each way a value hides (30 seconds, **Hide**, another
 secret, another place, search, a change, closing the window, lock); Copy of a hidden and of a
 shown value; `KEY=value`; the clipboard after 30 seconds, after another copy, after a lock
@@ -802,6 +847,13 @@ email; a cancelled Touch ID; a role change; **Give Access**; **Allowed Emails…
 and with more than fit, Return in the field, your own email, an email that is already
 allowed, a removal, a lock; remove a collaborator on a large project, across a lock and with
 Quit; a key that waits for rotation.
+
+Projects that wait for access: a new member with no project yet, with **New Project…** in
+**Projects** and nothing like it in the organization's section; the skeleton until all rows are
+there, and no row that comes later; a click, a right-click and the arrow keys on a waiting row; both
+tooltips; a long name beside **waiting**; more than 8 in one organization; the row after **Give
+Access** and a reload; an account without an organization; a lock; VoiceOver on a row; the same with
+CLI 0.16.1.
 
 Environment shares: **Share…** from both context menus, from **More** and from the **Project**
 menu, disabled for a protected environment and missing in somebody else's project; your own

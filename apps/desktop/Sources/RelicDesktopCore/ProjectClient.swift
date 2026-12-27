@@ -21,6 +21,9 @@ public protocol ProjectClient: Sendable {
     func account() async throws -> Account
     func listOrganizations() async throws -> [Organization]
     func listProjects() async throws -> ProjectTree
+    /// The projects of the person's organizations that nobody has given them the key for yet. A hint: only the
+    /// first 16 organizations are asked, and all of it has one short time limit.
+    func waitingProjects() async throws -> [WaitingProject]
     func loadProject(_ id: String) async throws -> Project
     func listSecrets(in environment: EnvironmentAddress) async throws -> SecretList
     func rotationReport(forProject id: String) async throws -> RotationReport
@@ -183,7 +186,11 @@ extension RelicCLIClient: ProjectClient {
     }
 
     public func listOrganizations() async throws -> [Organization] {
-        let output = try await read(ProjectArguments.organizations, timeout: limits.timeout(requests: 1),
+        try await organizations(timeout: limits.timeout(requests: 1))
+    }
+
+    private func organizations(timeout: TimeInterval) async throws -> [Organization] {
+        let output = try await read(ProjectArguments.organizations, timeout: timeout,
                                     outputLimit: OrganizationListDecoder.maxBytes)
         return try decoded { try OrganizationListDecoder.decode(output) }
     }
@@ -192,6 +199,53 @@ extension RelicCLIClient: ProjectClient {
         let output = try await read(ProjectArguments.projects(), timeout: limits.projectsTimeout,
                                     outputLimit: limits.projectsOutputLimit)
         return try decoded { try ProjectTreeDecoder.decode(output, maxBytes: limits.projectsOutputLimit) }
+    }
+
+    public func waitingProjects() async throws -> [WaitingProject] {
+        // One time limit for all of the commands: the sidebar waits for their answer.
+        let end = ProcessInfo.processInfo.systemUptime + limits.waitingProjectsTimeout
+        let organizations = try await organizations(timeout: waitingTimeout(requests: 1, until: end))
+        return try await withThrowingTaskGroup(of: [WaitingProject].self) { group in
+            var waiting: [WaitingProject] = []
+            for (index, organization) in organizations.prefix(Self.maxAskedOrganizations).enumerated() {
+                if index >= Self.maxAskedAtOnce { waiting += try await group.next() ?? [] }
+                group.addTask {
+                    // The app can have locked since the last command.
+                    try Task.checkCancellation()
+                    return try await waitingProjects(ofOrganization: organization.id, until: end)
+                }
+            }
+            for try await found in group { waiting += found }
+            return waiting
+        }
+    }
+
+    private static let maxAskedOrganizations = 16
+    private static let maxAskedAtOnce = 4
+
+    /// What is left of the lookup's time, and no more than the command's own.
+    private func waitingTimeout(requests: Int, until end: TimeInterval) throws(VaultError) -> TimeInterval {
+        let left = end - ProcessInfo.processInfo.systemUptime
+        guard left > 0 else { throw .timedOut }
+        return min(limits.timeout(requests: requests), left)
+    }
+
+    private func waitingProjects(ofOrganization id: String, until end: TimeInterval) async throws -> [WaitingProject] {
+        let result = try await execute(
+            arguments: ProjectArguments.organizationProjects(id), input: nil,
+            timeout: waitingTimeout(requests: 2, until: end), outputLimit: WaitingProjectDecoder.maxBytes)
+        if result.status != 0, let error = Self.jsonError(result.stdout), Self.saysNotAMember(error, of: id) {
+            return []
+        }
+        let output = try Self.successfulOutput(result)
+        return try decoded { try WaitingProjectDecoder.decode(output, expecting: id) }
+    }
+
+    /// The person left the organization after the list was made. Only the sentence tells it from the other uses
+    /// of the code.
+    private static func saysNotAMember(_ error: ErrorBody, of id: String) -> Bool {
+        error.code == "invalid_option" && (error.message.hasPrefix("Organization \"\(id)\" not found.")
+            || error.message.hasPrefix("You're not a member of any organization."))
     }
 
     public func loadProject(_ id: String) async throws -> Project {

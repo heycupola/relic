@@ -164,7 +164,7 @@ private struct NewMenuItems: View {
     }
 }
 
-/// Import and Export for the place in front. The Project menu leaves them to this one.
+/// Import, Export and the commands for Terminal, for the place in front. The Project menu leaves them to this one.
 private struct FileMenuItems: View {
     let environment: AppEnvironment
 
@@ -172,6 +172,9 @@ private struct FileMenuItems: View {
         let files = FileCommands(environment: environment)
         MenuBarItem(environment: environment, title: "Import…", entry: files?.importSecrets)
         MenuBarItem(environment: environment, title: "Export…", entry: files?.exportSecrets)
+        Divider()
+        MenuBarItem(environment: environment, title: "Copy Run Command", entry: files?.copyRun)
+        MenuBarItem(environment: environment, title: "Copy Shell Command", entry: files?.copyShell)
     }
 }
 

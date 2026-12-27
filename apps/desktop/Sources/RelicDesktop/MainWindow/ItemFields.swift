@@ -160,7 +160,7 @@ struct ItemFieldRow: View {
     private var commandButton: some View {
         if let command = TerminalCommand.revealField(name, ofItem: box.itemID) {
             Button("Copy Command") {
-                environment.actions.copyRevealCommand(command)
+                environment.actions.copyCommand(command)
             }
             .help(command)
             .accessibilityLabel(Text(verbatim: "Copy the command that shows \(name)"))

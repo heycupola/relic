@@ -124,6 +124,49 @@ struct SidebarNewProjectRow: View {
     }
 }
 
+/// The projects of an organization that the person has no key for yet. An admin of a large one can wait for
+/// many, so only the first have a row.
+struct SidebarWaitingRows: View {
+    let projects: [WaitingProject]
+    private static let maxRows = 8
+
+    var body: some View {
+        ForEach(projects.prefix(Self.maxRows)) { project in
+            SidebarWaitingRow(name: project.name)
+        }
+        if projects.count > Self.maxRows {
+            let more = (projects.count - Self.maxRows).formatted()
+            Text(verbatim: "and \(more) more")
+                .foregroundStyle(.secondary)
+                .selectionDisabled()
+                .accessibilityLabel(Text(verbatim: "and \(more) more projects waiting for access"))
+                .help("Someone who manages these projects has to give you access.")
+        }
+    }
+}
+
+/// A project that opens nothing: only somebody else can do something about it.
+private struct SidebarWaitingRow: View {
+    let name: String
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Label(name, systemImage: "shippingbox")
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            Text("waiting")
+                .font(.system(size: 11))
+                .fixedSize()
+        }
+        .foregroundStyle(.secondary)
+        .listItemTint(.monochrome)
+        .selectionDisabled()
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(verbatim: "\(name), project, waiting for access"))
+        .help("Someone who manages this project has to give you access.")
+    }
+}
+
 /// Projects, environments and folders that the app left out, because it can't show their names safely.
 struct SidebarOmittedRow: View {
     let count: Int

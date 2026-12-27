@@ -37,10 +37,10 @@ extension ProjectActions {
         store.values.hide()
     }
 
-    /// `relic vault reveal`, for a CLI that shows a field only in Terminal.
-    func copyRevealCommand(_ command: String) {
+    /// A command for Terminal: `relic vault reveal`, `run`, `shell` or `connect`. It holds no value.
+    func copyCommand(_ command: String, toast: String = "Copied command") {
         Pasteboard.copyText(command)
-        feedback.showToast("Copied command")
+        feedback.showToast(toast)
     }
 
     /// For when an item's page leaves the screen: the search or a reload has taken it away while
