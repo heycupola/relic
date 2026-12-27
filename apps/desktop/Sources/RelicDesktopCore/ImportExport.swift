@@ -62,6 +62,12 @@ public struct ImportPlan: Equatable, Sendable {
     public func writes(_ existing: ExistingSecrets) -> Int {
         created.count + (existing == .replace ? conflicts.count : 0)
     }
+
+    /// True when a line of a `.env` file is no assignment. The lines of a value without quotes look like that,
+    /// and the CLI's reason doesn't say so.
+    public var hasLinesWithoutAssignment: Bool {
+        invalid.contains { $0.reason == "Expected KEY=value" }
+    }
 }
 
 /// What an import did, in numbers.

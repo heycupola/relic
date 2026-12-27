@@ -621,11 +621,12 @@ and 15 seconds after its code ran out. CLI 0.16.1 gets `logout` without `--json`
   answer, but doesn't stop the CLI: a command that was started runs on to its end or its
   time limit. Removing a collaborator and rotating a key can take minutes. The app asks
   before it quits meanwhile, and the CLI finishes without it.
-- An exported file is plain text, and the app doesn't track or delete it. The CLI writes a
-  temporary file beside the target and renames it. If the CLI is killed in between, that file
-  can stay there with values in it. A lock doesn't stop an export that runs.
+- An exported file is plain text, and the app doesn't track or delete it. CLI 0.18.0 and
+  older write a temporary file beside the target and rename it. If such a CLI is killed in
+  between, that file can stay there with values in it. A lock doesn't stop an export that runs.
 - An import writes 100 secrets at a time. If it fails later, a part is in the environment. The
-  app says so and loads the list again. An empty value stops the import.
+  app says so and loads the list again. With CLI 0.18.0 or older, an entry without a value
+  stops the import.
 - macOS remembers the folder that you last used in the open and save panels.
 - CLI 0.17.0 and older save "on" as their telemetry setting at their first run on a Mac, also
   when the app starts them. The app's own commands still aren't counted. What you run in

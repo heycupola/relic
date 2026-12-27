@@ -131,7 +131,7 @@ struct ImportSheet: View {
         if let failure { return .error(failure.brief) }
         if hasChanged { return .warning("The file or the environment changed. Check the plan again.") }
         if let plan {
-            if let warning = Self.warning(about: plan.invalid) { return .warning(warning) }
+            if let warning = Self.warning(about: plan) { return .warning(warning) }
             if existing == .replace, !plan.conflicts.isEmpty {
                 return .warning(plan.conflicts.count == 1
                     ? "1 value is replaced. The old one stays in the secret’s history."
@@ -143,15 +143,13 @@ struct ImportSheet: View {
         return .note("Relic encrypts the values on this Mac before it sends them.")
     }
 
-    private static func warning(about invalid: [ImportPlan.Invalid]) -> String? {
-        guard !invalid.isEmpty else { return nil }
-        let isOne = invalid.count == 1
-        // Only a .env file has lines. A name that isn't valid or is there twice has no use for the advice.
-        guard invalid.contains(where: { $0.key.hasPrefix("line ") }) else {
-            return "\(isOne ? "1 entry is" : "\(invalid.count.formatted()) entries are") left out."
-        }
-        return "\(isOne ? "1 line can’t be read and is" : "\(invalid.count.formatted()) lines can’t be read and are") left out. "
-            + "A value over several lines needs quotes."
+    /// The rows say why. Only "Expected KEY=value" needs the hint: it is what a CLI says about the lines of a
+    /// value that has no quotes.
+    private static func warning(about plan: ImportPlan) -> String? {
+        let count = plan.invalid.count
+        guard count > 0 else { return nil }
+        let leftOut = count == 1 ? "1 entry is left out." : "\(count.formatted()) entries are left out."
+        return plan.hasLinesWithoutAssignment ? "\(leftOut) A value over several lines needs quotes." : leftOut
     }
 
     // MARK: Actions

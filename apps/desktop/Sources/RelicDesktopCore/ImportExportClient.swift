@@ -107,10 +107,19 @@ extension RelicCLIClient {
     /// that `classifyFailure` looks for, and the sanitizer takes a long one for a token.
     static func fileFailure(_ message: String) -> VaultError? {
         if message.hasPrefix("File not found: ") { return .commandFailed(status: 1, detail: "File not found.") }
-        guard let match = message.prefixMatch(of: #/E[A-Z0-9]{2,}: [^,\n]+/#) else { return nil }
+        // "ENOENT: no such file or directory, open '/x'", and what `rm` says: "Path is a directory: rm returned
+        // EISDIR (is a directory) /x".
+        let reason: String
+        if let match = message.prefixMatch(of: #/(E[A-Z0-9]{2,}): ([^,\n]+)/#) {
+            reason = "\(match.output.1): \(match.output.2)"
+        } else if let match = message.firstMatch(of: #/ returned (E[A-Z0-9]{2,}) \(([^)\n]+)\)/#) {
+            reason = "\(match.output.1): \(match.output.2)"
+        } else {
+            return nil
+        }
         // What macOS answers after "Don't Allow" for a folder such as Documents. The CLI is a part of the app there.
-        if match.output.hasPrefix("EPERM: ") { return .commandFailed(status: 1, detail: noAccessSentence) }
-        return .commandFailed(status: 1, detail: OutputSanitizer.summary(Data(match.output.utf8)))
+        if reason.hasPrefix("EPERM: ") { return .commandFailed(status: 1, detail: noAccessSentence) }
+        return .commandFailed(status: 1, detail: OutputSanitizer.summary(Data(reason.utf8)))
     }
 
     /// The CLI repeats the ID that it was given.

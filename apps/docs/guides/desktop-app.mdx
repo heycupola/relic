@@ -85,7 +85,7 @@ Select an environment or a folder, then **File > Import…** or **File > Export�
 - **Import…** reads a `.env` or JSON file. Before anything is written, a sheet shows which secrets are new, which exist with another value, and which entries can't be read. Choose whether to keep or replace the secrets that exist. A replaced value goes to the history.
 - **Export…** writes every value to a `.env` or JSON file. An environment's folders are included, unless it is protected. The app asks for Touch ID or your Mac password every time. The file isn't encrypted, and only your account on this Mac can read it. Delete it when you no longer need it.
 
-An entry without a value stops the import, so remove such lines from the file first. A [protected environment](/guides/protected-environments) needs a grant for all its secrets before you can export it.
+With CLI 0.18.0 or older, an entry without a value stops the import, so remove such lines from the file first. A [protected environment](/guides/protected-environments) needs a grant for all its secrets before you can export it.
 
 See [Migrating to Relic](/guides/importing) for the file formats and for moving from another provider.
 

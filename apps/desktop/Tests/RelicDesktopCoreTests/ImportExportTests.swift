@@ -101,6 +101,9 @@ struct ImportExportClientTests {
         #expect(plan == ImportPlan(environment: "production", created: ["NEW", "PORT"], conflicts: ["API_URL"], unchanged: 2,
                                    invalid: [.init(key: "line 6", reason: "Expected KEY=value"), .init(key: "a b", reason: "Invalid key")]))
         #expect(plan.writes(.keep) == 2 && plan.writes(.replace) == 3)
+        #expect(plan.hasLinesWithoutAssignment)
+        let reasons = ["Value cannot be empty", "A value that spans lines needs quotes", "Duplicate key (first occurrence kept)"]
+        #expect(!ImportPlan(environment: "production", invalid: reasons.map { .init(key: "line 2", reason: $0) }).hasLinesWithoutAssignment)
         let long = try await ending(0, stdout: document(folder: #""Web app""#, created: [String(repeating: "K", count: 9_000)])).0
             .importPlan(of: "/a.env", into: inFolder)
         #expect(long.folder == "Web app" && long.created.first?.count == 320)
@@ -226,6 +229,10 @@ struct ImportExportClientTests {
         ("failed", "EISDIR: illegal operation on a directory, rename '/a' -> '/not signed in'",
          .commandFailed(status: 1, detail: "EISDIR: illegal operation on a directory")),
         ("failed", "EPERM: operation not permitted, open '/Users/x/Desktop/.a.env.1.tmp'",
+         .commandFailed(status: 1, detail: RelicCLIClient.noAccessSentence)),
+        ("failed", "Path is a directory: rm returned EISDIR (is a directory) /tmp/not logged in",
+         .commandFailed(status: 1, detail: "EISDIR: is a directory")),
+        ("failed", "Operation not permitted: rm returned EPERM (operation not permitted) /Users/x/Documents/not signed in.env",
          .commandFailed(status: 1, detail: RelicCLIClient.noAccessSentence)),
     ]
 
