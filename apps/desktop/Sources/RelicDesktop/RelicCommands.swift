@@ -16,6 +16,8 @@ struct RelicCommands: Commands {
                 .keyboardShortcut(",", modifiers: .command)
             Divider()
             LockMenuItem(environment: environment)
+            Divider()
+            SessionMenuItems(environment: environment)
         }
         CommandGroup(replacing: .newItem) {
             NewMenuItems(environment: environment)
@@ -23,6 +25,9 @@ struct RelicCommands: Commands {
         CommandGroup(replacing: .saveItem) {
             Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: .command)
+        }
+        CommandGroup(replacing: .importExport) {
+            FileMenuItems(environment: environment)
         }
         CommandGroup(before: .sidebar) {
             SectionMenuItems(environment: environment)
@@ -51,7 +56,7 @@ private struct SelectionMenus: Commands {
 
     var body: some Commands {
         CommandMenu("Vault") {
-            CopyReferenceMenuItem(environment: environment)
+            VaultMenu(environment: environment)
         }
         CommandMenu("Project") {
             ProjectMenu(environment: environment)
@@ -86,6 +91,20 @@ private struct LockMenuItem: View {
                 .keyboardShortcut("l", modifiers: .command)
                 .disabled(!environment.store.isConfigured || environment.store.phase == .authenticating)
         }
+    }
+}
+
+/// The account's commands, the same as in the account bar's menu. They are here too because
+/// a full-window state has no account bar.
+private struct SessionMenuItems: View {
+    let environment: AppEnvironment
+
+    var body: some View {
+        let session = SessionCommands(environment: environment)
+        MenuBarItem(environment: environment, title: session.changePassword.title, entry: session.changePassword)
+        MenuBarItem(environment: environment, title: session.allowedEmails.title, entry: session.allowedEmails)
+        MenuBarItem(environment: environment, title: session.environmentShares.title, entry: session.environmentShares)
+        MenuBarItem(environment: environment, title: session.signOut.title, entry: session.signOut)
     }
 }
 
@@ -142,6 +161,20 @@ private struct NewMenuItems: View {
         return MenuEntry(title: "New Project…", isEnabled: !projects.isChanging) {
             environment.router.present(.newProject)
         }
+    }
+}
+
+/// Import, Export and the commands for Terminal, for the place in front. The Project menu leaves them to this one.
+private struct FileMenuItems: View {
+    let environment: AppEnvironment
+
+    var body: some View {
+        let files = FileCommands(environment: environment)
+        MenuBarItem(environment: environment, title: "Import…", entry: files?.importSecrets)
+        MenuBarItem(environment: environment, title: "Export…", entry: files?.exportSecrets)
+        Divider()
+        MenuBarItem(environment: environment, title: "Copy Run Command", entry: files?.copyRun)
+        MenuBarItem(environment: environment, title: "Copy Shell Command", entry: files?.copyShell)
     }
 }
 
@@ -242,34 +275,5 @@ private struct ReloadMenuItem: View {
         Button("Reload") { environment.reload() }
             .keyboardShortcut("r", modifiers: .command)
             .disabled(!environment.store.isUnlocked || environment.store.isRefreshing)
-    }
-}
-
-// MARK: Vault
-
-private struct CopyReferenceMenuItem: View {
-    let environment: AppEnvironment
-
-    var body: some View {
-        MenuBarItem(environment: environment, title: "Copy Reference", entry: entry, shortcut: shortcut)
-    }
-
-    private var isVaultInFront: Bool {
-        if case .vault = environment.navigation.front { true } else { false }
-    }
-
-    /// The selection stays in the model while a project is in front. The command is for a row
-    /// that is on screen.
-    private var entry: MenuEntry? {
-        let browser = environment.browser
-        guard isVaultInFront, let item = browser.selectedItem() else { return nil }
-        return MenuEntry(title: "Copy Reference") {
-            browser.copyReference(of: item)
-        }
-    }
-
-    /// ⇧⌘C copies what is selected. Elsewhere that is the Secret menu's "Copy Value".
-    private var shortcut: KeyboardShortcut? {
-        isVaultInFront ? KeyboardShortcut("c", modifiers: [.command, .shift]) : nil
     }
 }

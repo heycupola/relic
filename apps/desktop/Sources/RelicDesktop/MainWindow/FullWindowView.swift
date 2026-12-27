@@ -1,36 +1,62 @@
 import RelicDesktopCore
 import SwiftUI
 
-/// What the window shows while there is no list: locked, waiting for Touch ID, failed, or not
-/// set up. The mark, the title and the message are the same views at the same place in all four,
-/// so going from one to the next moves nothing.
+/// What the window shows while there is no list: locked, waiting for Touch ID, not set up, or
+/// without a session of the CLI. The mark, the title and the message are the same views in all
+/// of them, and the controls and the line under them have one place and one size
+/// (`StackControls`), so going from one to the next moves nothing.
 struct FullWindowView: View {
+    /// What the stack offers for a phase. A step of the CLI's session is offered only when the
+    /// trusted CLI can do it for the app. Otherwise its own sentence says what to run in Terminal.
+    private enum Offer {
+        case setup(VaultError?)
+        case unlock(VaultError?)
+        case authentication
+        case signIn(VaultError)
+        case masterPassword(VaultError)
+        case newMasterPassword
+        case dashboard(VaultError)
+        case reload(VaultError)
+    }
+
     private static let lockedMessage = "Unlocking loads names, not values.\nA value is decrypted only when you ask for it."
     private static let setupMessage = "Relic Desktop runs only the file you trust here, with no shell.\nIn Terminal, `which relic` prints its path."
+    private static let settingsHint = "Or turn off “Require Touch ID or login password to unlock” in Settings."
+    private static let signInMessage = "The Relic CLI has no session on this Mac.\nSigning in opens withrelic.com in your browser."
+    private static let codeMessage = "Check that your browser shows this code,\nthen approve the sign-in there."
+    private static let approvedMessage = "The browser approved the sign-in."
+    private static let masterPasswordMessage = "Your master password decrypts your private key on this Mac.\nThe Relic CLI stores it. This app doesn’t."
+    private static let storedPasswordMessage = "The master password was probably changed on another device.\nEnter the current one. The Relic CLI stores it, this app doesn’t."
+    private static let newMasterPasswordMessage = "It encrypts your private key on this Mac.\nIt is never sent to Relic and can’t be recovered."
+    private static let noKeysMessage = "This account has no master password yet.\nSet one in the dashboard or with `relic` in Terminal, then reload."
 
     let environment: AppEnvironment
     let phase: VaultStore.Phase
 
+    private var store: VaultStore { environment.store }
+
     var body: some View {
+        let offer = offer
         GeometryReader { proxy in
             VStack(spacing: 0) {
                 RelicMark(size: 52)
-                Text(title)
+                Text(title(of: offer))
                     .font(RelicTheme.titleFont)
                     .tracking(RelicTheme.titleTracking)
                     .lineLimit(1)
                     .padding(.top, 18)
                     .accessibilityAddTraits(.isHeader)
-                // Two lines are always there, so a short message leaves the button where it is.
-                Text(InlineCode.attributed(message))
+                // Two lines are always there, so a short message leaves the controls where they are.
+                Text(InlineCode.attributed(message(of: offer)))
                     .font(RelicTheme.bodyFont)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
                     .lineLimit(2...4)
                     .frame(maxWidth: 440)
                     .padding(.top, 5)
-                controls
+                controls(of: offer)
                     .padding(.top, 14)
+                    .disabled(waitsForAnotherChange)
             }
             .padding(.horizontal, 24)
             // A little above the middle at every window size.
@@ -46,51 +72,133 @@ struct FullWindowView: View {
                 Spacer()
             }
         }
+        .onChange(of: store.signIn) { _, signIn in announce(signIn) }
     }
 
-    private var title: String {
+    private var offer: Offer {
         switch phase {
-        case .locked(let error?) where error != .authenticationCancelled: error.title
-        case .failed(let error): error.title
-        case .needsSetup(let error): error?.title ?? "Connect the Relic CLI"
+        case .needsSetup(let error):
+            return .setup(error)
+        case .authenticating:
+            return .authentication
+        case .failed(let error):
+            switch error {
+            case .signedOut where store.canOffer(.signIn): return .signIn(error)
+            case .cliLocked where store.canOffer(.unlock): return .masterPassword(error)
+            case .passwordIncorrect where store.canOffer(.unlock): return .masterPassword(error)
+            case .noKeys: return store.canOffer(.createPassword) ? .newMasterPassword : .dashboard(error)
+            default: return .reload(error)
+            }
+        case .locked(let error?) where error != .authenticationCancelled:
+            return .unlock(error)
         // After a cancelled prompt the plain locked screen is enough.
-        case .locked, .authenticating, .loading, .ready: "Locked"
+        case .locked, .loading, .ready:
+            return .unlock(nil)
         }
     }
 
-    private var message: String {
-        switch phase {
-        case .locked(let error?) where error != .authenticationCancelled: error.message
-        case .failed(let error): error.message
-        case .needsSetup: Self.setupMessage
-        case .locked, .authenticating, .loading, .ready: Self.lockedMessage
+    private func title(of offer: Offer) -> String {
+        switch offer {
+        case .setup(let error): error?.title ?? "Connect the Relic CLI"
+        case .unlock(let error): error?.title ?? "Locked"
+        case .authentication: "Locked"
+        case .newMasterPassword: "Create your master password"
+        // The list is asked behind the stack, and "Signed out" is no longer true.
+        case .signIn where store.signIn == .finishing: "Signed in"
+        case .masterPassword(.passwordIncorrect), .reload(.passwordIncorrect): "Stored password doesn’t work"
+        case .signIn(let error), .masterPassword(let error), .dashboard(let error), .reload(let error): error.title
+        }
+    }
+
+    private func message(of offer: Offer) -> String {
+        switch offer {
+        case .setup:
+            return Self.setupMessage
+        case .unlock(.authenticationUnavailable?):
+            // The setting can help here and nowhere else, so the sentence is the lock screen's own.
+            return VaultError.authenticationUnavailable.message + "\n" + Self.settingsHint
+        case .unlock(let error):
+            return error?.message ?? Self.lockedMessage
+        case .authentication:
+            return Self.lockedMessage
+        case .signIn:
+            switch store.signIn {
+            case .waiting: return Self.codeMessage
+            case .finishing: return Self.approvedMessage
+            case .idle, .starting, .failed: return Self.signInMessage
+            }
+        case .masterPassword(.passwordIncorrect):
+            return Self.storedPasswordMessage
+        case .masterPassword:
+            return Self.masterPasswordMessage
+        case .newMasterPassword:
+            return Self.newMasterPasswordMessage
+        case .dashboard:
+            return Self.noKeysMessage
+        case .reload(let error):
+            // The app's own note is under the button. It doesn't say where to type the password.
+            return error.unlockNote == nil ? error.message : VaultError.cliLocked(detail: nil).message
         }
     }
 
     @ViewBuilder
-    private var controls: some View {
-        switch phase {
-        case .needsSetup(let error):
+    private func controls(of offer: Offer) -> some View {
+        switch offer {
+        case .setup(let error):
             SetupControls(environment: environment, error: error)
-        case .authenticating:
-            DotSpinner(shape: .atom, size: 30, label: "Waiting for authentication")
-                .foregroundStyle(.secondary)
-        case .failed:
-            primaryButton("Reload") { environment.reload() }
-        case .locked, .loading, .ready:
-            primaryButton("Unlock") { environment.unlock() }
+        case .unlock:
+            StackControls(line: nil) {
+                StackButton(title: "Unlock") { environment.unlock() }
+            }
+        case .authentication:
+            StackControls(line: nil) {
+                DotSpinner(shape: .atom, size: 30, label: "Waiting for authentication")
+                    .foregroundStyle(.secondary)
+            }
+        case .signIn:
+            SignInControls(environment: environment, failure: failure)
+        case .masterPassword(let error):
+            UnlockControls(environment: environment, note: error.unlockNote, failure: failure)
+        case .newMasterPassword:
+            CreatePasswordControls(environment: environment, failure: failure)
+        case .dashboard:
+            StackControls(line: failure.map(StackLine.failure)) {
+                HStack(spacing: 8) {
+                    Button("Open Dashboard") { environment.openDashboard() }
+                    StackButton(title: "Reload") { environment.reload() }
+                }
+            }
+        case .reload(let error):
+            StackControls(line: failure.map(StackLine.failure) ?? error.unlockNote.map(StackLine.note)) {
+                StackButton(title: "Reload") { environment.reload() }
+            }
         }
     }
 
-    private func primaryButton(_ title: String, action: @escaping @MainActor () -> Void) -> some View {
-        Button(action: action) {
-            Text(title)
-                .frame(minWidth: RelicTheme.largeButtonLabelWidth(110))
+    /// "Sign Out…" is in the menus while a state without a session is in front, and a change
+    /// that was sent before the session ended can still run. Neither has dots here, so the
+    /// controls wait until it has answered.
+    private var waitsForAnotherChange: Bool {
+        if case .failed = phase { store.isSigningOut || store.isSaving } else { false }
+    }
+
+    /// Why the last step that was tried from here failed. A sign-in keeps its own failure in the
+    /// store, also after the CLI refused it and "Sign In" gave its place to "Reload".
+    private var failure: String? {
+        if let said = environment.feedback.stackFailure { return said }
+        if case .failed(let error) = store.signIn { return error.brief }
+        return nil
+    }
+
+    /// The other failures of the stack are announced by `WindowFeedback` when they are set.
+    private func announce(_ signIn: VaultStore.SignInState) {
+        switch signIn {
+        case .waiting(let code):
+            Announcer.announce("Sign-in code \(SignInControls.spelled(code.userCode)). Waiting for approval in the browser.")
+        case .failed(let error):
+            Announcer.announce(error.brief)
+        case .idle, .starting, .finishing:
+            break
         }
-        .buttonStyle(.borderedProminent)
-        .tint(RelicTheme.electric)
-        .controlSize(.large)
-        .keyboardShortcut(.defaultAction)
-        .frame(height: 30)
     }
 }

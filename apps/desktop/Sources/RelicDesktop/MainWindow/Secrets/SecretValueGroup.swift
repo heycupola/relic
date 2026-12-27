@@ -12,20 +12,62 @@ struct SecretValueBox {
         var label: String { self == .touchID ? "Waiting for Touch ID" : "Decrypting" }
     }
 
+    /// What stands where "Show" and "Copy" are while a protected environment keeps the value back.
+    enum Gate: Equatable {
+        /// The requests and grants are on their way.
+        case checking
+        /// They didn't load.
+        case retry
+        case request
+        case override
+    }
+
     var showWait: Wait?
     var copyWait: Wait?
     var shown: (secret: RevealedSecret, until: Date)?
     /// Why the value wasn't shown or copied.
     var failure: String?
-    /// Why no value of this environment can be shown. The buttons are not there then.
+    /// Why the value can't be shown now. "Show" and "Copy" are not there then.
     var barrier: String?
+    /// What the person can do about it.
+    var gate: Gate?
+    /// When the grant ends that the value is read through.
+    var accessEnd: Date?
 
     @MainActor
-    init(context: SecretContext, state: SecretRevealer.State, actions: ProjectActions) {
+    init(context: SecretContext, access: ReadAccess, state: SecretRevealer.State, actions: ProjectActions,
+         now: Date) {
         let ref = context.ref
         let environmentName = context.environment.name.display
+        let projectName = context.project.name.display
         barrier = context.valueBarrier?.sentence(environment: environmentName)
         guard barrier == nil else { return }
+        switch access {
+        case .open:
+            break
+        case .granted(let grant):
+            accessEnd = grant.endsAt
+        case .checking:
+            gate = .checking
+            return
+        case .unknown(let error):
+            gate = .retry
+            barrier = "Couldn’t check your access to \(environmentName). \(error.brief)"
+            return
+        case .none(alone: false):
+            gate = .request
+            barrier = "\(environmentName) is protected. Its values can be read for a limited time after another member approves."
+            return
+        case .none(alone: true):
+            gate = .override
+            barrier = "\(environmentName) is protected and \(projectName) has no other member, so reading a value needs an override."
+            return
+        case .requested(let request):
+            gate = .override
+            let asked = request.createdAt.map { "Access requested \(VaultFormat.moment($0, now: now))." } ?? "Access requested."
+            barrier = "\(asked) Another member of \(projectName) has to approve it."
+            return
+        }
         switch state {
         case .authenticating(.show(ref)): showWait = .touchID
         case .loading(.show(ref)): showWait = .decrypting
@@ -45,10 +87,11 @@ struct SecretValueBox {
         case .authenticationCancelled:
             // The person knows what they did.
             break
-        case .protectedEnvironment:
+        case .protectedEnvironment where context.environment.isProtected == nil:
             // A CLI that doesn't report protection refuses when it is asked.
             barrier = ValueBarrier.protected.sentence(environment: context.environment.name.display)
         default:
+            // With a grant that has just ended this is the CLI's sentence, until the list is back.
             failure = actions.missingSentence(error, context) ?? "\(outcome) \(error.brief)"
         }
     }
@@ -60,25 +103,56 @@ struct SecretValueRow: View {
     let environment: AppEnvironment
     let context: SecretContext
     let box: SecretValueBox
+    let now: Date
 
     var body: some View {
         LabeledContent {
-            if box.barrier == nil {
-                HStack(spacing: 6) {
-                    showButton
-                    copyButton
+            HStack(spacing: 6) {
+                switch box.gate {
+                case .checking?:
+                    EmptyView()
+                case .retry?:
+                    Button("Try Again", action: checkAgain)
+                case .request?:
+                    accessButton("Request Access…", .request)
+                case .override?:
+                    accessButton("Override…", .override)
+                case nil:
+                    if box.barrier == nil {
+                        showButton
+                        copyButton
+                    }
                 }
-                .controlSize(.small)
             }
+            .controlSize(.small)
         } label: {
             HStack(spacing: 8) {
                 Text("Value")
                 if let shown = box.shown {
                     ValueCountdown(until: shown.until)
+                } else if let end = box.accessEnd {
+                    // The countdown has the place while a value is shown.
+                    Text(verbatim: "Access until \(AccessText.end(end, now: now))")
+                        .font(RelicTheme.metaFont)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
                 }
             }
         }
         .frame(minHeight: 22)
+    }
+
+    /// Opens the access sheet on a request or on an override, where "Show" stands otherwise.
+    private func accessButton(_ title: String, _ mode: AccessMode) -> some View {
+        Button(title) {
+            environment.router.present(.access(context.ref, mode))
+        }
+        .disabled(environment.projects.isChanging)
+    }
+
+    private func checkAgain() {
+        let projectID = context.project.id
+        Task { await environment.projects.loadAccess(ofProject: projectID) }
     }
 
     private var showButton: some View {
@@ -143,10 +217,18 @@ struct SecretValueWell: View {
             TimelineView(.periodic(from: .now, by: 1)) { timeline in
                 value.accessibilityHint(Text(verbatim: ValueCountdown.text(until: shown.until, now: timeline.date)))
             }
+        } else if box.gate == .checking {
+            VStack(alignment: .leading, spacing: 8) {
+                skeletonBar(width: 232)
+                skeletonBar(width: 168)
+            }
+            .padding(.top, 4)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Checking your access")
         } else if let sentence = box.barrier {
-            note(sentence, color: Color.secondary)
+            WellNote(sentence: sentence, color: Color.secondary)
         } else if let sentence = box.failure {
-            note(sentence, color: RelicTheme.error(for: colorScheme))
+            WellNote(sentence: sentence, color: RelicTheme.error(for: colorScheme))
         } else {
             HiddenValueBullets()
                 .accessibilityElement(children: .ignore)
@@ -155,7 +237,19 @@ struct SecretValueWell: View {
         }
     }
 
-    private func note(_ sentence: String, color: Color) -> some View {
+    private func skeletonBar(width: CGFloat) -> some View {
+        RoundedRectangle(cornerRadius: 3, style: .continuous)
+            .fill(RelicTheme.skeleton(for: colorScheme))
+            .frame(width: width, height: 8)
+    }
+}
+
+/// The sentence that stands in a well where a value would: why there is none, or why it didn't load.
+struct WellNote: View {
+    let sentence: String
+    let color: Color
+
+    var body: some View {
         Text(sentence)
             .font(RelicTheme.metaFont)
             .foregroundStyle(color)
@@ -184,6 +278,8 @@ struct HiddenValueBullets: View {
 /// shown: a view around this one that draws again doesn't make it again.
 struct RevealedValueView: View {
     let value: SecretValue
+    /// What VoiceOver calls it.
+    var label = "Value"
 
     var body: some View {
         let plaintext = value.reveal()
@@ -196,7 +292,7 @@ struct RevealedValueView: View {
         }
         .frame(height: SecretValueWell.height)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Value")
+        .accessibilityLabel(label)
         .accessibilityValue(Text(verbatim: plaintext))
     }
 }

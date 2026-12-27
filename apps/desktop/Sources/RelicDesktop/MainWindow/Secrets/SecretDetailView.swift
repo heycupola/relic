@@ -10,13 +10,14 @@ struct SecretDetailView: View {
 
     var body: some View {
         let box = SecretValueBox(
-            context: context, state: environment.projects.values.state, actions: environment.actions
+            context: context, access: environment.projects.readAccess(to: context.ref),
+            state: environment.projects.values.state, actions: environment.actions, now: now
         )
         let hasFacts = SecretFacts.hasRows(for: context)
         Form {
             // One group of one height: the row, then four lines for the value or what stands for it.
             Section {
-                SecretValueRow(environment: environment, context: context, box: box)
+                SecretValueRow(environment: environment, context: context, box: box, now: now)
                 SecretValueWell(box: box)
             } header: {
                 header

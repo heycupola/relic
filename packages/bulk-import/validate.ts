@@ -26,6 +26,9 @@ export interface ValidationResult {
 export const MAX_KEY_LENGTH = 100;
 export const MAX_VALUE_LENGTH = 10000;
 
+export const INVALID_KEY_MESSAGE = `Invalid key: must contain only letters, numbers, and underscores (1-${MAX_KEY_LENGTH} chars)`;
+export const EMPTY_VALUE_MESSAGE = "Value cannot be empty";
+
 const BOOLEAN_VALUES = new Set(["true", "false"]);
 const VALID_TYPES = new Set(["string", "number", "boolean"]);
 const VALID_SCOPES = new Set(["client", "server", "shared"]);
@@ -119,13 +122,18 @@ export function validateBulkImportJson(data: unknown): ValidationResult {
       errors.push({
         index: i,
         field: "key",
-        message: `Invalid key: must contain only letters, numbers, and underscores (1-${MAX_KEY_LENGTH} chars)`,
+        message: INVALID_KEY_MESSAGE,
       });
       continue;
     }
 
     if (!("value" in item)) {
       errors.push({ index: i, field: "value", message: "Missing value" });
+      continue;
+    }
+
+    if (item.value === "") {
+      errors.push({ index: i, field: "value", message: EMPTY_VALUE_MESSAGE });
       continue;
     }
 

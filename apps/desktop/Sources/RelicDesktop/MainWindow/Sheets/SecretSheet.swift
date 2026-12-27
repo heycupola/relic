@@ -6,8 +6,18 @@ import SwiftUI
 /// editor's own storage until it is saved, and is wiped on save, cancel and lock. The stored
 /// value is never loaded into it. An edit that changes only the scope sends no value at all.
 struct SecretSheet: View {
-    static let newSize = CGSize(width: 480, height: 396)
     static let editSize = CGSize(width: 480, height: 324)
+
+    /// New Secret is one row higher where it has "Type".
+    static func newSize(in listed: ProjectEnvironment) -> CGSize {
+        CGSize(width: 480, height: offersType(in: listed) ? 432 : 396)
+    }
+
+    /// Whether a new secret can be a number or a boolean here. The CLIs that report an
+    /// environment's protection are the ones that take `--type`, and an older one has no way to say it.
+    private static func offersType(in listed: ProjectEnvironment) -> Bool {
+        listed.isProtected != nil
+    }
 
     let environment: AppEnvironment
     /// Where the new row is, after a save: the list takes the keyboard.
@@ -20,6 +30,8 @@ struct SecretSheet: View {
 
     @State private var key = ""
     @State private var scope: SecretScope?
+    /// What a new secret's value is read as. "Text" leaves the choice to the CLI, which is text.
+    @State private var type = SecretValueType.string
     @State private var folderID: ProjectFolder.ID?
     @State private var draft = SecretDraft()
     @State private var showsDraft = false
@@ -82,6 +94,9 @@ struct SecretSheet: View {
             valueRow
             scopeRow
             if edited == nil {
+                if Self.offersType(in: listed) {
+                    typeRow
+                }
                 folderRow
             }
         }
@@ -91,6 +106,7 @@ struct SecretSheet: View {
         // The first edit after a failure brings back what the slot said before.
         .onChange(of: key) { failure = nil }
         .onChange(of: scope) { failure = nil }
+        .onChange(of: type) { failure = nil }
         .onChange(of: folderID) { failure = nil }
         .onChange(of: draft.length) { failure = nil }
         .onChange(of: environment.store.lockCount) { wipe() }
@@ -150,6 +166,16 @@ struct SecretSheet: View {
             .frame(width: 228)
         }
         .help("Commands can ask for one scope, for example --scope client,shared for a frontend build.")
+    }
+
+    /// Only for a new secret. An edit keeps the type while the new value fits it. A value that
+    /// isn’t what was chosen is refused by the CLI, and the slot says so.
+    private var typeRow: some View {
+        Picker("Type", selection: $type) {
+            Text("Text").tag(SecretValueType.string)
+            Text("Number").tag(SecretValueType.number)
+            Text("True or false").tag(SecretValueType.boolean)
+        }
     }
 
     private var folderRow: some View {
@@ -303,6 +329,8 @@ struct SecretSheet: View {
         // An edit sends the scope only when it changed. The CLI then leaves the old one.
         let sentScope = edited == nil || scope != edited?.scope ? scope : nil
         let replaces = edited != nil || verdict.replaces
+        // "Text" sends no type. Where the row isn't there, nothing was chosen.
+        let sentType = edited == nil && Self.offersType(in: listed) && type != .string ? type : nil
         let value = draft.value()
         isRunning = true
         // A reason from the last try is not what this one says.
@@ -310,7 +338,7 @@ struct SecretSheet: View {
         failure = nil
         Task {
             let result = await environment.actions.submit {
-                try await store.setSecret(ref, to: value, scope: sentScope, replacing: replaces)
+                try await store.setSecret(ref, to: value, scope: sentScope, type: sentType, replacing: replaces)
             }
             switch result {
             case .done(let written):
@@ -419,5 +447,21 @@ extension SecretKeyRule {
         case nil:
             return nil
         }
+    }
+}
+
+/// Built with the macOS 26 SDK, a segmented control is as wide as its segments unless it is told
+/// to fill the width. The modifier that tells it came with that SDK, and so with Swift 6.2.
+struct FillsWidth: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            content.buttonSizing(.flexible)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
     }
 }

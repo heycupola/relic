@@ -37,6 +37,8 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
     public let allowDangerousEnvDump: Bool
     public let timeoutSeconds: Double
     public let keyNames: [String]?
+    /// Set for a reviewed run only: the command gets these keys, and the agent sees its exit status alone.
+    public let keys: [String]?
     public let allowSession: Bool
     public let sessionTtlMs: Double?
     public let timeoutMs: Double?
@@ -52,6 +54,7 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
         allowDangerousEnvDump: Bool,
         timeoutSeconds: Double,
         keyNames: [String]?,
+        keys: [String]? = nil,
         allowSession: Bool,
         sessionTtlMs: Double?,
         timeoutMs: Double?
@@ -66,6 +69,7 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
         self.allowDangerousEnvDump = allowDangerousEnvDump
         self.timeoutSeconds = timeoutSeconds
         self.keyNames = keyNames
+        self.keys = keys
         self.allowSession = allowSession
         self.sessionTtlMs = sessionTtlMs
         self.timeoutMs = timeoutMs
@@ -107,19 +111,20 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
         guard timeoutSeconds.isFinite, timeoutSeconds >= 1, timeoutSeconds <= 86_400 else {
             throw ApprovalProtocolError.invalidRequest("timeoutSeconds")
         }
-        if let keyNames {
-            guard keyNames.count <= ApprovalProtocol.maxKeyNames else {
-                throw ApprovalProtocolError.invalidRequest("keyNames")
+        for (names, field) in [(keyNames, "keyNames"), (keys, "keys")] {
+            guard let names else { continue }
+            guard names.count <= ApprovalProtocol.maxKeyNames else {
+                throw ApprovalProtocolError.invalidRequest(field)
             }
             var keyCharacters = 0
-            for name in keyNames {
+            for name in names {
                 guard !name.isEmpty, name.count <= ApprovalProtocol.maxKeyNameLength else {
-                    throw ApprovalProtocolError.invalidRequest("keyNames")
+                    throw ApprovalProtocolError.invalidRequest(field)
                 }
                 keyCharacters += name.count
             }
             guard keyCharacters <= ApprovalProtocol.maxKeyNameCharacters else {
-                throw ApprovalProtocolError.invalidRequest("keyNames")
+                throw ApprovalProtocolError.invalidRequest(field)
             }
         }
         if let sessionTtlMs {
@@ -245,9 +250,6 @@ public enum ApprovalPaths {
         environment: [String: String] = ProcessInfo.processInfo.environment,
         home: URL = FileManager.default.homeDirectoryForCurrentUser
     ) -> URL {
-        if let override = environment["RELIC_DESKTOP_APPROVAL_DIR"], !override.isEmpty {
-            return URL(fileURLWithPath: override, isDirectory: true)
-        }
         let configName = environment["DEV"] == "true" ? "relic-dev" : "relic"
         return home
             .appendingPathComponent(".config", isDirectory: true)
@@ -293,6 +295,24 @@ public enum ApprovalDisplay {
         guard let names else { return "(not listed)" }
         if names.isEmpty { return "(none)" }
         return names.map(quote).joined(separator: ", ")
+    }
+
+    /// A reviewed run without a folder reads the root alone, where any other run reads every folder.
+    public static func folderText(_ request: ApprovalPromptRequest) -> String {
+        request.folder.map(quote) ?? (request.keys == nil ? "(all)" : "(root)")
+    }
+
+    /// What a reviewed run is limited to, one sentence a line. Empty for any other run.
+    public static func reviewedRunLines(_ request: ApprovalPromptRequest) -> [String] {
+        guard let keys = request.keys else { return [] }
+        return ["Only these keys: \(keyNamesText(keys))",
+                "MCP result: exit status only. Command output is discarded."]
+    }
+
+    /// Whether anything in the request shows with an escape.
+    public static func hasEscapedCharacters(in request: ApprovalPromptRequest) -> Bool {
+        let single = [request.cwd, request.projectId, request.environment, request.folder, request.scope].compactMap { $0 }
+        return (single + request.command + (request.keyNames ?? []) + (request.keys ?? [])).contains(where: hasEscapedCharacters)
     }
 
     public static func credentialLabel(_ source: String) -> String {

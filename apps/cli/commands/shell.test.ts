@@ -12,7 +12,7 @@ mock.module("@repo/logger", () => ({
   flushTelemetry: mock(() => Promise.resolve()),
   saveTelemetryPreference: mock(),
   getTelemetryPreference: mock(() => null),
-  isFirstRun: mock(() => false),
+  pendingTelemetryNotice: mock(() => null),
   getConfigDir: mock(() => "/tmp"),
   getLogsDir: mock(() => "/tmp"),
 }));

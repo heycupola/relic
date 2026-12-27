@@ -105,11 +105,20 @@ struct NewProjectSheet: View {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// Empty until the CLI has said something.
+    /// Empty until the CLI has said something, unless the plan's numbers already say that this
+    /// project is one more than the plan includes.
     private var slot: SheetSlot? {
         if let failure { return .error(ErrorText.naming(failure, .project)) }
         if let price { return .price(price) }
-        return nil
+        return limitNote.map(SheetSlot.note)
+    }
+
+    /// For a personal project, before any attempt. The numbers are the person's own, and an
+    /// organization's plan is not in them.
+    private var limitNote: String? {
+        guard owner == .personal, let projects = store.limits?.projects, projects.limit > 0,
+              projects.used >= projects.limit else { return nil }
+        return "Your plan includes \(Plural.count(projects.limit, "project")) and you have \(projects.used.formatted()). Nothing is charged before you confirm."
     }
 
     /// The price was for the values as they were, and so was the reason of a failure.

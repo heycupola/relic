@@ -5,6 +5,7 @@ export {
   AuthenticationError,
   AuthNetworkError,
   InvalidJwtError,
+  PasswordPromptCancelledError,
   SessionExpiredError,
 } from "./src/errors";
 export {
@@ -17,19 +18,28 @@ export {
 export {
   checkPasswordRequirements,
   clearPassword,
+  createPasswordStore,
   getPasswordFilePath,
   getPasswordFromStorage,
+  getStoredPassword,
   getStrengthColor,
   hasPassword,
   hasPasswordForAccount,
+  isKeychainAvailable,
   isPasswordFromEnv,
   type PasswordAccount,
+  type PasswordKeychain,
+  type PasswordPrompt,
+  type PasswordPromptRequest,
   type PasswordRequirement,
+  type PasswordStoreOptions,
   type PasswordValidationResult,
   savePassword,
+  setPasswordPrompt,
   validatePassword,
   verifyPassword,
   verifyPasswordWithExistingKeys,
+  wasPasswordTyped,
 } from "./src/password";
 export { getConfigDir, isDev, KEYCHAIN_SERVICE } from "./src/paths";
 export {

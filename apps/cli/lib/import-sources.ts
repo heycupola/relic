@@ -50,6 +50,8 @@ export interface SourceResult {
   format?: ImportFormat;
   filePath?: string;
   items: unknown[];
+  /** For a dotenv source: the line on which each entry of `items` starts. */
+  lines?: number[];
   skipped: SkippedEntry[];
   invalidLines: InvalidLine[];
   warnings: string[];
@@ -132,7 +134,7 @@ function sniffFormat(content: string): ImportFormat {
 function parseContent(
   content: string,
   format: ImportFormat,
-): Pick<SourceResult, "items" | "invalidLines"> {
+): Pick<SourceResult, "items" | "lines" | "invalidLines"> {
   if (format === "json") {
     try {
       return { items: parseJsonSecrets(content), invalidLines: [] };
@@ -141,8 +143,8 @@ function parseContent(
       throw error;
     }
   }
-  const { secrets, invalidLines } = parseDotenv(content);
-  return { items: secrets, invalidLines };
+  const { secrets, lines, invalidLines } = parseDotenv(content);
+  return { items: secrets, lines, invalidLines };
 }
 
 function emptyResult(kind: ImportSourceKind, label: string): SourceResult {

@@ -62,7 +62,7 @@ function explicitScopes(items: unknown[]): Map<string, SecretScope> {
 }
 
 export function buildImportPlan(
-  source: Pick<SourceResult, "items" | "skipped" | "invalidLines">,
+  source: Pick<SourceResult, "items" | "lines" | "skipped" | "invalidLines">,
   existing: ExistingSecret[],
   defaultScope?: SecretScope,
 ): ImportPlan {
@@ -71,20 +71,33 @@ export function buildImportPlan(
     overwrite: [],
     unchanged: [],
     skipped: [...source.skipped],
-    invalid: source.invalidLines.map((l) => ({ label: `line ${l.line}`, message: l.message })),
+    invalid: [],
   };
+  const invalid: Array<InvalidEntry & { line?: number }> = source.invalidLines.map((l) => ({
+    line: l.line,
+    label: `line ${l.line}`,
+    message: l.message,
+  }));
 
-  if (source.items.length === 0) return plan;
-
-  const validation = validateBulkImportJson(source.items);
-  for (const error of validation.errors) {
+  const validation = source.items.length > 0 ? validateBulkImportJson(source.items) : null;
+  for (const error of validation?.errors ?? []) {
+    // A dotenv entry is named by its line, never by its text, like a line that is no entry.
+    const line = error.index === undefined ? undefined : source.lines?.[error.index];
     const label =
-      error.index !== undefined ? entryLabel(source.items[error.index], error.index) : "input";
+      line !== undefined
+        ? `line ${line}`
+        : error.index !== undefined
+          ? entryLabel(source.items[error.index], error.index)
+          : "input";
     const message = error.message.startsWith("Duplicate key")
       ? "Duplicate key (first occurrence kept)"
       : error.message;
-    plan.invalid.push({ label, message });
+    invalid.push({ line, label, message });
   }
+  // A dotenv source lists what it does not import in the order of the file.
+  if (source.lines) invalid.sort((a, b) => (a.line ?? 0) - (b.line ?? 0));
+  plan.invalid = invalid.map(({ label, message }) => ({ label, message }));
+  if (!validation) return plan;
 
   const scopes = explicitScopes(source.items);
   const existingByKey = new Map(existing.map((s) => [s.key, s]));
@@ -162,12 +175,19 @@ export function selectWrites(plan: ImportPlan, mode: ConflictMode): PlannedSecre
   return mode === "overwrite" ? [...plan.create, ...plan.overwrite] : [...plan.create];
 }
 
-export function canDeleteSource(plan: ImportPlan, mode: ConflictMode): boolean {
+/** Whether the source has an entry that is not in Relic after the import. */
+export function hasUnimportedEntries(plan: ImportPlan, mode: ConflictMode): boolean {
   return (
-    plan.invalid.length === 0 &&
-    plan.skipped.length === 0 &&
-    (mode === "overwrite" || plan.overwrite.length === 0)
+    plan.invalid.length > 0 ||
+    plan.skipped.length > 0 ||
+    (mode === "skip" && plan.overwrite.length > 0)
   );
+}
+
+/** Every entry of the source is in Relic, and there is at least one. */
+export function canDeleteSource(plan: ImportPlan, mode: ConflictMode): boolean {
+  const stored = selectWrites(plan, mode).length + plan.unchanged.length;
+  return stored > 0 && !hasUnimportedEntries(plan, mode);
 }
 
 export interface ImportJson {

@@ -11,11 +11,13 @@ import {
   assertProjectAccess,
   assertProjectManager,
   canEditProject,
+  canFindUser,
   canManageProject,
   getProjectRole,
   getProjectPlanState,
   isProjectAccessible,
   isUnlockedByOwnerPlan,
+  NO_ACCOUNT_ID,
 } from "./lib/access";
 import {
   findActiveShare,
@@ -34,6 +36,7 @@ import {
   notFoundError,
   permissionError,
 } from "./lib/errors";
+import { isEmailAddress, UNKNOWN_MEMBER_MESSAGE, unknownRecipientMessage } from "./lib/helpers";
 import { createLogger } from "./lib/logger";
 import { projectAccessRoleValidator } from "./lib/organizationSchema";
 import { findOrganization, findOrganizationMember, isOrganizationAdmin } from "./lib/organizations";
@@ -56,9 +59,6 @@ import { rotateProjectHistory } from "./secretHistory";
 import { countActiveServiceAccounts } from "./serviceAccount";
 
 const log = createLogger("projectShare");
-
-const EMAIL_PATTERN =
-  /^[a-zA-Z0-9](?:[a-zA-Z0-9._+-]*[a-zA-Z0-9])?@[a-zA-Z0-9](?:[a-zA-Z0-9-]*[a-zA-Z0-9])?(?:\.[a-zA-Z]{2,})+$/;
 
 function userCache(ctx: Pick<QueryCtx, "db" | "runQuery">) {
   const cache = new Map<string, Promise<User | null>>();
@@ -233,7 +233,7 @@ export const _shareProject = internalMutation({
     }
 
     const email = args.userEmail.trim();
-    if (!EMAIL_PATTERN.test(email)) {
+    if (!isEmailAddress(email)) {
       createError({
         code: ErrorCode.INVALID_OPERATION,
         message: "Invalid email address format",
@@ -253,11 +253,16 @@ export const _shareProject = internalMutation({
       email,
     });
 
-    // Same answer for unknown users and users without keys, so this can't be used to enumerate accounts.
-    if (!target || !target.publicKey) {
+    // One answer for all three, so this can't be used to enumerate accounts. Every check that
+    // tells one person from another comes after it.
+    const canFind = await canFindUser(ctx, owner, target?._id ?? NO_ACCOUNT_ID);
+    if (!target?.publicKey || !canFind) {
       createError({
         code: ErrorCode.USER_NOT_FOUND,
-        message: "No Relic user with encryption keys was found for this email",
+        message:
+          organizationId === undefined
+            ? unknownRecipientMessage(owner.email)
+            : UNKNOWN_MEMBER_MESSAGE,
         severity: ErrorSeverity.Medium,
       });
     }

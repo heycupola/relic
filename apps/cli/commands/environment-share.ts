@@ -1,5 +1,5 @@
 import * as p from "@clack/prompts";
-import { getPasswordFromStorage } from "@repo/auth";
+import { getPasswordFromStorage, PasswordPromptCancelledError } from "@repo/auth";
 import { api, type Id } from "@repo/backend";
 import { decryptPrivateKeyWithPassword } from "@repo/crypto";
 import type { Command } from "commander";
@@ -83,12 +83,16 @@ export function toShareFailure(err: unknown): Failure {
   if (err instanceof DesktopConsentError) return { code: err.code, message: err.message };
   const server = parseConvexError(err);
   const message =
-    err instanceof EnvironmentShareError || err instanceof ProfileError
+    err instanceof EnvironmentShareError ||
+    err instanceof ProfileError ||
+    err instanceof PasswordPromptCancelledError
       ? err.message
       : server.code
         ? server.message
         : "Environment share failed. Check the selection, login and encryption keys.";
   if (changedSinceReview(err)) return { code: "review_changed", message };
+  // The server looks the environment up by its name.
+  if (server.code === "ENVIRONMENT_NOT_FOUND") return { code: "environment_not_found", message };
   return { code: err instanceof EnvironmentShareError ? err.code : "failed", message };
 }
 

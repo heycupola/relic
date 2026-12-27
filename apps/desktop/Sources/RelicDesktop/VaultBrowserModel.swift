@@ -23,7 +23,16 @@ final class VaultBrowserModel {
     }
 
     var query = ""
-    var selection: VaultItem.ID?
+
+    /// Another item starts with its fields hidden.
+    var selection: VaultItem.ID? {
+        didSet {
+            if selection != oldValue { onSelectionChange() }
+        }
+    }
+
+    /// Hides a value that is on screen. The values are with the projects, which this model doesn't know.
+    @ObservationIgnored var onSelectionChange: @MainActor () -> Void = {}
 
     var sort: VaultSort {
         get { settings.vaultSort }

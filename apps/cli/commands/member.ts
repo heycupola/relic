@@ -1,5 +1,11 @@
 import * as p from "@clack/prompts";
-import { api, type Id } from "@repo/backend";
+import {
+  api,
+  type Id,
+  isEmailAddress,
+  UNKNOWN_MEMBER_MESSAGE,
+  unknownRecipientMessage,
+} from "@repo/backend";
 import {
   buildRotationPayload,
   type RotationInput,
@@ -13,6 +19,7 @@ import type { Command } from "commander";
 import { fingerprintPublicKey, formatFingerprint, toTerminalText } from "../lib/access-request";
 import { getApi, type FullUser, type Project, type ServiceAccount } from "../lib/api";
 import {
+  convexErrorData,
   hasActiveSession,
   isAuthError,
   NO_KEYS_MESSAGE,
@@ -73,6 +80,11 @@ export type ShareProjectResult =
   | { status: "requiresProPlan"; checkoutUrl: string | null; message?: string }
   | { status: "requiresConfirmation"; freeLimit?: number; message?: string };
 
+export interface AllowedLookup {
+  email: string;
+  allowedAt: number;
+}
+
 export interface MemberApi {
   listMembers(projectId: string): Promise<MemberRecord[]>;
   getShareLimits(projectId: string): Promise<ShareLimits>;
@@ -94,6 +106,9 @@ export interface MemberApi {
   listServiceAccounts(projectId: string): Promise<ServiceAccount[]>;
   getAllSecretsForProject(projectId: string): Promise<RotationInput["secrets"]>;
   getAllSecretHistoryForProject(projectId: string): Promise<NonNullable<RotationInput["history"]>>;
+  allowKeyLookup(email: string): Promise<{ email: string; hasKeys: boolean }>;
+  disallowKeyLookup(email: string): Promise<{ removed: boolean }>;
+  listAllowedKeyLookups(): Promise<AllowedLookup[]>;
 }
 
 export interface MemberDeps {
@@ -273,6 +288,21 @@ export function createMemberApi(): MemberApi {
       }
       return entries;
     },
+    async allowKeyLookup(email) {
+      return await client().withClient((convex) =>
+        convex.mutation(api.user.allowKeyLookup, { email }),
+      );
+    },
+    async disallowKeyLookup(email) {
+      return await client().withClient((convex) =>
+        convex.mutation(api.user.disallowKeyLookup, { email }),
+      );
+    },
+    async listAllowedKeyLookups() {
+      return await client().withClient((convex) =>
+        convex.query(api.user.listAllowedKeyLookups, {}),
+      );
+    },
   };
 }
 
@@ -321,6 +351,10 @@ export interface MemberRemoveOptions {
   project?: string;
   yes?: boolean;
   rotate?: boolean;
+  json?: boolean;
+}
+
+export interface MemberAllowOptions {
   json?: boolean;
 }
 
@@ -379,6 +413,11 @@ function toMemberFailure(err: unknown): Failure {
   if (err instanceof DesktopConsentError) return { code: err.code, message: err.message };
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
   const parsed = parseConvexError(err);
+  // Too many requests have the same code, but come with a wait and without a maximum.
+  const limit = convexErrorData(err)?.limit;
+  if (parsed.code === "RATE_LIMIT_EXCEEDED" && typeof limit === "number") {
+    return { code: "limit_reached", message: parsed.message, limit };
+  }
   const code: JsonErrorCode =
     parsed.code === "PROJECT_NOT_FOUND"
       ? "project_not_found"
@@ -656,16 +695,28 @@ export async function memberAdd(
     }
 
     spinner.text = "Looking up collaborator...";
-    const [members, collaborator] = await Promise.all([
+    const [members, user, project, collaborator] = await Promise.all([
       deps.api.listMembers(projectId),
+      deps.api.getFullUser(),
+      deps.api.getProject(projectId),
       findAccount(deps.api, typedEmail),
     ]);
     if (members.some((member) => member.email.toLowerCase() === typedEmail.toLowerCase())) {
       throw new MemberCommandError(ALREADY_MEMBER_MESSAGE, "already_member");
     }
+    // The server refuses the account that asks only at the end, after a person has confirmed.
+    if (
+      user.email.toLowerCase() === typedEmail.toLowerCase() ||
+      (collaborator && user.publicKey === collaborator.publicKey)
+    ) {
+      throw new MemberCommandError(OWN_ACCOUNT_MESSAGE, "already_member");
+    }
     if (!collaborator) {
+      // The server's one answer for an email that finds nobody, in the words it uses itself.
       throw new MemberCommandError(
-        "User not found or hasn't set up their account yet.",
+        project.organizationId
+          ? UNKNOWN_MEMBER_MESSAGE
+          : unknownRecipientMessage(toTerminalText(user.email)),
         "user_not_found",
       );
     }
@@ -674,17 +725,8 @@ export async function memberAdd(
     const { email: userEmail, publicKey } = collaborator;
     const fingerprint = await fingerprintPublicKey(publicKey);
 
-    spinner.text = "Loading project...";
-    const [user, project] = await Promise.all([
-      deps.api.getFullUser(),
-      deps.api.getProject(projectId),
-    ]);
     if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
       throw new MemberCommandError(NO_KEYS_MESSAGE);
-    }
-    // The server refuses the account that asks only at the end, after a person has confirmed.
-    if (user.publicKey === publicKey || user.email.toLowerCase() === userEmail.toLowerCase()) {
-      throw new MemberCommandError(OWN_ACCOUNT_MESSAGE, "already_member");
     }
     // The owner is not in the list of members. Only an organization admin can get here for them.
     if (project.ownerId !== user.id && project.ownerPublicKey === publicKey) {
@@ -931,11 +973,123 @@ export async function memberRemove(
   }
 }
 
+/** The email in the form that the server stores. */
+function parseEmail(value: string): string {
+  const email = value.trim().toLowerCase();
+  if (isEmailAddress(email)) return email;
+  throw new MemberCommandError("Enter a valid email address.", "invalid_option");
+}
+
+export async function memberAllow(
+  value: string,
+  options: MemberAllowOptions,
+  deps: MemberDeps = defaultMemberDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
+  try {
+    const typedEmail = parseEmail(value);
+    await requireSession(deps);
+    spinner.text = "Allowing...";
+    const { email, hasKeys } = await deps.api.allowKeyLookup(typedEmail);
+    trackEvent("cli_command_executed", { command: "member", action: "allow", json });
+    if (json) {
+      spinner.stop();
+      printJson({ status: "allowed", email, hasKeys });
+    } else {
+      spinner.succeed(`${toTerminalText(email)} can now share with you`);
+      // The other side can't be told that the keys are what is missing, so this side is.
+      if (!hasKeys) ui.out.warn(NO_KEYS_MESSAGE);
+    }
+  } catch (err) {
+    await fail(spinner, json, err, deps);
+  }
+}
+
+export function renderAllowedLookups(allowed: AllowedLookup[], to: ui.Printer = ui.out): void {
+  if (allowed.length === 0) {
+    to.note("Nobody is allowed to find you by email");
+    return;
+  }
+  to.table(
+    [{ header: "EMAIL" }, { header: "SINCE", style: ui.secondary }],
+    allowed.map(({ email, allowedAt }) => [
+      toTerminalText(email),
+      new Date(allowedAt).toISOString().slice(0, 10),
+    ]),
+  );
+}
+
+export async function memberAllowed(
+  options: MemberAllowOptions,
+  deps: MemberDeps = defaultMemberDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
+  try {
+    await requireSession(deps);
+    spinner.text = "Loading allowed emails...";
+    const allowed = await deps.api.listAllowedKeyLookups();
+    spinner.stop();
+    trackEvent("cli_command_executed", {
+      command: "member",
+      action: "allowed",
+      count: allowed.length,
+      json,
+    });
+    if (json) {
+      printJson({
+        allowed: allowed.map(({ email, allowedAt }) => ({
+          email,
+          allowedAt: new Date(allowedAt).toISOString(),
+        })),
+      });
+    } else {
+      renderAllowedLookups(allowed);
+    }
+  } catch (err) {
+    await fail(spinner, json, err, deps);
+  }
+}
+
+export async function memberDisallow(
+  value: string,
+  options: MemberAllowOptions,
+  deps: MemberDeps = defaultMemberDeps,
+): Promise<void> {
+  const json = !!options.json;
+  const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
+  try {
+    const email = parseEmail(value);
+    await requireSession(deps);
+    spinner.text = "Removing...";
+    const { removed } = await deps.api.disallowKeyLookup(email);
+    if (!removed) {
+      throw new MemberCommandError(
+        `${toTerminalText(email)} is not in your list. Check \`relic member allowed\`.`,
+        "item_not_found",
+      );
+    }
+    trackEvent("cli_command_executed", { command: "member", action: "disallow", json });
+    if (json) {
+      spinner.stop();
+      printJson({ status: "removed", email });
+    } else {
+      spinner.succeed(`${toTerminalText(email)} can no longer find you by email`);
+    }
+  } catch (err) {
+    await fail(spinner, json, err, deps);
+  }
+}
+
 export interface MemberHandlers {
   list(options: MemberListOptions): Promise<void>;
   add(email: string, options: MemberAddOptions): Promise<void>;
   role(identifier: string, role: string, options: MemberRoleOptions): Promise<void>;
   remove(identifier: string, options: MemberRemoveOptions): Promise<void>;
+  allow(email: string, options: MemberAllowOptions): Promise<void>;
+  allowed(options: MemberAllowOptions): Promise<void>;
+  disallow(email: string, options: MemberAllowOptions): Promise<void>;
 }
 
 const defaultHandlers: MemberHandlers = {
@@ -943,6 +1097,9 @@ const defaultHandlers: MemberHandlers = {
   add: memberAdd,
   role: memberRole,
   remove: memberRemove,
+  allow: memberAllow,
+  allowed: memberAllowed,
+  disallow: memberDisallow,
 };
 
 const MEMBER_HELP = `
@@ -954,6 +1111,10 @@ project key exactly like the TUI: every secret, remaining collaborator key, acti
 service account, and history entry is re-encrypted on this device before the change
 is sent.
 
+Someone outside your organizations and projects can't find your account by email.
+Run allow with their email before they add you to a project or share an environment
+with you.
+
 Examples:
   $ relic member list --json
   $ relic member add alice@example.com
@@ -961,7 +1122,10 @@ Examples:
   $ relic member add alice@example.com --role editor
   $ relic member role alice@example.com viewer
   $ relic member remove alice@example.com --yes
-  $ relic member remove share_123 --yes --no-rotate`;
+  $ relic member remove share_123 --yes --no-rotate
+  $ relic member allow alice@example.com
+  $ relic member allowed --json
+  $ relic member disallow alice@example.com`;
 
 export function registerMemberCommands(
   program: Command,
@@ -1032,4 +1196,24 @@ export function registerMemberCommands(
     .action((identifier: string, options: MemberRemoveOptions) =>
       handlers.remove(identifier, options),
     );
+
+  member
+    .command("allow")
+    .description("Let the account with this email find you and share with you")
+    .argument("<email>", "Email address of the person who wants to share with you")
+    .option("--json", "Output machine-readable JSON")
+    .action((email: string, options: MemberAllowOptions) => handlers.allow(email, options));
+
+  member
+    .command("allowed")
+    .description("List the emails you have allowed")
+    .option("--json", "Output machine-readable JSON")
+    .action((options: MemberAllowOptions) => handlers.allowed(options));
+
+  member
+    .command("disallow")
+    .description("Stop an account from finding you by email")
+    .argument("<email>", "Email address from `relic member allowed`")
+    .option("--json", "Output machine-readable JSON")
+    .action((email: string, options: MemberAllowOptions) => handlers.disallow(email, options));
 }

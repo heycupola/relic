@@ -4,7 +4,6 @@ import {
   getConfigDir,
   getPasswordFromStorage,
   getUserKeyCacheDb,
-  hasPassword,
   validateSession,
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
@@ -97,7 +96,7 @@ async function createSourceLoader(
   }
 
   await requireSession();
-  if (!(await hasPassword()) || !(await getPasswordFromStorage())) {
+  if (!(await getPasswordFromStorage())) {
     throw new PushError(
       "Could not unlock your Relic keys.",
       PushExitCode.AuthRequired,

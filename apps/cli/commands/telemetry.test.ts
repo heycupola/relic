@@ -66,6 +66,11 @@ describe("relic telemetry", () => {
     return stdout.trimEnd().split("\n");
   }
 
+  async function saveAs(content: string) {
+    await mkdir(join(home, ".config", "relic"), { recursive: true });
+    await writeFile(file, content);
+  }
+
   const saved = async () => JSON.parse(await readFile(file, "utf-8"));
 
   test("says the new state after a change, and what is sent with the status", async () => {
@@ -97,7 +102,7 @@ describe("relic telemetry", () => {
       expect(result.exitCode).toBe(0);
       expect(JSON.parse(result.stdout)).toEqual({ enabled });
       expect(result.stderr).toBe("");
-      expect(await saved()).toEqual({ enabled });
+      expect(await saved()).toEqual({ enabled, version: 2 });
     }
   });
 
@@ -132,7 +137,7 @@ describe("relic telemetry", () => {
     expect(await relicInTerminal("--version")).toContain(
       "Run `relic telemetry disable` to opt out.",
     );
-    expect(await saved()).toEqual({ enabled: true });
+    expect(await saved()).toEqual({ enabled: true, version: 2 });
     expect(await relicInTerminal("--version")).not.toContain("opt out");
   }, 30_000);
 
@@ -143,9 +148,58 @@ describe("relic telemetry", () => {
   });
 
   test("keeps a saved choice in a terminal", async () => {
-    await mkdir(join(home, ".config", "relic"), { recursive: true });
-    await writeFile(file, '{"enabled":false}');
-    expect(await relicInTerminal("--version")).not.toContain("opt out");
-    expect(await saved()).toEqual({ enabled: false });
-  });
+    for (const choice of [
+      { enabled: false },
+      { enabled: false, version: 2 },
+      { enabled: true, version: 2 },
+    ]) {
+      await saveAs(JSON.stringify(choice));
+      const output = await relicInTerminal("--version");
+      expect(output).not.toContain("opt out");
+      expect(output).not.toContain("Telemetry is off");
+      expect(await saved()).toEqual(choice);
+    }
+  }, 30_000);
+
+  test("reports off when an earlier version had saved on, until it is enabled", async () => {
+    await saveAs('{"enabled":true}');
+    expect((await telemetry("status"))[0]).toBe("ℹ Telemetry is off");
+    const json = await relic("telemetry", "status", "--json");
+    expect(JSON.parse(json.stdout)).toEqual({ enabled: false });
+    expect(json.stderr).toBe("");
+    expect(await saved()).toEqual({ enabled: true });
+
+    expect(await telemetry("enable")).toEqual(["✔ Telemetry is on"]);
+    expect((await telemetry("status"))[0]).toBe("ℹ Telemetry is on");
+    expect(await saved()).toEqual({ enabled: true, version: 2 });
+  }, 30_000);
+
+  test("says once in a terminal that the setting of an earlier version is off", async () => {
+    await saveAs('{"enabled":true}');
+    const json = await relicInTerminal("telemetry", "status", "--json");
+    expect(JSON.parse(json)).toEqual({ enabled: false });
+    expect(await saved()).toEqual({ enabled: true });
+
+    const output = await relicInTerminal("--version");
+    expect(output).toContain(
+      "Telemetry is off. An earlier version could turn it on before its notice was shown, so that setting is no longer used. Run `relic telemetry enable` to turn it on.\r\n\r\n",
+    );
+    expect(output).not.toContain("Get started");
+    expect(await saved()).toEqual({ enabled: false, version: 2 });
+    expect(await relicInTerminal("--version")).not.toContain("Telemetry is off");
+  }, 30_000);
+
+  test("leaves that notice out when the command itself sets the choice", async () => {
+    for (const [action, enabled] of [
+      ["enable", true],
+      ["disable", false],
+    ] as const) {
+      await saveAs('{"enabled":true}');
+      const output = await relicInTerminal("telemetry", action);
+      expect(output).not.toContain("no longer used");
+      expect(output).toContain(`Telemetry is ${enabled ? "on" : "off"}`);
+      expect(await saved()).toEqual({ enabled, version: 2 });
+      expect(await relicInTerminal("--version")).not.toContain("no longer used");
+    }
+  }, 30_000);
 });

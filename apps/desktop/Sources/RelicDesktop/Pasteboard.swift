@@ -1,8 +1,8 @@
 import AppKit
 
 /// The clipboard writes for what isn't secret: a vault item's opaque reference, a secret's key,
-/// a project's ID. A project secret's value goes through `SecretPasteboard`. Nothing in the app
-/// reads the clipboard.
+/// a project's ID, the fingerprint of the person's own key, a command for Terminal. A project
+/// secret's value goes through `SecretPasteboard`. Nothing in the app reads the clipboard.
 @MainActor
 enum Pasteboard {
     /// Clipboard managers that honor nspasteboard.org conventions skip transient entries.

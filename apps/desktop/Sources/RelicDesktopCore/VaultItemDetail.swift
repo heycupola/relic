@@ -4,9 +4,10 @@ import Foundation
 public struct VaultLink: Hashable, Sendable, Identifiable {
     public let projectId: String
     public let environmentId: String
-    public let environment: String
-    public let profile: String?
-    public let folder: String?
+    // What people may see of the three names. `place` has the exact ones, which go back to the CLI.
+    public var environment: String { place.environment.display }
+    public var profile: String? { place.profile?.display }
+    public var folder: String? { place.folder?.display }
     /// The environment variable name (`as` in the CLI's JSON).
     public let variable: String
     /// The name of the linked field, never its value.
@@ -14,15 +15,28 @@ public struct VaultLink: Hashable, Sendable, Identifiable {
     /// True when the link may replace a project secret of the same name (`override` in the JSON).
     public let overridesExisting: Bool
 
+    struct Place: Hashable, Sendable {
+        let environment: ListedName
+        let profile: ListedName?
+        let folder: ListedName?
+    }
+
+    let place: Place
+
     public var id: VaultLink { self }
+
+    /// Links go to the environments that a person's own development runs use, and to no other. The CLI's
+    /// rule, without regard to case. A preview takes its secrets from the same ones.
+    public static func accepts(environmentNamed name: String) -> Bool {
+        ["dev", "development", "local"].contains(name.lowercased())
+    }
 
     public init(projectId: String, environmentId: String, environment: String, profile: String? = nil,
                 folder: String? = nil, variable: String, field: String, overridesExisting: Bool = false) {
         self.projectId = projectId
         self.environmentId = environmentId
-        self.environment = environment
-        self.profile = profile
-        self.folder = folder
+        self.place = Place(environment: ListedName(environment), profile: profile.map(ListedName.init),
+                           folder: folder.map(ListedName.init))
         self.variable = variable
         self.field = field
         self.overridesExisting = overridesExisting
@@ -41,6 +55,20 @@ public struct VaultItemDetail: Identifiable, Hashable, Sendable {
         self.revision = revision
         self.fields = fields
         self.links = links
+    }
+}
+
+/// One field of a vault item as its detail shows it. Compare `itemID` and `field` to find the field on
+/// screen: after the item changed, the new detail has another revision than a failed request.
+public struct VaultFieldRef: Hashable, Sendable {
+    public let itemID: VaultItem.ID
+    public let field: String
+    public let revision: Int
+
+    public init(itemID: VaultItem.ID, field: String, revision: Int) {
+        self.itemID = itemID
+        self.field = field
+        self.revision = revision
     }
 }
 
@@ -138,7 +166,7 @@ public enum VaultDetailDecoder {
         )
     }
 
-    /// Mirrors the CLI's `parseOptionalName`, then neutralizes characters that could spoof the text.
+    /// Mirrors the CLI's `parseOptionalName`. `VaultLink` neutralizes what could spoof the text.
     private static func placeName(_ name: String, field: String) throws(VaultListDecodingError) -> String {
         guard name.utf16.count <= maxNameLength,
               !name.utf8.contains(where: { $0 < 0x20 || $0 == 0x7F || $0 == 0x2F })
@@ -147,7 +175,7 @@ public enum VaultDetailDecoder {
         guard name.unicodeScalars.contains(where: { scalar in
             !VaultListDecoder.isUnsafeScalar(scalar) && !scalar.properties.isWhitespace
         }) else { throw .invalidField(field) }
-        return VaultListDecoder.displaySafe(name)
+        return name
     }
 
     /// Mirrors the CLI's field name format: `^[a-z][a-z0-9_]{0,31}$`.

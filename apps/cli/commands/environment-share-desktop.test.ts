@@ -378,6 +378,19 @@ describe.each(targets)("$name for Relic Desktop", ({ run, kind, shareId }) => {
     expect(takeError(fresh.calls)).toEqual({ code: "failed", message: "Not fresh." });
   });
 
+  test("a recipient who can't be found is shown in the server's words", async () => {
+    const message =
+      "No account that you can share with has this email. Its owner first has to run `relic member allow alice@example.invalid`.";
+    const { deps, calls } = makeDeps({
+      review: async () => {
+        throw new ConvexError({ code: "INVALID_RESOURCE_STATE", message });
+      },
+    });
+    await run(REVIEW, deps);
+    expect(takeError(calls)).toEqual({ code: "failed", message });
+    expect(calls).not.toContain("unlock");
+  });
+
   test("a server message is cleaned", async () => {
     const { deps, calls } = makeDeps({
       review: async () => {

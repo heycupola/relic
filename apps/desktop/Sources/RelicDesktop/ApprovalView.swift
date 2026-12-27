@@ -187,15 +187,25 @@ struct ApprovalView: View {
     }
 
     private func keyNamesSection(_ request: ApprovalPromptRequest) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 12) {
-            sectionLabel("Key names")
-            Spacer(minLength: 8)
-            Text(ApprovalDisplay.keyNamesText(request.keyNames))
-                .font(RelicTheme.monoDataFont)
-                .foregroundStyle(request.keyNames == nil ? .secondary : .primary)
-                .textSelection(.enabled)
-                .multilineTextAlignment(.trailing)
-                .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                sectionLabel("Key names")
+                Spacer(minLength: 8)
+                Text(ApprovalDisplay.keyNamesText(request.keyNames))
+                    .font(RelicTheme.monoDataFont)
+                    .foregroundStyle(request.keyNames == nil ? .secondary : .primary)
+                    .textSelection(.enabled)
+                    .multilineTextAlignment(.trailing)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            // A reviewed run gets fewer keys than the place holds, and says what the agent sees of it.
+            ForEach(ApprovalDisplay.reviewedRunLines(request), id: \.self) { line in
+                Text(verbatim: line)
+                    .font(RelicTheme.monoDataFont)
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 
@@ -205,7 +215,7 @@ struct ApprovalView: View {
             Divider()
             contextRow("Environment", ApprovalDisplay.quote(request.environment), mono: true)
             Divider()
-            contextRow("Folder", request.folder.map(ApprovalDisplay.quote) ?? "(all)", mono: true)
+            contextRow("Folder", ApprovalDisplay.folderText(request), mono: true)
             Divider()
             contextRow("Scope", request.scope.map(ApprovalDisplay.quote) ?? "(all)", mono: true)
             Divider()
@@ -263,7 +273,7 @@ struct ApprovalView: View {
 
     private func warningSection(_ request: ApprovalPromptRequest) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if containsEscapedCharacters(request) {
+            if ApprovalDisplay.hasEscapedCharacters(in: request) {
                 StatusBanner(
                     kind: .warning,
                     symbol: "exclamationmark.triangle.fill",
@@ -313,14 +323,5 @@ struct ApprovalView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
-    }
-
-    private func containsEscapedCharacters(_ request: ApprovalPromptRequest) -> Bool {
-        var values = request.command + [request.cwd, request.environment]
-        if let folder = request.folder { values.append(folder) }
-        if let scope = request.scope { values.append(scope) }
-        if let projectId = request.projectId { values.append(projectId) }
-        if let keyNames = request.keyNames { values.append(contentsOf: keyNames) }
-        return values.contains(where: ApprovalDisplay.hasEscapedCharacters)
     }
 }

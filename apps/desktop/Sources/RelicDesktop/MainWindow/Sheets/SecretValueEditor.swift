@@ -5,29 +5,52 @@ import Observation
 import RelicDesktopCore
 import SwiftUI
 
-/// What is typed into the value editor. The text itself is only in the editor's own storage.
-/// This says how long it is and hands it out once, as a `SecretValue`, for the call that saves it.
-/// Nothing of it is logged, saved or kept after `wipe()`.
+/// What is typed into the value editor. The text itself is only in the storage that the editor
+/// shows. It is here and not in the view, because a form can take a row that is scrolled away off
+/// the screen and make it again. This says how long the text is and hands it out once, as a
+/// `SecretValue`, for the call that saves it. Nothing of it is logged, saved or kept after `wipe()`.
 @MainActor
 @Observable
 final class SecretDraft {
     /// In UTF-16 units, which is what the CLI's limit counts.
     fileprivate(set) var length = 0
+    @ObservationIgnored fileprivate let storage = NSTextStorage()
     @ObservationIgnored fileprivate weak var textView: SecretTextView?
     /// The clipboard's change count after the last paste into the editor.
     @ObservationIgnored fileprivate var pasteChangeCount: Int?
+    /// True once an editor was made for this draft. One that is made again, for a row that was
+    /// scrolled away, doesn't take the keyboard a second time.
+    @ObservationIgnored fileprivate var hasOpened = false
 
     var isEmpty: Bool { length == 0 }
 
-    /// The draft as it is now. Make it late, for the call that saves it.
-    func value() -> SecretValue {
-        SecretValue(textView?.string ?? "")
+    /// True while the keys go to this editor, where Return adds a line.
+    var hasKeyboard: Bool {
+        guard let textView else { return false }
+        return textView.window?.firstResponder === textView
     }
 
-    /// Empties the editor. For a save, a cancel and a lock.
+    /// The draft as it is now. Make it late, for the call that saves it.
+    func value() -> SecretValue {
+        SecretValue(storage.string)
+    }
+
+    /// Puts a text in the place of the draft, as after a paste. `SecretValue` overwrites its bytes.
+    func replace(with value: SecretValue) {
+        setText(value.reveal())
+    }
+
+    /// Empties the editor. For a save, a cancel, a lock and when the form is left.
     func wipe() {
-        textView?.wipe()
-        length = 0
+        setText("")
+    }
+
+    private func setText(_ text: String) {
+        storage.replaceCharacters(in: NSRange(location: 0, length: storage.length), with: text)
+        storage.setAttributes(SecretTextView.draftAttributes, range: NSRange(location: 0, length: storage.length))
+        textView?.textWasReplaced()
+        length = storage.length
+        // What is saved is no longer what was pasted.
         pasteChangeCount = nil
     }
 
@@ -45,9 +68,13 @@ struct SecretValueEditor: View {
     /// From the box's top edge to its first line. What stands beside the editor uses it to stand
     /// on that line.
     static let firstLineInset: CGFloat = 6
+    /// Five lines.
+    static let height: CGFloat = 88
 
     let draft: SecretDraft
     let hidesText: Bool
+    /// What VoiceOver calls the editor.
+    var label = "Value"
     /// What the empty editor says, such as "New value".
     var prompt: String?
     /// True for the editor that has the keyboard when its sheet opens.
@@ -59,10 +86,11 @@ struct SecretValueEditor: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 6, style: .continuous)
-        SecretTextArea(draft: draft, hidesText: hidesText, prompt: prompt, takesFocus: takesFocus) { isFocused = $0 }
+        SecretTextArea(
+            draft: draft, hidesText: hidesText, label: label, prompt: prompt, takesFocus: takesFocus
+        ) { isFocused = $0 }
             .frame(maxWidth: .infinity)
-            // Five lines.
-            .frame(height: 88)
+            .frame(height: Self.height)
             .overlay(alignment: .topLeading) { promptText }
             .background(fill)
             .clipShape(shape)
@@ -105,21 +133,25 @@ struct SecretValueEditor: View {
 private struct SecretTextArea: NSViewRepresentable {
     let draft: SecretDraft
     let hidesText: Bool
+    let label: String
     let prompt: String?
     let takesFocus: Bool
     let onFocusChange: @MainActor (Bool) -> Void
 
     /// A text system that is put together by hand needs an owner for its storage that is not
-    /// one of its own parts. SwiftUI keeps the coordinator for as long as the view.
+    /// one of its own parts. SwiftUI keeps the coordinator for as long as the view, and the draft
+    /// keeps the storage when the view goes first.
     func makeCoordinator() -> NSTextStorage {
-        NSTextStorage()
+        draft.storage
     }
 
     func makeNSView(context: Context) -> NSScrollView {
         let textView = SecretTextView.make(on: context.coordinator)
         textView.onLengthChange = { [weak draft] length in draft?.length = length }
         textView.onPaste = { [weak draft] in draft?.pasteChangeCount = Pasteboard.changeCount }
-        textView.opensWithKeyboard = takesFocus
+        textView.opensWithKeyboard = takesFocus && !draft.hasOpened
+        draft.hasOpened = true
+        textView.setAccessibilityLabel(label)
         textView.setAccessibilityPlaceholderValue(prompt)
         draft.textView = textView
 
@@ -164,14 +196,27 @@ private final class SecretTextView: NSTextView {
     var onFocusChange: (@MainActor (Bool) -> Void)?
 
     private var bullets: BulletGlyphs?
-    private var draftAttributes: [NSAttributedString.Key: Any] = [:]
+    /// The layout manager has the container, and the storage has the layout manager only while the
+    /// view is on screen. The view keeps both for as long as it lives.
+    private var ownLayoutManager: NSLayoutManager?
     private var keyObserver: KeyStateObserver?
     private var hasKeyboard = false
     private let secureInput = SecureInput()
 
+    private static let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
+
+    static let draftAttributes: [NSAttributedString.Key: Any] = {
+        let paragraph = NSMutableParagraphStyle()
+        // A value has no words to keep together.
+        paragraph.lineBreakMode = .byCharWrapping
+        // One height for every line, whatever font a character falls back to.
+        paragraph.minimumLineHeight = 16
+        paragraph.maximumLineHeight = 16
+        return [.font: font, .paragraphStyle: paragraph, .foregroundColor: NSColor.textColor]
+    }()
+
     /// Makes the view with a layout manager of its own, which is what draws the bullets.
     static func make(on storage: NSTextStorage) -> SecretTextView {
-        let font = NSFont.monospacedSystemFont(ofSize: 12, weight: .regular)
         let size = NSSize(width: 300, height: 88)
         let layoutManager = NSLayoutManager()
         let bullets = BulletGlyphs(font: font)
@@ -185,22 +230,16 @@ private final class SecretTextView: NSTextView {
 
         let view = SecretTextView(frame: NSRect(origin: .zero, size: size), textContainer: container)
         view.bullets = bullets
-        view.configure(font: font)
+        view.ownLayoutManager = layoutManager
+        view.configure()
         return view
     }
 
-    private func configure(font: NSFont) {
-        let paragraph = NSMutableParagraphStyle()
-        // A value has no words to keep together.
-        paragraph.lineBreakMode = .byCharWrapping
-        // One height for every line, whatever font a character falls back to.
-        paragraph.minimumLineHeight = 16
-        paragraph.maximumLineHeight = 16
-        draftAttributes = [.font: font, .paragraphStyle: paragraph, .foregroundColor: NSColor.textColor]
-        self.font = font
+    private func configure() {
+        font = Self.font
         textColor = NSColor.textColor
-        defaultParagraphStyle = paragraph
-        typingAttributes = draftAttributes
+        defaultParagraphStyle = Self.draftAttributes[.paragraphStyle] as? NSParagraphStyle
+        typingAttributes = Self.draftAttributes
 
         drawsBackground = false
         textContainerInset = NSSize(width: 4, height: SecretValueEditor.firstLineInset)
@@ -234,22 +273,24 @@ private final class SecretTextView: NSTextView {
             writingToolsBehavior = NSWritingToolsBehavior.none
             mathExpressionCompletionType = .no
         }
-        setAccessibilityLabel("Value")
     }
 
     // MARK: The draft
 
-    func wipe() {
-        string = ""
-        typingAttributes = draftAttributes
+    /// For a text that didn't come from the keyboard or the clipboard.
+    func textWasReplaced() {
+        typingAttributes = Self.draftAttributes
+        setSelectedRange(NSRange(location: 0, length: 0))
+        scrollRangeToVisible(NSRange(location: 0, length: 0))
+        NSAccessibility.post(element: self, notification: .valueChanged)
     }
 
-    /// For when the editor leaves the screen: nothing of the draft stays, and secure keyboard
-    /// entry is off whatever state the focus was left in.
+    /// For when the editor leaves the screen: secure keyboard entry is off whatever state the focus
+    /// was left in, and the draft's storage has no part of this view. The form wipes the draft.
     func discard() {
-        wipe()
         hasKeyboard = false
         updateSecureInput()
+        if let ownLayoutManager { ownLayoutManager.textStorage?.removeLayoutManager(ownLayoutManager) }
     }
 
     override func didChangeText() {

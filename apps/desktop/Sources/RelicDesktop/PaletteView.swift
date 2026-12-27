@@ -19,6 +19,8 @@ struct PaletteView: View {
     }
 
     @State private var mode: Mode = .search
+    /// Whether the kind in the form has a value to generate, for the hint about ⌘G.
+    @State private var canGenerate = true
     @State private var query = ""
     @State private var kindFilter: KindFilter = .all
     @State private var reviewOnly = false
@@ -54,6 +56,7 @@ struct PaletteView: View {
                     store: store,
                     settings: environment.settings,
                     initialName: prefillName,
+                    onKindChange: { canGenerate = $0.generatedField != nil },
                     onCancel: { returnToSearch() },
                     onSaved: { name in
                         clearFilters()
@@ -175,19 +178,30 @@ struct PaletteView: View {
         case .loading:
             LoadingView(shape: .lock, label: "Loading vault…")
         case .failed(let error):
-            StateMessageView(
-                symbol: "exclamationmark.triangle",
-                title: error.title,
-                message: error.message,
-                tint: .orange,
-                primary: ("Try Again", "⌘R", { reload() }),
-                secondary: ("Settings", { environment.showSettings() })
-            )
+            if let step = sessionStep(for: error) {
+                StateMessageView(
+                    symbol: "exclamationmark.triangle",
+                    title: error.title,
+                    message: step,
+                    tint: .orange,
+                    primary: ("Open Main Window", "↩", { openMainWindow() }),
+                    secondary: ("Try Again", { reload() })
+                )
+            } else {
+                StateMessageView(
+                    symbol: "exclamationmark.triangle",
+                    title: error.title,
+                    message: error.message,
+                    tint: .orange,
+                    primary: ("Try Again", "⌘R", { reload() }),
+                    secondary: ("Settings", { environment.showSettings() })
+                )
+            }
         case .ready where store.items.isEmpty:
             StateMessageView(
                 symbol: "tray",
                 title: "Your private vault is empty",
-                message: "Add an API key, login or secret. Values go straight to the Relic CLI over stdin.",
+                message: "Add an API key, a login, a file or a note. Values go straight to the Relic CLI over stdin.",
                 primary: ("New Credential", "⌘N", { mode = .add(prefillName: "") })
             )
         case .ready where reviewOnly && results.isEmpty:
@@ -317,13 +331,14 @@ struct PaletteView: View {
     /// Only the next likely keys. The menu beside them lists every shortcut.
     private func hints(selected: VaultItem?) -> [(keys: String, label: String)] {
         switch mode {
-        case .add: return [("⌘G", "Generate"), ("⌘↩", "Save"), ("esc", "Cancel")]
+        case .add: return (canGenerate ? [("⌘G", "Generate")] : []) + [("⌘↩", "Save"), ("esc", "Cancel")]
         case .search: break
         }
         switch store.phase {
         case .ready where selected != nil:
             return [("↩", "Copy Ref"), ("⌘N", "New")]
         case .ready: return [("⌘N", "New")]
+        case .failed(let error) where sessionStep(for: error) != nil: return [("↩", "Main Window"), ("⌘R", "Reload")]
         case .failed: return [("⌘R", "Reload")]
         case .locked: return [("↩", "Unlock")]
         case .needsSetup: return [("↩", "Settings")]
@@ -406,6 +421,7 @@ struct PaletteView: View {
         switch store.phase {
         case .needsSetup: environment.showSettings()
         case .locked: unlock()
+        case .failed(let error) where sessionStep(for: error) != nil: openMainWindow()
         case .failed: reload()
         case .ready:
             if let selected {
@@ -443,6 +459,22 @@ struct PaletteView: View {
     private func openMainWindow() {
         if case .panel(let close) = presentation { close() }
         environment.showMainWindow()
+    }
+
+    /// Where to go when the CLI has no session that works and the trusted CLI can get one for the app.
+    /// The main window has the sign-in, the master password's field and the form for a first one. The
+    /// palette has none of them, and the CLI's own sentence would send the person to Terminal.
+    private func sessionStep(for error: VaultError) -> String? {
+        switch error {
+        case .signedOut where store.canOffer(.signIn):
+            "Sign in from the main window."
+        case .cliLocked where store.canOffer(.unlock), .passwordIncorrect where store.canOffer(.unlock):
+            "Enter your master password in the main window."
+        case .noKeys where store.canOffer(.createPassword):
+            "Create your master password in the main window."
+        default:
+            nil
+        }
     }
 
     private func startAdd() {
@@ -493,7 +525,7 @@ struct PaletteView: View {
         case .locked(let error): error.map { "\($0.title). \($0.message)" } ?? "Locked"
         case .loading: "Loading vault"
         case .ready: store.items.isEmpty ? "Vault is empty" : "\(store.items.count) credentials loaded"
-        case .failed(let error): "\(error.title). \(error.message)"
+        case .failed(let error): "\(error.title). \(sessionStep(for: error) ?? error.message)"
         case .needsSetup(let error): error.map { "\($0.title). \($0.message)" }
         case .authenticating: nil
         }

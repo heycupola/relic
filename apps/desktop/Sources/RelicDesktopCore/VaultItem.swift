@@ -1,27 +1,5 @@
 import Foundation
 
-public enum CredentialKind: String, CaseIterable, Sendable, Codable {
-    case api
-    case login
-    case secret
-
-    public var displayName: String {
-        switch self {
-        case .api: "API Key"
-        case .login: "Login"
-        case .secret: "Secret"
-        }
-    }
-
-    public var symbolName: String {
-        switch self {
-        case .api: "key.horizontal"
-        case .login: "person.badge.key"
-        case .secret: "lock.doc"
-        }
-    }
-}
-
 /// Expiry is independent of the edit timestamp. Link changes aren't credential rotations.
 public struct VaultExpiry: Hashable, Sendable {
     public enum Status: Sendable, Equatable {
@@ -74,27 +52,15 @@ public struct VaultItem: Identifiable, Hashable, Sendable {
         self.expiry = expiry
     }
 
+    /// Nil only for a kind of a newer CLI.
     public var kind: CredentialKind? { CredentialKind(rawValue: kindRawValue) }
 
-    public var kindDisplayName: String {
-        switch kindRawValue {
-        case "ssh": "SSH key"
-        case "note": "Secure note"
-        default: kind?.displayName ?? kindRawValue.capitalized
-        }
-    }
+    public var kindDisplayName: String { kind?.displayName ?? kindRawValue.capitalized }
 
     public var symbolName: String { Self.symbolName(forKind: kindRawValue) }
 
     static func symbolName(forKind rawValue: String) -> String {
-        switch rawValue {
-        case "database": "cylinder"
-        case "certificate": "checkmark.seal"
-        case "ssh": "terminal"
-        case "file": "doc"
-        case "note": "note.text"
-        default: CredentialKind(rawValue: rawValue)?.symbolName ?? "questionmark.square.dashed"
-        }
+        CredentialKind(rawValue: rawValue)?.symbolName ?? "questionmark.square.dashed"
     }
 }
 

@@ -12,6 +12,8 @@ On `relic env share` and `relic env refresh`, `--review` and `--desktop` are for
 
 ## Publish the first copy
 
+You can share right away with members of your [organizations](/guides/organizations), people who have access to another project you own, and owners of a project you have access to. Everyone else first runs `relic member allow <your email>`. Until then Relic gives the same answer as for an email without an account or an account without encryption keys. See [Who you can add](/guides/project-collaboration#who-you-can-add).
+
 1. Ask the recipient to run `relic env shares` and send their public key fingerprint through a trusted channel.
 2. In the linked project, run `relic env share teammate@example.com -e development`.
 3. Check the project, environment, recipient, fingerprint and complete key list. Type the recipient's email to confirm. Save the share ID.
@@ -54,4 +56,4 @@ relic env revoke SHARE_ID --yes --json
 
 ## Limits
 
-An owner can have up to five environment shares per project. A copy contains 1–100 active keys, with a maximum encrypted payload of 256 KiB. Nested folders, ambiguous names and unsafe process variables aren't supported. A refresh fails if the recipient or contents change during review. Start the review again to publish the new state.
+A project can have two environment shares on Pro, and five in an organization or on Pro at $9 a month. A copy contains 1–100 active keys, with a maximum encrypted payload of 256 KiB. Nested folders, ambiguous names and unsafe process variables aren't supported. A refresh fails if the recipient or contents change during review. Start the review again to publish the new state.

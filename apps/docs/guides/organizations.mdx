@@ -67,6 +67,8 @@ relic member add sam@example.com -p <project-id> --role editor
 relic member role sam@example.com viewer -p <project-id>
 ```
 
+Only members of the organization can be added to its projects, and they don't have to [allow you first](/guides/project-collaboration#who-you-can-add). For anyone else, `relic member add` says to invite them to the organization.
+
 In the TUI, press `n` on the project list and use `Tab` to pick the organization. Press `c` in a project to manage people and `e` to switch someone between viewer and editor.
 
 Moving a project doesn't change its key, its secrets, or who already has access. You can't move it back.
@@ -83,6 +85,8 @@ Relic's servers never have a project key, so they can't hand one to a new member
 relic org waiting --org acme
 relic org approve sam@example.com --org acme
 ```
+
+`relic org approve` shows who would get the key of which project. It goes on only after you type the person's email, or the number of people when there is more than one. It needs an interactive terminal and refuses to run in CI, and with `--json` alone it fails with `approval_required`. See [Confirming in Relic Desktop](/guides/cli#confirming-in-relic-desktop).
 
 Someone who hasn't set a master password has no encryption key yet, so you can't approve them until they do.
 

@@ -3,7 +3,13 @@ import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Command, CommanderError, Option } from "commander";
-import { createHelpFormatter, firstRunText, formatHelpText, parseErrorMessage } from "./help";
+import {
+  createHelpFormatter,
+  firstRunText,
+  formatHelpText,
+  parseErrorMessage,
+  telemetryNoticeText,
+} from "./help";
 import { plain } from "./ui.capture";
 
 const ROOT = {
@@ -287,6 +293,14 @@ Get started
 Relic collects anonymous usage data. Run relic telemetry disable to opt out.
 
 `);
+  });
+});
+
+describe("telemetryNoticeText", () => {
+  test("shows the notice followed by an empty line", () => {
+    expect(plain(telemetryNoticeText("Telemetry is off. Run `relic telemetry enable`."))).toBe(
+      "Telemetry is off. Run relic telemetry enable.\n\n",
+    );
   });
 });
 

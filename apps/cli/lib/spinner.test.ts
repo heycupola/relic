@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { join } from "node:path";
 import { stripVTControlCharacters } from "node:util";
 import { DOT_BANG, DOT_CROSS, DOT_POINT, DOT_TICK } from "@repo/tui/utils/dots";
+import dots, { pauseSpinners } from "./spinner";
 
 const script = `
   import dots from ${JSON.stringify(join(import.meta.dir, "spinner.ts"))};
@@ -101,5 +102,36 @@ describe("dots", () => {
     expect(output).toContain(" Saved\n");
     expect(output).not.toContain("Hidden");
     expect(output).not.toMatch(/[\u2800-\u28ff]/);
+  });
+});
+
+describe("pauseSpinners", () => {
+  test("stops the spinners that are spinning and starts only those again", () => {
+    const stream = {
+      isTTY: true,
+      columns: 80,
+      write: () => true,
+      cursorTo: () => true,
+      clearLine: () => true,
+      moveCursor: () => true,
+    } as unknown as NodeJS.WriteStream;
+    const options = { stream, isEnabled: true, discardStdin: false };
+    const finished = dots({ ...options, text: "Checking authentication..." })
+      .start()
+      .stop();
+    const waiting = dots(options);
+    const spinning = dots({ ...options, text: "Verifying password..." }).start();
+    try {
+      const resume = pauseSpinners();
+      expect(spinning.isSpinning).toBe(false);
+
+      resume();
+      expect(spinning.isSpinning).toBe(true);
+      expect(spinning.text).toBe("Verifying password...");
+      expect(finished.isSpinning).toBe(false);
+      expect(waiting.isSpinning).toBe(false);
+    } finally {
+      spinning.stop();
+    }
   });
 });

@@ -8,8 +8,8 @@ struct SecretCommands {
 
     private var permissions: ProjectPermissions { context.project.permissions }
     private var isFree: Bool { !environment.projects.isChanging }
-    /// A protected environment and a Mac without device authentication give no value away.
-    private var canReadValue: Bool { context.valueBarrier == nil }
+    /// A protected environment without a grant and a Mac without device authentication give no value away.
+    private var canReadValue: Bool { environment.actions.canReadValue(of: context) }
 
     var isValueShown: Bool {
         if case .shown(.value(context.ref, _), _) = environment.projects.values.state { true } else { false }
@@ -37,6 +37,24 @@ struct SecretCommands {
     var copyKey: MenuEntry {
         MenuEntry(title: "Copy Key") {
             environment.actions.copyKey(of: context.secret)
+        }
+    }
+
+    /// "Request Access…", or "Override Protection…" when a request waits or nobody could answer
+    /// one. Left out where the value can be read, and where nothing is known yet.
+    var requestAccess: MenuEntry {
+        let ref = context.ref
+        switch environment.projects.readAccess(to: ref) {
+        case .none(alone: false):
+            return MenuEntry(title: "Request Access…", isEnabled: isFree) {
+                environment.router.present(.access(ref, .request))
+            }
+        case .none(alone: true), .requested:
+            return MenuEntry(title: "Override Protection…", isEnabled: isFree) {
+                environment.router.present(.access(ref, .override))
+            }
+        case .open, .checking, .unknown, .granted:
+            return MenuEntry(title: "Request Access…", isAllowed: false) {}
         }
     }
 

@@ -1,5 +1,6 @@
 import { closeSync, openSync, readSync, writeSync } from "node:fs";
 import { isatty } from "node:tty";
+import { PasswordPromptCancelledError } from "@repo/auth";
 import type { Command } from "commander";
 import { type Connection, ConnectError, connectionFor, connectionPrompt } from "../lib/connect";
 import { runNativeConnection } from "../lib/connect-native";
@@ -106,7 +107,7 @@ export async function connect(id: string, deps: ConnectDeps): Promise<void> {
 }
 
 export function connectFailure(err: unknown): string {
-  return err instanceof ConnectError
+  return err instanceof ConnectError || err instanceof PasswordPromptCancelledError
     ? err.message
     : "Connection failed. Check the vault item, local clients and host trust settings.";
 }
@@ -136,8 +137,9 @@ export function registerConnectCommands(program: Command): void {
         });
       } catch (err) {
         const message = connectFailure(err);
-        if (message === CANCELLED) ui.err.note(message);
-        else ui.err.fail(message);
+        if (message === CANCELLED || err instanceof PasswordPromptCancelledError) {
+          ui.err.note(message);
+        } else ui.err.fail(message);
         process.exitCode = 1;
       }
     });

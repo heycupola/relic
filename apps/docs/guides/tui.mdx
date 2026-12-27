@@ -93,7 +93,7 @@ See [Secret Rotation](/guides/rotation) for how ages and due dates are calculate
 
 ### Collaborators
 
-Press `c` anywhere in a project to manage collaborators. You can add teammates by email, revoke access, or revoke with key rotation. See [Project Collaboration](/guides/project-collaboration) for details.
+Press `c` anywhere in a project to manage collaborators. You can add teammates by email, revoke access, or revoke with key rotation. Someone outside your organizations and projects first has to run `relic member allow <your email>`. See [Project Collaboration](/guides/project-collaboration#who-you-can-add) for details.
 
 In an [organization's](/guides/organizations) project, press `e` in the list to switch someone between viewer and editor. When members are waiting for a project, a notice says so; press `a` to give them access.
 
@@ -119,9 +119,11 @@ Inside an environment or folder, press `e` to open its secrets in an editor. Cha
   </Tab>
 </Tabs>
 
-Press `Ctrl+T` to switch between the two formats, `Ctrl+S` to save, and `Esc` to close without saving. When the text has a problem, the line under the editor names it and where it is, and saving waits until you fix it.
+Press `Ctrl+T` to switch between the two formats, `Ctrl+S` to save, and `Esc` to close without saving.
 
-A secret whose key or value has control characters is not shown in the editor. The line under the editor says how many are left out, and saving doesn't change or delete them. Change such a secret with [`relic secrets set`](/guides/cli#set-a-secret).
+The editor reads `.env` text the way [`relic import`](/guides/importing#dotenv-files) does. When the text has a problem, such as a line that is not a whole `KEY=value`, the row under the editor names it with its line number, and saving waits until you fix it. A line that can't be read also blocks `Ctrl+T`.
+
+A secret whose key or value has control characters is not shown in the editor. The row under the editor says how many are left out, and saving doesn't change or delete them. Change such a secret with [`relic secrets set`](/guides/cli#set-a-secret).
 
 <Warning>
   Saving writes only to the environment or folder you opened. A line you remove deletes its secret.

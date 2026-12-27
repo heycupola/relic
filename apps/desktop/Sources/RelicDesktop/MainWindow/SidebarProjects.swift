@@ -19,14 +19,16 @@ struct SidebarProjectSections: View {
                     .tag(Place.projectsFailed)
             }
         case .ready:
-            ForEach(ProjectSidebar.sections(of: projects.projects)) { group in
-                titledSection(group.kind, title: Self.title(of: group)) {
-                    if group.projects.isEmpty {
+            ForEach(ProjectSidebar.sections(of: projects.projects, waiting: projects.waitingProjects)) { group in
+                titledSection(group.kind, title: group.title) {
+                    // An organization can have a section with nothing but projects that wait.
+                    if group.kind == .personal, group.projects.isEmpty {
                         SidebarNewProjectRow(environment: environment)
                     }
                     ForEach(group.projects) { project in
                         SidebarProjectRow(environment: environment, project: project)
                     }
+                    SidebarWaitingRows(projects: group.waiting)
                 }
             }
             if projects.omitted > 0 {
@@ -49,11 +51,14 @@ struct SidebarProjectSections: View {
             Text(verbatim: title)
         }
     }
+}
 
-    private static func title(of section: ProjectSection) -> String {
-        switch section.kind {
+extension ProjectSection {
+    /// The section's header in the sidebar, and wherever else projects are listed in its sections.
+    var title: String {
+        switch kind {
         case .personal: "Projects"
-        case .organization: section.organizationName ?? "Organization"
+        case .organization: organizationName ?? "Organization"
         case .shared: "Shared with Me"
         case .archived: "Archived"
         }

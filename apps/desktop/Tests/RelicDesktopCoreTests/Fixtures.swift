@@ -93,6 +93,13 @@ final class MockRunner: CommandRunning, @unchecked Sendable {
         lock.withLock { _requests.append(request) }
         return try respond(request)
     }
+
+    /// Notes the late input as the request's stdin. The process is this one.
+    func run(_ request: CommandRequest, lateInput: @escaping @Sendable (Int32) -> Data?) async throws -> CommandResult {
+        var request = request
+        request.standardInput = lateInput(getpid())
+        return try await run(request)
+    }
 }
 
 /// Deterministic byte source cycling through a fixed sequence.
@@ -112,7 +119,17 @@ struct FailingRandom: RandomByteSource {
     }
 }
 
-actor MockVaultClient: VaultClient {
+actor MockVaultClient: VaultClient, SessionClient {
+    nonisolated let steps = StepSwitch()
+    var changeError: VaultError?
+    private(set) var changes: [String] = []
+    /// False is a CLI that links without a consent.
+    var hasReviews = false
+    var reviewError: VaultError?
+    private(set) var reviews: [String] = []
+    var fieldError: VaultError?
+    var fieldValue = SecretValue("synthetic-field")
+    private var holdNextChange = false
     var listResult: Result<VaultList, VaultError>
     var addError: VaultError?
     private var detailResults: [String: Result<VaultItemDetail, VaultError>] = [:]
@@ -167,19 +184,165 @@ actor MockVaultClient: VaultClient {
         added.append(credential)
         return "new"
     }
+
+    func setChangeError(_ error: VaultError?) { changeError = error }
+    func holdNextOne() { holdNextChange = true }
+
+    private func change(_ call: String) async throws {
+        changes.append(call)
+        let error = changeError
+        await waitIfHeld()
+        if let error { throw error }
+    }
+
+    private func waitIfHeld() async {
+        guard holdNextChange else { return }
+        holdNextChange = false
+        await withCheckedContinuation { gate = $0 }
+    }
+
+    func update(_ change: VaultItemChange, of id: String, ifRevision revision: Int) async throws {
+        try await self.change("update \(id) \(revision) \(change.name ?? "-") \(change.fields.keys.sorted())"
+            + (change.removed.isEmpty ? "" : " without \(change.removed.sorted())"))
+    }
+
+    func delete(_ id: String) async throws { try await change("delete \(id)") }
+
+    func setExpiry(_ date: Date?, of id: String) async throws {
+        try await change("expiry \(id) \(date.map { String(Int($0.timeIntervalSince1970)) } ?? "none")")
+    }
+
+    func setReviews(_ hasReviews: Bool, error: VaultError? = nil) {
+        self.hasReviews = hasReviews
+        reviewError = error
+    }
+
+    func setFieldError(_ error: VaultError?) { fieldError = error }
+
+    func reviewLink(_ link: NewVaultLink, of id: String) async throws -> ConsentAction.VaultLink? {
+        reviews.append("link \(id) \(link.variable)\(link.replacesExisting ? " replacing" : "")")
+        let error = reviewError
+        await waitIfHeld()
+        if let error { throw error }
+        guard hasReviews, case .vaultLink(let action) = ConsentFixtures.action(4, ["itemId": id, "as": link.variable,
+                                                                                   "override": link.replacesExisting])
+        else { return nil }
+        return action
+    }
+
+    func link(_ link: NewVaultLink, of id: String, reviewed: ConsentAction.VaultLink?) async throws {
+        try await change("link \(id) \(link.variable)\(link.replacesExisting ? " replacing" : "")"
+            + (reviewed.map { " consented \($0.variable)\($0.override ? " replacing" : "")" } ?? ""))
+    }
+
+    func value(ofField field: String, item id: String, revision: Int) async throws -> SecretValue {
+        let error = fieldError
+        try await change("reveal \(id) \(field) \(revision)")
+        if let error { throw error }
+        return fieldValue
+    }
+
+    func unlink(_ link: VaultLink, of id: String) async throws { try await change("unlink \(id) \(link.variable)") }
+
+    nonisolated let signIns = SignInScript()
+    nonisolated func canOffer(_ step: SessionStep) -> Bool { steps.isOn }
+    nonisolated func signIn() -> AsyncThrowingStream<SignInCode, any Error> { signIns.start() }
+    func createPassword(_ password: SecretValue) async throws { try await change("create password") }
+    func unlock(with password: SecretValue) async throws { try await change("unlock") }
+    func signOut() async throws { try await change("sign out") }
+    func changePassword(from current: SecretValue, to new: SecretValue) async throws { try await change("change password") }
+}
+
+/// The sign-ins that a mock client started. The test plays the CLI.
+final class SignInScript: @unchecked Sendable {
+    private let lock = NSLock()
+    private var running: AsyncThrowingStream<SignInCode, any Error>.Continuation?
+    private var _started = 0
+    private var _ended = 0
+
+    static let code = SignInCode(userCode: "WDJB-MJHT", page: URL(string: "https://withrelic.com/oauth/authorize?user_code=WDJB-MJHT")!,
+                                 expiresAt: Date(timeIntervalSince1970: 4_102_444_800))
+
+    var started: Int { lock.withLock { _started } }
+    /// How many the reader gave up.
+    var ended: Int { lock.withLock { _ended } }
+
+    func start() -> AsyncThrowingStream<SignInCode, any Error> {
+        let (stream, continuation) = AsyncThrowingStream<SignInCode, any Error>.makeStream()
+        continuation.onTermination = { [self] reason in
+            if case .cancelled = reason { lock.withLock { _ended += 1 } }
+        }
+        lock.withLock {
+            _started += 1
+            running = continuation
+        }
+        return stream
+    }
+
+    func yield(_ code: SignInCode = SignInScript.code) { lock.withLock { running }?.yield(code) }
+    func finish(_ error: VaultError? = nil) { lock.withLock { running }?.finish(throwing: error) }
+}
+
+/// Plays one command that prints while it runs. It ends by itself after its lines, unless it waits.
+final class MockCommand: RunningCommand, CommandStreaming, @unchecked Sendable {
+    let processIdentifier: Int32 = 1
+    let lines: AsyncThrowingStream<Data, any Error>
+    private let output: AsyncThrowingStream<Data, any Error>.Continuation
+    private let ending: CommandResult
+    private let startError: CommandRunnerError?
+    private let lock = NSLock()
+    private var _requests: [CommandRequest] = []
+    private var _cancels = 0
+
+    init(_ texts: [String], status: Int32 = 0, stderr: String = "", waits: Bool = false,
+         error: CommandRunnerError? = nil, startError: CommandRunnerError? = nil) {
+        (lines, output) = AsyncThrowingStream<Data, any Error>.makeStream()
+        ending = CommandResult(status: status, stderr: Data(stderr.utf8))
+        self.startError = startError
+        for text in texts { output.yield(Data(text.utf8)) }
+        if let error { output.finish(throwing: error) } else if !waits { output.finish() }
+    }
+
+    var requests: [CommandRequest] { lock.withLock { _requests } }
+    var wasCancelled: Bool { lock.withLock { _cancels > 0 } }
+
+    func start(_ request: CommandRequest) throws -> any RunningCommand {
+        lock.withLock { _requests.append(request) }
+        if let startError { throw startError }
+        return self
+    }
+
+    func result() async throws -> CommandResult { wasCancelled ? CommandResult(status: 15) : ending }
+
+    func cancel() {
+        lock.withLock { _cancels += 1 }
+        output.finish()
+    }
+}
+
+/// What a mock says about the session's steps.
+final class StepSwitch: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = true
+
+    var isOn: Bool {
+        get { lock.withLock { value } }
+        set { lock.withLock { value = newValue } }
+    }
 }
 
 final class MockAuthenticator: UserAuthenticating, @unchecked Sendable {
     private let lock = NSLock()
-    private var _calls = 0
+    private var _reasons: [String] = []
     var error: VaultError?
 
     init(error: VaultError? = nil) { self.error = error }
 
-    var calls: Int { lock.lock(); defer { lock.unlock() }; return _calls }
+    var reasons: [String] { lock.withLock { _reasons } }
+    var calls: Int { reasons.count }
 
     func authenticate(reason: String) async throws {
-        lock.withLock { _calls += 1 }
+        lock.withLock { _reasons.append(reason) }
         if let error { throw error }
     }
 }

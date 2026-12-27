@@ -44,7 +44,8 @@ function isNoSecretsError(err: unknown): boolean {
 const defaultDeps: ValuesDeps = {
   env: process.env,
   validateSession: async () => (await import("@repo/auth")).validateSession(),
-  getPassword: async () => (await import("@repo/auth")).getPasswordFromStorage(),
+  // A git hook runs this, so it must not ask for the password.
+  getPassword: async () => (await import("@repo/auth")).getStoredPassword(),
   getApi: async () => (await import("../api")).getApi(),
   getProjectKey: async (...args) => (await import("../crypto")).getProjectKey(...args),
   decryptSecrets: async (...args) => (await import("../crypto")).decryptSecrets(...args),

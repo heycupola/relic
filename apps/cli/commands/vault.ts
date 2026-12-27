@@ -1,5 +1,6 @@
 import { fstatSync } from "node:fs";
 import * as p from "@clack/prompts";
+import { PasswordPromptCancelledError } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
 import pc from "picocolors";
@@ -1260,6 +1261,7 @@ export function toVaultFailure(err: unknown): Failure {
     return { code: "invalid_option", message: err.message };
   }
   if (err instanceof VaultCancelledError) return { code: "failed", message: "Cancelled" };
+  if (err instanceof PasswordPromptCancelledError) return { code: "failed", message: err.message };
   if (err instanceof VaultItemNotFoundError) return { code: err.code, message: err.message };
   const shared = sharedFailure(err);
   if (shared) return shared;
@@ -1289,7 +1291,9 @@ async function runVaultAction(
     trackEvent("cli_command_executed", { command: "vault", action });
   } catch (err) {
     const failure = toVaultFailure(err);
-    if (!json) ui.err[err instanceof VaultCancelledError ? "note" : "fail"](failure.message);
+    const isCancel =
+      err instanceof VaultCancelledError || err instanceof PasswordPromptCancelledError;
+    if (!json) ui.err[isCancel ? "note" : "fail"](failure.message);
     // A JSON health report is already on stdout with the counts; a second document breaks parsers.
     else if (!(err instanceof VaultExpiredError)) printJsonError(failure);
     await exitWithTelemetry(1);

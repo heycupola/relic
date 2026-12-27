@@ -54,6 +54,9 @@ final class MainWindowController: NSObject, NSWindowDelegate {
         window?.undoManager
     }
 
+    /// The window that a panel is a sheet of. Nil until it exists.
+    var sheetParent: NSWindow? { window }
+
     func windowWillClose(_ notification: Notification) {
         // A shown value isn't left on a window that nobody looks at.
         environment.projects.values.hide()

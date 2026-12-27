@@ -46,14 +46,21 @@ The password is read in this order:
 | -------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
 | 1        | `RELIC_PASSWORD` environment variable                                           | CI/CD pipelines                                                           |
 | 2        | System keychain (`com.relic.tui`, or `com.relic.tui.dev` in dev mode)           | macOS Keychain, Linux Secret Service (libsecret), Windows Credential Manager |
-| 3        | `password` file in the config directory (`relic-dev` in dev mode)              | Fallback when the keychain is unavailable                                 |
 
-The config directory is `~/.config/relic` on macOS and Linux and `%APPDATA%\relic` on Windows.
+When saving, Relic writes the password to the system keychain and never to a file.
 
-When saving, Relic tries the system keychain first. If that succeeds, it tries to remove the fallback file. If the keychain is unavailable, Relic stores the master password **in plaintext** in the `password` file in the config directory:
+On a device without a keychain, or when Relic can't read it, the password stays only in the memory of the running process:
 
-- **macOS / Linux**: the file is created with `0600` permissions inside a `0700` directory.
-- **Windows**: Relic removes inherited permissions from the file and grants access only to your user account (using `icacls`). If that fails, the file keeps the default permissions of `%APPDATA%`, which allow your account, `SYSTEM`, and the `Administrators` group. Administrators can always take ownership of files on Windows, so treat the file fallback as weaker than Credential Manager.
+- The TUI asks for it at each start.
+- A CLI command asks for it in a terminal when it needs it, once per command.
+- With `--json`, with piped input, in CI and in the MCP server nobody can be asked, so the command fails as it does on a device without a saved password. The error code is `password_required`. For automation on such a machine, use a [service account](/guides/service-accounts) with `RELIC_SERVICE_TOKEN`.
+- `relic guard` and `relic scan` never ask. There they match secret values only with `RELIC_PASSWORD` or `RELIC_SERVICE_TOKEN` set.
+
+Older versions saved the password in plain text in a file named `password` in the config directory when the keychain was unavailable. The config directory is `~/.config/relic` on macOS and Linux and `%APPDATA%\relic` on Windows, with `relic-dev` in dev mode. Relic no longer uses that file as a password source:
+
+- When the keychain works and is empty, Relic moves the password into it and deletes the file. It also deletes a file that holds the same password as the keychain.
+- Without a keychain, Relic doesn't use the file. A command that asks for the password tells you when the file is still there, and deletes it when you type the password it holds. With any other password the file stays, because it may be your only copy.
+- Setting, changing or unlocking your password deletes the file, and so does `relic logout`.
 
 <Tip>
   On macOS, Relic uses the system keychain via `bun:secrets`, which means your master password is
@@ -192,6 +199,8 @@ Every project has its own AES-256 key (the "project key"). This key encrypts and
 ## Collaboration
 
 When you share a project with a teammate, the project key is re-encrypted for their public key. Each collaborator gets their own copy of the project key, encrypted with their own RSA public key.
+
+Relic gives out a public key by email only to [people the account already works with or has allowed](/guides/project-collaboration#who-you-can-add). Everyone else gets the same answer as for an email without an account.
 
 ### Sharing flow
 

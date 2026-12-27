@@ -7,7 +7,7 @@ struct RelicCLIClientTests {
     private func client(_ runner: MockRunner,
                         verify: @escaping @Sendable (ValidatedExecutable) throws(ExecutableTrustError) -> ValidatedExecutable = { $0 }) -> RelicCLIClient {
         RelicCLIClient(trusted: Fixtures.executable, verify: verify, runner: runner,
-                       environment: { _ in ["PATH": "/usr/bin"] })
+                       environment: { _ in ["PATH": "/usr/bin"] }, support: CLIOptionSupport(), sessionSupport: SessionSupport())
     }
 
     @Test func listUsesFixedArgumentsAndNoStdin() async throws {
@@ -40,7 +40,8 @@ struct RelicCLIClientTests {
         await #expect(throws: VaultError.cliLocked(detail: "Vault is locked")) {
             try await client(locked).listItems()
         }
-        #expect(locked.requests.count == 1)
+        // The second command asks what this CLI can do about its session.
+        #expect(locked.requests.map(\.arguments) == [["vault", "list", "--json", "--with-expiry"], ["whoami", "--json"]])
     }
 
     @Test func expiryTravelsInTheSameStdinPayloadAndNeverAsAnArgument() async throws {
@@ -172,7 +173,7 @@ struct RelicCLIClientTests {
         #expect(runner.requests.count == 1)
         let request = try #require(runner.requests.first)
         #expect(request.executableURL.path == Fixtures.executable.resolvedPath)
-        #expect(request.arguments == ["vault", "show", "itm_a1", "--json"])
+        #expect(request.arguments == ["vault", "show", "--json", "--", "itm_a1"])
         #expect(request.standardInput == nil)
         #expect(request.environment == ["PATH": "/usr/bin"])
         #expect(request.timeout == 20)

@@ -32,6 +32,7 @@ final class ApprovalController {
     private static let maxWaiting = 4
 
     private let authenticator: any UserAuthenticating
+    private let tickets: ConsentTickets
     let presentation = ApprovalPresentation()
     private var server: ApprovalSocketServer?
     private var queue: [Pending] = []
@@ -41,13 +42,14 @@ final class ApprovalController {
     private(set) var isRunning = false
     private(set) var startError: String?
 
-    init(authenticator: any UserAuthenticating = LocalAuthenticator()) {
+    init(authenticator: any UserAuthenticating = LocalAuthenticator(), tickets: ConsentTickets) {
         self.authenticator = authenticator
+        self.tickets = tickets
     }
 
     func start() {
         guard server == nil else { return }
-        let server = ApprovalSocketServer { [weak self] incoming, responder in
+        let server = ApprovalSocketServer(tickets: tickets) { [weak self] incoming, responder in
             Task { @MainActor [weak self] in
                 self?.enqueue(incoming, responder)
             }

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
+import { PasswordPromptCancelledError } from "@repo/auth";
 import type { Id } from "@repo/backend";
 import { ConvexError } from "convex/values";
 import { NetworkError } from "../lib/api";
@@ -107,6 +108,21 @@ test("--json names the failures that every command shares", () => {
   expect(code(new EnvironmentShareError(NOT_LOGGED_IN_MESSAGE))).toBe("not_logged_in");
   expect(code(new NetworkError("unreachable"))).toBe("network");
   expect(code(new EnvironmentShareError("Repeated page while loading shares."))).toBe("failed");
+});
+
+test("--json names an environment that the project does not have", () => {
+  const err = new ConvexError({ code: "ENVIRONMENT_NOT_FOUND", message: "Environment not found" });
+  expect(toJsonFailure(err, toShareFailure(err))).toEqual({
+    code: "environment_not_found",
+    message: "Environment not found",
+  });
+});
+
+test("a cancelled password prompt keeps its own message", () => {
+  expect(toShareFailure(new PasswordPromptCancelledError())).toEqual({
+    code: "failed",
+    message: "Cancelled. No password was entered.",
+  });
 });
 
 describe("envRevoke", () => {

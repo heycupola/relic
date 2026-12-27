@@ -3,6 +3,7 @@ import {
   cacheUserKeys,
   clearPassword,
   getUserKeyCacheDb,
+  isKeychainAvailable,
   savePassword,
   validatePassword,
   type CachedUserKeys,
@@ -34,6 +35,10 @@ import { stdinChunks } from "../lib/stdin";
 import { exitWithTelemetry } from "../lib/telemetry";
 
 const MAX_PASSWORD_INPUT_BYTES = 16 * 1024;
+const NO_KEYCHAIN_MESSAGE =
+  "This device has no keychain that Relic can use, so the master password isn't saved. Relic asks for it in a terminal when a command needs it.";
+const KEYCHAIN_REFUSED_MESSAGE =
+  "The keychain of this device refused the master password, so it isn't saved. Unlock the keychain and run `relic password unlock` again.";
 const KEYS_EXIST_MESSAGE =
   "This account already has encryption keys. Run `relic password unlock` to save its master password on this device.";
 
@@ -62,7 +67,9 @@ export interface PasswordCommandDeps {
   getFullUser(): Promise<FullUser>;
   storeUserKeys(keys: SerializedKeyPair): Promise<void>;
   updatePassword(args: { encryptedPrivateKey: string; salt: string }): Promise<void>;
-  savePassword(password: string, account?: PasswordAccount): Promise<void>;
+  /** False when the keychain did not take it. */
+  savePassword(password: string, account?: PasswordAccount): Promise<boolean | void>;
+  isKeychainAvailable(): Promise<boolean>;
   clearPassword(): Promise<void>;
   cacheUserKeys(keys: CachedUserKeys): Promise<void>;
   promptInput(): Promise<PasswordChangeInput>;
@@ -184,6 +191,7 @@ export const defaultPasswordDeps: PasswordCommandDeps = {
     );
   },
   savePassword,
+  isKeychainAvailable,
   clearPassword,
   async cacheUserKeys(keys) {
     const db = await getUserKeyCacheDb();
@@ -352,7 +360,13 @@ export async function changePasswordWithInput(
     });
 
   try {
-    await deps.savePassword(input.newPassword, { userId: user.id, email: user.email });
+    const saved = await deps.savePassword(input.newPassword, {
+      userId: user.id,
+      email: user.email,
+    });
+    // A keychain that is there and didn't take the new password still answers with the old one.
+    // Without a keychain nothing is stored, so nothing is stale.
+    if (saved === false && (await deps.isKeychainAvailable())) throw new Error("Not saved.");
   } catch {
     // The stored password no longer matches the keys, so drop it and require an unlock.
     await deps.clearPassword().catch(() => {});
@@ -445,11 +459,18 @@ async function unlockWithPassword(password: string, deps: PasswordCommandDeps): 
   } catch (err) {
     throw toDecryptFailure(err);
   }
+  let saved: boolean | void;
   try {
-    await deps.savePassword(password, { userId: user.id, email: user.email });
+    saved = await deps.savePassword(password, { userId: user.id, email: user.email });
   } catch {
     // An error of the storage could carry the password, so it is dropped.
     throw new PasswordCommandError("Could not save the password on this device.");
+  }
+  if (saved === false) {
+    throw new PasswordCommandError(
+      (await deps.isKeychainAvailable()) ? KEYCHAIN_REFUSED_MESSAGE : NO_KEYCHAIN_MESSAGE,
+      "password_not_saved",
+    );
   }
 }
 
@@ -487,12 +508,15 @@ export async function passwordUnlock(
   }
 }
 
-/** Creates the first keys of the account and stores their password on this device. */
+/**
+ * Creates the first keys of the account and stores their password on this device. False on a
+ * device without a keychain, where the password stays in this process only.
+ */
 async function createFirstKeys(
   password: string,
   user: FullUser,
   deps: PasswordCommandDeps,
-): Promise<void> {
+): Promise<boolean> {
   const validation = validatePassword(password);
   if (!validation.isValid) {
     throw new PasswordCommandError(
@@ -522,7 +546,11 @@ async function createFirstKeys(
   });
 
   try {
-    await deps.savePassword(password, { userId: user.id, email: user.email });
+    const saved = await deps.savePassword(password, { userId: user.id, email: user.email });
+    if (saved !== false) return true;
+    // Without a keychain there is nowhere to save it. One that is there and refused is a failure.
+    if (await deps.isKeychainAvailable()) throw new Error("Not saved.");
+    return false;
   } catch {
     // An older stored password can't open the new keys, so it is dropped too.
     await deps.clearPassword().catch(() => {});
@@ -566,11 +594,12 @@ export async function passwordSet(
         "The signed-in account changed. Run `relic password set` again.",
       );
     }
-    await createFirstKeys(password, user, deps);
+    const saved = await createFirstKeys(password, user, deps);
     trackEvent("cli_command_executed", { command: "password", action: "set", json });
     trackEvent("password_setup_completed", { success: true });
     if (json) printJson({ status: "created" });
-    else spinner?.succeed("Encryption keys created and password saved on this device");
+    else if (saved) spinner?.succeed("Encryption keys created and password saved on this device");
+    else spinner?.succeed("Encryption keys created");
   } catch (err) {
     const failure = toFailure(err);
     const { message } = failure;
@@ -607,6 +636,9 @@ password once, or reads {"password":"..."} or one line from stdin.
 
 set creates the encryption keys of an account that has none and saves the master
 password on this device. It asks for the password twice, or reads stdin as unlock does.
+
+The password is saved in the system keychain only: on a device without one, Relic
+asks for it in a terminal when a command needs it.
 
 Examples:
   $ relic password change

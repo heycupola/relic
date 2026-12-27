@@ -77,6 +77,7 @@ function makeDeps(overrides: Partial<PasswordCommandDeps> = {}) {
       events.push("save");
       saved.push({ password, account });
     },
+    isKeychainAvailable: async () => true,
     clearPassword: async () => {
       events.push("clear");
       cleared++;
@@ -377,6 +378,36 @@ describe("changePasswordWithInput", () => {
 });
 
 describe("password change command", () => {
+  test("succeeds on a device without a keychain, where there is nowhere to save it", async () => {
+    const { deps, updates, cleared } = makeDeps({
+      readStdin: async () => `${CURRENT_PASSWORD}\n${NEW_PASSWORD}\n`,
+      savePassword: async () => false,
+      isKeychainAvailable: async () => false,
+    });
+    expect(await captureJson(() => passwordChange({ json: true }, deps))).toEqual({
+      status: "changed",
+    });
+    expect(updates).toHaveLength(1);
+    expect(cleared()).toBe(0);
+  });
+
+  test("drops the stored password when the keychain refuses the new one", async () => {
+    const { deps, updates, cleared } = makeDeps({
+      readStdin: async () => `${CURRENT_PASSWORD}\n${NEW_PASSWORD}\n`,
+      savePassword: async () => false,
+      isKeychainAvailable: async () => true,
+    });
+    const { code, payload } = await captureJsonFailure(() => passwordChange({ json: true }, deps));
+    expect(code).toBe(1);
+    expect(payload.error).toEqual({
+      code: "password_not_saved",
+      message:
+        "Password changed, but it couldn't be saved on this device. Run `relic password unlock` to save the new password.",
+    });
+    expect(updates).toHaveLength(1);
+    expect(cleared()).toBe(1);
+  });
+
   test("reads JSON from piped stdin and prints JSON", async () => {
     const { deps, updates } = makeDeps({
       readStdin: async () =>
@@ -683,6 +714,28 @@ describe("password unlock command", () => {
     );
   });
 
+  test("fails when there is no keychain to save the password in", async () => {
+    await expectUnlockFailure(
+      { savePassword: async () => false, isKeychainAvailable: async () => false },
+      {
+        code: "password_not_saved",
+        message:
+          "This device has no keychain that Relic can use, so the master password isn't saved. Relic asks for it in a terminal when a command needs it.",
+      },
+    );
+  });
+
+  test("fails when the keychain refuses the password", async () => {
+    await expectUnlockFailure(
+      { savePassword: async () => false, isKeychainAvailable: async () => true },
+      {
+        code: "password_not_saved",
+        message:
+          "The keychain of this device refused the master password, so it isn't saved. Unlock the keychain and run `relic password unlock` again.",
+      },
+    );
+  });
+
   test("reads real stdin through the parser and bounds it", async () => {
     const dir = await mkdtemp(join(tmpdir(), "relic-password-cmd-"));
     const savedFile = join(dir, "saved");
@@ -841,6 +894,31 @@ describe("password set command", () => {
     expect(stdout).toBe("");
     expect(stderr).toContain("Encryption keys created and password saved on this device");
     expect(stderr).not.toContain(NEW_PASSWORD);
+  });
+
+  test("claims no saved password on a device without a keychain", async () => {
+    const { deps, events } = makeSetDeps({
+      stdinIsTTY: () => true,
+      savePassword: async () => false,
+      isKeychainAvailable: async () => false,
+    });
+    const { code, stderr } = await captureRun(() => passwordSet({}, deps));
+    expect(code).toBeNull();
+    expect(events).toEqual(["prompt first", "store", "cache"]);
+    expect(stderr).toContain("Encryption keys created");
+    expect(stderr).not.toContain("saved on this device");
+  });
+
+  test("says that the keys exist when the keychain refuses the password", async () => {
+    const made = await expectSetFailure(
+      { savePassword: async () => false, isKeychainAvailable: async () => true },
+      {
+        code: "password_not_saved",
+        message:
+          "Encryption keys created, but the password couldn't be saved on this device. Run `relic password unlock` to save it.",
+      },
+    );
+    expect(made.events).toEqual(["store", "cache", "clear"]);
   });
 
   test("checks the session and the keys before it reads the password", async () => {

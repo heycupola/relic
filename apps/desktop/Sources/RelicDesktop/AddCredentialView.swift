@@ -5,54 +5,50 @@ import SwiftUI
 /// Masked entry for a new credential. The draft lives only in this view's memory; it is wiped
 /// on save, cancel, kind change and lock, and submitted to the CLI over stdin.
 struct AddCredentialView: View {
-    /// The size of the main window's sheet. It is the same for every kind, so the kind picker
-    /// stays under the pointer that clicked it, and high enough for a login with an expiry on the
-    /// system's rows. The palette gives the form its own, larger area.
-    static let sheetSize = CGSize(width: 480, height: 392)
-
-    private static let generatorLengths = [16, 20, 24, 32, 40, 48, 64, 96, 128]
+    /// The size of the main window's sheet. It is the same for every kind, and the form scrolls
+    /// when a kind has more rows than fit. The palette gives the form an area of its own.
+    static let sheetSize = CGSize(width: 480, height: 460)
 
     let store: VaultStore
     let settings: AppSettings
     let initialName: String
+    /// Nil in the palette. It closes when another window takes the keyboard, and the draft with it.
+    let chooseFile: FileChooser?
+    /// Also called with the first kind, when the form opens.
+    let onKindChange: (CredentialKind) -> Void
     let onCancel: () -> Void
     let onSaved: (String) -> Void
 
-    private enum Field: Hashable { case name, value, username, password, url }
+    /// Asks for a file and hands over its text, or why there is none.
+    typealias FileChooser = @MainActor (@escaping @MainActor (Result<VaultFileText, VaultError>) -> Void) -> Void
 
-    @State private var kind: CredentialKind
     @State private var name = ""
-    @State private var value = ""
-    @State private var username = ""
-    @State private var password = ""
-    @State private var url = ""
+    /// The kind and its fields. Another kind has another draft.
+    @State private var draft: VaultItemDraft
     @State private var hasExpiry = false
     @State private var expiration = defaultExpiration()
-    @State private var reveal = false
-    @State private var options: SecretGenerator.Options
     @State private var errorMessage: String?
-    /// The clipboard's change count at the last paste into the value or the password.
-    @State private var pasteChangeCount: Int?
-    @FocusState private var focus: Field?
+    @FocusState private var focus: VaultFormField?
     @Environment(\.colorScheme) private var colorScheme
-
-    private let generator = SecretGenerator()
 
     init(
         store: VaultStore,
         settings: AppSettings,
         initialName: String,
         initialKind: CredentialKind = .api,
+        chooseFile: FileChooser? = nil,
+        onKindChange: @escaping (CredentialKind) -> Void = { _ in },
         onCancel: @escaping () -> Void,
         onSaved: @escaping (String) -> Void
     ) {
         self.store = store
         self.settings = settings
         self.initialName = initialName
+        self.chooseFile = chooseFile
+        self.onKindChange = onKindChange
         self.onCancel = onCancel
         self.onSaved = onSaved
-        _kind = State(initialValue: initialKind)
-        _options = State(initialValue: SecretGenerator.Options.recommended(for: initialKind))
+        _draft = State(initialValue: VaultItemDraft(kind: initialKind))
     }
 
     private static func defaultExpiration() -> Date {
@@ -63,23 +59,23 @@ struct AddCredentialView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Picker("Kind", selection: $kind) {
-                ForEach(CredentialKind.allCases, id: \.self) { kind in
-                    Text(kind.displayName).tag(kind)
-                }
-            }
-            .pickerStyle(.segmented)
-            .labelsHidden()
-            .modifier(FillsWidth())
-            .disabled(store.isSaving)
-            .padding(.horizontal, 20)
-            .padding(.top, 18)
-
-            // The form takes the height that the other two parts leave. With the short kinds
+            // The form takes the height that the note and the buttons leave. With the short kinds
             // that is empty space, and the buttons stay where they are.
             Form {
                 Section {
-                    rows
+                    kindRow
+                }
+                // Without a footer for the other kinds: an empty one could still take its space.
+                if let sentence = draft.kind.needsOneOfSentence {
+                    Section {
+                        rows
+                    } footer: {
+                        Text(verbatim: sentence)
+                    }
+                } else {
+                    Section {
+                        rows
+                    }
                 }
             }
             .formStyle(.grouped)
@@ -115,43 +111,53 @@ struct AddCredentialView: View {
         .background(KeyEventMonitor(handler: handleKey))
         .modifier(PasteWatch(onPaste: notePaste))
         .onAppear {
+            onKindChange(draft.kind)
             name = initialName
-            focus = initialName.isEmpty ? .name : (kind == .login ? .username : .value)
+            focus = initialName.isEmpty ? .name : draft.kind.fields.first.map { .line($0.name) }
         }
         .onDisappear(perform: wipe)
-        .onChange(of: kind) { _, newKind in
-            wipeSecrets()
-            hasExpiry = false
-            expiration = Self.defaultExpiration()
-            errorMessage = nil
-            options = .recommended(for: newKind)
-        }
         // The first edit after an error brings the note back.
-        .onChange(of: [name, value, username, password, url]) { errorMessage = nil }
+        .onChange(of: name) { errorMessage = nil }
+        .onChange(of: draft.extent) { errorMessage = nil }
         .onChange(of: hasExpiry) { errorMessage = nil }
         .onChange(of: expiration) { errorMessage = nil }
-        .onChange(of: options) { errorMessage = nil }
+        .onChange(of: draft.options) { errorMessage = nil }
         .onChange(of: store.lockCount) { wipe() }
     }
 
     // MARK: Rows
 
+    /// In the sidebar's order, with the kinds that always have a section there first.
+    private var kindRow: some View {
+        Picker("Kind", selection: Binding(get: { draft.kind }, set: { change(to: $0) })) {
+            kindChoices(VaultSection.standardKinds)
+            Divider()
+            kindChoices(VaultSection.optionalKinds)
+        }
+        .pickerStyle(.menu)
+    }
+
+    private func kindChoices(_ rawValues: [String]) -> some View {
+        ForEach(rawValues.compactMap(CredentialKind.init(rawValue:)), id: \.self) { kind in
+            Label(kind.displayName, systemImage: kind.symbolName).tag(kind)
+        }
+    }
+
     @ViewBuilder
     private var rows: some View {
-        TextField("Name", text: $name, prompt: Text(namePrompt))
+        TextField("Name", text: $name, prompt: Text(verbatim: namePrompt))
             .focused($focus, equals: .name)
             .autocorrectionDisabled()
-        if kind == .login {
-            TextField("Username", text: $username, prompt: Text(verbatim: "you@example.com"))
-                .focused($focus, equals: .username)
-                .autocorrectionDisabled()
-            secretField("Password", text: $password, field: .password)
-            TextField("Website", text: $url, prompt: Text(verbatim: "https://example.com (optional)"))
-                .focused($focus, equals: .url)
-                .autocorrectionDisabled()
-        } else {
-            secretField("Value", text: $value, field: .value)
+        VaultFieldRows(
+            draft: draft, purpose: .create, focus: $focus, chooseFile: chooseFile == nil ? nil : fillFromFile,
+            onGenerate: generate
+        )
+        if draft.kind.hasExpiry {
+            expirationRow
         }
+    }
+
+    private var expirationRow: some View {
         HStack {
             Toggle("Set expiration", isOn: $hasExpiry)
                 .toggleStyle(.checkbox)
@@ -168,70 +174,21 @@ struct AddCredentialView: View {
     }
 
     private var namePrompt: String {
-        switch kind {
+        switch draft.kind {
         case .api: "Stripe test key"
         case .login: "GitHub"
+        case .database: "Staging database"
+        case .ssh: "Deploy key"
+        case .certificate: "api.example.com"
+        case .file: "service-account.json"
+        case .note: "Recovery codes"
         case .secret: "Webhook signing secret"
         }
     }
 
-    private var canSave: Bool {
-        guard !store.isSaving, !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return false }
-        return kind == .login
-            ? !username.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && !password.isEmpty
-            : !value.isEmpty
-    }
+    private var hasName: Bool { !name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    @ViewBuilder
-    private func secretField(_ title: String, text: Binding<String>, field: Field) -> some View {
-        HStack(spacing: 6) {
-            Group {
-                if reveal {
-                    TextField(title, text: text)
-                        .font(.body.monospaced())
-                        .autocorrectionDisabled()
-                } else {
-                    SecureField(title, text: text)
-                }
-            }
-            .focused($focus, equals: field)
-            Button {
-                reveal.toggle()
-                focus = field
-            } label: {
-                Image(systemName: reveal ? "eye.slash" : "eye")
-            }
-            .buttonStyle(.borderless)
-            .help(reveal ? "Hide \(title.lowercased())" : "Show \(title.lowercased())")
-            .accessibilityLabel(reveal ? "Hide \(title.lowercased())" : "Show \(title.lowercased())")
-            // The button generates. Its menu holds what the generator uses.
-            Menu {
-                Menu("Length") {
-                    Picker("Length", selection: $options.length) {
-                        ForEach(Self.generatorLengths, id: \.self) { length in
-                            Text(verbatim: "\(length) characters").tag(length)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                }
-                Divider()
-                Toggle("Lowercase (a–z)", isOn: $options.lowercase)
-                Toggle("Uppercase (A–Z)", isOn: $options.uppercase)
-                Toggle("Digits (0–9)", isOn: $options.digits)
-                Toggle("Symbols", isOn: $options.symbols)
-                Toggle("Avoid look-alike characters", isOn: $options.avoidAmbiguous)
-            } label: {
-                Text("Generate")
-            } primaryAction: {
-                generate()
-            }
-            .controlSize(.small)
-            .fixedSize()
-            .help("Generate with the system random generator (⌘G)")
-            .accessibilityLabel("Generate \(title.lowercased())")
-        }
-    }
+    private var canSave: Bool { !store.isSaving && hasName && draft.isComplete }
 
     // MARK: Note and error
 
@@ -275,51 +232,65 @@ struct AddCredentialView: View {
             if canSave { save() }
             return true
         }
-        // Return saves from every field, like the default button. Without a complete draft the
-        // key goes on to the field.
-        if flags.isEmpty, Key.isReturn(event), canSave {
+        // Return saves from every field of one line, like the default button. Without a complete draft
+        // the key goes on to the field. In an editor it adds a line.
+        if flags.isEmpty, Key.isReturn(event), canSave, !draft.isInEditor {
             save()
             return true
         }
-        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "g" {
+        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "g", draft.kind.generatedField != nil {
             generate()
             return true
         }
         return false
     }
 
+    /// What was typed belongs to the kind that is left. Nothing of it moves to the other one.
+    private func change(to kind: CredentialKind) {
+        guard kind != draft.kind else { return }
+        draft.wipe()
+        draft = VaultItemDraft(kind: kind)
+        hasExpiry = false
+        expiration = Self.defaultExpiration()
+        errorMessage = nil
+        onKindChange(kind)
+    }
+
     private func generate() {
-        guard !store.isSaving else { return }
+        guard !store.isSaving, let field = draft.kind.generatedField else { return }
         do {
-            let generated = try generator.generate(options)
-            if kind == .login {
-                password = generated
-                focus = .password
-            } else {
-                value = generated
-                focus = .value
-            }
+            try draft.generate()
+            focus = .line(field)
             errorMessage = nil
-            // What is saved is no longer what was pasted.
-            pasteChangeCount = nil
-            Announcer.announce("Generated a \(options.length) character value")
         } catch {
-            errorMessage = switch error {
-            case .noCharacterClasses: "Turn on at least one character set."
-            case .invalidLength: "Choose a longer length for the selected character sets."
-            case .randomSourceFailed: "The system random generator is unavailable."
+            errorMessage = error.sentence
+        }
+    }
+
+    private func fillFromFile() {
+        let draft = draft, wipeCount = draft.wipeCount
+        chooseFile? { file in
+            // The form may have closed, or the person may have chosen another kind, while the file was
+            // read. Both empty the draft, and what is read then is dropped.
+            guard draft.wipeCount == wipeCount, draft === self.draft, !store.isSaving else { return }
+            switch file {
+            case .success(let file):
+                draft.fill(from: file)
+                if !hasName { name = file.name ?? "" }
+                errorMessage = nil
+            case .failure(let error):
+                errorMessage = error.message
+                Announcer.announce("Error: \(error.message)")
             }
         }
     }
 
     private func save() {
         guard canSave else { return }
-        let date = hasExpiry ? expiration : nil
-        let credential: NewCredential = switch kind {
-        case .api: .api(name: name, value: value, expiresAt: date)
-        case .secret: .secret(name: name, value: value, expiresAt: date)
-        case .login: .login(name: name, username: username, password: password, url: url, expiresAt: date)
-        }
+        let credential = NewCredential(
+            kind: draft.kind, name: name, fields: draft.values().mapValues { $0.reveal() },
+            expiresAt: draft.kind.hasExpiry && hasExpiry ? expiration : nil
+        )
         let validated: NewCredential
         do {
             validated = try credential.validated()
@@ -334,9 +305,7 @@ struct AddCredentialView: View {
             do {
                 try await store.add(validated)
                 guard store.isUnlocked, store.lockCount == lockCount else { return }
-                if settings.clearClipboardAfterSave, let pasteChangeCount {
-                    Pasteboard.clear(ifUnchangedSince: pasteChangeCount)
-                }
+                if settings.clearClipboardAfterSave { draft.clearPastedClipboard() }
                 let savedName = validated.name
                 wipe()
                 onSaved(savedName)
@@ -354,43 +323,16 @@ struct AddCredentialView: View {
         onCancel()
     }
 
-    /// For "Clear the clipboard after saving a pasted value". The count says after the save
-    /// whether the clipboard still holds what was pasted, so nothing is read from it.
+    /// An editor notes a paste itself.
     private func notePaste() {
-        guard focus == .value || focus == .password else { return }
-        pasteChangeCount = Pasteboard.changeCount
-    }
-
-    private func wipeSecrets() {
-        value = ""
-        password = ""
-        reveal = false
-        pasteChangeCount = nil
+        if case .line(let field)? = focus { draft.notePaste(into: field) }
     }
 
     private func wipe() {
-        wipeSecrets()
+        draft.wipe()
         name = ""
-        username = ""
-        url = ""
         hasExpiry = false
         expiration = Self.defaultExpiration()
         errorMessage = nil
-    }
-}
-
-/// Built with the macOS 26 SDK, a segmented control is as wide as its segments unless it is told
-/// to fill the width. The modifier that tells it came with that SDK, and so with Swift 6.2.
-struct FillsWidth: ViewModifier {
-    func body(content: Content) -> some View {
-        #if compiler(>=6.2)
-        if #available(macOS 26.0, *) {
-            content.buttonSizing(.flexible)
-        } else {
-            content
-        }
-        #else
-        content
-        #endif
     }
 }

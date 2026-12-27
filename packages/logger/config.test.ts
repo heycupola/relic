@@ -27,13 +27,15 @@ describe("what a run sends", () => {
   let requests: number;
   let server: ReturnType<typeof Bun.serve>;
 
-  // The order of `apps/cli/index.ts`: a command module makes a logger, then the first run.
+  // The order of `apps/cli/index.ts`: a command module makes a logger, then the notice.
   const RUN = `
-    import { createLogger, flushTelemetry, initLogger, isFirstRun, saveTelemetryPreference,
-      trackEvent } from ${JSON.stringify(join(import.meta.dir, "index.ts"))};
+    import { createLogger, flushTelemetry, initLogger, pendingTelemetryNotice,
+      saveTelemetryPreference, trackEvent } from ${JSON.stringify(join(import.meta.dir, "index.ts"))};
     createLogger("cli");
     await initLogger();
-    if (isFirstRun()) saveTelemetryPreference(true);
+    const notice = pendingTelemetryNotice();
+    if (notice === "first-run") saveTelemetryPreference(true);
+    else if (notice === "turned-off") saveTelemetryPreference(false);
     trackEvent("test_event");
     await flushTelemetry();
   `;
@@ -75,10 +77,12 @@ describe("what a run sends", () => {
     child.terminal?.close();
   }
 
-  async function save(enabled: boolean) {
+  async function save(preference: { enabled: boolean; version?: number }) {
     await mkdir(join(home, ".config", "relic"), { recursive: true });
-    await writeFile(file, JSON.stringify({ enabled }));
+    await writeFile(file, JSON.stringify(preference));
   }
+
+  const saved = () => Bun.file(file).json();
 
   test("nothing and no preference without a terminal, then the first run in one", async () => {
     await run("pipe");
@@ -87,7 +91,7 @@ describe("what a run sends", () => {
 
     await run("terminal");
     expect(requests).toBeGreaterThan(0);
-    expect(await Bun.file(file).json()).toEqual({ enabled: true });
+    expect(await saved()).toEqual({ enabled: true, version: 2 });
   });
 
   test("no first run in CI, where nobody reads the notice", async () => {
@@ -96,17 +100,47 @@ describe("what a run sends", () => {
     expect(existsSync(file)).toBe(false);
   });
 
-  test("events without a terminal once the preference is on", async () => {
-    await save(true);
+  test("events with and without a terminal once the preference is on", async () => {
+    await save({ enabled: true, version: 2 });
     await run("pipe");
     expect(requests).toBeGreaterThan(0);
+
+    requests = 0;
+    await run("terminal");
+    expect(requests).toBeGreaterThan(0);
+    expect(await saved()).toEqual({ enabled: true, version: 2 });
+  });
+
+  test("nothing when an earlier version had saved on, which a terminal turns off", async () => {
+    await save({ enabled: true });
+    await run("pipe");
+    await run("terminal", { CI: "true" });
+    expect(requests).toBe(0);
+    expect(await saved()).toEqual({ enabled: true });
+
+    await run("terminal");
+    expect(requests).toBe(0);
+    expect(await saved()).toEqual({ enabled: false, version: 2 });
+
+    await run("terminal");
+    await run("pipe");
+    expect(requests).toBe(0);
+    expect(await saved()).toEqual({ enabled: false, version: 2 });
+  });
+
+  test("nothing when an earlier version had saved off, which stays as it is", async () => {
+    await save({ enabled: false });
+    await run("terminal");
+    await run("pipe");
+    expect(requests).toBe(0);
+    expect(await saved()).toEqual({ enabled: false });
   });
 
   test("nothing when the preference or RELIC_TELEMETRY is off", async () => {
-    await save(false);
+    await save({ enabled: false, version: 2 });
     await run("terminal");
     await run("pipe");
-    await save(true);
+    await save({ enabled: true, version: 2 });
     await run("terminal", { RELIC_TELEMETRY: "false" });
     await run("pipe", { RELIC_TELEMETRY: "false" });
     expect(requests).toBe(0);

@@ -120,6 +120,8 @@ Each of the three commands takes `--json` and then prints `{ "enabled": true }` 
 
 The preference is stored in `~/.config/relic/telemetry.json`. The first run in a terminal shows a notice on stderr and saves the preference as on. A run whose stderr isn't a terminal, such as one started by an app or a script, and a run in CI show no notice, save nothing, and send nothing, so the notice still comes with the next run in a terminal.
 
+CLI 0.17.0 and earlier could save the preference as on without showing the notice, and the file doesn't say which version saved it. So a preference that CLI 0.18.0 or earlier saved as on is no longer used, and telemetry is off, also if you had run `relic telemetry enable` there. The next run in a terminal says so once, and `relic telemetry enable` turns telemetry on.
+
 <Tip>
   You can also set the `RELIC_TELEMETRY=false` environment variable to disable telemetry without
   modifying the config file. This is useful for CI or automation scripts.
@@ -133,10 +135,11 @@ For EU/EEA visitors, click "Reject" on the cookie consent banner. For all other 
 
 Telemetry is disabled automatically when any of these conditions are true:
 
-| Condition                   | How it's detected                                               |
-| --------------------------- | --------------------------------------------------------------- |
-| The notice wasn't shown yet | No preference is saved, because no run had a terminal on stderr |
-| CI environment              | `CI` environment variable is set                                |
-| Development mode            | `DEV=true` environment variable                                 |
-| User opted out              | `relic telemetry disable` or `RELIC_TELEMETRY=false`            |
-| No API key configured       | `RELIC_POSTHOG_KEY` is empty                                    |
+| Condition                         | How it's detected                                                                   |
+| --------------------------------- | ----------------------------------------------------------------------------------- |
+| The notice wasn't shown yet       | No preference is saved, because no run had a terminal on stderr                     |
+| CLI 0.18.0 or earlier saved it on | The saved preference has no `version`, and `relic telemetry enable` hasn't been run |
+| CI environment                    | `CI` environment variable is set                                                    |
+| Development mode                  | `DEV=true` environment variable                                                     |
+| User opted out                    | `relic telemetry disable` or `RELIC_TELEMETRY=false`                                |
+| No API key configured             | `RELIC_POSTHOG_KEY` is empty                                                        |

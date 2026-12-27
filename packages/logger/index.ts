@@ -4,10 +4,11 @@ import {
   getConfigDir,
   getLogsDir,
   getTelemetryPreference,
-  isFirstRun,
   type LoggerConfig,
   type LogLevel,
+  pendingTelemetryNotice,
   saveTelemetryPreference as savePreference,
+  TELEMETRY_TURNED_OFF_NOTICE,
 } from "./config";
 import { createConsoleReporter } from "./transports/console";
 import { clearLogFile, createFileReporter } from "./transports/file";
@@ -91,4 +92,10 @@ export function saveTelemetryPreference(enabled: boolean): void {
   if (config) config = getConfig();
 }
 
-export { getTelemetryPreference, isFirstRun, getConfigDir, getLogsDir };
+export {
+  getTelemetryPreference,
+  pendingTelemetryNotice,
+  TELEMETRY_TURNED_OFF_NOTICE,
+  getConfigDir,
+  getLogsDir,
+};

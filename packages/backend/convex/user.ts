@@ -11,6 +11,7 @@ import {
   requestUsageSync,
   toBillingCustomer,
 } from "./billing";
+import { canFindUser, NO_ACCOUNT_ID } from "./lib/access";
 import { betterAuthAdapter } from "./lib/betterAuthStore";
 import { findSuccessorShare, transferProject } from "./lib/deprovisioning";
 import { autumnApi } from "./lib/autumn";
@@ -23,6 +24,7 @@ import {
   loadUser,
 } from "./lib/data";
 import { createError, ErrorCode } from "./lib/errors";
+import { isEmailAddress } from "./lib/helpers";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedMutation, protectedQuery } from "./lib/middleware";
 import { findMemberPlan, listMemberOrganizationIds } from "./lib/organizations";
@@ -34,6 +36,9 @@ import { deletePreviewsForOwner, deletePreviewsForProject } from "./preview";
 import { sendEmail, sendEmailDirect } from "./resend";
 
 const log = createLogger("user");
+
+const MAX_ALLOWED_KEY_LOOKUPS = 100;
+const MAX_EMAIL_LENGTH = 320;
 
 export const getProPlan = protectedAction({
   args: { interval: v.optional(billingIntervalValidator) },
@@ -92,6 +97,7 @@ export const getCurrentUser = protectedQuery({
   },
 });
 
+/** Null also when the account exists but the caller may not find it. */
 export const getUserPublicKeyByEmail = protectedQuery({
   args: { email: v.string() },
   returns: v.union(v.object({ publicKey: v.string() }), v.null()),
@@ -102,7 +108,83 @@ export const getUserPublicKeyByEmail = protectedQuery({
     const user = await ctx.runQuery(components.betterAuth.user.loadUserByEmail, {
       email: args.email.trim(),
     });
-    return user?.publicKey ? { publicKey: user.publicKey } : null;
+    const canFind = await canFindUser(ctx, currentUser, user?._id ?? NO_ACCOUNT_ID);
+    return user?.publicKey && canFind ? { publicKey: user.publicKey } : null;
+  },
+});
+
+/**
+ * Lets the account with this email find the caller by email. It never looks up whether there is
+ * such an account, so it answers the same for every email. `hasKeys` is about the caller: without
+ * encryption keys nobody can share with them, whoever they allow.
+ */
+export const allowKeyLookup = protectedMutation({
+  args: { email: v.string() },
+  returns: v.object({ email: v.string(), hasKeys: v.boolean() }),
+  handler: async (ctx, args) => {
+    await checkRateLimit(ctx, "write");
+    const email = args.email.trim().toLowerCase();
+    if (email.length > MAX_EMAIL_LENGTH || !isEmailAddress(email)) {
+      createError({
+        code: ErrorCode.INVALID_ARGUMENTS,
+        message: "Invalid email address format",
+        severity: ErrorSeverity.Low,
+      });
+    }
+    const user = await loadUser(ctx, ctx.userId);
+    if (email === user.email.toLowerCase()) {
+      createError({
+        code: ErrorCode.INVALID_ARGUMENTS,
+        message: "This is your own email",
+        severity: ErrorSeverity.Low,
+      });
+    }
+
+    const allowed = await ctx.db
+      .query("allowedKeyLookup")
+      .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
+      .take(MAX_ALLOWED_KEY_LOOKUPS);
+    const hasKeys = !!user.publicKey;
+    if (allowed.some((row) => row.email === email)) return { email, hasKeys };
+    if (allowed.length >= MAX_ALLOWED_KEY_LOOKUPS) {
+      createError({
+        code: ErrorCode.RATE_LIMIT_EXCEEDED,
+        message: `You can allow at most ${MAX_ALLOWED_KEY_LOOKUPS} emails. Remove one first.`,
+        severity: ErrorSeverity.Low,
+        metadata: { limit: MAX_ALLOWED_KEY_LOOKUPS },
+      });
+    }
+    await ctx.db.insert("allowedKeyLookup", { userId: ctx.userId, email, createdAt: Date.now() });
+    return { email, hasKeys };
+  },
+});
+
+export const disallowKeyLookup = protectedMutation({
+  args: { email: v.string() },
+  returns: v.object({ removed: v.boolean() }),
+  handler: async (ctx, args) => {
+    await checkRateLimit(ctx, "write");
+    const row = await ctx.db
+      .query("allowedKeyLookup")
+      .withIndex("by_user_email", (q) =>
+        q.eq("userId", ctx.userId).eq("email", args.email.trim().toLowerCase()),
+      )
+      .first();
+    if (row) await ctx.db.delete(row._id);
+    return { removed: row !== null };
+  },
+});
+
+export const listAllowedKeyLookups = protectedQuery({
+  args: {},
+  returns: v.array(v.object({ email: v.string(), allowedAt: v.number() })),
+  handler: async (ctx) => {
+    const rows = await ctx.db
+      .query("allowedKeyLookup")
+      .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
+      .order("desc")
+      .take(MAX_ALLOWED_KEY_LOOKUPS);
+    return rows.map((row) => ({ email: row.email, allowedAt: row.createdAt }));
   },
 });
 
@@ -519,6 +601,13 @@ export const _cascadeDeleteUserData = internalMutation({
         .withIndex("by_user", (q) => q.eq("userId", userId))
         .take(budget);
       await deleteDocs(apiKeys);
+      if (budget <= 0) return await continueLater();
+
+      const allowedLookups = await ctx.db
+        .query("allowedKeyLookup")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .take(budget);
+      await deleteDocs(allowedLookups);
       if (budget <= 0) return await continueLater();
 
       const onboarding = await ctx.db

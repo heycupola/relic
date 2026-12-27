@@ -1,13 +1,23 @@
 /** @jsxImportSource @opentui/react */
-import { initLogger, isFirstRun, saveTelemetryPreference, trackEvent } from "@repo/logger";
+import {
+  initLogger,
+  pendingTelemetryNotice,
+  saveTelemetryPreference,
+  TELEMETRY_TURNED_OFF_NOTICE,
+  trackEvent,
+} from "@repo/logger";
 
 await initLogger();
 
-if (isFirstRun()) {
+const notice = pendingTelemetryNotice();
+if (notice === "first-run") {
   console.log(
     "Relic collects anonymous usage data to improve the product. Run `relic telemetry disable` to opt out.",
   );
   saveTelemetryPreference(true);
+} else if (notice === "turned-off") {
+  console.log(TELEMETRY_TURNED_OFF_NOTICE);
+  saveTelemetryPreference(false);
 }
 
 if (process.env.DEV === "true") {

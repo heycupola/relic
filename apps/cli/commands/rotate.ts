@@ -1,10 +1,5 @@
 import * as p from "@clack/prompts";
-import {
-  getPasswordFromStorage,
-  getUserKeyCacheDb,
-  hasPassword,
-  validateSession,
-} from "@repo/auth";
+import { getPasswordFromStorage, getUserKeyCacheDb, validateSession } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
 import { getApi, type ProtectedApi } from "../lib/api";
 import {
@@ -137,7 +132,7 @@ export default async function rotate(key: string, options: RotateCommandOptions)
     if (!session.isValid || session.isExpired) {
       throw new RotationError(NOT_LOGGED_IN_MESSAGE, { code: "AUTH" });
     }
-    if (!(await hasPassword()) || !(await getPasswordFromStorage())) {
+    if (!(await getPasswordFromStorage())) {
       throw new RotationError(NO_PASSWORD_MESSAGE, { code: "AUTH" });
     }
 

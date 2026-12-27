@@ -250,12 +250,42 @@ enum ProjectFixtures {
     static let account = Account(id: "user_1", email: "ada@example.com", name: "Ada", plan: "Pro", canWrite: true)
     static let organization = Organization(id: "org_1", name: "Acme", role: "owner")
 
+    static func waitingProject(_ id: String = "prj_9", _ name: String = "Billing", organization: String = "org_1",
+                               _ organizationName: String? = "Acme") -> WaitingProject {
+        WaitingProject(id: id, name: name, organization: ProjectOrganization(id: organization, name: organizationName))
+    }
+
+    static func access(_ id: String, isGranted: Bool, keys: [String] = ["API_KEY"], allKeys: Bool = false,
+                       environment: String = "production", folder: String? = nil, isFromMember: Bool = true,
+                       createdAt: Date = Date(timeIntervalSince1970: 1_699_999_000),
+                       endsAt: Date = Date(timeIntervalSince1970: 1_700_003_600), isMine: Bool = true) -> AccessRequest {
+        AccessRequest(id: id, isGranted: isGranted, isFromMember: isFromMember, environment: environment, folder: folder,
+                      keys: keys, allKeys: allKeys, requestedDuration: 3600, createdAt: createdAt, endsAt: endsAt,
+                      isMine: isMine)
+    }
+
     static let rotation = SecretRotation(status: .overdue, ageDays: 58, valueChangedAt: Date(timeIntervalSince1970: 0),
                                          rotateEveryDays: 30, policySource: .secret,
                                          dueAt: Date(timeIntervalSince1970: 86_400 * 30))
 
     static func report(_ keys: [String], in environment: String = "production") -> RotationReport {
         RotationReport(environments: [environment: Dictionary(uniqueKeysWithValues: keys.map { (SecretID(key: $0), rotation) })])
+    }
+
+    /// Two rows that can be restored, and one that can't.
+    static func comparison(canRestore: Bool = true, unchanged: Int = 3, version: Int = 2) -> TimelineComparison {
+        TimelineComparison(
+            projectID: "prj_1", environment: "production", at: Date(timeIntervalSince1970: 1_700_000_000), canRestore: canRestore,
+            unchanged: unchanged, rows: [
+                TimelineRow(id: 0, key: "API_KEY", status: .changed, changes: [.value], version: version, isRestorable: true),
+                TimelineRow(id: 1, key: "OLD_KEY", status: .removed, isDeleted: true, version: 1, isRestorable: true),
+                TimelineRow(id: 2, key: "NEW_KEY", status: .added, blocked: .wouldDelete),
+            ])
+    }
+
+    static func preview(_ name: String, expiresAt: Date = Date(timeIntervalSince1970: 1_700_086_400)) -> Preview {
+        Preview(name: name, source: "dev", keys: ["API_KEY"], expiresAt: expiresAt,
+                createdAt: Date(timeIntervalSince1970: 1_700_000_000))
     }
 
     static func history() -> SecretHistory {
@@ -275,14 +305,44 @@ actor MockProjectClient: ProjectClient {
     var tree: Result<ProjectTree, VaultError>
     var single: Result<Project, VaultError>?
     var secrets: Result<SecretList, VaultError>
+    /// By the environment's name, before `secrets`.
+    var secretsByEnvironment: [String: Result<SecretList, VaultError>] = [:]
     var report: Result<RotationReport, VaultError>
     var value: Result<RevealedSecret, VaultError> = .success(RevealedSecret(value: SecretValue("synthetic-value")))
     var versions: Result<SecretHistory, VaultError> = .success(ProjectFixtures.history())
     var versionValues: [Int: SecretValue] = [2: SecretValue("synthetic-new"), 1: SecretValue("synthetic-old")]
     var person: Result<Account, VaultError> = .success(ProjectFixtures.account)
     var organizations: Result<[Organization], VaultError> = .success([ProjectFixtures.organization])
+    var waitingProjectsFound: Result<[WaitingProject], VaultError> = .success([])
+    /// Not in `calls`: every load of the projects makes one beside it.
+    private(set) var waitingLookups = 0
+    /// The lookups that were cancelled before they answered.
+    private(set) var cancelledLookups = 0
+    var numbers: Result<PlanLimits, VaultError> = .success(PlanLimits(projects: .init(used: 1, limit: 3), shares: .init(used: 0, limit: 3)))
+    var people: Result<CollaboratorList, VaultError> = .success(CollaboratorList(collaborators: []))
+    var waitingMembers: Result<[WaitingMember], VaultError> = .success([])
+    var rotations: Result<[PendingRotation], VaultError> = .success([])
+    var access: Result<AccessList, VaultError> = .success(AccessList(requests: []))
+    var accounts: Result<ServiceAccountList, VaultError> = .success(ServiceAccountList(accounts: []))
+    var removalRotates = true
+    var allowed: Result<AllowedEmailList, VaultError> = .success(AllowedEmailList(emails: []))
+    var shares: Result<EnvironmentShareList, VaultError> = .success(EnvironmentShareList(ownKey: "ab12"))
+    var previewList: Result<PreviewList, VaultError> = .success(PreviewList())
+    var hasKeys = true
+    var plan: Result<ImportPlan, VaultError> = .success(ImportPlan(environment: "production", created: ["NEW_KEY"]))
+    var imported = ImportResult(created: 1)
+    var exported = ExportReport()
+    var comparison: Result<TimelineComparison, VaultError> = .success(ProjectFixtures.comparison())
+    var overrideEnd = Date(timeIntervalSince1970: 1_700_001_800)
     var changeError: VaultError?
     private(set) var calls: [String] = []
+    /// False is a CLI that asks for no consent.
+    var hasReviews = false
+    var reviewError: VaultError?
+    /// Changes the fields of what `reviewAccess` and the reviews of environment shares return.
+    var requestChanges: [String: String] = [:]
+    /// The reviews that came before a command. They aren't in `calls`, because they change nothing.
+    private(set) var reviews: [String] = []
     private var heldNames: Set<String> = []
     private var waiting: [String: CheckedContinuation<Void, Never>] = [:]
 
@@ -295,13 +355,39 @@ actor MockProjectClient: ProjectClient {
     func setTree(_ result: Result<ProjectTree, VaultError>) { tree = result }
     func setSingle(_ result: Result<Project, VaultError>?) { single = result }
     func setSecrets(_ result: Result<SecretList, VaultError>) { secrets = result }
+    func setSecrets(_ result: Result<SecretList, VaultError>, in environment: String) {
+        secretsByEnvironment[environment] = result
+    }
     func setReport(_ result: Result<RotationReport, VaultError>) { report = result }
     func setValue(_ result: Result<RevealedSecret, VaultError>) { value = result }
     func setVersions(_ result: Result<SecretHistory, VaultError>) { versions = result }
     func setAccount(_ result: Result<Account, VaultError>) { person = result }
     func setOrganizations(_ result: Result<[Organization], VaultError>) { organizations = result }
+    func setWaitingProjects(_ result: Result<[WaitingProject], VaultError>) { waitingProjectsFound = result }
+    func setLimits(_ result: Result<PlanLimits, VaultError>) { numbers = result }
+    func setPeople(_ result: Result<CollaboratorList, VaultError>) { people = result }
+    func setWaiting(_ result: Result<[WaitingMember], VaultError>) { waitingMembers = result }
+    func setRotations(_ result: Result<[PendingRotation], VaultError>) { rotations = result }
+    func setAccess(_ result: Result<AccessList, VaultError>) { access = result }
+    func setAccounts(_ result: Result<ServiceAccountList, VaultError>) { accounts = result }
+    func setAllowed(_ result: Result<AllowedEmailList, VaultError>) { allowed = result }
+    func setShares(_ result: Result<EnvironmentShareList, VaultError>) { shares = result }
+    func setPreviews(_ result: Result<PreviewList, VaultError>) { previewList = result }
+    func setPlan(_ result: Result<ImportPlan, VaultError>) { plan = result }
+    func setComparison(_ result: Result<TimelineComparison, VaultError>) { comparison = result }
+    func setExported(_ report: ExportReport) { exported = report }
+    func setHasKeys(_ hasKeys: Bool) { self.hasKeys = hasKeys }
+    func setRemovalRotates(_ rotates: Bool) { removalRotates = rotates }
     func setChangeError(_ error: VaultError?) { changeError = error }
-    func resetCalls() { calls = [] }
+    func setReviews(_ hasReviews: Bool, error: VaultError? = nil) {
+        self.hasReviews = hasReviews
+        reviewError = error
+    }
+    func setRequestChanges(_ changes: [String: String]) { requestChanges = changes }
+    func resetCalls() {
+        calls = []
+        reviews = []
+    }
 
     /// The next call whose text starts with `name` waits for `release(name)`.
     func hold(_ name: String) { heldNames.insert(name) }
@@ -310,6 +396,18 @@ actor MockProjectClient: ProjectClient {
 
     private func record(_ call: String) async {
         calls.append(call)
+        await waitIfHeld(call)
+    }
+
+    private func review(_ call: String, _ index: Int, _ changes: [String: Any]) async throws -> ConsentAction? {
+        reviews.append(call)
+        let error = reviewError, action = hasReviews ? ConsentFixtures.action(index, changes) : nil
+        await waitIfHeld("check \(call)")
+        if let error { throw error }
+        return action
+    }
+
+    private func waitIfHeld(_ call: String) async {
         guard let name = heldNames.first(where: call.hasPrefix) else { return }
         heldNames.remove(name)
         await withCheckedContinuation { waiting[name] = $0 }
@@ -328,6 +426,15 @@ actor MockProjectClient: ProjectClient {
         return try result.get()
     }
 
+    /// Hold it with "lookup".
+    func waitingProjects() async throws -> [WaitingProject] {
+        let result = waitingProjectsFound
+        waitingLookups += 1
+        await waitIfHeld("lookup")
+        if Task.isCancelled { cancelledLookups += 1 }
+        return try result.get()
+    }
+
     func loadProject(_ id: String) async throws -> Project {
         let result = single ?? tree.flatMap { tree in
             tree.projects.first { $0.id == id }.map { .success($0) } ?? .failure(.notFound(.project, detail: nil))
@@ -337,7 +444,7 @@ actor MockProjectClient: ProjectClient {
     }
 
     func listSecrets(in environment: EnvironmentAddress) async throws -> SecretList {
-        let result = secrets
+        let result = secretsByEnvironment[environment.environment] ?? secrets
         await record("secrets \(environment.environment)")
         return try result.get()
     }
@@ -379,9 +486,9 @@ actor MockProjectClient: ProjectClient {
         return try result.get()
     }
 
-    func setSecret(_ secret: SecretAddress, to value: SecretValue, scope: SecretScope?,
+    func setSecret(_ secret: SecretAddress, to value: SecretValue, scope: SecretScope?, type: SecretValueType?,
                    replacing: Bool) async throws -> SecretWriteResult {
-        try await change("\(replacing ? "replace" : "set") \(secret.folder ?? "")/\(secret.key)")
+        try await change("\(type.map { "\($0.rawValue) " } ?? "")" + "\(replacing ? "replace" : "set") \(secret.folder ?? "")/\(secret.key)")
         return .created
     }
 
@@ -403,6 +510,20 @@ actor MockProjectClient: ProjectClient {
         case .environment(let address): "environment \(address.environment)"
         }
         try await change("rotation \(name) \(days.map(String.init) ?? "none")")
+    }
+
+    private func name(of place: PlaceAddress, _ at: Date) -> String {
+        [place.environment, place.folder].compactMap { $0 }.joined(separator: "/") + " \(Int(at.timeIntervalSince1970))"
+    }
+
+    func timeline(of place: PlaceAddress, at: Date) async throws -> TimelineComparison {
+        let result = comparison
+        await record("timeline \(name(of: place, at))")
+        return try result.get()
+    }
+
+    func restoreTimeline(_ rows: [TimelineRow], of place: PlaceAddress, at: Date) async throws {
+        try await change("bring back \(name(of: place, at)) \(rows.map(\.key.exact).joined(separator: ","))")
     }
 
     func createEnvironment(named name: String, inProject projectID: String) async throws -> String {
@@ -449,6 +570,218 @@ actor MockProjectClient: ProjectClient {
 
     func setOrganizationAccess(_ access: OrganizationAccess, ofProject id: String) async throws {
         try await change("access project \(id) \(access.rawValue)")
+    }
+
+    func limits(forProject id: String?) async throws -> PlanLimits {
+        let result = numbers
+        await record("limits\(id.map { " \($0)" } ?? "")")
+        return try result.get()
+    }
+
+    func collaborators(ofProject id: String) async throws -> CollaboratorList {
+        let result = people
+        await record("people \(id)")
+        return try result.get()
+    }
+
+    func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember] {
+        let result = waitingMembers
+        await record("waiting \(id)")
+        return try result.get()
+    }
+
+    func allowedEmails() async throws -> AllowedEmailList {
+        let result = allowed
+        await record("allowed")
+        return try result.get()
+    }
+
+    func allowEmail(_ email: String) async throws -> AllowedEmailAnswer {
+        try await change("allow \(email)")
+        return AllowedEmailAnswer(email: email.trimmingCharacters(in: .whitespaces).lowercased(), hasKeys: hasKeys)
+    }
+
+    func disallowEmail(_ email: String) async throws { try await change("disallow \(email)") }
+
+    func environmentShares() async throws -> EnvironmentShareList {
+        let result = shares
+        await record("shares")
+        return try result.get()
+    }
+
+    /// There is no plain way to share, so this has a review also without `hasReviews`.
+    private func shareReview(_ call: String, _ index: Int, _ changes: [String: Any]) async throws -> ConsentAction.EnvironmentShare {
+        reviews.append(call)
+        let error = reviewError, action = ConsentFixtures.action(index, changes.merging(requestChanges) { $1 })
+        await waitIfHeld("check \(call)")
+        if let error { throw error }
+        switch action {
+        case .environmentShare(let share), .environmentRefresh(let share): return share
+        default: fatalError()
+        }
+    }
+
+    func reviewEnvironmentShare(of environment: EnvironmentAddress, id: String,
+                                with email: String) async throws -> ConsentAction.EnvironmentShare {
+        try await shareReview("share \(environment.environment) \(id) \(email)", 2, [
+            "projectId": environment.projectID, "environmentId": id, "environment": environment.environment,
+            "recipientEmail": email.lowercased(), "revision": 1,
+        ])
+    }
+
+    func reviewShareRefresh(_ id: String) async throws -> ConsentAction.EnvironmentShare {
+        try await shareReview("refresh \(id)", 3, ["shareId": id])
+    }
+
+    func shareEnvironment(with email: String, reviewed: ConsentAction.EnvironmentShare) async throws {
+        try await change("share \(reviewed.environment) \(email) consented \(reviewed.recipientEmail)")
+    }
+
+    func refreshShare(reviewed: ConsentAction.EnvironmentShare) async throws {
+        try await change("refresh \(reviewed.shareId ?? "-") consented")
+    }
+
+    func revokeShare(_ id: String) async throws { try await change("revoke share \(id)") }
+
+    func previews(ofProject id: String) async throws -> PreviewList {
+        let result = previewList
+        await record("previews \(id)")
+        return try result.get()
+    }
+
+    func createPreview(_ draft: PreviewDraft) async throws {
+        let place = [draft.place.environment, draft.place.folder].compactMap { $0 }.joined(separator: "/")
+        try await change("create preview \(draft.name) \(draft.place.projectID) \(place) "
+            + "\(draft.keys.joined(separator: ",")) \(draft.lifetime.rawValue)")
+    }
+
+    func deletePreview(named name: String, inProject id: String) async throws {
+        try await change("delete preview \(name) \(id)")
+    }
+
+    func pendingRotations() async throws -> [PendingRotation] {
+        let result = rotations
+        await record("rotations")
+        return try result.get()
+    }
+
+    func reviewCollaborator(_ email: String, role: CollaboratorRole?, inProject id: String) async throws -> ConsentAction.MemberAdd? {
+        // The CLI names the form of the address that found the account.
+        let action = try await review("add \(email) \(role?.rawValue ?? "none") \(id)", 5,
+                                      ["email": email.lowercased(), "role": role?.rawValue ?? "viewer", "projectId": id])
+        if case .memberAdd(let member)? = action { return member } else { return nil }
+    }
+
+    func addCollaborator(_ email: String, role: CollaboratorRole?, toProject id: String, priceConfirmed: Bool,
+                         reviewed: ConsentAction.MemberAdd?) async throws {
+        try await change("add \(email) \(role?.rawValue ?? "none") \(id)\(priceConfirmed ? " confirmed" : "")"
+            + (reviewed.map { " consented \($0.email)" } ?? ""))
+    }
+
+    func setRole(_ role: CollaboratorRole, ofCollaborator shareID: String, inProject id: String) async throws {
+        try await change("role \(shareID) \(role.rawValue)")
+    }
+
+    func removeCollaborator(_ shareID: String, fromProject id: String) async throws -> Bool {
+        try await change("remove \(shareID)")
+        return removalRotates
+    }
+
+    func reviewGiveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws -> ConsentAction.OrgApprove? {
+        // The row and the review both have the address as the account has it.
+        let member = ["userId": "usr_1", "email": email, "name": "Bob", "keyFingerprint": "ab12"]
+        let project: [String: Any] = ["projectId": id, "projectName": "Shop", "keyVersion": 2, "members": [member]]
+        let action = try await review("give \(email) \(id) \(organizationID)", 8, ["organizationId": organizationID, "projects": [project]])
+        if case .orgApprove(let approval)? = action { return approval } else { return nil }
+    }
+
+    func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String,
+                    reviewed: ConsentAction.OrgApprove?) async throws {
+        try await change("give \(email) \(id) \(organizationID)"
+            + (reviewed.map { " consented \($0.projects.flatMap(\.members).map(\.email).joined(separator: ","))" } ?? ""))
+    }
+
+    func rotateKey(ofProject id: String) async throws { try await change("rotate \(id)") }
+
+    func accessList(ofProject id: String) async throws -> AccessList {
+        let result = access
+        await record("access \(id)")
+        return try result.get()
+    }
+
+    func requestAccess(to secret: SecretAddress, allKeys: Bool, for duration: AccessDuration,
+                       reason: String) async throws -> AccessRequest {
+        try await change("request \(allKeys ? "all" : secret.key) \(duration.rawValue)")
+        return ProjectFixtures.access("acc_new", isGranted: false)
+    }
+
+    func reviewOverride(of secret: SecretAddress, environmentID: String, folderID: String?, allKeys: Bool,
+                        for duration: AccessDuration, reason: String) async throws -> ConsentAction.AccessOverride? {
+        let place = environmentID + (folderID.map { "/\($0)" } ?? "")
+        let action = try await review("override \(place) \(allKeys ? "all" : secret.key) \(duration.rawValue)", 7, [:])
+        if case .accessOverride(let override)? = action { return override } else { return nil }
+    }
+
+    func overrideProtection(of secret: SecretAddress, allKeys: Bool, for duration: AccessDuration, reason: String,
+                            reviewed: ConsentAction.AccessOverride?) async throws -> AccessRequest {
+        try await change("override \(allKeys ? "all" : secret.key) \(duration.rawValue)\(reviewed == nil ? "" : " consented")")
+        return ProjectFixtures.access("acc_new", isGranted: true, endsAt: overrideEnd)
+    }
+
+    func reviewAccess(_ id: String, for duration: AccessDuration?) async throws -> ConsentAction.AccessApprove {
+        try await change("review \(id) \(duration?.rawValue ?? "-")")
+        let changes = (["requestId": id, "durationMs": duration?.milliseconds ?? 1_800_000] as [String: Any]).merging(requestChanges) { $1 }
+        guard case .accessApprove(let request) = ConsentFixtures.action(1, changes) else { fatalError() }
+        return request
+    }
+
+    func approveAccess(_ review: ConsentAction.AccessApprove, for duration: AccessDuration?) async throws -> Date {
+        try await change("approve \(review.requestId) \(duration?.rawValue ?? "-")")
+        return overrideEnd
+    }
+
+    func denyAccess(_ id: String) async throws { try await change("deny \(id)") }
+    func revokeAccess(_ id: String) async throws { try await change("revoke \(id)") }
+
+    func reviewUnprotection(of environment: EnvironmentAddress, id: String) async throws -> ConsentAction.AccessUnprotect? {
+        let action = try await review("unprotect \(environment.environment) \(id)", 6, [:])
+        if case .accessUnprotect(let removal)? = action { return removal } else { return nil }
+    }
+
+    func setProtection(_ isProtected: Bool, of environment: EnvironmentAddress,
+                       reviewed: ConsentAction.AccessUnprotect?) async throws {
+        try await change("\(isProtected ? "protect" : "unprotect") \(environment.environment)\(reviewed == nil ? "" : " consented")")
+    }
+
+    func serviceAccounts(ofProject id: String) async throws -> ServiceAccountList {
+        let result = accounts
+        await record("service accounts \(id)")
+        return try result.get()
+    }
+
+    func importPlan(of path: String, into place: EnvironmentPlace) async throws -> ImportPlan {
+        let result = plan
+        await record("plan \(path) \(place.environmentID)\(place.folderID.map { "/\($0)" } ?? "")")
+        return try result.get()
+    }
+
+    func importSecrets(from path: String, into place: EnvironmentPlace, existing: ExistingSecrets?) async throws -> ImportResult {
+        try await change("import \(path) \(place.environmentID)\(place.folderID.map { "/\($0)" } ?? "") \(existing.map { "\($0)" } ?? "none")")
+        return imported
+    }
+
+    func exportSecrets(of place: EnvironmentPlace, as format: ExportFormat, to path: String, locations: Int) async throws -> ExportReport {
+        try await change("export \(place.environmentID)\(place.folderID.map { "/\($0)" } ?? "") \(format) \(path) \(locations)")
+        return exported
+    }
+
+    func createServiceAccount(_ new: NewServiceAccount, inProject id: String) async throws -> CreatedServiceAccount {
+        try await change("create account \(new.name)")
+        return CreatedServiceAccount(id: "sac_new", name: new.name, token: SecretValue("synthetic-token"))
+    }
+
+    func revokeServiceAccount(_ id: String, inProject projectID: String) async throws {
+        try await change("revoke account \(id)")
     }
 }
 
