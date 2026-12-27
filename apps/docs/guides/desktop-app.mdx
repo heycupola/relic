@@ -111,6 +111,14 @@ A restore never deletes a secret that was added later, never brings an old name 
 
 If you can only read a project, you can compare but not restore. See [Secret history](/guides/secret-history#compare-an-environment-with-an-earlier-time) for how Relic finds the earlier state.
 
+## Compare two environments
+
+Control-click an environment and choose **Compare…**, or use **Compare Environment…** in the **Project** menu. Choose the other environment next to **Compare with**. The list shows the secret names that only one of the two has, for example before you promote staging to production.
+
+Only names are compared, so the app reads no value and doesn't ask for Touch ID. A secret in a folder is compared with the folder of the same name in the other environment, and its row ends with the folder's name.
+
+In Terminal and in CI, `relic check --compare` compares the secrets outside of folders, or one folder with `--folder`. See [Comparing Environments](/guides/check#comparing-environments).
+
 ## Run a command in Terminal
 
 Control-click an environment or a folder and choose one of these. They are also in the **File** menu.
@@ -190,7 +198,7 @@ The environment's page lists the requests that wait and the grants that run. **A
 The app doesn't start your own programs, work in a repository, or sign in to another platform. Use Terminal for these:
 
 - `relic run`, `relic shell`, `relic connect`, `relic env run`, `relic env use`, and `relic access run`, which start your program. The app copies all but the last one for you.
-- [`relic init`](/guides/cli#relic-init), [`relic dev` and profiles](/guides/profiles), [`relic check`](/guides/check), and [`relic guard`](/guides/leak-guard), which work on the repository that you are in.
+- [`relic init`](/guides/cli#relic-init), [`relic dev` and profiles](/guides/profiles), [`relic check`](/guides/check), and [`relic guard`](/guides/leak-guard), which work on the repository that you are in. Comparing two environments is in the app.
 - [`relic push`](/guides/platform-sync), [`relic rotate`](/guides/automatic-rotation), [`relic scan`](/guides/cli#relic-scan), and [import from another secrets manager](/guides/importing), which use another platform's token or command-line tool.
 - [Asking for secrets](/guides/temporary-access#ask-an-owner-for-access) of a project that you aren't a member of.
 
@@ -202,7 +210,7 @@ Changing a role or **Every member**, moving a project, and taking access away do
 
 ## Update the CLI for all features
 
-Browsing projects, showing and copying values, adding, editing, and deleting secrets, comparing with an earlier time, listing previews, and managing collaborators work with CLI 0.16.1. You need CLI 0.17.0 or newer to:
+Browsing projects, showing and copying values, adding, editing, and deleting secrets, comparing with an earlier time or with another environment, listing previews, and managing collaborators work with CLI 0.16.1. You need CLI 0.17.0 or newer to:
 
 - restore a version or undo a delete
 - set or remove a rotation policy

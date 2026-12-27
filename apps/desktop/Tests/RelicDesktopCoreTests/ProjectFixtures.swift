@@ -305,6 +305,8 @@ actor MockProjectClient: ProjectClient {
     var tree: Result<ProjectTree, VaultError>
     var single: Result<Project, VaultError>?
     var secrets: Result<SecretList, VaultError>
+    /// By the environment's name, before `secrets`.
+    var secretsByEnvironment: [String: Result<SecretList, VaultError>] = [:]
     var report: Result<RotationReport, VaultError>
     var value: Result<RevealedSecret, VaultError> = .success(RevealedSecret(value: SecretValue("synthetic-value")))
     var versions: Result<SecretHistory, VaultError> = .success(ProjectFixtures.history())
@@ -353,6 +355,9 @@ actor MockProjectClient: ProjectClient {
     func setTree(_ result: Result<ProjectTree, VaultError>) { tree = result }
     func setSingle(_ result: Result<Project, VaultError>?) { single = result }
     func setSecrets(_ result: Result<SecretList, VaultError>) { secrets = result }
+    func setSecrets(_ result: Result<SecretList, VaultError>, in environment: String) {
+        secretsByEnvironment[environment] = result
+    }
     func setReport(_ result: Result<RotationReport, VaultError>) { report = result }
     func setValue(_ result: Result<RevealedSecret, VaultError>) { value = result }
     func setVersions(_ result: Result<SecretHistory, VaultError>) { versions = result }
@@ -439,7 +444,7 @@ actor MockProjectClient: ProjectClient {
     }
 
     func listSecrets(in environment: EnvironmentAddress) async throws -> SecretList {
-        let result = secrets
+        let result = secretsByEnvironment[environment.environment] ?? secrets
         await record("secrets \(environment.environment)")
         return try result.get()
     }

@@ -1406,6 +1406,26 @@ public final class ProjectStore {
                 (found.project, found.environment, folder))
     }
 
+    // MARK: Comparing environments
+
+    /// The secret names that only one of two environments of a project has. Both lists are loaded again, and
+    /// `contents` stays as it is. No value is read, so nobody is asked. Changes nothing.
+    public func compareSecrets(of id: ProjectEnvironment.ID,
+                               with other: ProjectEnvironment.ID) async throws -> EnvironmentComparison {
+        let base = try environmentAddress(id), compared = try environmentAddress(other)
+        guard id != other else { throw VaultError.invalidInput("Choose two different environments.") }
+        guard base.projectID == compared.projectID else {
+            throw VaultError.invalidInput("Choose two environments of the same project.")
+        }
+        return try await look { client in
+            async let baseList = client.listSecrets(in: base)
+            async let otherList = client.listSecrets(in: compared)
+            return EnvironmentComparison(base: try await baseList, other: try await otherList)
+        } reload: {
+            await self.reloadProject(base.projectID)
+        }
+    }
+
     // MARK: Changing environments and folders
 
     public func setRotationPolicy(ofEnvironment id: ProjectEnvironment.ID, everyDays days: Int?) async throws {

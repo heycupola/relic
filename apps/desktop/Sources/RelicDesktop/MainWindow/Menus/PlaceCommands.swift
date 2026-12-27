@@ -162,6 +162,14 @@ struct EnvironmentCommands {
         }
     }
 
+    /// Compares the names of its secrets with those of another environment of the project. It only reads, so it
+    /// may run beside a change.
+    func compare(_ title: String = "Compare…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: project.listedEnvironments.count > 1) {
+            environment.router.present(.compare(listed.id))
+        }
+    }
+
     var copyRun: MenuEntry {
         .copyRunCommand(for: address, in: project, with: environment.actions)
     }
@@ -204,8 +212,8 @@ struct EnvironmentCommands {
 
     /// The context menu of the environment's row in the sidebar.
     var contextMenu: [[MenuEntry]] {
-        [[newSecret, newFolder], [importSecrets, exportSecrets], [timeline(), share()], [copyRun, copyShell],
-         [rename(), rotationPolicy()], [delete()]]
+        [[newSecret, newFolder], [importSecrets, exportSecrets], [timeline(), compare(), share()],
+         [copyRun, copyShell], [rename(), rotationPolicy()], [delete()]]
     }
 
     /// The context menu of the environment's row in the project's list.
@@ -215,7 +223,7 @@ struct EnvironmentCommands {
 
     /// "More" on the environment's page. "Change…" stands beside the policy there.
     var moreMenu: [[MenuEntry]] {
-        [[showSecrets], [timeline(), share()], [copyRun, copyShell], [rename(), delete()]]
+        [[showSecrets], [timeline(), compare(), share()], [copyRun, copyShell], [rename(), delete()]]
     }
 }
 
