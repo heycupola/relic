@@ -56,11 +56,14 @@ final class FilePanels {
     private func present(_ panel: NSSavePanel, over window: NSWindow, then: @escaping @MainActor (URL?) -> Void) {
         openPanel = panel
         panel.beginSheetModal(for: window) { [weak self] response in
-            let url = response == .OK ? panel.url : nil
-            // The panel is still on the window here, and the next sheet would have to wait behind it.
-            panel.orderOut(nil)
-            self?.openPanel = nil
-            Task { @MainActor in then(url) }
+            // AppKit calls this on the main thread.
+            MainActor.assumeIsolated {
+                let url = response == .OK ? panel.url : nil
+                // The panel is still on the window here, and the next sheet would have to wait behind it.
+                panel.orderOut(nil)
+                self?.openPanel = nil
+                Task { @MainActor in then(url) }
+            }
         }
     }
 }
