@@ -58,6 +58,7 @@ Homebrew cask.
   - the telemetry switch in Settings
 - The CLI's own check of the app's question before a waiting member gets the project key needs
   a CLI newer than 0.18.0. **Give Access** works with older ones too.
+- **Allowed Emails…** needs a CLI newer than 0.18.0.
 
 ## Build, test, run
 
@@ -106,9 +107,9 @@ neither.
 - **Sign In** runs `relic login --json`. **Cancel**, a lock and quitting end the wait.
 - **Unlock** gives the master password to `relic password unlock`, which checks it and
   stores it, as it does in Terminal.
-- **Change Master Password…** and **Sign Out…** are in the **Relic Desktop** menu and in the
-  menu of the account at the bottom of the sidebar. Signing out signs `relic` out in Terminal
-  too.
+- **Change Master Password…**, **Allowed Emails…** and **Sign Out…** are in the **Relic
+  Desktop** menu and in the menu of the account at the bottom of the sidebar. Signing out signs
+  `relic` out in Terminal too.
 
 With a CLI that lacks one of these commands, the window names the command to run in Terminal
 and has **Reload**.
@@ -324,7 +325,8 @@ in the palette.
   revoking a grant or a service account, and removing a link. A collaborator's role,
   **Every member** and moving a project to an organization change what people may do and
   don't ask either: none of them hands out the project key or a token. A member gets the
-  key through Give Access, which asks.
+  key through Give Access, which asks. Allowing an email doesn't ask: it hands out no key, token
+  or value and lowers no protection, and the CLI runs the same command for a script.
 - **The CLI checks the question.** `access approve` and `vault reveal`, and with CLI 0.18.0
   or newer also `member add`, `access unprotect`, `access override` and `vault link`, and with a
   CLI newer than 0.18.0 also `org approve` (**Give Access**), don't run for a script: with
@@ -529,6 +531,9 @@ People:
 | `member add --json <consent> [--yes] [--role=<role>] --project=<id> -- <email>` | 195 s | 64 KiB |
 | `member role --json --project=<id> -- <share id> <role>` | 75 s | 64 KiB |
 | `member remove --json --yes --project=<id> -- <share id>` | 600 s | 64 KiB |
+| `member allowed --json` | 45 s | 1 MiB |
+| `member allow --json -- <email>` | 45 s | 64 KiB |
+| `member disallow --json -- <email>` | 45 s | 64 KiB |
 | `org waiting --json --org=<id>` | 75 s | 1 MiB |
 | `org rotations --json` | 45 s | 1 MiB |
 | `org approve --json <consent> --org=<id> --project=<id> -- <email>`, with `--yes` in its place on a CLI that has neither | 135 s | 64 KiB |
@@ -660,7 +665,8 @@ secure keyboard entry while a master password field has the keyboard; no typed p
 
 People: add a collaborator to a personal and to an organization's project, with the
 fingerprint compared against `relic env shares` on the other account; a price; an unknown
-email; a cancelled Touch ID; a role change; **Give Access**; remove a collaborator on a
+email; a cancelled Touch ID; a role change; **Give Access**; **Allowed Emails…** with no email
+and with more than fit, Return in the field, your own email, a removal, a lock; remove a collaborator on a
 large project, across a lock and with Quit; a key that waits for rotation.
 
 Protected environments: protect and unprotect; request, approve with another duration, deny,

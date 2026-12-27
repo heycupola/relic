@@ -71,6 +71,7 @@ public final class ProjectStore {
     public private(set) var people: [Project.ID: People] = [:]
     public private(set) var access: [Project.ID: Access] = [:]
     public private(set) var serviceAccounts: [Project.ID: ServiceAccounts] = [:]
+    public private(set) var allowedEmails = AllowedEmails()
     /// One change runs at a time, including the reload after it.
     public private(set) var isChanging = false
     /// Where a change is that asks for Touch ID or the login password. Nil for any other change.
@@ -141,6 +142,7 @@ public final class ProjectStore {
     @ObservationIgnored private var peopleTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var accessTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var serviceAccountTickets: [Project.ID: Int] = [:]
+    @ObservationIgnored private var allowedEmailsTicket: Int?
     /// One for each project, for the access that ends next.
     @ObservationIgnored private var accessTimers: [Project.ID: DelayTimer.Cancel] = [:]
     @ObservationIgnored private var unconfirmed: [Unconfirmed] = []
@@ -865,6 +867,62 @@ public final class ProjectStore {
         }, reload: reload)
     }
 
+    // MARK: Allowed emails
+
+    /// Loads the emails that may find this account, without the rows from before: the list can have changed in
+    /// Terminal or on another device. Call again after a failure to retry.
+    public func loadAllowedEmails() async {
+        guard vault.isUnlocked else { return }
+        allowedEmails = AllowedEmails()
+        await reloadAllowedEmails()
+    }
+
+    /// Keeps the rows until the new ones are here.
+    public func reloadAllowedEmails() async {
+        guard vault.isUnlocked else { return }
+        let ticket = takeTicket()
+        allowedEmailsTicket = ticket
+        if allowedEmails.state != .ready { allowedEmails.state = .loading }
+        allowedEmails.isRefreshing = true
+        do {
+            let list = try await unlockedClient().allowedEmails()
+            guard ticket == allowedEmailsTicket else { return }
+            allowedEmails = AllowedEmails(state: .ready, emails: list.emails, omitted: list.omitted)
+        } catch {
+            guard ticket == allowedEmailsTicket, let error = ownFailure(error) else { return }
+            allowedEmails = AllowedEmails(state: .failed(error))
+        }
+    }
+
+    public func closeAllowedEmails() {
+        allowedEmailsTicket = nil
+        allowedEmails = AllowedEmails()
+    }
+
+    /// Nothing asks for the list again once it is closed, also not a change that answers after that.
+    private func reloadOpenedAllowedEmails() async {
+        if allowedEmails.state != .idle { await reloadAllowedEmails() }
+    }
+
+    /// Lets the account with this email find this one. Asks nothing, because it hands out no key and no value.
+    /// Returns false when this account has no keys yet, so that nobody can share with it.
+    public func allowEmail(_ email: String) async throws -> Bool {
+        _ = try ProjectArguments.allowEmail(email)
+        return try await change { client in
+            try await client.allowEmail(email)
+        } reload: { _ in
+            await self.reloadOpenedAllowedEmails()
+        }
+    }
+
+    public func disallowEmail(_ email: AllowedEmail.ID) async throws {
+        try await change { client in
+            try await client.disallowEmail(email)
+        } reload: { _ in
+            await self.reloadOpenedAllowedEmails()
+        }
+    }
+
     // MARK: Service accounts
 
     /// Loads the service accounts of a project unless they are loaded or on their way. Call again after a
@@ -1280,6 +1338,7 @@ public final class ProjectStore {
         for id in people.keys { await reloadPeople(ofProject: id) }
         for id in access.keys { await reloadAccess(ofProject: id) }
         for id in serviceAccounts.keys { await reloadServiceAccounts(ofProject: id) }
+        await reloadOpenedAllowedEmails()
     }
 
     /// Drops what belongs to an environment or a project that is gone, and takes over new names.
@@ -1373,6 +1432,8 @@ public final class ProjectStore {
         accessTimers = [:]
         serviceAccounts = [:]
         serviceAccountTickets = [:]
+        allowedEmails = AllowedEmails()
+        allowedEmailsTicket = nil
         // Nobody has seen this one. It names a person, so it goes with the lists, and its question
         // stays: somebody who wasn't removed after all must not go unnoticed.
         if let unfinished {

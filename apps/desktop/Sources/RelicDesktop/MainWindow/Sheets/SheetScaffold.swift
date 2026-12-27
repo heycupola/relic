@@ -29,7 +29,8 @@ struct SheetScaffold<Rows: View>: View {
     let title: AttributedString
     /// Where the change happens, such as "shop-api · production".
     var place: String?
-    /// One control between the title and the rows that says which of two things the sheet does.
+    /// One control between the title and the rows, which stays there while the rows scroll. It says
+    /// which of two things the sheet does, or is the field of a sheet whose rows are a list.
     var accessory: AnyView?
     let slot: SheetSlot?
     /// The button at the leading bottom edge, such as "Open Dashboard".
@@ -37,6 +38,9 @@ struct SheetScaffold<Rows: View>: View {
     let action: SheetAction
     /// True while the sheet's command runs. The rows and "Cancel" are disabled until it has answered.
     let isRunning: Bool
+    /// False for rows with commands of their own: a button that shows dots isn't dimmed, and the
+    /// sheet disables the others itself.
+    var disablesRows = true
     /// "Back" in the second step of a sheet. The cancel key is then that step back.
     var cancelTitle = "Cancel"
     /// False for a sheet that can only be finished, such as one that shows a token once.
@@ -61,7 +65,7 @@ struct SheetScaffold<Rows: View>: View {
             }
             .formStyle(.grouped)
             .scrollContentBackground(.hidden)
-            .disabled(isRunning)
+            .disabled(isRunning && disablesRows)
 
             VStack(spacing: 14) {
                 SheetSlotView(slot: slot)

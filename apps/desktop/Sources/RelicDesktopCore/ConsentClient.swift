@@ -232,7 +232,8 @@ extension RelicCLIClient {
         let arguments = try ProjectArguments.giveAccess(to: email, projectID: id, organizationID: organizationID,
                                                         mode: .review)
         let sent = try ProjectArguments.email(email)
-        guard let action = try await review(arguments, timeout: limits.timeout(requests: 4)) else { return nil }
+        guard let action = try await review(arguments, timeout: limits.timeout(requests: 4), naming: Self.waitingRefusal)
+        else { return nil }
         // The CLI finds the member in any case, and names the address as the account has it. With a second
         // project or member the ticket would be for more than the row that was clicked.
         guard case .orgApprove(let approval) = action, Self.isSameText(approval.organizationId, organizationID),
@@ -277,7 +278,7 @@ extension RelicCLIClient {
     }
 
     /// By bytes. Swift's `==` calls two spellings of "é" equal, and they are two names.
-    private static func isSameText(_ left: String?, _ right: String?) -> Bool {
+    static func isSameText(_ left: String?, _ right: String?) -> Bool {
         left.map { Array($0.utf8) } == right.map { Array($0.utf8) }
     }
 }

@@ -64,6 +64,7 @@ final class WindowRouter {
         case newProject
         case moveProject(Project.ID)
         case changePassword
+        case allowedEmails
         case addCollaborator(Project.ID)
         case newServiceAccount(Project.ID)
         case approveAccess(AccessRequest.ID, in: Project.ID)

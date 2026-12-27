@@ -1,16 +1,20 @@
 import RelicDesktopCore
 
-/// The two commands of the account, as the account bar's menu and the Relic Desktop menu offer
-/// them. Both wait while another change runs.
+/// The three commands of the account, as the account bar's menu and the Relic Desktop menu offer
+/// them. All wait while another change runs.
 @MainActor
 struct SessionCommands {
     let environment: AppEnvironment
 
-    /// The sheet is attached to the split view, so the command needs the lists. A CLI without a
-    /// session couldn't change the password either.
     var changePassword: MenuEntry {
-        MenuEntry(title: "Change Master Password…", isEnabled: environment.showsLists && environment.isSessionFree) {
+        MenuEntry(title: "Change Master Password…", isEnabled: canOpenSheet) {
             environment.router.present(.changePassword)
+        }
+    }
+
+    var allowedEmails: MenuEntry {
+        MenuEntry(title: "Allowed Emails…", isEnabled: canOpenSheet) {
+            environment.router.present(.allowedEmails)
         }
     }
 
@@ -18,6 +22,12 @@ struct SessionCommands {
         MenuEntry(title: "Sign Out…", isEnabled: canSignOut && environment.isSessionFree) {
             environment.actions.askToSignOut()
         }
+    }
+
+    /// A sheet is attached to the split view, so its command needs the lists. A CLI without a
+    /// session couldn't do either of the two.
+    private var canOpenSheet: Bool {
+        environment.showsLists && environment.isSessionFree
     }
 
     /// In every phase after the first run, also in front of a full-window state: a person in

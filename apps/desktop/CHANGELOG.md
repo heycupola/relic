@@ -15,6 +15,7 @@
 - New Secret has a Type: text, number, or true or false.
 - New Project and Add Collaborator say when everything your plan includes is used.
 - Touch ID or your Mac password is asked each time for a new collaborator or service account, access given to a waiting member, an approved request, a removed or overridden protection, and a linked vault field.
+- Allowed Emails, in the account's menu, lists who can find your account by email. Allow or remove an email there. This needs a CLI newer than 0.18.0.
 - With a CLI newer than 0.18.0, the CLI itself checks that you confirmed Give Access in the app.
 - Settings has a switch for the Relic CLI's anonymous usage data. Commands that the app runs are never counted. The switch needs CLI 0.18.0 or newer.
 - When an agent asks to run a reviewed command, the approval window lists the keys it is limited to and says that only the exit status goes back.

@@ -221,6 +221,16 @@ enum ProjectArguments {
         ["member", "remove", "--json", "--yes", "--project=\(try reference(projectID))", "--", try reference(share)]
     }
 
+    static let allowedEmails = ["member", "allowed", "--json"]
+
+    static func allowEmail(_ email: String) throws(VaultError) -> [String] {
+        ["member", "allow", "--json", "--", try self.email(email)]
+    }
+
+    static func disallowEmail(_ email: String) throws(VaultError) -> [String] {
+        ["member", "disallow", "--json", "--", try self.email(email)]
+    }
+
     static func waitingMembers(organizationID: String) throws(VaultError) -> [String] {
         ["org", "waiting", "--json", "--org=\(try reference(organizationID))"]
     }

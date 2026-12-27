@@ -339,7 +339,10 @@ struct ConsentCommandTests {
             (3, Self.refusal("invalid_option", taken), .linkWouldReplace(variable: "GITHUB_TOKEN", place: "Development/Caf\u{E9}")),
             (3, Self.refusal("invalid_option", "No such field."), .invalidInput("No such field.")),
             (4, Self.refusal("invalid_option", "Not ready to approve: bob@example.test. Check `relic org waiting`."),
-             .commandFailed(status: 1, detail: "Not ready to approve: bob@example.test. Check `relic org waiting`.")),
+             .notFound(.waitingMember, detail: nil)),
+            // Another sentence or another code is shown as the CLI wrote it.
+            (4, Self.refusal("invalid_option", "Nobody is ready: bob@example.test."), .commandFailed(status: 1, detail: "Nobody is ready: bob@example.test.")),
+            (4, Self.refusal("failed", "Not ready to approve: bob@example.test."), .commandFailed(status: 1, detail: "Not ready to approve: bob@example.test.")),
             (4, Self.refusal("permission_denied", "Only a manager."), .readOnly(detail: "Only a manager.")),
         ]
         for (index, result, error) in cases {

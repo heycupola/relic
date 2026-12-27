@@ -398,6 +398,25 @@ struct ConsentStoreTests {
         #expect(prompt.calls == 1)
     }
 
+    /// The row was old. Both ways load the people again, and the title over the sentence names the person.
+    @Test func aMemberWhoCantGetTheKeyLeavesTheList() async throws {
+        let gone = VaultError.notFound(.waitingMember, detail: nil), prompt = MockAuthenticator()
+        #expect(gone.brief == "They are no longer waiting, or have no master password yet.")
+        #expect(gone.saysListsAreOld)
+        let setup = await Setup(authenticator: prompt, inOrganization: true), store = setup.store
+        for isFromReview in [true, false] {
+            await setup.client.setWaiting(.success([WaitingMember(projectID: "prj_1", email: "bob@example.test", canApprove: true)]))
+            await store.reloadPeople(ofProject: "prj_1")
+            #expect(store.people["prj_1"]?.waiting.count == 1)
+            await setup.client.setWaiting(.success([]))
+            await setup.client.setReviews(isFromReview, error: isFromReview ? gone : nil)
+            await setup.client.setChangeError(isFromReview ? nil : gone)
+            await #expect(throws: gone) { try await store.giveAccess(to: "bob@example.test", in: "prj_1") }
+            #expect(store.people["prj_1"]?.waiting.isEmpty == true)
+            #expect(prompt.calls == (isFromReview ? 0 : 1))
+        }
+    }
+
     @Test func aLockEndsGivingAccessBeforeTheRun() async throws {
         let prompt = HeldAuthenticator()
         let setup = await Setup(authenticator: prompt, inOrganization: true), store = setup.store

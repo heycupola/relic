@@ -86,6 +86,10 @@ struct SharingClientTests {
          ["member", "remove", "--json", "--yes", "--project=prj_1", "--", "shr_1"], 600),
         ({ try await $0.giveAccess(to: odd, inProject: "prj_1", ofOrganization: "org_1") },
          ["org", "approve", "--json", "--yes", "--org=org_1", "--project=prj_1", "--", odd], 135),
+        ({ _ = try await $0.allowedEmails() }, ["member", "allowed", "--json"], 45),
+        ({ _ = try await $0.allowEmail(" Noor@example.test ") }, ["member", "allow", "--json", "--", "Noor@example.test"], 45),
+        ({ _ = try await $0.allowEmail(odd) }, ["member", "allow", "--json", "--", odd], 45),
+        ({ try await $0.disallowEmail("--json@example.test") }, ["member", "disallow", "--json", "--", "--json@example.test"], 45),
         ({ try await $0.rotateKey(ofProject: "prj_1") }, ["org", "rotate", "--json", "--yes", "--", "prj_1"], 600),
         ({ _ = try await $0.accessList(ofProject: "prj_1") }, ["access", "list", "--json", "--project=prj_1"], 75),
         ({ try await $0.setProtection(true, of: production) },
@@ -135,6 +139,9 @@ struct SharingClientTests {
         { try await $0.addCollaborator(" ", role: nil, toProject: "prj_1", priceConfirmed: false) },
         { try await $0.addCollaborator("a@b", role: .admin, toProject: "prj_1", priceConfirmed: false) },
         { try await $0.giveAccess(to: "", inProject: "prj_1", ofOrganization: "org_1") },
+        { _ = try await $0.allowEmail("noor") },
+        { _ = try await $0.allowEmail(" ") },
+        { try await $0.disallowEmail("a@b\nc") },
         { try await $0.setRole(.viewer, ofCollaborator: "", inProject: "prj_1") },
         { _ = try await $0.requestAccess(to: root, allKeys: false, for: .h1, reason: "a\nb") },
         { _ = try await $0.requestAccess(to: root, allKeys: false, for: .h1, reason: String(repeating: "x", count: 201)) },
@@ -178,6 +185,18 @@ struct SharingClientTests {
         ({ try await $0.giveAccess(to: "a@b", inProject: "prj_1", ofOrganization: "org_1") },
          #"{"status":"approved","projects":[{"id":"prj_1","name":"x","members":["a@b"]}]}"#,
          #"{"status":"approved","projects":[]}"#),
+        ({
+            let hasKeys = try await $0.allowEmail(" Noor@Example.test ")
+            #expect(hasKeys)
+        },
+         #"{"status":"allowed","email":"noor@example.test","hasKeys":true}"#, #"{"status":"allowed","email":"noor@example.test"}"#),
+        ({ _ = try await $0.allowEmail("jos\u{E9}@example.test") },
+         #"{"status":"allowed","email":"jos\u00e9@example.test","hasKeys":false}"#,
+         #"{"status":"allowed","email":"jose\u0301@example.test","hasKeys":false}"#),
+        ({ _ = try await $0.allowEmail("a@b") },
+         #"{"status":"allowed","email":"a@b","hasKeys":true}"#, #"{"status":"removed","email":"a@b","hasKeys":true}"#),
+        ({ try await $0.disallowEmail("a@b") }, #"{"status":"removed","email":"a@b"}"#, #"{"status":"removed","email":"a@c"}"#),
+        ({ try await $0.disallowEmail("a@b") }, #"{"status":"removed","email":"a@b"}"#, #"{"status":"allowed","email":"a@b"}"#),
         ({ try await $0.rotateKey(ofProject: "prj_1") },
          #"{"status":"rotated","project":{"id":"prj_1","name":"x"}}"#, #"{"status":"rotated","project":{"id":"prj_2","name":"x"}}"#),
         ({ try await $0.denyAccess("acc_1") }, #"{"id":"acc_1","status":"denied"}"#, #"{"id":"acc_1","status":"pending"}"#),
@@ -282,6 +301,30 @@ struct SharingClientTests {
         }
     }
 
+    @Test func aRefusedEmailIsSaidInTheSheet() async throws {
+        for (code, sentence) in [("invalid_option", "This is your own email"), ("invalid_option", "Enter a valid email address."),
+                                 ("limit_reached", "You can allow at most 100 emails. Remove one first.")] {
+            await #expect(throws: VaultError.invalidInput(sentence)) {
+                _ = try await refusing(code, sentence, extra: code == "limit_reached" ? #","limit":100"# : "").allowEmail("a@b")
+            }
+        }
+        #expect(try await answering(#"{"status":"allowed","email":"a@b","hasKeys":false}"#).0.allowEmail("a@b") == false)
+        let gone = VaultError.notFound(.allowedEmail, detail: nil)
+        await #expect(throws: gone) {
+            try await refusing("item_not_found", "a@b is not in your list. Check `relic member allowed`.").disallowEmail("a@b")
+        }
+        #expect(gone.saysListsAreOld)
+        #expect(gone.brief == "This email was already removed.")
+        #expect(AllowedEmail.canBeSent(" a@b ") && !AllowedEmail.canBeSent("a") && !AllowedEmail.canBeSent(" "))
+    }
+
+    @Test func aCLIWithoutAllowedEmailsIsTooOld() async {
+        let calls: [Call] = [{ _ = try await $0.allowedEmails() }, { _ = try await $0.allowEmail("a@b") }, { try await $0.disallowEmail("a@b") }]
+        for call in calls {
+            await #expect(throws: VaultError.unsupportedCLI) { try await call(refusing("invalid_option", "Unknown command: allowed")) }
+        }
+    }
+
     @Test func aRequestThatIsNoLongerOpenSaysSo() async {
         for (code, sentence) in [("request_not_found", "Access request not found"), ("failed", "Access request not found"),
                                  ("request_closed", "This request is already approved")] {
@@ -346,6 +389,27 @@ struct SharingClientTests {
         #expect(partial.collaborators.first { $0.id == "shr_1" }?.name == nil)
         await #expect(throws: VaultError.invalidOutput) {
             _ = try await answering(SharingFixtures.members).0.collaborators(ofProject: "prj_2")
+        }
+    }
+
+    @Test func readsAllowedEmails() async throws {
+        func row(_ email: String, _ day: String = "2026-12-25") -> String { #"{"email":"\#(email)","allowedAt":"\#(day)T12:00:00.000Z"}"# }
+        func list(_ rows: String...) -> String { #"{"allowed":[\#(rows.joined(separator: ","))]}"# }
+        // In the CLI's order, and each once.
+        let all = try await answering(list(row("noor@example.test"), row("alice@example.test", "2026-01-31"), row("noor@example.test"))).0.allowedEmails()
+        #expect(all == AllowedEmailList(emails: [AllowedEmail(email: "noor@example.test", allowedAt: Date(timeIntervalSince1970: 1_798_200_000)),
+                                                 AllowedEmail(email: "alice@example.test", allowedAt: Date(timeIntervalSince1970: 1_769_860_800))]))
+        #expect(try await answering(list()).0.allowedEmails() == AllowedEmailList(emails: []))
+        // One that would look like another on screen, or that the app couldn't send back, is counted and not shown.
+        let odd = [row(#"b\u202eob@example.test"#), row(#"a\n@example.test"#), row(" a@b"), row("nobody"), row("a@b", "yesterday"),
+                   #"{"email":"a@b"}"#, #"{"email":7,"allowedAt":"2026-12-25T12:00:00.000Z"}"#, "7"]
+        let partial = try await answering(#"{"allowed":[\#((odd + [row("dana@example.test")]).joined(separator: ","))]}"#).0.allowedEmails()
+        #expect(partial.emails.map(\.email) == ["dana@example.test"])
+        #expect(partial.omitted == odd.count)
+        let tooMany = #"{"allowed":[\#((0...AllowedEmailDecoder.maxEmails).map { row("a\($0)@example.test") }.joined(separator: ","))]}"#
+        let tooLarge = list(row("a@b")) + String(repeating: " ", count: 1024 * 1024)
+        for wrong in ["", "[]", "{}", #"{"allowed":{}}"#, #"{"allowed":null}"#, #"{"allowed":[7]}"#, tooMany, tooLarge] {
+            await #expect(throws: VaultError.invalidOutput) { _ = try await answering(wrong).0.allowedEmails() }
         }
     }
 

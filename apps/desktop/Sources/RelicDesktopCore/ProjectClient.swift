@@ -66,6 +66,12 @@ public protocol ProjectClient: Sendable {
     /// Nil asks for the account alone.
     func limits(forProject id: String?) async throws -> PlanLimits
     func collaborators(ofProject id: String) async throws -> CollaboratorList
+    /// The emails whose accounts may find this one.
+    func allowedEmails() async throws -> AllowedEmailList
+    /// Hands out no key and no value. Returns false when this account has no keys yet, so that nobody can
+    /// share with it.
+    func allowEmail(_ email: String) async throws -> Bool
+    func disallowEmail(_ email: String) async throws
     /// Of all projects of the organization.
     func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember]
     /// Of all projects that the person may rotate.
@@ -435,10 +441,41 @@ extension RelicCLIClient: ProjectClient {
         let arguments = try ProjectArguments.giveAccess(to: email, projectID: id, organizationID: organizationID,
                                                         mode: action == nil ? .plain : .desktop)
         let report = try changeReport(try await change(
-            arguments, for: action.map(ConsentAction.orgApprove), requests: 4, formCodes: []))
+            arguments, for: action.map(ConsentAction.orgApprove), requests: 4, formCodes: [], naming: Self.waitingRefusal))
         // A project that matches nothing is a success without projects.
         guard report.status == "approved", let project = report.projects?.first(where: { $0.id == id }),
               project.members.contains(where: { Self.isSameEmail($0, email) })
+        else { throw VaultError.outcomeUnknown }
+    }
+
+    /// The refusal of `org approve` for a member who can't get the key. Only the sentence's start tells it from
+    /// the other uses of the code. With another sentence it is shown as the CLI wrote it.
+    static func waitingRefusal(_ error: ErrorBody) -> VaultError? {
+        error.code == "invalid_option" && error.message.hasPrefix("Not ready to approve")
+            ? .notFound(.waitingMember, detail: nil) : nil
+    }
+
+    public func allowedEmails() async throws -> AllowedEmailList {
+        let maxBytes = limits.peopleOutputLimit
+        let output = try await read(ProjectArguments.allowedEmails, timeout: limits.timeout(requests: 1), outputLimit: maxBytes)
+        return try decoded { try AllowedEmailDecoder.decode(output, maxBytes: maxBytes) }
+    }
+
+    public func allowEmail(_ email: String) async throws -> Bool {
+        let arguments = try ProjectArguments.allowEmail(email), sent = try ProjectArguments.email(email)
+        let report = try await report(formCodes: Self.formCodes.union(["limit_reached"])) {
+            try await execute(arguments: arguments, input: nil, timeout: limits.timeout(requests: 1),
+                              outputLimit: limits.changeOutputLimit)
+        }
+        guard report.status == "allowed", Self.isSameText(report.email, sent.lowercased()), let hasKeys = report.hasKeys
+        else { throw VaultError.outcomeUnknown }
+        return hasKeys
+    }
+
+    public func disallowEmail(_ email: String) async throws {
+        let arguments = try ProjectArguments.disallowEmail(email), sent = try ProjectArguments.email(email)
+        let report = try await looking(for: .allowedEmail) { try await change(arguments, requests: 1) }
+        guard report.status == "removed", Self.isSameText(report.email, sent.lowercased())
         else { throw VaultError.outcomeUnknown }
     }
 
@@ -668,6 +705,7 @@ struct ChangeReport: Decodable {
     let rotateEveryDays: Double?
     let valueType: String?
     let email: String?
+    let hasKeys: Bool?
     let member: Member?
     let rotated: Bool?
     let project: Reference?

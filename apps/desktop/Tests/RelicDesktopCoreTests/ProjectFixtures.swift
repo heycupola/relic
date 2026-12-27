@@ -297,6 +297,8 @@ actor MockProjectClient: ProjectClient {
     var access: Result<AccessList, VaultError> = .success(AccessList(requests: []))
     var accounts: Result<ServiceAccountList, VaultError> = .success(ServiceAccountList(accounts: []))
     var removalRotates = true
+    var allowed: Result<AllowedEmailList, VaultError> = .success(AllowedEmailList(emails: []))
+    var hasKeys = true
     var overrideEnd = Date(timeIntervalSince1970: 1_700_001_800)
     var changeError: VaultError?
     private(set) var calls: [String] = []
@@ -330,6 +332,8 @@ actor MockProjectClient: ProjectClient {
     func setRotations(_ result: Result<[PendingRotation], VaultError>) { rotations = result }
     func setAccess(_ result: Result<AccessList, VaultError>) { access = result }
     func setAccounts(_ result: Result<ServiceAccountList, VaultError>) { accounts = result }
+    func setAllowed(_ result: Result<AllowedEmailList, VaultError>) { allowed = result }
+    func setHasKeys(_ hasKeys: Bool) { self.hasKeys = hasKeys }
     func setRemovalRotates(_ rotates: Bool) { removalRotates = rotates }
     func setChangeError(_ error: VaultError?) { changeError = error }
     func setReviews(_ hasReviews: Bool, error: VaultError? = nil) {
@@ -519,6 +523,19 @@ actor MockProjectClient: ProjectClient {
         await record("waiting \(id)")
         return try result.get()
     }
+
+    func allowedEmails() async throws -> AllowedEmailList {
+        let result = allowed
+        await record("allowed")
+        return try result.get()
+    }
+
+    func allowEmail(_ email: String) async throws -> Bool {
+        try await change("allow \(email)")
+        return hasKeys
+    }
+
+    func disallowEmail(_ email: String) async throws { try await change("disallow \(email)") }
 
     func pendingRotations() async throws -> [PendingRotation] {
         let result = rotations

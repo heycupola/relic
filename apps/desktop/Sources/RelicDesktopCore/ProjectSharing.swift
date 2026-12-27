@@ -29,6 +29,15 @@ extension ProjectStore {
         public internal(set) var omitted = 0
     }
 
+    /// The emails that may find this account. Not about a project.
+    public struct AllowedEmails: Equatable, Sendable {
+        public internal(set) var state: LoadState = .idle
+        public internal(set) var isRefreshing = false
+        public internal(set) var emails: [AllowedEmail] = []
+        /// Rows the app couldn't read.
+        public internal(set) var omitted = 0
+    }
+
     public struct ServiceAccounts: Equatable, Sendable {
         public internal(set) var state: LoadState = .idle
         public internal(set) var isRefreshing = false

@@ -114,6 +114,9 @@ struct SharingStoreTests {
         try await setup.store.denyAccess("acc_1", in: "prj_1")
         try await setup.store.revokeAccess("acc_1", in: "prj_1")
         try await setup.store.revokeServiceAccount("sac_1", in: "prj_1")
+        // Allowing an email takes nothing away. It hands out nothing either.
+        _ = try await setup.store.allowEmail("noor@example.test")
+        try await setup.store.disallowEmail("noor@example.test")
         #expect(prompt.calls == 0)
         #expect(setup.store.guarded == nil)
     }
@@ -534,6 +537,147 @@ struct SharingStoreTests {
         setup.store.copyToken(created.token)
         #expect(setup.clipboard.written.count == 1)
         #expect(setup.store.serviceAccounts.isEmpty)
+    }
+
+    // MARK: Allowed emails
+
+    @Test func allowedEmailsAreLoadedAfterEveryChange() async throws {
+        let setup = await Setup(), store = setup.store
+        let noor = AllowedEmail(email: "noor@example.test", allowedAt: start), dana = AllowedEmail(email: "dana@example.test", allowedAt: start)
+        #expect(store.allowedEmails.state == .idle)
+        await setup.client.hold("allowed")
+        let loading = Task { await store.loadAllowedEmails() }
+        await setup.holding("allowed")
+        #expect(store.allowedEmails.state == .loading)
+        await setup.client.release("allowed")
+        await loading.value
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails(state: .ready))
+
+        await setup.client.setAllowed(.success(AllowedEmailList(emails: [noor], omitted: 1)))
+        #expect(try await store.allowEmail(" Noor@example.test ") == true)
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails(state: .ready, emails: [noor], omitted: 1))
+        await setup.client.setHasKeys(false)
+        await setup.client.setAllowed(.success(AllowedEmailList(emails: [dana, noor])))
+        #expect(try await store.allowEmail("dana@example.test") == false)
+
+        // The rows stay until the new ones are here.
+        await setup.client.setAllowed(.success(AllowedEmailList(emails: [dana])))
+        await setup.client.hold("allowed")
+        let removing = Task { try await store.disallowEmail("noor@example.test") }
+        await setup.holding("allowed")
+        #expect(store.allowedEmails.emails == [dana, noor])
+        #expect(store.allowedEmails.isRefreshing)
+        #expect(store.isChanging)
+        #expect(store.guarded == nil)
+        await #expect(throws: VaultError.busy) { _ = try await store.allowEmail("a@b") }
+        await #expect(throws: VaultError.busy) { try await store.disallowEmail("dana@example.test") }
+        await setup.client.release("allowed")
+        try await removing.value
+        #expect(store.allowedEmails.emails == [dana])
+        #expect(await setup.calls == ["allowed", "allow  Noor@example.test ", "allowed", "allow dana@example.test", "allowed",
+                                      "disallow noor@example.test", "allowed"])
+
+        // Opened again, it starts without the rows from before.
+        await setup.client.hold("allowed")
+        let again = Task { await store.loadAllowedEmails() }
+        await setup.holding("allowed")
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails(state: .loading, isRefreshing: true))
+        await setup.client.release("allowed")
+        await again.value
+        #expect(store.allowedEmails.emails == [dana])
+    }
+
+    @Test func aRefusedEmailLoadsTheListOnlyWhenItIsOld() async throws {
+        let setup = await Setup(), store = setup.store
+        await store.loadAllowedEmails()
+        await setup.client.resetCalls()
+        await #expect(throws: VaultError.invalidInput("Enter an email address.")) { _ = try await store.allowEmail("noor") }
+        #expect(await setup.calls.isEmpty)
+        let own = VaultError.invalidInput("This is your own email")
+        await setup.client.setChangeError(own)
+        await #expect(throws: own) { _ = try await store.allowEmail("sam@example.test") }
+        #expect(await setup.calls == ["allow sam@example.test"])
+        for error in [VaultError.notFound(.allowedEmail, detail: nil), .outcomeUnknown] {
+            await setup.client.resetCalls()
+            await setup.client.setChangeError(error)
+            await #expect(throws: error) { try await store.disallowEmail("noor@example.test") }
+            #expect(await setup.calls == ["disallow noor@example.test", "allowed"])
+        }
+        await setup.client.setAllowed(.failure(.unsupportedCLI))
+        await store.loadAllowedEmails()
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails(state: .failed(.unsupportedCLI)))
+        await setup.client.setAllowed(.failure(.signedOut(detail: nil)))
+        await store.loadAllowedEmails()
+        #expect(setup.vault.phase == .failed(.signedOut(detail: nil)))
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails())
+    }
+
+    /// A change that a lock interrupted loads everything that is open again.
+    @Test(arguments: [false, true]) func aClosedListIsNotLoadedAgain(isClosed: Bool) async throws {
+        let setup = await Setup(), store = setup.store
+        await setup.client.setAllowed(.success(AllowedEmailList(emails: [AllowedEmail(email: "noor@example.test", allowedAt: start)])))
+        await setup.client.hold("allow a@b")
+        let change = Task { try await store.allowEmail("a@b") }
+        await setup.holding("allow a@b")
+        setup.vault.lock()
+        await setup.vault.unlock()
+        await store.loadProjects()
+        await store.loadAllowedEmails()
+        #expect(store.allowedEmails.emails.count == 1)
+        if isClosed { store.closeAllowedEmails() }
+        await setup.client.resetCalls()
+        await setup.client.release("allow a@b")
+        await #expect(throws: VaultError.locked) { _ = try await change.value }
+        let calls = await setup.calls
+        #expect(calls.contains("projects"))
+        #expect(calls.contains("allowed") == !isClosed)
+        #expect(store.allowedEmails.emails.isEmpty == isClosed)
+    }
+
+    @Test func aLateAnswerDoesNotOpenTheListAgain() async throws {
+        let setup = await Setup(), store = setup.store
+        await setup.client.setAllowed(.success(AllowedEmailList(emails: [AllowedEmail(email: "noor@example.test", allowedAt: start)])))
+        await setup.client.hold("allowed")
+        let late = Task { await store.loadAllowedEmails() }
+        await setup.holding("allowed")
+        store.closeAllowedEmails()
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails())
+        await setup.client.release("allowed")
+        await late.value
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails())
+
+        // Nor does a change that was still running.
+        await store.loadAllowedEmails()
+        await setup.client.hold("disallow noor@example.test")
+        let change = Task { try await store.disallowEmail("noor@example.test") }
+        await setup.holding("disallow noor@example.test")
+        store.closeAllowedEmails()
+        await setup.client.resetCalls()
+        await setup.client.release("disallow noor@example.test")
+        try await change.value
+        #expect(await setup.calls.isEmpty)
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails())
+    }
+
+    @Test func aLockForgetsTheAllowedEmails() async throws {
+        let setup = await Setup(), store = setup.store
+        await setup.client.setAllowed(.success(AllowedEmailList(emails: [AllowedEmail(email: "noor@example.test", allowedAt: start)])))
+        await store.loadAllowedEmails()
+        #expect(store.allowedEmails.emails.count == 1)
+        await setup.client.hold("allowed")
+        let late = Task { await store.reloadAllowedEmails() }
+        await setup.holding("allowed")
+        setup.vault.lock()
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails())
+        await setup.client.release("allowed")
+        await late.value
+        #expect(store.allowedEmails == ProjectStore.AllowedEmails())
+        await setup.client.resetCalls()
+        await store.loadAllowedEmails()
+        await #expect(throws: VaultError.locked) { _ = try await store.allowEmail("a@b") }
+        await #expect(throws: VaultError.locked) { try await store.disallowEmail("a@b") }
+        #expect(await setup.calls.isEmpty)
+        #expect(store.allowedEmails.state == .idle)
     }
 
     // MARK: Around it

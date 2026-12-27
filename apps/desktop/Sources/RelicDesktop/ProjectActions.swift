@@ -26,6 +26,8 @@ final class ProjectActions {
         case removingCollaborator(Collaborator.ID)
         case rotatingKey(Project.ID)
         case revokingServiceAccount(ServiceAccount.ID)
+        case allowingEmail
+        case disallowingEmail(AllowedEmail.ID)
         /// Protecting an environment, and removing its protection.
         case settingProtection(ProjectEnvironment.ID)
         case denyingAccess(AccessRequest.ID)

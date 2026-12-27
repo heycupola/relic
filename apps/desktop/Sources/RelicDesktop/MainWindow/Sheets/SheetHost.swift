@@ -14,6 +14,8 @@ struct SheetHost: View {
         case newProject
         case move(Project)
         case changePassword
+        /// With the email of the account that is signed in. Nil while the CLI hasn't said it.
+        case allowedEmails(account: String?)
         /// With what the page knew when the sheet opened: the plan's numbers and who is there already.
         case addCollaborator(Project, seats: PlanLimits.Count?, known: Set<String>)
         case newServiceAccount(Project)
@@ -77,6 +79,8 @@ struct SheetHost: View {
             MoveProjectSheet(environment: environment, project: project)
         case .changePassword:
             ChangePasswordSheet(environment: environment)
+        case .allowedEmails(let account):
+            AllowedEmailsSheet(environment: environment, account: account)
         case .addCollaborator(let project, let seats, let known):
             AddCollaboratorSheet(environment: environment, project: project, seats: seats, known: known)
         case .newServiceAccount(let project):
@@ -117,6 +121,8 @@ struct SheetHost: View {
             designed = MoveProjectSheet.size
         case .changePassword:
             designed = ChangePasswordSheet.size
+        case .allowedEmails:
+            designed = AllowedEmailsSheet.size
         case .addCollaborator(let project, _, _):
             designed = AddCollaboratorSheet.size(of: project)
         case .newServiceAccount:
@@ -180,6 +186,8 @@ struct SheetHost: View {
             return .move(project)
         case .changePassword:
             return .changePassword
+        case .allowedEmails:
+            return .allowedEmails(account: projects.account?.email)
         case .addCollaborator(let id):
             guard let project = projects.project(id) else { return .nothing }
             let people = projects.people[id]

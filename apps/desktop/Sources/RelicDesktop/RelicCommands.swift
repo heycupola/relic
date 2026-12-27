@@ -91,7 +91,7 @@ private struct LockMenuItem: View {
     }
 }
 
-/// The account's two commands, the same as in the account bar's menu. They are here too because
+/// The account's three commands, the same as in the account bar's menu. They are here too because
 /// a full-window state has no account bar.
 private struct SessionMenuItems: View {
     let environment: AppEnvironment
@@ -99,6 +99,7 @@ private struct SessionMenuItems: View {
     var body: some View {
         let session = SessionCommands(environment: environment)
         MenuBarItem(environment: environment, title: session.changePassword.title, entry: session.changePassword)
+        MenuBarItem(environment: environment, title: session.allowedEmails.title, entry: session.allowedEmails)
         MenuBarItem(environment: environment, title: session.signOut.title, entry: session.signOut)
     }
 }

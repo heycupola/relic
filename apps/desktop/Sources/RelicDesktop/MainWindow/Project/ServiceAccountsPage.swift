@@ -69,7 +69,7 @@ struct ServiceAccountsPage: View {
         case .failed(.unsupportedCLI)?:
             // An older CLI has these commands without `--json`. The app can't know that before it
             // asks, and asking again would change nothing, so the row has no "Try Again".
-            outdatedRow
+            OutdatedCLIRow()
         case .failed(let error)?:
             FailureBox(title: "Service accounts didn’t load", message: error.brief, fillsRow: true) {
                 let projectID = project.id
@@ -81,21 +81,6 @@ struct ServiceAccountsPage: View {
             SkeletonRow(upper: 96, lower: 204)
             SkeletonRow(upper: 134, lower: 216)
         }
-    }
-
-    private var outdatedRow: some View {
-        let error = VaultError.unsupportedCLI
-        return VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: error.title)
-                .font(RelicTheme.labelFont)
-                .foregroundStyle(Color.primary)
-            Text(verbatim: error.brief)
-                .font(RelicTheme.metaFont)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-        .accessibilityElement(children: .combine)
     }
 }
 
