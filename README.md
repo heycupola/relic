@@ -23,6 +23,10 @@
 </p>
 
 <p align="center">
+  <a href="https://docs.withrelic.com/guides/desktop-app"><img src="./apps/docs/assets/desktop-window-dark.png" alt="A project in the Relic Mac app" width="800"></a>
+</p>
+
+<p align="center">
   <a href="https://docs.withrelic.com/guides/web-vault"><img src="./apps/docs/assets/web-vault-dark.png" alt="A project in the web vault" width="396"></a>
   <a href="https://docs.withrelic.com/guides/raycast"><img src="./apps/docs/assets/raycast-search-secrets.webp" alt="Relic in Raycast" width="396"></a>
 </p>

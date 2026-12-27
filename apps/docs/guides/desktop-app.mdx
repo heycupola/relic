@@ -6,8 +6,9 @@ keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "env
 
 Relic Desktop is a small macOS app (macOS 14 or later) with a main window, a menu bar icon and a command palette. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
 
-<Frame caption="The palette lists vault items by name, with expiry and link counts. Values never appear.">
-  <img src="/assets/desktop-palette.png" alt="Relic Desktop palette listing personal vault items" />
+<Frame>
+  <img className="block dark:hidden" src="/assets/desktop-window-light.png" alt="Relic Desktop window with a project environment, its secrets, and a masked value" />
+  <img className="hidden dark:block" src="/assets/desktop-window-dark.png" alt="Relic Desktop window with a project environment, its secrets, and a masked value" />
 </Frame>
 
 ## Install
@@ -237,6 +238,11 @@ You need CLI 0.18.0 or newer to sign in from the window, to create a first maste
 
 Press **⌃⌥R** to open the palette from anywhere, or click the menu bar icon. It finds vault items. Type to search, and press **↩** to copy the selected item's reference.
 
+<Frame caption="The palette lists vault items by name, with their expiry. Values never appear.">
+  <img className="block dark:hidden" src="/assets/desktop-palette-light.png" alt="Relic Desktop palette listing personal vault items" />
+  <img className="hidden dark:block" src="/assets/desktop-palette-dark.png" alt="Relic Desktop palette listing personal vault items" />
+</Frame>
+
 These shortcuts work in the window and in the palette:
 
 | Keys | Action |
@@ -281,7 +287,8 @@ These work in the window:
 When an AI agent asks [`relic mcp`](/development/mcp) to run a command that needs approval, the request appears in a Relic panel. It shows the exact command, working directory, environment, and key names. Choose **Allow once**, **Allow for session**, or **Deny**. Allowing always asks for Touch ID or your Mac password first, and the agent never sees the decision step.
 
 <Frame caption="An agent asked to run a migration against production. Nothing is decrypted until you allow it.">
-  <img src="/assets/desktop-approval.png" alt="Approval panel showing the command, key names, and environment" />
+  <img className="block dark:hidden" src="/assets/desktop-approval-light.png" alt="Approval panel showing the command, key names, and environment" />
+  <img className="hidden dark:block" src="/assets/desktop-approval-dark.png" alt="Approval panel showing the command, key names, and environment" />
 </Frame>
 
 If the app isn't running, the CLI falls back to its usual approval prompt.
