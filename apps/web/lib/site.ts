@@ -85,7 +85,7 @@ export const SITE_FAQS = [
   {
     question: "How do I install Relic?",
     answer:
-      "Install the CLI with curl, Homebrew, npm, Bun, or PowerShell, then run relic login. The VS Code and Cursor extension is on the Visual Studio Marketplace and Open VSX. Docs cover the web vault, Chrome extension, and macOS menu bar app.",
+      "Install the CLI with curl, Homebrew, npm, Bun, or PowerShell, then run relic login. The VS Code and Cursor extension is on the Visual Studio Marketplace and Open VSX. Docs cover the web vault, Chrome extension, and Mac app.",
   },
   {
     question: "Is Relic open source?",

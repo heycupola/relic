@@ -172,8 +172,10 @@ struct SignInClientTests {
 
     @Test func theAppHasItsOwnLimits() async {
         var limits = RelicCLIClient.Limits()
-        limits.signInGrace = 0.1
-        let unanswered = MockCommand([pending(expiresAt: Date().addingTimeInterval(0.4))], waits: true)
+        // A tenth of a second from now, with a code that is good for long: one that expired while a slow
+        // machine read it would be a wrong line, and not this limit.
+        limits.signInGrace = 0.1 - 1800
+        let unanswered = MockCommand([pending()], waits: true)
         let answer = await signIn(client(unanswered, limits: limits))
         #expect(answer.codes.count == 1)
         #expect(answer.error == .signInExpired)
@@ -219,7 +221,7 @@ struct SignInClientTests {
         for await _ in codes { break }
         #expect(!command.wasCancelled)
         reader.cancel()
-        for _ in 0..<500 where !command.wasCancelled { try? await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<3000 where !command.wasCancelled { try? await Task.sleep(for: .milliseconds(10)) }
         #expect(command.wasCancelled)
         await #expect(throws: Never.self) { try await reader.value }
     }

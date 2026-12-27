@@ -47,7 +47,7 @@ const FEATURES = [
   "MCP for coding agents with key checks and locally approved, status-only runs",
   "Direct secret sync to Vercel, Cloudflare Workers, GitHub Actions, and Fly.io",
   "Leak guard pre-commit hooks, secret history, rollback, and key rotation",
-  "CLI, TUI, web vault, VS Code / Cursor extension, Chrome extension, and macOS menu bar app",
+  "CLI, TUI, web vault, VS Code / Cursor extension, Chrome extension, and Mac app",
   "Protected environments with second-member approval and break-glass overrides",
   "SSO and SCIM provisioning for Okta and Microsoft Entra ID",
   "Automatic credential rotation for Stripe, AWS, and PostgreSQL",

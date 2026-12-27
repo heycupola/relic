@@ -14,7 +14,7 @@ export const AGENTS_UPDATED = "2026-12-20";
 export const DOWNLOAD_TITLE = "Download Relic";
 export const DOWNLOAD_DESCRIPTION =
   "Install the Relic CLI on macOS, Linux, or Windows, and get the Mac app and the VS Code, Cursor, and Chrome extensions.";
-export const DOWNLOAD_UPDATED = "2026-12-23";
+export const DOWNLOAD_UPDATED = "2026-12-27";
 export const ENTERPRISE_TITLE = "Relic for organizations";
 export const ENTERPRISE_DESCRIPTION =
   "Run Relic on a dedicated instance, in your own cloud, or on your own servers, with end-to-end encryption, SSO, SCIM, and audit logs.";

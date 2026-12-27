@@ -1,7 +1,7 @@
 {
   "download.nav": "Downloaden",
   "download.title": "Relic downloaden",
-  "download.description": "Gebruik Relic vanuit je terminal, menubalk, editor of browser.",
+  "download.description": "Gebruik Relic vanuit je terminal, Mac, editor of browser.",
   "download.first": "Begin hier. De Mac-app en beide extensies werken via de CLI.",
   "download.cliText": "Bewerk geheimen in de terminal.",
   "download.release": "Release-opmerkingen {version}",

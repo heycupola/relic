@@ -1,7 +1,7 @@
 {
   "download.nav": "Letöltés",
   "download.title": "A Relic letöltése",
-  "download.description": "Használd a Relicet a terminálból, a menüsorból, a szerkesztőből vagy a böngészőből.",
+  "download.description": "Használd a Relicet a terminálból, a Macről, a szerkesztőből vagy a böngészőből.",
   "download.first": "Kezdd itt. A Mac-alkalmazás és mindkét bővítmény a CLI-n keresztül működik.",
   "download.cliText": "Szerkeszd a titkokat a terminálban.",
   "download.release": "{version} kiadási megjegyzések",

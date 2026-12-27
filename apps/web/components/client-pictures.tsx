@@ -1,14 +1,5 @@
 import { cn } from "@repo/ui/lib/utils";
-import {
-  BatteryFull,
-  Eye,
-  KeyRound,
-  LockKeyhole,
-  Puzzle,
-  Search,
-  UserRound,
-  Wifi,
-} from "lucide-react";
+import { Box, Eye, KeyRound, LockKeyhole, Puzzle, UserRound } from "lucide-react";
 import type { ReactNode } from "react";
 
 // Small stills of the real clients. They do not move, and each one has a single accent.
@@ -88,34 +79,45 @@ export function TerminalPicture({ className }: PictureProps) {
   );
 }
 
-export function MenuBarPicture({ className }: PictureProps) {
-  const row = "flex h-7 items-center gap-2 px-2.5";
+export function MacPicture({ className }: PictureProps) {
+  const row = "flex h-[1.625rem] items-center gap-1.5 px-2.5";
   return (
     <Picture className={className}>
-      <div className="flex h-6 items-center gap-2 border-b border-border bg-background ps-3 pe-2.5">
-        <b className="me-auto font-semibold">Finder</b>
-        <span className="grid h-full w-6 place-items-center bg-foreground/10">
-          <Mark />
-        </span>
-        <Wifi className={icon} />
-        <BatteryFull className="size-3.5 shrink-0" />
-        9:41
-      </div>
-      <Window className="end-2.5 top-7 w-44 max-w-[calc(100%-1.25rem)]">
-        <p className={cn("flex h-7 items-center gap-2 border-b border-border px-2.5", muted)}>
-          <Search className={icon} /> Search credentials
-        </p>
-        <p className={cn(row, "bg-electric-ink/10")}>
-          <KeyRound className={cn(icon, "text-ink")} /> Stripe live
-        </p>
-        <p className={row}>
-          <KeyRound className={cn(icon, muted)} /> OpenAI API
-        </p>
-        <p className={row}>
-          <UserRound className={cn(icon, muted)} /> GitHub
-        </p>
+      <Window className="inset-x-3 top-3 grid @min-[14rem]:grid-cols-[5.5rem_minmax(0,1fr)]">
+        <div className="border-e border-border bg-muted/50 @max-[14rem]:hidden">
+          <WindowButtons />
+          <p className={cn(row, muted)}>
+            <KeyRound className={icon} /> API Keys
+          </p>
+          <p className={cn(row, muted)}>
+            <UserRound className={icon} /> Logins
+          </p>
+          <p className={cn(row, "bg-foreground/10")}>
+            <Box className={cn(icon, muted)} /> shop
+          </p>
+        </div>
+        <div>
+          <WindowButtons className="@min-[14rem]:invisible" />
+          <ul className="font-mono">
+            {["DATABASE_URL", "REDIS_URL", "SESSION_SECRET", "SENTRY_DSN"].map((name, index) => (
+              <li key={name} className={cn(row, index === 1 && "bg-electric-ink/10")}>
+                {name}
+              </li>
+            ))}
+          </ul>
+        </div>
       </Window>
     </Picture>
+  );
+}
+
+function WindowButtons({ className }: PictureProps) {
+  return (
+    <span className={cn("flex h-6 items-center gap-1 px-2.5", className)}>
+      {["close", "minimize", "zoom"].map((name) => (
+        <span key={name} className="size-1.5 rounded-full bg-foreground/20" />
+      ))}
+    </span>
   );
 }
 
