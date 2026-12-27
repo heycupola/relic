@@ -745,27 +745,52 @@ Decrypt an environment on your device and write it out, for a backup or a move t
 relic export -e <environment> [options]
 ```
 
-| Flag                | Description                                                        |
-| ------------------- | ------------------------------------------------------------------ |
-| `-e, --environment` | Environment name (required)                                        |
-| `-f, --folder`      | Export one folder                                                  |
-| `-s, --scope`       | Scope filter: `client`, `server`, or `shared`                      |
-| `-p, --project`     | Project ID (defaults to `relic.toml` or `RELIC_PROJECT_ID`)        |
-| `-o, --output`      | Write to a file instead of stdout                                  |
-| `--grant`           | Use a specific approved access grant for a protected environment   |
-| `--json`            | Output a JSON array with the type, scope, and folder of each secret |
-| `-y, --yes`         | Skip the prompts before printing to a terminal or replacing a file |
+| Flag                | Description                                                                   |
+| ------------------- | ----------------------------------------------------------------------------- |
+| `-e, --environment` | Environment name (required)                                                   |
+| `-f, --folder`      | Export one folder                                                             |
+| `-s, --scope`       | Scope filter: `client`, `server`, or `shared`                                 |
+| `-p, --project`     | Project ID (defaults to `relic.toml` or `RELIC_PROJECT_ID`)                   |
+| `-o, --output`      | Write to a file instead of stdout                                             |
+| `--grant`           | Use a specific approved access grant for a protected environment              |
+| `--format`          | File format: `env` or `json` (default: `env`)                                 |
+| `--json`            | With `--format`, print the result as JSON. Alone, the same as `--format json` |
+| `-y, --yes`         | Skip the prompts before printing to a terminal or replacing a file            |
 
 ```bash
 relic export -e production -o production.env
-relic export -e production --folder database --json
+relic export -e production --folder database --format json
 ```
+
+The JSON format is an array with the key, value, type, scope, and folder of each secret.
+
+For a script, combine `--format` and `--json`. This needs `--output`, and it never asks: an existing file is replaced only with `--yes`.
+
+```bash
+relic export -e production --format env -o production.env --json
+```
+
+```json
+{
+  "status": "exported",
+  "projectId": "proj_abc123",
+  "environment": "production",
+  "folder": null,
+  "format": "env",
+  "output": "/home/alice/app/production.env",
+  "count": 12,
+  "warnings": []
+}
+```
+
+`folder` is `null` without `--folder`. `count` is the number of secrets in the file. `warnings` holds the sentences that are otherwise printed on stderr, such as the one about a key that appears more than once. A failure is printed as an [error](#json-output).
 
 <Warning>
   The output is plain text. Files are created so that only your user can read them, but they are not
   encrypted. Delete them when you no longer need them, and never commit them.
 </Warning>
 
+- With `--output`, values are written to that file only, never to a temporary file.
 - The dotenv output can be read back with `relic import`. Folders appear as comments, so to keep folders, export and import them one at a time with `--folder`.
 - [References](/guides/secret-references) such as `${{ shared.DATABASE_URL }}` are written as they are stored, not resolved.
 - If the same key exists in more than one folder, Relic warns you, because most tools keep only the last one.
@@ -938,7 +963,7 @@ relic secrets -e development --json
 
 ```json
 {
-  "projectId": "jx7abc123",
+  "projectId": "proj_abc123",
   "environment": "development",
   "folder": null,
   "folders": ["database"],
@@ -1022,7 +1047,7 @@ relic secrets get DATABASE_URL -e production -f database --json
 
 ```json
 {
-  "projectId": "jx7abc123",
+  "projectId": "proj_abc123",
   "environment": "development",
   "folder": "database",
   "key": "DATABASE_URL",
@@ -1078,7 +1103,7 @@ relic secrets scope DATABASE_URL server -e production -f database --json
 ```json
 {
   "status": "updated",
-  "projectId": "jx7abc123",
+  "projectId": "proj_abc123",
   "environment": "production",
   "folder": "database",
   "key": "DATABASE_URL",

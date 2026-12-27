@@ -1,6 +1,5 @@
-import { randomUUID } from "node:crypto";
-import { lstat, rename, rm, writeFile } from "node:fs/promises";
-import { basename, dirname, join, resolve } from "node:path";
+import { lstat, rm, writeFile } from "node:fs/promises";
+import { resolve } from "node:path";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
 import type { Folder, ProtectedApi, Secret } from "../lib/api";
@@ -28,9 +27,12 @@ export interface ExportOptions {
   project?: string;
   output?: string;
   grant?: string;
+  format?: string;
   json?: boolean;
   yes?: boolean;
 }
+
+type ExportFormat = "env" | "json";
 
 export interface ExportedSecret {
   key: string;
@@ -42,7 +44,10 @@ export interface ExportedSecret {
 
 export interface ExportFiles {
   exists(path: string): Promise<boolean>;
-  /** Replaces the file in one step, readable only by the current user. */
+  /**
+   * Removes what is at the path and creates the file, readable only by the current user. The
+   * content is never in another file, and a failed write leaves no part of it.
+   */
   writePrivate(path: string, content: string): Promise<void>;
 }
 
@@ -61,13 +66,13 @@ const files: ExportFiles = {
     }
   },
   writePrivate: async (path, content) => {
-    // A new file gets 0600 even when the file it replaces was readable by others.
-    const temporary = join(dirname(path), `.${basename(path)}.${randomUUID()}.tmp`);
+    // A file that exists would keep its mode, and a link would be followed.
+    await rm(path, { force: true });
     try {
-      await writeFile(temporary, content, { mode: 0o600, flag: "wx" });
-      await rename(temporary, path);
+      await writeFile(path, content, { mode: 0o600, flag: "wx" });
     } catch (err) {
-      await rm(temporary, { force: true });
+      // With EEXIST the file at the path is someone else's.
+      if ((err as NodeJS.ErrnoException).code !== "EEXIST") await rm(path, { force: true });
       throw err;
     }
   },
@@ -112,6 +117,15 @@ function repeatedKeys(secrets: readonly ExportedSecret[]): string[] {
     seen.add(key);
   }
   return [...repeated].sort();
+}
+
+function parseFormat(format?: string): ExportFormat | undefined {
+  if (format === undefined) return undefined;
+  const normalized = format.toLowerCase();
+  if (normalized !== "env" && normalized !== "json") {
+    throw new SecretsCommandError("--format must be: env or json", "invalid_option");
+  }
+  return normalized;
 }
 
 async function fetchSecrets(
@@ -166,10 +180,19 @@ export async function exportCommand(
   deps: ExportDeps = createExportDeps(),
 ): Promise<void> {
   const json = !!options.json;
+  // Alone, --json is the file format. Only with --format does it ask for a result document.
+  const printsResult = json && options.format !== undefined;
   const spinner = ora({ text: "Checking authentication...", isSilent: json }).start();
   try {
     const scope = parseScope(options.scope);
+    const format = parseFormat(options.format) ?? (json ? "json" : "env");
     const path = options.output === undefined ? undefined : resolve(options.output);
+    if (printsResult && path === undefined) {
+      throw new SecretsCommandError(
+        "With --format, --json prints the result and needs --output <file>.",
+        "invalid_option",
+      );
+    }
     await requireSession(deps);
     const projectId = await requireProjectId(deps, options.project);
     const api = deps.api();
@@ -187,7 +210,7 @@ export async function exportCommand(
           : undefined;
     if (question && !options.yes) {
       spinner.stop();
-      if (!deps.terminal.stdinIsTTY) {
+      if (printsResult || !deps.terminal.stdinIsTTY) {
         throw new SecretsCommandError(
           "Confirmation required. Re-run with --yes in non-interactive shells.",
           "invalid_option",
@@ -216,26 +239,45 @@ export async function exportCommand(
     });
     spinner.stop();
 
+    const warnings: string[] = [];
     if (oneLocation && !target.folder && target.data.folders.length > 0) {
-      ui.err.warn(
+      warnings.push(
         "Folders were not exported. In a protected environment, export each folder with --folder.",
       );
     }
-    const repeated = json ? [] : repeatedKeys(secrets);
+    const repeated = format === "json" ? [] : repeatedKeys(secrets);
     if (repeated.length > 0) {
-      ui.err.warn(
-        `These keys appear more than once, and most tools keep only the last: ${repeated.join(", ")}. Use --folder or --json to keep them apart.`,
+      warnings.push(
+        `These keys appear more than once, and most tools keep only the last: ${repeated.join(", ")}. Use --folder or --format json to keep them apart.`,
       );
     }
 
+    if (!printsResult) {
+      for (const warning of warnings) ui.err.warn(warning);
+    }
+
     if (path !== undefined) {
-      const content = json ? `${JSON.stringify(secrets, null, 2)}\n` : formatDotenv(secrets);
+      const content =
+        format === "json" ? `${JSON.stringify(secrets, null, 2)}\n` : formatDotenv(secrets);
       await deps.files.writePrivate(path, content);
-      ui.err.ok(
-        `Exported ${ui.plural(secrets.length, "secret")} from "${target.location}" to "${options.output}"`,
-      );
-      ui.err.detail("The file is not encrypted. Delete it when you no longer need it.");
-    } else if (json) {
+      if (printsResult) {
+        printJson({
+          status: "exported",
+          projectId,
+          environment: target.environment.name,
+          folder: target.folder?.name ?? null,
+          format,
+          output: path,
+          count: secrets.length,
+          warnings,
+        });
+      } else {
+        ui.err.ok(
+          `Exported ${ui.plural(secrets.length, "secret")} from "${target.location}" to "${options.output}"`,
+        );
+        ui.err.detail("The file is not encrypted. Delete it when you no longer need it.");
+      }
+    } else if (format === "json") {
       printJson(secrets);
     } else {
       if (secrets.length === 0) ui.err.note(`No secrets in "${target.location}"`);
@@ -245,7 +287,7 @@ export async function exportCommand(
     trackEvent("cli_command_executed", {
       command: "export",
       count: secrets.length,
-      json,
+      json: format === "json",
       file: path !== undefined,
     });
   } catch (err) {
@@ -273,7 +315,8 @@ export function registerExportCommand(program: Command): void {
     )
     .option("-o, --output <file>", "Write to a file only you can read, instead of stdout")
     .option("--grant <id>", "Use a specific approved access grant for a protected environment")
-    .option("--json", "Output JSON with the type, scope, and folder of each secret")
+    .option("--format <format>", "File format: env or json (default: env)")
+    .option("--json", "With --format, print the result as JSON. Alone, the same as --format json")
     .option("-y, --yes", "Skip the prompts before printing to a terminal or replacing a file")
     .action((options: ExportOptions) => exportCommand(options));
 }
