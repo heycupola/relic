@@ -232,6 +232,9 @@ IDs and the names filled in. No copy asks for Touch ID, because a command holds 
   symbol, such as a tab or a zero-width character. The same goes for a name that starts or ends
   with a space or is longer than 255 bytes, and for an archived project. The entry is then left
   out, and disabled in the menu bar.
+- In a protected environment `relic run` and `relic shell` work while one of your grants covers
+  every secret that the command gets. **Request Access…** asks for such a grant with **All secrets
+  in …** under **Keys**.
 
 ## Previews
 
@@ -328,6 +331,22 @@ its macOS dialog or controlling-terminal prompt. The approval mode stays fixed
 by the MCP server's startup flags; nothing in a tool call can change it or
 answer the prompt. The app listens while it is running, also when its windows
 are closed.
+
+## What stays in Terminal
+
+The app starts the CLI in `/` with an environment that it builds from scratch, and never starts a
+program of yours. So it doesn't run these commands:
+
+| Commands | Why |
+| --- | --- |
+| `relic run`, `shell`, `connect`, `env run`, `env use`, `access run` | They start your own program with the values in its environment. The app copies the command for all but `access run`. |
+| `relic init`, `dev`, `check`, `profile`, `guard`, `scan logs`, `vault link --profile` | They work on files of the folder that you are in: a repository's `relic.toml`, `.env` templates, source and git hooks, or a log. |
+| `relic push`, `rotate`, `scan github`, and `import` from Doppler, Infisical, Vercel or 1Password | They use another platform's token from your shell, or its own command-line tool. Import from a file is in the app. |
+| `relic access request` for a project that you aren't in | The app lists your own projects. The other project's ID comes from a repository's `relic.toml`, and the grant is used with `relic access run`. |
+| `relic mcp` | A coding agent starts it. The app approves what the agent asks for. |
+| `relic browser install`, `uninstall` | They set up the browser extension's native host, and have no `--json` output for the app to check. |
+| `relic theme` | It sets the colors of the terminal UI. |
+| `relic upgrade` | It replaces the executable that the app trusts, through Homebrew, npm, bun or the install script. |
 
 ## Keyboard
 
@@ -816,7 +835,6 @@ failure isn't shown. A row that can't be read is left out without a count.
   matches the wording.
 - The copied reference is the item `id`, for use with `relic vault show|link|reveal <id>`
   in Terminal.
-- A link to a profile can't be made here.
 - A file item holds text. The app doesn't write it back to disk: use **Copy**, or `relic vault
   reveal <id> content` in Terminal.
 - An item of a kind that only a newer CLI knows can be renamed, linked and deleted. Its fields

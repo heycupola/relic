@@ -118,7 +118,7 @@ Control-click an environment or a folder and choose one of these. They are also 
 - **Copy Run Command** copies the start of [`relic run`](/guides/cli#relic-run) with the project, the environment, and the folder filled in. Paste it in Terminal and add your command after the two dashes.
 - **Copy Shell Command** copies [`relic shell`](/guides/cli#relic-shell), which opens a shell with the secrets loaded.
 
-An environment's command gets the secrets outside of folders. Each folder has its own.
+An environment's command gets the secrets outside of folders. Each folder has its own. In a [protected environment](/guides/protected-environments), the command works while one of your grants covers all of the secrets that it gets.
 
 For a database or SSH item in your vault, **Copy Connect Command** copies [`relic connect`](/guides/personal-vault#connect-to-postgresql-or-ssh) with the item's ID.
 
@@ -184,6 +184,15 @@ In a protected environment, a secret has one of these in the place of **Show**:
 While your grant runs, **Show** and **Copy** work as everywhere. Each read is written to the [activity log](/configuration/audit-logs).
 
 The environment's page lists the requests that wait and the grants that run. **Approve…** shows what the request would give, and lets you choose another duration. For a requester who isn't a member of the project, it also shows the fingerprint of their key. **Deny** takes effect at once, and **Revoke…** asks first.
+
+## What stays in Terminal
+
+The app doesn't start your own programs, work in a repository, or sign in to another platform. Use Terminal for these:
+
+- `relic run`, `relic shell`, `relic connect`, `relic env run`, `relic env use`, and `relic access run`, which start your program. The app copies all but the last one for you.
+- [`relic init`](/guides/cli#relic-init), [`relic dev` and profiles](/guides/profiles), [`relic check`](/guides/check), and [`relic guard`](/guides/leak-guard), which work on the repository that you are in.
+- [`relic push`](/guides/platform-sync), [`relic rotate`](/guides/automatic-rotation), [`relic scan`](/guides/cli#relic-scan), and [import from another secrets manager](/guides/importing), which use another platform's token or command-line tool.
+- [Asking for secrets](/guides/temporary-access#ask-an-owner-for-access) of a project that you aren't a member of.
 
 ## When the app asks for Touch ID
 
