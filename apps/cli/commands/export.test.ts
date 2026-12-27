@@ -99,7 +99,8 @@ describe("formatDotenv", () => {
   test("round-trips awkward values through the import parser", () => {
     const values = [
       "plain",
-      "",
+      "==",
+      "-----BEGIN X-----",
       "two\nlines",
       "windows\r\nlines",
       'say "hi"',
@@ -114,7 +115,7 @@ describe("formatDotenv", () => {
       value,
       type: "string",
       scope: "shared",
-      folder: index > 5 ? "database" : null,
+      folder: index > 6 ? "database" : null,
     }));
 
     const parsed = parseDotenv(formatDotenv(secrets));

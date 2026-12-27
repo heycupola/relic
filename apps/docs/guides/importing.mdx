@@ -57,7 +57,7 @@ DATABASE_URL  new        shared
 STRIPE_KEY    new        shared
 API_URL       different  shared
 NODE_ENV      unchanged  shared
-my-key        invalid            Invalid key: must contain only letters, numbers, and underscores (1-100 chars)
+line 5        invalid            Invalid key: must contain only letters, numbers, and underscores (1-100 chars)
 
 2 new · 1 with a different value · 1 unchanged · 1 invalid, from .env to my-app / production
 ```
@@ -66,9 +66,9 @@ my-key        invalid            Invalid key: must contain only letters, numbers
 - **different** secrets exist with another value. They are only written if you choose to overwrite them. With `--overwrite` they show as `overwrite`, and with `--skip-existing` as `keep`.
 - **unchanged** secrets already hold the same value, scope, and type, so they are not rewritten.
 - **skipped** entries could not be read from the source. `NOTE` gives the reason.
-- **invalid** entries break Relic's naming rules and are not imported.
+- **invalid** entries break Relic's naming rules or have an empty value, and are not imported.
 
-Keys must start with a letter or underscore, contain only letters, numbers, and underscores, and be at most 100 characters. Values can be up to 10,000 characters. These are the same rules the TUI's secrets editor uses. If a key appears twice, the first occurrence is imported and the duplicate is reported.
+Keys must start with a letter or underscore, contain only letters, numbers, and underscores, and be at most 100 characters. Values can't be empty and can be up to 10,000 characters. These are the same rules the TUI's secrets editor uses. If a key appears twice, the first occurrence is imported and the duplicate is reported.
 
 ### Handling Existing Secrets
 
@@ -103,7 +103,7 @@ relic import -e production --dry-run --json
   "conflicts": ["API_URL"],
   "invalid": [
     {
-      "key": "my-key",
+      "key": "line 5",
       "reason": "Invalid key: must contain only letters, numbers, and underscores (1-100 chars)"
     }
   ],
@@ -114,8 +114,8 @@ relic import -e production --dry-run --json
 - `status` is `planned` for a dry run and `imported` after an import.
 - A secret that exists with a different value is in `updated` with `--overwrite`, in `skipped` with `--skip-existing`, and in `conflicts` otherwise. With neither flag, an import that has conflicts fails with `invalid_option` and writes nothing, so run it with `--dry-run` first.
 - `skipped` also lists entries that could not be read from the source.
-- The `key` of an `invalid` entry is a position, such as `line 3`, when the entry has no usable name.
-- `sourceDeleted` is added at the end with `--delete-source`. It is `false` when the file was kept.
+- For a dotenv source, the `key` of an `invalid` entry is always a position, such as `line 3`, and the text of that line is never printed. For JSON and the providers, it is the name, or a position such as `entry #2` when there is none.
+- `sourceDeleted` is added at the end with `--delete-source`. It is `false` when the file was kept, and `warnings` says why when the plan doesn't.
 
 If an import stops partway, the [error](/guides/cli#json-output) has the code `failed`, and its message says how many secrets were written.
 
@@ -136,9 +136,14 @@ The dotenv parser supports:
 - `export KEY=value`
 - Single, double, and backtick quotes, including values that span multiple lines
 - `\n`, `\r`, `\t`, `\"`, and `\\` escapes inside double quotes. Single and backtick quotes are literal.
-- Empty values (`KEY=`)
 
-Lines that are not `KEY=value` are reported in the plan by line number.
+A line is imported only when it is a whole assignment: a valid name, `=`, and a value. Any other line is reported in the plan by its line number. Its text is never printed, because it can be a piece of a secret:
+
+- A line that is not `KEY=value`
+- A name that breaks the [naming rules](#the-import-plan)
+- An empty value (`KEY=`). Relic stores no empty values.
+- A value that spans lines without quotes, such as a pasted private key. Put it in quotes.
+- A quote that is never closed
 
 ```bash
 relic import -e development
@@ -242,7 +247,7 @@ Once your secrets are in Relic, run your app with them injected instead of readi
 relic run -e production -- npm start
 ```
 
-After a dotenv import, Relic reminds you to delete the file so plaintext secrets don't stay on disk. To delete it as part of the import, pass `--delete-source`. Relic asks for confirmation first, or requires `--yes` when there is no terminal. It refuses to delete the file if any entry was skipped, invalid, or kept at its existing value, so nothing in the file is lost.
+After a dotenv import, Relic reminds you to delete the file so plaintext secrets don't stay on disk. To delete it as part of the import, pass `--delete-source`. Relic asks for confirmation first, or requires `--yes` when there is no terminal. It refuses to delete the file if any entry was skipped, invalid, or kept at its existing value, so nothing in the file is lost. A file whose secrets are all in Relic already is deleted too. A symbolic link is never deleted, because the file it points to would stay.
 
 ```bash
 relic import -e development --delete-source

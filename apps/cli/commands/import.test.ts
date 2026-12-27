@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import * as prompts from "@clack/prompts";
 import * as auth from "@repo/auth";
 import { ConvexError } from "convex/values";
 import * as apiModule from "../lib/api";
@@ -176,6 +186,299 @@ describe("relic import", () => {
     );
   });
 
+  const uploadedKeys = () => uploads.map((args) => args.secrets.map((secret) => secret.key));
+
+  describe("pieces of an unquoted private key", () => {
+    const BODY = [
+      "SYNTHETICbodyLineOne0123456789abcdef",
+      "SYNTHETICbody+Line/Two0123456789abcdef",
+      "SYNTHETICnameLikeEnd0123456789a=",
+      "SYNTHETICnameLikeEnd0123456789==",
+      "SYNTHETICfragment+End/0123456789=",
+      "SYNTHETICfragment+End/0123456789==",
+    ];
+    const HEADER = "-----BEGIN SYNTHETIC BLOCK-----";
+    const FOOTER = "-----END SYNTHETIC BLOCK-----";
+    const sources: Array<[string, string[], number]> = [
+      ["a whole block", [`PEM=${HEADER}`, ...BODY, FOOTER], 1],
+      ["a block without its last line", [`PEM=${HEADER}`, ...BODY], 1 + BODY.length],
+      ["a block without a name", [HEADER, ...BODY, FOOTER], 2 + BODY.length],
+    ];
+    const write = (block: string[]) =>
+      writeFileSync(
+        file,
+        ["NEW_KEY=synthetic-new", ...block, "LAST_KEY=synthetic-last", ""].join("\n"),
+      );
+    const expectNoFragment = () => {
+      const printed = JSON.stringify([logSpy.mock.calls, stderrSpy.mock.calls]);
+      expect(printed).not.toContain("SYNTHETIC");
+    };
+
+    test.each(sources)(
+      "%s is not in the JSON document or the upload",
+      async (_name, block, count) => {
+        write(block);
+        for (const options of [{ dryRun: true }, { yes: true }]) {
+          logSpy.mockClear();
+          await run({ json: true, ...options });
+
+          const { created, invalid } = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+          expect(created).toEqual(["NEW_KEY", "LAST_KEY"]);
+          expect(invalid).toHaveLength(count);
+          for (const { key } of invalid) expect(key).toMatch(/^line \d+$/);
+          expectNoFragment();
+        }
+        expect(uploadedKeys()).toEqual([["NEW_KEY", "LAST_KEY"]]);
+      },
+    );
+
+    test.each(sources)("%s is not in the printed plan or the upload", async (_name, block) => {
+      write(block);
+      await run({ dryRun: true });
+      await run({ yes: true });
+
+      expect(stdout().join("\n")).toMatch(/line 2\s+invalid/);
+      expectNoFragment();
+      expect(uploadedKeys()).toEqual([["NEW_KEY", "LAST_KEY"]]);
+    });
+  });
+
+  test("a dotenv entry that Relic refuses is reported by line", async () => {
+    writeFileSync(file, `NEW_KEY=synthetic-a\nNEW_KEY=synthetic-b\nLONG=${"x".repeat(10001)}\n`);
+    await run({ json: true, dryRun: true });
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({
+      created: ["NEW_KEY"],
+      invalid: [
+        { key: "line 2", reason: "Duplicate key (first occurrence kept)" },
+        { key: "line 3", reason: expect.stringContaining("Invalid value") },
+      ],
+    });
+  });
+
+  test.each([
+    ["dotenv", "NEW_KEY=synthetic-new\nA=\n", "line 2"],
+    ["a flat object", '{"NEW_KEY": "synthetic-new", "A": ""}', "A"],
+    [
+      "the array format",
+      '[{"key": "NEW_KEY", "value": "synthetic-new"}, {"key": "A", "value": ""}]',
+      "A",
+    ],
+  ])("an empty value in %s is invalid and keeps the file", async (_name, content, key) => {
+    writeFileSync(file, content);
+    await run({ json: true, yes: true, deleteSource: true });
+
+    expect(uploadedKeys()).toEqual([["NEW_KEY"]]);
+    expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({
+      status: "imported",
+      created: ["NEW_KEY"],
+      invalid: [{ key, reason: "Value cannot be empty" }],
+      warnings: [],
+      sourceDeleted: false,
+    });
+    expect(existsSync(file)).toBe(true);
+  });
+
+  describe("--delete-source", () => {
+    const UNCHANGED = `CHANGED=${EXISTING_VALUE}\n`;
+    const NOT_IMPORTED = () => `Kept "${file}" because some entries were not imported`;
+    const SYMLINK = () =>
+      `Kept "${file}" because it is a symbolic link. The file it points to still holds the values.`;
+    const FAILED = () => `Could not delete "${file}"`;
+
+    const linkSource = (content: string) => {
+      const target = join(directory, "target.env");
+      writeFileSync(target, content);
+      rmSync(file);
+      symlinkSync(target, file);
+      return () => {
+        expect(lstatSync(file).isSymbolicLink()).toBe(true);
+        expect(readFileSync(target, "utf8")).toBe(content);
+      };
+    };
+    /** `unlink` refuses a directory, also for root. */
+    const blockDeletion = () => {
+      upload = () => {
+        rmSync(file);
+        mkdirSync(file);
+      };
+    };
+    const onTerminal = (answer: boolean) => {
+      for (const { stream } of TTY) {
+        Object.defineProperty(stream, "isTTY", { value: true, configurable: true });
+      }
+      const confirm = spyOn(prompts, "confirm").mockResolvedValue(answer);
+      spies.push(confirm);
+      return confirm;
+    };
+
+    describe("with --json", () => {
+      const deletion = async (options: Partial<ImportOptions> = {}) => {
+        await run({ json: true, yes: true, scope: "server", deleteSource: true, ...options });
+        expect(stderr()).toBe("");
+        expect(logSpy.mock.calls).toHaveLength(1);
+        const { status, sourceDeleted, warnings } = JSON.parse(String(logSpy.mock.calls[0]?.[0]));
+        expect(status).toBe("imported");
+        return { sourceDeleted, warnings };
+      };
+
+      test("has no field without the flag", async () => {
+        writeFileSync(file, UNCHANGED);
+        expect(await deletion({ deleteSource: undefined })).toEqual({
+          sourceDeleted: undefined,
+          warnings: [],
+        });
+        expect(existsSync(file)).toBe(true);
+      });
+
+      test("keeps an empty file", async () => {
+        writeFileSync(file, "# nothing\n");
+        expect(await deletion()).toEqual({ sourceDeleted: false, warnings: [] });
+        expect(existsSync(file)).toBe(true);
+      });
+
+      test.each([
+        ["invalid", `${UNCHANGED}EMPTY=\n`],
+        ["kept", "CHANGED=synthetic-changed\n"],
+      ])("keeps a file with an entry that was %s", async (_name, content) => {
+        writeFileSync(file, content);
+        expect(await deletion({ skipExisting: true })).toEqual({
+          sourceDeleted: false,
+          warnings: [],
+        });
+        expect(existsSync(file)).toBe(true);
+      });
+
+      test("deletes a file whose secrets are all in Relic already", async () => {
+        writeFileSync(file, UNCHANGED);
+        expect(await deletion()).toEqual({ sourceDeleted: true, warnings: [] });
+        expect(uploads).toEqual([]);
+        expect(existsSync(file)).toBe(false);
+      });
+
+      test.each([
+        ["after a write", "NEW_KEY=synthetic-new\n", 1],
+        ["with nothing to write", UNCHANGED, 0],
+      ])("keeps a symbolic link %s", async (_name, content, writes) => {
+        const expectBothFiles = linkSource(content);
+        expect(await deletion()).toEqual({ sourceDeleted: false, warnings: [SYMLINK()] });
+        expect(uploads).toHaveLength(writes);
+        expectBothFiles();
+      });
+
+      test("deletes a file in a symlinked directory", async () => {
+        const link = join(directory, "link");
+        symlinkSync(directory, link);
+        await importSecrets(join(link, "source.env"), {
+          environment: "staging",
+          project: "proj_1",
+          json: true,
+          yes: true,
+          overwrite: true,
+          deleteSource: true,
+        });
+        expect(JSON.parse(String(logSpy.mock.calls[0]?.[0]))).toMatchObject({
+          sourceDeleted: true,
+        });
+        expect(existsSync(file)).toBe(false);
+      });
+
+      test("is a finished import when the file cannot be deleted", async () => {
+        blockDeletion();
+        expect(await deletion({ overwrite: true })).toEqual({
+          sourceDeleted: false,
+          warnings: [FAILED()],
+        });
+      });
+
+      test("is a finished import when the file is gone", async () => {
+        upload = () => rmSync(file);
+        expect(await deletion({ overwrite: true })).toEqual({
+          sourceDeleted: false,
+          warnings: [FAILED()],
+        });
+      });
+
+      test("a dry run deletes nothing", async () => {
+        writeFileSync(file, UNCHANGED);
+        await run({ json: true, dryRun: true, deleteSource: true });
+        expect(existsSync(file)).toBe(true);
+      });
+    });
+
+    describe("in text mode", () => {
+      const deletion = async (options: Partial<ImportOptions> = {}) => {
+        await run({ scope: "server", yes: true, deleteSource: true, ...options });
+        return stdout()
+          .filter((line: string) => /Kept|Delete|Could not/.test(line))
+          .map((line: string) => line.replace(/^\S /, ""));
+      };
+
+      test("says nothing about deletion without the flag", async () => {
+        writeFileSync(file, UNCHANGED);
+        expect(await deletion({ deleteSource: undefined })).toEqual([]);
+        expect(existsSync(file)).toBe(true);
+      });
+
+      test("keeps an empty file without a question", async () => {
+        const confirm = onTerminal(true);
+        writeFileSync(file, "");
+        expect(await deletion()).toEqual([]);
+        expect(confirm).not.toHaveBeenCalled();
+        expect(existsSync(file)).toBe(true);
+      });
+
+      test.each([
+        ["one entry was invalid", `${UNCHANGED}EMPTY=\n`],
+        ["every entry was invalid", "EMPTY=\n"],
+        ["an entry was kept", "CHANGED=synthetic-changed\n"],
+      ])("keeps the file without a question when %s", async (_name, content) => {
+        const confirm = onTerminal(true);
+        writeFileSync(file, content);
+        expect(await deletion({ skipExisting: true })).toEqual([NOT_IMPORTED()]);
+        expect(confirm).not.toHaveBeenCalled();
+        expect(existsSync(file)).toBe(true);
+      });
+
+      test.each([
+        ["after a write", "NEW_KEY=synthetic-new\n"],
+        ["with nothing to write", UNCHANGED],
+      ])("keeps a symbolic link without a question %s", async (_name, content) => {
+        const confirm = onTerminal(true);
+        const expectBothFiles = linkSource(content);
+        expect(await deletion()).toEqual([SYMLINK()]);
+        expect(confirm).not.toHaveBeenCalled();
+        expectBothFiles();
+      });
+
+      test.each([
+        [true, "Deleted"],
+        [false, "Kept"],
+      ])("asks when everything is in Relic already, answer %p", async (answer, result) => {
+        const confirm = onTerminal(answer);
+        writeFileSync(file, UNCHANGED);
+        expect(await deletion({ yes: undefined })).toEqual([`${result} "${file}"`]);
+        expect(stdout().at(-2)).toMatch(/^\S Nothing to import$/);
+        expect(confirm.mock.calls).toEqual([[{ message: `Delete ${file}?` }]]);
+        expect(existsSync(file)).toBe(!answer);
+      });
+
+      test("without a terminal it needs --yes", async () => {
+        writeFileSync(file, UNCHANGED);
+        expect(await deletion({ yes: undefined })).toEqual([`Kept "${file}"`]);
+        expect(existsSync(file)).toBe(true);
+        expect((await deletion()).at(-1)).toBe(`Deleted "${file}"`);
+        expect(existsSync(file)).toBe(false);
+      });
+
+      test("is a finished import when the file cannot be deleted", async () => {
+        blockDeletion();
+        expect(await deletion({ overwrite: true })).toEqual([FAILED()]);
+        expect(stdout().at(-1)).toContain("Load secrets from Relic instead");
+        expect(telemetryModule.exitWithTelemetry).not.toHaveBeenCalled();
+      });
+    });
+  });
+
   describe("--json", () => {
     const document = () => {
       expect(stderr()).toBe("");
@@ -208,8 +511,8 @@ describe("relic import", () => {
         status: "planned",
         conflicts: ["CHANGED"],
         invalid: [
+          { key: "line 3", reason: expect.stringContaining("Invalid key") },
           { key: "line 4", reason: "Expected KEY=value" },
-          { key: "bad-key", reason: expect.stringContaining("Invalid key") },
         ],
       });
     });
