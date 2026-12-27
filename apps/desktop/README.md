@@ -40,7 +40,8 @@ Homebrew cask.
   - unarchiving a project
   - changing a secret's scope without entering its value again
   - recording reads in the project's activity log
-  - a secret's type, modified date and last editor, and sorting secrets by date
+  - a secret's type, also for a new secret, its modified date and last editor, and sorting
+    secrets by date
   - the signed-in account and its plan in the sidebar, and what the plan includes
   - the lock on a protected environment, an environment's rotation policy, and
     **Every member** on a project's page
@@ -49,7 +50,7 @@ Homebrew cask.
   - protecting an environment, and its requests and grants
   - showing or copying a field of a vault item
   - editing or deleting a vault item, and removing a link
-- These parts need a CLI newer than 0.17.0:
+- These parts need CLI 0.18.0 or newer:
   - signing in, and creating an account's first master password
   - the fingerprint of a new collaborator's key
   - the CLI's own check of the app's question before a collaborator is added, a protection
@@ -322,8 +323,8 @@ in the palette.
   **Every member** and moving a project to an organization change what people may do and
   don't ask either: none of them hands out the project key or a token. A member gets the
   key through Give Access, which asks.
-- **The CLI checks the question.** `access approve` and `vault reveal`, and with a CLI newer
-  than 0.17.0 also `member add`, `access unprotect`, `access override` and `vault link`, don't
+- **The CLI checks the question.** `access approve` and `vault reveal`, and with CLI 0.18.0
+  or newer also `member add`, `access unprotect`, `access override` and `vault link`, don't
   run for a script: with `--json` alone the CLI answers `approval_required`. The app runs them
   in two steps.
   - `--review` changes nothing and prints the action: who gets what, where and for how long.
