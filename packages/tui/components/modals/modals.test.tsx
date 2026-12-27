@@ -628,6 +628,7 @@ describe("SecretHistoryView", () => {
 describe("BulkImportModal", () => {
   let editor: ReturnType<typeof useBulkImport> | null = null;
   let saves = 0;
+  let deletes = 0;
 
   function Editor({ values, elsewhere }: { values: Map<string, string>; elsewhere: string[] }) {
     const renderer = useRenderer();
@@ -650,7 +651,9 @@ describe("BulkImportModal", () => {
       updateSecretBulk: async () => {
         saves += 1;
       },
-      deleteSecret: async () => {},
+      deleteSecret: async () => {
+        deletes += 1;
+      },
     });
     editor = bulkImport;
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- opens once on mount
@@ -777,19 +780,109 @@ describe("BulkImportModal", () => {
     await retype(["A=1", "NEW=2"]);
     expect(captureCharFrame()).toContain("Saving overwrites 1 secret that was added elsewhere.");
   });
+
+  const PEM_BODY = [
+    "SYNTHETICbodyLineOne0123456789abcdef",
+    "SYNTHETICbodyLineTwo0123456789abcde=",
+    "SYNTHETICtail==",
+  ];
+  const PEM_BLOCK = ["-----BEGIN SYNTHETIC-----", ...PEM_BODY, "-----END SYNTHETIC-----"];
+
+  test.each([
+    ["after its name", ["A=1", "", `CERT=${PEM_BLOCK[0]}`, ...PEM_BLOCK.slice(1)], 3],
+    ["without its END line", ["A=1", `CERT=${PEM_BLOCK[0]}`, ...PEM_BODY], 2],
+    ["with a secret below it", ["A=1", `CERT=${PEM_BLOCK[0]}`, ...PEM_BODY, "B=2"], 2],
+  ])("saves no piece of an unquoted key block %s", async (_, lines, line) => {
+    saves = 0;
+    deletes = 0;
+    const { captureCharFrame, mockInput, press, step } = await renderEditor({ A: "1", OLD: "2" });
+    await press("a", { ctrl: true });
+    await step(() => mockInput.pasteBracketedText(lines.join("\n")));
+    expect(editor?.content).toBe(lines.join("\n"));
+    expect(captureCharFrame()).toContain(`Line ${line}: A value that spans lines needs quotes`);
+    expect(editor?.validation.valid).toBe(false);
+    const names = editor?.validation.secrets.map((s) => s.key);
+    expect(names).toEqual(lines.includes("B=2") ? ["A", "B"] : ["A"]);
+    await press("s", { ctrl: true });
+    expect(saves).toBe(0);
+    expect(deletes).toBe(0);
+  });
+
+  test("saves no piece of a key block that has no name", async () => {
+    saves = 0;
+    const { captureCharFrame, mockInput, press, step } = await renderEditor({});
+    await step(() => mockInput.pasteBracketedText(PEM_BLOCK.join("\n")));
+    expect(captureCharFrame()).toContain("Line 1: Expected KEY=value");
+    expect(editor?.validation.secrets).toEqual([]);
+    await press("s", { ctrl: true });
+    expect(saves).toBe(0);
+  });
+
+  test.each([
+    ["FOO", "Line 4: Expected KEY=value"],
+    ["FOO=", "Line 4: Value cannot be empty"],
+    ["my-key=1", "Line 4: Invalid key: must contain only"],
+  ])("names the line of %s, counted from the empty lines at the start", async (line, problem) => {
+    saves = 0;
+    const { captureCharFrame, press, retype } = await renderEditor({});
+    await retype(["", "", "A=1", line]);
+    expect(captureCharFrame()).toContain(problem);
+    await press("s", { ctrl: true });
+    expect(saves).toBe(0);
+  });
+
+  test("keeps the secrets below a quote that is not closed", async () => {
+    saves = 0;
+    deletes = 0;
+    const { captureCharFrame, press, retype } = await renderEditor({ A: "1", B: "2" });
+    await retype(['A="1', "B=2"]);
+    expect(captureCharFrame()).toContain('Line 1: Unterminated " quote');
+    expect(editor?.validation.secrets.map((s) => [s.key, s.value])).toEqual([["B", "2"]]);
+    await press("s", { ctrl: true });
+    expect(saves).toBe(0);
+    expect(deletes).toBe(0);
+  });
+
+  test("reads an inline comment as a comment and colors it as one", async () => {
+    const theme: Theme = {
+      ...relic.dark,
+      syntax: { ...relic.dark.syntax, value: "#00ff00", comment: "#0000ff" },
+    };
+    const { captureSpans, retype } = await renderEditor({ PORT: "1" }, { theme });
+    await retype(["PORT=3000 # dev", "export A=1"]);
+    expect(editor?.validation.secrets.map((s) => [s.key, s.value])).toEqual([
+      ["PORT", "3000"],
+      ["A", "1"],
+    ]);
+    const spans = captureSpans().lines.flatMap((line) => line.spans);
+    const colorOf = (text: string) => spans.find((s) => s.text.includes(text))?.fg;
+    expect(colorOf("3000")).toEqual(RGBA.fromHex("#00ff00"));
+    expect(colorOf("# dev")).toEqual(RGBA.fromHex("#0000ff"));
+  });
+
+  test("keeps the format while a line can't be read", async () => {
+    const { captureSpans, press, retype } = await renderEditor({ A: "1" });
+    const hintColor = () =>
+      captureSpans()
+        .lines.flatMap((line) => line.spans)
+        .find((s) => s.text.includes("as JSON"))?.fg;
+    const enabled = hintColor();
+    await retype(["A=1", "FOO"]);
+    expect(enabled).toBeDefined();
+    expect(hintColor()).not.toEqual(enabled);
+    await press("t", { ctrl: true });
+    expect(editor?.format).toBe("env");
+    expect(editor?.content).toBe("A=1\nFOO");
+
+    await retype(["A=1", "FOO=2"]);
+    expect(hintColor()).toEqual(enabled);
+    await press("t", { ctrl: true });
+    expect(editor?.format).toBe("json");
+    expect(editor?.validation.secrets.map((s) => s.key)).toEqual(["A", "FOO"]);
+  });
 });
 
 describe("entryLine", () => {
-  test("finds the line of a secret in a .env text", () => {
-    const text = ["# database", "", "A=1", 'B="two', 'lines"', "  # indented note", "C=3"].join(
-      "\n",
-    );
-    expect(entryLine(text, "env", 0)).toBe(3);
-    expect(entryLine(text, "env", 1)).toBe(4);
-    expect(entryLine(text, "env", 2)).toBe(7);
-    expect(entryLine(text, "env", 3)).toBeNull();
-  });
-
   test("finds the line of a secret in JSON", () => {
     const text = JSON.stringify(
       [
@@ -800,11 +893,11 @@ describe("entryLine", () => {
       null,
       2,
     );
-    expect(entryLine(text, "json", 0)).toBe(2);
-    expect(entryLine(text, "json", 1)).toBe(6);
-    expect(entryLine(text, "json", 2)).toBe(text.split("\n").length - 1);
-    expect(entryLine(text, "json", 3)).toBeNull();
-    expect(entryLine("[]", "json", 0)).toBeNull();
+    expect(entryLine(text, 0)).toBe(2);
+    expect(entryLine(text, 1)).toBe(6);
+    expect(entryLine(text, 2)).toBe(text.split("\n").length - 1);
+    expect(entryLine(text, 3)).toBeNull();
+    expect(entryLine("[]", 0)).toBeNull();
   });
 });
 
@@ -836,6 +929,16 @@ describe("highlightContent", () => {
       ["key:A", "punctuation:=", "value:'{"],
       ['value:  "b": 1'],
       ["value:}'", "comment: tail"],
+    ]);
+  });
+
+  test("names the comment after an unquoted .env value", () => {
+    expect(roles("A=1 # note\nB=a#b\nC=#note\nD='a # b'\nE=`a # b`", "env")).toEqual([
+      ["key:A", "punctuation:=", "value:1", "comment: # note"],
+      ["key:B", "punctuation:=", "value:a#b"],
+      ["key:C", "punctuation:=", "value:", "comment:#note"],
+      ["key:D", "punctuation:=", "value:'a # b'"],
+      ["key:E", "punctuation:=", "value:`a # b`"],
     ]);
   });
 

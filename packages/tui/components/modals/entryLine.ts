@@ -1,19 +1,8 @@
-import { highlightContent } from "../../utils/ui";
-
-function envEntryLine(content: string, index: number): number | null {
-  let seen = -1;
-  const lines = highlightContent(content, "env");
-  for (let line = 0; line < lines.length; line += 1) {
-    const first = lines[line]?.[0];
-    // A line of a value that runs on from the line before starts with the value, not a key.
-    if (first?.role !== "key" || first.text.trim() === "") continue;
-    seen += 1;
-    if (seen === index) return line + 1;
-  }
-  return null;
-}
-
-function jsonEntryLine(content: string, index: number): number | null {
+/**
+ * The line of the JSON text on which the secret at `index` starts, counted from 1. Null when the
+ * text does not have that many secrets. In `.env` text the reader gives the lines.
+ */
+export function entryLine(content: string, index: number): number | null {
   let depth = 0;
   let line = 1;
   let seen = -1;
@@ -44,12 +33,4 @@ function jsonEntryLine(content: string, index: number): number | null {
     else if (character === "," && depth === 1) atEntry = true;
   }
   return null;
-}
-
-/**
- * The line of the editor on which the secret at `index` starts, counted from 1. Null when the
- * text does not have that many secrets.
- */
-export function entryLine(content: string, format: "env" | "json", index: number): number | null {
-  return format === "env" ? envEntryLine(content, index) : jsonEntryLine(content, index);
 }

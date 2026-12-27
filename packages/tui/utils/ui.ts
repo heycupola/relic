@@ -28,6 +28,11 @@ export interface HighlightedPart {
   role: SyntaxRole;
 }
 
+/** Where the part starts that the `.env` reader drops from an unquoted value, or -1. */
+function inlineCommentStart(value: string): number {
+  return /^["'`]/.test(value.trimStart()) ? -1 : value.search(/(?:^|\s)#/);
+}
+
 function highlightEnvLine(line: string): HighlightedPart[] {
   if (line.trimStart().startsWith("#")) {
     return [{ text: line, role: "comment" }];
@@ -39,10 +44,17 @@ function highlightEnvLine(line: string): HighlightedPart[] {
 
   const equalsIndex = line.indexOf("=");
   if (equalsIndex > 0) {
-    return [
+    const value = line.slice(equalsIndex + 1);
+    const commentStart = inlineCommentStart(value);
+    const parts: HighlightedPart[] = [
       { text: line.slice(0, equalsIndex), role: "key" },
       { text: "=", role: "punctuation" },
-      { text: line.slice(equalsIndex + 1), role: "value" },
+    ];
+    if (commentStart === -1) return [...parts, { text: value, role: "value" }];
+    return [
+      ...parts,
+      { text: value.slice(0, commentStart), role: "value" },
+      { text: value.slice(commentStart), role: "comment" },
     ];
   }
 

@@ -91,6 +91,8 @@ export function toShareFailure(err: unknown): Failure {
         ? server.message
         : "Environment share failed. Check the selection, login and encryption keys.";
   if (changedSinceReview(err)) return { code: "review_changed", message };
+  // The server looks the environment up by its name.
+  if (server.code === "ENVIRONMENT_NOT_FOUND") return { code: "environment_not_found", message };
   return { code: err instanceof EnvironmentShareError ? err.code : "failed", message };
 }
 

@@ -9,12 +9,13 @@ import {
   type CollisionInfo,
   collapseJsonValues,
   computeRemovedKeys,
+  type EditorValidation,
   envToJson,
   findCollisions,
   jsonToEnv,
-  parseEnvContent,
-  type ValidationResult,
+  readEnvContent,
   validateBulkImportJson,
+  validateEnvContent,
 } from "../utils/bulkImport";
 import { copyText, getClipboard } from "../utils/clipboard";
 import { type ProjectLocation, secretsInView } from "../utils/projectItems";
@@ -23,11 +24,12 @@ import { useTaskQueue } from "./useTaskQueue";
 const logger = createLogger("tui");
 
 const TAB_TEXT = "  ";
-const EMPTY_VALIDATION: ValidationResult = {
+const EMPTY_VALIDATION: EditorValidation = {
   valid: false,
   secrets: [],
   errors: [],
   duplicateKeys: [],
+  hasUnreadableLine: false,
 };
 
 interface OriginalSecret {
@@ -64,12 +66,10 @@ function parseContent(
   format: BulkImportFormat,
   knownTypes: ReadonlyMap<string, SecretValueType>,
   originalValues: ReadonlyMap<string, string>,
-) {
-  return validateBulkImportJson(
-    format === "env"
-      ? parseEnvContent(content, knownTypes)
-      : collapseJsonValues(JSON.parse(content), originalValues),
-  );
+): EditorValidation {
+  if (format === "env") return validateEnvContent(content, knownTypes);
+  const items = collapseJsonValues(JSON.parse(content.trim()), originalValues);
+  return { ...validateBulkImportJson(items), hasUnreadableLine: false };
 }
 
 export function isSaveKey(key: Key): boolean {
@@ -114,11 +114,10 @@ export function useBulkImport({
     [originals],
   );
 
-  const validation = useMemo((): ValidationResult => {
-    const trimmed = content.trim();
-    if (!visible || !trimmed) return EMPTY_VALIDATION;
+  const validation = useMemo((): EditorValidation => {
+    if (!visible || !content.trim()) return EMPTY_VALIDATION;
     try {
-      return parseContent(trimmed, format, types, originalValues);
+      return parseContent(content, format, types, originalValues);
     } catch {
       return { ...EMPTY_VALIDATION, errors: [{ message: "Invalid JSON syntax" }] };
     }
@@ -206,6 +205,8 @@ export function useBulkImport({
     if (!current) return;
 
     if (format === "env") {
+      // JSON holds only what can be read, so any other line would be lost.
+      if (readEnvContent(current).invalidLines.length > 0) return;
       const json = envToJson(current, scopes, types);
       if (json && json !== "[]" && canShow(json)) {
         setEditorText(json);
@@ -255,13 +256,13 @@ export function useBulkImport({
 
   const save = async () => {
     if (savingRef.current) return;
-    const trimmed = readContent().trim();
+    const current = readContent();
     const { environmentId } = location;
-    if (!trimmed || !environmentId) return;
+    if (!current.trim() || !environmentId) return;
 
     let result: ReturnType<typeof parseContent>;
     try {
-      result = parseContent(trimmed, format, types, originalValues);
+      result = parseContent(current, format, types, originalValues);
     } catch (error) {
       logger.debug("Bulk import parse failed:", error);
       return;
