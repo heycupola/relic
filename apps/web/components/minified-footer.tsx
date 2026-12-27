@@ -4,6 +4,7 @@ import { cn } from "@repo/ui/lib/utils";
 import Link from "next/link";
 import { Trans, useI18n } from "@/lib/i18n";
 import {
+  CONTACT_PATH,
   SITE_AUTHOR,
   SITE_AUTHOR_URL,
   SITE_DOCS_URL,
@@ -12,6 +13,7 @@ import {
 } from "@/lib/site";
 import { focusRing } from "@/lib/styles";
 import { LanguageSwitcher } from "./language-switcher";
+import { LocaleLink } from "./locale-link";
 
 const footerLink = `inline-flex min-h-11 items-center py-1 transition-colors hover:text-foreground ${focusRing}`;
 
@@ -64,9 +66,9 @@ export function MinifiedFooter({ className }: { className?: string }) {
               {label}
             </a>
           ))}
-          <a href="mailto:support@withrelic.com" className={footerLink}>
-            {t("common.support")}
-          </a>
+          <LocaleLink href={CONTACT_PATH} className={footerLink}>
+            {t("contact.title")}
+          </LocaleLink>
           <Link href="/privacy-policy" className={footerLink}>
             {t("common.privacy")}
           </Link>

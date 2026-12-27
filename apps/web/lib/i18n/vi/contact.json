@@ -1,0 +1,12 @@
+{
+  "contact.title": "Liên hệ",
+  "contact.description": "Liên hệ với chúng tôi về bán hàng, hỗ trợ hoặc vấn đề bảo mật.",
+  "contact.sales": "Bán hàng",
+  "contact.salesText": "Hỏi về phiên bản riêng, tự lưu trữ hoặc báo giá cho công ty của bạn.",
+  "contact.form": "Biểu mẫu liên hệ",
+  "contact.supportText": "Nhận trợ giúp về ứng dụng, tài khoản hoặc thanh toán. Hãy gửi kèm phiên bản Relic và thông báo lỗi, nhưng không bao giờ gửi giá trị bí mật.",
+  "contact.security": "Bảo mật",
+  "contact.securityText": "Báo cáo lỗ hổng một cách riêng tư. Không mở issue công khai.",
+  "contact.expect": "Chúng tôi cố gắng xác nhận đã nhận báo cáo bảo mật trong vòng vài ngày.",
+  "contact.policy": "Chính sách bảo mật"
+}

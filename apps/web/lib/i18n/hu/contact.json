@@ -1,0 +1,12 @@
+{
+  "contact.title": "Kapcsolat",
+  "contact.description": "Írjon nekünk értékesítési, támogatási vagy biztonsági ügyben.",
+  "contact.sales": "Értékesítés",
+  "contact.salesText": "Kérdezzen a dedikált példányról, a saját szerveren való futtatásról, vagy kérjen árajánlatot cégének.",
+  "contact.form": "Kapcsolatfelvételi űrlap",
+  "contact.supportText": "Segítünk az alkalmazással, a fiókjával vagy a számlázással. Írja meg a Relic verzióját és a hibaüzenetet, de titkos értéket soha ne küldjön.",
+  "contact.security": "Biztonság",
+  "contact.securityText": "A sebezhetőségeket privát módon jelentse. Ne nyisson nyilvános issue-t.",
+  "contact.expect": "Igyekszünk néhány napon belül visszaigazolni a biztonsági bejelentéseket.",
+  "contact.policy": "Biztonsági szabályzat"
+}

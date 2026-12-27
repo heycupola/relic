@@ -1,0 +1,12 @@
+{
+  "contact.title": "Contact",
+  "contact.description": "Neem contact op over verkoop, ondersteuning of een beveiligingsprobleem.",
+  "contact.sales": "Verkoop",
+  "contact.salesText": "Vraag naar een eigen instantie, zelf hosten of een offerte voor je bedrijf.",
+  "contact.form": "Contactformulier",
+  "contact.supportText": "Krijg hulp bij de app, je account of facturering. Vermeld je Relic-versie en de foutmelding, maar nooit de waarde van een geheim.",
+  "contact.security": "Beveiliging",
+  "contact.securityText": "Meld een kwetsbaarheid privé. Open geen openbare issue.",
+  "contact.expect": "We streven ernaar de ontvangst van beveiligingsmeldingen binnen enkele dagen te bevestigen.",
+  "contact.policy": "Beveiligingsbeleid"
+}

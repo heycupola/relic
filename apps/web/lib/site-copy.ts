@@ -19,6 +19,10 @@ export const ENTERPRISE_TITLE = "Relic for organizations";
 export const ENTERPRISE_DESCRIPTION =
   "Run Relic on a dedicated instance, in your own cloud, or on your own servers, with end-to-end encryption, SSO, SCIM, and audit logs.";
 export const ENTERPRISE_UPDATED = "2026-12-23";
+export const CONTACT_TITLE = "Contact";
+export const CONTACT_DESCRIPTION =
+  "Contact Relic about sales, support, or a security issue, and see how to report a vulnerability privately.";
+export const CONTACT_UPDATED = "2026-12-27";
 export const BLOG_DESCRIPTION =
   "Engineering notes on encryption, developer tools, and running AI agents with secrets.";
 export const CHANGELOG_DESCRIPTION =
