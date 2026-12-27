@@ -27,6 +27,20 @@ public struct SecretAddress: Hashable, Sendable {
     }
 }
 
+/// The root of an environment without its folders, or one of its folders, by their exact names.
+public struct PlaceAddress: Hashable, Sendable {
+    public let projectID: String
+    public let environment: String
+    /// Nil for the root.
+    public let folder: String?
+
+    public init(projectID: String, environment: String, folder: String? = nil) {
+        self.projectID = projectID
+        self.environment = environment
+        self.folder = folder
+    }
+}
+
 /// What a rotation policy applies to. The CLI changes the whole environment when the key is missing,
 /// so the two are never told apart by an empty key.
 public enum RotationTarget: Hashable, Sendable {
@@ -162,6 +176,38 @@ enum ProjectArguments {
             throw .invalidInput("This file can't be used. Its path is too long or has a line break or another control character.")
         }
         return path
+    }
+
+    // MARK: Timeline
+
+    /// By name: CLI 0.16.1 takes no ID here.
+    static func timeline(of place: PlaceAddress, at: Date, now: Date = Date()) throws(VaultError) -> [String] {
+        ["timeline", "--json"] + (try location(place)) + ["--at=\(try time(at, before: now))"]
+    }
+
+    /// The names are one argument after `=`, so one that starts with a dash is no option.
+    static func restoreTimeline(_ keys: [String], of place: PlaceAddress, at: Date,
+                                now: Date = Date()) throws(VaultError) -> [String] {
+        guard !keys.isEmpty else { throw .invalidInput("Choose a secret to restore.") }
+        guard keys.count <= TimelineComparison.maxRestored else {
+            throw .invalidInput("A restore takes at most \(TimelineComparison.maxRestored) secrets at a time.")
+        }
+        guard keys.allSatisfy(TimelineRestore.canName), Set(keys.map { Array($0.utf8) }).count == keys.count else {
+            throw .invalidInput("One of these secrets can’t be restored here.")
+        }
+        return ["timeline", "--json", "--yes"] + (try location(place))
+            + ["--at=\(try time(at, before: now))", "--restore=\(keys.joined(separator: ","))"]
+    }
+
+    static func wholeSeconds(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
+    }
+
+    /// "2026-12-01T09:30:00Z".
+    private static func time(_ date: Date, before now: Date) throws(VaultError) -> String {
+        let date = wholeSeconds(date)
+        guard date.timeIntervalSince1970 > 0, date < now else { throw .invalidInput("Choose a time in the past.") }
+        return date.formatted(.iso8601)
     }
 
     // MARK: Environments and folders
@@ -415,8 +461,12 @@ enum ProjectArguments {
     }
 
     private static func location(_ address: SecretAddress) throws(VaultError) -> [String] {
-        let environment = try location(EnvironmentAddress(projectID: address.projectID, environment: address.environment))
-        guard let folder = address.folder else { return environment }
+        try location(PlaceAddress(projectID: address.projectID, environment: address.environment, folder: address.folder))
+    }
+
+    private static func location(_ place: PlaceAddress) throws(VaultError) -> [String] {
+        let environment = try location(EnvironmentAddress(projectID: place.projectID, environment: place.environment))
+        guard let folder = place.folder else { return environment }
         // The CLI reads an empty folder as the root, so an empty name must not get this far.
         return environment + ["--folder=\(try existingName(folder, "folder"))"]
     }

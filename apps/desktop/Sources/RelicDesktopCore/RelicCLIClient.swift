@@ -59,6 +59,7 @@ public struct RelicCLIClient: VaultClient {
         public var importOutputLimit = 4 * 1024 * 1024
         /// For an error document. A success prints nothing.
         public var exportOutputLimit = 64 * 1024
+        public var timelineOutputLimit = TimelineDecoder.defaultMaxBytes
         /// A new project key encrypts every secret and its history again. Not to be stopped early.
         public var keyRotationTimeout: TimeInterval = 600
         /// Longer than any sign-in code lives. The server gives one 30 minutes.

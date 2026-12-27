@@ -267,6 +267,17 @@ enum ProjectFixtures {
         RotationReport(environments: [environment: Dictionary(uniqueKeysWithValues: keys.map { (SecretID(key: $0), rotation) })])
     }
 
+    /// Two rows that can be restored, and one that can't.
+    static func comparison(canRestore: Bool = true, unchanged: Int = 3, version: Int = 2) -> TimelineComparison {
+        TimelineComparison(
+            projectID: "prj_1", environment: "production", at: Date(timeIntervalSince1970: 1_700_000_000), canRestore: canRestore,
+            unchanged: unchanged, rows: [
+                TimelineRow(id: 0, key: "API_KEY", status: .changed, changes: [.value], version: version, isRestorable: true),
+                TimelineRow(id: 1, key: "OLD_KEY", status: .removed, isDeleted: true, version: 1, isRestorable: true),
+                TimelineRow(id: 2, key: "NEW_KEY", status: .added, blocked: .wouldDelete),
+            ])
+    }
+
     static func history() -> SecretHistory {
         SecretHistory(isDeleted: false, retentionLimit: 10, versions: [
             SecretVersion(id: 0, version: 2, isCurrent: true, changeType: .current,
@@ -303,6 +314,7 @@ actor MockProjectClient: ProjectClient {
     var plan: Result<ImportPlan, VaultError> = .success(ImportPlan(environment: "production", created: ["NEW_KEY"]))
     var imported = ImportResult(created: 1)
     var exported = ExportReport()
+    var comparison: Result<TimelineComparison, VaultError> = .success(ProjectFixtures.comparison())
     var overrideEnd = Date(timeIntervalSince1970: 1_700_001_800)
     var changeError: VaultError?
     private(set) var calls: [String] = []
@@ -339,6 +351,7 @@ actor MockProjectClient: ProjectClient {
     func setAllowed(_ result: Result<AllowedEmailList, VaultError>) { allowed = result }
     func setShares(_ result: Result<EnvironmentShareList, VaultError>) { shares = result }
     func setPlan(_ result: Result<ImportPlan, VaultError>) { plan = result }
+    func setComparison(_ result: Result<TimelineComparison, VaultError>) { comparison = result }
     func setExported(_ report: ExportReport) { exported = report }
     func setHasKeys(_ hasKeys: Bool) { self.hasKeys = hasKeys }
     func setRemovalRotates(_ rotates: Bool) { removalRotates = rotates }
@@ -465,6 +478,20 @@ actor MockProjectClient: ProjectClient {
         case .environment(let address): "environment \(address.environment)"
         }
         try await change("rotation \(name) \(days.map(String.init) ?? "none")")
+    }
+
+    private func name(of place: PlaceAddress, _ at: Date) -> String {
+        [place.environment, place.folder].compactMap { $0 }.joined(separator: "/") + " \(Int(at.timeIntervalSince1970))"
+    }
+
+    func timeline(of place: PlaceAddress, at: Date) async throws -> TimelineComparison {
+        let result = comparison
+        await record("timeline \(name(of: place, at))")
+        return try result.get()
+    }
+
+    func restoreTimeline(_ rows: [TimelineRow], of place: PlaceAddress, at: Date) async throws {
+        try await change("bring back \(name(of: place, at)) \(rows.map(\.key.exact).joined(separator: ","))")
     }
 
     func createEnvironment(named name: String, inProject projectID: String) async throws -> String {

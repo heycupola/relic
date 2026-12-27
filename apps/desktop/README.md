@@ -34,7 +34,7 @@ Homebrew cask.
 - Expiration review needs a CLI with `relic vault list --json --with-expiry`.
   Older CLI builds still support the basic list.
 - Links and field names in the main window need `relic vault show --json`.
-- Projects and their collaborators work with CLI 0.16.1. These parts need CLI 0.17.0 or newer:
+- Projects, their collaborators and **Timeline…** work with CLI 0.16.1. These parts need CLI 0.17.0 or newer:
   - restoring a version, and undoing a delete
   - setting or removing a rotation policy
   - unarchiving a project
@@ -172,6 +172,22 @@ the window shows, and in the context menu of an environment and of a folder.
   (mode `0600`). An environment is exported with its folders, a protected one without them.
   The app says when a `.env` file has a key more than once because folders share it.
 
+## Timeline
+
+**Timeline…** compares the secrets of one place with an earlier time and can bring some of them
+back. It is in the context menu of an environment and of a folder, under **More** on an
+environment's page, and as **Environment Timeline…** and **Folder Timeline…** in the **Project**
+menu.
+
+- The environment's timeline has the secrets outside of folders. Each folder has its own.
+- The sheet starts with the time 24 hours ago. It lists what changed since the time you choose:
+  names, and the version that was current then. It shows no value.
+- Tick secrets and click **Restore** to bring them back as they were, up to 100 at once. All of
+  them come back or none. The values that are replaced stay in each secret's history.
+- A restore never deletes a secret, never gives one its old name back and never changes a scope.
+  When the history can't tell how a secret was, choose a version in its own **History**.
+- Everybody who can read the project can compare. Only a person who can change it can restore.
+
 ## Environment shares
 
 A share is a read-only, encrypted copy of one environment's values for one other account. It
@@ -297,8 +313,9 @@ in the palette.
   [Commands the app runs](#commands-the-app-runs), working directory `/`, and stdin set
   to `/dev/null` unless a payload is sent. **A value, a password and a token are never an
   argument.** The variable parts are IDs, names, keys, scopes, access levels, roles, version
-  and revision numbers, numbers of days, durations, dates, emails, a reason, and a
-  repository's path and branch, and the path of a file to import or export. Each is checked before anything starts. An ID must match
+  and revision numbers, numbers of days, durations, dates and times, emails, a reason, a
+  repository's path and branch, the path of a file to import or export, and a list of up to
+  100 keys to restore. Each is checked before anything starts. An ID must match
   `[A-Za-z0-9_-]{1,128}`. A name, a key or an email can't be empty, have control characters
   or be longer than 1,024 bytes. A key that the app writes a value to has only letters,
   digits and underscores, at most 100, and no digit at its start. A reason has at most 200
@@ -365,6 +382,16 @@ in the palette.
     stdout has to be empty. Anything there is overwritten and the export counts as failed.
     The app deletes no file afterwards. Of the warning about repeated keys on stderr it takes
     only that there is one, never the keys.
+- **Timeline.** The CLI compares and restores, and prints only names, statuses and version
+  numbers. The app offers a secret only when its state at that time is known and its name means
+  that one secret in `--restore`. A name with `,`, `*`, `@` or a space at its end or start doesn't,
+  and the app never sends `KEY@<version>`. The CLI makes its own plan for a restore and can't
+  know what you saw. So the app compares once more right before it, and restores nothing if the
+  answer isn't the one in the sheet. The answer has no number for the current version. So when a
+  secret that the list has as changed is changed once more in between, the app can't see it, and
+  the restore replaces that newest value too. It stays in the history. After the restore the app
+  checks that the CLI names the same secrets and versions. Anything else counts as an unknown
+  outcome.
 - **What asks.** Besides Show and Copy, the app calls LocalAuthentication
   (`deviceOwnerAuthentication`) before each of these: adding a collaborator (again when a
   price is confirmed), giving a waiting member the project key, approving an access request,
@@ -379,7 +406,9 @@ in the palette.
   **Every member** and moving a project to an organization change what people may do and
   don't ask either: none of them hands out the project key or a token. A member gets the
   key through Give Access, which asks. Allowing an email doesn't ask: it hands out no key, token
-  or value and lowers no protection, and the CLI runs the same command for a script.
+  or value and lowers no protection, and the CLI runs the same command for a script. A restore from
+  the timeline doesn't ask, as an edit doesn't: it shows and hands out no value, and what it
+  replaces stays in the history.
 - **The CLI checks the question.** `access approve`, `vault reveal`, `env share` and `env
   refresh`, and with CLI 0.18.0
   or newer also `member add`, `access unprotect`, `access override` and `vault link`, and with a
@@ -579,6 +608,8 @@ Projects and secrets:
 | `import --json --dry-run --project=<id> --environment=<id> [--folder=<id>] -- <path>` | 165 s | 4 MiB |
 | `import --json --yes [--overwrite \| --skip-existing] --project=<id> --environment=<id> [--folder=<id>] -- <path>` | 495 s | 4 MiB |
 | `export [--json] --yes --project=<id> --environment=<id> [--folder=<id>] --output=<path>` | 135 s, and 30 s more for each folder in an environment | 64 KiB, must be empty |
+| `timeline --json --project=<id> --environment=<name> [--folder=<name>] --at=<time>` | 105 s | 2 MiB |
+| `timeline --json --yes --project=<id> --environment=<name> [--folder=<name>] --at=<time> --restore=<key>,<key>` | 135 s | 2 MiB |
 | `environment create --json --project=<id> -- <name>` | 45 s | 64 KiB |
 | `environment rename --json --project=<id> -- <id> <name>` | 75 s | 64 KiB |
 | `environment delete --json --yes --project=<id> -- <id>` | 75 s | 64 KiB |
@@ -742,6 +773,15 @@ protected environment with and without a grant; the notice after a `.env` export
 in two folders; a lock with each panel and with the sheet open; the **File** menu and the
 context menus; VoiceOver on the sheet; no key in a notice or in the unified log; the same
 with CLI 0.16.1.
+
+Timeline: the sheet from both context menus, from **More** and from the **Project** menu; the time
+typed, changed with the arrows and set later than now, with the list after a short pause; a time in
+daylight saving time; every section with its footer; a checkbox, **Select All** and **Deselect
+All**, with more than 100 to tick; the keys of a section in one line with and without a checkbox;
+the restore with its dots and the toast; a secret that is deleted in Terminal between the list and
+**Restore**; no checkboxes and only **Done** in a project shared as read-only; Return and Escape in
+both forms of the sheet, also while a part of the time is selected; a lock while it loads and while
+it restores; the sheet keeps its size; VoiceOver on a row and its checkbox; the same with CLI 0.16.1.
 
 Stored values: Show and the countdown; each way a value hides (30 seconds, **Hide**, another
 secret, another place, search, a change, closing the window, lock); Copy of a hidden and of a

@@ -30,6 +30,7 @@ struct ProjectMenu: View {
         let listed = environmentCommands
         item("Rename Environment…", listed?.rename("Rename Environment…"))
         item("Environment Rotation Policy…", listed?.rotationPolicy("Environment Rotation Policy…"))
+        item("Environment Timeline…", listed?.timeline("Environment Timeline…"))
         item("Share Environment…", listed?.share("Share Environment…"))
         // One place for the two commands: a protected environment can only lose its protection.
         let protection = listed?.protection(protect: "Protect Environment…", unprotect: "Unprotect Environment…")
@@ -40,6 +41,7 @@ struct ProjectMenu: View {
     @ViewBuilder
     private var folderItems: some View {
         let folder = folderCommands
+        item("Folder Timeline…", folder?.timeline("Folder Timeline…"))
         item("Rename Folder…", folder?.rename("Rename Folder…"))
         item("Delete Folder…", folder?.delete("Delete Folder…"))
     }

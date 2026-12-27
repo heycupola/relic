@@ -76,6 +76,7 @@ final class WindowRouter {
         case linkItem(VaultItem.ID)
         /// The path of a file that the person chose in the open panel.
         case importSecrets(path: String, in: ProjectEnvironment.ID, folder: ProjectFolder.ID?)
+        case timeline(ProjectEnvironment.ID, folder: ProjectFolder.ID?)
 
         var id: Sheet { self }
     }

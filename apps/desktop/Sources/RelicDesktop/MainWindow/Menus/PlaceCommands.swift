@@ -147,6 +147,13 @@ struct EnvironmentCommands {
         }
     }
 
+    /// Compares the secrets outside of folders with an earlier time. Everybody who can read may look.
+    func timeline(_ title: String = "Timeline…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canReadValues, isEnabled: isFree) {
+            environment.router.present(.timeline(listed.id, folder: nil))
+        }
+    }
+
     /// Hands a copy of the values to one other account. Only the project's owner can: the CLI refuses an
     /// admin of its organization, a protected environment and a project without a plan.
     func share(_ title: String = "Share…") -> MenuEntry {
@@ -177,7 +184,7 @@ struct EnvironmentCommands {
 
     /// The context menu of the environment's row in the sidebar.
     var contextMenu: [[MenuEntry]] {
-        [[newSecret, newFolder], [importSecrets, exportSecrets], [share()], [rename(), rotationPolicy()], [delete()]]
+        [[newSecret, newFolder], [importSecrets, exportSecrets], [timeline(), share()], [rename(), rotationPolicy()], [delete()]]
     }
 
     /// The context menu of the environment's row in the project's list.
@@ -187,7 +194,7 @@ struct EnvironmentCommands {
 
     /// "More" on the environment's page. "Change…" stands beside the policy there.
     var moreMenu: [[MenuEntry]] {
-        [[showSecrets], [share()], [rename(), delete()]]
+        [[showSecrets], [timeline(), share()], [rename(), delete()]]
     }
 }
 
@@ -222,6 +229,12 @@ struct FolderCommands {
         }
     }
 
+    func timeline(_ title: String = "Timeline…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canReadValues, isEnabled: isFree) {
+            environment.router.present(.timeline(listed.id, folder: folder.id))
+        }
+    }
+
     func rename(_ title: String = "Rename…") -> MenuEntry {
         MenuEntry(title: title, isAllowed: permissions.canChange, isEnabled: isFree) {
             environment.router.present(.renameFolder(folder.id, in: listed.id))
@@ -235,7 +248,7 @@ struct FolderCommands {
     }
 
     var contextMenu: [[MenuEntry]] {
-        [[newSecret], [importSecrets, exportSecrets], [rename(), delete()]]
+        [[newSecret], [importSecrets, exportSecrets], [timeline()], [rename(), delete()]]
     }
 }
 

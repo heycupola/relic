@@ -1,7 +1,7 @@
 ---
 title: Desktop app
 description: Browse your vault and projects on macOS, show or copy a secret with Touch ID, manage who has access, and approve AI agent requests.
-keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "environment sharing", "protected environments", "import", "export", "dotenv"]
+keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "environment sharing", "protected environments", "import", "export", "dotenv", "timeline", "restore"]
 ---
 
 Relic Desktop is a small macOS app (macOS 14 or later) with a main window, a menu bar icon and a command palette. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
@@ -89,6 +89,18 @@ With CLI 0.18.0 or older, an entry without a value stops the import, so remove s
 
 See [Migrating to Relic](/guides/importing) for the file formats and for moving from another provider.
 
+## Compare with an earlier time
+
+Control-click an environment or a folder and choose **Timeline…**, or use **Environment Timeline…** and **Folder Timeline…** in the **Project** menu. Choose a time next to **Compare with**. The list shows which secrets were changed, deleted, renamed, or added since then. It has names and version numbers, never values.
+
+An environment's timeline leaves its folders out. Each folder has its own.
+
+To bring secrets back as they were, tick them and click **Restore**. You can restore up to 100 at once, and either all of them come back or none. The values they replace go to each secret's history. If the list no longer matches when you click **Restore**, nothing is restored and the app loads it again.
+
+A restore never deletes a secret that was added later, never brings an old name back, and never changes a scope. If the history can't tell how a secret was at that time, it is listed under **Unknown**. Open **History** under that secret and choose a version there.
+
+If you can only read a project, you can compare but not restore. See [Secret history](/guides/secret-history#compare-an-environment-with-an-earlier-time) for how Relic finds the earlier state.
+
 ## Manage projects
 
 Select a project to see its ID and the secrets that are overdue or due soon. The commands below are in the **Project** menu and in the menu you get when you Control-click a row. Commands that your role doesn't allow are disabled or left out.
@@ -150,7 +162,7 @@ Changing a role or **Every member**, moving a project, and taking access away do
 
 ## Update the CLI for all features
 
-Browsing projects, showing and copying values, adding, editing, and deleting secrets, and managing collaborators work with CLI 0.16.1. You need CLI 0.17.0 or newer to:
+Browsing projects, showing and copying values, adding, editing, and deleting secrets, comparing with an earlier time, and managing collaborators work with CLI 0.16.1. You need CLI 0.17.0 or newer to:
 
 - restore a version or undo a delete
 - set or remove a rotation policy

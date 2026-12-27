@@ -57,6 +57,13 @@ public protocol ProjectClient: Sendable {
     func exportSecrets(of place: EnvironmentPlace, as format: ExportFormat, to path: String,
                        locations: Int) async throws -> ExportReport
 
+    /// How a place differs from an earlier time. Names and version numbers only. Throws `.invalidInput` for a
+    /// time that isn't in the past.
+    func timeline(of place: PlaceAddress, at: Date) async throws -> TimelineComparison
+    /// Brings rows of a comparison back as they were at its time, all of them or none. Throws `.reviewChanged`
+    /// when the CLI finds one that can't be restored any more.
+    func restoreTimeline(_ rows: [TimelineRow], of place: PlaceAddress, at: Date) async throws
+
     /// The three `create` methods return the new object's ID.
     func createEnvironment(named name: String, inProject projectID: String) async throws -> String
     func renameEnvironment(_ id: String, inProject projectID: String, to name: String) async throws

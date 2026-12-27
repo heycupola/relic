@@ -17,6 +17,7 @@
 - Edit and delete vault items, link a field to an environment, remove a link, and change an expiration, from the Vault menu, the item's page and its context menu.
 - Import a .env or JSON file into an environment or a folder. The sheet shows what is new and what exists before anything is written. This needs CLI 0.17.0 or newer.
 - Export an environment or a folder to a .env or JSON file after Touch ID or your Mac password. This needs CLI 0.17.0 or newer.
+- Timeline compares an environment or a folder with an earlier time, by names and versions, and restores the secrets you tick. What a restore replaces stays in each secret's history.
 - New Secret has a Type: text, number, or true or false.
 - New Project and Add Collaborator say when everything your plan includes is used.
 - Touch ID or your Mac password is asked each time for a new collaborator or service account, access given to a waiting member, an approved request, a removed or overridden protection, a linked vault field, and a shared or refreshed environment.

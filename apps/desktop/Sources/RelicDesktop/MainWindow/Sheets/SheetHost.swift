@@ -32,6 +32,7 @@ struct SheetHost: View {
         /// With the names of the item's fields, which only its loaded detail has.
         case linkItem(VaultItem, fields: [String])
         case importSecrets(path: String, Project, ProjectEnvironment, ProjectFolder?)
+        case timeline(Project, ProjectEnvironment, ProjectFolder?)
         /// What the sheet was about left the lists before it could open.
         case nothing
     }
@@ -105,6 +106,8 @@ struct SheetHost: View {
             LinkItemSheet(environment: environment, item: item, fields: fields)
         case .importSecrets(let path, let project, let listed, let folder):
             ImportSheet(environment: environment, path: path, project: project, listed: listed, folder: folder)
+        case .timeline(let project, let listed, let folder):
+            TimelineSheet(environment: environment, project: project, listed: listed, folder: folder)
         case .nothing:
             Color.clear
                 .onAppear { environment.router.closeSheet() }
@@ -154,6 +157,8 @@ struct SheetHost: View {
             designed = LinkItemSheet.size
         case .importSecrets:
             designed = ImportSheet.size
+        case .timeline:
+            designed = TimelineSheet.size
         case .nothing:
             return CGSize(width: 420, height: 208)
         }
@@ -249,6 +254,12 @@ struct SheetHost: View {
             // Without its folder the import would go to another place.
             guard folderID == nil || folder != nil else { return .nothing }
             return .importSecrets(path: path, found.project, found.environment, folder)
+        case .timeline(let environmentID, let folderID):
+            guard let found = projects.environment(environmentID) else { return .nothing }
+            let folder = found.environment.folders.first { $0.id == folderID }
+            // Without its folder this would be the timeline of another place.
+            guard folderID == nil || folder != nil else { return .nothing }
+            return .timeline(found.project, found.environment, folder)
         }
     }
 

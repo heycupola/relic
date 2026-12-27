@@ -1248,6 +1248,58 @@ public final class ProjectStore {
         }
     }
 
+    // MARK: Timeline
+
+    /// How the root of an environment, or a folder, differs from an earlier time. No value is read, so nobody is
+    /// asked. Changes nothing.
+    public func timeline(of id: ProjectEnvironment.ID, folder: ProjectFolder.ID? = nil,
+                         at: Date) async throws -> TimelineComparison {
+        let (place, project) = try placeAddress(id, folder: folder)
+        _ = try ProjectArguments.timeline(of: place, at: at, now: now())
+        guard !isChanging else { throw VaultError.busy }
+        return try await look { client in
+            try await client.timeline(of: place, at: at)
+        } reload: {
+            await self.reloadProject(project.id)
+        }
+    }
+
+    /// Brings rows of `comparison` back as they were at its time, and returns how many. Throws `.reviewChanged`
+    /// and restores nothing when the place compares otherwise by now. What is replaced stays in each secret's
+    /// history, so nobody is asked.
+    public func restoreTimeline(_ rowIDs: Set<TimelineRow.ID>, from comparison: TimelineComparison,
+                                of id: ProjectEnvironment.ID, folder: ProjectFolder.ID? = nil) async throws -> Int {
+        let (place, project) = try placeAddress(id, folder: folder)
+        guard project.permissions.canChange, comparison.canRestore else { throw VaultError.readOnly(detail: nil) }
+        let rows = comparison.rows.filter { rowIDs.contains($0.id) }
+        guard rows.count == rowIDs.count, rows.allSatisfy(\.isRestorable) else {
+            throw VaultError.invalidInput("One of these secrets can’t be restored here.")
+        }
+        // Also refuses none and too many.
+        _ = try ProjectArguments.restoreTimeline(rows.map(\.key.exact), of: place, at: comparison.at, now: now())
+        let token = generation
+        return try await change(reloadingAlways: true) { client in
+            // The CLI compares again for the restore and can't tell what the person saw.
+            guard try await client.timeline(of: place, at: comparison.at) == comparison else { throw VaultError.reviewChanged }
+            // The app can have locked between the two runs.
+            guard token == self.generation else { throw VaultError.locked }
+            try await client.restoreTimeline(rows, of: place, at: comparison.at)
+            return rows.count
+        } reload: { restored in
+            // A failure can mean that the environment or the folder is gone.
+            if restored == nil { await self.reloadProject(project.id) }
+            await self.reloadSecrets(in: id)
+            if let ref = self.history?.ref, ref.environmentID == id { await self.loadHistory(of: ref) }
+        }
+    }
+
+    private func placeAddress(_ id: ProjectEnvironment.ID,
+                              folder: ProjectFolder.ID?) throws(VaultError) -> (PlaceAddress, Project) {
+        let (_, found) = try listedPlace(id, folder: folder)
+        return (PlaceAddress(projectID: found.project.id, environment: found.environment.name.exact,
+                             folder: found.folder?.name.exact), found.project)
+    }
+
     private func listedPlace(
         _ id: ProjectEnvironment.ID, folder folderID: ProjectFolder.ID?
     ) throws(VaultError) -> (EnvironmentPlace, (project: Project, environment: ProjectEnvironment, folder: ProjectFolder?)) {
