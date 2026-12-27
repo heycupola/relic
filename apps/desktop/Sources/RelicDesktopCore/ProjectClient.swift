@@ -83,6 +83,19 @@ public protocol ProjectClient: Sendable {
     /// Hands out no key and no value.
     func allowEmail(_ email: String) async throws -> AllowedEmailAnswer
     func disallowEmail(_ email: String) async throws
+    /// The environment shares of the account in both directions, and the fingerprint of its own key.
+    func environmentShares() async throws -> EnvironmentShareList
+    /// What a share would hand over, and to whom. Changes nothing. `id` is the environment's. Throws
+    /// `.unsupportedCLI` on a CLI that shares only in Terminal, as `reviewShareRefresh` does.
+    func reviewEnvironmentShare(of environment: EnvironmentAddress, id: String,
+                                with email: String) async throws -> ConsentAction.EnvironmentShare
+    func reviewShareRefresh(_ id: String) async throws -> ConsentAction.EnvironmentShare
+    /// Shares exactly what the review says. Authenticate the person first, and pass the email of the review.
+    func shareEnvironment(with email: String, reviewed: ConsentAction.EnvironmentShare) async throws
+    /// Publishes the current values, as the review says. Authenticate the person first.
+    func refreshShare(reviewed: ConsentAction.EnvironmentShare) async throws
+    /// Ends a sent share, or leaves a received one.
+    func revokeShare(_ id: String) async throws
     /// Of all projects of the organization.
     func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember]
     /// Of all projects that the person may rotate.

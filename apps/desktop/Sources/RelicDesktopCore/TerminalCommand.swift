@@ -9,6 +9,13 @@ public enum TerminalCommand {
         command("relic vault reveal", [id, field])
     }
 
+    /// The start of a command that runs with a received share. The person types their own one after it. The CLI
+    /// reads what follows `--` as that command, so an ID that starts with a dash can't be passed.
+    public static func useShare(_ id: String) -> String? {
+        guard VaultListDecoder.isReference(id), !id.hasPrefix("-") else { return nil }
+        return "relic env use \(id) -- "
+    }
+
     private static func command(_ words: String, _ parts: [String]) -> String? {
         guard parts.allSatisfy(VaultListDecoder.isReference) else { return nil }
         // Without `--` the CLI would read a part that starts with a dash as an option.

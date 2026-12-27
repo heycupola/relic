@@ -1,7 +1,7 @@
 ---
 title: Desktop app
 description: Browse your vault and projects on macOS, show or copy a secret with Touch ID, manage who has access, and approve AI agent requests.
-keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "protected environments", "import", "export", "dotenv"]
+keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "environment sharing", "protected environments", "import", "export", "dotenv"]
 ---
 
 Relic Desktop is a small macOS app (macOS 14 or later) with a main window, a menu bar icon and a command palette. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
@@ -28,7 +28,7 @@ If the CLI is signed out, click **Sign In**. The window shows a code and opens R
 
 If the CLI doesn't have your master password on this Mac, enter it and click **Unlock**. The CLI checks and stores it, as [`relic password unlock`](/guides/cli#relic-password-unlock) does. The app doesn't keep it. A new account creates its master password in the same place. Relic can't recover a master password.
 
-**Change Master Password…**, **Allowed Emails…**, and **Sign Out…** are in the **Relic Desktop** menu, and in the menu of your account at the bottom of the sidebar. Signing out also signs `relic` out in Terminal.
+**Change Master Password…**, **Allowed Emails…**, **Environment Shares…**, and **Sign Out…** are in the **Relic Desktop** menu, and in the menu of your account at the bottom of the sidebar. Signing out also signs `relic` out in Terminal.
 
 **Allowed Emails…** lets people outside your organizations and projects find your account, so that they can [add you or share an environment with you](/guides/project-collaboration#who-you-can-add). The sheet lists the emails, and **Remove** takes one off the list but keeps the shares that exist. It needs a CLI newer than 0.18.0.
 
@@ -102,11 +102,24 @@ Select a project to see its ID and the secrets that are overdue or due soon. The
 
 A project you manage lists **Collaborators** under **General**.
 
-- **Add…** takes the person's email and, in an organization's project, a role. The next step shows who gets the project key, with the fingerprint of their public key. Compare it with the one that `relic env shares` prints for them, over a channel you trust, then click **Add**. If the collaborator costs money, the app shows the price and asks first.
+- **Add…** takes the person's email and, in an organization's project, a role. The next step shows who gets the project key, with the fingerprint of their public key. Compare it with **Your Key** in their **Environment Shares…**, or with what `relic env shares` prints for them, over a channel you trust. Then click **Add**. If the collaborator costs money, the app shows the price and asks first.
 - **Remove…** takes the person's access away and replaces the project key. Every secret and its history is encrypted again on your Mac, which can take a few minutes and goes on while the app is locked.
 - In an organization's project, the role beside a person changes what they can do. Members who wait for the project key have **Give Access**, and a key that has to be replaced after a member left has **Rotate Key…**.
 
 See [Project collaboration](/guides/project-collaboration) for what collaborators can do.
+
+## Share an environment
+
+An [environment share](/guides/environment-sharing) is a read-only, encrypted copy of one environment's values for one other account, without access to the project.
+
+Control-click an environment in a project you own and choose **Share…**, or choose **Project > Share Environment…**. Enter the person's email. The next step shows how many secrets they get and the fingerprint of their key. Ask them for **Your Key** in their **Environment Shares…** over a channel you trust, and click **Share** only if it is the same. Sharing needs Pro, and you can't share a protected environment.
+
+**Environment Shares…** in the menu of your account shows your own key, what is shared with you, and what you share. The **More** button of a share has its commands:
+
+- **Refresh…** sends the current values. After a secret in the environment changes, the old copy stops working until you refresh it. Compare the key again first.
+- **Revoke…** removes the other person's copy. It can't take back values they already used, so rotate those that matter.
+- **Leave…** removes a copy that you got.
+- **Copy Command** copies `relic env use` with the share's ID. Paste it in Terminal and add your command after the two dashes. The app can't show the values of a share.
 
 ## Create a service account
 
@@ -131,7 +144,7 @@ The environment's page lists the requests that wait and the grants that run. **A
 
 ## When the app asks for Touch ID
 
-Besides **Show** and **Copy**, the app asks for Touch ID or your Mac password every time you add a collaborator, give a waiting member access, approve a request, remove or override a protection, create a service account, link a vault field, or export secrets. Turning off Touch ID for unlocking doesn't change that.
+Besides **Show** and **Copy**, the app asks for Touch ID or your Mac password every time you add a collaborator, give a waiting member access, approve a request, remove or override a protection, create a service account, link a vault field, export secrets, or share or refresh an environment. Turning off Touch ID for unlocking doesn't change that.
 
 Changing a role or **Every member**, moving a project, and taking access away don't ask.
 
@@ -151,6 +164,7 @@ Browsing projects, showing and copying values, adding, editing, and deleting sec
 - show or copy a field of a vault item, edit or delete an item, and remove a link
 - choose a new secret's type
 - import and export files
+- share an environment, and refresh, revoke, or leave a share
 
 With an older CLI, a field of a vault item has **Copy Command** in the place of **Show** and **Copy**. It copies the `relic vault reveal` command to run in Terminal.
 

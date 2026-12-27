@@ -28,6 +28,8 @@ final class ProjectActions {
         case revokingServiceAccount(ServiceAccount.ID)
         case allowingEmail
         case disallowingEmail(AllowedEmail.ID)
+        /// Refreshing a share, revoking one and leaving one.
+        case changingShare(EnvironmentShare.ID)
         /// Protecting an environment, and removing its protection.
         case settingProtection(ProjectEnvironment.ID)
         case denyingAccess(AccessRequest.ID)

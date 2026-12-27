@@ -22,6 +22,16 @@ enum AuthenticationReason {
             + " in \(shortened(ListedName(project).display))"
     }
 
+    static func shareEnvironment(_ environment: String, of project: String, with email: String) -> String {
+        "share \(shortened(ListedName(environment).display)) in \(shortened(ListedName(project).display))"
+            + " with \(shortened(CLIDocument.label(email)))"
+    }
+
+    static func refreshShare(of environment: String, of project: String, with email: String) -> String {
+        "send the current values of \(shortened(ListedName(environment).display))"
+            + " in \(shortened(ListedName(project).display)) to \(shortened(CLIDocument.label(email)))"
+    }
+
     static func createServiceAccount(for project: ListedName) -> String {
         "create a service account for \(shortened(project.display))"
     }

@@ -147,6 +147,17 @@ struct EnvironmentCommands {
         }
     }
 
+    /// Hands a copy of the values to one other account. Only the project's owner can: the CLI refuses an
+    /// admin of its organization, a protected environment and a project without a plan.
+    func share(_ title: String = "Share…") -> MenuEntry {
+        MenuEntry(
+            title: title, isAllowed: !project.isShared && !project.isArchived,
+            isEnabled: isFree && listed.isProtected != true && project.isRestricted != true
+        ) {
+            environment.router.present(.shareEnvironment(listed.id))
+        }
+    }
+
     /// "Protect…", or "Unprotect…" for a protected environment. For a person who manages the
     /// project, on a CLI that reports protection. Without a plan nothing new gets protected.
     func protection(protect: String = "Protect…", unprotect: String = "Unprotect…") -> MenuEntry {
@@ -166,7 +177,7 @@ struct EnvironmentCommands {
 
     /// The context menu of the environment's row in the sidebar.
     var contextMenu: [[MenuEntry]] {
-        [[newSecret, newFolder], [importSecrets, exportSecrets], [rename(), rotationPolicy()], [delete()]]
+        [[newSecret, newFolder], [importSecrets, exportSecrets], [share()], [rename(), rotationPolicy()], [delete()]]
     }
 
     /// The context menu of the environment's row in the project's list.
@@ -176,7 +187,7 @@ struct EnvironmentCommands {
 
     /// "More" on the environment's page. "Change…" stands beside the policy there.
     var moreMenu: [[MenuEntry]] {
-        [[showSecrets], [rename(), delete()]]
+        [[showSecrets], [share()], [rename(), delete()]]
     }
 }
 

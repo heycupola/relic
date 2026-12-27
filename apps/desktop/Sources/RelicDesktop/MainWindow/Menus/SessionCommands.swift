@@ -1,6 +1,6 @@
 import RelicDesktopCore
 
-/// The three commands of the account, as the account bar's menu and the Relic Desktop menu offer
+/// The commands of the account, as the account bar's menu and the Relic Desktop menu offer
 /// them. All wait while another change runs.
 @MainActor
 struct SessionCommands {
@@ -18,6 +18,13 @@ struct SessionCommands {
         }
     }
 
+    /// The person's own key is in there too, so it doesn't wait for a share.
+    var environmentShares: MenuEntry {
+        MenuEntry(title: "Environment Shares…", isEnabled: canOpenSheet) {
+            environment.router.present(.environmentShares)
+        }
+    }
+
     var signOut: MenuEntry {
         MenuEntry(title: "Sign Out…", isEnabled: canSignOut && environment.isSessionFree) {
             environment.actions.askToSignOut()
@@ -25,7 +32,7 @@ struct SessionCommands {
     }
 
     /// A sheet is attached to the split view, so its command needs the lists. A CLI without a
-    /// session couldn't do either of the two.
+    /// session couldn't do any of the three.
     private var canOpenSheet: Bool {
         environment.showsLists && environment.isSessionFree
     }

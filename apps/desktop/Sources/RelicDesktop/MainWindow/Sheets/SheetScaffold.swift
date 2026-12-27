@@ -22,7 +22,7 @@ struct SheetAction {
     }
 }
 
-/// The shape of every sheet of a project: the title with the place under it, one group of rows,
+/// The shape of every sheet of a project: the title with the place under it, a group of rows,
 /// and at the bottom a slot of three lines over the buttons. Nothing in it changes its height,
 /// so with the sheet's fixed size the buttons stay where they are.
 struct SheetScaffold<Rows: View>: View {
@@ -41,6 +41,8 @@ struct SheetScaffold<Rows: View>: View {
     /// False for rows with commands of their own: a button that shows dots isn't dimmed, and the
     /// sheet disables the others itself.
     var disablesRows = true
+    /// True when `rows` are sections of their own, for a sheet with more than one group.
+    var hasOwnSections = false
     /// "Back" in the second step of a sheet. The cancel key is then that step back.
     var cancelTitle = "Cancel"
     /// False for a sheet that can only be finished, such as one that shows a token once.
@@ -59,8 +61,12 @@ struct SheetScaffold<Rows: View>: View {
             }
             // The form takes the height that the other two parts leave.
             Form {
-                Section {
+                if hasOwnSections {
                     rows()
+                } else {
+                    Section {
+                        rows()
+                    }
                 }
             }
             .formStyle(.grouped)

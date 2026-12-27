@@ -51,6 +51,8 @@ Homebrew cask.
   - showing or copying a field of a vault item
   - editing or deleting a vault item, and removing a link
   - importing and exporting a file
+  - sharing an environment, and refreshing, revoking or leaving a share. The list of shares and
+    your own key work with CLI 0.16.1.
 - These parts need CLI 0.18.0 or newer:
   - signing in, and creating an account's first master password
   - the fingerprint of a new collaborator's key
@@ -108,9 +110,9 @@ neither.
 - **Sign In** runs `relic login --json`. **Cancel**, a lock and quitting end the wait.
 - **Unlock** gives the master password to `relic password unlock`, which checks it and
   stores it, as it does in Terminal.
-- **Change Master Password…**, **Allowed Emails…** and **Sign Out…** are in the **Relic
-  Desktop** menu and in the menu of the account at the bottom of the sidebar. Signing out signs
-  `relic` out in Terminal too.
+- **Change Master Password…**, **Allowed Emails…**, **Environment Shares…** and **Sign Out…**
+  are in the **Relic Desktop** menu and in the menu of the account at the bottom of the sidebar.
+  Signing out signs `relic` out in Terminal too.
 
 With a CLI that lacks one of these commands, the window names the command to run in Terminal
 and has **Reload**.
@@ -170,14 +172,36 @@ the window shows, and in the context menu of an environment and of a folder.
   (mode `0600`). An environment is exported with its folders, a protected one without them.
   The app says when a `.env` file has a key more than once because folders share it.
 
+## Environment shares
+
+A share is a read-only, encrypted copy of one environment's values for one other account. It
+gives no access to the project.
+
+- **Share…** is in the context menu of an environment and under **More** on its page, and
+  **Share Environment…** in the **Project** menu, for a project that you own. An admin of its
+  organization can't share, and a protected environment can't be shared. The sheet takes an
+  email, then shows the account, the number of secrets and the fingerprint of the key that they
+  are encrypted for. Compare it with the one under **Your Key** on the other person's Mac, then
+  click **Share**.
+- **Environment Shares…** in the account's menu shows your own key and lists the shares in both
+  directions. **Refresh…** sends the current values of a share that you made, after the same
+  check of the key. **Revoke…** ends it, and **Leave…** ends one that you got.
+- A received share can't be read in the app, because no command prints one. **Copy Command**
+  copies the start of `relic env use` for Terminal.
+- The list names projects and environments and has no ID of them, so no project's page shows
+  its shares. After a secret of the environment changes, a share stops working until it is
+  refreshed. The CLI doesn't say which share that is, so the sheet says it in one sentence
+  under the list.
+
 ## People and access
 
 A project that you manage lists **Collaborators** and **Service Accounts**.
 
 - **Collaborators.** **Add…** takes an email and, in an organization's project, a role. The
   sheet then shows who gets the project key: the account's email and, with a CLI that
-  reports it, the fingerprint of its public key. Compare the fingerprint with the one that
-  `relic env shares` prints for that person, then click **Add**. **Remove…** replaces the
+  reports it, the fingerprint of its public key. Compare the fingerprint with the one under
+  **Your Key** in that person's **Environment Shares…**, which `relic env shares` prints too,
+  then click **Add**. **Remove…** replaces the
   project key and encrypts every secret and its history again on this Mac, which can take
   minutes. An organization's project also lists the members who wait for the project key,
   with **Give Access**, and a key that has to be rotated after a member left.
@@ -345,23 +369,27 @@ in the palette.
   (`deviceOwnerAuthentication`) before each of these: adding a collaborator (again when a
   price is confirmed), giving a waiting member the project key, approving an access request,
   removing an environment's protection, overriding a protection, creating a service account,
-  linking a vault field to an environment, and exporting an environment or a folder. It asks on every run, with a new context, and
+  linking a vault field to an environment, exporting an environment or a folder, sharing an
+  environment, and refreshing a share. It asks on every run, with a new context, and
   remembers nothing. The setting for unlocking doesn't turn it off. The question is part of
   the change itself, so no screen can leave it out. What takes access away never asks:
   removing a collaborator, rotating a key, protecting an environment, denying a request,
-  revoking a grant or a service account, and removing a link. A collaborator's role,
+  revoking a grant or a service account, removing a link, and revoking or leaving an
+  environment share. A collaborator's role,
   **Every member** and moving a project to an organization change what people may do and
   don't ask either: none of them hands out the project key or a token. A member gets the
   key through Give Access, which asks. Allowing an email doesn't ask: it hands out no key, token
   or value and lowers no protection, and the CLI runs the same command for a script.
-- **The CLI checks the question.** `access approve` and `vault reveal`, and with CLI 0.18.0
+- **The CLI checks the question.** `access approve`, `vault reveal`, `env share` and `env
+  refresh`, and with CLI 0.18.0
   or newer also `member add`, `access unprotect`, `access override` and `vault link`, and with a
   CLI newer than 0.18.0 also `org approve` (**Give Access**), don't run for a script: with
   `--json` alone the CLI answers `approval_required`. The app runs them in two steps.
   - `--review` changes nothing and prints the action: who gets what, where and for how long.
     The app compares it with what you asked for and refuses any difference before it asks
-    you. What a sheet shows of a request or of a new collaborator comes from this answer, and
-    so does the email in Give Access's Touch ID sentence. `vault reveal` has no review: its
+    you. What a sheet shows of a request, of a new collaborator or of an environment share comes
+    from this answer, and so do the email in Give Access's Touch ID sentence and the names in the
+    one of a share. `vault reveal` has no review: its
     action is the item, the field and the revision on screen.
   - After Touch ID the app starts the command with `--desktop --stdin` and writes a ticket to
     its stdin: 32 random bytes, used once, for that action, that process ID and the
@@ -375,7 +403,8 @@ in the palette.
     screen. The app says that it and the CLI couldn't confirm the action, and nothing is done.
   - With a CLI that has no `--review` for one of the five newer commands, the app asks its
     own question and runs the command with `--json`, and `org approve` with `--yes` too. That
-    gate is in the app only: the CLI runs the same command from a script.
+    gate is in the app only: the CLI runs the same command from a script. `env share` and `env
+    refresh` have no such way: without a review the app says that the CLI needs an update.
 - **New values.** New Credential uses `SecureField`s with an explicit show toggle. New
   Secret and Edit Value use the app's own text view, because a secure field has one line.
   It draws a bullet for every character until you press the eye. While it hides the text,
@@ -413,6 +442,14 @@ in the palette.
   review. To remove a person, the CLI replaces the project key and encrypts every secret and
   its history again on this Mac. The app never sends `--no-rotate`. A lock doesn't stop that
   command, and after Quit the CLI goes on without the app.
+- **Environment shares.** The CLI decrypts the environment on this Mac and encrypts the copy
+  with a new key for the recipient's public key. No value reaches the app: the commands print
+  names, counts, emails and fingerprints. The command takes the environment's name, so the app
+  refuses a review whose project ID or environment ID isn't the one you clicked. The sheet shows
+  the whole fingerprint of the recipient's key before a share and before each refresh, because
+  the account can have another key by then. The ticket is for that key, that revision and those
+  secrets. If one of them is different at the time of the run, nothing is sent. Revoking removes
+  the stored copy, and can't take back what the recipient already used.
 - **Protected environments.** An override is sent with the reason you typed, and Relic
   emails it to every owner. The requests and grants are kept in memory and are gone after a
   lock.
@@ -423,9 +460,10 @@ in the palette.
   question. That is why the app asks before it creates one.
 - **Commands for Terminal.** With a CLI that can't confirm with the app, approving a request
   and showing a vault field need a terminal. The Approve sheet then shows the command and
-  copies it, and a field's row has **Copy Command** in the place of Show and Copy. The text
-  has fixed words, an ID and a field name, and no value. The app never starts Terminal and
-  never types into another app.
+  copies it, and a field's row has **Copy Command** in the place of Show and Copy. A received
+  environment share has it with every CLI: it copies `relic env use <id> -- `, and you type your
+  own command after it. The text has fixed words, an ID and a field name, and no value. The app
+  never starts Terminal and never types into another app.
 - **Telemetry.** The app sends none. It starts the CLI with `RELIC_TELEMETRY=false`, so the
   CLI counts no command that the app runs. The switch in Settings is the CLI's own setting,
   for what you run in Terminal.
@@ -437,7 +475,8 @@ in the palette.
     at once when the app locks or quits, the app clears the clipboard if its change count
     is still the one of that copy.
   - An item's reference ID is marked `org.nspasteboard.TransientType` so clipboard
-    managers can skip it. A secret's key and a project's ID are copied as plain text.
+    managers can skip it. A secret's key, a project's ID, your own key's
+    fingerprint and a command for Terminal are copied as plain text.
   - With **Clear the clipboard after saving a pasted value** on, the app notes the change
     count when you paste into a value field, and clears the clipboard after the save if the
     count is unchanged. The setting is off by default.
@@ -564,6 +603,12 @@ People:
 | `member allowed --json` | 45 s | 1 MiB |
 | `member allow --json -- <email>` | 45 s | 64 KiB |
 | `member disallow --json -- <email>` | 45 s | 64 KiB |
+| `env shares --json` | 135 s | 1 MiB |
+| `env share --json --review --project=<id> --environment=<name> -- <email>` | 75 s | 1 MiB |
+| `env share --json --desktop --stdin --project=<id> --environment=<name> -- <email>` | 135 s | 64 KiB |
+| `env refresh --json --review -- <share id>` | 75 s | 1 MiB |
+| `env refresh --json --desktop --stdin -- <share id>` | 135 s | 64 KiB |
+| `env revoke --json --yes -- <share id>` | 45 s | 64 KiB |
 | `org waiting --json --org=<id>` | 75 s | 1 MiB |
 | `org rotations --json` | 45 s | 1 MiB |
 | `org approve --json <consent> --org=<id> --project=<id> -- <email>`, with `--yes` in its place on a CLI that has neither | 135 s | 64 KiB |
@@ -717,6 +762,16 @@ email; a cancelled Touch ID; a role change; **Give Access**; **Allowed Emails…
 and with more than fit, Return in the field, your own email, an email that is already
 allowed, a removal, a lock; remove a collaborator on a large project, across a lock and with
 Quit; a key that waits for rotation.
+
+Environment shares: **Share…** from both context menus, from **More** and from the **Project**
+menu, disabled for a protected environment and missing in somebody else's project; your own
+email, an email without an account, a person who has the project; the key in the sheet against
+**Your Key** on the other Mac; a cancelled Touch ID; a secret that changes while the question
+is up; the toast; the list with no share and its two notes, with more than fit and with a
+deleted project; both lines of the fingerprint beside **Copy**; **Refresh…** with its dots and
+Touch ID; **Revoke…** and **Leave…**; Return and Escape in the list and in each step; **Copy
+Command**, pasted in Terminal; a lock in each step; the sheet keeps its size; VoiceOver on a
+row, its menu and the key; the same with CLI 0.16.1.
 
 Protected environments: protect and unprotect; request, approve with another duration, deny,
 withdraw; override with a reason; Show and Copy with a grant and after its end; revoke; a

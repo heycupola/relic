@@ -298,6 +298,7 @@ actor MockProjectClient: ProjectClient {
     var accounts: Result<ServiceAccountList, VaultError> = .success(ServiceAccountList(accounts: []))
     var removalRotates = true
     var allowed: Result<AllowedEmailList, VaultError> = .success(AllowedEmailList(emails: []))
+    var shares: Result<EnvironmentShareList, VaultError> = .success(EnvironmentShareList(ownKey: "ab12"))
     var hasKeys = true
     var plan: Result<ImportPlan, VaultError> = .success(ImportPlan(environment: "production", created: ["NEW_KEY"]))
     var imported = ImportResult(created: 1)
@@ -308,7 +309,7 @@ actor MockProjectClient: ProjectClient {
     /// False is a CLI that asks for no consent.
     var hasReviews = false
     var reviewError: VaultError?
-    /// Changes the fields of what `reviewAccess` returns.
+    /// Changes the fields of what `reviewAccess` and the reviews of environment shares return.
     var requestChanges: [String: String] = [:]
     /// The reviews that came before a command. They aren't in `calls`, because they change nothing.
     private(set) var reviews: [String] = []
@@ -336,6 +337,7 @@ actor MockProjectClient: ProjectClient {
     func setAccess(_ result: Result<AccessList, VaultError>) { access = result }
     func setAccounts(_ result: Result<ServiceAccountList, VaultError>) { accounts = result }
     func setAllowed(_ result: Result<AllowedEmailList, VaultError>) { allowed = result }
+    func setShares(_ result: Result<EnvironmentShareList, VaultError>) { shares = result }
     func setPlan(_ result: Result<ImportPlan, VaultError>) { plan = result }
     func setExported(_ report: ExportReport) { exported = report }
     func setHasKeys(_ hasKeys: Bool) { self.hasKeys = hasKeys }
@@ -541,6 +543,46 @@ actor MockProjectClient: ProjectClient {
     }
 
     func disallowEmail(_ email: String) async throws { try await change("disallow \(email)") }
+
+    func environmentShares() async throws -> EnvironmentShareList {
+        let result = shares
+        await record("shares")
+        return try result.get()
+    }
+
+    /// There is no plain way to share, so this has a review also without `hasReviews`.
+    private func shareReview(_ call: String, _ index: Int, _ changes: [String: Any]) async throws -> ConsentAction.EnvironmentShare {
+        reviews.append(call)
+        let error = reviewError, action = ConsentFixtures.action(index, changes.merging(requestChanges) { $1 })
+        await waitIfHeld("check \(call)")
+        if let error { throw error }
+        switch action {
+        case .environmentShare(let share), .environmentRefresh(let share): return share
+        default: fatalError()
+        }
+    }
+
+    func reviewEnvironmentShare(of environment: EnvironmentAddress, id: String,
+                                with email: String) async throws -> ConsentAction.EnvironmentShare {
+        try await shareReview("share \(environment.environment) \(id) \(email)", 2, [
+            "projectId": environment.projectID, "environmentId": id, "environment": environment.environment,
+            "recipientEmail": email.lowercased(), "revision": 1,
+        ])
+    }
+
+    func reviewShareRefresh(_ id: String) async throws -> ConsentAction.EnvironmentShare {
+        try await shareReview("refresh \(id)", 3, ["shareId": id])
+    }
+
+    func shareEnvironment(with email: String, reviewed: ConsentAction.EnvironmentShare) async throws {
+        try await change("share \(reviewed.environment) \(email) consented \(reviewed.recipientEmail)")
+    }
+
+    func refreshShare(reviewed: ConsentAction.EnvironmentShare) async throws {
+        try await change("refresh \(reviewed.shareId ?? "-") consented")
+    }
+
+    func revokeShare(_ id: String) async throws { try await change("revoke share \(id)") }
 
     func pendingRotations() async throws -> [PendingRotation] {
         let result = rotations

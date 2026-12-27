@@ -15,6 +15,11 @@ public enum KeyFingerprint {
         }
     }
 
+    /// In one line, to paste into a message: the same groups that the other person sees.
+    public static func text(_ fingerprint: String) -> String {
+        lines(fingerprint).joined(separator: " ")
+    }
+
     /// For VoiceOver, which reads a group of letters and digits as a word: every character on its own,
     /// with a pause after each group.
     public static func spoken(_ fingerprint: String) -> String {

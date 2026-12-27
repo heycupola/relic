@@ -16,6 +16,9 @@ struct SheetHost: View {
         case changePassword
         /// With the email of the account that is signed in. Nil while the CLI hasn't said it.
         case allowedEmails(account: String?)
+        /// With the same email.
+        case environmentShares(account: String?)
+        case shareEnvironment(Project, ProjectEnvironment)
         /// With what the page knew when the sheet opened: the plan's numbers and who is there already.
         case addCollaborator(Project, seats: PlanLimits.Count?, known: Set<String>)
         case newServiceAccount(Project)
@@ -82,6 +85,10 @@ struct SheetHost: View {
             ChangePasswordSheet(environment: environment)
         case .allowedEmails(let account):
             AllowedEmailsSheet(environment: environment, account: account)
+        case .environmentShares(let account):
+            EnvironmentSharesSheet(environment: environment, account: account)
+        case .shareEnvironment(let project, let listed):
+            ShareEnvironmentSheet(environment: environment, project: project, listed: listed)
         case .addCollaborator(let project, let seats, let known):
             AddCollaboratorSheet(environment: environment, project: project, seats: seats, known: known)
         case .newServiceAccount(let project):
@@ -126,6 +133,10 @@ struct SheetHost: View {
             designed = ChangePasswordSheet.size
         case .allowedEmails:
             designed = AllowedEmailsSheet.size
+        case .environmentShares:
+            designed = EnvironmentSharesSheet.size
+        case .shareEnvironment:
+            designed = ShareEnvironmentSheet.size
         case .addCollaborator(let project, _, _):
             designed = AddCollaboratorSheet.size(of: project)
         case .newServiceAccount:
@@ -193,6 +204,11 @@ struct SheetHost: View {
             return .changePassword
         case .allowedEmails:
             return .allowedEmails(account: projects.account?.email)
+        case .environmentShares:
+            return .environmentShares(account: projects.account?.email)
+        case .shareEnvironment(let id):
+            guard let found = projects.environment(id) else { return .nothing }
+            return .shareEnvironment(found.project, found.environment)
         case .addCollaborator(let id):
             guard let project = projects.project(id) else { return .nothing }
             let people = projects.people[id]

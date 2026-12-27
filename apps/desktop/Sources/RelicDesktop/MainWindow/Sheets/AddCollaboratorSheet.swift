@@ -76,13 +76,7 @@ struct AddCollaboratorSheet: View {
         email.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    /// All that the app checks itself. Whether the address has an account is the CLI's to say.
-    private var isEmailPlausible: Bool {
-        let typed = typedEmail
-        let parts = typed.split(separator: "@", omittingEmptySubsequences: false)
-        return parts.count == 2 && !parts[0].isEmpty && parts[1].contains(".") && typed.count <= 254
-            && !typed.contains(where: \.isWhitespace)
-    }
+    private var isEmailPlausible: Bool { TypedEmail.isPlausible(typedEmail) }
 
     /// The two refusals that the app can know before it asks, said while the address is typed.
     private var knownProblem: String? {
@@ -195,7 +189,7 @@ struct AddCollaboratorSheet: View {
             )
         }
         return InlineCode.attributed(
-            "Ask them what `relic env shares` shows as “Your key”. Add them only if it is this key."
+            "Ask them for their key: Environment Shares… in their account menu, or `relic env shares`. Add them only if it is this key."
         )
     }
 

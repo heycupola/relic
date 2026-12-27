@@ -65,6 +65,8 @@ final class WindowRouter {
         case moveProject(Project.ID)
         case changePassword
         case allowedEmails
+        case environmentShares
+        case shareEnvironment(ProjectEnvironment.ID)
         case addCollaborator(Project.ID)
         case newServiceAccount(Project.ID)
         case approveAccess(AccessRequest.ID, in: Project.ID)

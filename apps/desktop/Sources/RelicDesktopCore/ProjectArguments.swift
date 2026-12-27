@@ -264,6 +264,23 @@ enum ProjectArguments {
         ["member", "disallow", "--json", "--", try self.email(email)]
     }
 
+    static let environmentShares = ["env", "shares", "--json"]
+
+    /// There is no plain way to run this one or a refresh, so `mode` has no default.
+    static func shareEnvironment(_ address: EnvironmentAddress, with email: String,
+                                 mode: ConsentMode) throws(VaultError) -> [String] {
+        ["env", "share", "--json"] + mode.options + (try location(address)) + ["--", try self.email(email)]
+    }
+
+    static func refreshShare(_ id: String, mode: ConsentMode) throws(VaultError) -> [String] {
+        ["env", "refresh", "--json"] + mode.options + ["--", try reference(id)]
+    }
+
+    /// The owner ends the share with it, and the recipient leaves.
+    static func revokeShare(_ id: String) throws(VaultError) -> [String] {
+        ["env", "revoke", "--json", "--yes", "--", try reference(id)]
+    }
+
     static func waitingMembers(organizationID: String) throws(VaultError) -> [String] {
         ["org", "waiting", "--json", "--org=\(try reference(organizationID))"]
     }

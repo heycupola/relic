@@ -72,6 +72,7 @@ public final class ProjectStore {
     public private(set) var access: [Project.ID: Access] = [:]
     public private(set) var serviceAccounts: [Project.ID: ServiceAccounts] = [:]
     public private(set) var allowedEmails = AllowedEmails()
+    public private(set) var environmentShares = EnvironmentShares()
     /// One change runs at a time, including the reload after it.
     public private(set) var isChanging = false
     /// Where a change is that asks for Touch ID or the login password. Nil for any other change.
@@ -143,6 +144,7 @@ public final class ProjectStore {
     @ObservationIgnored private var accessTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var serviceAccountTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var allowedEmailsTicket: Int?
+    @ObservationIgnored private var environmentSharesTicket: Int?
     /// One for each project, for the access that ends next.
     @ObservationIgnored private var accessTimers: [Project.ID: DelayTimer.Cancel] = [:]
     @ObservationIgnored private var unconfirmed: [Unconfirmed] = []
@@ -923,6 +925,126 @@ public final class ProjectStore {
         }
     }
 
+    // MARK: Environment shares
+
+    /// Loads the shares of the account and its own key, without the rows from before, as `loadAllowedEmails`
+    /// does. Call again after a failure to retry.
+    public func loadEnvironmentShares() async {
+        guard vault.isUnlocked else { return }
+        environmentShares = EnvironmentShares()
+        await reloadEnvironmentShares()
+    }
+
+    /// Keeps the rows until the new ones are here.
+    public func reloadEnvironmentShares() async {
+        guard vault.isUnlocked else { return }
+        let ticket = takeTicket()
+        environmentSharesTicket = ticket
+        if environmentShares.state != .ready { environmentShares.state = .loading }
+        environmentShares.isRefreshing = true
+        do {
+            let list = try await unlockedClient().environmentShares()
+            guard ticket == environmentSharesTicket else { return }
+            environmentShares = EnvironmentShares(state: .ready, ownKey: list.ownKey, received: list.received,
+                                                  sent: list.sent, omitted: list.omitted)
+        } catch {
+            guard ticket == environmentSharesTicket, let error = ownFailure(error) else { return }
+            environmentShares = EnvironmentShares(state: .failed(error))
+        }
+    }
+
+    public func closeEnvironmentShares() {
+        environmentSharesTicket = nil
+        environmentShares = EnvironmentShares()
+    }
+
+    /// Nothing asks for the list again once it is closed, as for the allowed emails.
+    private func reloadOpenedEnvironmentShares() async {
+        if environmentShares.state != .idle { await reloadEnvironmentShares() }
+    }
+
+    /// What sharing an environment hands over, and to whom. Shares nothing and asks nothing. Throws
+    /// `.unsupportedCLI` on a CLI that shares only in Terminal.
+    public func reviewEnvironmentShare(of id: ProjectEnvironment.ID,
+                                       with email: String) async throws -> EnvironmentShareReview {
+        let address = try environmentAddress(id)
+        _ = try ProjectArguments.shareEnvironment(address, with: email, mode: .review)
+        let share = try await lookAtShare { client in
+            try await client.reviewEnvironmentShare(of: address, id: id, with: email)
+        } reload: {
+            await self.reloadProject(address.projectID)
+        }
+        return EnvironmentShareReview(share, sentEmail: email, generation: generation)
+    }
+
+    /// What a refresh of a sent share hands over now. The key can be another one than at the first time.
+    public func reviewRefresh(of id: EnvironmentShare.ID) async throws -> EnvironmentShareReview {
+        let share = try await lookAtShare { client in
+            try await client.reviewShareRefresh(id)
+        } reload: {
+            await self.reloadOpenedEnvironmentShares()
+        }
+        return EnvironmentShareReview(share, sentEmail: nil, generation: generation)
+    }
+
+    private func lookAtShare(
+        _ load: @MainActor (any ProjectClient) async throws -> ConsentAction.EnvironmentShare,
+        reload: @MainActor () async -> Void
+    ) async throws -> ConsentAction.EnvironmentShare {
+        let shown = account?.id
+        return try await look { client in
+            let share = try await load(client)
+            // The CLI was signed in as somebody else meanwhile. The window then shows who that is.
+            if let shown, share.ownerId != shown { throw VaultError.reviewChanged }
+            return share
+        } reload: {
+            await self.reloadAccount()
+            await reload()
+        }
+    }
+
+    /// Asks for Touch ID or the login password, then shares exactly what the review says. Throws
+    /// `.reviewChanged` when that isn't the same any more, and for a review from before a lock.
+    public func shareEnvironment(_ review: EnvironmentShareReview) async throws {
+        guard vault.isUnlocked else { throw VaultError.locked }
+        guard review.generation == generation, case .environmentShare(let share) = review.action,
+              let email = review.sentEmail
+        else { throw VaultError.reviewChanged }
+        let reason = AuthenticationReason.shareEnvironment(share.environment, of: share.projectName,
+                                                           with: share.recipientEmail)
+        try await change(asking: reason) { client in
+            try await client.shareEnvironment(with: email, reviewed: share)
+        } reload: { done in
+            // The environment can be gone, renamed or protected by now.
+            if done == nil { await self.reloadProject(share.projectId) }
+            await self.reloadOpenedEnvironmentShares()
+        }
+    }
+
+    /// Sends the current values to the recipient of a share. Asks and refuses as `shareEnvironment` does.
+    public func refreshShare(_ review: EnvironmentShareReview) async throws {
+        guard vault.isUnlocked else { throw VaultError.locked }
+        guard review.generation == generation, case .environmentRefresh(let share) = review.action
+        else { throw VaultError.reviewChanged }
+        let reason = AuthenticationReason.refreshShare(of: share.environment, of: share.projectName,
+                                                       with: share.recipientEmail)
+        try await change(asking: reason) { client in
+            try await client.refreshShare(reviewed: share)
+        } reload: { _ in
+            await self.reloadOpenedEnvironmentShares()
+        }
+    }
+
+    /// Ends a share that the person made, or leaves one that they got. Asks nothing, because it only takes
+    /// access away.
+    public func revokeShare(_ id: EnvironmentShare.ID) async throws {
+        try await change { client in
+            try await client.revokeShare(id)
+        } reload: { _ in
+            await self.reloadOpenedEnvironmentShares()
+        }
+    }
+
     // MARK: Service accounts
 
     /// Loads the service accounts of a project unless they are loaded or on their way. Call again after a
@@ -1415,6 +1537,7 @@ public final class ProjectStore {
         for id in access.keys { await reloadAccess(ofProject: id) }
         for id in serviceAccounts.keys { await reloadServiceAccounts(ofProject: id) }
         await reloadOpenedAllowedEmails()
+        await reloadOpenedEnvironmentShares()
     }
 
     /// Drops what belongs to an environment or a project that is gone, and takes over new names.
@@ -1510,6 +1633,8 @@ public final class ProjectStore {
         serviceAccountTickets = [:]
         allowedEmails = AllowedEmails()
         allowedEmailsTicket = nil
+        environmentShares = EnvironmentShares()
+        environmentSharesTicket = nil
         // Nobody has seen this one. It names a person, so it goes with the lists, and its question
         // stays: somebody who wasn't removed after all must not go unnoticed.
         if let unfinished {

@@ -63,6 +63,12 @@ struct SharingStoreTests {
         ("export the values of production in Shop", "export env_1 dotenv /tmp/production.env 1", {
             _ = try await $0.exportSecrets(of: "env_1", as: .dotenv, to: "/tmp/production.env")
         }),
+        ("share production in Shop with noor@example.test", "share production Noor@example.test consented noor@example.test", {
+            try await $0.shareEnvironment($0.reviewEnvironmentShare(of: "env_1", with: "Noor@example.test"))
+        }),
+        ("send the current values of Production in Shop to alice@example.test", "refresh shr_1 consented", {
+            try await $0.refreshShare($0.reviewRefresh(of: "shr_1"))
+        }),
     ]
 
     @Test(arguments: guardedActions.indices)
@@ -117,6 +123,7 @@ struct SharingStoreTests {
         try await setup.store.denyAccess("acc_1", in: "prj_1")
         try await setup.store.revokeAccess("acc_1", in: "prj_1")
         try await setup.store.revokeServiceAccount("sac_1", in: "prj_1")
+        try await setup.store.revokeShare("shr_1")
         // Allowing an email takes nothing away. It hands out nothing either.
         _ = try await setup.store.allowEmail("noor@example.test")
         try await setup.store.disallowEmail("noor@example.test")
@@ -690,6 +697,181 @@ struct SharingStoreTests {
         await #expect(throws: VaultError.locked) { try await store.disallowEmail("a@b") }
         #expect(await setup.calls.isEmpty)
         #expect(store.allowedEmails.state == .idle)
+    }
+
+    // MARK: Environment shares
+
+    private static let sent = EnvironmentShare(id: "shr_1", revision: 1, keyCount: 2, project: "Shop", environment: "production",
+                                               otherParty: "alice@example.test", updatedAt: start)
+    private static let received = EnvironmentShare(id: "shr_2", revision: 3, keyCount: 1, project: nil, environment: nil,
+                                                   otherParty: nil, updatedAt: start)
+    private static let shares = EnvironmentShareList(ownKey: "cd34", received: [received], sent: [sent], omitted: 1)
+
+    @Test func aShareReviewSaysWhatIsHandedOver() async throws {
+        let prompt = MockAuthenticator()
+        let setup = await Setup(authenticator: prompt), store = setup.store
+        await setup.client.setRequestChanges(["projectName": "Sh\u{202E}op", "recipientFingerprint": "ef56"])
+        let review = try await store.reviewEnvironmentShare(of: "env_1", with: " Alice@example.test")
+        #expect(review.project == "Sh op")
+        #expect(review.environment == "production")
+        #expect(review.email == " Alice@example.test".lowercased().trimmingCharacters(in: .whitespaces))
+        #expect(review.keyFingerprint == "ef56")
+        #expect(review.secretCount == 2)
+        #expect(review.folderCount == 1)
+        #expect(prompt.calls == 0)
+        #expect(!store.isChanging)
+        #expect(await setup.calls.isEmpty)
+        #expect(await setup.client.reviews == ["share production env_1  Alice@example.test"])
+        try await store.shareEnvironment(review)
+        #expect(prompt.reasons == ["share production in Sh op with alice@example.test"])
+
+        let refresh = try await store.reviewRefresh(of: "shr_1")
+        #expect(refresh.secretCount == 0)
+        #expect(refresh.folderCount == 0)
+        // A review of one thing can't run the other.
+        await #expect(throws: VaultError.reviewChanged) { try await store.shareEnvironment(refresh) }
+        await #expect(throws: VaultError.reviewChanged) { try await store.refreshShare(review) }
+        #expect(prompt.calls == 1)
+    }
+
+    @Test func aShareReviewFromBeforeALockIsOld() async throws {
+        let prompt = MockAuthenticator()
+        let setup = await Setup(authenticator: prompt), store = setup.store
+        let share = try await store.reviewEnvironmentShare(of: "env_1", with: "a@b"), refresh = try await store.reviewRefresh(of: "shr_1")
+        setup.vault.lock()
+        await #expect(throws: VaultError.locked) { try await store.shareEnvironment(share) }
+        await #expect(throws: VaultError.locked) { try await store.refreshShare(refresh) }
+        await #expect(throws: VaultError.locked) { _ = try await store.reviewEnvironmentShare(of: "env_1", with: "a@b") }
+        await #expect(throws: VaultError.locked) { _ = try await store.reviewRefresh(of: "shr_1") }
+        await #expect(throws: VaultError.locked) { try await store.revokeShare("shr_1") }
+        await setup.vault.unlock()
+        await store.loadProjects()
+        await #expect(throws: VaultError.reviewChanged) { try await store.shareEnvironment(share) }
+        await #expect(throws: VaultError.reviewChanged) { try await store.refreshShare(refresh) }
+        #expect(prompt.calls == 0)
+        #expect(await setup.calls.allSatisfy { !$0.contains("consented") && !$0.hasPrefix("revoke") })
+
+        // One that a lock interrupted is dropped.
+        await setup.client.hold("check refresh")
+        let late = Task { try await store.reviewRefresh(of: "shr_1") }
+        await setup.holding("check refresh")
+        setup.vault.lock()
+        await setup.client.release("check refresh")
+        await #expect(throws: VaultError.locked) { _ = try await late.value }
+    }
+
+    @Test func aShareReviewOfAnotherLoginIsNotShown() async throws {
+        let setup = await Setup(), store = setup.store
+        await store.loadAccount()
+        await setup.client.resetCalls()
+        await #expect(throws: VaultError.reviewChanged) { _ = try await store.reviewEnvironmentShare(of: "env_1", with: "a@b") }
+        await #expect(throws: VaultError.reviewChanged) { _ = try await store.reviewRefresh(of: "shr_1") }
+        #expect(await setup.calls.contains("account"))
+        await setup.client.setRequestChanges(["ownerId": "user_1"])
+        _ = try await store.reviewEnvironmentShare(of: "env_1", with: "a@b")
+        _ = try await store.reviewRefresh(of: "shr_1")
+    }
+
+    @Test func theSharesAreLoadedAfterEveryChange() async throws {
+        let setup = await Setup(), store = setup.store
+        #expect(store.environmentShares.state == .idle)
+        // Closed, nothing loads them.
+        try await store.shareEnvironment(store.reviewEnvironmentShare(of: "env_1", with: "a@b"))
+        #expect(await setup.calls == ["share production a@b consented a@b"])
+        await setup.client.setShares(.success(Self.shares))
+        await store.loadEnvironmentShares()
+        let all = ProjectStore.EnvironmentShares(state: .ready, ownKey: "cd34", received: [Self.received], sent: [Self.sent], omitted: 1)
+        #expect(store.environmentShares == all)
+
+        await setup.client.resetCalls()
+        try await store.shareEnvironment(store.reviewEnvironmentShare(of: "env_1", with: "a@b"))
+        try await store.refreshShare(store.reviewRefresh(of: "shr_1"))
+        await setup.client.setShares(.success(EnvironmentShareList(ownKey: "cd34")))
+        await setup.client.hold("shares")
+        let ending = Task { try await store.revokeShare("shr_1") }
+        await setup.holding("shares")
+        // The rows stay until the new ones are here.
+        #expect(store.environmentShares.sent == [Self.sent])
+        #expect(store.environmentShares.isRefreshing && store.isChanging && store.guarded == nil)
+        await #expect(throws: VaultError.busy) { try await store.revokeShare("shr_2") }
+        await setup.client.release("shares")
+        try await ending.value
+        #expect(store.environmentShares == ProjectStore.EnvironmentShares(state: .ready, ownKey: "cd34"))
+        #expect(await setup.calls == ["share production a@b consented a@b", "shares", "refresh shr_1 consented", "shares",
+                                      "revoke share shr_1", "shares"])
+    }
+
+    @Test func aMissingShareLoadsTheList() async throws {
+        let setup = await Setup(), store = setup.store
+        await setup.client.setRequestChanges(["ownerId": "user_1"])
+        await store.loadEnvironmentShares()
+        let gone = VaultError.notFound(.environmentShare, detail: nil)
+        await setup.client.resetCalls()
+        await setup.client.setReviews(false, error: gone)
+        await #expect(throws: gone) { _ = try await store.reviewRefresh(of: "shr_1") }
+        #expect(await setup.calls.contains("shares"))
+        await setup.client.setReviews(false)
+        let review = try await store.reviewRefresh(of: "shr_1")
+        await setup.client.resetCalls()
+        await setup.client.setChangeError(gone)
+        await #expect(throws: gone) { try await store.revokeShare("shr_1") }
+        await #expect(throws: gone) { try await store.refreshShare(review) }
+        #expect(await setup.calls == ["revoke share shr_1", "shares", "refresh shr_1 consented", "shares"])
+        // A refusal that says nothing about the list leaves it.
+        await setup.client.resetCalls()
+        await setup.client.setChangeError(.commandFailed(status: 1, detail: "No."))
+        await #expect(throws: VaultError.self) { try await store.refreshShare(review) }
+        #expect(await setup.calls == ["refresh shr_1 consented"])
+    }
+
+    @Test func aRefusedShareLoadsTheProject() async throws {
+        let setup = await Setup(), store = setup.store
+        await #expect(throws: VaultError.notFound(.environment, detail: nil)) {
+            _ = try await store.reviewEnvironmentShare(of: "env_9", with: "a@b")
+        }
+        await #expect(throws: VaultError.invalidInput("Enter an email address.")) {
+            _ = try await store.reviewEnvironmentShare(of: "env_1", with: "noor")
+        }
+        #expect(await setup.client.reviews.isEmpty)
+        await setup.client.setRequestChanges(["ownerId": "user_1"])
+        let gone = VaultError.notFound(.environment, detail: nil)
+        await setup.client.setReviews(false, error: gone)
+        await #expect(throws: gone) { _ = try await store.reviewEnvironmentShare(of: "env_1", with: "a@b") }
+        #expect(await setup.calls.contains("project prj_1"))
+        await setup.client.setReviews(false)
+        let review = try await store.reviewEnvironmentShare(of: "env_1", with: "a@b")
+        for error in [gone, .reviewChanged] {
+            await setup.client.resetCalls()
+            await setup.client.setChangeError(error)
+            await #expect(throws: error) { try await store.shareEnvironment(review) }
+            #expect(await setup.calls.contains("project prj_1"))
+        }
+    }
+
+    @Test func aLockForgetsTheShares() async throws {
+        let setup = await Setup(), store = setup.store
+        await setup.client.setShares(.success(Self.shares))
+        await store.loadEnvironmentShares()
+        for ends in [{ setup.vault.lock() }, { store.closeEnvironmentShares() }] {
+            await setup.vault.unlock()
+            await store.loadEnvironmentShares()
+            #expect(store.environmentShares.ownKey == "cd34")
+            await setup.client.hold("shares")
+            let late = Task { await store.reloadEnvironmentShares() }
+            await setup.holding("shares")
+            ends()
+            #expect(store.environmentShares == ProjectStore.EnvironmentShares())
+            await setup.client.release("shares")
+            await late.value
+            #expect(store.environmentShares == ProjectStore.EnvironmentShares())
+        }
+        await setup.client.setShares(.failure(.unsupportedCLI))
+        await store.loadEnvironmentShares()
+        #expect(store.environmentShares == ProjectStore.EnvironmentShares(state: .failed(.unsupportedCLI)))
+        await setup.client.setShares(.failure(.signedOut(detail: nil)))
+        await store.loadEnvironmentShares()
+        #expect(setup.vault.phase == .failed(.signedOut(detail: nil)))
+        #expect(store.environmentShares == ProjectStore.EnvironmentShares())
     }
 
     // MARK: Around it
