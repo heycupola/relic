@@ -76,17 +76,26 @@ struct WaitingProjectTests {
     }
 
     @Test func theWholeLookupHasTenSeconds() async throws {
+        var limits = RelicCLIClient.Limits()
+        #expect(limits.waitingProjectsTimeout == 10)
+        #expect(limits.waitingProjectsTimeout < limits.timeout(requests: 1))
+
+        // Hours in place of seconds, so that the time a slow machine takes changes nothing.
+        limits.waitingProjectsTimeout = 10 * 3600
+        limits.requestTimeout = 30 * 3600
         let runner = MockRunner { Self.respond($0, organizations: 2) }
-        let found = try await client(runner).waitingProjects()
+        let found = try await client(runner, limits: limits).waitingProjects()
         #expect(Set(found.map(\.id)) == ["prj_org_0", "prj_org_1"])
         #expect(runner.requests.first?.arguments == ["org", "list", "--json"])
         #expect(Set(runner.requests.dropFirst().map(\.arguments))
             == [["org", "projects", "--json", "--org=org_0"], ["org", "projects", "--json", "--org=org_1"]])
-        // Each command gets what is left of the ten seconds.
-        #expect(runner.requests.allSatisfy { $0.timeout > 5 && $0.timeout <= 10 && $0.standardInput == nil })
+        // Each command gets what is left of the ten hours.
+        #expect(runner.requests.allSatisfy {
+            $0.timeout > 5 * 3600 && $0.timeout <= 10 * 3600 && $0.standardInput == nil
+        })
         #expect(runner.requests.last?.stdoutLimit == 1024 * 1024)
 
-        var limits = RelicCLIClient.Limits()
+        // And no more than its own time.
         limits.overheadTimeout = 1
         limits.requestTimeout = 3
         let quick = MockRunner { Self.respond($0, organizations: 1) }

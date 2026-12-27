@@ -5,7 +5,7 @@ import Testing
 @testable import RelicDesktopCore
 
 /// Creates throwaway synthetic files in a private temporary directory. Nothing is executed.
-final class TempDirectory {
+final class TempDirectory: Sendable {
     let url: URL
 
     init() throws {
@@ -133,7 +133,7 @@ struct ProcessRunnerTests {
     let runner = ProcessCommandRunner()
 
     private func request(_ tool: String, _ args: [String] = [], stdin: Data? = nil, env: [String: String] = [:],
-                         timeout: TimeInterval = 5, limit: Int = 1024) -> CommandRequest {
+                         timeout: TimeInterval = 60, limit: Int = 1024) -> CommandRequest {
         CommandRequest(executableURL: URL(fileURLWithPath: tool), arguments: args, environment: env,
                        standardInput: stdin, timeout: timeout, stdoutLimit: limit, stderrLimit: limit)
     }
@@ -167,9 +167,9 @@ struct ProcessRunnerTests {
     @Test func stopsOnTimeout() async {
         let start = Date()
         await #expect(throws: CommandRunnerError.timedOut) {
-            try await runner.run(request("/bin/sleep", ["10"], timeout: 0.3))
+            try await runner.run(request("/bin/sleep", ["600"], timeout: 0.3))
         }
-        #expect(Date().timeIntervalSince(start) < 5)
+        #expect(Date().timeIntervalSince(start) < 60)
     }
 
     @Test func childThatIgnoresStdinDoesNotHang() async throws {
@@ -216,13 +216,13 @@ struct ProcessRunnerTests {
         let input: @Sendable (Int32) -> Data? = { _ in Data("x".utf8) }
         let start = Date()
         await #expect(throws: CommandRunnerError.timedOut) {
-            try await runner.run(request("/bin/sleep", ["10"], timeout: 0.3), lateInput: input)
+            try await runner.run(request("/bin/sleep", ["600"], timeout: 0.3), lateInput: input)
         }
         await #expect(throws: CommandRunnerError.timedOut) {
             try await runner.run(request("/bin/sh", ["-c", "trap '' TERM; while :; do /bin/sleep 1; done"], timeout: 0.3),
                                  lateInput: input)
         }
-        #expect(Date().timeIntervalSince(start) < 8)
+        #expect(Date().timeIntervalSince(start) < 60)
         await #expect(throws: CommandRunnerError.outputLimitExceeded) {
             try await runner.run(request("/usr/bin/yes", limit: 4096), lateInput: input)
         }

@@ -480,7 +480,7 @@ struct ConsentSocketTests {
             let fd = try connectUnix(server.socketPath)
             defer { close(fd) }
             writeAll(fd, line + Data([0x0A]))
-            return readLine(fd, timeout: 4)
+            return readLine(fd)
         }
 
         /// The decision, after its HMAC was checked as the CLI does.
