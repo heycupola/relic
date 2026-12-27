@@ -211,12 +211,10 @@ struct ItemFieldsSkeleton: View {
     let rows: Int
     @Environment(\.colorScheme) private var colorScheme
 
-    /// The fields that the Relic CLI requires of a kind (`apps/cli/lib/vault-model.ts`).
+    /// The fields that the Relic CLI requires of a kind, and one row for a kind that requires none or
+    /// that the app doesn't know.
     static func rows(forKind kind: String) -> Int {
-        switch kind {
-        case "login", "file": 2
-        default: 1
-        }
+        max(1, CredentialKind(rawValue: kind)?.fields.count(where: \.isRequired) ?? 1)
     }
 
     var body: some View {

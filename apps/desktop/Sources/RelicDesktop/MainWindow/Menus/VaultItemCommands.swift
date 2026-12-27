@@ -12,7 +12,7 @@ struct VaultItemCommands {
 
     /// Files and notes track no date. A CLI that doesn't report dates has no command to set one.
     private var tracksExpiry: Bool {
-        item.expiry != nil && !["file", "note"].contains(item.kindRawValue)
+        item.expiry != nil && item.kind?.hasExpiry != false
     }
 
     /// True when the page has an "Expires" row, which then carries "Change…".
