@@ -5,6 +5,13 @@ import SwiftUI
 /// The Settings window. Every message here takes the place of something of its own size or
 /// appears under everything, so no row moves when one shows.
 struct SettingsView: View {
+    /// What the second line of the telemetry row says in the place of its own sentence.
+    private enum TelemetryNote {
+        /// The trusted CLI has no command for the setting. Nothing went wrong.
+        case unsupported
+        case failure(String)
+    }
+
     let environment: AppEnvironment
 
     @State private var pathDraft: String
@@ -13,6 +20,11 @@ struct SettingsView: View {
     @State private var authAvailable: Bool
     @State private var hotKeyFailed: Bool
     @State private var authChangeError: String?
+    @State private var sendsTelemetry = false
+    /// False until the trusted CLI has said what it has saved.
+    @State private var telemetryIsKnown = false
+    @State private var isSettingTelemetry = false
+    @State private var telemetryNote: TelemetryNote?
     @Environment(\.colorScheme) private var colorScheme
 
     private var settings: AppSettings { environment.settings }
@@ -37,6 +49,8 @@ struct SettingsView: View {
             keyboardSection
         }
         .formStyle(.grouped)
+        // Again for every file that is trusted, and not at all while none is.
+        .task(id: settings.trustedExecutable?.sha256) { await readTelemetry() }
         .onChange(of: pathDraft) { trustError = nil }
         .onChange(of: settings.requireAuthentication) { environment.store.configurationDidChange() }
         .onChange(of: settings.hotKey) {
@@ -69,6 +83,7 @@ struct SettingsView: View {
                 .disabled(!canTrust && !isValidating)
             }
             trustedRow
+            telemetryRow
         } header: {
             Text("Relic CLI")
         } footer: {
@@ -145,6 +160,93 @@ struct SettingsView: View {
             let result = await environment.trustExecutable(at: path)
             isValidating = false
             if case .failure(let error) = result { trustError = error.message }
+        }
+    }
+
+    // MARK: The CLI's telemetry
+
+    /// The CLI's own setting, for what the person runs in a terminal. It is a file of the CLI's
+    /// on this Mac: reading and changing it sends no request and reads nothing of the account,
+    /// so the row works while the app is locked.
+    private var telemetryRow: some View {
+        Toggle(isOn: telemetryBinding) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Share anonymous usage data from the Relic CLI")
+                telemetryLine
+            }
+        }
+        .disabled(!telemetryIsKnown || isSettingTelemetry)
+    }
+
+    /// One line, whichever it holds.
+    private var telemetryLine: some View {
+        let sentence: String
+        var color = Color.secondary
+        switch telemetryNote {
+        case .failure(let reason):
+            sentence = reason
+            color = RelicTheme.error(for: colorScheme)
+        case .unsupported:
+            sentence = VaultError.unsupportedCLI.brief
+        case nil:
+            sentence = "For what you run in Terminal. Relic Desktop’s own commands are never counted."
+        }
+        return Text(sentence)
+            .font(RelicTheme.metaFont)
+            .foregroundStyle(color)
+            .lineLimit(1, reservesSpace: true)
+            .help(sentence)
+    }
+
+    private var telemetryBinding: Binding<Bool> {
+        Binding(
+            get: { sendsTelemetry },
+            set: { isOn in setTelemetry(isOn) }
+        )
+    }
+
+    /// Until the CLI has answered, and without a trusted file, the switch is off and can't be used.
+    private func readTelemetry() async {
+        sendsTelemetry = false
+        telemetryIsKnown = false
+        telemetryNote = nil
+        guard let client = environment.telemetry else { return }
+        do {
+            let isOn = try await client.sendsTelemetry()
+            // Another file is trusted by now, and its own answer is on its way.
+            guard !Task.isCancelled else { return }
+            sendsTelemetry = isOn
+            telemetryIsKnown = true
+        } catch {
+            guard !Task.isCancelled else { return }
+            let error = error as? VaultError ?? .invalidOutput
+            telemetryNote = error == .unsupportedCLI ? .unsupported : .failure(error.brief)
+        }
+    }
+
+    private func setTelemetry(_ isOn: Bool) {
+        guard telemetryIsKnown, !isSettingTelemetry, isOn != sendsTelemetry,
+              let client = environment.telemetry, let executable = settings.trustedExecutable?.sha256 else { return }
+        sendsTelemetry = isOn
+        isSettingTelemetry = true
+        telemetryNote = nil
+        Task {
+            do {
+                try await client.setTelemetry(isOn)
+            } catch {
+                let error = error as? VaultError ?? .outcomeUnknown
+                // After an answer that never came, the CLI's file says which it is.
+                var saved: Bool?
+                if error == .outcomeUnknown { saved = try? await client.sendsTelemetry() }
+                // What another file answered is not about the one that is trusted now.
+                if settings.trustedExecutable?.sha256 == executable, saved != isOn {
+                    let reason = ErrorText.repeatable(error)
+                    sendsTelemetry = !isOn
+                    telemetryNote = .failure(reason)
+                    Announcer.announce(reason)
+                }
+            }
+            isSettingTelemetry = false
         }
     }
 

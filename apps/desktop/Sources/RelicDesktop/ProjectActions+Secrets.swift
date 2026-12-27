@@ -5,19 +5,29 @@ import RelicDesktopCore
 extension ProjectActions {
     // MARK: Values
 
+    /// Whether "Show" and "Copy" can run: this Mac can ask who is there, and the environment is
+    /// open or the person has a grant for this secret.
+    func canReadValue(of context: SecretContext) -> Bool {
+        guard context.valueBarrier == nil else { return false }
+        switch store.readAccess(to: context.ref) {
+        case .open, .granted: return true
+        case .checking, .unknown, .none, .requested: return false
+        }
+    }
+
     /// "Show", or "Hide" while this secret's value is shown.
     func toggleValue(of context: SecretContext) {
         let ref = context.ref
         if case .shown(.value(ref, _), _) = store.values.state {
             store.values.hide()
-        } else if context.valueBarrier == nil {
+        } else if canReadValue(of: context) {
             Task { await store.values.show(ref) }
         }
     }
 
     /// Copies without showing. A failure is in the Value well of the secret, which is selected.
     func copyValue(of context: SecretContext, as format: SecretRevealer.CopyFormat = .value) {
-        guard context.valueBarrier == nil else { return }
+        guard canReadValue(of: context) else { return }
         let ref = context.ref
         Task {
             guard await store.values.copy(ref, as: format) else { return }
@@ -35,7 +45,7 @@ extension ProjectActions {
 
     /// One version's value per prompt. The popover shows while the state holds it.
     func showVersion(_ version: Int, of context: SecretContext) {
-        guard context.valueBarrier == nil else { return }
+        guard canReadValue(of: context) else { return }
         let ref = context.ref
         Task {
             await store.values.showVersion(version, of: ref)
@@ -46,7 +56,7 @@ extension ProjectActions {
     }
 
     func copyVersion(_ version: Int, of context: SecretContext) {
-        guard context.valueBarrier == nil else { return }
+        guard canReadValue(of: context) else { return }
         let ref = context.ref
         Task {
             if await store.values.copyVersion(version, of: ref) {

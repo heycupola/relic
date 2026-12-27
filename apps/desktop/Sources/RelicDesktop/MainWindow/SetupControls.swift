@@ -12,7 +12,6 @@ struct SetupControls: View {
     @State private var failure: String?
     @State private var isChecking = false
     @FocusState private var pathFocused: Bool
-    @Environment(\.colorScheme) private var colorScheme
 
     init(environment: AppEnvironment, error: VaultError?) {
         self.environment = environment
@@ -24,7 +23,7 @@ struct SetupControls: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
+        StackControls(line: failure.map(StackLine.failure), isRow: true) {
             HStack(spacing: 8) {
                 TextField("Executable", text: $path, prompt: Text(verbatim: "/opt/homebrew/bin/relic"))
                     .textFieldStyle(.roundedBorder)
@@ -47,16 +46,7 @@ struct SetupControls: View {
                 .keyboardShortcut(.defaultAction)
                 .disabled(draft.isEmpty)
             }
-            .controlSize(.large)
-            // Two lines are always there, like the message above the row.
-            Text(failure ?? " ")
-                .font(RelicTheme.metaFont)
-                .foregroundStyle(RelicTheme.error(for: colorScheme))
-                .lineLimit(2, reservesSpace: true)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityHidden(failure == nil)
         }
-        .frame(width: 440)
         .onAppear {
             if error == nil { pathFocused = true }
         }

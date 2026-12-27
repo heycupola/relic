@@ -11,6 +11,7 @@ struct VaultItemRow: View {
     let now: Date
     /// The list is sorted by date, so a row without a status says the date it is sorted by.
     let showsModified: Bool
+    var isDeleting = false
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.backgroundProminence) private var backgroundProminence
@@ -20,16 +21,23 @@ struct VaultItemRow: View {
         // Coloured text is unreadable on the accent colour of a focused selection.
         let onAccent = backgroundProminence == .increased
         HStack(spacing: 10) {
-            ListTile(symbol: item.symbolName)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(item.name)
-                    .font(RelicTheme.labelFont)
-                    .foregroundStyle(onAccent ? Color.white : Color.primary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                secondLine(expiry, onAccent: onAccent)
+            HStack(spacing: 10) {
+                ListTile(symbol: item.symbolName)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(item.name)
+                        .font(RelicTheme.labelFont)
+                        .foregroundStyle(onAccent ? Color.white : Color.primary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                    secondLine(expiry, onAccent: onAccent)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            .opacity(isDeleting ? 0.4 : 1)
+            if isDeleting {
+                DotSpinner(shape: .bits, size: 14, label: "Deleting")
+                    .foregroundStyle(onAccent ? Color.white : Color.secondary)
+            }
         }
         .frame(height: Self.contentHeight)
         .help(item.name)
@@ -60,6 +68,7 @@ struct VaultItemRow: View {
     private func spokenText(_ expiry: ExpiryText?) -> String {
         var parts = [item.name, item.kindDisplayName]
         if let status = expiry?.spokenStatus { parts.append(status) }
+        if isDeleting { parts.append("deleting") }
         return parts.joined(separator: ", ")
     }
 }

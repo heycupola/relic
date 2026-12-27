@@ -175,14 +175,25 @@ struct PaletteView: View {
         case .loading:
             LoadingView(shape: .lock, label: "Loading vault…")
         case .failed(let error):
-            StateMessageView(
-                symbol: "exclamationmark.triangle",
-                title: error.title,
-                message: error.message,
-                tint: .orange,
-                primary: ("Try Again", "⌘R", { reload() }),
-                secondary: ("Settings", { environment.showSettings() })
-            )
+            if let step = sessionStep(for: error) {
+                StateMessageView(
+                    symbol: "exclamationmark.triangle",
+                    title: error.title,
+                    message: step,
+                    tint: .orange,
+                    primary: ("Open Main Window", "↩", { openMainWindow() }),
+                    secondary: ("Try Again", { reload() })
+                )
+            } else {
+                StateMessageView(
+                    symbol: "exclamationmark.triangle",
+                    title: error.title,
+                    message: error.message,
+                    tint: .orange,
+                    primary: ("Try Again", "⌘R", { reload() }),
+                    secondary: ("Settings", { environment.showSettings() })
+                )
+            }
         case .ready where store.items.isEmpty:
             StateMessageView(
                 symbol: "tray",
@@ -324,6 +335,7 @@ struct PaletteView: View {
         case .ready where selected != nil:
             return [("↩", "Copy Ref"), ("⌘N", "New")]
         case .ready: return [("⌘N", "New")]
+        case .failed(let error) where sessionStep(for: error) != nil: return [("↩", "Main Window"), ("⌘R", "Reload")]
         case .failed: return [("⌘R", "Reload")]
         case .locked: return [("↩", "Unlock")]
         case .needsSetup: return [("↩", "Settings")]
@@ -406,6 +418,7 @@ struct PaletteView: View {
         switch store.phase {
         case .needsSetup: environment.showSettings()
         case .locked: unlock()
+        case .failed(let error) where sessionStep(for: error) != nil: openMainWindow()
         case .failed: reload()
         case .ready:
             if let selected {
@@ -443,6 +456,22 @@ struct PaletteView: View {
     private func openMainWindow() {
         if case .panel(let close) = presentation { close() }
         environment.showMainWindow()
+    }
+
+    /// Where to go when the CLI has no session that works and the trusted CLI can get one for the app.
+    /// The main window has the sign-in, the master password's field and the form for a first one. The
+    /// palette has none of them, and the CLI's own sentence would send the person to Terminal.
+    private func sessionStep(for error: VaultError) -> String? {
+        switch error {
+        case .signedOut where store.canOffer(.signIn):
+            "Sign in from the main window."
+        case .cliLocked where store.canOffer(.unlock), .passwordIncorrect where store.canOffer(.unlock):
+            "Enter your master password in the main window."
+        case .noKeys where store.canOffer(.createPassword):
+            "Create your master password in the main window."
+        default:
+            nil
+        }
     }
 
     private func startAdd() {
@@ -493,7 +522,7 @@ struct PaletteView: View {
         case .locked(let error): error.map { "\($0.title). \($0.message)" } ?? "Locked"
         case .loading: "Loading vault"
         case .ready: store.items.isEmpty ? "Vault is empty" : "\(store.items.count) credentials loaded"
-        case .failed(let error): "\(error.title). \(error.message)"
+        case .failed(let error): "\(error.title). \(sessionStep(for: error) ?? error.message)"
         case .needsSetup(let error): error.map { "\($0.title). \($0.message)" }
         case .authenticating: nil
         }

@@ -38,7 +38,7 @@ struct ProjectRotationSection: View {
             }
         case .idle?, .loading?, nil:
             // Until the store has heard of the report, it is on its way.
-            DueSecretSkeletonRow()
+            SkeletonRow(upper: 150, lower: 188, label: "Loading rotation state")
         }
     }
 }
@@ -94,28 +94,5 @@ private struct DueSecretRow: View {
     /// "production", or "production/database" for a secret in a folder.
     private var place: String {
         secret.folder.map { "\(secret.environment.display)/\($0.display)" } ?? secret.environment.display
-    }
-}
-
-/// Two bars in the place of the first due secret while the report loads.
-private struct DueSecretSkeletonRow: View {
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            bar(width: 150, height: 9)
-                .frame(height: 16)
-            bar(width: 188, height: 8)
-                .frame(height: 15)
-        }
-        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Loading rotation state")
-    }
-
-    private func bar(width: CGFloat, height: CGFloat) -> some View {
-        RoundedRectangle(cornerRadius: 3, style: .continuous)
-            .fill(RelicTheme.skeleton(for: colorScheme))
-            .frame(width: width, height: height)
     }
 }

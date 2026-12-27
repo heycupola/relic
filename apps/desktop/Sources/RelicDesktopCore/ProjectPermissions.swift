@@ -27,11 +27,12 @@ public enum ReadOnlyReason: Equatable, Sendable {
 }
 
 extension Project {
+    /// Whether the person decides who else has access. An older CLI doesn't report it.
+    public var manages: Bool { canManage ?? !isShared }
+
     public var permissions: ProjectPermissions {
         let isActive = !isArchived
         let isWritable = isActive && isRestricted != true
-        // An older CLI doesn't report who manages a project.
-        let manages = canManage ?? !isShared
         return ProjectPermissions(
             canChange: canEdit && isWritable,
             // An account without a plan may still remove its data.

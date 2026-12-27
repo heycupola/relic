@@ -92,9 +92,13 @@ enum ProjectArguments {
 
     // MARK: Secrets
 
-    static func setSecret(_ address: SecretAddress, scope: SecretScope?, createOnly: Bool) throws(VaultError) -> [String] {
-        ["secrets", "set", "--json"] + (createOnly ? [createOnlyOption] : []) + (try location(address))
-            + (scope.map { ["--scope=\($0.rawValue)"] } ?? []) + ["--", try settableKey(address.key)]
+    /// Text is what the CLI takes for a new secret, so only the two other types are named. An existing
+    /// secret keeps its type while the new value fits.
+    static func setSecret(_ address: SecretAddress, scope: SecretScope?, type: SecretValueType? = nil,
+                          createOnly: Bool) throws(VaultError) -> [String] {
+        let typed = type.flatMap { $0 == .string ? nil : ["--type=\($0.rawValue)"] } ?? []
+        return ["secrets", "set", "--json"] + (createOnly ? [createOnlyOption] : []) + (try location(address))
+            + (scope.map { ["--scope=\($0.rawValue)"] } ?? []) + typed + ["--", try settableKey(address.key)]
     }
 
     static func setScope(_ scope: SecretScope, of address: SecretAddress) throws(VaultError) -> [String] {
@@ -187,7 +191,161 @@ enum ProjectArguments {
         ["project", "access", "--json", "--", try reference(id), access.rawValue]
     }
 
+    // MARK: People
+
+    static func limits(projectID: String?) throws(VaultError) -> [String] {
+        guard let projectID else { return ["limits", "--json"] }
+        return ["limits", "--json", "--project=\(try reference(projectID))"]
+    }
+
+    static func collaborators(projectID: String) throws(VaultError) -> [String] {
+        ["member", "list", "--json", "--project=\(try reference(projectID))"]
+    }
+
+    /// `role` is for an organization's project only. Without `priceConfirmed` it answers with the price
+    /// when it costs money. A review names no price, so it never has `priceConfirmed`.
+    static func addCollaborator(_ email: String, role: CollaboratorRole?, projectID: String, priceConfirmed: Bool,
+                                mode: ConsentMode = .plain) throws(VaultError) -> [String] {
+        ["member", "add", "--json"] + mode.options + (priceConfirmed ? ["--yes"] : [])
+            + (try role.map { role throws(VaultError) in ["--role=\(try givable(role))"] } ?? [])
+            + ["--project=\(try reference(projectID))", "--", try self.email(email)]
+    }
+
+    static func setRole(_ role: CollaboratorRole, share: String, projectID: String) throws(VaultError) -> [String] {
+        ["member", "role", "--json", "--project=\(try reference(projectID))",
+         "--", try reference(share), try givable(role)]
+    }
+
+    /// Always with a new key: `--no-rotate` would leave the person a key that still opens everything.
+    static func removeCollaborator(_ share: String, projectID: String) throws(VaultError) -> [String] {
+        ["member", "remove", "--json", "--yes", "--project=\(try reference(projectID))", "--", try reference(share)]
+    }
+
+    static func waitingMembers(organizationID: String) throws(VaultError) -> [String] {
+        ["org", "waiting", "--json", "--org=\(try reference(organizationID))"]
+    }
+
+    static let pendingRotations = ["org", "rotations", "--json"]
+
+    /// Without an email the CLI gives the key to everybody who waits, so one is always sent.
+    static func giveAccess(to email: String, projectID: String, organizationID: String) throws(VaultError) -> [String] {
+        ["org", "approve", "--json", "--yes", "--org=\(try reference(organizationID))",
+         "--project=\(try reference(projectID))", "--", try self.email(email)]
+    }
+
+    static func rotateKey(projectID: String) throws(VaultError) -> [String] {
+        ["org", "rotate", "--json", "--yes", "--", try reference(projectID)]
+    }
+
+    // MARK: Access
+
+    static func accessList(projectID: String) throws(VaultError) -> [String] {
+        ["access", "list", "--json", "--project=\(try reference(projectID))"]
+    }
+
+    /// Only removing protection has another `mode` than the plain one.
+    static func setProtection(_ isProtected: Bool, of address: EnvironmentAddress,
+                              mode: ConsentMode = .plain) throws(VaultError) -> [String] {
+        ["access", isProtected ? "protect" : "unprotect", "--json"] + mode.options + (try location(address))
+    }
+
+    static func requestAccess(to address: SecretAddress, allKeys: Bool, duration: AccessDuration,
+                              reason: String) throws(VaultError) -> [String] {
+        let reason = try self.reason(reason)
+        return ["access", "request", "--json"] + (try location(address)) + [try keys(address, all: allKeys)]
+            + ["--duration=\(duration.rawValue)"] + (reason.isEmpty ? [] : ["--reason=\(reason)"])
+    }
+
+    static func overrideProtection(of address: SecretAddress, allKeys: Bool, duration: AccessDuration,
+                                   reason: String, mode: ConsentMode = .plain) throws(VaultError) -> [String] {
+        guard AccessDuration.forOverride.contains(duration) else {
+            throw .invalidInput("An override can last 4 hours at most.")
+        }
+        let reason = try self.reason(reason)
+        guard !reason.isEmpty else { throw .invalidInput("Enter a reason.") }
+        return ["access", "override", "--json"] + mode.options + (try location(address)) + [try keys(address, all: allKeys)]
+            + ["--duration=\(duration.rawValue)", "--reason=\(reason)"]
+    }
+
+    static func reviewAccess(_ id: String, duration: AccessDuration?) throws(VaultError) -> [String] {
+        ["access", "approve", "--json", "--review"] + time(duration) + ["--", try reference(id)]
+    }
+
+    /// Reads the ticket from stdin.
+    static func approveAccess(_ id: String, duration: AccessDuration?) throws(VaultError) -> [String] {
+        ["access", "approve", "--json", "--desktop", "--stdin"] + time(duration) + ["--", try reference(id)]
+    }
+
+    static func denyAccess(_ id: String) throws(VaultError) -> [String] {
+        ["access", "deny", "--json", "--", try reference(id)]
+    }
+
+    static func revokeAccess(_ id: String) throws(VaultError) -> [String] {
+        ["access", "revoke", "--json", "--", try reference(id)]
+    }
+
+    // MARK: Service accounts
+
+    static func serviceAccounts(projectID: String) throws(VaultError) -> [String] {
+        ["service-account", "list", "--json", "--project=\(try reference(projectID))"]
+    }
+
+    /// Takes a validated account.
+    static func createServiceAccount(_ new: NewServiceAccount, projectID: String) throws(VaultError) -> [String] {
+        let origin: [String] = switch new.origin {
+        case .anywhere: []
+        case .gitHub(let repository, let branch): ["--github=\(repository)"] + (branch.map { ["--branch=\($0)"] } ?? [])
+        case .gitLab(let project, let branch): ["--gitlab=\(project)"] + (branch.map { ["--branch=\($0)"] } ?? [])
+        }
+        return ["service-account", "create", "--json", "--name=\(new.name)", "--project=\(try reference(projectID))"]
+            + (new.expiresInDays.map { ["--expires-in=\($0)"] } ?? []) + origin
+    }
+
+    static func revokeServiceAccount(_ id: String, projectID: String) throws(VaultError) -> [String] {
+        ["service-account", "revoke", "--json", "--project=\(try reference(projectID))", "--id=\(try reference(id))"]
+    }
+
     // MARK: Parts
+
+    private static func time(_ duration: AccessDuration?) -> [String] {
+        duration.map { ["--duration=\($0.rawValue)"] } ?? []
+    }
+
+    /// As it is sent.
+    static func email(_ email: String) throws(VaultError) -> String {
+        guard email.contains(where: { !$0.isWhitespace }) else { throw .invalidInput("Enter an email address.") }
+        let email = try newName(email)
+        guard email.contains("@") else { throw .invalidInput("Enter an email address.") }
+        return email
+    }
+
+    private static func givable(_ role: CollaboratorRole) throws(VaultError) -> String {
+        guard role != .admin else { throw .invalidInput("Only the organization can make somebody an admin.") }
+        return role.rawValue
+    }
+
+    /// The CLI splits `--keys` at commas, so a key with one would ask for other secrets.
+    private static func keys(_ address: SecretAddress, all: Bool) throws(VaultError) -> String {
+        guard !all else { return "--all" }
+        guard SecretKeyRule.violation(of: address.key) == nil else {
+            throw .invalidInput("This secret’s name can’t be asked for alone. Ask for all secrets instead.")
+        }
+        return "--keys=\(address.key)"
+    }
+
+    /// Trimmed, and empty when there is none.
+    static func reason(_ text: String) throws(VaultError) -> String {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        // The CLI counts UTF-16 units.
+        let length = trimmed.utf16.count, maxLength = AccessAsk.maxReasonLength
+        guard length <= maxLength else {
+            throw .invalidInput("A reason can have up to \(maxLength) characters. This one has \(length).")
+        }
+        guard !trimmed.unicodeScalars.contains(where: VaultListDecoder.isUnsafeScalar) else {
+            throw .invalidInput("A reason can't contain line breaks or control characters.")
+        }
+        return trimmed
+    }
 
     private static func location(_ address: EnvironmentAddress) throws(VaultError) -> [String] {
         ["--project=\(try reference(address.projectID))",
@@ -207,7 +365,7 @@ enum ProjectArguments {
             + (organization.access.map { ["--access=\($0.rawValue)"] } ?? [])
     }
 
-    private static func reference(_ id: String) throws(VaultError) -> String {
+    static func reference(_ id: String) throws(VaultError) -> String {
         guard VaultListDecoder.isReference(id) else { throw .invalidInput("That isn't a valid reference.") }
         return id
     }
@@ -217,7 +375,7 @@ enum ProjectArguments {
         return version
     }
 
-    private static func existingName(_ name: String, _ kind: String) throws(VaultError) -> String {
+    static func existingName(_ name: String, _ kind: String) throws(VaultError) -> String {
         guard ListedName.isArgument(name) else {
             throw .invalidInput("This \(kind)'s name is empty, too long or has control characters. Rename it first.")
         }
@@ -241,7 +399,7 @@ enum ProjectArguments {
         return key
     }
 
-    private static func newName(_ name: String) throws(VaultError) -> String {
+    static func newName(_ name: String) throws(VaultError) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw .invalidInput("Enter a name.") }
         guard trimmed.count <= maxNewNameLength, trimmed.utf8.count <= ListedName.maxBytes else {

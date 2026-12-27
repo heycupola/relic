@@ -388,7 +388,7 @@ struct ProjectStoreTests {
         await first.value
         await setup.store.loadAccount()
         #expect(setup.store.account == ProjectFixtures.account)
-        #expect(await setup.calls == ["account"])
+        #expect(await setup.calls.sorted() == ["account", "limits"])
 
         await setup.client.setAccount(.failure(.unsupportedCLI))
         await setup.store.reloadAccount()
@@ -397,6 +397,22 @@ struct ProjectStoreTests {
         await setup.client.setAccount(.success(ProjectFixtures.account))
         await setup.store.loadAccount()
         #expect(setup.store.account == ProjectFixtures.account)
+    }
+
+    @Test func theAccountShowsWithThePlansNumbers() async {
+        let setup = await Setup()
+        await setup.client.hold("limits")
+        let loading = Task { await setup.store.loadAccount() }
+        await setup.holding("limits")
+        while await !setup.calls.contains("account") { await Task.yield() }
+        // Time for the account's answer to reach the store. It waits there for the numbers.
+        for _ in 0..<100 { await Task.yield() }
+        #expect(setup.store.account == nil)
+        #expect(setup.store.limits == nil)
+        await setup.client.release("limits")
+        await loading.value
+        #expect(setup.store.account == ProjectFixtures.account)
+        #expect(setup.store.limits?.projects == .init(used: 1, limit: 3))
     }
 
     @Test func loadsOrganizationsOnceAndAgainAfterAFailure() async {
@@ -897,7 +913,7 @@ struct SecretRevealerTests {
     }
 
     @Test func thePromptNamesTheKeySafely() {
-        func reason(_ key: String) -> String { Request.show(SecretRef(environmentID: "e", key: key)).authenticationReason }
+        func reason(_ key: String) -> String { Request.show(SecretRef(environmentID: "e", key: key)).authenticationReason() }
         #expect(reason("A\u{202E}B\nC") == "show the value of A B C")
         #expect(reason(String(repeating: "a", count: 64)) == "show the value of " + String(repeating: "a", count: 64))
         let cut = String(repeating: "a", count: 32) + "…" + String(repeating: "b", count: 31)

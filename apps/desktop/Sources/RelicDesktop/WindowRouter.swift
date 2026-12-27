@@ -14,6 +14,15 @@ struct WindowAlert: Equatable {
         case archive(Project.ID, name: String)
         case unarchive(Project.ID, name: String, price: String)
         case setAccess(OrganizationAccess, of: Project.ID)
+        case signOut
+        case removeCollaborator(Collaborator.ID, from: Project.ID, email: String)
+        case rotateKey(Project.ID, name: String)
+        case revokeServiceAccount(ServiceAccount.ID, in: Project.ID, name: String)
+        case protect(ProjectEnvironment.ID, name: String)
+        case unprotect(ProjectEnvironment.ID, name: String)
+        /// `who` is the person in a sentence, for the toast and the notice.
+        case revokeAccess(AccessRequest.ID, in: Project.ID, who: String)
+        case deleteItem(VaultItem.ID, name: String)
     }
 
     struct Confirmation: Equatable {
@@ -29,8 +38,15 @@ struct WindowAlert: Equatable {
     var confirmation: Confirmation?
 }
 
-/// The one place that opens sheets and alerts. Both are attached to the split view, and never
-/// one over the other: a sheet that has to ask does it in its own slot.
+/// What the access sheet opens on: a request that another member answers, or an override.
+enum AccessMode: Hashable {
+    case request
+    case override
+}
+
+/// The one place that opens sheets and alerts. A sheet is attached to the split view. An alert
+/// is attached to the window's root, so it can also ask over a full-window state. Never one over
+/// the other: a sheet that has to ask does it in its own slot.
 @MainActor
 @Observable
 final class WindowRouter {
@@ -47,6 +63,14 @@ final class WindowRouter {
         case renameProject(Project.ID)
         case newProject
         case moveProject(Project.ID)
+        case changePassword
+        case addCollaborator(Project.ID)
+        case newServiceAccount(Project.ID)
+        case approveAccess(AccessRequest.ID, in: Project.ID)
+        case access(SecretRef, AccessMode)
+        case editItem(VaultItem.ID)
+        case itemExpiry(VaultItem.ID)
+        case linkItem(VaultItem.ID)
 
         var id: Sheet { self }
     }

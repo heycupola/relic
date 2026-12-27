@@ -100,11 +100,17 @@ final class NavigationModel {
         if case .secrets(_, _, let folder) = front { folder } else { nil }
     }
 
-    /// The part that the project's list shows as selected. An environment that has no row there,
-    /// or no longer, gives way to General.
+    /// The part that the project's list shows as selected. A part that has no row there, or no
+    /// longer, gives way to General.
     func selectedPart(of project: Project) -> ProjectPart {
-        if case .environment(let id) = part, project.listedEnvironments.contains(where: { $0.id == id }) { return part }
-        return .general
+        switch part {
+        case .general:
+            return .general
+        case .collaborators, .serviceAccounts:
+            return project.listsAccessPages ? part : .general
+        case .environment(let id):
+            return project.listedEnvironments.contains(where: { $0.id == id }) ? part : .general
+        }
     }
 
     private func resolve(_ place: Place) -> Front? {
@@ -138,6 +144,13 @@ final class NavigationModel {
         listWantsFocus = false
         move(to: newPlace, keepingQuery: keepingQuery)
         if revealing { reveal(place) }
+    }
+
+    /// Puts a page of a project's own list in front. A command of the menus does that before it
+    /// opens a sheet whose result is a row of that page.
+    func showPart(_ part: ProjectPart, of projectID: Project.ID) {
+        select(.project(projectID), revealing: true)
+        self.part = part
     }
 
     /// For a vault section whose row is gone: "All Items" takes the selection.

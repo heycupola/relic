@@ -2,11 +2,12 @@
 
 A native client for the Relic CLI: the personal vault (see
 `docs/credential-workflows.md` §5) and your projects, with a main window, a menu bar
-item and a command palette. It lists names and metadata, and shows or copies the value
-of one project secret at a time after Touch ID or the login password. Vault items are
-**metadata only**. New values go to the CLI over stdin, and New Credential can generate one
-with the system CSPRNG. The app has no second key store and makes no network requests for
-vault or project data; release builds only contact the Sparkle update feed.
+item and a command palette. It lists names and metadata, and shows or copies one stored
+value at a time, a project secret or a field of a vault item, after Touch ID or the login
+password. It signs the CLI in and unlocks it, and manages a project's collaborators, service
+accounts and protected environments. New values go to the CLI over stdin, and New Credential
+can generate one with the system CSPRNG. The app has no second key store and makes no network
+requests for vault or project data; release builds only contact the Sparkle update feed.
 
 SwiftUI + AppKit, Swift Package Manager, with Sparkle for signed automatic
 updates in release builds.
@@ -32,17 +33,29 @@ Homebrew cask.
 - A Relic CLI that implements `relic vault list --json` and `relic vault add --stdin`
 - Expiration review needs a CLI with `relic vault list --json --with-expiry`.
   Older CLI builds still support the basic list.
-- Links and field names in the main window need `relic vault show <id> --json`.
-- Projects work with CLI 0.16.1. These parts need a CLI newer than 0.16.1:
+- Links and field names in the main window need `relic vault show --json`.
+- Projects and their collaborators work with CLI 0.16.1. These parts need CLI 0.17.0 or newer:
   - restoring a version, and undoing a delete
   - setting or removing a rotation policy
   - unarchiving a project
   - changing a secret's scope without entering its value again
   - recording reads in the project's activity log
-  - a secret's type, modified date and last editor, and sorting secrets by date
-  - the signed-in account and its plan in the sidebar
+  - a secret's type, also for a new secret, its modified date and last editor, and sorting
+    secrets by date
+  - the signed-in account and its plan in the sidebar, and what the plan includes
   - the lock on a protected environment, an environment's rotation policy, and
     **Every member** on a project's page
+  - unlocking the CLI with the master password
+  - service accounts
+  - protecting an environment, and its requests and grants
+  - showing or copying a field of a vault item
+  - editing or deleting a vault item, and removing a link
+- These parts need CLI 0.18.0 or newer:
+  - signing in, and creating an account's first master password
+  - the fingerprint of a new collaborator's key
+  - the CLI's own check of the app's question before a collaborator is added, a protection
+    is removed or overridden, or a vault field is linked (see [Security model](#security-model))
+  - the telemetry switch in Settings
 
 ## Build, test, run
 
@@ -76,8 +89,27 @@ doesn't install anything, sign in, notarize or publish a release. See
    empty: the app doesn't look for `relic` itself.
 3. Click **Trust**. The app records the resolved path and a SHA-256 of the file.
 4. Unlock with Touch ID or your login password.
+5. If the CLI is signed out, click **Sign In**. The window shows a code and opens Relic's
+   page in your browser. Check that the page shows the same code, then approve there.
+6. If the CLI has no master password on this Mac, enter it and click **Unlock**. A new
+   account creates its master password here.
 
 To use another file later, open Settings (**⌘,**).
+
+## Session
+
+The CLI holds the session and the master password. The app starts its commands and stores
+neither.
+
+- **Sign In** runs `relic login --json`. **Cancel**, a lock and quitting end the wait.
+- **Unlock** gives the master password to `relic password unlock`, which checks it and
+  stores it, as it does in Terminal.
+- **Change Master Password…** and **Sign Out…** are in the **Relic Desktop** menu and in the
+  menu of the account at the bottom of the sidebar. Signing out signs `relic` out in Terminal
+  too.
+
+With a CLI that lacks one of these commands, the window names the command to run in Terminal
+and has **Reload**.
 
 ## Windows, Dock and menu bar
 
@@ -90,20 +122,24 @@ The main window has three columns:
   and an environment to its folders. The signed-in account and its plan are at the bottom.
 - **List:** what is in the selected place. A vault section lists its items. An
   environment lists its secrets, grouped by folder, and a folder lists its own. A project
-  lists **General** and a page for each environment. **View > Sort By** orders items and
+  lists **General** and a page for each environment, and for a person who manages it
+  **Collaborators** and **Service Accounts**. **View > Sort By** orders items and
   secrets by name or by date modified. Review always puts the earliest expiration first.
 - **Detail:** the selected item's reference, expiration, modified date, links to project
-  environments and field names. For a secret: its value behind **Show**, scope, type,
-  modified date, last editor, rotation state and history. General has the project's ID,
-  what every member of its organization may do, and the secrets that are due for rotation.
-  An environment's page has its rotation policy.
+  environments and fields, each behind **Show**. For a secret: its value behind **Show**,
+  scope, type, modified date, last editor, rotation state and history. General has the
+  project's ID, what every member of its organization may do, and the secrets that are due
+  for rotation. An environment's page has its rotation policy and its protection, and for a
+  protected environment the requests that wait and the grants that run.
 
 **+** in the toolbar adds an item, a secret or an environment, whichever the list shows.
 **File** has the same command, and New Folder, New Environment and New Project. Everything
-else you can do with a project, an environment, a folder or a secret is in the **Project**
-and **Secret** menus and in the context menus. A command that your role, your plan or the
-project's state rules out is disabled in the menu bar. Under a read-only project's list,
-one line says why it is read-only.
+else you can do with the selected vault item, project, environment, folder or secret is in
+the **Vault**, **Project** and **Secret** menus and in the context menus. What belongs to
+one row of a page has its buttons in that row: a person's role, a request, a grant, a
+service account, a link and a field. A command that your role, your plan or the project's
+state rules out is disabled in the menu bar. Under a read-only project's list, one line
+says why it is read-only.
 
 The app opens this window when it starts, unless macOS started it as a login item.
 It is in the Dock while the main window or the Settings window is open, and only in
@@ -117,6 +153,27 @@ first time a trusted file is used in a run of the app, the vault's list runs alo
 the other two wait for its answer, because macOS can ask about the CLI's keychain item
 and would ask for each command.
 
+## People and access
+
+A project that you manage lists **Collaborators** and **Service Accounts**.
+
+- **Collaborators.** **Add…** takes an email and, in an organization's project, a role. The
+  sheet then shows who gets the project key: the account's email and, with a CLI that
+  reports it, the fingerprint of its public key. Compare the fingerprint with the one that
+  `relic env shares` prints for that person, then click **Add**. **Remove…** replaces the
+  project key and encrypts every secret and its history again on this Mac, which can take
+  minutes. An organization's project also lists the members who wait for the project key,
+  with **Give Access**, and a key that has to be rotated after a member left.
+- **Service Accounts.** **New…** creates a token for CI. It can be tied to the pipelines of
+  one GitHub or GitLab repository. The sheet shows the token once. **Revoke…** ends it.
+- **Protected environments.** An environment's page has **Protect…** or **Unprotect…**. In a
+  protected environment a secret has **Request Access…** or **Override…** in the place of
+  **Show** until a grant covers it. The page lists the requests that wait, with **Approve…**
+  and **Deny**, and the grants that run, with **Revoke…**.
+
+[Security model](#security-model) says which of these steps ask for Touch ID or the login
+password.
+
 ## Review expirations
 
 Select **Review** or press **⌘5** to see expired items, credentials due in
@@ -128,8 +185,8 @@ chain. Undated items aren't counted. Time labels update locally every minute; us
 
 Select **Set expiration** when adding an item. The app converts your local time
 to UTC and sends it with the other fields in a single encrypted-vault write.
-To adjust an existing item, copy its reference and use `relic vault expiry ITEM_ID --at TIMESTAMP`
-or `relic vault expiry ITEM_ID --clear`. A local expiry does not revoke a provider token.
+To change the date of an existing item, click **Change…** in its **Expires** row or choose
+**Vault > Expiration…**. A local expiry does not revoke a provider token.
 
 ## Approve agent commands
 
@@ -162,6 +219,7 @@ are closed.
 | Window         | ⌘0, ⌘W             | Show the main window, close the window                    |
 | Window         | esc                | Close a version's value or a notice, clear the search     |
 | Vault list     | ↩, ⇧⌘C             | Copy the selected item's reference ID                     |
+| Vault list     | ⌘E, ⌘⌫             | Edit the item, delete it                                  |
 | Secrets list   | space, ⌘Y          | Show or hide the selected secret's value                  |
 | Secrets list   | ↩, ⇧⌘C             | Copy its value                                            |
 | Secrets list   | ⌥⇧⌘C               | Copy it as `KEY=value`                                    |
@@ -196,22 +254,27 @@ in the palette.
   you to trust it again.
 - **No shell.** `Process` is launched directly with one of the argument arrays under
   [Commands the app runs](#commands-the-app-runs), working directory `/`, and stdin set
-  to `/dev/null` unless a payload is sent. **A value is never an argument.** The variable
-  parts are IDs, names, keys, scopes, access levels, version numbers and numbers of days,
-  and each is checked before anything starts. An ID must match `[A-Za-z0-9_-]{1,128}`. A
-  name or key can't be empty, have control characters or be longer than 1,024 bytes. A key
-  that the app writes a value to has only letters, digits and underscores, at most 100, and
-  no digit at its start. In project commands an ID, a name or a key follows `=` or `--`, so
-  it is never read as an option. `vault show` has no `--`, so an ID that starts with `-` is
-  refused there.
+  to `/dev/null` unless a payload is sent. **A value, a password and a token are never an
+  argument.** The variable parts are IDs, names, keys, scopes, access levels, roles, version
+  and revision numbers, numbers of days, durations, dates, emails, a reason, and a
+  repository's path and branch. Each is checked before anything starts. An ID must match
+  `[A-Za-z0-9_-]{1,128}`. A name, a key or an email can't be empty, have control characters
+  or be longer than 1,024 bytes. A key that the app writes a value to has only letters,
+  digits and underscores, at most 100, and no digit at its start. A reason has at most 200
+  characters. A variable part follows `=` or `--`, so it is never read as an option, and a
+  vault item's ID that starts with `-` is refused. An email, a name and a reason are
+  arguments, so other processes of your user can see them while the command runs.
 - **Older CLIs.** When a CLI answers that it doesn't know `--with-expiry`, `--details`,
-  `--create-only`, `--version` or `--audit`, the app runs the command again without that
-  option. Any other failure is shown and not tried again.
+  `--create-only`, `--version` or `--audit`, or `--json` on `logout`, the app runs the
+  command again without that option. An option that decides what a command does is never
+  left out: without `--merge`, `--if-revision`, `--type` or `--desktop` the command doesn't
+  run, and the app says that it needs a newer CLI. Any other failure is shown and not tried
+  again.
 - **Sanitized environment.** Built from scratch: `HOME`/`USER` from the
   password database, a fixed `PATH` (the executable's directories plus system
   directories, skipping any that other users can write), `LANG`, `TERM=dumb`,
-  `NO_COLOR`, and a validated `TMPDIR`. Tokens such as `RELIC_API_KEY`,
-  `RELIC_SERVICE_TOKEN` or `DEV` are never inherited.
+  `NO_COLOR`, `RELIC_TELEMETRY=false` and a validated `TMPDIR`. Tokens such as
+  `RELIC_API_KEY`, `RELIC_SERVICE_TOKEN` or `DEV` are never inherited.
 - **Bounded.** Every command has a time limit and an output limit, listed under
   [Commands the app runs](#commands-the-app-runs). stderr is limited to 64 KiB. A command
   that runs out of time gets SIGTERM, then SIGKILL. One that prints too much gets SIGKILL.
@@ -224,25 +287,64 @@ in the palette.
   that revision is already loaded. The CLI decrypts the item in its own process and
   prints field names and links, not values.
   The app keeps them in memory until the vault locks.
-- **Stored values.** No list holds a value. The app reads one only for a Show or a Copy,
-  with `relic secrets get`, or with `relic history --reveal` for an earlier version. The
-  CLI decrypts it in its own process and prints it to a pipe. The app never puts a value,
-  stored or new, in the environment, logs, notifications, files or `UserDefaults`.
+- **Stored values.** No list holds a value. The app reads one only for a Show or a Copy:
+  with `relic secrets get`, with `relic history --reveal` for an earlier version, and with
+  `relic vault reveal` for a field of a vault item. The CLI decrypts it in its own process
+  and prints it to a pipe. The app never puts a value, stored or new, in the environment,
+  logs, notifications, files or `UserDefaults`.
   - Show and Copy call LocalAuthentication (`deviceOwnerAuthentication`) every time, each
     with a new context, also while the app is unlocked and when unlocking doesn't need
     authentication. Only copying a value that is on screen doesn't ask again. On a Mac
     without Touch ID and without a login password, values can't be shown or copied.
-  - One value is shown at a time. It hides after 30 seconds, when you select another secret
-    or place, when its row leaves the list, when a change starts, when the main window
-    closes and when the app locks. It can't be selected as text.
+  - One value is shown at a time, in the whole app. It hides after 30 seconds, when you
+    select another secret, item or place, when its row leaves the list, when a change
+    starts, when the main window closes and when the app locks. It can't be selected as text.
   - A CLI with `history --reveal --version` prints only the version that was asked for. An
     older one prints the values of all versions in one call, and the app keeps the one that
     was asked for.
-  - The app refuses to read a value in an environment that the CLI reports as protected,
-    and in an archived project, before it asks for Touch ID.
+  - In an environment that the CLI reports as protected, the app reads a value only while
+    one of your grants covers the secret. Without one it refuses before it asks for Touch ID,
+    as it does in an archived project. Relic's server picks the grant, counts each read and
+    writes it to the action log. The app never sends `--grant`.
+  - A vault field is read for the revision of the item that the window shows. If the item
+    changed since then, the CLI refuses and the app loads the item again.
   - Reads are recorded in the project's activity log with a CLI that has `--audit`. The
     entry has the secret's name and never its value. If such a read can't be recorded, it
     fails and no value is shown. With an older CLI the app reads without a record.
+- **What asks.** Besides Show and Copy, the app calls LocalAuthentication
+  (`deviceOwnerAuthentication`) before each of these: adding a collaborator (again when a
+  price is confirmed), giving a waiting member the project key, approving an access request,
+  removing an environment's protection, overriding a protection, creating a service account,
+  and linking a vault field to an environment. It asks on every run, with a new context, and
+  remembers nothing. The setting for unlocking doesn't turn it off. The question is part of
+  the change itself, so no screen can leave it out. What takes access away never asks:
+  removing a collaborator, rotating a key, protecting an environment, denying a request,
+  revoking a grant or a service account, and removing a link. A collaborator's role,
+  **Every member** and moving a project to an organization change what people may do and
+  don't ask either: none of them hands out the project key or a token. A member gets the
+  key through Give Access, which asks.
+- **The CLI checks the question.** `access approve` and `vault reveal`, and with CLI 0.18.0
+  or newer also `member add`, `access unprotect`, `access override` and `vault link`, don't
+  run for a script: with `--json` alone the CLI answers `approval_required`. The app runs them
+  in two steps.
+  - `--review` changes nothing and prints the action: who gets what, where and for how long.
+    The app compares it with what you asked for and refuses any difference before it asks
+    you. What a sheet shows of a request or of a new collaborator comes from this answer.
+    `vault reveal` has no review: its action is the item, the field and the revision on
+    screen.
+  - After Touch ID the app starts the command with `--desktop --stdin` and writes a ticket to
+    its stdin: 32 random bytes, used once, for that action, that process ID and the
+    command's time limit. The app keeps only the ticket's SHA-256, in memory.
+  - The CLI builds the action again from the current state and sends it with the ticket to
+    the approval socket, authenticated with the per-launch token. The app approves only if
+    the ticket is known and unused, the socket's peer (`LOCAL_PEERPID`) is the process that
+    it started, and the action equals the one you confirmed. It signs the answer with
+    HMAC-SHA256 over the request ID, the action's SHA-256 and the decision.
+  - A lock and quitting remove every ticket. A refused ticket never puts a question on
+    screen. The app says that it and the CLI couldn't confirm the action, and nothing is done.
+  - With a CLI that has no `--review` for one of the four newer commands, the app asks its
+    own question and runs the command with `--json`. That gate is in the app only: the CLI
+    runs the same command from a script.
 - **New values.** New Credential uses `SecureField`s with an explicit show toggle. New
   Secret and Edit Value use the app's own text view, because a secure field has one line.
   It draws a bullet for every character until you press the eye. While it hides the text,
@@ -252,6 +354,49 @@ in the palette.
   value. A value is sent only over stdin: as a JSON document for a vault item, as the bare
   value for a secret. Drafts are wiped on save, cancel, kind change, leaving the form and
   lock. A scope change alone sends no value.
+- **The master password.** The app takes it in a secure field in three places: to unlock the
+  CLI, to create an account's first master password, and to change it. It goes to `relic
+  password unlock`, `set` or `change` as one JSON document on stdin. It is never in an
+  argument, an environment variable, a file, a preference, a log, a notification or an error
+  text. The field is cleared when its button is pressed, and the bytes that were written are
+  overwritten. The app doesn't store the master password and never reads the copy that the
+  CLI stores.
+- **Sign-in and sign-out.** The app runs `relic login --json`, shows the code that the CLI
+  prints, and opens the page that the CLI names only if it is an `https://withrelic.com`
+  address without a user, a password or a port. Any other address fails the sign-in. The
+  device code and the session stay in the CLI. **Cancel**, a lock, sleep and quitting end the
+  CLI's wait. **Sign Out…** runs `relic logout`. The CLI forgets the session and its stored
+  master password for this user of the Mac, in Terminal too. The app never sends
+  `--clear-receipts`.
+- **Service account tokens.** A token is shown once, in the sheet that created it. It is held
+  in memory only, is wiped when the sheet closes and when the app locks, and is written
+  nowhere. The question comes before the account is created, so Show and Copy in that sheet
+  don't ask again. A copy goes to the clipboard as a concealed item for this Mac only and is
+  cleared after 30 seconds. Neither the app nor Relic can show a token again.
+- **Collaborators.** To add a person, the CLI encrypts the project key for the public key
+  that Relic's server returns for their email. With a CLI that has `member add --review`, the
+  sheet shows that key's whole fingerprint before the question, and the ticket is for that
+  key: if the server names another one by then, nothing is added. With an older CLI nothing
+  shows a fingerprint, and the step trusts the server. To remove a person, the CLI replaces
+  the project key and encrypts every secret and its history again on this Mac. The app never
+  sends `--no-rotate`. A lock doesn't stop that command, and after Quit the CLI goes on
+  without the app.
+- **Protected environments.** An override is sent with the reason you typed, and Relic
+  emails it to every owner. The requests and grants are kept in memory and are gone after a
+  lock.
+- **Vault items and links.** The app never loads a stored field into a form. An edit sends
+  only the fields that were typed, with `--merge` and `--if-revision`, and never the form of
+  the command that replaces every field. A link makes `relic run --personal` and `relic dev`
+  hand a vault field to your own processes as an environment variable, with no further
+  question. That is why the app asks before it creates one.
+- **Commands for Terminal.** With a CLI that can't confirm with the app, approving a request
+  and showing a vault field need a terminal. The Approve sheet then shows the command and
+  copies it, and a field's row has **Copy Command** in the place of Show and Copy. The text
+  has fixed words, an ID and a field name, and no value. The app never starts Terminal and
+  never types into another app.
+- **Telemetry.** The app sends none. It starts the CLI with `RELIC_TELEMETRY=false`, so the
+  CLI counts no command that the app runs. The switch in Settings is the CLI's own setting,
+  for what you run in Terminal.
 - **CLI messages.** Error text from the CLI is stripped of terminal escapes, has the
   submitted values and long token-like strings redacted, and is truncated.
 - **Clipboard.** The app never reads the clipboard.
@@ -269,10 +414,13 @@ in the palette.
   needs authentication too. The app locks after inactivity (1, 5, 15 or 60
   minutes; default 5), when the Mac or its display sleeps, the screen locks, the screen
   saver starts, the session switches, or when the CLI path or the authentication
-  setting changes. Locking clears all names and metadata, a shown value, drafts and the
-  undo of a delete, and drops a Show or Copy that is still waiting. Closing a window
-  doesn't lock. When the CLI is signed out, can't open your keys or isn't the trusted file
-  any more, the app clears the same things.
+  setting changes. Locking clears all names and metadata, a shown value, drafts, a typed
+  password, a service account's token, every ticket and the undo of a delete. It drops a
+  Show or Copy that is still waiting and ends a sign-in that waits. Of a removal or a key
+  rotation that runs, the app keeps the project's ID and the share's ID, to say after the
+  next unlock if it didn't finish. Closing a window doesn't lock. When the CLI is signed
+  out, can't open your keys or isn't the trusted file any more, the app clears the same
+  things.
 - **Global shortcut** uses Carbon `RegisterEventHotKey`, which needs no
   Accessibility permission and observes no other keystrokes.
 - **Agent approvals.** The listener creates `~/.config/relic/desktop` with mode
@@ -287,7 +435,8 @@ in the palette.
   doesn't need it. As with the rest of the app, this
   is a UI gate: any process already running as your user could read the token
   file or replace the socket. It protects the decision from the agent, not from
-  malware running as you. Approval is not a sandbox.
+  malware running as you. Approval is not a sandbox. The directory is fixed: the app
+  doesn't read `RELIC_DESKTOP_APPROVAL_DIR`.
 - **Updates.** Release builds check the Sparkle feed at
   `https://raw.githubusercontent.com/heycupola/relic/desktop-appcast/appcast.xml`.
   The app requires a signed feed and signed release notes, verifies every
@@ -300,19 +449,48 @@ in the palette.
   shortcut, the clipboard option, the sort orders of items and of secrets, the selected
   place, the open rows and the open or closed sections of the sidebar, the main window's
   size and position, and Sparkle's update preferences. What is saved about projects,
-  environments, folders and organizations is their IDs, never a name, a key or a value.
+  environments, folders and organizations is their IDs, never a name, a key or a value. No
+  email, reason, sign-in code, token, ticket or password is saved.
 
 ### Commands the app runs
 
 `<secret>` stands for `--project=<id> --environment=<name>`, then `--folder=<name>` for a
-secret in a folder. Parts in brackets are there only when they apply.
+secret in a folder. Parts in brackets are there only when they apply. `<consent>` stands for
+`--review` in the first run and `--desktop --stdin` in the second, and for nothing with a CLI
+that has neither.
+
+Vault:
 
 | Arguments | Time | stdout |
 | --- | --- | --- |
 | `vault list --json --with-expiry` | 20 s | 8 MiB |
-| `vault show <id> --json` | 20 s | 256 KiB |
+| `vault show --json -- <id>` | 20 s | 256 KiB |
 | `vault add --stdin --json` | 45 s | 64 KiB |
+| `vault reveal --json --desktop --stdin -- <id> <field>` | 105 s | 1 MiB |
+| `vault update --json --stdin --merge --if-revision=<n> -- <id>` | 135 s | 64 KiB |
+| `vault delete --json --yes -- <id>` | 105 s | 64 KiB |
+| `vault expiry --json --at=<time> -- <id>`, or `--clear` for `--at` | 135 s | 64 KiB |
+| `vault link --json <consent> --as=<variable> --field=<field> --environment=<name> --project=<id> [--folder=<name>] [--override] -- <id>` | 255 s | 64 KiB |
+| `vault unlink --json --as=<variable> --environment=<name> --field=<field> --project=<id> [--folder=<name>] [--profile=<name>] -- <id>` | 135 s | 64 KiB |
+
+Session and account:
+
+| Arguments | Time | stdout |
+| --- | --- | --- |
 | `whoami --json` | 45 s | 64 KiB |
+| `login --json` | 45 min | 16 KiB |
+| `logout --json` | 45 s | 64 KiB |
+| `password unlock --stdin --json` | 45 s | 64 KiB |
+| `password set --stdin --json` | 105 s | 64 KiB |
+| `password change --stdin --json` | 75 s | 64 KiB |
+| `limits --json [--project=<id>]` | 135 s | 64 KiB |
+| `telemetry status --json` | 15 s | 64 KiB |
+| `telemetry enable --json`, `telemetry disable --json` | 15 s | 64 KiB |
+
+Projects and secrets:
+
+| Arguments | Time | stdout |
+| --- | --- | --- |
 | `org list --json` | 45 s | 1 MiB |
 | `projects --json` | 180 s | 8 MiB |
 | `projects --json --project=<id>` | 105 s | 8 MiB |
@@ -321,7 +499,7 @@ secret in a folder. Parts in brackets are there only when they apply.
 | `history --json <secret> -- <key>` | 45 s | 256 KiB |
 | `secrets get --json --audit <secret> -- <key>` | 165 s | 1 MiB |
 | `history --json --reveal --yes --version=<n> --audit <secret> -- <key>` | 105 s | 8 MiB |
-| `secrets set --json [--create-only] <secret> [--scope=<scope>] -- <key>` | 195 s | 64 KiB |
+| `secrets set --json [--create-only] <secret> [--scope=<scope>] [--type=<type>] -- <key>` | 195 s | 64 KiB |
 | `secrets scope --json <secret> -- <key> <scope>` | 105 s | 64 KiB |
 | `secrets delete --json --yes <secret> -- <key>` | 105 s | 64 KiB |
 | `rollback --json --yes --to=<n> <secret> -- <key>` | 75 s | 64 KiB |
@@ -340,27 +518,74 @@ secret in a folder. Parts in brackets are there only when they apply.
 | `project unarchive --json [--yes] -- <id>` | 105 s | 64 KiB |
 | `project move --json --yes --org=<id> --access=<level> -- <id>` | 135 s | 64 KiB |
 
-`secrets set` and `vault add` are the only commands with a payload on stdin. A new secret
-is sent with `--create-only`; one that replaces a value is sent without it. `project create`
-and `project unarchive` get `--yes` only after you confirmed the price that the CLI named.
+People:
+
+| Arguments | Time | stdout |
+| --- | --- | --- |
+| `member list --json --project=<id>` | 45 s | 1 MiB |
+| `member add --json <consent> [--yes] [--role=<role>] --project=<id> -- <email>` | 195 s | 64 KiB |
+| `member role --json --project=<id> -- <share id> <role>` | 75 s | 64 KiB |
+| `member remove --json --yes --project=<id> -- <share id>` | 600 s | 64 KiB |
+| `org waiting --json --org=<id>` | 75 s | 1 MiB |
+| `org rotations --json` | 45 s | 1 MiB |
+| `org approve --json --yes --org=<id> --project=<id> -- <email>` | 135 s | 64 KiB |
+| `org rotate --json --yes -- <id>` | 600 s | 64 KiB |
+
+Protected environments:
+
+| Arguments | Time | stdout |
+| --- | --- | --- |
+| `access list --json --project=<id>` | 75 s | 1 MiB |
+| `access protect --json --project=<id> --environment=<name>` | 75 s | 64 KiB |
+| `access unprotect --json <consent> --project=<id> --environment=<name>` | 75 s | 64 KiB |
+| `access request --json <secret> --keys=<key> --duration=<time> [--reason=<text>]`, or `--all` for `--keys` | 75 s | 64 KiB |
+| `access override --json <consent> <secret> --keys=<key> --duration=<time> --reason=<text>`, or `--all` for `--keys` | 75 s | 64 KiB |
+| `access approve --json --review [--duration=<time>] -- <id>` | 195 s | 1 MiB |
+| `access approve --json --desktop --stdin [--duration=<time>] -- <id>` | 195 s | 1 MiB |
+| `access deny --json -- <id>` | 75 s | 64 KiB |
+| `access revoke --json -- <id>` | 75 s | 64 KiB |
+
+Service accounts:
+
+| Arguments | Time | stdout |
+| --- | --- | --- |
+| `service-account list --json --project=<id>` | 45 s | 1 MiB |
+| `service-account create --json --name=<name> --project=<id> [--expires-in=<days>] [--github=<owner/name> [--branch=<name>]]`, or `--gitlab=<path>` for `--github` | 105 s | 64 KiB |
+| `service-account revoke --json --project=<id> --id=<id>` | 75 s | 64 KiB |
+
+These commands get a payload on stdin: `secrets set` (the value), `vault add` and `vault
+update` (a JSON document), the three `password` commands (a JSON document), and every run
+with `--desktop --stdin` (the ticket). A new secret is sent with `--create-only`; one that
+replaces a value is sent without it. `project create`, `project unarchive` and `member add`
+get `--yes` only after you confirmed the price that the CLI named. A run with `--review` may
+print 1 MiB. `login --json` is also stopped 75 seconds after its start if it printed nothing,
+and 15 seconds after its code ran out. CLI 0.16.1 gets `logout` without `--json`.
 
 ## Limits and caveats
 
 - LocalAuthentication is a UI gate, not encryption. Anything that can already
   run the CLI as your user can read the same metadata, and run `relic secrets get`,
-  without this app.
+  without this app. The commands that the CLI itself keeps from scripts are listed under
+  "The CLI checks the question".
+- A ticket is for the process that the app started. If the trusted file is a wrapper that
+  starts `relic` as a child process, every ticket is refused, and the steps that need one
+  end with "Not confirmed".
 - Swift `String`s can't be reliably zeroed. Values are dropped as soon as
   possible, and the app overwrites the stdin buffer and the output of a command
   that printed a value after use, but copies may remain in process memory until
   it's reused.
 - A shown value is on the screen and in the accessibility tree. Screen recording, screen
-  sharing and assistive software can read it. The same goes for a value you type while the
-  eye is on. You can then also copy it out of the field, and that copy isn't marked or
-  cleared.
+  sharing and assistive software can read it. The same goes for a shown token, and for a
+  value you type while the eye is on. You can then also copy it out of the field, and that
+  copy isn't marked or cleared.
 - A clipboard manager that ignores the `ConcealedType` mark can keep a copied value.
 - Closing the main window doesn't stop a Copy that you already asked for. A lock drops its
   answer, but doesn't stop the CLI: a command that was started runs on to its end or its
-  time limit.
+  time limit. Removing a collaborator and rotating a key can take minutes. The app asks
+  before it quits meanwhile, and the CLI finishes without it.
+- CLI 0.17.0 and older save "on" as their telemetry setting at their first run on a Mac, also
+  when the app starts them. The app's own commands still aren't counted. What you run in
+  Terminal later is, until you run `relic telemetry disable`.
 - CLI 0.16.1 doesn't report protected environments, so the app finds out only after Touch ID.
   The current value is then refused. An earlier version is refused too, unless you have an
   active access grant for it.
@@ -372,16 +597,20 @@ and `project unarchive` get `--yes` only after you confirmed the price that the 
   narrowed by re-verifying before every command but not eliminated. If the CLI
   is a script (`#!/usr/bin/env bun`), its interpreter is found on the
   sanitized PATH but isn't hash-pinned.
-- The app can't answer interactive CLI prompts. If the CLI needs a login or a
-  password, it fails fast and the app shows "Signed out", "The CLI is locked",
-  "Stored password doesn't work" or "No encryption keys" with the next step.
-  Classification uses the code of the `--json` error envelope
+- The app never answers a CLI prompt. If the CLI needs a login or a password, it fails fast
+  and the app shows "Signed out", "The CLI is locked", "Stored password doesn't work" or
+  "No encryption keys", with the form for the next step or, on a CLI without that command,
+  the command for Terminal. Classification uses the code of the `--json` error envelope
   (`{"error":{"code","message"}}` on stdout) when it is a known one, and otherwise
   matches the wording.
 - The copied reference is the item `id`, for use with `relic vault show|link|reveal <id>`
-  in Terminal. No field of a vault item can be revealed or copied from this app.
-- Only `api`, `login` and `secret` items can be created. No vault item can be edited or
-  deleted here.
+  in Terminal.
+- Only `api`, `login` and `secret` items can be created, and only their fields can be
+  changed. An item of another kind can be renamed, linked and deleted, and given an
+  expiration unless it is a file or a note. No field can be removed, and a link to a
+  profile can't be made here.
+- A vault link goes to an environment named `dev`, `development` or `local`, as the CLI
+  has it.
 - Grandchild processes that keep the pipes open aren't killed. The app stops
   waiting after a grace period.
 - Release builds are Developer ID signed and notarized; `swift run` and preview
@@ -409,8 +638,9 @@ an environment and a folder opened, closed and selected with the mouse and the a
 the selected place and the open rows after a restart and after a lock; one keychain prompt
 at most on the first unlock with a new CLI; new, rename and delete for an environment and a
 folder; new project with a price; rename, archive, unarchive, move and access; a rotation
-policy on a secret and on an environment; delete a secret, undo it, and no undo after a
-lock; the same window with CLI 0.16.1 and with a newer CLI.
+policy on a secret and on an environment; a new secret as a number and as true or false;
+delete a secret, undo it, and no undo after a lock; the same window with CLI 0.16.1 and
+with a newer CLI.
 
 Stored values: Show and the countdown; each way a value hides (30 seconds, **Hide**, another
 secret, another place, search, a change, closing the window, lock); Copy of a hidden and of a
@@ -418,6 +648,33 @@ shown value; `KEY=value`; the clipboard after 30 seconds, after another copy, af
 and after quitting; no copy on another device; a cancelled and a failed prompt; the prompt
 with the unlock setting off; a Mac without Touch ID; a protected environment; an earlier
 version; the read in the activity log.
+
+Session: sign in with the browser, a denied and an expired code, **Cancel**, a lock while the
+code waits; unlock with a wrong and with the right master password; a first master
+password; change it; sign out in front of the lists and in front of a full-window state;
+secure keyboard entry while a master password field has the keyboard; no typed password in
+`ps`, in the unified log or in a crash report; the same window with CLI 0.16.1 and 0.17.0.
+
+People: add a collaborator to a personal and to an organization's project, with the
+fingerprint compared against `relic env shares` on the other account; a price; an unknown
+email; a cancelled Touch ID; a role change; **Give Access**; remove a collaborator on a
+large project, across a lock and with Quit; a key that waits for rotation.
+
+Protected environments: protect and unprotect; request, approve with another duration, deny,
+withdraw; override with a reason; Show and Copy with a grant and after its end; revoke; a
+request that changed between the review and **Approve**; a request for more than three
+keys, with all of them under the pointer and in VoiceOver.
+
+Service accounts: create one for anywhere and one for a repository; the token hidden, shown
+and copied; the clipboard after 30 seconds; **Done** before any copy; a lock while the token
+shows; VoiceOver on a hidden token; no token in `ps`, in the unified log or in a crash
+report; revoke.
+
+Vault items: Show and Copy of a field, also after the item changed on another device; a
+field that is shown when an edit starts; edit with only a name and with one field; an edit
+after a change elsewhere; expiration set, changed and removed; a certificate with and
+without a date of its own; link, a link that would replace a variable, unlink; delete with
+and without links; the context menu of a row that isn't selected.
 
 Value field: hidden, shown, pasted, several lines, 10,000 characters, an input method,
 VoiceOver; Copy and Cut off while it hides; secure keyboard entry on with the keyboard and

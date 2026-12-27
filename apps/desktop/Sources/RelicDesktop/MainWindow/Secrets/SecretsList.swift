@@ -28,6 +28,13 @@ struct SecretsList: View {
             guard !Task.isCancelled else { return }
             await projects.loadSecrets(in: listed.id)
         }
+        .task(id: AccessKey(environmentID: listed.id, isProtected: listed.isProtected == true)) {
+            // A protected environment's values need a grant, and the Value group says which the person has.
+            guard listed.isProtected == true else { return }
+            try? await Task.sleep(for: .milliseconds(150))
+            guard !Task.isCancelled else { return }
+            await projects.loadAccess(ofProject: project.id)
+        }
         .onAppear { focusAfterUnlock(phase) }
         .onChange(of: phase) { _, phase in focusAfterUnlock(phase) }
         // Another environment whose list is loaded already changes no phase.
@@ -215,4 +222,10 @@ struct SecretsList: View {
             }
         )
     }
+}
+
+/// What the list of requests and grants is asked for: an environment, once it is protected.
+private struct AccessKey: Equatable {
+    let environmentID: ProjectEnvironment.ID
+    let isProtected: Bool
 }

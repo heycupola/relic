@@ -2,21 +2,36 @@ import AppKit
 import RelicDesktopCore
 import SwiftUI
 
-/// The bottom of the sidebar: who is signed in and on which plan, and the dots of a reload. It is
-/// always there at one height, so neither the account nor the dots move the rows.
+/// The bottom of the sidebar: who is signed in and on which plan, the account's menu, and the
+/// dots of a reload or a sign-out. It is always there at one height, so neither the account nor
+/// the dots move the rows.
 struct AccountBar: View {
     static let height: CGFloat = 40
 
     let environment: AppEnvironment
 
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        // The plan's numbers come in the same load as the account, so the sign appears with it.
+        let grace = environment.projects.limits?.graceDaysRemaining.map { Self.graceSentence(daysRemaining: $0) }
         HStack(spacing: 6) {
             if let account = environment.projects.account {
-                menu(for: account)
+                menu(for: account, grace: grace)
+                if let grace {
+                    Image(systemName: "exclamationmark.triangle")
+                        .font(.system(size: 12))
+                        .foregroundStyle(RelicTheme.warning(for: colorScheme))
+                        .help(grace)
+                        .accessibilityLabel(Text(verbatim: grace))
+                }
                 PlanBadge(plan: account.plan)
             }
             Spacer(minLength: 0)
-            if isReloading {
+            if environment.store.isSigningOut {
+                DotSpinner(shape: .bits, size: 16, label: "Signing out")
+                    .foregroundStyle(.secondary)
+            } else if isReloading {
                 DotSpinner(shape: .bits, size: 16, label: "Reloading")
                     .foregroundStyle(.secondary)
             }
@@ -28,11 +43,17 @@ struct AccountBar: View {
         .background(SidebarMaterial())
     }
 
-    private func menu(for account: Account) -> some View {
-        Menu {
-            Button("Open Dashboard") {
-                if let url = URL(string: "https://withrelic.com/dashboard") { NSWorkspace.shared.open(url) }
+    private func menu(for account: Account, grace: String?) -> some View {
+        let session = SessionCommands(environment: environment)
+        return Menu {
+            if let grace {
+                // Says what the sign beside the menu stands for. It can't be chosen.
+                Button(grace) {}
+                    .disabled(true)
             }
+            Button("Open Dashboard") { environment.openDashboard() }
+            Divider()
+            MenuEntries([[session.changePassword, session.signOut]])
         } label: {
             Label {
                 Text(verbatim: account.email)
@@ -49,6 +70,16 @@ struct AccountBar: View {
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: false, vertical: true)
         .accessibilityLabel(Text(verbatim: "\(account.email), plan \(PlanBadge.title(of: account.plan)). Account menu."))
+    }
+
+    /// What the end of a plan means and when, from the days that the grace period has left.
+    private static func graceSentence(daysRemaining days: Int) -> String {
+        let lead = "Pro has ended. Extra projects become read-only"
+        switch days {
+        case ...0: return "\(lead) today."
+        case 1: return "\(lead) tomorrow."
+        default: return "\(lead) in \(Plural.count(days, "day"))."
+        }
     }
 
     /// Any list that loads again while its rows are on screen, and a change that no row shows.

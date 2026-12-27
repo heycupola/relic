@@ -45,10 +45,31 @@ public enum CommandRunnerError: Error, Equatable, Sendable {
 
 public protocol CommandRunning: Sendable {
     func run(_ request: CommandRequest) async throws -> CommandResult
+    /// For input that depends on the process: `lateInput` is called once with the process ID, right after
+    /// the start. What it returns goes to stdin and is overwritten, and stdin is closed. Nil closes stdin
+    /// without writing. The call is over before `run` returns. The request's own `standardInput` isn't used.
+    func run(_ request: CommandRequest, lateInput: @escaping @Sendable (Int32) -> Data?) async throws -> CommandResult
+}
+
+/// For a command that prints while it waits for something, so that its lines are needed before it ends.
+public protocol CommandStreaming: Sendable {
+    /// stdin is /dev/null. The request's own `standardInput` isn't used.
+    func start(_ request: CommandRequest) throws -> any RunningCommand
+}
+
+public protocol RunningCommand: Sendable {
+    var processIdentifier: Int32 { get }
+    /// stdout, one element a line, without the line's end. For one reader. Throws `CommandRunnerError`.
+    /// A reader that is cancelled, or that goes away together with this command, ends the child.
+    var lines: AsyncThrowingStream<Data, any Error> { get }
+    /// Status and stderr, once the child has ended. stdout is empty.
+    func result() async throws -> CommandResult
+    /// SIGTERM before it returns, then SIGKILL after 2 seconds.
+    func cancel()
 }
 
 /// Runs an executable directly (no shell) with an explicit argument array and environment,
-/// bounded output and a hard deadline. stdin is a pipe when data is provided, otherwise /dev/null.
+/// bounded output and a hard deadline. stdin is a pipe when there is input, otherwise /dev/null.
 public struct ProcessCommandRunner: CommandRunning {
     private static let ignoreSIGPIPE: Void = { signal(SIGPIPE, SIG_IGN) }()
 
@@ -57,14 +78,25 @@ public struct ProcessCommandRunner: CommandRunning {
     }
 
     public func run(_ request: CommandRequest) async throws -> CommandResult {
+        try await runInBackground(request, lateInput: nil)
+    }
+
+    public func run(_ request: CommandRequest,
+                    lateInput: @escaping @Sendable (Int32) -> Data?) async throws -> CommandResult {
+        try await runInBackground(request, lateInput: lateInput)
+    }
+
+    private func runInBackground(_ request: CommandRequest,
+                                 lateInput: (@Sendable (Int32) -> Data?)?) async throws -> CommandResult {
         try await withCheckedThrowingContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(with: Result { try Self.runBlocking(request) })
+                continuation.resume(with: Result { try Self.runBlocking(request, lateInput: lateInput) })
             }
         }
     }
 
-    static func runBlocking(_ request: CommandRequest) throws -> CommandResult {
+    private static func runBlocking(_ request: CommandRequest,
+                                    lateInput: (@Sendable (Int32) -> Data?)?) throws -> CommandResult {
         let process = Process()
         process.executableURL = request.executableURL
         process.arguments = request.arguments
@@ -73,7 +105,7 @@ public struct ProcessCommandRunner: CommandRunning {
 
         let stdoutPipe = Pipe()
         let stderrPipe = Pipe()
-        let stdinPipe: Pipe? = request.standardInput == nil ? nil : Pipe()
+        let stdinPipe: Pipe? = request.standardInput == nil && lateInput == nil ? nil : Pipe()
         process.standardOutput = stdoutPipe
         process.standardError = stderrPipe
         process.standardInput = stdinPipe ?? FileHandle.nullDevice
@@ -109,7 +141,15 @@ public struct ProcessCommandRunner: CommandRunning {
             }
         }
 
-        if let stdinPipe, let input = request.standardInput {
+        if let stdinPipe, let lateInput {
+            let writer = stdinPipe.fileHandleForWriting
+            // On this thread, so that nothing is made for a process after its run ended.
+            let input = LateInput(lateInput(pid))
+            DispatchQueue.global(qos: .userInitiated).async {
+                input.write(to: writer)
+                try? writer.close()
+            }
+        } else if let stdinPipe, let input = request.standardInput {
             let writer = stdinPipe.fileHandleForWriting
             DispatchQueue.global(qos: .userInitiated).async {
                 try? writer.write(contentsOf: input)
@@ -132,6 +172,20 @@ public struct ProcessCommandRunner: CommandRunning {
         if timedOut || !state.hasExited { throw CommandRunnerError.timedOut }
         if state.overflowed { throw CommandRunnerError.outputLimitExceeded }
         return CommandResult(status: process.terminationStatus, stdout: stdout.data, stderr: stderr.data)
+    }
+}
+
+/// The only reference to the bytes, so that they are overwritten in place and not in a copy.
+private final class LateInput: @unchecked Sendable {
+    /// Used by one thread at a time.
+    private var data: Data?
+
+    init(_ data: Data?) { self.data = data }
+
+    func write(to writer: FileHandle) {
+        guard data != nil else { return }
+        try? writer.write(contentsOf: data!)
+        data!.resetBytes(in: 0..<data!.count)
     }
 }
 
@@ -160,11 +214,12 @@ final class BoundedBuffer: @unchecked Sendable {
     }
 }
 
-private final class ProcessState: @unchecked Sendable {
+final class ProcessState: @unchecked Sendable {
     private let lock = NSLock()
     private var pid: pid_t = 0
     private var exited = false
     private var overflow = false
+    private var stopping = false
 
     func setPID(_ value: pid_t) { lock.lock(); pid = value; lock.unlock() }
     func markExited() { lock.lock(); exited = true; lock.unlock() }
@@ -172,6 +227,13 @@ private final class ProcessState: @unchecked Sendable {
 
     var hasExited: Bool { lock.lock(); defer { lock.unlock() }; return exited }
     var overflowed: Bool { lock.lock(); defer { lock.unlock() }; return overflow }
+
+    /// True for the first call only.
+    func beginStopping() -> Bool {
+        lock.lock(); defer { lock.unlock() }
+        defer { stopping = true }
+        return !stopping
+    }
 
     /// Signals the child only while it is known to be running, so a recycled PID is never hit.
     func signal(_ signal: Int32) {

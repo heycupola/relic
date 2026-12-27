@@ -10,8 +10,6 @@ struct AddCredentialView: View {
     /// system's rows. The palette gives the form its own, larger area.
     static let sheetSize = CGSize(width: 480, height: 392)
 
-    private static let generatorLengths = [16, 20, 24, 32, 40, 48, 64, 96, 128]
-
     let store: VaultStore
     let settings: AppSettings
     let initialName: String
@@ -182,55 +180,11 @@ struct AddCredentialView: View {
             : !value.isEmpty
     }
 
-    @ViewBuilder
     private func secretField(_ title: String, text: Binding<String>, field: Field) -> some View {
-        HStack(spacing: 6) {
-            Group {
-                if reveal {
-                    TextField(title, text: text)
-                        .font(.body.monospaced())
-                        .autocorrectionDisabled()
-                } else {
-                    SecureField(title, text: text)
-                }
-            }
-            .focused($focus, equals: field)
-            Button {
-                reveal.toggle()
-                focus = field
-            } label: {
-                Image(systemName: reveal ? "eye.slash" : "eye")
-            }
-            .buttonStyle(.borderless)
-            .help(reveal ? "Hide \(title.lowercased())" : "Show \(title.lowercased())")
-            .accessibilityLabel(reveal ? "Hide \(title.lowercased())" : "Show \(title.lowercased())")
-            // The button generates. Its menu holds what the generator uses.
-            Menu {
-                Menu("Length") {
-                    Picker("Length", selection: $options.length) {
-                        ForEach(Self.generatorLengths, id: \.self) { length in
-                            Text(verbatim: "\(length) characters").tag(length)
-                        }
-                    }
-                    .pickerStyle(.inline)
-                    .labelsHidden()
-                }
-                Divider()
-                Toggle("Lowercase (a–z)", isOn: $options.lowercase)
-                Toggle("Uppercase (A–Z)", isOn: $options.uppercase)
-                Toggle("Digits (0–9)", isOn: $options.digits)
-                Toggle("Symbols", isOn: $options.symbols)
-                Toggle("Avoid look-alike characters", isOn: $options.avoidAmbiguous)
-            } label: {
-                Text("Generate")
-            } primaryAction: {
-                generate()
-            }
-            .controlSize(.small)
-            .fixedSize()
-            .help("Generate with the system random generator (⌘G)")
-            .accessibilityLabel("Generate \(title.lowercased())")
-        }
+        CredentialSecretField(
+            title: title, text: text, reveal: $reveal, options: $options, focus: $focus, field: field,
+            onGenerate: generate
+        )
     }
 
     // MARK: Note and error
@@ -304,11 +258,7 @@ struct AddCredentialView: View {
             pasteChangeCount = nil
             Announcer.announce("Generated a \(options.length) character value")
         } catch {
-            errorMessage = switch error {
-            case .noCharacterClasses: "Turn on at least one character set."
-            case .invalidLength: "Choose a longer length for the selected character sets."
-            case .randomSourceFailed: "The system random generator is unavailable."
-            }
+            errorMessage = error.sentence
         }
     }
 

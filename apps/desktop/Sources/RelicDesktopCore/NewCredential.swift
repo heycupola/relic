@@ -57,14 +57,9 @@ public enum NewCredential: Sendable, Equatable {
         case .secret(_, let value, let date):
             return .secret(name: name, value: try Self.validField(value, label: "Value"), expiresAt: date)
         case .login(_, let username, let password, let url, let date):
-            let trimmedUser = username.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmedUser.isEmpty else { throw .invalidInput("Enter a username.") }
-            guard !Self.hasControl(trimmedUser) else {
-                throw .invalidInput("Usernames can't contain line breaks or control characters.")
-            }
             return .login(
                 name: name,
-                username: try Self.validField(trimmedUser, label: "Username"),
+                username: try Self.validUsername(username),
                 password: try Self.validField(password, label: "Password"),
                 url: try Self.validURL(url),
                 expiresAt: date
@@ -101,7 +96,8 @@ public enum NewCredential: Sendable, Equatable {
         return data
     }
 
-    private static func validName(_ name: String) throws(VaultError) -> String {
+    // `VaultItemChange` follows the same rules.
+    static func validName(_ name: String) throws(VaultError) -> String {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { throw .invalidInput("Enter a name.") }
         guard trimmed.utf16.count <= maxNameLength else {
@@ -113,7 +109,16 @@ public enum NewCredential: Sendable, Equatable {
         return trimmed
     }
 
-    private static func validField(_ value: String, label: String) throws(VaultError) -> String {
+    static func validUsername(_ username: String) throws(VaultError) -> String {
+        let trimmed = username.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { throw .invalidInput("Enter a username.") }
+        guard !hasControl(trimmed) else {
+            throw .invalidInput("Usernames can't contain line breaks or control characters.")
+        }
+        return try validField(trimmed, label: "Username")
+    }
+
+    static func validField(_ value: String, label: String) throws(VaultError) -> String {
         guard !value.isEmpty else { throw .invalidInput("Enter a \(label.lowercased()).") }
         guard value.utf8.count <= maxValueBytes else {
             throw .invalidInput("\(label)s can be at most \(maxValueBytes / 1024) KB. Use `relic vault add --stdin` in Terminal to save longer text as a note.")
@@ -128,7 +133,7 @@ public enum NewCredential: Sendable, Equatable {
         return value
     }
 
-    private static func validURL(_ url: String?) throws(VaultError) -> String? {
+    static func validURL(_ url: String?) throws(VaultError) -> String? {
         guard let trimmed = url?.trimmingCharacters(in: .whitespacesAndNewlines), !trimmed.isEmpty else {
             return nil
         }

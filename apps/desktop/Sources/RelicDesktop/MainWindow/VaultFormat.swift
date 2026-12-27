@@ -42,6 +42,25 @@ enum VaultFormat {
     static func longDayAndTime(_ date: Date) -> String {
         date.formatted(date: .long, time: .shortened)
     }
+
+    /// "Dec 20", and "Dec 20, 2025" for a day of another year than this one.
+    static func shortDay(_ date: Date, now: Date) -> String {
+        let calendar = Calendar.current
+        guard calendar.component(.year, from: date) == calendar.component(.year, from: now) else { return day(date) }
+        return date.formatted(.dateTime.month(.abbreviated).day())
+    }
+
+    /// A moment inside a sentence: "today at 9:14 AM", "yesterday at 6:40 PM", "Dec 11 at 1:15 PM".
+    static func moment(_ date: Date, now: Date) -> String {
+        let calendar = Calendar.current
+        let time = date.formatted(date: .omitted, time: .shortened)
+        if calendar.isDate(date, inSameDayAs: now) { return "today at \(time)" }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(date, inSameDayAs: yesterday) {
+            return "yesterday at \(time)"
+        }
+        return "\(shortDay(date, now: now)) at \(time)"
+    }
 }
 
 /// How an expiry reads in a list row, in the detail pane and to VoiceOver.
@@ -64,6 +83,11 @@ struct ExpiryText {
     let spokenStatus: String?
     /// The detail pane's row in words.
     let spokenRow: String
+
+    /// The same without the label, for a row that says its label itself.
+    var spokenValue: String {
+        String(spokenRow.dropFirst(label.count + 2))
+    }
 
     /// Nil when there is nothing to show: no expiry, or one without a date that can be read.
     init?(_ expiry: VaultExpiry?, at now: Date) {

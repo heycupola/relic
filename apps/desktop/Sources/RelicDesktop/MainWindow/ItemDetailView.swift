@@ -1,23 +1,26 @@
 import RelicDesktopCore
 import SwiftUI
 
-/// Everything the app knows about one item: its reference and dates from the list, then the
-/// links and field names that load after it is selected. Never a value.
+/// Everything about one vault item: its reference and dates from the list, then its links and
+/// its fields, which load after it is selected. A field's value is here only while the person
+/// has it shown.
 struct ItemDetailView: View {
+    let environment: AppEnvironment
     let item: VaultItem
-    /// Nil until the links and field names were asked for.
-    let state: VaultStore.DetailState?
     let now: Date
-    let onCopyReference: @MainActor () -> Void
-    let onRetry: @MainActor () -> Void
 
     @Environment(\.colorScheme) private var colorScheme
 
+    private var store: VaultStore { environment.store }
+
     var body: some View {
+        // Nil until the links and field names were asked for.
+        let state = store.details[item.id]
+        let commands = VaultItemCommands(environment: environment, item: item)
         Form {
             Section {
                 referenceRow
-                expiryRow
+                expiryRow(commands)
                 LabeledContent("Modified") {
                     Text(VaultFormat.modified(item.updatedAt))
                         .foregroundStyle(.secondary)
@@ -25,12 +28,13 @@ struct ItemDetailView: View {
             } header: {
                 DetailHeader(
                     symbol: item.symbolName, title: item.name, subtitle: item.kindDisplayName,
-                    spokenText: "\(item.name), \(item.kindDisplayName)"
+                    spokenText: "\(item.name), \(item.kindDisplayName)",
+                    more: commands.moreMenu
                 )
             } footer: {
                 // A footer and not a row, so the box is the error's own colour from edge to edge.
                 if case .failed(let error)? = state {
-                    FailureBox(title: error.title, message: "Links and fields didn’t load.", onRetry: onRetry)
+                    FailureBox(title: error.title, message: "Links and fields didn’t load.", onRetry: retry)
                         // With the form's own space above a footer, about 20 points under the first group.
                         .padding(.top, 12)
                 }
@@ -46,6 +50,13 @@ struct ItemDetailView: View {
         }
         .formStyle(.grouped)
         .modifier(DetailContentWidth())
+        // The search or a reload can take the page away while the row stays selected.
+        .onDisappear { environment.actions.closeFields(of: item.id) }
+    }
+
+    private func retry() {
+        let store = store, id = item.id
+        Task { await store.loadDetail(for: id) }
     }
 
     // MARK: First group
@@ -58,29 +69,41 @@ struct ItemDetailView: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
                     .truncationMode(.middle)
-                Button("Copy", action: onCopyReference)
-                    .controlSize(.small)
-                    .fixedSize()
-                    .accessibilityLabel("Copy Reference")
+                Button("Copy") {
+                    environment.browser.copyReference(of: item)
+                }
+                .controlSize(.small)
+                .fixedSize()
+                .accessibilityLabel("Copy Reference")
             }
         }
     }
 
     @ViewBuilder
-    private var expiryRow: some View {
+    private func expiryRow(_ commands: VaultItemCommands) -> some View {
         if let expiry = ExpiryText(item.expiry, at: now) {
+            let change = commands.expiration("Change…")
             LabeledContent(expiry.label) {
-                HStack(spacing: 5) {
-                    if let symbol = expiry.symbol {
-                        Image(systemName: symbol)
+                HStack(spacing: 8) {
+                    HStack(spacing: 5) {
+                        if let symbol = expiry.symbol {
+                            Image(systemName: symbol)
+                        }
+                        Text(expiry.value)
                     }
-                    Text(expiry.value)
+                    .foregroundStyle(expiry.tone.color(for: colorScheme))
+                    .modifier(OptionalHelp(text: expiry.tooltip))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel(Text(verbatim: expiry.spokenValue))
+                    if change.isAllowed {
+                        Button(change.title, action: change.perform)
+                            .controlSize(.small)
+                            .fixedSize()
+                            .disabled(!change.isEnabled)
+                            .accessibilityLabel("Change Expiration")
+                    }
                 }
-                .foregroundStyle(expiry.tone.color(for: colorScheme))
-                .modifier(OptionalHelp(text: expiry.tooltip))
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(Text(verbatim: expiry.spokenRow))
         }
     }
 
@@ -95,7 +118,7 @@ struct ItemDetailView: View {
         if !detail.links.isEmpty {
             Section {
                 ForEach(detail.links) { link in
-                    ItemLinkRow(link: link)
+                    ItemLinkRow(environment: environment, itemID: item.id, link: link)
                 }
             } header: {
                 Text("Links")
@@ -103,17 +126,19 @@ struct ItemDetailView: View {
                 linksFooter
             }
         }
-        // The expiry row shows this field's date.
-        let names = detail.fields.filter { $0 != "expires_at" }
-        if !names.isEmpty {
+        let box = ItemFieldsBox(
+            detail: detail, state: environment.projects.values.state,
+            needsTerminal: environment.actions.fieldsNeedTerminal
+        )
+        if !box.names.isEmpty {
+            // One group of one height: a row for each field, then four lines for the value.
             Section {
-                LabeledContent("Fields") {
-                    Text(names.joined(separator: ", "))
-                        .font(RelicTheme.monoDataFont)
-                        .foregroundStyle(.secondary)
-                        .multilineTextAlignment(.trailing)
-                        .fixedSize(horizontal: false, vertical: true)
+                ForEach(box.names, id: \.self) { name in
+                    ItemFieldRow(environment: environment, box: box, name: name)
                 }
+                ItemFieldWell(box: box)
+            } header: {
+                Text("Fields")
             }
         }
     }
@@ -135,13 +160,9 @@ struct ItemDetailView: View {
             }
         }
         Section {
-            LabeledContent("Fields") {
-                RoundedRectangle(cornerRadius: 3, style: .continuous)
-                    .fill(RelicTheme.skeleton(for: colorScheme))
-                    .frame(width: 112, height: 9)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Loading links and fields")
+            ItemFieldsSkeleton(rows: ItemFieldsSkeleton.rows(forKind: item.kindRawValue))
+        } header: {
+            Text("Fields")
         }
     }
 

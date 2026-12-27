@@ -3,14 +3,27 @@ import RelicDesktopCore
 /// What the status line under a project's lists says: the first thing that is not normal, and in
 /// its tooltip every one that applies. It is the only place that says why a project is read-only.
 struct ListStatus: Equatable {
+    /// Rows of a page that the app couldn't read, such as 2 collaborators.
+    struct Omitted {
+        let count: Int
+        let noun: String
+    }
+
     let text: String
     let detail: String
 
     /// Nil when everything is normal. `content` is the environment's loaded list, when the line
-    /// stands under one.
-    init?(project: Project, content: ProjectStore.Content? = nil) {
+    /// stands under one. `omitted` is for the page of a project's list that is in front.
+    init?(project: Project, content: ProjectStore.Content? = nil, omitted: Omitted? = nil) {
         var lines: [(text: String, sentence: String)] = []
         if let reason = project.readOnlyReason { lines.append(Self.line(for: reason)) }
+        if let omitted {
+            let rows = Plural.count(omitted.count, omitted.noun)
+            lines.append((
+                "\(rows) not shown",
+                "This app couldn’t read \(rows). The Relic CLI lists \(omitted.count == 1 ? "it" : "them")."
+            ))
+        }
         if let content, content.state == .ready {
             if content.omitted > 0 {
                 lines.append((

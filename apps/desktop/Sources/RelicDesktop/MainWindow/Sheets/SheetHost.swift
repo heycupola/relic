@@ -13,6 +13,19 @@ struct SheetHost: View {
         case name(NameSubject)
         case newProject
         case move(Project)
+        case changePassword
+        /// With what the page knew when the sheet opened: the plan's numbers and who is there already.
+        case addCollaborator(Project, seats: PlanLimits.Count?, known: Set<String>)
+        case newServiceAccount(Project)
+        /// With the row that was clicked, which names the environment until the CLI has answered.
+        case approveAccess(Project, AccessRequest)
+        /// With why a request can't be sent, when only an override is left.
+        case access(SecretContext, AccessMode, requestBlock: String?)
+        case editItem(VaultItem)
+        /// With whether the item has a date of its own, which is what can be removed.
+        case itemExpiry(VaultItem, hasOwnDate: Bool)
+        /// With the names of the item's fields, which only its loaded detail has.
+        case linkItem(VaultItem, fields: [String])
         /// What the sheet was about left the lists before it could open.
         case nothing
     }
@@ -62,6 +75,22 @@ struct SheetHost: View {
             NewProjectSheet(environment: environment)
         case .move(let project):
             MoveProjectSheet(environment: environment, project: project)
+        case .changePassword:
+            ChangePasswordSheet(environment: environment)
+        case .addCollaborator(let project, let seats, let known):
+            AddCollaboratorSheet(environment: environment, project: project, seats: seats, known: known)
+        case .newServiceAccount(let project):
+            NewServiceAccountSheet(environment: environment, project: project)
+        case .approveAccess(let project, let request):
+            ApproveAccessSheet(environment: environment, project: project, listed: request)
+        case .access(let context, let mode, let requestBlock):
+            AccessSheet(environment: environment, context: context, mode: mode, requestBlock: requestBlock)
+        case .editItem(let item):
+            EditItemSheet(environment: environment, item: item)
+        case .itemExpiry(let item, let hasOwnDate):
+            ItemExpirySheet(environment: environment, item: item, hasOwnDate: hasOwnDate)
+        case .linkItem(let item, let fields):
+            LinkItemSheet(environment: environment, item: item, fields: fields)
         case .nothing:
             Color.clear
                 .onAppear { environment.router.closeSheet() }
@@ -74,8 +103,8 @@ struct SheetHost: View {
         case .credential:
             // Last round's sheet has its own height for the system's rows.
             return AddCredentialView.sheetSize
-        case .newSecret:
-            designed = SecretSheet.newSize
+        case .newSecret(_, let listed, _):
+            designed = SecretSheet.newSize(in: listed)
         case .editValue:
             designed = SecretSheet.editSize
         case .rotation:
@@ -86,6 +115,23 @@ struct SheetHost: View {
             designed = NewProjectSheet.size
         case .move:
             designed = MoveProjectSheet.size
+        case .changePassword:
+            designed = ChangePasswordSheet.size
+        case .addCollaborator(let project, _, _):
+            designed = AddCollaboratorSheet.size(of: project)
+        case .newServiceAccount:
+            designed = NewServiceAccountSheet.size
+        case .approveAccess:
+            designed = ApproveAccessSheet.size
+        case .access:
+            designed = AccessSheet.size
+        case .editItem:
+            // The form of New Credential, at its size.
+            return AddCredentialView.sheetSize
+        case .itemExpiry:
+            designed = ItemExpirySheet.size
+        case .linkItem:
+            designed = LinkItemSheet.size
         case .nothing:
             return CGSize(width: 420, height: 208)
         }
@@ -132,6 +178,59 @@ struct SheetHost: View {
         case .moveProject(let id):
             guard let project = projects.project(id) else { return .nothing }
             return .move(project)
+        case .changePassword:
+            return .changePassword
+        case .addCollaborator(let id):
+            guard let project = projects.project(id) else { return .nothing }
+            let people = projects.people[id]
+            return .addCollaborator(
+                project, seats: people?.seats,
+                known: Set((people?.collaborators ?? []).map { $0.email.lowercased() })
+            )
+        case .newServiceAccount(let id):
+            guard let project = projects.project(id) else { return .nothing }
+            return .newServiceAccount(project)
+        case .approveAccess(let id, let projectID):
+            guard let project = projects.project(projectID),
+                  let request = projects.access[projectID]?.requests.first(where: { $0.id == id && !$0.isGranted })
+            else { return .nothing }
+            return .approveAccess(project, request)
+        case .access(let ref, let mode):
+            guard let context = secret(ref, in: projects) else { return .nothing }
+            return .access(context, mode, requestBlock: requestBlock(for: context, in: projects))
+        case .editItem(let id):
+            guard let item = item(id, in: environment) else { return .nothing }
+            return .editItem(item)
+        case .itemExpiry(let id):
+            guard let item = item(id, in: environment) else { return .nothing }
+            // The list's date of a certificate can be the certificate's own end. The detail says
+            // whether the item has a date that was set, and without it there is none to remove.
+            var hasOwnDate = item.expiry?.date != nil && item.kindRawValue != "certificate"
+            if case .loaded(let detail)? = environment.store.details[id] {
+                hasOwnDate = detail.fields.contains("expires_at")
+            }
+            return .itemExpiry(item, hasOwnDate: hasOwnDate)
+        case .linkItem(let id):
+            guard let item = item(id, in: environment),
+                  case .loaded(let detail)? = environment.store.details[id] else { return .nothing }
+            return .linkItem(item, fields: detail.fields.filter { $0 != "expires_at" })
+        }
+    }
+
+    private static func item(_ id: VaultItem.ID, in environment: AppEnvironment) -> VaultItem? {
+        environment.store.items.first { $0.id == id }
+    }
+
+    /// Why the access sheet can only override: a request waits already, or nobody could answer one.
+    private static func requestBlock(for context: SecretContext, in projects: ProjectStore) -> String? {
+        switch projects.readAccess(to: context.ref) {
+        case .requested(let request):
+            guard let asked = request.createdAt else { return "Your request is still waiting." }
+            return "Your request from \(VaultFormat.moment(asked, now: Date())) is still waiting."
+        case .none(alone: true):
+            return "\(context.project.name.display) has no other member who could approve a request."
+        case .open, .checking, .unknown, .none, .granted:
+            return nil
         }
     }
 

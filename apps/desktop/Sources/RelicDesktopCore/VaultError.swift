@@ -10,6 +10,10 @@ public enum MissingObject: String, CaseIterable, Sendable {
     case item
     /// An earlier version of a secret.
     case version
+    /// An access request. Also one that was decided, withdrawn or expired by now.
+    case request
+    case collaborator
+    case serviceAccount = "service account"
 }
 
 public enum VaultError: Error, Equatable, Sendable {
@@ -47,6 +51,19 @@ public enum VaultError: Error, Equatable, Sendable {
     case authenticationUnavailable
     case invalidInput(String)
     case locked
+    /// The master password that was just typed is wrong. Not about the session, unlike `.passwordIncorrect`.
+    case typedPasswordIncorrect
+    /// The vault item has another revision than the one that was edited.
+    case itemChanged
+    /// The place of a new link has the variable already. Nothing happened yet.
+    case linkWouldReplace(variable: String, place: String)
+    /// The CLI and this app couldn't agree that the person confirmed the action. Nothing happened.
+    case confirmationFailed
+    /// What the person looked at isn't what the CLI found. Nothing happened. Load it again.
+    case reviewChanged
+    case signInDenied
+    /// Nobody approved the sign-in while its code was valid.
+    case signInExpired
 
     public var title: String {
         switch self {
@@ -63,7 +80,8 @@ public enum VaultError: Error, Equatable, Sendable {
         case .network: "Couldn't reach Relic"
         case .unsupportedCLI: "CLI update needed"
         case .paymentConfirmationNeeded: "Confirm the price"
-        case .notFound(let object, _): "\(object.rawValue.capitalized) not found"
+        case .notFound(.request, _): "Request no longer open"
+        case .notFound(let object, _): "\(object.rawValue.prefix(1).uppercased())\(object.rawValue.dropFirst()) not found"
         case .protectedEnvironment: "Protected environment"
         case .readOnly: "Read-only"
         case .rateLimited: "Too many requests"
@@ -77,6 +95,13 @@ public enum VaultError: Error, Equatable, Sendable {
         case .authenticationUnavailable: "Device authentication unavailable"
         case .invalidInput: "Check the form"
         case .locked: "Locked"
+        case .typedPasswordIncorrect: "Incorrect password"
+        case .itemChanged: "Changed elsewhere"
+        case .linkWouldReplace: "The variable exists"
+        case .confirmationFailed: "Not confirmed"
+        case .reviewChanged: "Changed since you looked"
+        case .signInDenied: "Sign-in denied"
+        case .signInExpired: "Code expired"
         }
     }
 
@@ -108,10 +133,12 @@ public enum VaultError: Error, Equatable, Sendable {
             detail ?? "Check your network connection and try again."
         case .paymentConfirmationNeeded(let price):
             price
+        case .notFound(.request, let detail):
+            detail ?? "The request is no longer open. Reload to see what changed."
         case .notFound(let object, let detail):
             detail ?? "The \(object.rawValue) no longer exists. Reload to see what changed."
         case .protectedEnvironment(let detail):
-            detail ?? "The Relic CLI can't read single values in a protected environment."
+            detail ?? "This environment is protected. Reading a value needs a grant that covers it."
         case .readOnly(let detail):
             detail ?? "You can't make changes here."
         case .rateLimited(let seconds):
@@ -131,11 +158,25 @@ public enum VaultError: Error, Equatable, Sendable {
         case .authenticationFailed:
             "Touch ID or your login password wasn't accepted."
         case .authenticationUnavailable:
-            "Set a login password or Touch ID to use device authentication, or turn it off in Settings."
+            "This Mac has no Touch ID and no login password. Set a login password in System Settings, then try again."
         case .invalidInput(let reason):
             reason
         case .locked:
             "Unlock the vault list first."
+        case .typedPasswordIncorrect:
+            "The master password wasn’t accepted."
+        case .itemChanged:
+            "The item was changed on another device. Save again to change it anyway."
+        case .linkWouldReplace(let variable, let place):
+            "\(place) already has \(variable). Your personal runs would get the vault’s value instead."
+        case .confirmationFailed:
+            "Relic Desktop and the Relic CLI couldn’t confirm this with each other. Nothing was done. Try again."
+        case .reviewChanged:
+            "This changed while you looked at it. Nothing was done."
+        case .signInDenied:
+            "The sign-in was denied in the browser."
+        case .signInExpired:
+            "The code expired. Sign in again."
         }
     }
 
@@ -161,6 +202,8 @@ extension VaultError {
             "The Relic CLI gave an unexpected response."
         case .unsupportedCLI:
             "This needs a newer Relic CLI. Update it and trust it again."
+        case .typedPasswordIncorrect:
+            "Incorrect password."
         default:
             if let rest = link?.rest, !rest.isEmpty { rest } else { message }
         }
@@ -181,8 +224,28 @@ extension VaultError {
         case .timedOut, .outputTooLarge, .invalidOutput, .network, .unsupportedCLI, .paymentConfirmationNeeded,
              .notFound, .protectedEnvironment, .readOnly, .rateLimited, .planRequired, .outcomeUnknown,
              .replacementNotConfirmed, .busy, .commandFailed, .authenticationCancelled, .authenticationFailed,
-             .authenticationUnavailable, .invalidInput, .locked:
+             .authenticationUnavailable, .invalidInput, .locked, .typedPasswordIncorrect, .itemChanged,
+             .linkWouldReplace, .confirmationFailed, .reviewChanged, .signInDenied, .signInExpired:
             false
+        }
+    }
+
+    /// The change may have been made, or something it needs is gone.
+    var leavesListsInDoubt: Bool {
+        switch self {
+        case .outcomeUnknown, .timedOut, .outputTooLarge, .invalidOutput, .network, .notFound, .replacementNotConfirmed,
+             .commandFailed(_, detail: nil):
+            true
+        default:
+            false
+        }
+    }
+
+    /// Something that a list shows is gone or different. Also a command that changes nothing can find that out.
+    var saysListsAreOld: Bool {
+        switch self {
+        case .notFound, .itemChanged, .reviewChanged: true
+        default: false
         }
     }
 
@@ -193,6 +256,9 @@ extension VaultError {
         case .signedOut(let detail), .cliLocked(let detail), .passwordIncorrect(let detail), .noKeys(let detail),
              .network(let detail), .notFound(_, let detail), .protectedEnvironment(let detail), .readOnly(let detail),
              .planRequired(let detail, _), .commandFailed(_, let detail):
+            detail
+        // A sheet's refusal is the CLI's sentence too. The app's own sentences have no link.
+        case .invalidInput(let detail):
             detail
         default:
             nil

@@ -35,6 +35,8 @@ extension Notice {
 
 /// What the window says about an action that nothing else on screen shows: the toast for a
 /// result, the notice for a failure. Both are over the detail column, so nothing under them moves.
+/// A full-window state has no detail column. There a failure stands in the line that the stack
+/// keeps free under its controls.
 @MainActor
 @Observable
 final class WindowFeedback {
@@ -42,6 +44,10 @@ final class WindowFeedback {
 
     private(set) var toast: String?
     private(set) var notice: Notice?
+    /// Why a step of the CLI's session failed, for the line under the full-window stack's controls.
+    /// It is kept here and not in a view, because the controls that asked can be gone when the
+    /// answer comes: a CLI that refuses a step loses the form for it.
+    private(set) var stackFailure: String?
 
     /// A second toast replaces the text and starts the time again.
     func showToast(_ message: String) {
@@ -64,6 +70,17 @@ final class WindowFeedback {
         notice = nil
     }
 
+    func showStackFailure(_ sentence: String) {
+        stackFailure = sentence
+        Announcer.announce(sentence)
+    }
+
+    func closeStackFailure() {
+        stackFailure = nil
+    }
+
+    /// The stack's line is not closed here. `AppEnvironment` closes it inside the lock, because a
+    /// step can end the session and fail in the same turn, and this runs a turn later.
     func reset() {
         toastTask?.cancel()
         toastTask = nil

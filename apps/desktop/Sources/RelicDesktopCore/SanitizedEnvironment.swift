@@ -30,6 +30,8 @@ public enum SanitizedEnvironment {
             "TERM": "dumb",
             "NO_COLOR": "1",
             "FORCE_COLOR": "0",
+            // The CLI counts the commands that a person runs. These are the app's, and nobody was asked.
+            "RELIC_TELEMETRY": "false",
         ]
         if let temporaryDirectory, temporaryDirectory.hasPrefix("/"), !temporaryDirectory.contains(":"),
            !temporaryDirectory.unicodeScalars.contains(where: { $0.properties.generalCategory == .control }) {

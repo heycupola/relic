@@ -18,6 +18,8 @@ enum Place: Hashable {
 /// What a project's own list selects.
 enum ProjectPart: Hashable {
     case general
+    case collaborators
+    case serviceAccounts
     case environment(ProjectEnvironment.ID)
 }
 
@@ -26,6 +28,12 @@ extension Project {
     /// listed, and a project whose environments didn't load has none to show.
     var listedEnvironments: [ProjectEnvironment] {
         isArchived || loadError != nil ? [] : environments
+    }
+
+    /// Whether the project's list has "Collaborators" and "Service Accounts". They are for the
+    /// person who decides who else reads the project, while the project can be listed.
+    var listsAccessPages: Bool {
+        manages && !isArchived && loadError == nil
     }
 }
 

@@ -37,6 +37,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         false
     }
 
+    /// Quitting doesn't end a command that replaces a project's key. The CLI finishes it on its
+    /// own, and the person would not see how it ended. So Quit asks first, and says where the
+    /// result shows.
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        guard environment.isReplacingKey else { return .terminateNow }
+        let alert = NSAlert()
+        alert.messageText = "Quit while the project key is being replaced?"
+        alert.informativeText = "The Relic CLI goes on without the app. Open Relic Desktop again to see the result."
+        // The first button is the default. "Cancel" takes Esc by its title.
+        alert.addButton(withTitle: "Quit")
+        alert.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
+        return alert.runModal() == .alertFirstButtonReturn ? .terminateNow : .terminateCancel
+    }
+
     func applicationWillTerminate(_ notification: Notification) {
         environment.stop()
     }
