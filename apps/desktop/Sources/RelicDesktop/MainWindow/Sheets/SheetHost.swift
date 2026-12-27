@@ -35,6 +35,7 @@ struct SheetHost: View {
         case linkItem(VaultItem, fields: [String])
         case importSecrets(path: String, Project, ProjectEnvironment, ProjectFolder?)
         case timeline(Project, ProjectEnvironment, ProjectFolder?)
+        case compare(Project, ProjectEnvironment)
         /// What the sheet was about left the lists before it could open.
         case nothing
     }
@@ -113,6 +114,8 @@ struct SheetHost: View {
             ImportSheet(environment: environment, path: path, project: project, listed: listed, folder: folder)
         case .timeline(let project, let listed, let folder):
             TimelineSheet(environment: environment, project: project, listed: listed, folder: folder)
+        case .compare(let project, let listed):
+            CompareSheet(environment: environment, project: project, listed: listed)
         case .nothing:
             Color.clear
                 .onAppear { environment.router.closeSheet() }
@@ -166,6 +169,8 @@ struct SheetHost: View {
             designed = ImportSheet.size
         case .timeline:
             designed = TimelineSheet.size
+        case .compare:
+            designed = CompareSheet.size
         case .nothing:
             return CGSize(width: 420, height: 208)
         }
@@ -272,6 +277,10 @@ struct SheetHost: View {
             // Without its folder this would be the timeline of another place.
             guard folderID == nil || folder != nil else { return .nothing }
             return .timeline(found.project, found.environment, folder)
+        case .compare(let id):
+            guard let found = projects.environment(id),
+                  found.project.listedEnvironments.contains(where: { $0.id != id }) else { return .nothing }
+            return .compare(found.project, found.environment)
         }
     }
 

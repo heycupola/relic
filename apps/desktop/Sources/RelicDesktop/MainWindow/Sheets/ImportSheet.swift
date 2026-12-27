@@ -87,9 +87,9 @@ struct ImportSheet: View {
                 Task { await loadPlan() }
             }
         } else {
-            PlanSkeletonRow(width: 148, label: "Reading the file")
-            PlanSkeletonRow(width: 114)
-            PlanSkeletonRow(width: 162)
+            NameSkeletonRow(width: 148, label: "Reading the file")
+            NameSkeletonRow(width: 114)
+            NameSkeletonRow(width: 162)
         }
     }
 
@@ -97,11 +97,11 @@ struct ImportSheet: View {
     private func planRows(_ plan: ImportPlan) -> some View {
         // By position: a line can be there twice.
         ForEach(plan.created.indices.prefix(Self.maxRows), id: \.self) { index in
-            PlannedNameRow(name: plan.created[index], outcome: nil)
+            NameRow(name: plan.created[index], word: nil)
         }
         moreRow(after: plan.created.count)
         ForEach(plan.conflicts.indices.prefix(Self.maxRows), id: \.self) { index in
-            PlannedNameRow(name: plan.conflicts[index], outcome: existing == .replace ? "replaced" : "kept")
+            NameRow(name: plan.conflicts[index], word: existing == .replace ? "replaced" : "kept")
         }
         moreRow(after: plan.conflicts.count)
         ForEach(plan.invalid.indices.prefix(Self.maxRows), id: \.self) { index in
@@ -207,32 +207,6 @@ struct ImportSheet: View {
     }
 }
 
-/// A name that the import writes or keeps. A new one needs no word.
-private struct PlannedNameRow: View {
-    let name: String
-    let outcome: String?
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text(verbatim: name)
-                .font(RelicTheme.monoDataFont)
-                .foregroundStyle(Color.primary)
-                .truncationMode(.middle)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            if let outcome {
-                Text(verbatim: outcome)
-                    .font(RelicTheme.metaFont)
-                    .foregroundStyle(.secondary)
-                    .fixedSize()
-            }
-        }
-        .lineLimit(1)
-        .help(name)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text(verbatim: outcome.map { "\(name), \($0)" } ?? name))
-    }
-}
-
 private struct InvalidEntryRow: View {
     let entry: ImportPlan.Invalid
 
@@ -251,24 +225,5 @@ private struct InvalidEntryRow: View {
         .help("\(entry.key)\n\(entry.reason)")
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(Text(verbatim: "\(entry.key), left out, \(entry.reason)"))
-    }
-}
-
-/// A bar in the place of a name while the plan loads.
-private struct PlanSkeletonRow: View {
-    let width: CGFloat
-    /// What VoiceOver says. The first row says it for all of them.
-    var label: String?
-
-    @Environment(\.colorScheme) private var colorScheme
-
-    var body: some View {
-        RoundedRectangle(cornerRadius: 3, style: .continuous)
-            .fill(RelicTheme.skeleton(for: colorScheme))
-            .frame(width: width, height: 9)
-            .frame(maxWidth: .infinity, minHeight: 16, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(label ?? "")
-            .accessibilityHidden(label == nil)
     }
 }

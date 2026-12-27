@@ -36,8 +36,8 @@ Homebrew cask.
 - Expiration review needs a CLI with `relic vault list --json --with-expiry`.
   Older CLI builds still support the basic list.
 - Links and field names in the main window need `relic vault show --json`.
-- Projects, their collaborators, **Timeline…** and the list of previews work with CLI 0.16.1. These
-  parts need CLI 0.17.0 or newer:
+- Projects, their collaborators, **Timeline…**, **Compare…** and the list of previews work with CLI
+  0.16.1. These parts need CLI 0.17.0 or newer:
   - restoring a version, and undoing a delete
   - setting or removing a rotation policy
   - unarchiving a project
@@ -212,6 +212,20 @@ menu.
   When the history can't tell how a secret was, choose a version in its own **History**.
 - Everybody who can read the project can compare. Only a person who can change it can restore.
 
+## Compare environments
+
+**Compare…** lists the secret names that only one of two environments of a project has. It is in
+the context menu of an environment, under **More** on its page, and as **Compare Environment…** in
+the **Project** menu, in a project with more than one environment.
+
+- Choose the other environment next to **Compare with**. Both lists are loaded again each time.
+- Only names are compared, as `relic check --compare` does. No value is read, so nothing asks for
+  Touch ID, and a protected environment can be compared.
+- A secret in a folder is compared with the folder of the same name in the other environment, and
+  its row ends with the folder's name. Two names are the same folder when `--folder` in the CLI
+  finds one by the other: `API Keys` and `api-keys` are.
+- Everybody who can read the project can compare.
+
 ## Run in Terminal
 
 The app doesn't run your own programs. It copies the start of the CLI's command for that, with the
@@ -340,7 +354,7 @@ program of yours. So it doesn't run these commands:
 | Commands | Why |
 | --- | --- |
 | `relic run`, `shell`, `connect`, `env run`, `env use`, `access run` | They start your own program with the values in its environment. The app copies the command for all but `access run`. |
-| `relic init`, `dev`, `check`, `profile`, `guard`, `scan logs`, `vault link --profile` | They work on files of the folder that you are in: a repository's `relic.toml`, `.env` templates, source and git hooks, or a log. |
+| `relic init`, `dev`, `check`, `profile`, `guard`, `scan logs`, `vault link --profile` | They work on files of the folder that you are in: a repository's `relic.toml`, `.env` templates, source and git hooks, or a log. What `relic check --compare` tells is in the app as **Compare…**. |
 | `relic push`, `rotate`, `scan github`, and `import` from Doppler, Infisical, Vercel or 1Password | They use another platform's token from your shell, or its own command-line tool. Import from a file is in the app. |
 | `relic access request` for a project that you aren't in | The app lists your own projects. The other project's ID comes from a repository's `relic.toml`, and the grant is used with `relic access run`. |
 | `relic mcp` | A coding agent starts it. The app approves what the agent asks for. |
@@ -483,6 +497,8 @@ in the palette.
   the restore replaces that newest value too. It stays in the history. After the restore the app
   checks that the CLI names the same secrets and versions. Anything else counts as an unknown
   outcome.
+- **Compare.** The app loads the two lists with `relic secrets --json`, as it does for the window,
+  and compares the names itself. It runs no other command for it, reads no value and writes nothing.
 - **What asks.** Besides Show and Copy, the app calls LocalAuthentication
   (`deviceOwnerAuthentication`) before each of these: adding a collaborator (again when a
   price is confirmed), giving a waiting member the project key, approving an access request,
@@ -891,6 +907,14 @@ the restore with its dots and the toast; a secret that is deleted in Terminal be
 **Restore**; no checkboxes and only **Done** in a project shared as read-only; Return and Escape in
 both forms of the sheet, also while a part of the time is selected; a lock while it loads and while
 it restores; the sheet keeps its size; VoiceOver on a row and its checkbox; the same with CLI 0.16.1.
+
+Compare: the sheet from both context menus, from **More** and from the **Project** menu, missing or
+disabled in a project with one environment; the skeleton, then both sections, one of them and none;
+**Compare with** with one other environment and with many, and the skeleton after a change; secrets
+in folders with the folder at the end of the row, and two folders whose names differ only in
+capitals; more than 300 rows in a section; a long environment name in the pop-up button and in a
+section's title; a list that fails, and the retry; a protected environment; Return and Escape; a
+lock while it loads; the sheet keeps its size; VoiceOver on a row; the same with CLI 0.16.1.
 
 Run in Terminal: both entries from the context menus of an environment and of a folder, from
 **More** and from the **File** menu, with the toasts; each command pasted in Terminal, with a plain
