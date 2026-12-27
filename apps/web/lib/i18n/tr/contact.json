@@ -1,0 +1,12 @@
+{
+  "contact.title": "İletişim",
+  "contact.description": "Satış, destek veya bir güvenlik sorunu için bize ulaşın.",
+  "contact.sales": "Satış",
+  "contact.salesText": "Size özel kurulum, kendi sunucunuzda barındırma veya şirketiniz için fiyat teklifi hakkında sorun.",
+  "contact.form": "İletişim formu",
+  "contact.supportText": "Uygulama, hesabınız veya faturalandırma konusunda yardım alın. Relic sürümünüzü ve hata mesajını yazın, sır değerlerini asla göndermeyin.",
+  "contact.security": "Güvenlik",
+  "contact.securityText": "Güvenlik açıklarını bize özel olarak bildirin. Herkese açık bir issue açmayın.",
+  "contact.expect": "Güvenlik bildirimlerini aldığımızı birkaç gün içinde size bildirmeyi hedefliyoruz.",
+  "contact.policy": "Güvenlik politikası"
+}

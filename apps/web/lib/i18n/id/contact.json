@@ -1,0 +1,12 @@
+{
+  "contact.title": "Kontak",
+  "contact.description": "Hubungi kami tentang penjualan, dukungan, atau masalah keamanan.",
+  "contact.sales": "Penjualan",
+  "contact.salesText": "Tanyakan tentang instans khusus, hosting mandiri, atau penawaran harga untuk perusahaan Anda.",
+  "contact.form": "Formulir kontak",
+  "contact.supportText": "Dapatkan bantuan untuk aplikasi, akun, atau penagihan. Sertakan versi Relic dan pesan kesalahan, tetapi jangan pernah nilai rahasia.",
+  "contact.security": "Keamanan",
+  "contact.securityText": "Laporkan kerentanan secara privat. Jangan membuka issue publik.",
+  "contact.expect": "Kami berupaya mengonfirmasi penerimaan laporan keamanan dalam beberapa hari.",
+  "contact.policy": "Kebijakan keamanan"
+}

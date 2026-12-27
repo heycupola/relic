@@ -1,0 +1,12 @@
+{
+  "contact.title": "문의",
+  "contact.description": "영업, 지원 또는 보안 문제에 대해 문의하세요.",
+  "contact.sales": "영업",
+  "contact.salesText": "전용 인스턴스, 자체 호스팅 또는 회사용 견적에 대해 문의하세요.",
+  "contact.form": "문의 양식",
+  "contact.supportText": "앱, 계정 또는 결제에 대해 도움을 받으세요. Relic 버전과 오류 메시지를 알려주시되, 시크릿 값은 절대 보내지 마세요.",
+  "contact.security": "보안",
+  "contact.securityText": "취약점은 비공개로 신고해 주세요. 공개 이슈를 열지 마세요.",
+  "contact.expect": "보안 신고는 며칠 안에 접수 확인을 드리는 것을 목표로 합니다.",
+  "contact.policy": "보안 정책"
+}

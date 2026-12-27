@@ -1,0 +1,12 @@
+{
+  "contact.title": "Kontakt",
+  "contact.description": "Napište nám ohledně prodeje, podpory nebo bezpečnostního problému.",
+  "contact.sales": "Prodej",
+  "contact.salesText": "Zeptejte se na vyhrazenou instanci, provoz na vlastních serverech nebo cenovou nabídku pro vaši firmu.",
+  "contact.form": "Kontaktní formulář",
+  "contact.supportText": "Pomůžeme vám s aplikací, účtem nebo fakturací. Uveďte verzi Relic a chybovou zprávu, ale nikdy neposílejte hodnotu tajemství.",
+  "contact.security": "Bezpečnost",
+  "contact.securityText": "Nahlaste zranitelnost soukromě. Nezakládejte veřejné issue.",
+  "contact.expect": "Přijetí bezpečnostních hlášení se snažíme potvrdit do několika dnů.",
+  "contact.policy": "Bezpečnostní zásady"
+}
