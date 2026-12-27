@@ -1,7 +1,7 @@
 {
   "download.nav": "Scarica",
   "download.title": "Scarica Relic",
-  "download.description": "Usa Relic dal terminale, dalla barra dei menu, dall’editor o dal browser.",
+  "download.description": "Usa Relic dal terminale, dal Mac, dall’editor o dal browser.",
   "download.first": "Inizia da qui. L’app per Mac e le due estensioni funzionano tramite la CLI.",
   "download.cliText": "Modifica i segreti nel terminale.",
   "download.release": "Note di rilascio {version}",

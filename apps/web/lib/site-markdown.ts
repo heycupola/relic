@@ -104,7 +104,7 @@ relic run -e development -- echo ok
 
 - CLI and terminal UI: install with curl, Homebrew, npm, Bun, or PowerShell. Prebuilt binaries are on [GitHub Releases](${SITE_RELEASES_URL}).
 - VS Code and Cursor: [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=cupola.relic-vscode) and [Open VSX](https://open-vsx.org/extension/cupola/relic-vscode).
-- macOS menu bar app: [download](${getAbsoluteUrl(MAC_DOWNLOAD_PATH)}) or \`${DESKTOP_INSTALL_COMMAND}\`. See the [desktop guide](${SITE_DOCS_URL}/guides/desktop-app).
+- Mac app: [download](${getAbsoluteUrl(MAC_DOWNLOAD_PATH)}) or \`${DESKTOP_INSTALL_COMMAND}\`. See the [desktop guide](${SITE_DOCS_URL}/guides/desktop-app).
 - Chrome extension: [Chrome Web Store](${SITE_CHROME_URL}), then run \`relic browser install\`.
 - Web vault: see the [web vault guide](${SITE_DOCS_URL}/guides/web-vault).
 

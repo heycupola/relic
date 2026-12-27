@@ -1,7 +1,7 @@
 {
   "download.nav": "تنزيل",
   "download.title": "تنزيل Relic",
-  "download.description": "استخدم Relic من الطرفية أو شريط القوائم أو المحرر أو المتصفح.",
+  "download.description": "استخدم Relic من الطرفية أو Mac أو المحرر أو المتصفح.",
   "download.first": "ابدأ من هنا. يعمل تطبيق Mac والإضافتان من خلال CLI.",
   "download.cliText": "حرّر الأسرار في الطرفية.",
   "download.release": "ملاحظات إصدار {version}",

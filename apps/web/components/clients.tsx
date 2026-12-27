@@ -21,7 +21,7 @@ import {
   SITE_VSCODE_URL,
 } from "@/lib/site";
 import { primaryButton } from "@/lib/styles";
-import { ChromeScene, EditorScene, MenuBarScene, TerminalScene, WebScene } from "./client-scenes";
+import { ChromeScene, EditorScene, MacScene, TerminalScene, WebScene } from "./client-scenes";
 import styles from "./clients.module.css";
 import { DotField } from "./dots";
 import { LocaleLink } from "./locale-link";
@@ -85,7 +85,7 @@ const CLIENTS: {
     title: "home.clientDesktop",
     text: "home.clientDesktopText",
     Icon: AppWindowMac,
-    Scene: MenuBarScene,
+    Scene: MacScene,
     action: { href: `${DOWNLOAD_PATH}#mac`, label: "download.mac" },
     link: { href: `${SITE_DOCS_URL}/guides/desktop-app`, label: "home.clientsDocs" },
   },
