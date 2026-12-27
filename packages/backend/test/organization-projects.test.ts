@@ -19,6 +19,7 @@ import { createAuthOptions } from "../convex/auth";
 import authSchema from "../convex/betterAuth/schema";
 import { betterAuthAdapter } from "../convex/lib/betterAuthStore";
 import { ErrorCode } from "../convex/lib/errors";
+import { UNKNOWN_MEMBER_MESSAGE } from "../convex/lib/helpers";
 import schema from "../convex/schema";
 import { betterAuthModules, expectConvexError, mockBilling, modules } from "./setup";
 
@@ -336,6 +337,21 @@ describe("organization projects", () => {
     const { environmentId } = await addSecret(owner, projectId, projectKey);
     await grantAll(owner);
 
+    // An account that the owner can't find gets the answer of an email without an account. In an
+    // organization's project it names the invitation, which is the step that helps there.
+    for (const userEmail of ["nobody@else.test", outsider.email]) {
+      await expectConvexError(
+        () =>
+          owner.asUser.action(api.projectShare.shareProject, {
+            projectId,
+            userEmail,
+            encryptedProjectKey: "wrapped",
+          }),
+        ErrorCode.USER_NOT_FOUND,
+        UNKNOWN_MEMBER_MESSAGE,
+      );
+    }
+    await outsider.asUser.mutation(api.user.allowKeyLookup, { email: owner.email });
     await expectConvexError(
       () => share(owner, outsider, projectId, projectKey),
       ErrorCode.INVALID_OPERATION,
@@ -439,6 +455,7 @@ describe("organization projects", () => {
       () => share(owner, friend, projectId, projectKey, "editor"),
       ErrorCode.INVALID_OPERATION,
     );
+    await friend.asUser.mutation(api.user.allowKeyLookup, { email: owner.email });
     const shareId = await share(owner, friend, projectId, projectKey);
     await expectConvexError(
       () => owner.asUser.mutation(api.projectShare.setShareRole, { shareId, role: "editor" }),
@@ -579,6 +596,7 @@ describe("organization projects", () => {
     const organizationId = await createOrganization(owner);
     const { projectId, projectKey } = await createProject(owner, undefined);
     await addSecret(owner, projectId, projectKey);
+    await colleague.asUser.mutation(api.user.allowKeyLookup, { email: owner.email });
     await share(owner, colleague, projectId, projectKey);
     const move = (account: Account) =>
       account.asUser.mutation(api.project.moveProjectToOrganization, {

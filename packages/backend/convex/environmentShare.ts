@@ -4,8 +4,10 @@ import type { Doc, Id } from "./_generated/dataModel";
 import {
   assertProjectOwner,
   assertProjectWriteAccess,
+  canFindUser,
   getProjectPlanState,
   isUnlockedByOwnerPlan,
+  NO_ACCOUNT_ID,
 } from "./lib/access";
 import { fingerprintPublicKey, isReservedGrantKey } from "./lib/accessRequestSchema";
 import { hashKey } from "./lib/crypto";
@@ -17,7 +19,7 @@ import {
   loadUser,
 } from "./lib/data";
 import { createError, ErrorCode, notFoundError, permissionError } from "./lib/errors";
-import { generateSlug } from "./lib/helpers";
+import { generateSlug, unknownRecipientMessage } from "./lib/helpers";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
 import { checkRateLimit } from "./lib/rateLimit";
 import type { ProtectedMutationCtx } from "./lib/types";
@@ -74,8 +76,11 @@ async function resolveTarget(ctx: ProtectedMutationCtx, target: Infer<typeof rec
   const user = await ctx.runQuery(components.betterAuth.user.loadUserByEmail, {
     email: target.email.trim().toLowerCase(),
   });
-  if (!user?.emailVerified || !user.publicKey)
-    reject("A verified recipient with encryption keys is required.");
+  const caller = await loadUser(ctx, ctx.userId);
+  const canFind = await canFindUser(ctx, caller, user?._id ?? NO_ACCOUNT_ID);
+  if (!user?.emailVerified || !user.publicKey || !canFind) {
+    reject(unknownRecipientMessage(caller.email));
+  }
   return { projectId: project._id, environmentId: environment._id, recipientId: user._id };
 }
 
@@ -186,6 +191,13 @@ async function prepare(
     reject("Protected environments can't be published. Use a scoped access request instead.");
   }
   const user = await findUser(ctx, target.recipientId);
+  // A first publication names its recipient itself, so it gets the same answer as the review.
+  if (!current) {
+    const canFind = await canFindUser(ctx, owner, user?._id ?? NO_ACCOUNT_ID);
+    if (!user?.emailVerified || !user.publicKey || !canFind) {
+      reject(unknownRecipientMessage(owner.email));
+    }
+  }
   if (!user?.emailVerified || !user.publicKey || user._id === project.ownerId) {
     reject("Choose another verified account with encryption keys.");
   }

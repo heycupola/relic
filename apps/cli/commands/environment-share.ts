@@ -1,5 +1,5 @@
 import * as p from "@clack/prompts";
-import { getPasswordFromStorage } from "@repo/auth";
+import { getPasswordFromStorage, PasswordPromptCancelledError } from "@repo/auth";
 import { api, type Id } from "@repo/backend";
 import { decryptPrivateKeyWithPassword } from "@repo/crypto";
 import type { Command } from "commander";
@@ -83,7 +83,9 @@ export function toShareFailure(err: unknown): Failure {
   if (err instanceof DesktopConsentError) return { code: err.code, message: err.message };
   const server = parseConvexError(err);
   const message =
-    err instanceof EnvironmentShareError || err instanceof ProfileError
+    err instanceof EnvironmentShareError ||
+    err instanceof ProfileError ||
+    err instanceof PasswordPromptCancelledError
       ? err.message
       : server.code
         ? server.message

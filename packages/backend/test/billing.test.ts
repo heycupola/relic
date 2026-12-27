@@ -252,6 +252,7 @@ describe("billing integration", () => {
 
     const users = (await getTestUsers(t)).slice(0, PLANS.legacyPro.includedSharesPerProject);
     for (const user of users) {
+      await user.asUser.mutation(api.user.allowKeyLookup, { email: owner.email });
       const shared = await owner.asUser.action(api.projectShare.shareProject, {
         projectId: created.projectId,
         userEmail: user.email,

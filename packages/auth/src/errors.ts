@@ -46,3 +46,15 @@ export class AuthNetworkError extends InvalidJwtError {
     Object.setPrototypeOf(this, AuthNetworkError.prototype);
   }
 }
+
+/**
+ * Thrown when a person was asked for the master password and entered none.
+ */
+export class PasswordPromptCancelledError extends Error {
+  override name = "PasswordPromptCancelledError";
+
+  constructor(message = "Cancelled. No password was entered.") {
+    super(message);
+    Object.setPrototypeOf(this, PasswordPromptCancelledError.prototype);
+  }
+}

@@ -1,4 +1,5 @@
 import { describe, expect, mock, test } from "bun:test";
+import { PasswordPromptCancelledError } from "@repo/auth";
 import { Command } from "commander";
 import { type Connection, connectionFor } from "../lib/connect";
 import type { VaultRecord } from "../lib/vault-store";
@@ -156,6 +157,16 @@ describe("connect consent", () => {
       username: "dev",
       privateKey: `${KEY}\n`,
     });
+  });
+
+  test("a cancelled password prompt is named and opens nothing", async () => {
+    const f = fixture();
+    const getVaultItem = async (): Promise<never> => {
+      throw new PasswordPromptCancelledError();
+    };
+    const message = await connect(ID, { ...f.deps, getVaultItem }).catch(connectFailure);
+    expect(message).toBe("Cancelled. No password was entered.");
+    expect(f.run).not.toHaveBeenCalled();
   });
 
   test("arbitrary store and client errors never reach diagnostics", async () => {

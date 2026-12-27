@@ -109,11 +109,10 @@ The CLI reads the master password in this order:
 
 1. The `RELIC_PASSWORD` environment variable.
 2. The system keychain through Bun's `secrets` API, with service `com.relic.tui` (`com.relic.tui.dev` in dev mode).
-3. The `password` file in the config directory.
 
-The config directory is `~/.config/relic` on macOS and Linux and `%APPDATA%\relic` on Windows, with `relic-dev` used when `DEV=true`. On Unix the directory is created with mode `0700`, and the fallback password file is written with mode `0600`. On Windows, Relic removes inherited permissions from the password file and grants access only to the current user's SID with `icacls`. If that fails, the file keeps the default `%APPDATA%` permissions.
+The password is never written to a file. Where the keychain can't be used, it stays in the memory of the running process: the TUI asks for it at each start, and a CLI command asks for it in a terminal when it needs it. Where nobody can be asked, the command fails.
 
-When a keychain write succeeds, Relic removes the fallback password file. If the keychain is unavailable, the fallback file holds the master password in plaintext. See the [security settings](/configuration/security#where-it-is-stored) for the operational trade-offs.
+Older versions wrote the password in plaintext to a `password` file in the config directory when the keychain was unavailable. The config directory is `~/.config/relic` on macOS and Linux and `%APPDATA%\relic` on Windows, with `relic-dev` used when `DEV=true`. Relic moves that file into a keychain that works and is empty, and otherwise doesn't use it as a password source. See the [security settings](/configuration/security#where-it-is-stored) for when the file is deleted.
 
 ### Local caches
 

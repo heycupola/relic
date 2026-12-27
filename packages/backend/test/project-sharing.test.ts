@@ -147,7 +147,7 @@ describe("Project Sharing", () => {
           userEmail,
         });
 
-      const message = "No Relic user with encryption keys was found for this email";
+      const message = `No account that you can share with has this email. Its owner first has to run \`relic member allow ${owner.email}\`.`;
       await expectConvexError(
         () => share("keyless@withrelic.com"),
         ErrorCode.USER_NOT_FOUND,

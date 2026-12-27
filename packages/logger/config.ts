@@ -21,6 +21,13 @@ const CONFIG_DIR = resolveConfigDir(DIR_NAME);
 const LOGS_DIR = resolve(CONFIG_DIR, "logs");
 const TELEMETRY_FILE = resolve(CONFIG_DIR, "telemetry.json");
 
+// Earlier CLIs saved the file without a version, and could do so with no terminal for the notice.
+const TELEMETRY_VERSION = 2;
+
+/** What a person reads once when an earlier CLI had saved telemetry as on. */
+export const TELEMETRY_TURNED_OFF_NOTICE =
+  "Telemetry is off. An earlier version could turn it on before its notice was shown, so that setting is no longer used. Run `relic telemetry enable` to turn it on.";
+
 const DEFAULT_DEV_LOG = resolve(LOGS_DIR, "debug.log");
 const DEFAULT_PROD_LOG = resolve(LOGS_DIR, "relic.log");
 
@@ -52,11 +59,13 @@ function parseLevel(): LogLevel {
   return isDev() ? "info" : "warn";
 }
 
-function readTelemetryPreference(): boolean | null {
+function readTelemetryFile(): { enabled: boolean; isEarlier: boolean } | null {
   try {
     if (!existsSync(TELEMETRY_FILE)) return null;
     const data = JSON.parse(readFileSync(TELEMETRY_FILE, "utf-8"));
-    return typeof data.enabled === "boolean" ? data.enabled : null;
+    if (typeof data.enabled !== "boolean") return null;
+    const isCurrent = typeof data.version === "number" && data.version >= TELEMETRY_VERSION;
+    return { enabled: data.enabled, isEarlier: !isCurrent };
   } catch {
     return null;
   }
@@ -67,7 +76,7 @@ function isTelemetryEnabled(): boolean {
   if (isCI()) return false;
   if (isDev()) return false;
   // The preference is saved with the notice, so without one nobody has seen the notice.
-  return readTelemetryPreference() === true;
+  return getTelemetryPreference() === true;
 }
 
 export function getConfig(): LoggerConfig {
@@ -95,22 +104,30 @@ export function saveTelemetryPreference(enabled: boolean): void {
     if (!existsSync(dir)) {
       mkdirSync(dir, { recursive: true });
     }
-    writeFileSync(TELEMETRY_FILE, JSON.stringify({ enabled }, null, 2));
+    writeFileSync(TELEMETRY_FILE, JSON.stringify({ enabled, version: TELEMETRY_VERSION }, null, 2));
   } catch {
     // NOTE: Best-effort
   }
 }
 
+/** The choice that counts, or null without one. "On" from an earlier CLI counts as off. */
 export function getTelemetryPreference(): boolean | null {
-  return readTelemetryPreference();
+  const saved = readTelemetryFile();
+  if (!saved) return null;
+  return saved.enabled && !saved.isEarlier;
 }
 
 /**
- * True when the notice has to be shown and the preference saved. A run whose stderr is not a
- * terminal, or a run in CI, is never the first run, because nobody would see the notice.
+ * The notice that this run has to show before it saves the preference. A run whose stderr is not
+ * a terminal, or a run in CI, owes none, because nobody would see it.
  */
-export function isFirstRun(stderr: { isTTY?: boolean } = process.stderr): boolean {
-  return !!stderr.isTTY && !isCI() && readTelemetryPreference() === null;
+export function pendingTelemetryNotice(
+  stderr: { isTTY?: boolean } = process.stderr,
+): "first-run" | "turned-off" | null {
+  if (!stderr.isTTY || isCI()) return null;
+  const saved = readTelemetryFile();
+  if (!saved) return "first-run";
+  return saved.enabled && saved.isEarlier ? "turned-off" : null;
 }
 
 export function getConfigDir(): string {

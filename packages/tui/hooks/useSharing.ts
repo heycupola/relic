@@ -1,3 +1,4 @@
+import { UNKNOWN_MEMBER_MESSAGE, unknownRecipientMessage } from "@repo/backend";
 import { ConvexError } from "convex/values";
 import { useCallback } from "react";
 import { getProtectedApi } from "../api";
@@ -35,6 +36,7 @@ export function useSharing(
   shareLimits: ShareLimits | null,
 ) {
   const encryptedProjectKeySource = projectKey?.encryptedProjectKey ?? null;
+  const isOrganizationProject = !!project?.organizationId;
 
   const shareProject = useCallback(
     async (email: string, confirmPayment?: boolean): Promise<ShareProjectResult> => {
@@ -63,7 +65,10 @@ export function useSharing(
         }
       }
       if (!collaboratorKeyResult) {
-        return { success: false, message: "User not found or hasn't set up their account yet" };
+        // The server's one answer for an email that finds nobody, in the words it uses itself.
+        if (isOrganizationProject) return { success: false, message: UNKNOWN_MEMBER_MESSAGE };
+        const { email: ownEmail } = await api.getCurrentUser();
+        return { success: false, message: unknownRecipientMessage(ownEmail) };
       }
 
       if (!encryptedProjectKeySource || !encryptedPrivateKey || !salt) {
@@ -83,7 +88,14 @@ export function useSharing(
         confirmPayment,
       });
     },
-    [projectId, encryptedProjectKeySource, encryptedPrivateKey, salt, shareLimits],
+    [
+      projectId,
+      isOrganizationProject,
+      encryptedProjectKeySource,
+      encryptedPrivateKey,
+      salt,
+      shareLimits,
+    ],
   );
 
   const revokeShare = useCallback(async (shareId: string) => {

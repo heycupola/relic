@@ -362,11 +362,12 @@ describe("Environment shares", () => {
     test("needs a verified recipient with keys, without revealing which", async () => {
       await updateUser(carol, { emailVerified: false });
       await updateUser(dave, { publicKey: null });
+      const notFound = `No account that you can share with has this email. Its owner first has to run \`relic member allow ${alice.email}\`.`;
       for (const email of [carol.email, dave.email, "nobody@withrelic.invalid"]) {
         await expectConvexError(
           () => alice.asUser.mutation(share.review, target(email)),
           ErrorCode.INVALID_RESOURCE_STATE,
-          "A verified recipient with encryption keys is required.",
+          notFound,
         );
       }
       expect(await rows()).toEqual([]);
@@ -377,7 +378,7 @@ describe("Environment shares", () => {
       await expectConvexError(
         () => alice.asUser.mutation(share.publish, sealed),
         ErrorCode.INVALID_RESOURCE_STATE,
-        "verified",
+        notFound,
       );
       await updateUser(bob, { emailVerified: true });
       const shareId = await alice.asUser.mutation(share.publish, sealed);

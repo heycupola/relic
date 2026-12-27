@@ -1,11 +1,6 @@
 import { unlink } from "node:fs/promises";
 import * as p from "@clack/prompts";
-import {
-  getPasswordFromStorage,
-  getUserKeyCacheDb,
-  hasPassword,
-  validateSession,
-} from "@repo/auth";
+import { getPasswordFromStorage, getUserKeyCacheDb, validateSession } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
 import type { SecretScope } from "../lib/types";
 import { getApi, type ProtectedApi } from "../lib/api";
@@ -289,7 +284,7 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
     if (!sessionValidation.isValid || sessionValidation.isExpired) {
       throw new ImportAbort(NOT_LOGGED_IN_MESSAGE);
     }
-    if (!(await hasPassword()) || !(await getPasswordFromStorage())) {
+    if (!(await getPasswordFromStorage())) {
       throw new ImportAbort(NO_PASSWORD_AVAILABLE_MESSAGE);
     }
 

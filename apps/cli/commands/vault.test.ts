@@ -1894,6 +1894,12 @@ describe("toVaultFailure", () => {
   test.each([
     ["a missing item", new VaultItemNotFoundError(), "item_not_found", "Vault item not found."],
     [
+      "a cancelled password prompt",
+      new auth.PasswordPromptCancelledError(),
+      "failed",
+      "Cancelled. No password was entered.",
+    ],
+    [
       "an item deleted before the write",
       backend("SECRET_NOT_FOUND"),
       "item_not_found",

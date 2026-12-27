@@ -17,6 +17,11 @@ export function isTelemetryStatusJson(argv: string[]): boolean {
   return argv[0] === "telemetry" && argv[1] === "status" && argv.includes("--json");
 }
 
+/** `telemetry enable` and `telemetry disable` save the choice themselves. */
+export function isTelemetryChoice(argv: string[]): boolean {
+  return argv[0] === "telemetry" && (argv[1] === "enable" || argv[1] === "disable");
+}
+
 export async function telemetryStatus(options: TelemetryOptions = {}) {
   // Without a saved choice nobody has seen the notice yet, and nothing is sent.
   const enabled = getTelemetryPreference() === true;
