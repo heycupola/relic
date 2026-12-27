@@ -35,6 +35,14 @@ struct ProjectCommands {
         }
     }
 
+    /// The person's own previews. Only the project's owner can have any: the server refuses an admin of its
+    /// organization too.
+    var previews: MenuEntry {
+        MenuEntry(title: "Previews…", isAllowed: !project.isShared && !project.isArchived, isEnabled: isFree) {
+            environment.router.present(.previews(project.id))
+        }
+    }
+
     func archive(_ title: String = "Archive…") -> MenuEntry {
         MenuEntry(title: title, isAllowed: permissions.canArchive, isEnabled: isFree) {
             environment.actions.askToArchive(project)
@@ -76,12 +84,12 @@ struct ProjectCommands {
 
     /// The context menu of the project's row.
     var contextMenu: [[MenuEntry]] {
-        [[newEnvironment], [rename(), copyID, move], [archive(), unarchive]]
+        [[newEnvironment], [rename(), copyID, move], [previews], [archive(), unarchive]]
     }
 
     /// "More" on the project's page. "Copy" stands beside the ID there.
     var moreMenu: [[MenuEntry]] {
-        [[rename(), move], [archive()]]
+        [[rename(), move], [previews], [archive()]]
     }
 }
 
@@ -115,6 +123,20 @@ struct EnvironmentCommands {
         }
     }
 
+    /// The new rows are the result, as for a new secret.
+    var importSecrets: MenuEntry {
+        MenuEntry(title: "Import…", isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.navigation.select(.environment(listed.id), revealing: true)
+            environment.actions.chooseImport(into: listed)
+        }
+    }
+
+    var exportSecrets: MenuEntry {
+        MenuEntry(title: "Export…", isAllowed: permissions.canReadValues, isEnabled: isFree) {
+            environment.actions.chooseExport(of: listed)
+        }
+    }
+
     func rename(_ title: String = "Rename…") -> MenuEntry {
         MenuEntry(title: title, isAllowed: permissions.canChange, isEnabled: isFree) {
             environment.router.present(.renameEnvironment(listed.id))
@@ -130,6 +152,36 @@ struct EnvironmentCommands {
     func delete(_ title: String = "Delete…") -> MenuEntry {
         MenuEntry(title: title, isAllowed: permissions.canDelete, isEnabled: isFree) {
             environment.actions.askToDelete(listed)
+        }
+    }
+
+    /// Compares the secrets outside of folders with an earlier time. Everybody who can read may look.
+    func timeline(_ title: String = "Timeline…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canReadValues, isEnabled: isFree) {
+            environment.router.present(.timeline(listed.id, folder: nil))
+        }
+    }
+
+    var copyRun: MenuEntry {
+        .copyRunCommand(for: address, in: project, with: environment.actions)
+    }
+
+    var copyShell: MenuEntry {
+        .copyShellCommand(for: address, in: project, with: environment.actions)
+    }
+
+    private var address: PlaceAddress {
+        PlaceAddress(projectID: project.id, environment: listed.name.exact)
+    }
+
+    /// Hands a copy of the values to one other account. Only the project's owner can: the CLI refuses an
+    /// admin of its organization, a protected environment and a project without a plan.
+    func share(_ title: String = "Share…") -> MenuEntry {
+        MenuEntry(
+            title: title, isAllowed: !project.isShared && !project.isArchived,
+            isEnabled: isFree && listed.isProtected != true && project.isRestricted != true
+        ) {
+            environment.router.present(.shareEnvironment(listed.id))
         }
     }
 
@@ -152,7 +204,8 @@ struct EnvironmentCommands {
 
     /// The context menu of the environment's row in the sidebar.
     var contextMenu: [[MenuEntry]] {
-        [[newSecret, newFolder], [rename(), rotationPolicy()], [delete()]]
+        [[newSecret, newFolder], [importSecrets, exportSecrets], [timeline(), share()], [copyRun, copyShell],
+         [rename(), rotationPolicy()], [delete()]]
     }
 
     /// The context menu of the environment's row in the project's list.
@@ -162,7 +215,7 @@ struct EnvironmentCommands {
 
     /// "More" on the environment's page. "Change…" stands beside the policy there.
     var moreMenu: [[MenuEntry]] {
-        [[showSecrets], [rename(), delete()]]
+        [[showSecrets], [timeline(), share()], [copyRun, copyShell], [rename(), delete()]]
     }
 }
 
@@ -184,6 +237,37 @@ struct FolderCommands {
         }
     }
 
+    var importSecrets: MenuEntry {
+        MenuEntry(title: "Import…", isAllowed: permissions.canChange, isEnabled: isFree) {
+            environment.navigation.select(.folder(folder.id, in: listed.id), revealing: true)
+            environment.actions.chooseImport(into: listed, folder: folder)
+        }
+    }
+
+    var exportSecrets: MenuEntry {
+        MenuEntry(title: "Export…", isAllowed: permissions.canReadValues, isEnabled: isFree) {
+            environment.actions.chooseExport(of: listed, folder: folder)
+        }
+    }
+
+    func timeline(_ title: String = "Timeline…") -> MenuEntry {
+        MenuEntry(title: title, isAllowed: permissions.canReadValues, isEnabled: isFree) {
+            environment.router.present(.timeline(listed.id, folder: folder.id))
+        }
+    }
+
+    var copyRun: MenuEntry {
+        .copyRunCommand(for: address, in: project, with: environment.actions)
+    }
+
+    var copyShell: MenuEntry {
+        .copyShellCommand(for: address, in: project, with: environment.actions)
+    }
+
+    private var address: PlaceAddress {
+        PlaceAddress(projectID: project.id, environment: listed.name.exact, folder: folder.name.exact)
+    }
+
     func rename(_ title: String = "Rename…") -> MenuEntry {
         MenuEntry(title: title, isAllowed: permissions.canChange, isEnabled: isFree) {
             environment.router.present(.renameFolder(folder.id, in: listed.id))
@@ -197,6 +281,53 @@ struct FolderCommands {
     }
 
     var contextMenu: [[MenuEntry]] {
-        [[newSecret], [rename(), delete()]]
+        [[newSecret], [importSecrets, exportSecrets], [timeline()], [copyRun, copyShell], [rename(), delete()]]
+    }
+}
+
+private extension MenuEntry {
+    /// The command gets the place's secrets, so it is for whoever can read them.
+    @MainActor
+    static func copyRunCommand(for place: PlaceAddress, in project: Project,
+                               with actions: ProjectActions) -> MenuEntry {
+        .copyCommand("Copy Run Command", TerminalCommand.run(in: place),
+                     isAllowed: project.permissions.canReadValues,
+                     toast: "Copied. Add your command after the two dashes.", with: actions)
+    }
+
+    @MainActor
+    static func copyShellCommand(for place: PlaceAddress, in project: Project,
+                                 with actions: ProjectActions) -> MenuEntry {
+        .copyCommand("Copy Shell Command", TerminalCommand.shell(in: place),
+                     isAllowed: project.permissions.canReadValues, with: actions)
+    }
+}
+
+/// Import, Export and the commands for Terminal of the menu bar. They are about the place in front, as "+" is:
+/// the selected folder, or else the environment.
+@MainActor
+struct FileCommands {
+    let importSecrets: MenuEntry
+    let exportSecrets: MenuEntry
+    let copyRun: MenuEntry
+    let copyShell: MenuEntry
+
+    /// Nil when no environment is in front.
+    init?(environment: AppEnvironment) {
+        let navigation = environment.navigation
+        guard let project = navigation.frontProject, let listed = navigation.frontEnvironment else { return nil }
+        if let folder = navigation.frontFolder {
+            let commands = FolderCommands(environment: environment, project: project, listed: listed, folder: folder)
+            importSecrets = commands.importSecrets
+            exportSecrets = commands.exportSecrets
+            copyRun = commands.copyRun
+            copyShell = commands.copyShell
+        } else {
+            let commands = EnvironmentCommands(environment: environment, project: project, listed: listed)
+            importSecrets = commands.importSecrets
+            exportSecrets = commands.exportSecrets
+            copyRun = commands.copyRun
+            copyShell = commands.copyShell
+        }
     }
 }

@@ -11,6 +11,17 @@ struct MenuEntry: Identifiable {
 
     var id: String { title }
 
+    /// Copies a command for Terminal. A copy changes nothing, so it is enabled while a change runs. Left out
+    /// when the command can't be written.
+    @MainActor
+    static func copyCommand(_ title: String, _ command: String?, isAllowed: Bool = true,
+                            toast: String = "Copied command", with actions: ProjectActions) -> MenuEntry {
+        MenuEntry(title: title, isAllowed: isAllowed && command != nil) {
+            guard let command else { return }
+            actions.copyCommand(command, toast: toast)
+        }
+    }
+
     /// The same command after something else, such as selecting the row that the menu belongs to.
     func after(_ first: @escaping @MainActor () -> Void) -> MenuEntry {
         let perform = perform

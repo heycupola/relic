@@ -45,6 +45,9 @@ public struct RelicCLIClient: VaultClient {
         public var overheadTimeout: TimeInterval = 15
         /// All projects load in three rounds of parallel requests, and each environment downloads its data.
         public var projectsTimeout: TimeInterval = 180
+        /// For all the commands that look for projects that wait for access, together. The sidebar waits for
+        /// their answer and can do without it, so a slow one must not hold up the projects.
+        public var waitingProjectsTimeout: TimeInterval = 10
         public var projectsOutputLimit = ProjectTreeDecoder.defaultMaxBytes
         public var secretsOutputLimit = SecretListDecoder.defaultMaxBytes
         public var rotationOutputLimit = RotationReportDecoder.defaultMaxBytes
@@ -55,6 +58,11 @@ public struct RelicCLIClient: VaultClient {
         public var changeOutputLimit = 64 * 1024
         /// People, requests and service accounts.
         public var peopleOutputLimit = 1024 * 1024
+        /// A plan and its result name every entry of the file.
+        public var importOutputLimit = 4 * 1024 * 1024
+        /// For an error document. A success prints nothing.
+        public var exportOutputLimit = 64 * 1024
+        public var timelineOutputLimit = TimelineDecoder.defaultMaxBytes
         /// A new project key encrypts every secret and its history again. Not to be stopped early.
         public var keyRotationTimeout: TimeInterval = 600
         /// Longer than any sign-in code lives. The server gives one 30 minutes.

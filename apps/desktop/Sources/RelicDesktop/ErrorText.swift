@@ -68,6 +68,13 @@ enum ErrorText {
         return sentence
     }
 
+    /// Why an export didn't run. `place` is the environment, with its folder. The CLI's sentence about a
+    /// protected environment is a command to run. Nil for an error that has no sentence of its own here.
+    static func exporting(_ error: VaultError, _ place: String) -> String? {
+        guard case .protectedEnvironment = error else { return nil }
+        return "\(place) is protected. An export needs a grant for all secrets in it. Choose Request Access… on one of them."
+    }
+
     /// Why a step failed that does no harm when it runs twice: an unlock of the CLI, a first master
     /// password, a sign-out, the CLI's telemetry setting. The general words for an answer that
     /// never came point at a list, and these places have none.

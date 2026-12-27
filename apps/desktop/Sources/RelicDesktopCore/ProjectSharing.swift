@@ -29,12 +29,48 @@ extension ProjectStore {
         public internal(set) var omitted = 0
     }
 
+    /// The emails that may find this account. Not about a project.
+    public struct AllowedEmails: Equatable, Sendable {
+        public internal(set) var state: LoadState = .idle
+        public internal(set) var isRefreshing = false
+        public internal(set) var emails: [AllowedEmail] = []
+        /// Rows the app couldn't read.
+        public internal(set) var omitted = 0
+    }
+
+    /// The environment shares of the account. Not about a project: the CLI names no project ID.
+    public struct EnvironmentShares: Equatable, Sendable {
+        public internal(set) var state: LoadState = .idle
+        public internal(set) var isRefreshing = false
+        /// The fingerprint of the person's own key. Nil until the list is here.
+        public internal(set) var ownKey: String?
+        public internal(set) var received: [EnvironmentShare] = []
+        public internal(set) var sent: [EnvironmentShare] = []
+        /// Rows the app couldn't read.
+        public internal(set) var omitted = 0
+    }
+
     public struct ServiceAccounts: Equatable, Sendable {
         public internal(set) var state: LoadState = .idle
         public internal(set) var isRefreshing = false
         public internal(set) var accounts: [ServiceAccount] = []
         /// Rows the app couldn't read.
         public internal(set) var omitted = 0
+    }
+
+    /// The person's own previews in one project.
+    public struct Previews: Equatable, Sendable {
+        public internal(set) var state: LoadState = .idle
+        public internal(set) var isRefreshing = false
+        /// By name. The time of one can run out while it is here.
+        public internal(set) var previews: [Preview] = []
+        /// Rows the app couldn't read.
+        public internal(set) var omitted = 0
+
+        /// What counts for a taken name and for the most that a project can have.
+        public func active(at time: Date) -> [Preview] {
+            previews.filter { $0.expiresAt > time }
+        }
     }
 
     /// What adding a person gives, and to whom. Only `reviewCollaborator` makes one. The text is safe to show.
@@ -118,6 +154,39 @@ extension ProjectStore {
         public static func == (left: AccessApproval, right: AccessApproval) -> Bool {
             ConsentAction.accessApprove(left.request) == .accessApprove(right.request)
                 && left.sentDuration == right.sentDuration && left.generation == right.generation
+        }
+    }
+
+    /// What a share or a refresh hands over, and to whom. Only `reviewEnvironmentShare` and `reviewRefresh` make
+    /// one. The text is safe to show, and nothing in it is a value.
+    public struct EnvironmentShareReview: Equatable, Sendable {
+        public let project: String
+        public let environment: String
+        public let email: String
+        /// Of the key that the values are encrypted for.
+        public let keyFingerprint: String
+        public let secretCount: Int
+        /// The folders that have some of the secrets.
+        public let folderCount: Int
+
+        /// `.environmentShare` or `.environmentRefresh`, so that a review of one can't run the other.
+        let action: ConsentAction
+        /// As it was sent, which the run has to repeat. Nil for a refresh.
+        let sentEmail: String?
+        /// The store's generation when it was made.
+        let generation: Int
+
+        /// `sentEmail` is nil for a refresh.
+        init(_ share: ConsentAction.EnvironmentShare, sentEmail: String?, generation: Int) {
+            project = ListedName(share.projectName).display
+            environment = ListedName(share.environment).display
+            email = CLIDocument.label(share.recipientEmail)
+            keyFingerprint = CLIDocument.label(share.recipientFingerprint)
+            secretCount = share.entries.count
+            folderCount = Set(share.entries.compactMap { $0.folder.map { Data($0.utf8) } }).count
+            action = sentEmail == nil ? .environmentRefresh(share) : .environmentShare(share)
+            self.sentEmail = sentEmail
+            self.generation = generation
         }
     }
 

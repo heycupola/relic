@@ -46,6 +46,11 @@ struct ConsentClientTests {
             == ["access", "approve", "--json", "--desktop", "--stdin", "--", "acc_1"])
         #expect(try ProjectArguments.approveAccess("acc_1", duration: .h24)
             == ["access", "approve", "--json", "--desktop", "--stdin", "--duration=24h", "--", "acc_1"])
+        let give = { mode in try ProjectArguments.giveAccess(to: " a@b ", projectID: "prj_1", organizationID: "org_1", mode: mode) }
+        let target = ["--org=org_1", "--project=prj_1", "--", "a@b"]
+        #expect(try give(.plain) == ["org", "approve", "--json", "--yes"] + target)
+        #expect(try give(.review) == ["org", "approve", "--json", "--review"] + target)
+        #expect(try give(.desktop) == ["org", "approve", "--json", "--desktop", "--stdin"] + target)
         #expect(try VaultArguments.reveal("password", of: "itm_1")
             == ["vault", "reveal", "--json", "--desktop", "--stdin", "--", "itm_1", "password"])
         for (id, field) in [("-itm", "password"), ("", "password"), ("itm_1", "--yes"), ("itm_1", ""), ("itm_1", "A B")] {

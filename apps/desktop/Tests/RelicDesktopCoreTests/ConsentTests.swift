@@ -21,6 +21,7 @@ enum ConsentFixtures {
         #"{"kind":"member.add","projectId":"prj_1","projectName":"Shop","email":"alice@example.test","role":"viewer","organizationAccess":null,"recipientKeyFingerprint":"ab12"}"#,
         #"{"kind":"access.unprotect","projectId":"prj_1","projectName":"Shop","environmentId":"env_1","environment":"Production"}"#,
         #"{"kind":"access.override","projectId":"prj_1","projectName":"Shop","environmentId":"env_1","environment":"Production","folderId":"fld_1","folder":"api","keys":["A","B"],"allKeys":false,"durationMs":1800000,"reason":"INC-123 hotfix"}"#,
+        #"{"kind":"org.approve","organizationId":"org_1","organizationName":"Acme","projects":[{"projectId":"prj_1","projectName":"Shop","keyVersion":2,"members":[{"userId":"usr_1","email":"bob@example.test","name":"Bob","keyFingerprint":"ab12"}]}]}"#,
     ]
 
     /// The fields that can be null, by kind.
@@ -137,10 +138,10 @@ struct ConsentProtocolTests {
 struct ConsentActionTests {
     typealias Fixtures = ConsentFixtures
 
-    @Test func knowsTheEightKinds() throws {
+    @Test func knowsTheNineKinds() throws {
         let kinds = Fixtures.texts.map { Fixtures.object($0)["kind"] as? String }
         #expect(Set(kinds) == Set(ConsentAction.Kind.allCases.map(\.rawValue)))
-        #expect(kinds.count == 8)
+        #expect(kinds.count == 9)
     }
 
     @Test(arguments: Fixtures.texts)
@@ -235,6 +236,7 @@ struct ConsentActionTests {
             case ("allKeys", _), ("override", _): true
             case ("keys", _): ["B", "A"]
             case ("entries", _): [["folder": "db", "key": "TOKEN"]]
+            case ("projects", _): [Any]()
             case (_, let number as Int): number + 1
             case (_, let text as String): text + " "
             default: "x"
@@ -252,6 +254,66 @@ struct ConsentActionTests {
             else { Issue.record("not a member"); return }
             #expect(member.organizationAccess?.rawValue == access)
         }
+    }
+
+    /// The action has a list of projects, and each of them a list of members.
+    @Test func everyLevelOfAnOrganizationsApprovalIsStrict() throws {
+        let text = Fixtures.texts[8], object = Fixtures.object(text)
+        let project = try #require((object["projects"] as? [[String: Any]])?.first)
+        let member = try #require((project["members"] as? [[String: Any]])?.first)
+        let levels: [(name: String, fields: [String: Any], put: ([String: Any]) -> [String: Any])] = [
+            ("project", project, { object.merging(["projects": [$0]]) { $1 } }),
+            ("member", member, { object.merging(["projects": [project.merging(["members": [$0]]) { $1 }]]) { $1 } }),
+        ]
+        for (level, fields, put) in levels {
+            func isInvalid(_ changed: [String: Any]) -> Bool {
+                do { _ = try ConsentAction(text: Fixtures.text(put(changed))); return false } catch { return error == .invalid }
+            }
+            #expect(!isInvalid(fields))
+            #expect(isInvalid(fields.merging(["later": 1]) { $1 }), "\(level)")
+            #expect(isInvalid(fields.merging(["later": NSNull()]) { $1 }), "\(level)")
+            for name in fields.keys {
+                var changed = fields
+                changed[name] = nil
+                #expect(isInvalid(changed), "\(level) without \(name)")
+                for wrong in [NSNull(), ["x": 1], fields[name] is String ? 5 : "5"] as [Any] {
+                    changed[name] = wrong
+                    #expect(isInvalid(changed), "\(level) with \(wrong) as \(name)")
+                }
+            }
+        }
+        for version in [1.5, true] as [Any] {
+            let changed = object.merging(["projects": [project.merging(["keyVersion": version]) { $1 }]]) { $1 }
+            #expect(throws: ConsentActionError.invalid) { try ConsentAction(text: Fixtures.text(changed)) }
+        }
+        // Nobody can get a key now. The CLI says that with an empty list.
+        #expect(throws: Never.self) { try ConsentAction(text: Fixtures.changing(text, ["projects": [Any]()])) }
+    }
+
+    @Test func aDifferenceInsideAnOrganizationsApprovalIsADifference() throws {
+        func member(_ changes: [String: Any] = [:]) -> [String: Any] {
+            ["userId": "usr_1", "email": "bob@example.test", "name": "Jos\u{E9}", "keyFingerprint": "ab12"].merging(changes) { $1 }
+        }
+        func project(_ members: [[String: Any]], _ changes: [String: Any] = [:]) -> [String: Any] {
+            ["projectId": "prj_1", "projectName": "Shop", "keyVersion": 2, "members": members].merging(changes) { $1 }
+        }
+        func action(_ projects: [[String: Any]]) throws -> ConsentAction {
+            try ConsentAction(text: Fixtures.changing(Fixtures.texts[8], ["projects": projects]))
+        }
+        let second = member(["userId": "usr_2", "email": "alice@example.test"]), other = project([member()], ["projectId": "prj_2"])
+        let both = try action([project([member(), second]), other])
+        #expect(try action([project([member(), second]), other]) == both)
+        let others: [(String, [[String: Any]])] = [
+            ("a fingerprint", [project([member(["keyFingerprint": "ab13"]), second]), other]),
+            ("a user", [project([member(["userId": "usr_3"]), second]), other]),
+            ("an email", [project([member(["email": "Bob@example.test"]), second]), other]),
+            ("another spelling of a name", [project([member(["name": "Jose\u{301}"]), second]), other]),
+            ("a key version", [project([member(), second], ["keyVersion": 3]), other]),
+            ("a project's name", [project([member(), second], ["projectName": "shop"]), other]),
+            ("a member less", [project([member()]), other]), ("a project less", [project([member(), second])]),
+            ("the members' order", [project([second, member()]), other]), ("the projects' order", [other, project([member(), second])]),
+        ]
+        for (name, projects) in others { #expect(try action(projects) != both, "\(name)") }
     }
 
     /// CLI 0.17.0 says nothing about who approves, and what it shows is all that it checks.

@@ -26,7 +26,7 @@ public struct VaultLink: Hashable, Sendable, Identifiable {
     public var id: VaultLink { self }
 
     /// Links go to the environments that a person's own development runs use, and to no other. The CLI's
-    /// rule, without regard to case.
+    /// rule, without regard to case. A preview takes its secrets from the same ones.
     public static func accepts(environmentNamed name: String) -> Bool {
         ["dev", "development", "local"].contains(name.lowercased())
     }

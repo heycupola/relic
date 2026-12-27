@@ -290,7 +290,16 @@ public final class VaultStore {
         let item = try listedItem(id)
         var change = change
         if change.name == item.name { change.name = nil }
-        let validated = try change.validated(for: item.kind)
+        var detail: VaultItemDetail?
+        if case .loaded(let loaded)? = details[id] { detail = loaded }
+        let validated = try change.validated(for: item.kind, having: detail?.fields)
+        // The CLI refuses it too, with a command for Terminal. Here the item's page has "Unlink".
+        if let field = item.kind?.fields.first(where: { field in
+            validated.removed.contains(field.name) && detail?.links.contains { $0.field == field.name } == true
+        }) {
+            throw VaultError.invalidInput(
+                "\(field.capitalizedNoun) that is linked can’t be removed. Unlink it on the item’s page first.")
+        }
         try await changeItem(id) { client in
             try await client.update(validated, of: id, ifRevision: item.revision)
         }

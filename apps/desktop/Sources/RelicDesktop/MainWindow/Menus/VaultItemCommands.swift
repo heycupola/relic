@@ -12,7 +12,7 @@ struct VaultItemCommands {
 
     /// Files and notes track no date. A CLI that doesn't report dates has no command to set one.
     private var tracksExpiry: Bool {
-        item.expiry != nil && !["file", "note"].contains(item.kindRawValue)
+        item.expiry != nil && item.kind?.hasExpiry != false
     }
 
     /// True when the page has an "Expires" row, which then carries "Change…".
@@ -25,6 +25,12 @@ struct VaultItemCommands {
         MenuEntry(title: "Copy Reference") {
             environment.browser.copyReference(of: item)
         }
+    }
+
+    /// `relic connect` opens a session with a database or a server in Terminal.
+    var copyConnect: MenuEntry {
+        .copyCommand("Copy Connect Command", TerminalCommand.connect(toItem: item.id),
+                     isAllowed: ["database", "ssh"].contains(item.kindRawValue), with: environment.actions)
     }
 
     var edit: MenuEntry {
@@ -63,13 +69,13 @@ struct VaultItemCommands {
 
     /// The context menu of the item's row.
     var contextMenu: [[MenuEntry]] {
-        [[copyReference], [edit, link, expiration()], [delete]]
+        [[copyReference, copyConnect], [edit, link, expiration()], [delete]]
     }
 
     /// "More" in the item's header. "Set Expiration…" is there while the page has no row for a date.
     var moreMenu: [[MenuEntry]] {
         var changes = [edit, link]
         if !hasExpiryRow { changes.append(expiration("Set Expiration…")) }
-        return [changes, [delete]]
+        return [[copyConnect], changes, [delete]]
     }
 }

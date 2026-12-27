@@ -11,6 +11,7 @@ struct KeyFingerprintTests {
             "D7E8 F90A 1B2C 3D4E 5F60 7182 93A4 B5C6",
         ])
         // All of it is there, as the CLI prints it.
+        #expect(KeyFingerprint.text(Self.key) == KeyFingerprint.lines(Self.key).joined(separator: " "))
         #expect(KeyFingerprint.lines(Self.key).joined(separator: " ").replacingOccurrences(of: " ", with: "")
             == Self.key.uppercased())
     }

@@ -1,3 +1,4 @@
+import RelicDesktopCore
 import SwiftUI
 
 /// On macOS 15 and later a grouped form keeps its content at 600 points and centres it. This
@@ -80,5 +81,24 @@ struct FailureBox: View {
             .accessibilityElement(children: .combine)
             Button("Try Again", action: onRetry)
         }
+    }
+}
+
+/// The row of a list that this CLI can't print. Asking again would change nothing, so it has no
+/// "Try Again".
+struct OutdatedCLIRow: View {
+    var body: some View {
+        let error = VaultError.unsupportedCLI
+        VStack(alignment: .leading, spacing: 3) {
+            Text(verbatim: error.title)
+                .font(RelicTheme.labelFont)
+                .foregroundStyle(Color.primary)
+            Text(verbatim: error.brief)
+                .font(RelicTheme.metaFont)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+        .accessibilityElement(children: .combine)
     }
 }

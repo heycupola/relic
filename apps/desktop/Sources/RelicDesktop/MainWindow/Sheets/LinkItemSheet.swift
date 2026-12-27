@@ -29,8 +29,8 @@ struct LinkItemSheet: View {
         self.environment = environment
         self.item = item
         self.fields = fields
-        let preferred = item.kind == .login ? "password" : "value"
-        _field = State(initialValue: fields.contains(preferred) ? preferred : fields.first ?? "")
+        let preferred = item.kind?.primaryField
+        _field = State(initialValue: fields.first { $0 == preferred } ?? fields.first ?? "")
     }
 
     private var store: VaultStore { environment.store }

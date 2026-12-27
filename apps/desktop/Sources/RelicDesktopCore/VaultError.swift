@@ -13,7 +13,12 @@ public enum MissingObject: String, CaseIterable, Sendable {
     /// An access request. Also one that was decided, withdrawn or expired by now.
     case request
     case collaborator
+    /// A member who can't get the project key: not waiting any more, or without keys of their own.
+    case waitingMember = "waiting member"
+    case allowedEmail = "allowed email"
+    case environmentShare = "environment share"
     case serviceAccount = "service account"
+    case preview
 }
 
 public enum VaultError: Error, Equatable, Sendable {
@@ -135,6 +140,14 @@ public enum VaultError: Error, Equatable, Sendable {
             price
         case .notFound(.request, let detail):
             detail ?? "The request is no longer open. Reload to see what changed."
+        case .notFound(.waitingMember, let detail):
+            detail ?? "They are no longer waiting, or have no master password yet."
+        case .notFound(.allowedEmail, let detail):
+            detail ?? "This email was already removed."
+        case .notFound(.environmentShare, let detail):
+            detail ?? "This share no longer exists."
+        case .notFound(.preview, let detail):
+            detail ?? "This preview no longer exists."
         case .notFound(let object, let detail):
             detail ?? "The \(object.rawValue) no longer exists. Reload to see what changed."
         case .protectedEnvironment(let detail):

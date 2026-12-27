@@ -16,11 +16,7 @@ private func detail(revision: Int = 3, fields: [String] = ["username", "password
 
 @MainActor
 private struct Setup {
-    let client = MockProjectClient(projects: [
-        Project(id: "prj_1", name: ListedName("Shop"), environments: [
-            ProjectEnvironment(id: "env_1", name: ListedName("production")), ProjectEnvironment(id: "env_2", name: ListedName("dev")),
-        ]),
-    ])
+    let client: MockProjectClient
     let items = MockVaultClient(items: [login()])
     let prompt: any UserAuthenticating
     let clipboard = MockClipboard()
@@ -29,8 +25,14 @@ private struct Setup {
     let vault: VaultStore
     let store: ProjectStore
 
-    init(authenticator: any UserAuthenticating = MockAuthenticator()) async {
-        let client = client, items = items, clock = clock
+    init(authenticator: any UserAuthenticating = MockAuthenticator(), inOrganization: Bool = false) async {
+        let client = MockProjectClient(projects: [
+            Project(id: "prj_1", name: ListedName("Shop"), organization: inOrganization ? ProjectOrganization(id: "org_1", name: "Acme") : nil, environments: [
+                ProjectEnvironment(id: "env_1", name: ListedName("production")), ProjectEnvironment(id: "env_2", name: ListedName("dev")),
+            ]),
+        ])
+        self.client = client
+        let items = items, clock = clock
         prompt = authenticator
         timer = ManualTimer(clock: clock)
         vault = VaultStore(makeClient: { items }, authenticator: authenticator, requiresAuthentication: { false }, now: { clock.now })
@@ -328,6 +330,111 @@ struct ConsentStoreTests {
         await setup.client.release("review")
         await #expect(throws: VaultError.locked) { _ = try await late.value }
         await #expect(throws: VaultError.locked) { _ = try await later.value }
+    }
+
+    // MARK: Giving a waiting member access
+
+    private static let give = "give Bob@Example.test prj_1 org_1"
+
+    @Test func givingAccessGoesReviewQuestionRun() async throws {
+        let prompt = HeldAuthenticator()
+        let setup = await Setup(authenticator: prompt, inOrganization: true), store = setup.store
+        for hasReview in [true, false] {
+            await setup.client.resetCalls()
+            await setup.client.setReviews(hasReview)
+            await setup.client.hold("check")
+            let running = Task { try await store.giveAccess(to: "Bob@Example.test", in: "prj_1") }
+            await setup.holding("check")
+            #expect(store.guarded == .checking)
+            #expect(store.isChanging)
+            #expect(await prompt.openPrompts == 0)
+            await setup.client.release("check")
+            await opened(prompt)
+            #expect(store.guarded == .authenticating)
+            #expect(await setup.client.reviews == [Self.give])
+            #expect(await setup.calls.isEmpty)
+            await prompt.answer()
+            try await running.value
+            #expect(store.guarded == nil)
+            let calls = await setup.calls
+            #expect(calls.first == Self.give + (hasReview ? " consented Bob@Example.test" : ""))
+            #expect(calls.filter { $0.hasPrefix("give") }.count == 1)
+            #expect(calls.contains("people prj_1") && calls.contains("waiting org_1"))
+        }
+        // The reviewed address when there is one, else the row's. The client refuses a review with another one.
+        #expect(await prompt.reasons == ["give Bob@Example.test access to Shop", "give Bob@Example.test access to Shop"])
+    }
+
+    @Test func withoutTheQuestionNobodyGetsAccess() async throws {
+        for hasReview in [true, false] {
+            for error in [VaultError.authenticationCancelled, .authenticationFailed, .authenticationUnavailable] {
+                let prompt = MockAuthenticator(error: error)
+                let setup = await Setup(authenticator: prompt, inOrganization: true)
+                await setup.client.setReviews(hasReview)
+                await #expect(throws: error) { try await setup.store.giveAccess(to: "bob@example.test", in: "prj_1") }
+                #expect(await setup.client.reviews.count == 1)
+                #expect(await setup.calls.isEmpty)
+                #expect(prompt.calls == 1)
+                #expect(!setup.store.isChanging)
+            }
+        }
+    }
+
+    @Test func aRefusedReviewOfAWaitingMemberAsksNothing() async throws {
+        let prompt = MockAuthenticator()
+        let setup = await Setup(authenticator: prompt, inOrganization: true)
+        for error in [VaultError.commandFailed(status: 1, detail: "Not ready to approve: bob@example.test."), .invalidOutput, .timedOut] {
+            await setup.client.setReviews(true, error: error)
+            await #expect(throws: error) { try await setup.store.giveAccess(to: "bob@example.test", in: "prj_1") }
+        }
+        #expect(await setup.calls.isEmpty)
+        #expect(prompt.calls == 0)
+
+        // Another key or another member by the time of the run. The list is loaded again.
+        await setup.client.setReviews(true)
+        await setup.client.setChangeError(.reviewChanged)
+        await #expect(throws: VaultError.reviewChanged) { try await setup.store.giveAccess(to: "bob@example.test", in: "prj_1") }
+        #expect(await setup.calls.contains("waiting org_1"))
+        #expect(prompt.calls == 1)
+    }
+
+    /// The row was old. Both ways load the people again, and the title over the sentence names the person.
+    @Test func aMemberWhoCantGetTheKeyLeavesTheList() async throws {
+        let gone = VaultError.notFound(.waitingMember, detail: nil), prompt = MockAuthenticator()
+        #expect(gone.brief == "They are no longer waiting, or have no master password yet.")
+        #expect(gone.saysListsAreOld)
+        let setup = await Setup(authenticator: prompt, inOrganization: true), store = setup.store
+        for isFromReview in [true, false] {
+            await setup.client.setWaiting(.success([WaitingMember(projectID: "prj_1", email: "bob@example.test", canApprove: true)]))
+            await store.reloadPeople(ofProject: "prj_1")
+            #expect(store.people["prj_1"]?.waiting.count == 1)
+            await setup.client.setWaiting(.success([]))
+            await setup.client.setReviews(isFromReview, error: isFromReview ? gone : nil)
+            await setup.client.setChangeError(isFromReview ? nil : gone)
+            await #expect(throws: gone) { try await store.giveAccess(to: "bob@example.test", in: "prj_1") }
+            #expect(store.people["prj_1"]?.waiting.isEmpty == true)
+            #expect(prompt.calls == (isFromReview ? 0 : 1))
+        }
+    }
+
+    @Test func aLockEndsGivingAccessBeforeTheRun() async throws {
+        let prompt = HeldAuthenticator()
+        let setup = await Setup(authenticator: prompt, inOrganization: true), store = setup.store
+        await setup.client.setReviews(true)
+        await setup.client.hold("check")
+        let checking = Task { try await store.giveAccess(to: "bob@example.test", in: "prj_1") }
+        await setup.holding("check")
+        await setup.relock()
+        await setup.client.release("check")
+        await #expect(throws: VaultError.locked) { try await checking.value }
+        #expect(await prompt.reasons.isEmpty)
+
+        let asking = Task { try await store.giveAccess(to: "bob@example.test", in: "prj_1") }
+        await opened(prompt)
+        setup.vault.lock()
+        await prompt.answer()
+        await #expect(throws: VaultError.locked) { try await asking.value }
+        #expect(await setup.calls.isEmpty)
     }
 
     // MARK: Approving a request

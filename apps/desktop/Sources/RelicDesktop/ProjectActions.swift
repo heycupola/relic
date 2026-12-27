@@ -26,6 +26,12 @@ final class ProjectActions {
         case removingCollaborator(Collaborator.ID)
         case rotatingKey(Project.ID)
         case revokingServiceAccount(ServiceAccount.ID)
+        case allowingEmail
+        case disallowingEmail(AllowedEmail.ID)
+        /// Refreshing a share, revoking one and leaving one.
+        case changingShare(EnvironmentShare.ID)
+        /// Creating a preview and deleting one.
+        case changingPreviews(of: Project.ID)
         /// Protecting an environment, and removing its protection.
         case settingProtection(ProjectEnvironment.ID)
         case denyingAccess(AccessRequest.ID)
@@ -33,6 +39,8 @@ final class ProjectActions {
         case revokingAccess(AccessRequest.ID)
         case deletingItem(VaultItem.ID)
         case unlinking(VaultLink, of: VaultItem.ID)
+        /// Nothing on screen belongs to it either.
+        case exporting(ProjectEnvironment.ID)
 
         /// The vault runs its own changes, one at a time, beside those of the projects.
         var isOfVault: Bool {
@@ -59,6 +67,7 @@ final class ProjectActions {
     @ObservationIgnored let feedback: WindowFeedback
     @ObservationIgnored let vault: VaultStore
     @ObservationIgnored let browser: VaultBrowserModel
+    @ObservationIgnored let panels = FilePanels()
     /// The main window's undo manager, for "Undo Delete Secret".
     @ObservationIgnored var undoManager: @MainActor () -> UndoManager? = { nil }
 
@@ -213,6 +222,7 @@ final class ProjectActions {
 
     /// For a lock: the change that ran belongs to the session that ended.
     func reset() {
+        panels.close()
         busy = nil
         vaultBusy = nil
         // Another CLI may be trusted by the next unlock.

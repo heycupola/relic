@@ -43,7 +43,7 @@ public struct SecretGenerator: Sendable {
         public static let token = Options(length: 40, symbols: false)
 
         public static func recommended(for kind: CredentialKind) -> Options {
-            kind == .login ? .password : .token
+            kind == .login || kind == .database ? .password : .token
         }
 
         public static let lengthRange = 8...128

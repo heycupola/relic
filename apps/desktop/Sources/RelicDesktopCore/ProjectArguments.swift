@@ -27,6 +27,20 @@ public struct SecretAddress: Hashable, Sendable {
     }
 }
 
+/// The root of an environment without its folders, or one of its folders, by their exact names.
+public struct PlaceAddress: Hashable, Sendable {
+    public let projectID: String
+    public let environment: String
+    /// Nil for the root.
+    public let folder: String?
+
+    public init(projectID: String, environment: String, folder: String? = nil) {
+        self.projectID = projectID
+        self.environment = environment
+        self.folder = folder
+    }
+}
+
 /// What a rotation policy applies to. The CLI changes the whole environment when the key is missing,
 /// so the two are never told apart by an empty key.
 public enum RotationTarget: Hashable, Sendable {
@@ -59,6 +73,10 @@ enum ProjectArguments {
     static let organizations = ["org", "list", "--json"]
 
     // MARK: Reading
+
+    static func organizationProjects(_ id: String) throws(VaultError) -> [String] {
+        ["org", "projects", "--json", "--org=\(try reference(id))"]
+    }
 
     static func projects(id: String? = nil) throws(VaultError) -> [String] {
         guard let id else { return ["projects", "--json"] }
@@ -129,6 +147,71 @@ enum ProjectArguments {
         case .environment(let address):
             return arguments + (try location(address))
         }
+    }
+
+    // MARK: Files
+
+    static func importPlan(of path: String, into place: EnvironmentPlace) throws(VaultError) -> [String] {
+        ["import", "--json", "--dry-run"] + (try location(place)) + ["--", try filePath(path)]
+    }
+
+    /// `existing` is nil when the plan had no conflicts. The CLI then refuses to write if it finds one.
+    static func importSecrets(from path: String, into place: EnvironmentPlace,
+                              existing: ExistingSecrets?) throws(VaultError) -> [String] {
+        let choice: [String] = switch existing {
+        case .replace: ["--overwrite"]
+        case .keep: ["--skip-existing"]
+        case nil: []
+        }
+        return ["import", "--json", "--yes"] + choice + (try location(place)) + ["--", try filePath(path)]
+    }
+
+    /// Always with `--output`: without it the CLI prints every value. `--json` is the file's format. The save
+    /// panel has asked about a file that exists, so `--yes` is always there.
+    static func exportSecrets(of place: EnvironmentPlace, as format: ExportFormat, to path: String) throws(VaultError) -> [String] {
+        ["export"] + (format == .json ? ["--json"] : []) + ["--yes"] + (try location(place))
+            + ["--output=\(try filePath(path))"]
+    }
+
+    /// The CLI would start a relative path at the working directory, and can repeat a path in a message.
+    static func filePath(_ path: String) throws(VaultError) -> String {
+        guard path.hasPrefix("/") else { throw .invalidInput("Choose the file again. Its path isn't absolute.") }
+        guard ListedName.isArgument(path) else {
+            throw .invalidInput("This file can't be used. Its path is too long or has a line break or another control character.")
+        }
+        return path
+    }
+
+    // MARK: Timeline
+
+    /// By name: CLI 0.16.1 takes no ID here.
+    static func timeline(of place: PlaceAddress, at: Date, now: Date = Date()) throws(VaultError) -> [String] {
+        ["timeline", "--json"] + (try location(place)) + ["--at=\(try time(at, before: now))"]
+    }
+
+    /// The names are one argument after `=`, so one that starts with a dash is no option.
+    static func restoreTimeline(_ keys: [String], of place: PlaceAddress, at: Date,
+                                now: Date = Date()) throws(VaultError) -> [String] {
+        guard !keys.isEmpty else { throw .invalidInput("Choose a secret to restore.") }
+        guard keys.count <= TimelineComparison.maxRestored else {
+            throw .invalidInput("A restore takes at most \(TimelineComparison.maxRestored) secrets at a time.")
+        }
+        guard keys.allSatisfy(TimelineRestore.canName), Set(keys.map { Array($0.utf8) }).count == keys.count else {
+            throw .invalidInput("One of these secrets can’t be restored here.")
+        }
+        return ["timeline", "--json", "--yes"] + (try location(place))
+            + ["--at=\(try time(at, before: now))", "--restore=\(keys.joined(separator: ","))"]
+    }
+
+    static func wholeSeconds(_ date: Date) -> Date {
+        Date(timeIntervalSince1970: date.timeIntervalSince1970.rounded(.down))
+    }
+
+    /// "2026-12-01T09:30:00Z".
+    private static func time(_ date: Date, before now: Date) throws(VaultError) -> String {
+        let date = wholeSeconds(date)
+        guard date.timeIntervalSince1970 > 0, date < now else { throw .invalidInput("Choose a time in the past.") }
+        return date.formatted(.iso8601)
     }
 
     // MARK: Environments and folders
@@ -221,16 +304,76 @@ enum ProjectArguments {
         ["member", "remove", "--json", "--yes", "--project=\(try reference(projectID))", "--", try reference(share)]
     }
 
+    static let allowedEmails = ["member", "allowed", "--json"]
+
+    static func allowEmail(_ email: String) throws(VaultError) -> [String] {
+        ["member", "allow", "--json", "--", try self.email(email)]
+    }
+
+    static func disallowEmail(_ email: String) throws(VaultError) -> [String] {
+        ["member", "disallow", "--json", "--", try self.email(email)]
+    }
+
+    static let environmentShares = ["env", "shares", "--json"]
+
+    /// There is no plain way to run this one or a refresh, so `mode` has no default.
+    static func shareEnvironment(_ address: EnvironmentAddress, with email: String,
+                                 mode: ConsentMode) throws(VaultError) -> [String] {
+        ["env", "share", "--json"] + mode.options + (try location(address)) + ["--", try self.email(email)]
+    }
+
+    static func refreshShare(_ id: String, mode: ConsentMode) throws(VaultError) -> [String] {
+        ["env", "refresh", "--json"] + mode.options + ["--", try reference(id)]
+    }
+
+    /// The owner ends the share with it, and the recipient leaves.
+    static func revokeShare(_ id: String) throws(VaultError) -> [String] {
+        ["env", "revoke", "--json", "--yes", "--", try reference(id)]
+    }
+
+    static func previews(projectID: String) throws(VaultError) -> [String] {
+        ["env", "list", "--json", "--project=\(try reference(projectID))"]
+    }
+
+    static func createPreview(_ draft: PreviewDraft) throws(VaultError) -> [String] {
+        if let problem = PreviewRules.nameProblem(draft.name) { throw .invalidInput(problem.message) }
+        let place = draft.place
+        guard VaultLink.accepts(environmentNamed: place.environment) else {
+            throw .invalidInput("A preview takes its secrets from an environment named dev, development or local.")
+        }
+        guard !draft.keys.isEmpty else { throw .invalidInput("Choose a secret.") }
+        guard draft.keys.count <= PreviewRules.maxKeys else {
+            throw .invalidInput("A preview holds at most \(PreviewRules.maxKeys) secrets.")
+        }
+        // The CLI splits the list at commas, and no name that a preview can hold has one.
+        guard PreviewRules.selection(from: draft.keys).count == draft.keys.count else {
+            throw .invalidInput("A preview can’t hold these secrets together.")
+        }
+        var arguments = [
+            "env", "create", "--json", "--project=\(try reference(place.projectID))", "--from=\(place.environment)",
+            "--keys=\(draft.keys.joined(separator: ","))", "--expires=\(draft.lifetime.rawValue)",
+        ]
+        if let folder = place.folder { arguments.append("--folder=\(try existingName(folder, "folder"))") }
+        return arguments + ["--", draft.name]
+    }
+
+    static func deletePreview(named name: String, projectID: String) throws(VaultError) -> [String] {
+        guard PreviewRules.isName(name) else { throw .invalidInput(PreviewRules.NameProblem.form.message) }
+        return ["env", "delete", "--json", "--project=\(try reference(projectID))", "--", name]
+    }
+
     static func waitingMembers(organizationID: String) throws(VaultError) -> [String] {
         ["org", "waiting", "--json", "--org=\(try reference(organizationID))"]
     }
 
     static let pendingRotations = ["org", "rotations", "--json"]
 
-    /// Without an email the CLI gives the key to everybody who waits, so one is always sent.
-    static func giveAccess(to email: String, projectID: String, organizationID: String) throws(VaultError) -> [String] {
-        ["org", "approve", "--json", "--yes", "--org=\(try reference(organizationID))",
-         "--project=\(try reference(projectID))", "--", try self.email(email)]
+    /// Without an email the CLI gives the key to everybody who waits, so one is always sent. Only a CLI
+    /// that asks for no consent needs `--yes`.
+    static func giveAccess(to email: String, projectID: String, organizationID: String,
+                           mode: ConsentMode = .plain) throws(VaultError) -> [String] {
+        ["org", "approve", "--json"] + mode.options + (mode == .plain ? ["--yes"] : [])
+            + ["--org=\(try reference(organizationID))", "--project=\(try reference(projectID))", "--", try self.email(email)]
     }
 
     static func rotateKey(projectID: String) throws(VaultError) -> [String] {
@@ -353,10 +496,20 @@ enum ProjectArguments {
     }
 
     private static func location(_ address: SecretAddress) throws(VaultError) -> [String] {
-        let environment = try location(EnvironmentAddress(projectID: address.projectID, environment: address.environment))
-        guard let folder = address.folder else { return environment }
+        try location(PlaceAddress(projectID: address.projectID, environment: address.environment, folder: address.folder))
+    }
+
+    private static func location(_ place: PlaceAddress) throws(VaultError) -> [String] {
+        let environment = try location(EnvironmentAddress(projectID: place.projectID, environment: place.environment))
+        guard let folder = place.folder else { return environment }
         // The CLI reads an empty folder as the root, so an empty name must not get this far.
         return environment + ["--folder=\(try existingName(folder, "folder"))"]
+    }
+
+    private static func location(_ place: EnvironmentPlace) throws(VaultError) -> [String] {
+        // The CLI reads an empty folder as none, and `reference` refuses it.
+        ["--project=\(try reference(place.projectID))", "--environment=\(try reference(place.environmentID))"]
+            + (try place.folderID.map { id throws(VaultError) in ["--folder=\(try reference(id))"] } ?? [])
     }
 
     private static func placement(_ organization: OrganizationPlacement?) throws(VaultError) -> [String] {

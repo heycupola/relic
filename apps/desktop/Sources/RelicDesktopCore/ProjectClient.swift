@@ -21,6 +21,9 @@ public protocol ProjectClient: Sendable {
     func account() async throws -> Account
     func listOrganizations() async throws -> [Organization]
     func listProjects() async throws -> ProjectTree
+    /// The projects of the person's organizations that nobody has given them the key for yet. A hint: only the
+    /// first 16 organizations are asked, and all of it has one short time limit.
+    func waitingProjects() async throws -> [WaitingProject]
     func loadProject(_ id: String) async throws -> Project
     func listSecrets(in environment: EnvironmentAddress) async throws -> SecretList
     func rotationReport(forProject id: String) async throws -> RotationReport
@@ -45,6 +48,25 @@ public protocol ProjectClient: Sendable {
     /// Nil clears the policy.
     func setRotationPolicy(_ target: RotationTarget, everyDays days: Int?) async throws
 
+    /// What importing a `.env` or JSON file would do. Changes nothing. `path` is absolute, and only the CLI reads
+    /// the file. Throws `.invalidInput` for a file with too many entries.
+    func importPlan(of path: String, into place: EnvironmentPlace) async throws -> ImportPlan
+    /// Adds the file's secrets. `existing` is nil when the plan had no conflicts: this then throws
+    /// `.reviewChanged` and writes nothing when there is one by now. After another failure a part can be in.
+    func importSecrets(from path: String, into place: EnvironmentPlace, existing: ExistingSecrets?) async throws -> ImportResult
+    /// Writes every value of a place to a file in plain text, which only the person's account can read, and
+    /// replaces a file that exists. Authenticate the person first. `locations` is how many places the CLI
+    /// reads, the root and each folder, for the time limit.
+    func exportSecrets(of place: EnvironmentPlace, as format: ExportFormat, to path: String,
+                       locations: Int) async throws -> ExportReport
+
+    /// How a place differs from an earlier time. Names and version numbers only. Throws `.invalidInput` for a
+    /// time that isn't in the past.
+    func timeline(of place: PlaceAddress, at: Date) async throws -> TimelineComparison
+    /// Brings rows of a comparison back as they were at its time, all of them or none. Throws `.reviewChanged`
+    /// when the CLI finds one that can't be restored any more.
+    func restoreTimeline(_ rows: [TimelineRow], of place: PlaceAddress, at: Date) async throws
+
     /// The three `create` methods return the new object's ID.
     func createEnvironment(named name: String, inProject projectID: String) async throws -> String
     func renameEnvironment(_ id: String, inProject projectID: String, to name: String) async throws
@@ -66,11 +88,34 @@ public protocol ProjectClient: Sendable {
     /// Nil asks for the account alone.
     func limits(forProject id: String?) async throws -> PlanLimits
     func collaborators(ofProject id: String) async throws -> CollaboratorList
+    /// The emails whose accounts may find this one.
+    func allowedEmails() async throws -> AllowedEmailList
+    /// Hands out no key and no value.
+    func allowEmail(_ email: String) async throws -> AllowedEmailAnswer
+    func disallowEmail(_ email: String) async throws
+    /// The environment shares of the account in both directions, and the fingerprint of its own key.
+    func environmentShares() async throws -> EnvironmentShareList
+    /// What a share would hand over, and to whom. Changes nothing. `id` is the environment's. Throws
+    /// `.unsupportedCLI` on a CLI that shares only in Terminal, as `reviewShareRefresh` does.
+    func reviewEnvironmentShare(of environment: EnvironmentAddress, id: String,
+                                with email: String) async throws -> ConsentAction.EnvironmentShare
+    func reviewShareRefresh(_ id: String) async throws -> ConsentAction.EnvironmentShare
+    /// Shares exactly what the review says. Authenticate the person first, and pass the email of the review.
+    func shareEnvironment(with email: String, reviewed: ConsentAction.EnvironmentShare) async throws
+    /// Publishes the current values, as the review says. Authenticate the person first.
+    func refreshShare(reviewed: ConsentAction.EnvironmentShare) async throws
+    /// Ends a sent share, or leaves a received one.
+    func revokeShare(_ id: String) async throws
+    /// The person's own active previews in a project. Only its owner has any.
+    func previews(ofProject id: String) async throws -> PreviewList
+    /// Throws `.invalidInput` with the CLI's sentence for what only the server can refuse. Hands out no value.
+    func createPreview(_ draft: PreviewDraft) async throws
+    func deletePreview(named name: String, inProject id: String) async throws
     /// Of all projects of the organization.
     func waitingMembers(ofOrganization id: String) async throws -> [WaitingMember]
     /// Of all projects that the person may rotate.
     func pendingRotations() async throws -> [PendingRotation]
-    // Three commands need the person's consent on a newer CLI. Each has a review, which changes nothing and
+    // Four commands need the person's consent on a newer CLI. Each has a review, which changes nothing and
     // refuses what the command refuses. It returns nil when this CLI runs the command without a consent.
     // `reviewed` is what the review returned. Authenticate the person before the command in both cases.
 
@@ -82,8 +127,11 @@ public protocol ProjectClient: Sendable {
     func setRole(_ role: CollaboratorRole, ofCollaborator shareID: String, inProject id: String) async throws
     /// Replaces the project key, which can take minutes. Returns whether the key was rotated.
     func removeCollaborator(_ shareID: String, fromProject id: String) async throws -> Bool
-    /// Gives the person the project key. Authenticate the person first.
-    func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws
+    func reviewGiveAccess(to email: String, inProject id: String,
+                          ofOrganization organizationID: String) async throws -> ConsentAction.OrgApprove?
+    /// Gives a waiting member the project key.
+    func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String,
+                    reviewed: ConsentAction.OrgApprove?) async throws
     func rotateKey(ofProject id: String) async throws
 
     func accessList(ofProject id: String) async throws -> AccessList
@@ -143,7 +191,11 @@ extension RelicCLIClient: ProjectClient {
     }
 
     public func listOrganizations() async throws -> [Organization] {
-        let output = try await read(ProjectArguments.organizations, timeout: limits.timeout(requests: 1),
+        try await organizations(timeout: limits.timeout(requests: 1))
+    }
+
+    private func organizations(timeout: TimeInterval) async throws -> [Organization] {
+        let output = try await read(ProjectArguments.organizations, timeout: timeout,
                                     outputLimit: OrganizationListDecoder.maxBytes)
         return try decoded { try OrganizationListDecoder.decode(output) }
     }
@@ -152,6 +204,53 @@ extension RelicCLIClient: ProjectClient {
         let output = try await read(ProjectArguments.projects(), timeout: limits.projectsTimeout,
                                     outputLimit: limits.projectsOutputLimit)
         return try decoded { try ProjectTreeDecoder.decode(output, maxBytes: limits.projectsOutputLimit) }
+    }
+
+    public func waitingProjects() async throws -> [WaitingProject] {
+        // One time limit for all of the commands: the sidebar waits for their answer.
+        let end = ProcessInfo.processInfo.systemUptime + limits.waitingProjectsTimeout
+        let organizations = try await organizations(timeout: waitingTimeout(requests: 1, until: end))
+        return try await withThrowingTaskGroup(of: [WaitingProject].self) { group in
+            var waiting: [WaitingProject] = []
+            for (index, organization) in organizations.prefix(Self.maxAskedOrganizations).enumerated() {
+                if index >= Self.maxAskedAtOnce { waiting += try await group.next() ?? [] }
+                group.addTask {
+                    // The app can have locked since the last command.
+                    try Task.checkCancellation()
+                    return try await waitingProjects(ofOrganization: organization.id, until: end)
+                }
+            }
+            for try await found in group { waiting += found }
+            return waiting
+        }
+    }
+
+    private static let maxAskedOrganizations = 16
+    private static let maxAskedAtOnce = 4
+
+    /// What is left of the lookup's time, and no more than the command's own.
+    private func waitingTimeout(requests: Int, until end: TimeInterval) throws(VaultError) -> TimeInterval {
+        let left = end - ProcessInfo.processInfo.systemUptime
+        guard left > 0 else { throw .timedOut }
+        return min(limits.timeout(requests: requests), left)
+    }
+
+    private func waitingProjects(ofOrganization id: String, until end: TimeInterval) async throws -> [WaitingProject] {
+        let result = try await execute(
+            arguments: ProjectArguments.organizationProjects(id), input: nil,
+            timeout: waitingTimeout(requests: 2, until: end), outputLimit: WaitingProjectDecoder.maxBytes)
+        if result.status != 0, let error = Self.jsonError(result.stdout), Self.saysNotAMember(error, of: id) {
+            return []
+        }
+        let output = try Self.successfulOutput(result)
+        return try decoded { try WaitingProjectDecoder.decode(output, expecting: id) }
+    }
+
+    /// The person left the organization after the list was made. Only the sentence tells it from the other uses
+    /// of the code.
+    private static func saysNotAMember(_ error: ErrorBody, of id: String) -> Bool {
+        error.code == "invalid_option" && (error.message.hasPrefix("Organization \"\(id)\" not found.")
+            || error.message.hasPrefix("You're not a member of any organization."))
     }
 
     public func loadProject(_ id: String) async throws -> Project {
@@ -427,12 +526,47 @@ extension RelicCLIClient: ProjectClient {
         return rotated
     }
 
-    public func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String) async throws {
-        let report = try await change(
-            ProjectArguments.giveAccess(to: email, projectID: id, organizationID: organizationID), requests: 4)
+    public func giveAccess(to email: String, inProject id: String, ofOrganization organizationID: String,
+                           reviewed action: ConsentAction.OrgApprove? = nil) async throws {
+        let arguments = try ProjectArguments.giveAccess(to: email, projectID: id, organizationID: organizationID,
+                                                        mode: action == nil ? .plain : .desktop)
+        let report = try changeReport(try await change(
+            arguments, for: action.map(ConsentAction.orgApprove), requests: 4, formCodes: [], naming: Self.waitingRefusal))
         // A project that matches nothing is a success without projects.
         guard report.status == "approved", let project = report.projects?.first(where: { $0.id == id }),
               project.members.contains(where: { Self.isSameEmail($0, email) })
+        else { throw VaultError.outcomeUnknown }
+    }
+
+    /// The refusal of `org approve` for a member who can't get the key. Only the sentence's start tells it from
+    /// the other uses of the code. With another sentence it is shown as the CLI wrote it.
+    static func waitingRefusal(_ error: ErrorBody) -> VaultError? {
+        error.code == "invalid_option" && error.message.hasPrefix("Not ready to approve")
+            ? .notFound(.waitingMember, detail: nil) : nil
+    }
+
+    public func allowedEmails() async throws -> AllowedEmailList {
+        let maxBytes = limits.peopleOutputLimit
+        let output = try await read(ProjectArguments.allowedEmails, timeout: limits.timeout(requests: 1), outputLimit: maxBytes)
+        return try decoded { try AllowedEmailDecoder.decode(output, maxBytes: maxBytes) }
+    }
+
+    public func allowEmail(_ email: String) async throws -> AllowedEmailAnswer {
+        let arguments = try ProjectArguments.allowEmail(email), sent = try ProjectArguments.email(email)
+        let report = try await report(formCodes: Self.formCodes.union(["limit_reached"])) {
+            try await execute(arguments: arguments, input: nil, timeout: limits.timeout(requests: 1),
+                              outputLimit: limits.changeOutputLimit)
+        }
+        guard report.status == "allowed", let allowed = report.email, Self.isSameText(allowed, sent.lowercased()),
+              let hasKeys = report.hasKeys
+        else { throw VaultError.outcomeUnknown }
+        return AllowedEmailAnswer(email: allowed, hasKeys: hasKeys)
+    }
+
+    public func disallowEmail(_ email: String) async throws {
+        let arguments = try ProjectArguments.disallowEmail(email), sent = try ProjectArguments.email(email)
+        let report = try await looking(for: .allowedEmail) { try await change(arguments, requests: 1) }
+        guard report.status == "removed", Self.isSameText(report.email, sent.lowercased())
         else { throw VaultError.outcomeUnknown }
     }
 
@@ -662,6 +796,7 @@ struct ChangeReport: Decodable {
     let rotateEveryDays: Double?
     let valueType: String?
     let email: String?
+    let hasKeys: Bool?
     let member: Member?
     let rotated: Bool?
     let project: Reference?

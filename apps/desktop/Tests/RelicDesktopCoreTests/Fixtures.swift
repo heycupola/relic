@@ -202,7 +202,8 @@ actor MockVaultClient: VaultClient, SessionClient {
     }
 
     func update(_ change: VaultItemChange, of id: String, ifRevision revision: Int) async throws {
-        try await self.change("update \(id) \(revision) \(change.name ?? "-") \(change.fields.keys.sorted())")
+        try await self.change("update \(id) \(revision) \(change.name ?? "-") \(change.fields.keys.sorted())"
+            + (change.removed.isEmpty ? "" : " without \(change.removed.sorted())"))
     }
 
     func delete(_ id: String) async throws { try await change("delete \(id)") }

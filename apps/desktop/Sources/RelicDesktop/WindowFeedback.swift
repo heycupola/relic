@@ -22,6 +22,11 @@ struct Notice: Equatable {
 extension Notice {
     /// For a change whose answer never came. The lists are loaded again by the time it shows.
     static let outcomeUnknown = Notice(title: "Check whether it worked", message: VaultError.outcomeUnknown.message)
+    /// No page lists the shares, so this says where they are.
+    static let shareUnknown = Notice(
+        title: "Check whether it worked",
+        message: "The Relic CLI didn’t confirm the share, so it may have been made. Look at Environment Shares… in the account menu before you try again."
+    )
 
     /// A failed change with the reason in the CLI's words, or in the app's own when it knows the case.
     init(title: String, error: VaultError, message: String? = nil) {

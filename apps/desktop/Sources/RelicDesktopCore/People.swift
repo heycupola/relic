@@ -224,9 +224,9 @@ enum WaitingMemberDecoder {
         for project in projects {
             var seen = Set<String>()
             for member in project.members.compactMap(\.value) {
-                // The email is shown and sent back. One that can't be shown as it is would name somebody
-                // else on screen than in the command, so nobody gets a key by it.
-                guard CLIDocument.visibleLabel(member.email) == member.email, seen.insert(member.email).inserted
+                // The email is shown and sent back. One that doesn't show as it is would name somebody else
+                // on screen than in the command, so nobody gets a key by it.
+                guard CLIDocument.isPlainlyVisible(email: member.email), seen.insert(member.email).inserted
                 else { continue }
                 members.append(WaitingMember(
                     projectID: project.id, email: member.email,

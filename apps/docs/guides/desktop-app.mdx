@@ -1,7 +1,7 @@
 ---
 title: Desktop app
 description: Browse your vault and projects on macOS, show or copy a secret with Touch ID, manage who has access, and approve AI agent requests.
-keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "protected environments"]
+keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "environment sharing", "protected environments", "import", "export", "dotenv", "timeline", "restore", "terminal", "previews", "ssh key", "certificate", "secure note"]
 ---
 
 Relic Desktop is a small macOS app (macOS 14 or later) with a main window, a menu bar icon and a command palette. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
@@ -28,7 +28,9 @@ If the CLI is signed out, click **Sign In**. The window shows a code and opens R
 
 If the CLI doesn't have your master password on this Mac, enter it and click **Unlock**. The CLI checks and stores it, as [`relic password unlock`](/guides/cli#relic-password-unlock) does. The app doesn't keep it. A new account creates its master password in the same place. Relic can't recover a master password.
 
-**Change Master Password…** and **Sign Out…** are in the **Relic Desktop** menu, and in the menu of your account at the bottom of the sidebar. Signing out also signs `relic` out in Terminal.
+**Change Master Password…**, **Allowed Emails…**, **Environment Shares…**, and **Sign Out…** are in the **Relic Desktop** menu, and in the menu of your account at the bottom of the sidebar. Signing out also signs `relic` out in Terminal.
+
+**Allowed Emails…** lets people outside your organizations and projects find your account, so that they can [add you or share an environment with you](/guides/project-collaboration#who-you-can-add). The sheet lists the emails, and **Remove** takes one off the list but keeps the shares that exist. It needs a CLI newer than 0.18.0.
 
 ## Find your way around
 
@@ -51,10 +53,20 @@ The window opens when you start the app, at the place you used last. If macOS st
 
 The **Vault** menu, the item's **More** button, and the menu you get when you Control-click an item change it:
 
-- **Edit…** changes its name and the fields you type. The app never loads a stored value into the form, so a field you leave empty stays as it is. For an item that isn't an API key, a login, or a secret, it changes only the name.
+- **Edit…** changes its name and the fields you type. The app never loads a stored value into the form, so a field you leave empty stays as it is. **Remove** beside an optional field takes it away when you save. Unlink a linked field first.
 - **Link to Environment…** hands one field to your own `relic run --personal` and `relic dev` in a development environment, as [`relic vault link`](/guides/personal-vault) does. The app asks for Touch ID first.
 - **Expiration…** sets, changes, or removes the date after which Relic marks the item as expired. On the item's page, it is **Change…** beside the date, or **Set Expiration…** under **More** when there is no date. Files and secure notes have no expiration.
 - **Delete…** removes the item and its links. You can't undo it.
+
+## Add an item to your vault
+
+Click **+** or press **⌘N** in your vault, then choose a **Kind**: an API key, a login, a secret, a database, an SSH key, a certificate, a file, or a secure note. The form has all the fields of that kind, and the ones you can leave empty say so.
+
+- **Generate** creates a password for a login or a database, or a value for an API key or a secret.
+- In a field with several lines, such as a private key or a note, **↩** adds a line and **⌘↩** saves.
+- For a file, click **Choose File…** to fill in the name and the content from a text file on your Mac. It can have up to 64 KB. The item keeps a copy of the text, and the file stays where it is. In the palette, paste the content.
+
+See [Personal vault](/guides/personal-vault) for what each kind is for and how to use an item in development.
 
 ## Show and copy a secret
 
@@ -76,24 +88,81 @@ Click **+** or press **⌘N** in an environment to add a secret. The value you t
 
 **Secret > Edit Value…** replaces the value, and the old one goes to the history. To change only the scope, leave the value empty. **Secret > Delete…** asks first, and **Edit > Undo** brings the secret back.
 
+## Import and export
+
+Select an environment or a folder, then **File > Import…** or **File > Export…**. Both are also in the menu you get when you Control-click the row.
+
+- **Import…** reads a `.env` or JSON file. Before anything is written, a sheet shows which secrets are new, which exist with another value, and which entries can't be read. Choose whether to keep or replace the secrets that exist. A replaced value goes to the history.
+- **Export…** writes every value to a `.env` or JSON file. An environment's folders are included, unless it is protected. The app asks for Touch ID or your Mac password every time. The file isn't encrypted, and only your account on this Mac can read it. Delete it when you no longer need it.
+
+With CLI 0.18.0 or older, an entry without a value stops the import, so remove such lines from the file first. A [protected environment](/guides/protected-environments) needs a grant for all its secrets before you can export it.
+
+See [Migrating to Relic](/guides/importing) for the file formats and for moving from another provider.
+
+## Compare with an earlier time
+
+Control-click an environment or a folder and choose **Timeline…**, or use **Environment Timeline…** and **Folder Timeline…** in the **Project** menu. Choose a time next to **Compare with**. The list shows which secrets were changed, deleted, renamed, or added since then. It has names and version numbers, never values.
+
+An environment's timeline leaves its folders out. Each folder has its own.
+
+To bring secrets back as they were, tick them and click **Restore**. You can restore up to 100 at once, and either all of them come back or none. The values they replace go to each secret's history. If the list no longer matches when you click **Restore**, nothing is restored and the app loads it again.
+
+A restore never deletes a secret that was added later, never brings an old name back, and never changes a scope. If the history can't tell how a secret was at that time, it is listed under **Unknown**. Open **History** under that secret and choose a version there.
+
+If you can only read a project, you can compare but not restore. See [Secret history](/guides/secret-history#compare-an-environment-with-an-earlier-time) for how Relic finds the earlier state.
+
+## Run a command in Terminal
+
+Control-click an environment or a folder and choose one of these. They are also in the **File** menu.
+
+- **Copy Run Command** copies the start of [`relic run`](/guides/cli#relic-run) with the project, the environment, and the folder filled in. Paste it in Terminal and add your command after the two dashes.
+- **Copy Shell Command** copies [`relic shell`](/guides/cli#relic-shell), which opens a shell with the secrets loaded.
+
+An environment's command gets the secrets outside of folders. Each folder has its own. In a [protected environment](/guides/protected-environments), the command works while one of your grants covers all of the secrets that it gets.
+
+For a database or SSH item in your vault, **Copy Connect Command** copies [`relic connect`](/guides/personal-vault#connect-to-postgresql-or-ssh) with the item's ID.
+
+The commands hold IDs and names, never a value. If a name has a character that isn't safe to paste, such as a single quote, there is no command for it.
+
+## Create a preview
+
+A [preview](/guides/temporary-access#create-a-private-preview) is your own name for up to 50 secrets of a development environment. It expires, and only you can use it.
+
+Control-click a project you own and choose **Previews…**, then **New Preview…**. Enter a name, choose an environment named `dev`, `development`, or `local` or one of its folders, set when the preview expires, and tick the secrets.
+
+The **More** button of a preview has **Copy Run Command**, which copies `relic env run` with the preview and the project filled in. Paste it in Terminal and add your command after the two dashes. **Delete…** removes the preview. Commands that already run with it keep their secrets.
+
 ## Manage projects
 
 Select a project to see its ID and the secrets that are overdue or due soon. The commands below are in the **Project** menu and in the menu you get when you Control-click a row. Commands that your role doesn't allow are disabled or left out.
 
 - **Environments and folders:** create, rename, or delete them. You can delete one only when it is empty, and you can't undo it. After a rename, commands, CI jobs, and `relic.toml` files that use the old name fail.
 - **Projects:** create, rename, archive, or unarchive them. Secrets in an archived project can't be read or changed. If a new or unarchived project costs money, the app shows the price and asks first.
-- **[Organizations](/guides/organizations):** create a project in an organization, or move a personal one there. You can't move it back. **Every member** on the project's page sets what all members can do.
+- **[Organizations](/guides/organizations):** create a project in an organization, or move a personal one there. You can't move it back. **Every member** on the project's page sets what all members can do. A project marked **waiting** in the sidebar opens after someone who manages it gives you access and you reload.
 - **[Rotation policies](/guides/rotation):** set how old a value may get, for an environment or for one secret. Relic marks the secrets that are due. It doesn't change their values.
 
 ## Share a project
 
 A project you manage lists **Collaborators** under **General**.
 
-- **Add…** takes the person's email and, in an organization's project, a role. The next step shows who gets the project key, with the fingerprint of their public key. Compare it with the one that `relic env shares` prints for them, over a channel you trust, then click **Add**. If the collaborator costs money, the app shows the price and asks first.
+- **Add…** takes the person's email and, in an organization's project, a role. The next step shows who gets the project key, with the fingerprint of their public key. Compare it with **Your Key** in their **Environment Shares…**, or with what `relic env shares` prints for them, over a channel you trust. Then click **Add**. If the collaborator costs money, the app shows the price and asks first.
 - **Remove…** takes the person's access away and replaces the project key. Every secret and its history is encrypted again on your Mac, which can take a few minutes and goes on while the app is locked.
 - In an organization's project, the role beside a person changes what they can do. Members who wait for the project key have **Give Access**, and a key that has to be replaced after a member left has **Rotate Key…**.
 
 See [Project collaboration](/guides/project-collaboration) for what collaborators can do.
+
+## Share an environment
+
+An [environment share](/guides/environment-sharing) is a read-only, encrypted copy of one environment's values for one other account, without access to the project.
+
+Control-click an environment in a project you own and choose **Share…**, or choose **Project > Share Environment…**. Enter the person's email. The next step shows how many secrets they get and the fingerprint of their key. Ask them for **Your Key** in their **Environment Shares…** over a channel you trust, and click **Share** only if it is the same. Sharing needs Pro, and you can't share a protected environment.
+
+**Environment Shares…** in the menu of your account shows your own key, what is shared with you, and what you share. The **More** button of a share has its commands:
+
+- **Refresh…** sends the current values. After a secret in the environment changes, the old copy stops working until you refresh it. Compare the key again first.
+- **Revoke…** removes the other person's copy. It can't take back values they already used, so rotate those that matter.
+- **Leave…** removes a copy that you got.
+- **Copy Command** copies `relic env use` with the share's ID. Paste it in Terminal and add your command after the two dashes. The app can't show the values of a share.
 
 ## Create a service account
 
@@ -116,15 +185,24 @@ While your grant runs, **Show** and **Copy** work as everywhere. Each read is wr
 
 The environment's page lists the requests that wait and the grants that run. **Approve…** shows what the request would give, and lets you choose another duration. For a requester who isn't a member of the project, it also shows the fingerprint of their key. **Deny** takes effect at once, and **Revoke…** asks first.
 
+## What stays in Terminal
+
+The app doesn't start your own programs, work in a repository, or sign in to another platform. Use Terminal for these:
+
+- `relic run`, `relic shell`, `relic connect`, `relic env run`, `relic env use`, and `relic access run`, which start your program. The app copies all but the last one for you.
+- [`relic init`](/guides/cli#relic-init), [`relic dev` and profiles](/guides/profiles), [`relic check`](/guides/check), and [`relic guard`](/guides/leak-guard), which work on the repository that you are in.
+- [`relic push`](/guides/platform-sync), [`relic rotate`](/guides/automatic-rotation), [`relic scan`](/guides/cli#relic-scan), and [import from another secrets manager](/guides/importing), which use another platform's token or command-line tool.
+- [Asking for secrets](/guides/temporary-access#ask-an-owner-for-access) of a project that you aren't a member of.
+
 ## When the app asks for Touch ID
 
-Besides **Show** and **Copy**, the app asks for Touch ID or your Mac password every time you add a collaborator, give a waiting member access, approve a request, remove or override a protection, create a service account, or link a vault field. Turning off Touch ID for unlocking doesn't change that.
+Besides **Show** and **Copy**, the app asks for Touch ID or your Mac password every time you add a collaborator, give a waiting member access, approve a request, remove or override a protection, create a service account, link a vault field, export secrets, or share or refresh an environment. Turning off Touch ID for unlocking doesn't change that.
 
 Changing a role or **Every member**, moving a project, and taking access away don't ask.
 
 ## Update the CLI for all features
 
-Browsing projects, showing and copying values, adding, editing, and deleting secrets, and managing collaborators work with CLI 0.16.1. You need CLI 0.17.0 or newer to:
+Browsing projects, showing and copying values, adding, editing, and deleting secrets, comparing with an earlier time, listing previews, and managing collaborators work with CLI 0.16.1. You need CLI 0.17.0 or newer to:
 
 - restore a version or undo a delete
 - set or remove a rotation policy
@@ -137,6 +215,9 @@ Browsing projects, showing and copying values, adding, editing, and deleting sec
 - create and revoke service accounts
 - show or copy a field of a vault item, edit or delete an item, and remove a link
 - choose a new secret's type
+- import and export files
+- share an environment, and refresh, revoke, or leave a share
+- create or delete a preview
 
 With an older CLI, a field of a vault item has **Copy Command** in the place of **Show** and **Copy**. It copies the `relic vault reveal` command to run in Terminal.
 
@@ -152,7 +233,7 @@ These shortcuts work in the window and in the palette:
 
 | Keys | Action |
 | --- | --- |
-| **⌘N** | Add an API key, login, or secret to your vault. **⌘G** generates a value and **⌘↩** saves. In the window, **⌘N** adds what the list shows. |
+| **⌘N** | Add an item to your vault. **⌘G** generates a value and **⌘↩** saves. In the window, **⌘N** adds what the list shows. |
 | **⌘1** to **⌘4** | Show all items, API keys, logins, or secrets in your vault |
 | **⌘5** | Show items to review |
 | **⇧⌘C** | Copy the selected item's reference |

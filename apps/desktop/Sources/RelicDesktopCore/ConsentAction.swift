@@ -22,6 +22,7 @@ public enum ConsentAction: Sendable {
     case memberAdd(MemberAdd)
     case accessUnprotect(AccessUnprotect)
     case accessOverride(AccessOverride)
+    case orgApprove(OrgApprove)
 
     enum Kind: String, CaseIterable {
         case vaultReveal = "vault.reveal"
@@ -32,6 +33,7 @@ public enum ConsentAction: Sendable {
         case memberAdd = "member.add"
         case accessUnprotect = "access.unprotect"
         case accessOverride = "access.override"
+        case orgApprove = "org.approve"
     }
 
     public struct VaultReveal: Codable, Sendable {
@@ -192,6 +194,53 @@ public enum ConsentAction: Sendable {
             case reason
         }
     }
+
+    /// Members of an organization who wait for the key of a project get it.
+    public struct OrgApprove: Codable, Sendable {
+        public struct Project: Codable, Sendable {
+            public let projectId: String
+            public let projectName: String
+            public let keyVersion: Int
+            public let members: [Member]
+
+            enum CodingKeys: String, CodingKey, CaseIterable { case projectId, projectName, keyVersion, members }
+
+            public init(from decoder: any Decoder) throws {
+                try ConsentAction.requireFields(CodingKeys.self, in: decoder)
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                projectId = try container.decode(String.self, forKey: .projectId)
+                projectName = try container.decode(String.self, forKey: .projectName)
+                keyVersion = try container.decode(Int.self, forKey: .keyVersion)
+                members = try container.decode([Member].self, forKey: .members)
+            }
+        }
+
+        public struct Member: Codable, Sendable {
+            public let userId: String
+            public let email: String
+            public let name: String
+            /// Of the public key that the project key is encrypted for.
+            public let keyFingerprint: String
+
+            enum CodingKeys: String, CodingKey, CaseIterable { case userId, email, name, keyFingerprint }
+
+            public init(from decoder: any Decoder) throws {
+                try ConsentAction.requireFields(CodingKeys.self, in: decoder)
+                let container = try decoder.container(keyedBy: CodingKeys.self)
+                userId = try container.decode(String.self, forKey: .userId)
+                email = try container.decode(String.self, forKey: .email)
+                name = try container.decode(String.self, forKey: .name)
+                keyFingerprint = try container.decode(String.self, forKey: .keyFingerprint)
+            }
+        }
+
+        public let organizationId: String
+        public let organizationName: String
+        /// Empty when nobody can get a key now.
+        public let projects: [Project]
+
+        enum CodingKeys: String, CodingKey, CaseIterable { case organizationId, organizationName, projects }
+    }
 }
 
 // MARK: Decoding
@@ -279,6 +328,7 @@ extension ConsentAction: Codable {
             // A folder has both, the root has neither.
             guard (override.folderId == nil) == (override.folder == nil) else { throw ConsentActionError.invalid }
             self = .accessOverride(override)
+        case .orgApprove: self = .orgApprove(try fields(OrgApprove.CodingKeys.self))
         }
     }
 
@@ -294,6 +344,7 @@ extension ConsentAction: Codable {
         case .memberAdd(let fields): (.memberAdd, fields)
         case .accessUnprotect(let fields): (.accessUnprotect, fields)
         case .accessOverride(let fields): (.accessOverride, fields)
+        case .orgApprove(let fields): (.orgApprove, fields)
         }
         var container = encoder.container(keyedBy: FieldName.self)
         try container.encode(kind.rawValue, forKey: FieldName(stringValue: Self.kindField))

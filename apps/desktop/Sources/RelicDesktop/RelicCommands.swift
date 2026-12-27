@@ -26,6 +26,9 @@ struct RelicCommands: Commands {
             Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: .command)
         }
+        CommandGroup(replacing: .importExport) {
+            FileMenuItems(environment: environment)
+        }
         CommandGroup(before: .sidebar) {
             SectionMenuItems(environment: environment)
             Divider()
@@ -91,7 +94,7 @@ private struct LockMenuItem: View {
     }
 }
 
-/// The account's two commands, the same as in the account bar's menu. They are here too because
+/// The account's commands, the same as in the account bar's menu. They are here too because
 /// a full-window state has no account bar.
 private struct SessionMenuItems: View {
     let environment: AppEnvironment
@@ -99,6 +102,8 @@ private struct SessionMenuItems: View {
     var body: some View {
         let session = SessionCommands(environment: environment)
         MenuBarItem(environment: environment, title: session.changePassword.title, entry: session.changePassword)
+        MenuBarItem(environment: environment, title: session.allowedEmails.title, entry: session.allowedEmails)
+        MenuBarItem(environment: environment, title: session.environmentShares.title, entry: session.environmentShares)
         MenuBarItem(environment: environment, title: session.signOut.title, entry: session.signOut)
     }
 }
@@ -156,6 +161,20 @@ private struct NewMenuItems: View {
         return MenuEntry(title: "New Project…", isEnabled: !projects.isChanging) {
             environment.router.present(.newProject)
         }
+    }
+}
+
+/// Import, Export and the commands for Terminal, for the place in front. The Project menu leaves them to this one.
+private struct FileMenuItems: View {
+    let environment: AppEnvironment
+
+    var body: some View {
+        let files = FileCommands(environment: environment)
+        MenuBarItem(environment: environment, title: "Import…", entry: files?.importSecrets)
+        MenuBarItem(environment: environment, title: "Export…", entry: files?.exportSecrets)
+        Divider()
+        MenuBarItem(environment: environment, title: "Copy Run Command", entry: files?.copyRun)
+        MenuBarItem(environment: environment, title: "Copy Shell Command", entry: files?.copyShell)
     }
 }
 

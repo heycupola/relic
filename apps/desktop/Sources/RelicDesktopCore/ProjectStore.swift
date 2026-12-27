@@ -61,6 +61,8 @@ public final class ProjectStore {
     public private(set) var projects: [Project] = []
     /// Projects, environments and folders the app couldn't read.
     public private(set) var omitted = 0
+    /// Projects of the person's organizations that they have no key for yet. Empty when the lookup failed.
+    public private(set) var waitingProjects: [WaitingProject] = []
     /// Only the environments that were opened.
     public private(set) var contents: [ProjectEnvironment.ID: Content] = [:]
     /// Only the projects whose report was asked for, by an environment or by `loadRotation`.
@@ -71,6 +73,10 @@ public final class ProjectStore {
     public private(set) var people: [Project.ID: People] = [:]
     public private(set) var access: [Project.ID: Access] = [:]
     public private(set) var serviceAccounts: [Project.ID: ServiceAccounts] = [:]
+    /// Only while a project's list of previews is open.
+    public private(set) var previews: [Project.ID: Previews] = [:]
+    public private(set) var allowedEmails = AllowedEmails()
+    public private(set) var environmentShares = EnvironmentShares()
     /// One change runs at a time, including the reload after it.
     public private(set) var isChanging = false
     /// Where a change is that asks for Touch ID or the login password. Nil for any other change.
@@ -131,6 +137,7 @@ public final class ProjectStore {
     /// Tickets are never reused, so forgetting them on lock drops all late results.
     @ObservationIgnored private var lastTicket = 0
     @ObservationIgnored private var projectsTicket: Int?
+    @ObservationIgnored private var waitingLookup: Task<[WaitingProject], Never>?
     @ObservationIgnored private var contentTickets: [ProjectEnvironment.ID: Int] = [:]
     @ObservationIgnored private var rotationTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var historyTicket: Int?
@@ -141,6 +148,9 @@ public final class ProjectStore {
     @ObservationIgnored private var peopleTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var accessTickets: [Project.ID: Int] = [:]
     @ObservationIgnored private var serviceAccountTickets: [Project.ID: Int] = [:]
+    @ObservationIgnored private var previewTickets: [Project.ID: Int] = [:]
+    @ObservationIgnored private var allowedEmailsTicket: Int?
+    @ObservationIgnored private var environmentSharesTicket: Int?
     /// One for each project, for the access that ends next.
     @ObservationIgnored private var accessTimers: [Project.ID: DelayTimer.Cancel] = [:]
     @ObservationIgnored private var unconfirmed: [Unconfirmed] = []
@@ -262,8 +272,19 @@ public final class ProjectStore {
         await reloadProjects()
     }
 
+    /// The projects that wait for access come with the others in one turn. They are a hint, so a lookup that
+    /// fails only leaves them out.
     public func reloadProjects() async {
-        await reloadTree { client in try await client.listProjects() }
+        await reloadTree { client in
+            let lookup = Task { (try? await client.waitingProjects()) ?? [] }
+            // An earlier reload that still runs has lost its turn, and so has its lookup.
+            self.waitingLookup?.cancel()
+            self.waitingLookup = lookup
+            // Runs several commands, so it stops between them when nobody needs it any more.
+            defer { lookup.cancel() }
+            let tree = try await client.listProjects()
+            return ProjectTree(projects: tree.projects, omitted: tree.omitted, waiting: await lookup.value)
+        }
     }
 
     /// Reloads one project in place. Falls back to all of them while they load or after they failed.
@@ -272,7 +293,7 @@ public final class ProjectStore {
             await reloadProjects()
             return
         }
-        await reloadTree { [projects, omitted] client in
+        await reloadTree { [projects, omitted, waitingProjects] client in
             var updated = projects
             let index = updated.firstIndex { $0.id == id }
             do {
@@ -281,7 +302,7 @@ public final class ProjectStore {
             } catch VaultError.notFound(.project, _) {
                 if let index { updated.remove(at: index) }
             }
-            return ProjectTree(projects: updated, omitted: omitted)
+            return ProjectTree(projects: updated, omitted: omitted, waiting: waitingProjects)
         }
     }
 
@@ -296,11 +317,15 @@ public final class ProjectStore {
             guard ticket == projectsTicket else { return }
             projects = tree.projects
             omitted = tree.omitted
+            // Somebody can give access between the two commands, or before one project is loaded again.
+            let listed = Set(tree.projects.map(\.id))
+            waitingProjects = tree.waiting.filter { !listed.contains($0.id) }
             state = .ready
         } catch {
             guard ticket == projectsTicket, let error = ownFailure(error) else { return }
             projects = []
             omitted = 0
+            waitingProjects = []
             state = .failed(error)
         }
         isRefreshing = false
@@ -551,18 +576,22 @@ public final class ProjectStore {
         }
     }
 
-    /// Gives a waiting member the project key.
+    /// Gives a waiting member the project key. Asks for Touch ID or the login password first.
     public func giveAccess(to member: WaitingMember.ID, in id: Project.ID) async throws {
         let project = try listedProject(id)
         guard let organization = project.organization else {
             throw VaultError.invalidInput("Only an organization's project has members who wait.")
         }
         _ = try ProjectArguments.giveAccess(to: member, projectID: id, organizationID: organization.id)
-        try await change(asking: AuthenticationReason.giveAccess(to: member, project: project.name)) { client in
-            try await client.giveAccess(to: member, inProject: id, ofOrganization: organization.id)
-        } reload: { _ in
+        try await change(reviewing: { client in
+            try await client.reviewGiveAccess(to: member, inProject: id, ofOrganization: organization.id)
+        }, asking: { reviewed in
+            AuthenticationReason.giveAccess(to: reviewed?.projects.first?.members.first?.email ?? member, project: project.name)
+        }, { client, reviewed in
+            try await client.giveAccess(to: member, inProject: id, ofOrganization: organization.id, reviewed: reviewed)
+        }, reload: { _ in
             await self.reloadPeople(ofProject: id)
-        }
+        })
     }
 
     /// Replaces the project key, which can take minutes and goes on when the app locks. Returns whether
@@ -778,7 +807,7 @@ public final class ProjectStore {
         return try await change(reviewing: { client in
             try await client.reviewOverride(of: address, environmentID: found.environment.id, folderID: folderID,
                                             allKeys: ask.allKeys, for: ask.duration, reason: ask.reason)
-        }, asking: reason, reloadingAlways: true) { client, reviewed in
+        }, asking: { _ in reason }, reloadingAlways: true) { client, reviewed in
             try await client.overrideProtection(of: address, allKeys: ask.allKeys, for: ask.duration,
                                                 reason: ask.reason, reviewed: reviewed).endsAt
         } reload: { _ in
@@ -856,9 +885,185 @@ public final class ProjectStore {
         let reason = AuthenticationReason.removeProtection(from: found.environment.name, project: found.project.name)
         try await change(reviewing: { client in
             try await client.reviewUnprotection(of: address, id: id)
-        }, asking: reason, { client, reviewed in
+        }, asking: { _ in reason }, { client, reviewed in
             try await client.setProtection(false, of: address, reviewed: reviewed)
         }, reload: reload)
+    }
+
+    // MARK: Allowed emails
+
+    /// Loads the emails that may find this account, without the rows from before: the list can have changed in
+    /// Terminal or on another device. Call again after a failure to retry.
+    public func loadAllowedEmails() async {
+        guard vault.isUnlocked else { return }
+        allowedEmails = AllowedEmails()
+        await reloadAllowedEmails()
+    }
+
+    /// Keeps the rows until the new ones are here.
+    public func reloadAllowedEmails() async {
+        guard vault.isUnlocked else { return }
+        let ticket = takeTicket()
+        allowedEmailsTicket = ticket
+        if allowedEmails.state != .ready { allowedEmails.state = .loading }
+        allowedEmails.isRefreshing = true
+        do {
+            let list = try await unlockedClient().allowedEmails()
+            guard ticket == allowedEmailsTicket else { return }
+            allowedEmails = AllowedEmails(state: .ready, emails: list.emails, omitted: list.omitted)
+        } catch {
+            guard ticket == allowedEmailsTicket, let error = ownFailure(error) else { return }
+            allowedEmails = AllowedEmails(state: .failed(error))
+        }
+    }
+
+    public func closeAllowedEmails() {
+        allowedEmailsTicket = nil
+        allowedEmails = AllowedEmails()
+    }
+
+    /// Nothing asks for the list again once it is closed, also not a change that answers after that.
+    private func reloadOpenedAllowedEmails() async {
+        if allowedEmails.state != .idle { await reloadAllowedEmails() }
+    }
+
+    /// Lets the account with this email find this one. Asks nothing, because it hands out no key and no value.
+    /// The answer also comes when the list didn't load after it.
+    public func allowEmail(_ email: String) async throws -> AllowedEmailAnswer {
+        _ = try ProjectArguments.allowEmail(email)
+        return try await change { client in
+            try await client.allowEmail(email)
+        } reload: { _ in
+            await self.reloadOpenedAllowedEmails()
+        }
+    }
+
+    public func disallowEmail(_ email: AllowedEmail.ID) async throws {
+        try await change { client in
+            try await client.disallowEmail(email)
+        } reload: { _ in
+            await self.reloadOpenedAllowedEmails()
+        }
+    }
+
+    // MARK: Environment shares
+
+    /// Loads the shares of the account and its own key, without the rows from before, as `loadAllowedEmails`
+    /// does. Call again after a failure to retry.
+    public func loadEnvironmentShares() async {
+        guard vault.isUnlocked else { return }
+        environmentShares = EnvironmentShares()
+        await reloadEnvironmentShares()
+    }
+
+    /// Keeps the rows until the new ones are here.
+    public func reloadEnvironmentShares() async {
+        guard vault.isUnlocked else { return }
+        let ticket = takeTicket()
+        environmentSharesTicket = ticket
+        if environmentShares.state != .ready { environmentShares.state = .loading }
+        environmentShares.isRefreshing = true
+        do {
+            let list = try await unlockedClient().environmentShares()
+            guard ticket == environmentSharesTicket else { return }
+            environmentShares = EnvironmentShares(state: .ready, ownKey: list.ownKey, received: list.received,
+                                                  sent: list.sent, omitted: list.omitted)
+        } catch {
+            guard ticket == environmentSharesTicket, let error = ownFailure(error) else { return }
+            environmentShares = EnvironmentShares(state: .failed(error))
+        }
+    }
+
+    public func closeEnvironmentShares() {
+        environmentSharesTicket = nil
+        environmentShares = EnvironmentShares()
+    }
+
+    /// Nothing asks for the list again once it is closed, as for the allowed emails.
+    private func reloadOpenedEnvironmentShares() async {
+        if environmentShares.state != .idle { await reloadEnvironmentShares() }
+    }
+
+    /// What sharing an environment hands over, and to whom. Shares nothing and asks nothing. Throws
+    /// `.unsupportedCLI` on a CLI that shares only in Terminal.
+    public func reviewEnvironmentShare(of id: ProjectEnvironment.ID,
+                                       with email: String) async throws -> EnvironmentShareReview {
+        let address = try environmentAddress(id)
+        _ = try ProjectArguments.shareEnvironment(address, with: email, mode: .review)
+        let share = try await lookAtShare { client in
+            try await client.reviewEnvironmentShare(of: address, id: id, with: email)
+        } reload: {
+            await self.reloadProject(address.projectID)
+        }
+        return EnvironmentShareReview(share, sentEmail: email, generation: generation)
+    }
+
+    /// What a refresh of a sent share hands over now. The key can be another one than at the first time.
+    public func reviewRefresh(of id: EnvironmentShare.ID) async throws -> EnvironmentShareReview {
+        let share = try await lookAtShare { client in
+            try await client.reviewShareRefresh(id)
+        } reload: {
+            await self.reloadOpenedEnvironmentShares()
+        }
+        return EnvironmentShareReview(share, sentEmail: nil, generation: generation)
+    }
+
+    private func lookAtShare(
+        _ load: @MainActor (any ProjectClient) async throws -> ConsentAction.EnvironmentShare,
+        reload: @MainActor () async -> Void
+    ) async throws -> ConsentAction.EnvironmentShare {
+        let shown = account?.id
+        return try await look { client in
+            let share = try await load(client)
+            // The CLI was signed in as somebody else meanwhile. The window then shows who that is.
+            if let shown, share.ownerId != shown { throw VaultError.reviewChanged }
+            return share
+        } reload: {
+            await self.reloadAccount()
+            await reload()
+        }
+    }
+
+    /// Asks for Touch ID or the login password, then shares exactly what the review says. Throws
+    /// `.reviewChanged` when that isn't the same any more, and for a review from before a lock.
+    public func shareEnvironment(_ review: EnvironmentShareReview) async throws {
+        guard vault.isUnlocked else { throw VaultError.locked }
+        guard review.generation == generation, case .environmentShare(let share) = review.action,
+              let email = review.sentEmail
+        else { throw VaultError.reviewChanged }
+        let reason = AuthenticationReason.shareEnvironment(share.environment, of: share.projectName,
+                                                           with: share.recipientEmail)
+        try await change(asking: reason) { client in
+            try await client.shareEnvironment(with: email, reviewed: share)
+        } reload: { done in
+            // The environment can be gone, renamed or protected by now.
+            if done == nil { await self.reloadProject(share.projectId) }
+            await self.reloadOpenedEnvironmentShares()
+        }
+    }
+
+    /// Sends the current values to the recipient of a share. Asks and refuses as `shareEnvironment` does.
+    public func refreshShare(_ review: EnvironmentShareReview) async throws {
+        guard vault.isUnlocked else { throw VaultError.locked }
+        guard review.generation == generation, case .environmentRefresh(let share) = review.action
+        else { throw VaultError.reviewChanged }
+        let reason = AuthenticationReason.refreshShare(of: share.environment, of: share.projectName,
+                                                       with: share.recipientEmail)
+        try await change(asking: reason) { client in
+            try await client.refreshShare(reviewed: share)
+        } reload: { _ in
+            await self.reloadOpenedEnvironmentShares()
+        }
+    }
+
+    /// Ends a share that the person made, or leaves one that they got. Asks nothing, because it only takes
+    /// access away.
+    public func revokeShare(_ id: EnvironmentShare.ID) async throws {
+        try await change { client in
+            try await client.revokeShare(id)
+        } reload: { _ in
+            await self.reloadOpenedEnvironmentShares()
+        }
     }
 
     // MARK: Service accounts
@@ -916,6 +1121,79 @@ public final class ProjectStore {
         guard vault.isUnlocked else { return }
         vault.noteActivity()
         values.write(token)
+    }
+
+    // MARK: Previews
+
+    /// Loads the person's previews in a project unless they are loaded or on their way. Call again after a
+    /// failure to retry.
+    public func loadPreviews(ofProject id: Project.ID) async {
+        switch previews[id]?.state {
+        case .ready, .loading: return
+        case .idle, .failed, nil: break
+        }
+        await reloadPreviews(ofProject: id)
+    }
+
+    /// Keeps the rows until the new ones are here.
+    public func reloadPreviews(ofProject id: Project.ID) async {
+        guard vault.isUnlocked, project(id)?.isArchived == false else { return }
+        let ticket = takeTicket()
+        previewTickets[id] = ticket
+        var shown = previews[id] ?? Previews()
+        if shown.state != .ready { shown.state = .loading }
+        shown.isRefreshing = true
+        previews[id] = shown
+        do {
+            let list = try await unlockedClient().previews(ofProject: id)
+            guard ticket == previewTickets[id] else { return }
+            previews[id] = Previews(state: .ready, previews: list.previews, omitted: list.omitted)
+        } catch {
+            guard ticket == previewTickets[id], let error = ownFailure(error) else { return }
+            previews[id] = Previews(state: .failed(error))
+        }
+    }
+
+    /// The list can change in Terminal, so the next look at it loads it again.
+    public func closePreviews(ofProject id: Project.ID) {
+        previewTickets[id] = nil
+        previews[id] = nil
+    }
+
+    /// Names secrets of the root of an environment, or of a folder, for `lifetime`. Asks nothing: it stores names,
+    /// and only the person can run with it. After a failure the project and the secrets are loaded again, because
+    /// something that the person chose can be gone.
+    public func createPreview(named name: String, from id: ProjectEnvironment.ID, folder: ProjectFolder.ID? = nil,
+                              keys: [String], lifetime: PreviewRules.Lifetime) async throws {
+        let (_, found) = try listedPlace(id, folder: folder)
+        let project = found.project
+        guard !project.isShared, project.permissions.canChange else { throw VaultError.readOnly(detail: nil) }
+        guard found.environment.isProtected != true else {
+            throw VaultError.protectedEnvironment(detail: "A preview can’t take secrets from a protected environment.")
+        }
+        let draft = PreviewDraft(
+            name: name, place: PlaceAddress(projectID: project.id, environment: found.environment.name.exact,
+                                            folder: found.folder?.name.exact), keys: keys, lifetime: lifetime)
+        _ = try ProjectArguments.createPreview(draft)
+        try await change(reloadingAlways: true) { client in
+            try await client.createPreview(draft)
+        } reload: { done in
+            if done == nil {
+                await self.reloadProject(project.id)
+                await self.reloadOpenedSecrets(in: id)
+            }
+            await self.reloadPreviews(ofProject: project.id)
+        }
+    }
+
+    /// Asks nothing, because it only takes a name away.
+    public func deletePreview(_ name: Preview.ID, in id: Project.ID) async throws {
+        try requireProject(id)
+        try await change { client in
+            try await client.deletePreview(named: name, inProject: id)
+        } reload: { _ in
+            await self.reloadPreviews(ofProject: id)
+        }
     }
 
     // MARK: Changing secrets
@@ -998,6 +1276,134 @@ public final class ProjectStore {
         } reload: { _ in
             await self.reloadSecrets(in: ref.environmentID)
         }
+    }
+
+    // MARK: Files
+
+    /// What importing a file would do. The app gives the path to the CLI and never opens the file. Writes nothing.
+    public func importPlan(of path: String, into id: ProjectEnvironment.ID,
+                           folder: ProjectFolder.ID? = nil) async throws -> ImportPlan {
+        let (place, _) = try listedPlace(id, folder: folder)
+        _ = try ProjectArguments.importPlan(of: path, into: place)
+        guard !isChanging else { throw VaultError.busy }
+        return try await look { client in
+            try await client.importPlan(of: path, into: place)
+        } reload: {
+            await self.reloadProject(place.projectID)
+        }
+    }
+
+    /// Writes what `plan` says, with the person's choice for the secrets that exist. Throws `.reviewChanged` and
+    /// writes nothing when the file or the environment gives another plan by now. After a failure a part can be
+    /// in, so the secrets are always loaded again.
+    public func importSecrets(from path: String, into id: ProjectEnvironment.ID, folder: ProjectFolder.ID? = nil,
+                              plan: ImportPlan, existing: ExistingSecrets) async throws -> ImportResult {
+        let (place, _) = try listedPlace(id, folder: folder)
+        let choice = plan.conflicts.isEmpty ? nil : existing
+        _ = try ProjectArguments.importSecrets(from: path, into: place, existing: choice)
+        let token = generation
+        return try await change(reloadingAlways: true) { client in
+            // The CLI reads the file again for the write and can't tell what the person saw.
+            guard try await client.importPlan(of: path, into: place) == plan else { throw VaultError.reviewChanged }
+            // The app can have locked between the two runs.
+            guard token == self.generation else { throw VaultError.locked }
+            return try await client.importSecrets(from: path, into: place, existing: choice)
+        } reload: { result in
+            // A failure can mean that the environment or the folder is gone.
+            if result == nil { await self.reloadProject(place.projectID) }
+            await self.reloadSecrets(in: id)
+        }
+    }
+
+    /// Writes every value of an environment or of a folder to a file. Asks for Touch ID or the login password
+    /// first, every time. In a protected environment the CLI needs a grant and leaves the folders out.
+    public func exportSecrets(of id: ProjectEnvironment.ID, folder: ProjectFolder.ID? = nil, as format: ExportFormat,
+                              to path: String) async throws -> ExportReport {
+        let (place, found) = try listedPlace(id, folder: folder)
+        _ = try ProjectArguments.exportSecrets(of: place, as: format, to: path)
+        guard found.project.permissions.canReadValues else {
+            throw VaultError.readOnly(detail: "Secrets can't be read while their project is archived.")
+        }
+        let isOneLocation = folder != nil || found.environment.isProtected == true
+        let locations = isOneLocation ? 1 : 1 + found.environment.folders.count
+        let reason = AuthenticationReason.export(found.environment.name, folder: found.folder?.name, project: found.project.name)
+        var stillThere = false
+        do {
+            return try await change(asking: reason) { client in
+                try await client.exportSecrets(of: place, as: format, to: path, locations: locations)
+            } reload: { done in
+                guard done == nil else { return }
+                await self.reloadProject(place.projectID)
+                stillThere = self.environment(id) != nil
+            }
+        } catch VaultError.notFound(.environment, _) where stillThere {
+            // CLI 0.16.1 takes only a name here.
+            throw VaultError.unsupportedCLI
+        }
+    }
+
+    // MARK: Timeline
+
+    /// How the root of an environment, or a folder, differs from an earlier time. No value is read, so nobody is
+    /// asked. Changes nothing.
+    public func timeline(of id: ProjectEnvironment.ID, folder: ProjectFolder.ID? = nil,
+                         at: Date) async throws -> TimelineComparison {
+        let (place, project) = try placeAddress(id, folder: folder)
+        _ = try ProjectArguments.timeline(of: place, at: at, now: now())
+        guard !isChanging else { throw VaultError.busy }
+        return try await look { client in
+            try await client.timeline(of: place, at: at)
+        } reload: {
+            await self.reloadProject(project.id)
+        }
+    }
+
+    /// Brings rows of `comparison` back as they were at its time, and returns how many. Throws `.reviewChanged`
+    /// and restores nothing when the place compares otherwise by now. What is replaced stays in each secret's
+    /// history, so nobody is asked.
+    public func restoreTimeline(_ rowIDs: Set<TimelineRow.ID>, from comparison: TimelineComparison,
+                                of id: ProjectEnvironment.ID, folder: ProjectFolder.ID? = nil) async throws -> Int {
+        let (place, project) = try placeAddress(id, folder: folder)
+        guard project.permissions.canChange, comparison.canRestore else { throw VaultError.readOnly(detail: nil) }
+        let rows = comparison.rows.filter { rowIDs.contains($0.id) }
+        guard rows.count == rowIDs.count, rows.allSatisfy(\.isRestorable) else {
+            throw VaultError.invalidInput("One of these secrets can’t be restored here.")
+        }
+        // Also refuses none and too many.
+        _ = try ProjectArguments.restoreTimeline(rows.map(\.key.exact), of: place, at: comparison.at, now: now())
+        let token = generation
+        return try await change(reloadingAlways: true) { client in
+            // The CLI compares again for the restore and can't tell what the person saw.
+            guard try await client.timeline(of: place, at: comparison.at) == comparison else { throw VaultError.reviewChanged }
+            // The app can have locked between the two runs.
+            guard token == self.generation else { throw VaultError.locked }
+            try await client.restoreTimeline(rows, of: place, at: comparison.at)
+            return rows.count
+        } reload: { restored in
+            // A failure can mean that the environment or the folder is gone.
+            if restored == nil { await self.reloadProject(project.id) }
+            await self.reloadSecrets(in: id)
+            if let ref = self.history?.ref, ref.environmentID == id { await self.loadHistory(of: ref) }
+        }
+    }
+
+    private func placeAddress(_ id: ProjectEnvironment.ID,
+                              folder: ProjectFolder.ID?) throws(VaultError) -> (PlaceAddress, Project) {
+        let (_, found) = try listedPlace(id, folder: folder)
+        return (PlaceAddress(projectID: found.project.id, environment: found.environment.name.exact,
+                             folder: found.folder?.name.exact), found.project)
+    }
+
+    private func listedPlace(
+        _ id: ProjectEnvironment.ID, folder folderID: ProjectFolder.ID?
+    ) throws(VaultError) -> (EnvironmentPlace, (project: Project, environment: ProjectEnvironment, folder: ProjectFolder?)) {
+        guard vault.isUnlocked else { throw .locked }
+        guard let found = environment(id) else { throw .notFound(.environment, detail: nil) }
+        let folder = found.environment.folders.first { $0.id == folderID }
+        // Without its folder this would be another place.
+        guard folderID == nil || folder != nil else { throw .notFound(.folder, detail: nil) }
+        return (EnvironmentPlace(projectID: found.project.id, environmentID: id, folderID: folderID),
+                (found.project, found.environment, folder))
     }
 
     // MARK: Changing environments and folders
@@ -1181,20 +1587,20 @@ public final class ProjectStore {
         reload: @MainActor (Output?) async -> Void
     ) async throws -> Output {
         let noReview: (@MainActor (any ProjectClient) async throws -> Never?)? = nil
-        return try await change(reviewing: noReview, asking: reason, reloadingAlways: reloadingAlways, { client, _ in
+        return try await change(reviewing: noReview, asking: { _ in reason }, reloadingAlways: reloadingAlways, { client, _ in
             try await operation(client)
         }, missed: missed, reload: reload)
     }
 
     /// Runs one change, then reloads what it affects. `reload` gets the change's result, or nil when the
     /// change failed in a way that may have changed something or shows that the lists are out of date.
-    /// With `reloadingAlways` it runs after every failure of the command. With a `reason` the person has to
-    /// authenticate first, every time. `missed` runs when the app locked meanwhile and the change wasn't
-    /// confirmed. `review` runs before the question, and the change gets what it returned. It is nil on a CLI
-    /// that needs no consent for this change.
+    /// With `reloadingAlways` it runs after every failure of the command. When `reason` gives a sentence
+    /// the person has to authenticate first, every time. `missed` runs when the app locked meanwhile and the
+    /// change wasn't confirmed. `review` runs before the question, and the sentence and the change get what it
+    /// returned. That is nil on a CLI that needs no consent for this change.
     private func change<Review: Sendable, Output: Sendable>(
         reviewing review: (@MainActor (any ProjectClient) async throws -> Review?)?,
-        asking reason: String? = nil,
+        asking reason: @MainActor (Review?) -> String?,
         reloadingAlways: Bool = false,
         _ operation: @MainActor (any ProjectClient, _ reviewed: Review?) async throws -> Output,
         missed: @MainActor () -> Void = {},
@@ -1216,7 +1622,7 @@ public final class ProjectStore {
             guarded = .checking
             reviewed = try await look(review) { await reload(nil) }
         }
-        if let reason {
+        if let reason = reason(reviewed) {
             guarded = .authenticating
             try await authenticator.confirm(reason: reason)
             guard token == generation else { throw VaultError.locked }
@@ -1276,6 +1682,9 @@ public final class ProjectStore {
         for id in people.keys { await reloadPeople(ofProject: id) }
         for id in access.keys { await reloadAccess(ofProject: id) }
         for id in serviceAccounts.keys { await reloadServiceAccounts(ofProject: id) }
+        for id in previews.keys { await reloadPreviews(ofProject: id) }
+        await reloadOpenedAllowedEmails()
+        await reloadOpenedEnvironmentShares()
     }
 
     /// Drops what belongs to an environment or a project that is gone, and takes over new names.
@@ -1298,6 +1707,8 @@ public final class ProjectStore {
         }
         serviceAccounts = serviceAccounts.filter { active.contains($0.key) }
         serviceAccountTickets = serviceAccountTickets.filter { active.contains($0.key) }
+        previews = previews.filter { active.contains($0.key) }
+        previewTickets = previewTickets.filter { active.contains($0.key) }
         for id in rotations.keys { followRotation(ofProject: id) }
         if let ref = history?.ref, !known.contains(ref.environmentID) { closeHistory() }
         hideMissingValue()
@@ -1352,6 +1763,8 @@ public final class ProjectStore {
     private func clear() {
         generation += 1
         projectsTicket = nil
+        waitingLookup?.cancel()
+        waitingLookup = nil
         contentTickets = [:]
         rotationTickets = [:]
         historyTicket = nil
@@ -1369,6 +1782,12 @@ public final class ProjectStore {
         accessTimers = [:]
         serviceAccounts = [:]
         serviceAccountTickets = [:]
+        previews = [:]
+        previewTickets = [:]
+        allowedEmails = AllowedEmails()
+        allowedEmailsTicket = nil
+        environmentShares = EnvironmentShares()
+        environmentSharesTicket = nil
         // Nobody has seen this one. It names a person, so it goes with the lists, and its question
         // stays: somebody who wasn't removed after all must not go unnoticed.
         if let unfinished {
@@ -1384,6 +1803,7 @@ public final class ProjectStore {
         isRefreshing = false
         projects = []
         omitted = 0
+        waitingProjects = []
         contents = [:]
         history = nil
         values.lock()

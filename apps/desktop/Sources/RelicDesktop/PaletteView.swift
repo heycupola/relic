@@ -19,6 +19,8 @@ struct PaletteView: View {
     }
 
     @State private var mode: Mode = .search
+    /// Whether the kind in the form has a value to generate, for the hint about ⌘G.
+    @State private var canGenerate = true
     @State private var query = ""
     @State private var kindFilter: KindFilter = .all
     @State private var reviewOnly = false
@@ -54,6 +56,7 @@ struct PaletteView: View {
                     store: store,
                     settings: environment.settings,
                     initialName: prefillName,
+                    onKindChange: { canGenerate = $0.generatedField != nil },
                     onCancel: { returnToSearch() },
                     onSaved: { name in
                         clearFilters()
@@ -198,7 +201,7 @@ struct PaletteView: View {
             StateMessageView(
                 symbol: "tray",
                 title: "Your private vault is empty",
-                message: "Add an API key, login or secret. Values go straight to the Relic CLI over stdin.",
+                message: "Add an API key, a login, a file or a note. Values go straight to the Relic CLI over stdin.",
                 primary: ("New Credential", "⌘N", { mode = .add(prefillName: "") })
             )
         case .ready where reviewOnly && results.isEmpty:
@@ -328,7 +331,7 @@ struct PaletteView: View {
     /// Only the next likely keys. The menu beside them lists every shortcut.
     private func hints(selected: VaultItem?) -> [(keys: String, label: String)] {
         switch mode {
-        case .add: return [("⌘G", "Generate"), ("⌘↩", "Save"), ("esc", "Cancel")]
+        case .add: return (canGenerate ? [("⌘G", "Generate")] : []) + [("⌘↩", "Save"), ("esc", "Cancel")]
         case .search: break
         }
         switch store.phase {

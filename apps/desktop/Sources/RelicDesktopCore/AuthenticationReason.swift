@@ -22,6 +22,16 @@ enum AuthenticationReason {
             + " in \(shortened(ListedName(project).display))"
     }
 
+    static func shareEnvironment(_ environment: String, of project: String, with email: String) -> String {
+        "share \(shortened(ListedName(environment).display)) in \(shortened(ListedName(project).display))"
+            + " with \(shortened(CLIDocument.label(email)))"
+    }
+
+    static func refreshShare(of environment: String, of project: String, with email: String) -> String {
+        "send the current values of \(shortened(ListedName(environment).display))"
+            + " in \(shortened(ListedName(project).display)) to \(shortened(CLIDocument.label(email)))"
+    }
+
     static func createServiceAccount(for project: ListedName) -> String {
         "create a service account for \(shortened(project.display))"
     }
@@ -29,6 +39,11 @@ enum AuthenticationReason {
     /// `project` is nil when the projects aren't loaded.
     static func link(_ item: String, to project: ListedName?) -> String {
         "link a field of \(shortened(item)) to \(project.map { shortened($0.display) } ?? "a project")"
+    }
+
+    static func export(_ environment: ListedName, folder: ListedName?, project: ListedName) -> String {
+        let place = [environment, folder].compactMap { $0.map { shortened($0.display) } }.joined(separator: "/")
+        return "export the values of \(place) in \(shortened(project.display))"
     }
 
     static func show(_ field: String, of item: String) -> String { "show \(field) of \(shortened(item))" }

@@ -2,7 +2,7 @@ import Foundation
 import Testing
 @testable import RelicDesktopCore
 
-@Suite("Four commands that need the consent on a newer CLI only")
+@Suite("Five commands that need the consent on a newer CLI only")
 struct ConsentCommandTests {
     private typealias F = ConsentFixtures
 
@@ -19,7 +19,20 @@ struct ConsentCommandTests {
         /// Another value for each field that must be the one that was asked for, as JSON text.
         let others: [(field: String, value: String)]
         let answer: String
+        /// What goes behind `--json` without a consent.
+        var plainOptions: [String] = []
     }
+
+    private static func approval(organization: String = "org_1", _ projects: String...) -> String {
+        #"{"kind":"org.approve","organizationId":"\#(organization)","organizationName":"Acme","projects":[\#(projects.joined(separator: ","))]}"#
+    }
+
+    private static func waitingProject(_ id: String = "prj_1", _ emails: String...) -> String {
+        let members = emails.map { #"{"userId":"usr_1","email":"\#($0)","name":"Jos\u00e9","keyFingerprint":"ab12"}"# }
+        return #"{"projectId":"\#(id)","projectName":"Shop","keyVersion":2,"members":[\#(members.joined(separator: ","))]}"#
+    }
+
+    private static let kelvin = #"kelvin\u00e9@example.test"#
 
     private static let override = SecretAddress(projectID: "prj_1", environment: "Production", folder: " Caf\u{E9} ", key: "API_KEY")
     private static let link = NewVaultLink(field: "password", variable: "GITHUB_TOKEN", projectID: "prj_1", environment: "Development",
@@ -89,6 +102,27 @@ struct ConsentCommandTests {
                      ("environment", #""dev""#), ("profile", #""server""#), ("folder", "null"), ("folder", #""Caf\u00e9""#),
                      ("folder", #"" Cafe\u0301""#), ("override", "true")],
             answer: #"{"id":"itm_1","link":{"projectId":"prj_1","as":"GITHUB_TOKEN","field":"password"}}"#),
+        Command(
+            name: "org approve",
+            review: { try await $0.reviewGiveAccess(to: " kelvin\u{E9}@example.test ", inProject: "prj_1", ofOrganization: "org_1").map(ConsentAction.orgApprove) },
+            run: { client, action in
+                var reviewed: ConsentAction.OrgApprove?
+                if case .orgApprove(let fields)? = action { reviewed = fields }
+                try await client.giveAccess(to: " kelvin\u{E9}@example.test ", inProject: "prj_1", ofOrganization: "org_1", reviewed: reviewed)
+            },
+            words: ["org", "approve"], rest: ["--org=org_1", "--project=prj_1", "--", "kelvin\u{E9}@example.test"], timeout: 135,
+            action: approval(waitingProject("prj_1", kelvin)),
+            others: [("organizationId", #""org_2""#), ("projects", "[]"), ("projects", "[\(waitingProject("prj_2", kelvin))]"),
+                     ("projects", "[\(waitingProject("prj_1", kelvin)),\(waitingProject("prj_2", kelvin))]"),
+                     ("projects", "[\(waitingProject("prj_1", kelvin)),\(waitingProject("prj_1", kelvin))]"),
+                     ("projects", "[\(waitingProject("prj_1"))]"), ("projects", "[\(waitingProject("prj_1", kelvin, "alice@example.test"))]"),
+                     ("projects", "[\(waitingProject("prj_1", kelvin, kelvin))]"), ("projects", "[\(waitingProject("prj_1", "alice@example.test"))]"),
+                     ("projects", "[\(waitingProject("prj_1", #"kelvine\u0301@example.test"#))]"),
+                     // Another case is another address. The Kelvin sign is a "k" only in lowercase.
+                     ("projects", "[\(waitingProject("prj_1", #"Kelvin\u00e9@example.test"#))]"),
+                     ("projects", "[\(waitingProject("prj_1", #"\u212aelvin\u00e9@example.test"#))]")],
+            answer: #"{"status":"approved","projects":[{"id":"prj_1","name":"Shop","members":["kelvin\u00e9@example.test"]}]}"#,
+            plainOptions: ["--yes"]),
     ]
 
     private static func client(_ runner: any CommandRunning, tickets: ConsentTickets? = ConsentTickets()) -> RelicCLIClient {
@@ -243,7 +277,7 @@ struct ConsentCommandTests {
         let command = Self.commands[index]
         let runner = MockRunner { _ in CommandResult(status: 0, stdout: Data(command.answer.utf8)) }
         try await command.run(Self.client(runner, tickets: nil), nil)
-        #expect(runner.requests.map(\.arguments) == [command.words + ["--json"] + command.rest])
+        #expect(runner.requests.map(\.arguments) == [command.words + ["--json"] + command.plainOptions + command.rest])
         #expect(runner.requests.map(\.timeout) == [command.timeout])
         #expect(runner.requests.map(\.standardInput) == [nil])
     }
@@ -274,6 +308,33 @@ struct ConsentCommandTests {
                                                       "--project=prj_1", "--", "alice@example.test"]])
     }
 
+    /// CLI 0.18.0 and older: the option is refused, and the command runs as it always did.
+    @Test func givingAccessGoesOnWithoutTheReview() async throws {
+        let command = Self.commands[4]
+        let runner = MockRunner { request in
+            request.arguments.contains("--review") ? Self.unknown("--review") : CommandResult(status: 0, stdout: Data(command.answer.utf8))
+        }
+        let client = Self.client(runner)
+        for _ in 0..<2 { try await command.run(client, try await command.review(client)) }
+        let plain = ["org", "approve", "--json", "--yes"] + command.rest
+        #expect(runner.requests.map(\.arguments) == [["org", "approve", "--json", "--review"] + command.rest, plain, plain])
+        #expect(runner.requests.allSatisfy { $0.standardInput == nil })
+    }
+
+    /// A CLI that needs the consent and has no review gives nobody access.
+    @Test func givingAccessEndsWhenTheCLIStillWantsAConsent() async throws {
+        let command = Self.commands[4]
+        let runner = MockRunner { request in
+            request.arguments.contains("--review") ? Self.unknown("--review") : Self.refusal("approval_required", "Approve it in Relic Desktop.")
+        }
+        let client = Self.client(runner)
+        let reviewed = try await command.review(client)
+        #expect(reviewed == nil)
+        await #expect(throws: VaultError.confirmationFailed) { try await command.run(client, reviewed) }
+        #expect(runner.requests.map(\.arguments) == [["org", "approve", "--json", "--review"] + command.rest,
+                                                     ["org", "approve", "--json", "--yes"] + command.rest])
+    }
+
     @Test func protectingNeverHasAConsent() async throws {
         let runner = MockRunner { _ in CommandResult(status: 0, stdout: Data(#"{"projectId":"prj_1","environment":"Production","isProtected":true}"#.utf8)) }
         guard case .accessUnprotect(let removal) = F.action(6) else { return }
@@ -293,6 +354,12 @@ struct ConsentCommandTests {
             (2, Self.refusal("failed", "That isn't open."), .invalidInput("That isn't open.")),
             (3, Self.refusal("invalid_option", taken), .linkWouldReplace(variable: "GITHUB_TOKEN", place: "Development/Caf\u{E9}")),
             (3, Self.refusal("invalid_option", "No such field."), .invalidInput("No such field.")),
+            (4, Self.refusal("invalid_option", "Not ready to approve: bob@example.test. Check `relic org waiting`."),
+             .notFound(.waitingMember, detail: nil)),
+            // Another sentence or another code is shown as the CLI wrote it.
+            (4, Self.refusal("invalid_option", "Nobody is ready: bob@example.test."), .commandFailed(status: 1, detail: "Nobody is ready: bob@example.test.")),
+            (4, Self.refusal("failed", "Not ready to approve: bob@example.test."), .commandFailed(status: 1, detail: "Not ready to approve: bob@example.test.")),
+            (4, Self.refusal("permission_denied", "Only a manager."), .readOnly(detail: "Only a manager.")),
         ]
         for (index, result, error) in cases {
             let command = Self.commands[index], action = try ConsentAction(text: command.action)
