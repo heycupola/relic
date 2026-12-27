@@ -7,7 +7,7 @@ import { type ComponentType, useSyncExternalStore } from "react";
 import {
   ChromePicture,
   EditorPicture,
-  MenuBarPicture,
+  MacPicture,
   TerminalPicture,
 } from "@/components/client-pictures";
 import { useDismissed } from "@/hooks/useDismissed";
@@ -30,7 +30,7 @@ const MAC: App = {
   id: "mac",
   title: "home.clientDesktop",
   text: "home.clientDesktopText",
-  Picture: MenuBarPicture,
+  Picture: MacPicture,
 };
 const CLI: App = {
   id: "cli",

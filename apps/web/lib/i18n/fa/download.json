@@ -1,7 +1,7 @@
 {
   "download.nav": "دانلود",
   "download.title": "دانلود Relic",
-  "download.description": "از Relic در ترمینال، نوار منو، ویرایشگر یا مرورگر استفاده کنید.",
+  "download.description": "از Relic در ترمینال، Mac، ویرایشگر یا مرورگر استفاده کنید.",
   "download.first": "از اینجا شروع کنید. برنامهٔ Mac و هر دو افزونه از طریق CLI کار می‌کنند.",
   "download.cliText": "رازها را در ترمینال ویرایش کنید.",
   "download.release": "یادداشت‌های انتشار {version}",

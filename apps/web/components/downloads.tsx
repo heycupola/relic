@@ -16,9 +16,9 @@ import {
   SITE_VSCODE_URL,
 } from "@/lib/site";
 import { DESKTOP_INSTALL_COMMAND } from "@/lib/site-copy";
-import { focusRing } from "@/lib/styles";
-import { ChromePicture, EditorPicture, MenuBarPicture, WebPicture } from "./client-pictures";
-import { TerminalScene } from "./client-scenes";
+import { focusRing, primaryButton } from "@/lib/styles";
+import { ChromePicture, EditorPicture, WebPicture } from "./client-pictures";
+import { MacScene, TerminalScene } from "./client-scenes";
 import { CopyCommand } from "./copy-command";
 import { DotField } from "./dots";
 import { Installer } from "./installer";
@@ -89,13 +89,6 @@ const APPS: {
   Picture: ComponentType;
 }[] = [
   {
-    id: "mac",
-    title: "home.clientDesktop",
-    text: "home.clientDesktopText",
-    action: { href: MAC_DOWNLOAD_PATH, label: "download.nav" },
-    Picture: MenuBarPicture,
-  },
-  {
     id: "editor",
     title: "home.clientEditor",
     text: "download.editorText",
@@ -132,8 +125,7 @@ function AppAction({ app, href, label, describedBy }: AppActionProps) {
   const { t } = useI18n();
   const id = `${describedBy}-action`;
   const external = href.startsWith("https:");
-  const page = !external && href !== MAC_DOWNLOAD_PATH;
-  const Icon = external ? ArrowUpRight : page ? ArrowRight : Download;
+  const Icon = external ? ArrowUpRight : ArrowRight;
   const link = {
     href,
     id,
@@ -144,18 +136,15 @@ function AppAction({ app, href, label, describedBy }: AppActionProps) {
     children: (
       <>
         {t(label)}
-        <Icon
-          className={cn("size-4", Icon !== Download && "rtl:-scale-x-100")}
-          aria-hidden="true"
-        />
+        <Icon className="size-4 rtl:-scale-x-100" aria-hidden="true" />
       </>
     ),
   };
-  if (page) return <LocaleLink {...link} />;
-  return <a {...link} {...(external && { target: "_blank", rel: "noopener noreferrer" })} />;
+  if (!external) return <LocaleLink {...link} />;
+  return <a {...link} target="_blank" rel="noopener noreferrer" />;
 }
 
-/** Every way to use Relic on one screen: the CLI and terminal UI first, then a card for each app. */
+/** Every way to use Relic on one screen: the CLI and terminal UI, the Mac app, then a card for each other app. */
 export function DownloadGrid() {
   const { t } = useI18n();
   return (
@@ -178,7 +167,35 @@ export function DownloadGrid() {
             </div>
           </Preview>
         </article>
-        <ul className="grid gap-x-4 gap-y-8 min-[22rem]:grid-cols-2 border-t border-border px-5 py-6 sm:gap-x-6 sm:px-8 sm:py-8 lg:grid-cols-4 lg:px-12 lg:pt-7">
+        <article
+          id="mac"
+          className="grid scroll-mt-20 border-t border-border lg:grid-cols-[11fr_9fr]"
+        >
+          <div className="flex min-w-0 flex-col items-start justify-center px-5 py-6 sm:px-8 sm:py-8 lg:order-last lg:pe-12">
+            <h2 className="site-heading">{t("home.clientDesktop")}</h2>
+            <p className="mt-2 max-w-md text-[0.9375rem] leading-relaxed text-pretty text-foreground/65">
+              {t("home.clientDesktopText")}
+            </p>
+            <a
+              href={MAC_DOWNLOAD_PATH}
+              onClick={() =>
+                trackWebEvent("web_download_clicked", { app: "mac", place: "download" })
+              }
+              className={`mt-5 inline-flex min-h-11 items-center gap-2 px-5 text-sm ${primaryButton}`}
+            >
+              {t("download.mac")}
+              <Download className="size-4" aria-hidden="true" />
+            </a>
+            <p className="mt-3 text-sm text-foreground/60">{t("download.macNeeds")}</p>
+          </div>
+          <Preview className="h-[19rem] border-t border-border lg:h-[21rem] lg:border-e lg:border-t-0">
+            {/* Drawn larger and scaled down, like the terminal. Its lower border is out of view. */}
+            <div className="absolute top-0 left-0 h-[calc(125%+2px)] w-[125%] origin-top-left scale-80 px-6 pt-8 sm:px-10 sm:pt-10 lg:ps-[3.75rem]">
+              <MacScene />
+            </div>
+          </Preview>
+        </article>
+        <ul className="grid gap-x-4 gap-y-8 border-t border-border px-5 py-6 sm:grid-cols-3 sm:gap-x-6 sm:px-8 sm:py-8 lg:px-12 lg:pt-7">
           {APPS.map(({ id, title, text, action, Picture }) => (
             <li key={id} id={id} className="group relative flex min-w-0 scroll-mt-20 flex-col">
               <Picture />
@@ -264,7 +281,7 @@ export function DownloadMethods({ release }: { release?: { version: string; href
             ))}
           </ul>
         </Method>
-        <Method title="home.clientDesktop" docs="desktop-app" note={t("download.macNeeds")}>
+        <Method title="home.clientDesktop" docs="desktop-app">
           <CopyCommand
             command={DESKTOP_INSTALL_COMMAND}
             bare

@@ -1,11 +1,14 @@
 import { cn } from "@repo/ui/lib/utils";
 import {
+  Box,
   Eye,
   EyeOff,
+  Inbox,
   KeyRound,
   LockKeyhole,
   type LucideIcon,
-  Search,
+  Plus,
+  Server,
   UserRound,
 } from "lucide-react";
 import type { CSSProperties, ReactNode } from "react";
@@ -248,37 +251,106 @@ export function ChromeScene() {
   );
 }
 
-export function MenuBarScene() {
-  const items: [LucideIcon, string, string][] = [
-    [KeyRound, "Stripe live", "Due in 2 wk."],
-    [KeyRound, "OpenAI API", ""],
-    [UserRound, "GitHub", ""],
-    [KeyRound, "Vercel deploy token", ""],
+/** The main window of the Mac app: the sidebar, the list and the selected secret. */
+export function MacScene() {
+  const places: [LucideIcon, string, string][] = [
+    [Inbox, "All Items", ""],
+    [KeyRound, "API Keys", ""],
+    [UserRound, "Logins", ""],
+    [Box, "shop", "mt-4"],
+    [Server, "development", "ps-7"],
+    [Server, "staging", "ps-7"],
+    [Server, "production", "ps-7"],
   ];
+  const button = "border border-foreground/20 bg-background px-2.5 py-1 text-xs";
   return (
-    <div className="flex h-full items-center justify-center">
-      <Frame className="w-full max-w-[34rem]">
-        <p className="flex items-center gap-3 border-b border-border px-5 py-4 text-foreground/55">
-          <Search className="size-4" /> Search credentials
-        </p>
-        <ul className="relative">
-          <li
-            aria-hidden="true"
-            className={cn(styles.step, "absolute inset-x-0 top-2/4 h-1/4 bg-electric-ink/10")}
-          />
-          {items.map(([Icon, name, note]) => (
-            <li key={name} className="relative flex h-14 items-center gap-4 px-5">
-              <Icon className="size-4 text-ink" />
-              <span className="min-w-0 flex-1 truncate font-medium">{name}</span>
-              <span className="text-xs text-amber-700 dark:text-amber-400">{note}</span>
-            </li>
-          ))}
-        </ul>
-        <p className="flex justify-between gap-4 border-t border-border px-5 py-3 text-xs text-foreground/60">
-          <span>7 items</span>
-          <span>↩ Copy Ref</span>
-        </p>
-      </Frame>
-    </div>
+    <Frame className="@container h-full overflow-hidden">
+      <div className="grid min-h-0 flex-1 grid-cols-[10.5rem_minmax(0,1fr)] text-sm @xl:grid-cols-[10.5rem_10.5rem_minmax(0,1fr)] @2xl:grid-cols-[11.5rem_13.5rem_minmax(0,1fr)]">
+        <div className="hidden border-e border-border bg-muted/50 px-2 @xl:block">
+          <WindowButtons />
+          <ul>
+            {places.map(([Icon, name, place]) => (
+              <li
+                key={name}
+                className={cn(
+                  "flex h-8 items-center gap-2.5 px-3",
+                  place,
+                  name === "development" && "bg-foreground/10",
+                )}
+              >
+                <Icon className="size-4 shrink-0 text-ink" /> {name}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="border-e border-border">
+          <div className="flex items-center justify-between pe-4">
+            <WindowButtons className="px-4 @xl:invisible" />
+            <Plus className="size-4 text-foreground/60" />
+          </div>
+          <ul className="relative font-mono text-xs @2xl:text-[13px]">
+            <li
+              aria-hidden="true"
+              className={cn(styles.step, "absolute inset-x-0 top-2/4 h-1/4 bg-electric-ink/10")}
+            />
+            {SECRETS.map(([name]) => (
+              <li key={name} className="relative flex h-11 items-center px-4">
+                {name}
+              </li>
+            ))}
+          </ul>
+        </div>
+        <div className="bg-muted/20 px-4 @2xl:px-6">
+          <p className="flex h-12 items-center justify-end">
+            <LockKeyhole className="size-4 text-foreground/60" />
+          </p>
+          <p className="truncate font-mono @2xl:text-base">SESSION_SECRET</p>
+          <p className={cn("mt-1 truncate text-[13px]", muted)}>shop · development</p>
+          <div className="mt-5 border border-border bg-background">
+            <div className="flex h-11 items-center gap-2 border-b border-border px-3">
+              <span>Value</span>
+              <span className={cn(styles.pop, muted, "text-xs @max-2xl:hidden")} style={at(2.4)}>
+                Hides in 30 seconds
+              </span>
+              <span className={cn(styles.press, button, "ms-auto")} style={at(2.1)}>
+                <Swap time={2.4} className="text-center" before="Show" after="Hide" />
+              </span>
+              <span className={cn(button, "@max-md:hidden")}>Copy</span>
+            </div>
+            <p className="px-3 py-4 font-mono text-[13px]">
+              <Swap
+                time={2.4}
+                before={<span className="text-foreground/40">••••••••••••</span>}
+                after={<span className="text-ink">example-7f3a</span>}
+              />
+            </p>
+          </div>
+          <dl className="mt-4 divide-y divide-border border border-border bg-background px-3 text-[13px]">
+            {[
+              ["Scope", "Server"],
+              ["Modified by", "sam@acme.dev"],
+            ].map(([label, value]) => (
+              <div
+                key={label}
+                className="flex h-10 items-center justify-between gap-3 @max-md:first:border-b-0 @max-md:nth-2:hidden"
+              >
+                <dt className="shrink-0">{label}</dt>
+                <dd className={cn("truncate", muted)}>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+function WindowButtons({ className }: { className?: string }) {
+  return (
+    <span className={cn("flex h-12 items-center gap-2 px-3", className)}>
+      {["close", "minimize", "zoom"].map((name) => (
+        <span key={name} className="size-2.5 rounded-full bg-foreground/20" />
+      ))}
+    </span>
   );
 }
