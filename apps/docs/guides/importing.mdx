@@ -142,7 +142,8 @@ A line is imported only when it is a whole assignment: a valid name, `=`, and a 
 - A line that is not `KEY=value`
 - A name that breaks the [naming rules](#the-import-plan)
 - An empty value (`KEY=`). Relic stores no empty values.
-- A value that spans lines without quotes, such as a pasted private key. Put it in quotes.
+- A key block (`-----BEGIN ...-----`) without quotes, such as a pasted private key. It is reported once, at its first line. Put the value in quotes.
+- A value that is only `=`, which is how a Base64 block ends. If you mean it, put it in quotes.
 - A quote that is never closed
 
 ```bash

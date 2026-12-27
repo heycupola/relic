@@ -790,7 +790,7 @@ relic export -e production --format env -o production.env --json
   encrypted. Delete them when you no longer need them, and never commit them.
 </Warning>
 
-- With `--output`, values are written to that file only, never to a temporary file.
+- With `--output`, values are written to that file only, never to a temporary file. A file that it replaces is removed first, so a write that fails leaves no file.
 - The dotenv output can be read back with `relic import`. Folders appear as comments, so to keep folders, export and import them one at a time with `--folder`.
 - [References](/guides/secret-references) such as `${{ shared.DATABASE_URL }}` are written as they are stored, not resolved.
 - If the same key exists in more than one folder, Relic warns you, because most tools keep only the last one.
