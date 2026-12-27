@@ -6,6 +6,11 @@ keywords: ["web", "dashboard", "browser", "vault", "teammates"]
 
 The web vault lets teammates who don't use a terminal work with Relic secrets. Open [withrelic.com/dashboard/projects](https://withrelic.com/dashboard/projects), choose a project, and unlock it with your master password. The website and dashboard use your browser language when a translation exists, and US English otherwise. Change the language from the footer if you want a different one.
 
+<Frame>
+  <img className="block dark:hidden" src="/assets/web-vault-light.png" alt="A project in the web vault with its environments and masked secrets" />
+  <img className="hidden dark:block" src="/assets/web-vault-dark.png" alt="A project in the web vault with its environments and masked secrets" />
+</Frame>
+
 ## Encryption stays on your device
 
 The browser uses the same keys and formats as the CLI: Argon2id for your master password, RSA-OAEP for the project key, and AES-256-GCM for values. Relic's servers still only see ciphertext.
