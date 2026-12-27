@@ -449,3 +449,19 @@ extension SecretKeyRule {
         }
     }
 }
+
+/// Built with the macOS 26 SDK, a segmented control is as wide as its segments unless it is told
+/// to fill the width. The modifier that tells it came with that SDK, and so with Swift 6.2.
+struct FillsWidth: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            content.buttonSizing(.flexible)
+        } else {
+            content
+        }
+        #else
+        content
+        #endif
+    }
+}

@@ -2,8 +2,28 @@ import Foundation
 import RelicDesktopCore
 
 /// Import and Export. A panel of the system comes first and is gone before anything else asks: the
-/// sheet with the plan, or Touch ID.
+/// sheet with the plan, or Touch ID. The file of a file item is chosen over the item's own form.
 extension ProjectActions {
+    /// `then` gets the file's name and text, or why there is none. It isn't called after "Cancel" or a lock.
+    func chooseItemFile(then: @escaping @MainActor (Result<VaultFileText, VaultError>) -> Void) {
+        let lockCount = vault.lockCount
+        panels.chooseFile(overSheet: true) { [weak self] path in
+            guard let self, let path, vault.lockCount == lockCount else { return }
+            vault.noteActivity()
+            Task {
+                let file = await Task.detached { () -> Result<VaultFileText, VaultError> in
+                    do throws(VaultError) {
+                        return .success(try VaultFileText(contentsOf: URL(fileURLWithPath: path)))
+                    } catch {
+                        return .failure(error)
+                    }
+                }.value
+                guard self.vault.lockCount == lockCount else { return }
+                then(file)
+            }
+        }
+    }
+
     /// Asks for the file. The sheet then shows what importing it would do.
     func chooseImport(into environment: ProjectEnvironment, folder: ProjectFolder? = nil) {
         guard !router.isPresenting else { return }

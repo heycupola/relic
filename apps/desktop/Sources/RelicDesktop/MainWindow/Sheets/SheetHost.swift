@@ -27,7 +27,8 @@ struct SheetHost: View {
         case approveAccess(Project, AccessRequest)
         /// With why a request can't be sent, when only an override is left.
         case access(SecretContext, AccessMode, requestBlock: String?)
-        case editItem(VaultItem)
+        /// With the names of the item's fields, when its detail is loaded.
+        case editItem(VaultItem, present: [String])
         /// With whether the item has a date of its own, which is what can be removed.
         case itemExpiry(VaultItem, hasOwnDate: Bool)
         /// With the names of the item's fields, which only its loaded detail has.
@@ -68,6 +69,7 @@ struct SheetHost: View {
                 settings: environment.settings,
                 initialName: "",
                 initialKind: kind,
+                chooseFile: environment.actions.chooseItemFile,
                 onCancel: { environment.router.closeSheet() },
                 onSaved: onCredentialSaved
             )
@@ -101,8 +103,8 @@ struct SheetHost: View {
             ApproveAccessSheet(environment: environment, project: project, listed: request)
         case .access(let context, let mode, let requestBlock):
             AccessSheet(environment: environment, context: context, mode: mode, requestBlock: requestBlock)
-        case .editItem(let item):
-            EditItemSheet(environment: environment, item: item)
+        case .editItem(let item, let present):
+            EditItemSheet(environment: environment, item: item, present: present)
         case .itemExpiry(let item, let hasOwnDate):
             ItemExpirySheet(environment: environment, item: item, hasOwnDate: hasOwnDate)
         case .linkItem(let item, let fields):
@@ -121,7 +123,7 @@ struct SheetHost: View {
         let designed: CGSize
         switch content {
         case .credential:
-            // Last round's sheet has its own height for the system's rows.
+            // This sheet has its own height for the system's rows.
             return AddCredentialView.sheetSize
         case .newSecret(_, let listed, _):
             designed = SecretSheet.newSize(in: listed)
@@ -242,7 +244,9 @@ struct SheetHost: View {
             return .access(context, mode, requestBlock: requestBlock(for: context, in: projects))
         case .editItem(let id):
             guard let item = item(id, in: environment) else { return .nothing }
-            return .editItem(item)
+            var present: [String] = []
+            if case .loaded(let detail)? = environment.store.details[id] { present = detail.fields }
+            return .editItem(item, present: present)
         case .itemExpiry(let id):
             guard let item = item(id, in: environment) else { return .nothing }
             // The list's date of a certificate can be the certificate's own end. The detail says
@@ -295,7 +299,7 @@ struct SheetHost: View {
         return SecretContext(project: found.project, environment: found.environment, secret: secret)
     }
 
-    /// New Credential opens on the kind of the selected section, when the app can create that kind.
+    /// New Credential opens on the kind of the selected section. The kind of a newer CLI can't be created.
     private static func credentialKind(in environment: AppEnvironment) -> CredentialKind {
         if case .kind(let rawValue) = environment.browser.section, let kind = CredentialKind(rawValue: rawValue) {
             return kind

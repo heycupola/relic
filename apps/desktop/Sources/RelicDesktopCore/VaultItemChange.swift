@@ -7,56 +7,73 @@ public struct VaultItemChange: Sendable {
     public var name: String?
     /// Only the fields that were typed again.
     public var fields: [String: SecretValue]
+    /// The fields that the item has no longer. Clearing a field in a form doesn't mean this.
+    public var removed: Set<String>
+    /// Known once the change was validated.
+    private var kind: CredentialKind?
 
-    public init(name: String? = nil, fields: [String: SecretValue] = [:]) {
+    public init(name: String? = nil, fields: [String: SecretValue] = [:], removed: Set<String> = []) {
         self.name = name
         self.fields = fields
+        self.removed = removed
     }
 
-    public var isEmpty: Bool { name == nil && fields.isEmpty }
+    public var isEmpty: Bool { name == nil && fields.isEmpty && removed.isEmpty }
 
-    /// Returns a normalized copy, or throws `.invalidInput`. `kind` is nil for a kind that the app can't
-    /// create. Only the name of such an item can change here.
-    public func validated(for kind: CredentialKind?) throws(VaultError) -> VaultItemChange {
+    /// Returns a normalized copy, or throws `.invalidInput`. `kind` is nil for a kind that the app doesn't
+    /// know. Only the name of such an item can change here. `present` has the names of the item's fields,
+    /// or is nil when they aren't loaded: the CLI then finds out what the change leaves.
+    public func validated(for kind: CredentialKind?,
+                          having present: [String]? = nil) throws(VaultError) -> VaultItemChange {
         guard !isEmpty else { throw .invalidInput("Nothing was changed.") }
         var copy = VaultItemChange()
+        copy.kind = kind
         if let name { copy.name = try NewCredential.validName(name) }
-        for (field, value) in fields {
-            copy.fields[field] = SecretValue(try Self.validated(value.reveal(), for: field, of: kind))
+        guard let kind else {
+            guard fields.isEmpty, removed.isEmpty else { throw .invalidInput("This field can’t be saved here.") }
+            return copy
         }
+        for name in fields.keys.sorted() {
+            guard let text = try kind.validated(fields[name]?.reveal() ?? "", for: name) else { continue }
+            copy.fields[name] = SecretValue(text)
+        }
+        for name in removed.sorted() {
+            guard let field = kind.field(name) else { throw .invalidInput("This field can’t be saved here.") }
+            guard !field.isRequired else { throw .invalidInput("\(field.capitalizedNoun) can’t be removed.") }
+            guard copy.fields[name] == nil else {
+                throw .invalidInput("\(field.capitalizedNoun) can’t be changed and removed at the same time.")
+            }
+            copy.removed.insert(name)
+        }
+        guard !copy.isEmpty else { throw .invalidInput("Nothing was changed.") }
+        if let present, let sentence = kind.needsOneOfSentence {
+            let left = Set(present).union(copy.fields.keys).subtracting(copy.removed)
+            guard kind.hasOneOfNeeded(in: left) else { throw .invalidInput(sentence) }
+        }
+        // The fields that stay count too, and only the CLI knows how long they are.
+        try NewCredential.requireRoom(for: copy.fields.values.map { $0.reveal() })
         return copy
     }
 
-    private static func validated(_ text: String, for field: String,
-                                  of kind: CredentialKind?) throws(VaultError) -> String {
-        switch (kind, field) {
-        case (.api, "value"), (.secret, "value"): return try NewCredential.validField(text, label: "Value")
-        case (.login, "username"): return try NewCredential.validUsername(text)
-        case (.login, "password"): return try NewCredential.validField(text, label: "Password")
-        case (.login, "url"):
-            guard let url = try NewCredential.validURL(text) else {
-                throw .invalidInput("A website can be changed here, but not removed.")
-            }
-            return url
-        default: throw .invalidInput("This field can’t be changed here.")
-        }
-    }
-
-    /// What must never appear in anything shown back. A username and a website aren't secrets.
+    /// What must never appear in anything shown back: every value, except of a field that the kind says
+    /// isn't a secret.
     var secretValues: [String] {
-        fields.filter { !["username", "url"].contains($0.key) }.map { $0.value.reveal() }
+        fields.filter { kind?.field($0.key)?.isSecret ?? true }.map { $0.value.reveal() }
     }
 
-    /// The document for `relic vault update --stdin --merge`.
+    /// The document for `relic vault update --stdin --merge`. A removed field is null in it.
     func stdinPayload() throws(VaultError) -> Data {
         struct Document: Encodable {
             let name: String?
-            let fields: [String: String]?
+            let fields: [String: String?]?
         }
+        var texts: [String: String?] = fields.mapValues { $0.reveal() }
+        for name in removed { texts.updateValue(nil, forKey: name) }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.sortedKeys, .withoutEscapingSlashes]
-        let document = Document(name: name, fields: fields.isEmpty ? nil : fields.mapValues { $0.reveal() })
+        let document = Document(name: name, fields: texts.isEmpty ? nil : texts)
         guard let data = try? encoder.encode(document) else { throw .invalidInput("The change couldn't be encoded.") }
+        guard data.count <= NewCredential.maxPayloadBytes else { throw .invalidInput("The change is too large.") }
         return data
     }
 }

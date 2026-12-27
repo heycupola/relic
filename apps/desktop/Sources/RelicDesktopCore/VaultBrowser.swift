@@ -7,8 +7,8 @@ public enum VaultSection: Hashable, Sendable, Identifiable {
     case kind(String)
 
     /// Kinds that always have a section, then the ones that show only when an item uses them.
-    private static let standardKinds = ["api", "login", "secret"]
-    private static let optionalKinds = ["database", "ssh", "certificate", "file", "note"]
+    public static let standardKinds = ["api", "login", "secret"]
+    public static let optionalKinds = ["database", "ssh", "certificate", "file", "note"]
 
     public var id: String {
         switch self {

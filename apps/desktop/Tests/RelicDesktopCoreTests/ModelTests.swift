@@ -73,10 +73,10 @@ struct VaultListDecoderTests {
     }
 
     @Test func unknownKindsAreKeptForDisplay() throws {
-        let json = Data(#"[{"id":"x","name":"Prod DB","kind":"database","revision":2,"updatedAt":0,"linkCount":1}]"#.utf8)
+        let json = Data(#"[{"id":"x","name":"Card","kind":"wallet","revision":2,"updatedAt":0,"linkCount":1}]"#.utf8)
         let item = try #require(try VaultListDecoder.decode(json).items.first)
         #expect(item.kind == nil)
-        #expect(item.kindDisplayName == "Database")
+        #expect(item.kindDisplayName == "Wallet")
     }
 }
 
@@ -147,10 +147,11 @@ struct NewCredentialTests {
         #expect(throws: VaultError.invalidInput("Names can be at most 128 characters.")) {
             try NewCredential.api(name: String(repeating: "n", count: 129), value: "v").validated()
         }
-        #expect(throws: VaultError.invalidInput("Passwords must be one line. Remove the line breaks, also at the end, or use `relic vault add --stdin` in Terminal to save the text as a note.")) {
+        let oneLine = "A password must be one line. Remove the line breaks, also at the end."
+        #expect(throws: VaultError.invalidInput(oneLine)) {
             try NewCredential.login(name: "n", username: "u", password: "p\n", url: nil).validated()
         }
-        #expect(throws: VaultError.invalidInput("Values can be at most 8 KB. Use `relic vault add --stdin` in Terminal to save longer text as a note.")) {
+        #expect(throws: VaultError.invalidInput("A value can be at most 8 KB.")) {
             try NewCredential.secret(name: "n", value: String(repeating: "x", count: 9_000)).validated()
         }
     }

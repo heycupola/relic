@@ -2,37 +2,33 @@ import AppKit
 import RelicDesktopCore
 import SwiftUI
 
-/// Changes a vault item's name and the fields that are typed again. A stored value is never
-/// loaded into the form: what stays empty stays as it is. The draft lives in this view's memory
-/// until it is saved, goes to the Relic CLI over stdin, and is wiped on save, cancel and lock.
+/// Changes a vault item's name and the fields that are typed again, and removes optional ones. A
+/// stored value is never loaded into the form: what stays empty stays as it is. The draft lives in
+/// this view's memory until it is saved, goes to the Relic CLI over stdin, and is wiped on save,
+/// cancel and lock.
 struct EditItemSheet: View {
     let environment: AppEnvironment
     let item: VaultItem
 
-    private enum Field: Hashable { case name, value, username, password, url }
+    /// The names of the item's fields when the sheet opened. Empty when its detail wasn't loaded:
+    /// nothing can be removed then.
+    let present: [String]
 
     @State private var name: String
-    @State private var value = ""
-    @State private var username = ""
-    @State private var password = ""
-    @State private var url = ""
-    @State private var reveal = false
-    @State private var options: SecretGenerator.Options
+    /// Nil for a kind of a newer CLI. The app doesn't know its fields.
+    @State private var draft: VaultItemDraft?
     @State private var failure: VaultError?
     /// Why "Generate" made nothing.
     @State private var generatorFailure: String?
     @State private var isRunning = false
-    /// The clipboard's change count at the last paste into the value or the password.
-    @State private var pasteChangeCount: Int?
-    @FocusState private var focus: Field?
+    @FocusState private var focus: VaultFormField?
 
-    private let generator = SecretGenerator()
-
-    init(environment: AppEnvironment, item: VaultItem) {
+    init(environment: AppEnvironment, item: VaultItem, present: [String]) {
         self.environment = environment
         self.item = item
+        self.present = present
         _name = State(initialValue: item.name)
-        _options = State(initialValue: SecretGenerator.Options.recommended(for: item.kind ?? .secret))
+        _draft = State(initialValue: item.kind.map { VaultItemDraft(kind: $0) })
     }
 
     var body: some View {
@@ -50,57 +46,39 @@ struct EditItemSheet: View {
         }
         .background(KeyEventMonitor(handler: handleKey))
         .modifier(PasteWatch(onPaste: notePaste))
-        .onAppear { focus = secretField ?? .name }
+        .onAppear {
+            // An editor takes the keyboard itself.
+            if openingEditor == nil { focus = (item.kind?.primaryField).map { .line($0) } ?? .name }
+        }
         .onDisappear(perform: wipe)
         // The first edit after a failure brings the note back.
-        .onChange(of: [name, value, username, password, url]) {
-            failure = nil
-            generatorFailure = nil
-        }
-        .onChange(of: options) { generatorFailure = nil }
+        .onChange(of: name) { forgetFailure() }
+        .onChange(of: draft?.extent) { forgetFailure() }
+        .onChange(of: draft?.options) { generatorFailure = nil }
         .onChange(of: environment.store.lockCount) { wipe() }
     }
 
     // MARK: Rows
 
-    /// The rows of the item's kind, empty: only what is typed is changed. The app can't write the
-    /// fields of the other kinds, and their rows aren't there.
+    /// The rows of the item's kind, empty: only what is typed is changed.
     @ViewBuilder
     private var rows: some View {
         TextField("Name", text: $name)
             .focused($focus, equals: .name)
             .autocorrectionDisabled()
-        switch item.kind {
-        case .login?:
-            TextField("Username", text: $username, prompt: Text("Unchanged"))
-                .focused($focus, equals: .username)
-                .autocorrectionDisabled()
-            secretRow("Password", text: $password, field: .password)
-            TextField("Website", text: $url, prompt: Text("Unchanged"))
-                .focused($focus, equals: .url)
-                .autocorrectionDisabled()
-        case .api?, .secret?:
-            secretRow("Value", text: $value, field: .value)
-        case nil:
-            EmptyView()
+        if let draft {
+            VaultFieldRows(
+                draft: draft, purpose: .edit(present: present), focus: $focus, openingEditor: openingEditor,
+                chooseFile: chooseFile, onGenerate: generate
+            )
         }
     }
 
-    private func secretRow(_ title: String, text: Binding<String>, field: Field) -> some View {
-        CredentialSecretField(
-            title: title, prompt: "Unchanged", text: text, reveal: $reveal, options: $options, focus: $focus,
-            field: field, onGenerate: generate
-        )
-    }
-
-    /// The field that "Generate" fills, and that has the keyboard when the sheet opens: the name
-    /// is already there, and what is typed here is most often a new value.
-    private var secretField: Field? {
-        switch item.kind {
-        case .login?: .password
-        case .api?, .secret?: .value
-        case nil: nil
-        }
+    /// The name is already there, and what is typed here is most often a new value. So the kind's
+    /// first field has the keyboard when the sheet opens, which for some kinds is an editor.
+    private var openingEditor: String? {
+        guard let kind = item.kind, kind.field(kind.primaryField)?.isMultiline == true else { return nil }
+        return kind.primaryField
     }
 
     // MARK: Slot and button
@@ -109,17 +87,8 @@ struct EditItemSheet: View {
         name.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func hasText(_ text: String) -> Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
-
     private var hasChange: Bool {
-        if trimmedName != item.name { return true }
-        switch item.kind {
-        case .login?: return hasText(username) || !password.isEmpty || hasText(url)
-        case .api?, .secret?: return !value.isEmpty
-        case nil: return false
-        }
+        trimmedName != item.name || draft?.hasChange == true
     }
 
     private var canSave: Bool {
@@ -137,7 +106,7 @@ struct EditItemSheet: View {
         case nil:
             break
         }
-        if item.kind == nil {
+        if draft == nil {
             return SheetSlot(
                 style: .note,
                 text: InlineCode.attributed("Only the name can be changed here. `relic vault update` in Terminal changes the fields.")
@@ -148,14 +117,19 @@ struct EditItemSheet: View {
 
     // MARK: Actions
 
-    /// Esc is "Cancel" from every field, and ⌘G generates as in New Credential.
+    /// Esc is "Cancel" from every field, and ⌘G generates as in New Credential. Return adds a line in
+    /// an editor, so ⌘↩ saves.
     private func handleKey(_ event: NSEvent) -> Bool {
         let flags = Key.modifiers(event)
         if flags.isEmpty, event.keyCode == Key.escape {
             cancel()
             return true
         }
-        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "g" {
+        if flags == .command, Key.isReturn(event) {
+            save()
+            return true
+        }
+        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "g", item.kind?.generatedField != nil {
             generate()
             return true
         }
@@ -163,35 +137,46 @@ struct EditItemSheet: View {
     }
 
     private func generate() {
-        guard let secretField, !isRunning else { return }
+        guard let draft, let field = draft.kind.generatedField, !isRunning else { return }
         do {
-            let generated = try generator.generate(options)
-            if secretField == .password { password = generated } else { value = generated }
-            focus = secretField
-            failure = nil
-            generatorFailure = nil
-            // What is saved is no longer what was pasted.
-            pasteChangeCount = nil
-            Announcer.announce("Generated a \(options.length) character value")
+            try draft.generate()
+            focus = .line(field)
+            forgetFailure()
         } catch {
             generatorFailure = error.sentence
         }
     }
 
-    /// Only what was typed, and the name only when it differs.
-    private var change: VaultItemChange {
-        var fields: [String: SecretValue] = [:]
-        switch item.kind {
-        case .login?:
-            if hasText(username) { fields["username"] = SecretValue(username) }
-            if !password.isEmpty { fields["password"] = SecretValue(password) }
-            if hasText(url) { fields["url"] = SecretValue(url) }
-        case .api?, .secret?:
-            if !value.isEmpty { fields["value"] = SecretValue(value) }
-        case nil:
-            break
+    private func chooseFile() {
+        guard let draft else { return }
+        let wipeCount = draft.wipeCount
+        environment.actions.chooseItemFile { file in
+            // The sheet may have closed while the file was read. That empties the draft, and what is
+            // read then is dropped.
+            guard draft.wipeCount == wipeCount, !isRunning else { return }
+            switch file {
+            case .success(let file):
+                draft.fill(from: file)
+                if trimmedName.isEmpty { name = file.name ?? "" }
+                forgetFailure()
+            case .failure(let error):
+                generatorFailure = nil
+                failure = error
+            }
         }
-        return VaultItemChange(name: trimmedName == item.name ? nil : trimmedName, fields: fields)
+    }
+
+    private func forgetFailure() {
+        failure = nil
+        generatorFailure = nil
+    }
+
+    /// Only what was typed or marked as removed, and the name only when it differs.
+    private var change: VaultItemChange {
+        VaultItemChange(
+            name: trimmedName == item.name ? nil : trimmedName, fields: draft?.values() ?? [:],
+            removed: draft?.removed ?? []
+        )
     }
 
     private func save() {
@@ -200,14 +185,11 @@ struct EditItemSheet: View {
         let change = change
         let savedName = change.name ?? item.name
         isRunning = true
-        failure = nil
-        generatorFailure = nil
+        forgetFailure()
         Task {
             switch await environment.actions.submit({ try await store.update(id, with: change) }) {
             case .done:
-                if environment.settings.clearClipboardAfterSave, let pasteChangeCount {
-                    Pasteboard.clear(ifUnchangedSince: pasteChangeCount)
-                }
+                if environment.settings.clearClipboardAfterSave { draft?.clearPastedClipboard() }
                 // Now, and not only when the sheet has gone: the draft is done with.
                 wipe()
                 // The dots stay while the sheet closes.
@@ -229,20 +211,13 @@ struct EditItemSheet: View {
         environment.router.closeSheet()
     }
 
-    /// For "Clear the clipboard after saving a pasted value". The count says after the save
-    /// whether the clipboard still holds what was pasted, so nothing is read from it.
+    /// An editor notes a paste itself.
     private func notePaste() {
-        guard focus == .value || focus == .password else { return }
-        pasteChangeCount = Pasteboard.changeCount
+        if case .line(let field)? = focus { draft?.notePaste(into: field) }
     }
 
     /// Empties what was typed. The name stays, so the title's row doesn't change while the sheet closes.
     private func wipe() {
-        value = ""
-        password = ""
-        username = ""
-        url = ""
-        reveal = false
-        pasteChangeCount = nil
+        draft?.wipe()
     }
 }

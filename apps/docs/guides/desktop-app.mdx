@@ -1,7 +1,7 @@
 ---
 title: Desktop app
 description: Browse your vault and projects on macOS, show or copy a secret with Touch ID, manage who has access, and approve AI agent requests.
-keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "environment sharing", "protected environments", "import", "export", "dotenv", "timeline", "restore", "terminal", "previews"]
+keywords: ["desktop", "macos", "window", "menu bar", "palette", "projects", "environments", "secrets", "rotation", "clipboard", "touch id", "approval", "mcp", "sign in", "master password", "collaborators", "service accounts", "environment sharing", "protected environments", "import", "export", "dotenv", "timeline", "restore", "terminal", "previews", "ssh key", "certificate", "secure note"]
 ---
 
 Relic Desktop is a small macOS app (macOS 14 or later) with a main window, a menu bar icon and a command palette. It drives the Relic CLI you already use, so it keeps no second key store and makes no network requests of its own, except to check for updates.
@@ -53,10 +53,20 @@ The window opens when you start the app, at the place you used last. If macOS st
 
 The **Vault** menu, the item's **More** button, and the menu you get when you Control-click an item change it:
 
-- **Edit…** changes its name and the fields you type. The app never loads a stored value into the form, so a field you leave empty stays as it is. For an item that isn't an API key, a login, or a secret, it changes only the name.
+- **Edit…** changes its name and the fields you type. The app never loads a stored value into the form, so a field you leave empty stays as it is. **Remove** beside an optional field takes it away when you save. Unlink a linked field first.
 - **Link to Environment…** hands one field to your own `relic run --personal` and `relic dev` in a development environment, as [`relic vault link`](/guides/personal-vault) does. The app asks for Touch ID first.
 - **Expiration…** sets, changes, or removes the date after which Relic marks the item as expired. On the item's page, it is **Change…** beside the date, or **Set Expiration…** under **More** when there is no date. Files and secure notes have no expiration.
 - **Delete…** removes the item and its links. You can't undo it.
+
+## Add an item to your vault
+
+Click **+** or press **⌘N** in your vault, then choose a **Kind**: an API key, a login, a secret, a database, an SSH key, a certificate, a file, or a secure note. The form has all the fields of that kind, and the ones you can leave empty say so.
+
+- **Generate** creates a password for a login or a database, or a value for an API key or a secret.
+- In a field with several lines, such as a private key or a note, **↩** adds a line and **⌘↩** saves.
+- For a file, click **Choose File…** to fill in the name and the content from a text file on your Mac. It can have up to 64 KB. The item keeps a copy of the text, and the file stays where it is. In the palette, paste the content.
+
+See [Personal vault](/guides/personal-vault) for what each kind is for and how to use an item in development.
 
 ## Show and copy a secret
 
@@ -214,7 +224,7 @@ These shortcuts work in the window and in the palette:
 
 | Keys | Action |
 | --- | --- |
-| **⌘N** | Add an API key, login, or secret to your vault. **⌘G** generates a value and **⌘↩** saves. In the window, **⌘N** adds what the list shows. |
+| **⌘N** | Add an item to your vault. **⌘G** generates a value and **⌘↩** saves. In the window, **⌘N** adds what the list shows. |
 | **⌘1** to **⌘4** | Show all items, API keys, logins, or secrets in your vault |
 | **⌘5** | Show items to review |
 | **⇧⌘C** | Copy the selected item's reference |

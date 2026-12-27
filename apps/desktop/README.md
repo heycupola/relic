@@ -4,9 +4,11 @@ A native client for the Relic CLI: the personal vault (see
 `docs/credential-workflows.md` §5) and your projects, with a main window, a menu bar
 item and a command palette. It lists names and metadata, and shows or copies one stored
 value at a time, a project secret or a field of a vault item, after Touch ID or the login
-password. It signs the CLI in and unlocks it, and manages a project's collaborators, service
-accounts and protected environments. New values go to the CLI over stdin, and New Credential
-can generate one with the system CSPRNG. The app has no second key store and makes no network
+password. It creates and edits every kind of vault item that the CLI has: API keys, logins,
+databases, SSH keys, certificates, files, secure notes and secrets. It signs the CLI in and
+unlocks it, and manages a project's collaborators, service accounts and protected
+environments. New values go to the CLI over stdin, and New Credential can generate one with
+the system CSPRNG. The app has no second key store and makes no network
 requests for vault or project data; release builds only contact the Sparkle update feed.
 
 SwiftUI + AppKit, Swift Package Manager, with Sparkle for signed automatic
@@ -160,6 +162,26 @@ After an unlock the vault's list, the projects and the account load side by side
 first time a trusted file is used in a run of the app, the vault's list runs alone and
 the other two wait for its answer, because macOS can ask about the CLI's keychain item
 and would ask for each command.
+
+## Add and edit vault items
+
+**New Credential** (**⌘N** in the vault, or in the palette) has every kind of the CLI under
+**Kind**, with all of its fields. It opens on the kind of the selected section. A form with more
+rows than fit scrolls, and the buttons stay in place.
+
+- **Generate** makes a password for a login or a database, and a value for an API key or a secret.
+- A private key, a certificate, a note and the content of a file have several lines. **↩** adds a
+  line there, and **⌘↩** saves.
+- **Choose File…** fills a file item from a UTF-8 text file of at most 64 KiB: its name, and its
+  content, which stays hidden. It is in the main window only, because the palette closes when
+  another window takes the keyboard. Paste the content there.
+- A database needs a connection URL or a host. Files and secure notes have no expiration.
+- A field of one line holds 8 KiB, one of several lines 64 KiB, and all fields of an item 128 KiB.
+
+**Vault > Edit…** has the same rows, empty. Only what you type is changed. **Remove** beside an
+optional field that the item has takes it away with **Save**, and **Keep** takes that back. The
+buttons are there once the item's page has loaded its fields. A field that is linked to an
+environment has to be unlinked first.
 
 ## Import and export
 
@@ -336,13 +358,13 @@ are closed.
 | Palette        | ⌘N, ⌘R, ⌘L         | New credential, reload, lock                              |
 | Palette        | ⌘O                 | Open the main window                                      |
 | Palette        | esc                | Clear query, clear filter, then close                     |
-| New credential | ⌘G, ⌘↩, esc        | Generate, save, cancel                                    |
+| Item's form    | ⌘G, ⌘↩, esc        | Generate, save, cancel                                    |
 | Secret's sheet | ⌘↩, esc            | Save, cancel                                              |
 | Other sheets   | ↩, esc             | Confirm, cancel                                           |
 | Everywhere     | ⌘, and ⌘Q          | Settings, quit                                            |
 
 The window's ⌘ shortcuts are in the app's menus. A double-click on a row does what **↩**
-does. In the value field of a secret's sheet **↩** adds a line. When the app is locked,
+does. In a field of several lines **↩** adds a line. When the app is locked,
 can't load or isn't set up yet, **↩** runs the one action on screen, in the window and
 in the palette.
 
@@ -415,7 +437,11 @@ in the palette.
   - Reads are recorded in the project's activity log with a CLI that has `--audit`. The
     entry has the secret's name and never its value. If such a read can't be recorded, it
     fails and no value is shown. With an older CLI the app reads without a record.
-- **Files.** The app never opens a file that it imports or exports. It passes the path, and the
+- **Files.** The app opens one kind of file itself: the one that you choose for a file item. It
+  reads it after **Choose File…** and never before, and stops one byte after the 64 KiB that an
+  item holds. The text goes into the hidden editor, and the path isn't kept. The app writes no
+  item's content to a file.
+  The app never opens a file that it imports or exports. It passes the path, and the
   CLI reads or writes the file in its own process. For macOS that process belongs to the app,
   so macOS can ask in the app's name for access to a folder such as Documents, with the reason
   from `Info.plist`. After "Don't Allow" the app says where to change that.
@@ -481,15 +507,16 @@ in the palette.
     own question and runs the command with `--json`, and `org approve` with `--yes` too. That
     gate is in the app only: the CLI runs the same command from a script. `env share` and `env
     refresh` have no such way: without a review the app says that the CLI needs an update.
-- **New values.** New Credential uses `SecureField`s with an explicit show toggle. New
-  Secret and Edit Value use the app's own text view, because a secure field has one line.
-  It draws a bullet for every character until you press the eye. While it hides the text,
-  nothing can be copied, cut or dragged out of it, VoiceOver gets bullets, and secure
-  keyboard entry is on while it has the keyboard. Hidden or shown, it has no spelling
-  check, completion, Writing Tools, Services or undo. Edit Value doesn't load the stored
-  value. A value is sent only over stdin: as a JSON document for a vault item, as the bare
-  value for a secret. Drafts are wiped on save, cancel, kind change, leaving the form and
-  lock. A scope change alone sends no value.
+- **New values.** In New Credential and Edit a secret of one line is a `SecureField` with an
+  explicit show toggle. New Secret, Edit Value and the fields of several lines of a vault item
+  use the app's own text view, because a secure field has one line. A public key, a certificate
+  and its chain aren't secrets, so the view shows them. For everything else it draws a bullet
+  for every character until you press the eye. While it hides the text, nothing can be copied,
+  cut or dragged out of it, VoiceOver gets bullets, and secure keyboard entry is on while it
+  has the keyboard. Hidden or shown, it has no spelling check, completion, Writing Tools,
+  Services or undo. No form loads a stored value. A value is sent only over stdin: as a JSON
+  document for a vault item, as the bare value for a secret. Drafts are wiped on save,
+  cancel, kind change, leaving the form and lock. A scope change alone sends no value.
 - **The master password.** The app takes it in a secure field in three places: to unlock the
   CLI, to create an account's first master password, and to change it. It goes to `relic
   password unlock`, `set` or `change` as one JSON document on stdin. It is never in an
@@ -530,10 +557,11 @@ in the palette.
   emails it to every owner. The requests and grants are kept in memory and are gone after a
   lock.
 - **Vault items and links.** The app never loads a stored field into a form. An edit sends
-  only the fields that were typed, with `--merge` and `--if-revision`, and never the form of
-  the command that replaces every field. A link makes `relic run --personal` and `relic dev`
-  hand a vault field to your own processes as an environment variable, with no further
-  question. That is why the app asks before it creates one.
+  only the fields that were typed, and `null` for the ones that you removed, with `--merge` and
+  `--if-revision`, and never the form of the command that replaces every field. A link makes
+  `relic run --personal` and `relic dev` hand a vault field to your own processes as an
+  environment variable, with no further question. That is why the app asks before it creates
+  one.
 - **Commands for Terminal.** With a CLI that can't confirm with the app, approving a request
   and showing a vault field need a terminal. The Approve sheet then shows the command and
   copies it, and a field's row has **Copy Command** in the place of Show and Copy. A received
@@ -788,10 +816,11 @@ failure isn't shown. A row that can't be read is left out without a count.
   matches the wording.
 - The copied reference is the item `id`, for use with `relic vault show|link|reveal <id>`
   in Terminal.
-- Only `api`, `login` and `secret` items can be created, and only their fields can be
-  changed. An item of another kind can be renamed, linked and deleted, and given an
-  expiration unless it is a file or a note. No field can be removed, and a link to a
-  profile can't be made here.
+- A link to a profile can't be made here.
+- A file item holds text. The app doesn't write it back to disk: use **Copy**, or `relic vault
+  reveal <id> content` in Terminal.
+- An item of a kind that only a newer CLI knows can be renamed, linked and deleted. Its fields
+  can't be changed here.
 - A vault link goes to an environment named `dev`, `development` or `local`, as the CLI
   has it.
 - Grandchild processes that keep the pipes open aren't killed. The app stops
@@ -808,7 +837,7 @@ Run these against a disposable test account with synthetic credentials only.
 App and vault: each setup error in the window and in Settings (relative path, directory,
 world-writable file);
 locked → cancel Touch ID → still locked (the palette says why); unlock → loading → empty state;
-add API, login and secret (with generate and reveal); search ranking, arrow keys,
+add API, login and secret from the palette (with generate and reveal); search ranking, arrow keys,
 ↩ copy reference; auto-lock timer and screen-lock lock; signed-out CLI; CLI
 replaced after trust → "needs review"; item detail (loading, links, failed, then
 retry); Dock icon with the main window, the Settings window, both and neither open;
@@ -914,6 +943,22 @@ field that is shown when an edit starts; edit with only a name and with one fiel
 after a change elsewhere; expiration set, changed and removed; a certificate with and
 without a date of its own; link, a link that would replace a variable, unlink; delete with
 and without links; the context menu of a row that isn't selected.
+
+Every kind of vault item: **Kind** with its symbols and the divider, from each section of the
+sidebar and in the palette; each of the eight kinds saved with every field, and read back with Show;
+a kind change with text in a field and in an editor, which empties both; the forms of SSH, certificate
+and database scrolled to the end and back, with text in an editor that left the screen, saved, and
+nothing of it lost; the buttons in place for every kind and for a long error; Return in a field, in an
+editor and with **Save** disabled, ⌘↩ and Esc in each; ⌘G in a kind without **Generate**; the hints
+at the bottom of the palette. **Choose File…** in New Credential and in Edit: the panel over the
+sheet, hidden files, **Cancel**, a file in Documents with the permission question of macOS, a file
+that is too long, empty, not text or a package, a file in iCloud Drive that isn't downloaded; the name
+filled in when it was empty; the content hidden; a lock while the panel is open. Edit: the keyboard in
+the first value; **Remove** and **Keep** for a field of one line and one of several, without a row
+that moves; no such button for a required field and for an item whose page never loaded; a linked
+field; the last of a database's URL and host; the same with CLI 0.17.0. The clipboard option after a
+paste into a second secret field and into an editor. VoiceOver on an editor (its own name, and bullets
+while it hides), on both buttons and on a removed field.
 
 Value field: hidden, shown, pasted, several lines, 10,000 characters, an input method,
 VoiceOver; Copy and Cut off while it hides; secure keyboard entry on with the keyboard and

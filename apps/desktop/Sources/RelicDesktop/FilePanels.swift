@@ -1,8 +1,8 @@
 import AppKit
 import RelicDesktopCore
 
-/// The system's open and save panels for Import and Export, as sheets of the main window. All the app takes
-/// from a panel is a path: it neither opens nor looks at the file.
+/// The system's open and save panels, as sheets of the main window. All that is taken from a panel here is a
+/// path. The CLI opens the files of Import and Export, and the app only the one for a file item.
 @MainActor
 final class FilePanels {
     /// The main window. Nil until it exists.
@@ -10,10 +10,12 @@ final class FilePanels {
 
     private var openPanel: NSSavePanel?
 
-    /// One file to import. `then` gets its path, or nil after "Cancel". False when no panel can open, and
-    /// `then` isn't called then.
-    func chooseFile(then: @escaping @MainActor (String?) -> Void) -> Bool {
-        guard openPanel == nil, let window = window() else { return false }
+    /// One file to import, or for a file item: `overSheet` opens the panel over the form that is a sheet of the
+    /// window already. `then` gets the path, or nil after "Cancel". False when no panel can open, and `then`
+    /// isn't called then.
+    @discardableResult
+    func chooseFile(overSheet: Bool = false, then: @escaping @MainActor (String?) -> Void) -> Bool {
+        guard openPanel == nil, let window = overSheet ? window()?.attachedSheet : window() else { return false }
         let panel = NSOpenPanel()
         panel.prompt = "Choose"
         panel.canChooseFiles = true

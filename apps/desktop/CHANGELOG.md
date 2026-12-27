@@ -15,6 +15,8 @@
 - Request access to a secret in a protected environment, or override the protection with a reason. While your access runs, Show and Copy work as everywhere.
 - Show or copy a field of a vault item after Touch ID or your Mac password.
 - Edit and delete vault items, link a field to an environment, remove a link, and change an expiration, from the Vault menu, the item's page and its context menu.
+- New Credential creates every kind of vault item: databases, SSH keys, certificates, files and secure notes too, with all of their fields. A file item can be filled from a text file on your Mac.
+- Edit changes the fields of every kind and can remove an optional field.
 - Import a .env or JSON file into an environment or a folder. The sheet shows what is new and what exists before anything is written. This needs CLI 0.17.0 or newer.
 - Export an environment or a folder to a .env or JSON file after Touch ID or your Mac password. This needs CLI 0.17.0 or newer.
 - Timeline compares an environment or a folder with an earlier time, by names and versions, and restores the secrets you tick. What a restore replaces stays in each secret's history.
