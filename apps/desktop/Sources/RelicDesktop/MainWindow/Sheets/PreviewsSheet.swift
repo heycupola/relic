@@ -2,6 +2,9 @@ import AppKit
 import RelicDesktopCore
 import SwiftUI
 
+/// SwiftUI has a `Preview` too.
+private typealias Preview = RelicDesktopCore.Preview
+
 /// The person's own previews in a project. One sheet with steps, as `EnvironmentSharesSheet`: the list, the form of
 /// a new preview, and the question before a delete. A preview holds names and no value, and nobody else can use it,
 /// so nothing here asks for Touch ID.
