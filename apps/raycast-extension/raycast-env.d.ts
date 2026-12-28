@@ -10,7 +10,7 @@
 type ExtensionPreferences = {
   /** Primary Action - What Return does on a secret in Search Secrets. */
   "primaryAction": "copy" | "paste",
-  /** Relic CLI Path - Absolute path to the relic executable. Leave empty to look in the usual install locations. */
+  /** Relic CLI Path - The relic executable. Leave empty to look in the usual install locations. In the file picker, press ⌘⇧. to show hidden folders. */
   "cliPath"?: string
 }
 

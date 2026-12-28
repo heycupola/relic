@@ -50,6 +50,16 @@ test("redacts the submitted value from an error", async () => {
   expect(error.message).toBe("Error: [redacted]");
 });
 
+test("redacts values with outer spaces and values that contain each other", () => {
+  const message = (stderr: string, redact: string[]) =>
+    errorOf(() => assertSuccess({ exitCode: 1, stdout: "", stderr }, redact)).message;
+  expect(message("Bad value:  s3cret ", [" s3cret "])).toBe("Bad value: [redacted]");
+  expect(message("Bad value: s3cret", [" s3cret\n"])).toBe("Bad value: [redacted]");
+  expect(message("Bad value: s3cret-long", ["s3cret", "s3cret-long"])).toBe(
+    "Bad value: [redacted]",
+  );
+});
+
 test("reads JSON below the first-run welcome text", () => {
   const stdout = '\n  relic v1.0.0\n\n[\n  { "id": "a" }\n]\n';
   expect(parseJson<unknown>({ exitCode: 0, stdout, stderr: "" })).toEqual([{ id: "a" }]);
