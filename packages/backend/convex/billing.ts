@@ -24,6 +24,7 @@ import {
   parseOrganizationCustomerId,
 } from "./lib/organizations";
 import { protectedAction, protectedQuery } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import {
   ADD_ON_PRICES_USD,
   BillingFeature,
@@ -337,8 +338,9 @@ export const _applyPlan = internalMutation({
     hasPro: v.boolean(),
     planId: v.optional(v.string()),
     trialEndsAt: v.optional(v.number()),
+    paymentFailed: v.optional(v.boolean()),
   },
-  handler: async (ctx, { userId, hasPro, planId, trialEndsAt }) => {
+  handler: async (ctx, { userId, hasPro, planId, trialEndsAt, paymentFailed }) => {
     const user = await findUser(ctx, userId);
     if (!user) return { changed: false };
 
@@ -368,18 +370,19 @@ export const _applyPlan = internalMutation({
       await ctx.runMutation(components.betterAuth.user.downgradeToFree, { userId: userId_ });
       const state = getPlanState({ ...user, hasPro: false, planDowngradedAt: Date.now() });
       // An ended trial has no grace period to announce.
-      if (state.inGracePeriod) {
-        await ctx.scheduler.runAfter(0, internal.emails._send, {
-          userId,
-          to: user.email,
-          data: {
-            kind: EmailKind.GracePeriodStarted,
-            userName: user.name,
-            daysRemaining: GRACE_PERIOD_DAYS,
-            readOnlyAfter: state.plan === "none",
-          },
-        });
-      }
+      await queueEmail(
+        ctx,
+        user,
+        state.inGracePeriod
+          ? {
+              kind: EmailKind.GracePeriodStarted,
+              userName: user.name,
+              daysRemaining: GRACE_PERIOD_DAYS,
+              readOnlyAfter: state.plan === "none",
+              paymentFailed,
+            }
+          : { kind: EmailKind.TrialEnded, paymentFailed },
+      );
     }
 
     await requestUsageSync(ctx, userId);
@@ -396,7 +399,9 @@ export async function refreshPlan(
   const loaded = await ctx.runQuery(internal.billing._loadCustomer, { userId });
   if (!loaded) return null;
 
-  const { hasActivePro, planId, trialEndsAt } = await autumnApi.getSnapshot(loaded.customer);
+  const { hasActivePro, planId, trialEndsAt, isProPastDue } = await autumnApi.getSnapshot(
+    loaded.customer,
+  );
   const planChanged =
     hasActivePro &&
     planId !== undefined &&
@@ -407,6 +412,7 @@ export async function refreshPlan(
       hasPro: hasActivePro,
       planId,
       trialEndsAt,
+      paymentFailed: isProPastDue || undefined,
     });
   }
   return { hasPro: hasActivePro };

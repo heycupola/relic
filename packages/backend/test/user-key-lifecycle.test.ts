@@ -17,6 +17,7 @@ import {
   betterAuthModules,
   expectConvexError,
   getTestUsers,
+  listEmails,
   mockBilling,
   modules,
   randomString,
@@ -392,6 +393,9 @@ describe("User Key Lifecycle", () => {
       const exportedOriginalPrivateKey = await exportPrivateKey(owner.privateKey!);
 
       expect(exportedNewPrivateKey).toBe(exportedOriginalPrivateKey);
+      expect(await listEmails(t)).toMatchObject([
+        { to: owner.email, data: { kind: "password-changed" } },
+      ]);
     });
   });
 });

@@ -27,6 +27,7 @@ import { createError, ErrorCode } from "./lib/errors";
 import { isEmailAddress } from "./lib/helpers";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedMutation, protectedQuery } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import { findMemberPlan, listMemberOrganizationIds } from "./lib/organizations";
 import { handleMembersChanged } from "./organizationBilling";
 import { getAccessibleProjectIds, getPlanName, getPlanState } from "./lib/plans";
@@ -435,6 +436,11 @@ export const _cascadeDeleteUserData = internalMutation({
             reason: "deprovisioned",
             requestedBy: anonymousId,
           });
+          await queueEmail(ctx, await findUser(ctx, successor.userId), {
+            kind: EmailKind.ProjectTransferred,
+            projectId: project._id,
+            projectName: project.name,
+          });
           budget -= 5;
           continue;
         }
@@ -627,6 +633,13 @@ export const _cascadeDeleteUserData = internalMutation({
         .withIndex("by_user", (q) => q.eq("userId", userId))
         .first();
       if (rotationDigest) await ctx.db.delete(rotationDigest._id);
+
+      const notices = await ctx.db
+        .query("emailNotice")
+        .withIndex("by_user_key", (q) => q.eq("userId", userId))
+        .take(budget);
+      await deleteDocs(notices);
+      if (budget <= 0) return await continueLater();
 
       const auditWebhook = await ctx.db
         .query("auditWebhook")

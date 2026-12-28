@@ -40,8 +40,6 @@ vi.mock("../convex/resend", () => ({
   },
   sendEmail: vi.fn().mockResolvedValue({ emailId: "mock-email-id" }),
   sendEmailDirect: vi.fn().mockResolvedValue({ emailId: "mock-email-id" }),
-  getUpgradeUrl: vi.fn().mockReturnValue("https://withrelic.com/upgrade"),
-  getDashboardUrl: vi.fn().mockReturnValue("https://withrelic.com/dashboard"),
 }));
 
 const { _mockBilling } = vi.hoisted(() => {
@@ -52,6 +50,8 @@ const { _mockBilling } = vi.hoisted(() => {
     teamSeats?: number;
     planId?: string;
     trialEndsAt?: number;
+    isProCancelled?: boolean;
+    isProPastDue?: boolean;
     usage: Record<string, number>;
   };
 
@@ -74,11 +74,16 @@ const { _mockBilling } = vi.hoisted(() => {
     setPro(
       customerId: string,
       hasActivePro: boolean,
-      subscription: { planId?: string; trialEndsAt?: number } = {},
+      subscription: Pick<
+        Customer,
+        "planId" | "trialEndsAt" | "isProCancelled" | "isProPastDue"
+      > = {},
     ) {
       Object.assign(this.customer(customerId), {
         planId: undefined,
         trialEndsAt: undefined,
+        isProCancelled: undefined,
+        isProPastDue: undefined,
         ...subscription,
         hasActivePro,
       });
@@ -117,6 +122,8 @@ const { _mockBilling } = vi.hoisted(() => {
           teamSeats,
           planId,
           trialEndsAt,
+          isProCancelled,
+          isProPastDue,
         } = customer;
         return hasActivePro
           ? {
@@ -126,6 +133,7 @@ const { _mockBilling } = vi.hoisted(() => {
               teamSeats,
               planId,
               trialEndsAt,
+              isProCancelled,
               usage: { ...customer.usage },
             }
           : {
@@ -133,6 +141,7 @@ const { _mockBilling } = vi.hoisted(() => {
               hasActiveTeam,
               teamTrialEndsAt,
               teamSeats,
+              isProPastDue,
               usage: { ...customer.usage },
             };
       },

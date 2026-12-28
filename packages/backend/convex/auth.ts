@@ -18,7 +18,10 @@ import { components, internal } from "./_generated/api";
 import type { DataModel } from "./_generated/dataModel";
 import authConfig from "./auth.config";
 import authSchema from "./betterAuth/schema";
+import { findUser } from "./lib/data";
+import { queueEmail } from "./lib/notify";
 import { getSiteUrl } from "./lib/site";
+import { EmailKind } from "./lib/types";
 
 type CtxWithRun = GenericMutationCtx<DataModel> | GenericActionCtx<DataModel>;
 
@@ -88,6 +91,19 @@ function normalizeScimActive(body: unknown) {
   };
 }
 
+async function notifyPasskeyChanged(
+  ctx: GenericMutationCtx<DataModel>,
+  passkey: { userId: string; name?: string | null },
+  change: "added" | "removed",
+) {
+  await queueEmail(ctx, await findUser(ctx, passkey.userId), {
+    kind: EmailKind.PasskeyChanged,
+    change,
+    name: passkey.name || "Passkey",
+    at: Date.now(),
+  });
+}
+
 const authFunctions: AuthFunctions = internal.auth;
 
 export const authComponent = createClient<DataModel, typeof authSchema>(components.betterAuth, {
@@ -122,6 +138,11 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
     member: {
       onCreate: async (ctx, doc) => handleMembersChanged(ctx, doc.organizationId),
       onDelete: async (ctx, doc) => handleMembersChanged(ctx, doc.organizationId),
+    },
+    // Deleting an account removes its passkeys without this trigger.
+    passkey: {
+      onCreate: async (ctx, doc) => notifyPasskeyChanged(ctx, doc, "added"),
+      onDelete: async (ctx, doc) => notifyPasskeyChanged(ctx, doc, "removed"),
     },
   },
 }) as ReturnType<typeof createClient<DataModel>>;
@@ -356,6 +377,17 @@ export const createAuthOptions = (ctx: GenericCtx<DataModel>) =>
             if (!canRun(ctx)) return;
             await ctx.runMutation(internal.organization._releaseArchivedProjects, {
               organizationId: deleted.id,
+            });
+          },
+          afterAcceptInvitation: async ({ invitation, member, user, organization: joined }) => {
+            if (!canRun(ctx)) return;
+            await ctx.runMutation(internal.organization._notifyInvitationAccepted, {
+              inviterId: invitation.inviterId,
+              memberName: user.name || user.email,
+              memberEmail: user.email,
+              organizationId: joined.id,
+              organizationName: joined.name,
+              role: member.role,
             });
           },
           afterRemoveMember: async ({ member, user, organization: removedFrom }) => {

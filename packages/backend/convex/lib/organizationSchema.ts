@@ -27,5 +27,8 @@ export const organizationTables = {
     endedAt: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
-  }).index("by_organization", ["organizationId"]),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_trialEndsAt", ["trialEndsAt"])
+    .index("by_endedAt", ["endedAt"]),
 };

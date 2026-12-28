@@ -8,6 +8,7 @@ import { findUser } from "./lib/data";
 import { createError, ErrorCode, permissionError } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedQuery } from "./lib/middleware";
+import { queueEmailToAdmins } from "./lib/notify";
 import {
   canStartTeamTrial,
   countSeats,
@@ -19,6 +20,7 @@ import {
   toOrganizationCustomerId,
 } from "./lib/organizations";
 import {
+  GRACE_PERIOD_DAYS,
   GRACE_PERIOD_MS,
   getTeamMonthlyPrice,
   getTeamSeats,
@@ -29,7 +31,7 @@ import {
   TEAM_PRICE_PER_PERSON_USD,
 } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
-import { ErrorSeverity, type ProtectedActionCtx } from "./lib/types";
+import { EmailKind, ErrorSeverity, type ProtectedActionCtx } from "./lib/types";
 
 const log = createLogger("organizationBilling");
 
@@ -59,10 +61,12 @@ export const _applyTeam = internalMutation({
     organizationId: v.string(),
     hasTeam: v.boolean(),
     trialEndsAt: v.optional(v.number()),
+    paymentFailed: v.optional(v.boolean()),
   },
   returns: v.null(),
-  handler: async (ctx, { organizationId, hasTeam, trialEndsAt }) => {
-    if (!(await findOrganization(ctx, organizationId))) return null;
+  handler: async (ctx, { organizationId, hasTeam, trialEndsAt, paymentFailed }) => {
+    const organization = await findOrganization(ctx, organizationId);
+    if (!organization) return null;
     const plan = await findOrganizationPlan(ctx, organizationId);
     const isActive = plan !== null && plan.endedAt === undefined;
     const now = Date.now();
@@ -75,6 +79,23 @@ export const _applyTeam = internalMutation({
         ...(isActive && plan.plan === "team" && { endedAt: now }),
         updatedAt: now,
       });
+      if (isActive && plan.plan === "team") {
+        const { inGracePeriod } = await getOrganizationPlanState(ctx, organizationId, now);
+        const about = { organizationId, organizationName: organization.name, paymentFailed };
+        await queueEmailToAdmins(
+          ctx,
+          organizationId,
+          inGracePeriod
+            ? {
+                kind: EmailKind.GracePeriodStarted,
+                userName: "",
+                daysRemaining: GRACE_PERIOD_DAYS,
+                readOnlyAfter: true,
+                ...about,
+              }
+            : { kind: EmailKind.TrialEnded, ...about },
+        );
+      }
       log.info("Team ended", { organizationId });
       return null;
     }
@@ -104,6 +125,18 @@ export const _applyTeam = internalMutation({
       });
     }
     await requestUsageSync(ctx, toOrganizationCustomerId(organizationId));
+    // A plan that was set by hand, such as Enterprise, only gets a subscription next to it.
+    if (!isActive) {
+      const { billed } = await countSeats(ctx, organizationId);
+      await queueEmailToAdmins(ctx, organizationId, {
+        kind: EmailKind.TeamStarted,
+        organizationId,
+        organizationName: organization.name,
+        people: billed,
+        monthlyPriceUsd: getTeamMonthlyPrice(billed),
+        trialEndsAt,
+      });
+    }
     log.info("Team started", { organizationId });
     return null;
   },
@@ -115,7 +148,7 @@ async function refreshTeam(ctx: ActionCtx, organizationId: string): Promise<bool
     organizationId,
   });
   if (!organization) return false;
-  const { hasActiveTeam, teamTrialEndsAt } = await autumnApi.getSnapshot({
+  const { hasActiveTeam, teamTrialEndsAt, isTeamPastDue } = await autumnApi.getSnapshot({
     id: toOrganizationCustomerId(organizationId),
     name: organization.name,
   });
@@ -123,6 +156,7 @@ async function refreshTeam(ctx: ActionCtx, organizationId: string): Promise<bool
     organizationId,
     hasTeam: hasActiveTeam,
     trialEndsAt: teamTrialEndsAt,
+    paymentFailed: isTeamPastDue || undefined,
   });
   return hasActiveTeam;
 }
