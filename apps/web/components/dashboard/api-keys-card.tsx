@@ -54,7 +54,6 @@ export function ApiKeysCard({ apiKeys, projectNames, hasPro }: ApiKeysCardProps)
   return (
     <>
       <DashboardCard
-        heading="h3"
         title={t("settings.apiKeys.title")}
         description={hasPro && t("settings.apiKeys.description")}
         action={
@@ -74,9 +73,9 @@ export function ApiKeysCard({ apiKeys, projectNames, hasPro }: ApiKeysCardProps)
           </button>
         }
         footer={
-          hasPro ? (
+          atLimit ? (
             <span id={limitHintId} className="tabular-nums">
-              {t(atLimit ? "settings.apiKeys.atLimit" : "settings.apiKeys.count", {
+              {t("settings.apiKeys.atLimit", {
                 count: activeKeyCount.toLocaleString(locale),
                 limit: MAX_API_KEYS.toLocaleString(locale),
               })}

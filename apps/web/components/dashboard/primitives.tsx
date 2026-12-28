@@ -27,13 +27,15 @@ export const tone = {
 
 export type Tone = keyof typeof tone;
 
-/** Mono, lowercase status label with a square dot, e.g. `■ active`. */
+/** A small tinted tag for an exception, e.g. "expired". */
 export function StatusLabel({ status, toneName }: { status: string; toneName: Tone }) {
   return (
     <span
-      className={cn("inline-flex shrink-0 items-center gap-1.5 font-mono text-xs", tone[toneName])}
+      className={cn(
+        "inline-flex shrink-0 items-center bg-current/10 px-1.5 text-xs leading-5",
+        tone[toneName],
+      )}
     >
-      <span className="size-1.5 shrink-0 bg-current" aria-hidden="true" />
       {status}
     </span>
   );
@@ -70,7 +72,7 @@ export function PlanBadge({ hasPro, planName, className }: PlanBadgeProps) {
   return (
     <span
       className={cn(
-        "inline-flex shrink-0 items-center px-1.5 py-0.5 font-mono text-xs font-normal tracking-normal",
+        "inline-flex shrink-0 items-center px-1.5 text-xs leading-5 font-normal tracking-normal",
         hasPro || isMemberPlan(planName)
           ? "bg-electric-ink/10 text-ink"
           : "bg-muted text-foreground/70",
@@ -113,8 +115,8 @@ export function DashboardCard({
       aria-labelledby={headingId}
       className={cn("bg-background flex min-w-0 flex-col overflow-hidden", className)}
     >
-      {/* On wide screens cards stand side by side, so a title without a button is as tall as one with it. */}
-      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border px-5 py-5 sm:px-6 min-[120rem]:min-h-[5.3125rem]">
+      {/* Cards stand side by side, so a title without a button is as tall as one with it. */}
+      <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-b border-border px-5 py-3 sm:px-6 min-h-[4.25rem]">
         <Heading id={headingId} className="text-lg font-medium tracking-tight text-foreground">
           {title}
         </Heading>
@@ -197,9 +199,9 @@ export function CardSkeleton({
     <div className={cn("min-w-0 overflow-hidden bg-background", className)}>
       <div
         aria-hidden="true"
-        className="flex items-center border-b border-border px-5 py-5 sm:px-6 min-[120rem]:min-h-[5.3125rem]"
+        className="flex min-h-[4.25rem] items-center border-b border-border px-5 sm:px-6"
       >
-        <div className="my-1.5 h-4 w-32 bg-muted motion-safe:animate-pulse" />
+        <div className="h-4 w-32 bg-muted motion-safe:animate-pulse" />
       </div>
       <ListSkeleton label={label} rows={rows} />
     </div>
@@ -317,7 +319,7 @@ export function Meter({ label, used, limit, valueLabel }: MeterProps) {
         <span
           dir={valueLabel == null ? "ltr" : undefined}
           className={cn(
-            "font-mono text-xs tabular-nums",
+            "text-xs tabular-nums",
             isOver ? tone.warning : isFull ? "text-foreground" : "text-muted-foreground",
           )}
         >
@@ -352,6 +354,9 @@ interface SegmentedTabsProps<T extends string> {
   options: ReadonlyArray<{ value: T; label: string; count?: number | string }>;
 }
 
+/** The strip that holds `SegmentedTabs`. The first label starts on the same line as the rows below. */
+export const tabStrip = "border-b border-border px-2 py-2 sm:px-3";
+
 /** Compact filter tabs used above dashboard lists. */
 export function SegmentedTabs<T extends string>({
   label,
@@ -385,7 +390,7 @@ export function SegmentedTabs<T extends string>({
             />
             {option.label}
             {option.count !== undefined && (
-              <span className="font-mono text-xs font-normal tabular-nums">{option.count}</span>
+              <span className="text-xs font-normal tabular-nums">{option.count}</span>
             )}
           </label>
         );

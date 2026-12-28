@@ -1,6 +1,6 @@
 "use client";
 
-import { LogOut, Mail, Plus, UserMinus } from "lucide-react";
+import { LogOut, Plus, UserMinus } from "lucide-react";
 import { type FormEvent, useId, useState } from "react";
 import {
   errorMessage,
@@ -264,7 +264,7 @@ export function OrganizationMembersCard({
           <button
             type="button"
             onClick={() => setInviteOpen(true)}
-            className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
+            className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${secondaryButton}`}
           >
             <Plus className="size-3.5" aria-hidden="true" />
             {t("org.invite")}
@@ -289,7 +289,7 @@ export function OrganizationMembersCard({
                   {!canChangeRole && <RoleName role={member.role} />}
                   {member.banned && <StatusLabel status={t("org.deactivated")} toneName="danger" />}
                 </div>
-                <p className="truncate font-mono text-xs text-muted-foreground">{member.email}</p>
+                <p className="truncate text-xs text-muted-foreground">{member.email}</p>
               </div>
               <div className="flex shrink-0 items-center gap-2">
                 {canChangeRole && (
@@ -342,8 +342,7 @@ export function OrganizationMembersCard({
           >
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <Mail className="size-3.5 text-muted-foreground" aria-hidden="true" />
-                <p className="truncate font-mono text-xs text-foreground">{invitation.email}</p>
+                <p className="truncate text-sm text-foreground">{invitation.email}</p>
                 <RoleName role={invitation.role} />
                 <StatusLabel status={t("org.invitePending")} toneName="warning" />
               </div>

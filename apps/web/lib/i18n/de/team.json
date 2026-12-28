@@ -1,5 +1,4 @@
 {
-  "team.title": "Teamaktivität",
   "team.members": "Mitglieder",
   "team.note": "Der Verlauf enthält Aktionen, Secret-Namen, Umgebungen, Anzahlen und E-Mails von Mitarbeitenden. Geheime Werte erscheinen weder hier noch in Exporten.",
   "team.memberCount": "Mitglieder: {count}",

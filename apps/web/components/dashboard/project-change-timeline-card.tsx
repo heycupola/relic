@@ -183,7 +183,7 @@ export function ProjectChangeTimelineCard({
           ) : (
             <>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-5 py-2 text-xs text-muted-foreground sm:px-6">
-                <span className="font-mono tabular-nums">{formatDateTime(plan.at)}</span>
+                <span className="tabular-nums">{formatDateTime(plan.at)}</span>
                 <span>
                   {t("team.changesCount", { changed: items.length, unchanged: unchangedCount })}
                 </span>
@@ -261,9 +261,7 @@ export function ProjectChangeTimelineCard({
                               </p>
                             )}
                           </div>
-                          <span
-                            className={cn("shrink-0 font-mono text-xs lowercase", tone[meta.tone])}
-                          >
+                          <span className={cn("shrink-0 text-xs lowercase", tone[meta.tone])}>
                             {t(meta.label)}
                           </span>
                         </div>

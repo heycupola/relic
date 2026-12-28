@@ -14,7 +14,6 @@ import {
   type DashboardProject,
   ProjectsOverviewCard,
 } from "@/components/dashboard/projects-overview-card";
-import { QuickActionsCard } from "@/components/dashboard/quick-actions-card";
 import { RotationCard } from "@/components/dashboard/rotation-card";
 import { ServiceAccountsCard } from "@/components/dashboard/service-accounts-card";
 import { Dialog } from "@/components/dialog";
@@ -338,35 +337,23 @@ export default function DashboardPage() {
               </aside>
             </div>
 
-            {!showGetStarted && (
-              <>
-                <AppsCard />
-                <QuickActionsCard />
-              </>
-            )}
+            <div
+              className={`grid gap-px ${!hasPro && apiKeysData.length === 0 ? "md:grid-cols-2" : "min-[120rem]:grid-cols-2"}`}
+            >
+              <ServiceAccountsCard
+                hasPro={hasPro}
+                projects={ownedUnlocked.map((p) => ({ id: p.id, name: p.name }))}
+              />
+              <ApiKeysCard
+                apiKeys={apiKeysData}
+                projectNames={Object.fromEntries(
+                  projectsData.projects.map((p) => [String(p.id), p.name]),
+                )}
+                hasPro={hasPro}
+              />
+            </div>
 
-            <section aria-labelledby="machine-access-heading" className="flex flex-col gap-px">
-              <div className="bg-background px-5 pt-14 pb-6 sm:px-6">
-                <h2 id="machine-access-heading" className="site-heading">
-                  {t("dashboard.machine.title")}
-                </h2>
-              </div>
-              <div
-                className={`grid gap-px ${!hasPro && apiKeysData.length === 0 ? "md:grid-cols-2" : "min-[120rem]:grid-cols-2"}`}
-              >
-                <ServiceAccountsCard
-                  hasPro={hasPro}
-                  projects={ownedUnlocked.map((p) => ({ id: p.id, name: p.name }))}
-                />
-                <ApiKeysCard
-                  apiKeys={apiKeysData}
-                  projectNames={Object.fromEntries(
-                    projectsData.projects.map((p) => [String(p.id), p.name]),
-                  )}
-                  hasPro={hasPro}
-                />
-              </div>
-            </section>
+            {!showGetStarted && <AppsCard />}
           </>
         )}
       </div>

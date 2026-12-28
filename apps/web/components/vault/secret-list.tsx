@@ -82,10 +82,11 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
         <code className="block font-mono text-sm font-medium break-all text-foreground">
           {secret.key}
         </code>
-        <p className="mt-0.5 truncate font-mono text-xs leading-5 text-muted-foreground">
+        <p className="mt-0.5 truncate text-xs leading-5 text-muted-foreground">
           {[
             t(SCOPE_LABELS[secret.scope]),
-            t(VALUE_TYPE_LABELS[secret.valueType]),
+            // Text is the normal type, so only the others are named.
+            secret.valueType !== "string" && t(VALUE_TYPE_LABELS[secret.valueType]),
             folder && (folder.path || folder.name),
           ]
             .filter(Boolean)
@@ -150,7 +151,10 @@ function SecretRow({ secret, folder, projectKey, canEdit, onEdit, onDelete }: Se
 
       <div className="flex items-center justify-end gap-1 @max-2xl:col-start-2 @max-2xl:row-start-1">
         <span
-          className="text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums @2xl:min-w-20 @2xl:pe-2"
+          className={cn(
+            "text-end text-xs whitespace-nowrap text-muted-foreground tabular-nums @2xl:min-w-20",
+            canEdit && "@2xl:pe-2",
+          )}
           title={formatDateTime(secret.updatedAt)}
         >
           {formatTimeAgo(secret.updatedAt)}

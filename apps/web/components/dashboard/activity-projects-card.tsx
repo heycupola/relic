@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { ArrowRight, FolderKanban, Users } from "lucide-react";
+import { Folder } from "lucide-react";
 import Link from "next/link";
 import { useFormat } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
@@ -56,21 +56,12 @@ function ActivityProjectRow({ project }: { project: ActivityProject }) {
           focusRing,
         )}
       >
-        <span
-          className="flex size-8 shrink-0 items-center justify-center border border-border bg-muted/20"
-          aria-hidden="true"
-        >
-          <FolderKanban className="size-3.5 text-foreground/60" />
-        </span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="truncate text-sm font-medium text-foreground">{project.name}</span>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs leading-5 text-muted-foreground">
-            <span className="inline-flex items-center gap-1">
-              <Users className="size-3" aria-hidden="true" />
-              {t("team.memberCount", { count: project.memberCount })}
-            </span>
+            <span>{t("team.memberCount", { count: project.memberCount })}</span>
             {!project.isOwner && (
               <>
                 <span className="text-foreground/20" aria-hidden="true">
@@ -98,7 +89,6 @@ function ActivityProjectRow({ project }: { project: ActivityProject }) {
             <p className="mt-1 truncate text-xs text-muted-foreground/80">{project.description}</p>
           )}
         </div>
-        <ArrowRight className="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
       </Link>
     </li>
   );
@@ -119,7 +109,7 @@ export function ActivityProjectsCard({
         <ListSkeleton label={t("dashboard.section.projects")} rows={4} />
       ) : projects.length === 0 ? (
         <div className="p-5 sm:p-6">
-          <EmptyState icon={FolderKanban} title={t("team.emptyProjects")}>
+          <EmptyState icon={Folder} title={t("team.emptyProjects")}>
             {t("team.emptyProjectsText")}
           </EmptyState>
         </div>

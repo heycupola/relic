@@ -1,19 +1,19 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { FolderKanban, Search } from "lucide-react";
+import { Folder, Search } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { useFormat } from "@/lib/format";
 import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
 import {
-  CopyButton,
   DashboardCard,
   EmptyState,
   SegmentedTabs,
   StatusLabel,
   type Tone,
   dashboardInput,
+  tabStrip,
   thinScrollbar,
 } from "./primitives";
 
@@ -113,13 +113,13 @@ export function ProjectsOverviewCard({ projects }: { projects: DashboardProject[
     >
       {projects.length === 0 ? (
         <div className="p-5 sm:p-6">
-          <EmptyState icon={FolderKanban} title={t("dashboard.projects.empty")}>
+          <EmptyState icon={Folder} title={t("dashboard.projects.empty")}>
             <Trans id="dashboard.projects.emptyDescription" values={{ command }} />
           </EmptyState>
         </div>
       ) : (
         <>
-          <div className="border-b border-border px-3 py-2 sm:px-4">
+          <div className={tabStrip}>
             <SegmentedTabs
               label={t("dashboard.projects.filter")}
               value={filter}
@@ -184,7 +184,6 @@ export function ProjectsOverviewCard({ projects }: { projects: DashboardProject[
 function ProjectRow({ project, date }: { project: DashboardProject; date?: string }) {
   const { t } = useI18n();
   const meta = STATUS_META[project.status];
-  const shortId = project.id.length > 10 ? `${project.id.slice(0, 10)}…` : project.id;
   const canOpen = project.status === "shared" || (project.isOwner && project.status !== "archived");
 
   const details: string[] = [];
@@ -225,15 +224,6 @@ function ProjectRow({ project, date }: { project: DashboardProject; date?: strin
           </p>
         )}
       </div>
-      <CopyButton
-        value={project.id}
-        label={t("dashboard.projects.copyId", { name: project.name })}
-        className="relative -me-2 px-2 font-mono text-xs"
-      >
-        <span dir="ltr" className="hidden sm:inline">
-          {shortId}
-        </span>
-      </CopyButton>
     </li>
   );
 }

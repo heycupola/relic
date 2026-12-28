@@ -2,15 +2,7 @@
 
 import { api } from "@repo/backend";
 import { useAction, useMutation, useQuery } from "convex/react";
-import {
-  AlertTriangle,
-  ArrowRight,
-  Bell,
-  BellOff,
-  ExternalLink,
-  KeyRound,
-  ShieldCheck,
-} from "lucide-react";
+import { AlertTriangle, ArrowRight, Bell, BellOff, ExternalLink, KeyRound } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { BillingIntervalPicker } from "@/components/billing-interval";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -269,14 +261,12 @@ export default function SettingsPage() {
 
             <SettingsSection title={t("settings.encryption.title")}>
               <div className="space-y-1.5">
-                <p className="flex items-center gap-2 font-medium text-foreground">
-                  {hasKeys ? (
-                    <ShieldCheck className={`size-4 shrink-0 ${tone.success}`} aria-hidden="true" />
-                  ) : (
+                {!hasKeys && (
+                  <p className="flex items-center gap-2 font-medium text-foreground">
                     <KeyRound className={`size-4 shrink-0 ${tone.warning}`} aria-hidden="true" />
-                  )}
-                  {hasKeys ? t("settings.encryption.ready") : t("settings.encryption.notReady")}
-                </p>
+                    {t("settings.encryption.notReady")}
+                  </p>
+                )}
                 <p className="text-pretty">
                   {hasKeys
                     ? keysDate

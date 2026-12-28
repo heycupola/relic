@@ -1,5 +1,4 @@
 {
-  "team.title": "Aktivita týmu",
   "team.members": "Členové",
   "team.note": "Historie obsahuje akce, názvy tajemství, prostředí, počty a e-maily spolupracovníků. Tajné hodnoty se tu ani v exportech nikdy neobjeví.",
   "team.memberCount": "Členové: {count}",

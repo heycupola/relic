@@ -2,7 +2,7 @@
 
 import { cn } from "@repo/ui/lib/utils";
 import {
-  Activity,
+  History,
   Building2,
   Archive,
   Bot,
@@ -33,7 +33,7 @@ import {
   DashboardCard,
   EmptyState,
   SegmentedTabs,
-  type Tone,
+  tabStrip,
   thinScrollbar,
   tone,
 } from "./primitives";
@@ -89,7 +89,8 @@ export interface Described {
   subject?: string;
   countLabel?: string;
   icon: LucideIcon;
-  tone: Tone;
+  /** Something was deleted, removed or revoked. */
+  isRemoval?: boolean;
   category: Exclude<Category, "all">;
 }
 
@@ -116,7 +117,6 @@ export function describe(
         text: t("dashboard.activity.secretCreated"),
         subject: m.key,
         icon: Plus,
-        tone: "success",
         category: "secrets",
       };
     case "secret.updated":
@@ -124,7 +124,6 @@ export function describe(
         text: t("dashboard.activity.secretUpdated"),
         subject: m.newKey ?? m.key,
         icon: Pencil,
-        tone: "warning",
         category: "secrets",
       };
     case "secret.deleted":
@@ -132,7 +131,7 @@ export function describe(
         text: t("dashboard.activity.secretDeleted"),
         subject: m.key,
         icon: Trash2,
-        tone: "danger",
+        isRemoval: true,
         category: "secrets",
       };
     case "secret.restored":
@@ -151,7 +150,6 @@ export function describe(
             ),
         subject: m.key,
         icon: RotateCcw,
-        tone: "success",
         category: "secrets",
       };
     case "rotation.policy_updated":
@@ -161,7 +159,6 @@ export function describe(
           : t("dashboard.activity.rotationCleared"),
         subject: m.key,
         icon: RefreshCw,
-        tone: "info",
         category: "secrets",
       };
     case "secret.exported":
@@ -172,7 +169,6 @@ export function describe(
           ? t("dashboard.activity.itemCount", { count: m.exportCount })
           : undefined,
         icon: FileDown,
-        tone: "accent",
         category: "secrets",
       };
     case "secrets.pushed": {
@@ -191,7 +187,6 @@ export function describe(
           ? t("dashboard.activity.itemCount", { count: m.exportCount })
           : undefined,
         icon: Upload,
-        tone: "accent",
         category: "secrets",
       };
     }
@@ -202,7 +197,6 @@ export function describe(
           ? t("dashboard.activity.secretCount", { count: m.affectedValueCount })
           : undefined,
         icon: Layers,
-        tone: "warning",
         category: "secrets",
       };
     case "secrets.bulk_deleted":
@@ -212,7 +206,7 @@ export function describe(
           ? t("dashboard.activity.secretCount", { count: m.deleteCount })
           : undefined,
         icon: Trash2,
-        tone: "danger",
+        isRemoval: true,
         category: "secrets",
       };
     case "share.added":
@@ -220,7 +214,6 @@ export function describe(
         text: t("dashboard.activity.collaboratorAdded"),
         subject: m.sharedUserEmail,
         icon: UserPlus,
-        tone: "info",
         category: "team",
       };
     case "share.revoked":
@@ -228,7 +221,7 @@ export function describe(
         text: t("dashboard.activity.collaboratorRemoved"),
         subject: m.sharedUserEmail,
         icon: UserMinus,
-        tone: "danger",
+        isRemoval: true,
         category: "team",
       };
     case "share.role_updated":
@@ -236,56 +229,48 @@ export function describe(
         text: t("dashboard.activity.roleUpdated"),
         subject: m.sharedUserEmail,
         icon: Pencil,
-        tone: "warning",
         category: "team",
       };
     case "share.key_updated":
       return {
         text: t("dashboard.activity.collaboratorKeyUpdated"),
         icon: Key,
-        tone: "warning",
         category: "team",
       };
     case "project.created":
       return {
         text: t("dashboard.activity.projectCreated"),
         icon: Plus,
-        tone: "success",
         category: "projects",
       };
     case "project.updated":
       return {
         text: t("dashboard.activity.projectUpdated"),
         icon: Pencil,
-        tone: "warning",
         category: "projects",
       };
     case "project.moved_to_organization":
       return {
         text: t("dashboard.activity.projectMoved"),
         icon: Building2,
-        tone: "info",
         category: "projects",
       };
     case "project.transferred":
       return {
         text: t("dashboard.activity.projectTransferred"),
         icon: Users,
-        tone: "warning",
         category: "projects",
       };
     case "project.archived":
       return {
         text: t("dashboard.activity.projectArchived"),
         icon: Archive,
-        tone: "muted",
         category: "projects",
       };
     case "project.unarchived":
       return {
         text: t("dashboard.activity.projectRestored"),
         icon: Archive,
-        tone: "success",
         category: "projects",
       };
     case "project.key_rotated":
@@ -293,21 +278,18 @@ export function describe(
       return {
         text: t("dashboard.activity.keysRotated"),
         icon: Key,
-        tone: "warning",
         category: "projects",
       };
     case "environment.created":
       return {
         text: t("dashboard.activity.environmentCreated"),
         icon: Plus,
-        tone: "success",
         category: "projects",
       };
     case "environment.updated":
       return {
         text: t("dashboard.activity.environmentUpdated"),
         icon: Pencil,
-        tone: "warning",
         category: "projects",
       };
     case "environment.deleted":
@@ -315,7 +297,7 @@ export function describe(
         text: t("dashboard.activity.environmentDeleted"),
         subject: m.environmentName,
         icon: Trash2,
-        tone: "danger",
+        isRemoval: true,
         category: "projects",
       };
     case "folder.created":
@@ -323,7 +305,6 @@ export function describe(
         text: t("dashboard.activity.folderCreated"),
         subject: m.folderName && `${m.folderName}/`,
         icon: FolderPlus,
-        tone: "success",
         category: "projects",
       };
     case "folder.updated":
@@ -331,7 +312,6 @@ export function describe(
         text: t("dashboard.activity.folderUpdated"),
         subject: m.folderName && `${m.folderName}/`,
         icon: Pencil,
-        tone: "warning",
         category: "projects",
       };
     case "folder.deleted":
@@ -339,7 +319,7 @@ export function describe(
         text: t("dashboard.activity.folderDeleted"),
         subject: m.folderName && `${m.folderName}/`,
         icon: Trash2,
-        tone: "danger",
+        isRemoval: true,
         category: "projects",
       };
     case "apikey.created":
@@ -347,7 +327,6 @@ export function describe(
         text: t("dashboard.activity.apiKeyCreated"),
         subject: prefix(m.apiKeyPrefix),
         icon: KeyRound,
-        tone: "success",
         category: "access",
       };
     case "apikey.revoked":
@@ -355,7 +334,7 @@ export function describe(
         text: t("dashboard.activity.apiKeyRevoked"),
         subject: prefix(m.apiKeyPrefix),
         icon: KeyRound,
-        tone: "danger",
+        isRemoval: true,
         category: "access",
       };
     case "serviceaccount.created":
@@ -363,7 +342,6 @@ export function describe(
         text: t("dashboard.activity.serviceAccountCreated"),
         subject: prefix(m.apiKeyPrefix),
         icon: Bot,
-        tone: "success",
         category: "access",
       };
     case "serviceaccount.revoked":
@@ -371,7 +349,7 @@ export function describe(
         text: t("dashboard.activity.serviceAccountRevoked"),
         subject: prefix(m.apiKeyPrefix),
         icon: Bot,
-        tone: "danger",
+        isRemoval: true,
         category: "access",
       };
     case "serviceaccount.oidc_updated":
@@ -379,43 +357,38 @@ export function describe(
         text: t("dashboard.activity.oidcUpdated"),
         subject: prefix(m.apiKeyPrefix),
         icon: Shield,
-        tone: "accent",
         category: "access",
       };
     case "user.keys_created":
       return {
         text: t("dashboard.activity.keysCreated"),
         icon: Key,
-        tone: "success",
         category: "access",
       };
     case "user.password_changed":
       return {
         text: t("dashboard.activity.passwordChanged"),
         icon: Key,
-        tone: "warning",
         category: "access",
       };
     case "account.deleted":
       return {
         text: t("dashboard.activity.accountDeleted"),
         icon: UserX,
-        tone: "danger",
+        isRemoval: true,
         category: "access",
       };
     case "onboarding.completed":
       return {
         text: t("dashboard.activity.onboardingCompleted"),
         icon: Check,
-        tone: "success",
         category: "access",
       };
     default: {
       const text = log.action.replace(/[._]/g, " ");
       return {
         text: text.charAt(0).toUpperCase() + text.slice(1),
-        icon: Activity,
-        tone: "muted",
+        icon: History,
         category: "projects",
       };
     }
@@ -489,13 +462,13 @@ export function ActivityLogsCard({
     >
       {logs.length === 0 ? (
         <div className="flex flex-1 items-center justify-center p-5 sm:p-6">
-          <EmptyState icon={Activity} title={emptyTitle ?? t("dashboard.activity.empty")}>
+          <EmptyState icon={History} title={emptyTitle ?? t("dashboard.activity.empty")}>
             {emptyDescription ?? t("dashboard.activity.emptyDescription")}
           </EmptyState>
         </div>
       ) : (
         <>
-          <div className="border-b border-border px-3 py-2 sm:px-4">
+          <div className={tabStrip}>
             <SegmentedTabs
               label={t("dashboard.activity.filter")}
               value={category}
@@ -530,7 +503,7 @@ export function ActivityLogsCard({
                   aria-label={group.label}
                   className="not-first:border-t not-first:border-border"
                 >
-                  <h3 className="sticky top-0 z-10 border-b border-border bg-card px-5 py-2 font-mono text-xs text-muted-foreground sm:px-6">
+                  <h3 className="sticky top-0 z-10 border-b border-border bg-card px-5 py-2 text-xs text-muted-foreground sm:px-6">
                     {group.label}
                   </h3>
                   <ul className="divide-y divide-border">
@@ -577,24 +550,25 @@ function ActivityRow({
   const Icon = d.icon;
   const context = contextOf(log);
   const isRecent = Date.now() - log.timestamp < DAY_MS;
-  const detail = d.subject ?? d.countLabel;
 
   return (
     <li className="flex items-start gap-3 px-5 py-3 transition-colors hover:bg-muted/30 sm:px-6">
-      <Icon className={cn("mt-0.5 size-4 shrink-0", tone[d.tone])} aria-hidden="true" />
+      <Icon
+        className={cn("mt-0.5 size-4 shrink-0", d.isRemoval ? tone.danger : tone.muted)}
+        aria-hidden="true"
+      />
       <div className="min-w-0 flex-1 space-y-1">
         <p className="text-sm wrap-anywhere text-foreground">
           {d.text}
-          {detail && (
+          {d.subject ? (
             <>
               {" "}
-              <code
-                dir={d.subject ? "ltr" : undefined}
-                className="font-mono text-xs text-foreground/70"
-              >
-                {detail}
+              <code dir="ltr" className="font-mono text-xs text-foreground/70">
+                {d.subject}
               </code>
             </>
+          ) : (
+            d.countLabel && <span className="text-muted-foreground"> · {d.countLabel}</span>
           )}
         </p>
         {(context || log.actorLabel) && (
@@ -608,7 +582,7 @@ function ActivityRow({
       <time
         dateTime={new Date(log.timestamp).toISOString()}
         title={format.formatDateTime(log.timestamp)}
-        className="shrink-0 font-mono text-xs leading-5 tabular-nums text-muted-foreground"
+        className="shrink-0 text-xs leading-5 tabular-nums text-muted-foreground"
       >
         {isRecent ? format.formatTimeAgo(log.timestamp) : format.formatClockTime(log.timestamp)}
       </time>

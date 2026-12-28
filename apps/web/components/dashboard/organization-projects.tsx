@@ -1,6 +1,6 @@
 "use client";
 
-import { FolderKanban, FolderInput } from "lucide-react";
+import { Folder, FolderInput } from "lucide-react";
 import Link from "next/link";
 import { type FormEvent, useId, useState } from "react";
 import type { RunAction } from "@/components/dashboard/organization-members";
@@ -153,7 +153,7 @@ export function OrganizationProjectsCard({
       bodyClassName={data.projects.length > 0 ? "p-0 sm:p-0" : undefined}
     >
       {data.projects.length === 0 ? (
-        <EmptyState icon={FolderKanban} title={t("dashboard.projects.empty")}>
+        <EmptyState icon={Folder} title={t("dashboard.projects.empty")}>
           <Trans
             id="org.noProjectsText"
             values={{
