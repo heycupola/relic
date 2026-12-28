@@ -69,6 +69,11 @@ Click **+** or press **⌘N** in your vault, then choose a **Kind**: an API key,
 
 See [Personal vault](/guides/personal-vault) for what each kind is for and how to use an item in development.
 
+<Frame caption="New Credential sends the value to the Relic CLI over stdin. The app never stores it.">
+  <img className="block dark:hidden" src="/assets/desktop-add-light.png" alt="New Credential form with a masked API key" />
+  <img className="hidden dark:block" src="/assets/desktop-add-dark.png" alt="New Credential form with a masked API key" />
+</Frame>
+
 ## Show and copy a secret
 
 Select an environment or a folder in the sidebar, then a secret in the list. Its value stays hidden until you ask for it.
@@ -277,10 +282,6 @@ These work in the window:
 **Clear the clipboard after saving a pasted value** clears what you pasted into a value field once it is saved.
 
 **Share anonymous usage data from the Relic CLI** is the CLI's own [telemetry](/configuration/telemetry) setting, for what you run in Terminal. Commands that the app runs are never counted.
-
-<Frame caption="New Credential sends the value to the Relic CLI over stdin. The app never stores it.">
-  <img src="/assets/desktop-add.png" alt="New Credential form with a generated API key" />
-</Frame>
 
 ## Approve agent requests
 
