@@ -11,7 +11,7 @@ import { createAuthOptions } from "../convex/auth";
 import authSchema from "../convex/betterAuth/schema";
 import { getSiteUrl } from "../convex/lib/site";
 import schema from "../convex/schema";
-import { betterAuthModules, modules } from "./setup";
+import { betterAuthModules, listEmails, modules } from "./setup";
 
 // Only the positive test supplies device verification results. All other calls use
 // the real verifiers, including invalid assertions. Never load testUtils in production.
@@ -405,6 +405,10 @@ describe("passkeys", () => {
       });
       expect(await auth.api.listPasskeys({ headers: asAlice })).toEqual([]);
       expect(await listBob()).toHaveLength(1);
+    });
+    expect((await listEmails(t)).at(-1)).toMatchObject({
+      to: "alice@example.com",
+      data: { kind: "passkey-changed", change: "removed", name: "Work laptop" },
     });
   });
 

@@ -51,6 +51,7 @@ import {
   PLANS,
   paidSharesFor,
 } from "./lib/plans";
+import { queueEmail } from "./lib/notify";
 import { checkRateLimit } from "./lib/rateLimit";
 import { EmailKind, ErrorSeverity } from "./lib/types";
 import { createCheckoutUrlSafely } from "./project";
@@ -113,6 +114,21 @@ async function assertNotGrantedByOrganization(
       severity: ErrorSeverity.Medium,
     });
   }
+}
+
+async function notifyRemoved(
+  ctx: MutationCtx,
+  project: Doc<"project">,
+  removed: User | null,
+  actorId: string,
+) {
+  if (removed?._id === actorId) return;
+  const actor = await findUser(ctx, actorId);
+  await queueEmail(ctx, removed, {
+    kind: EmailKind.AccessRemoved,
+    actorName: actor?.name || actor?.email,
+    projectName: project.name,
+  });
 }
 
 async function revokeAndCount(ctx: MutationCtx, share: Doc<"projectShare">) {
@@ -341,6 +357,8 @@ export const _shareProject = internalMutation({
         userName: target.name || "there",
         projectName: project.name,
         ownerName: owner.name || "someone",
+        projectId: project._id,
+        role: args.role,
       },
     });
 
@@ -401,6 +419,7 @@ export const _revokeShare = internalMutation({
         keyRotated: false,
       },
     });
+    await notifyRemoved(ctx, project, revokedUser, userId);
     if (project.organizationId === undefined) await requestUsageSync(ctx, userId);
 
     log.info("Share revoked", { shareId, projectId: share.projectId, userId });
@@ -683,6 +702,7 @@ export const _revokeShareWithRotation = internalMutation({
         historyPurged: rotation.historyPurged,
       },
     });
+    await notifyRemoved(ctx, project, revokedUser, args.userId);
     if (project.organizationId === undefined) await requestUsageSync(ctx, args.userId);
 
     log.info("Share revoked with key rotation", {

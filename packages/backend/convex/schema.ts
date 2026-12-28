@@ -56,7 +56,8 @@ export default defineSchema({
     .index("by_project", ["projectId"])
     .index("by_project_revoked", ["projectId", "revokedAt"])
     .index("by_hashedToken", ["hashedToken"])
-    .index("by_createdBy", ["createdBy"]),
+    .index("by_createdBy", ["createdBy"])
+    .index("by_expiresAt", ["expiresAt"]),
   project: defineTable({
     name: v.string(),
     slug: v.string(),
@@ -301,6 +302,7 @@ export default defineSchema({
     createdAt: v.number(),
   })
     .index("by_user", ["userId"])
+    .index("by_expiresAt", ["expiresAt"])
     .index("by_hashedKey", ["hashedKey"]),
   onboarding: defineTable({
     userId: v.string(),
@@ -369,7 +371,9 @@ export default defineSchema({
     trialEndsAt: v.optional(v.number()),
     freeEndNoticeSentAt: v.optional(v.number()),
     updatedAt: v.number(),
-  }).index("by_user", ["userId"]),
+  })
+    .index("by_user", ["userId"])
+    .index("by_trialEndsAt", ["trialEndsAt"]),
   billingSync: defineTable({
     userId: v.string(),
     dirty: v.boolean(),
@@ -392,6 +396,14 @@ export default defineSchema({
     lastSentAt: v.optional(v.number()),
     createdAt: v.number(),
   }).index("by_user", ["userId"]),
+  // One-time notices a person already got, such as the reminder for one trial.
+  emailNotice: defineTable({
+    userId: v.string(),
+    key: v.string(),
+    sentAt: v.number(),
+  })
+    .index("by_user_key", ["userId", "key"])
+    .index("by_sentAt", ["sentAt"]),
   // The account `userId` lets the account with this verified email find it by email.
   // `email` is stored in lowercase, whether or not an account has it.
   allowedKeyLookup: defineTable({

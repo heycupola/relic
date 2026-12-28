@@ -237,11 +237,11 @@ http.route({
 
     if (
       payload.type === "email.delivered" &&
-      emailKind !== EmailKind.AccountDeleted &&
-      emailKind !== EmailKind.OrganizationInvitation &&
-      emailKind !== EmailKind.FreePlanEnding &&
-      emailKind !== EmailKind.RotationDigest &&
-      emailKind !== EmailKind.ProtectedEnvironmentOverride
+      (emailKind === EmailKind.AccessRestricted ||
+        emailKind === EmailKind.CollaboratorAdded ||
+        emailKind === EmailKind.GracePeriodStarted ||
+        emailKind === EmailKind.PlanUpgraded ||
+        emailKind === EmailKind.Welcome)
     ) {
       await ctx.runMutation(internal.user._handleEmailDelivered, {
         userId: userId as BetterAuthId<"user">,

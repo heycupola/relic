@@ -1,0 +1,59 @@
+---
+title: Emails
+description: Which emails Relic sends, when, and to whom.
+---
+
+Relic emails you about access, your account, and your plan. No email has a secret value in it. The names of projects, environments, and API keys can appear, and the names of secrets in access requests and in the rotation digest.
+
+Emails come from `notifications@withrelic.com`. The welcome email and the setup reminder come from `can@withrelic.com`. Relic never asks for your master password in an email.
+
+## Access
+
+| Email                         | When                                                                                       | To                                                                             |
+| ----------------------------- | ------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------ |
+| Project shared                | Someone adds you to a project                                                              | The new collaborator                                                           |
+| Environment shared            | Someone [shares an environment](/guides/environment-sharing) with you. A refresh sends none | The recipient                                                                  |
+| Access request                | Someone [asks for temporary access](/guides/temporary-access) or for a protected environment | The project owner. When the owner asks, up to 10 members of the project        |
+| Request decided               | A request is approved, denied, or revoked                                                  | The requester                                                                  |
+| Access removed                | You are removed from a project, an environment share, or an organization                   | The person who lost access. Leaving on your own sends none                      |
+| Project key needs a rotation  | Someone who could open an organization's project leaves or is deactivated                  | The project owner, one email for all their projects                            |
+| Project is yours              | Its owner deleted their account                                                            | The new owner                                                                  |
+| Break-glass override          | Someone opens a [protected environment](/guides/protected-environments) without approval  | The project owners                                                             |
+
+## Organizations
+
+| Email                 | When                                                                                          | To                                 |
+| --------------------- | --------------------------------------------------------------------------------------------- | ---------------------------------- |
+| Invitation            | An admin invites someone                                                                      | The invited address                |
+| Invitation accepted   | The person joins                                                                              | The admin who invited them         |
+| Audit webhook failing | An [audit webhook](/configuration/audit-logs) misses an event after 5 attempts. At most once a day | The person who set the webhook up |
+
+## Account
+
+| Email                    | When                                                                                          | To                                    |
+| ------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------- |
+| Welcome                  | You create an account                                                                         | You                                   |
+| Setup reminder           | You have no master password three days after signing up. Sent once                             | You                                   |
+| Master password changed  | The password or your encryption keys change                                                   | You                                   |
+| Passkey added or removed | A passkey changes                                                                             | You                                   |
+| Terminal signed in       | You approve `relic login`                                                                     | You                                   |
+| New API key              | You create one                                                                                | You                                   |
+| New service account      | Someone creates one                                                                           | Its creator and the project owner     |
+| Credentials expire       | An API key or a service account has 7 days left. Ones made for a week or less send none       | The key's owner, or the project owner |
+| Rotation digest          | Every Monday, when secrets are overdue. You [turn it on](/guides/rotation) yourself           | You                                   |
+| Account deleted          | You delete your account                                                                       | You                                   |
+
+## Plans
+
+Emails about Pro go to you. Emails about Team go to the admins of the organization.
+
+| Email                 | When                                                                              |
+| --------------------- | --------------------------------------------------------------------------------- |
+| Plan or trial started | Pro or Team starts                                                                |
+| Trial ends soon       | Two days before the first charge. A trial that you cancelled sends none           |
+| Trial ended           | The trial ended without a paid plan                                               |
+| Plan ended            | You cancelled, or a payment failed. The email says which, and what happens after 7 days |
+| Read-only soon        | Two days before those 7 days are over                                             |
+| Read-only             | The 7 days after Pro are over                                                     |
+
+Reminders go out once a day, at 13:00 UTC.

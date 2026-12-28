@@ -14,6 +14,8 @@ import {
   listOrganizationMembers,
 } from "./organizations";
 import { createLogger } from "./logger";
+import { queueEmail } from "./notify";
+import { EmailKind } from "./types";
 
 const log = createLogger("deprovisioning");
 
@@ -120,16 +122,31 @@ export async function transferProject(
   });
 }
 
+type QueuedRotation = { ownerId: string; projectName: string; isNewOwner: boolean };
+
+/** One email per owner, however many of their projects the person could open. */
+async function notifyOwners(ctx: MutationCtx, rotations: QueuedRotation[], removedEmail?: string) {
+  for (const ownerId of new Set(rotations.map((rotation) => rotation.ownerId))) {
+    await queueEmail(ctx, await findUser(ctx, ownerId), {
+      kind: EmailKind.KeyRotationNeeded,
+      removedEmail,
+      projects: rotations
+        .filter((rotation) => rotation.ownerId === ownerId)
+        .map(({ projectName, isNewOwner }) => ({ name: projectName, isNewOwner })),
+    });
+  }
+}
+
 /** Hands over the organization projects a leaving user holds. Returns the rotations queued. */
 async function transferHeldProjects(
   ctx: MutationCtx,
   user: RevokedUser & { organizationId?: string },
-): Promise<number> {
+): Promise<QueuedRotation[]> {
   const held = await ctx.db
     .query("project")
     .withIndex("by_owner", (q) => q.eq("ownerId", user.userId))
     .collect();
-  let queued = 0;
+  const queued: QueuedRotation[] = [];
   for (const project of held) {
     if (project.organizationId === undefined) continue;
     if (user.organizationId !== undefined && project.organizationId !== user.organizationId) {
@@ -144,7 +161,9 @@ async function transferHeldProjects(
       continue;
     }
     await transferProject(ctx, project, successor, user);
-    if (await queueRotation(ctx, { _id: project._id, ownerId: successor.userId }, user)) queued++;
+    if (await queueRotation(ctx, { _id: project._id, ownerId: successor.userId }, user)) {
+      queued.push({ ownerId: successor.userId, projectName: project.name, isNewOwner: true });
+    }
   }
   return queued;
 }
@@ -168,7 +187,7 @@ export async function revokeUserProjectAccess(
 ): Promise<DeprovisionResult> {
   const now = Date.now();
   const { organizationId } = args;
-  let pendingRotations = await transferHeldProjects(ctx, args);
+  const rotations = await transferHeldProjects(ctx, args);
 
   const memberIds =
     organizationId === undefined
@@ -224,8 +243,16 @@ export async function revokeUserProjectAccess(
     const remaining = (await listActiveSharesByProject(ctx, projectId)).length;
     await ctx.db.patch(projectId, { shareUsageCount: remaining });
     if (project.organizationId === undefined) await requestUsageSync(ctx, project.ownerId);
-    if (await queueRotation(ctx, project, args, projectShares[0]?._id)) pendingRotations++;
+    if (await queueRotation(ctx, project, args, projectShares[0]?._id)) {
+      rotations.push({
+        ownerId: project.ownerId,
+        projectName: project.name,
+        isNewOwner: false,
+      });
+    }
   }
+  await notifyOwners(ctx, rotations, args.email);
+  const pendingRotations = rotations.length;
 
   const apiKeys = await ctx.db
     .query("apiKey")

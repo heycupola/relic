@@ -5,6 +5,7 @@ import { internalMutation, internalQuery } from "./_generated/server";
 import { canManageProject, getProjectRole } from "./lib/access";
 import { betterAuthAdapter, type BetterAuthWhere } from "./lib/betterAuthStore";
 import {
+  findUser,
   listActiveOrganizationProjects,
   listActiveSharesByProject,
   listActiveSharesByUser,
@@ -14,6 +15,7 @@ import { parseProviderDomains, verifyDomainOwnership } from "./lib/domainVerific
 import { createError, ErrorCode, permissionError } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedAction, protectedQuery } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import {
   findOrganizationPlan,
   getOrganizationPlanState,
@@ -588,10 +590,30 @@ export const _queueInvitationEmail = internalMutation({
   },
 });
 
+export const _notifyInvitationAccepted = internalMutation({
+  args: {
+    inviterId: v.string(),
+    memberName: v.string(),
+    memberEmail: v.string(),
+    organizationId: v.string(),
+    organizationName: v.string(),
+    role: v.string(),
+  },
+  returns: v.null(),
+  handler: async (ctx, { inviterId, ...data }) => {
+    await queueEmail(ctx, await findUser(ctx, inviterId), {
+      kind: EmailKind.InvitationAccepted,
+      ...data,
+    });
+    return null;
+  },
+});
+
 export const _handleMemberRemoved = internalMutation({
   args: {
     userId: v.string(),
     organizationId: v.string(),
+    /** Empty when the person left on their own, who needs no email about it. */
     organizationName: v.string(),
     email: v.optional(v.string()),
   },
@@ -606,6 +628,12 @@ export const _handleMemberRemoved = internalMutation({
       organizationId: args.organizationId,
       organizationName: args.organizationName,
     });
+    if (args.organizationName) {
+      await queueEmail(ctx, await findUser(ctx, args.userId), {
+        kind: EmailKind.AccessRemoved,
+        organizationName: args.organizationName,
+      });
+    }
     return await revokeUserProjectAccess(ctx, {
       userId: args.userId,
       email: args.email,

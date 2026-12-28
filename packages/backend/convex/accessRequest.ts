@@ -36,6 +36,7 @@ import {
   findActiveShare,
   findUser,
   insertActionLog,
+  listActiveSharesByProject,
   listActiveSharesByUser,
   loadUser,
   type User,
@@ -51,6 +52,7 @@ import {
 import { generateSlug } from "./lib/helpers";
 import { createLogger } from "./lib/logger";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import { isEnvironmentProtected, projectOwnerIds, requestKind } from "./lib/protectedEnvironment";
 import { checkRateLimit } from "./lib/rateLimit";
 import {
@@ -66,6 +68,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const SYSTEM_ACTOR = "system";
 const MAX_LISTED_MISSING_KEYS = 5;
 const CASCADE_DEFAULT_LIMIT = 500;
+const MAX_NOTIFIED_REVIEWERS = 10;
 
 const BASE64 = /^[A-Za-z0-9+/]+={0,2}$/;
 // @repo/crypto wrapAESKeyWithRSA: RSA-OAEP-2048 over a raw AES-256 key is 256 bytes of base64.
@@ -197,6 +200,56 @@ async function loadRequestAsReviewer(
     permissionError(`${action}; only the project owner can`, ErrorSeverity.Medium);
   }
   requestNotFound();
+}
+
+/** The owner reviews requests. An owner's own protected read needs one of the other members. */
+async function notifyReviewers(
+  ctx: ProtectedMutationCtx,
+  project: Doc<"project">,
+  request: AccessRequest,
+  requester: User,
+) {
+  const reviewerIds =
+    project.ownerId !== request.requesterId
+      ? projectOwnerIds(project)
+      : (await listActiveSharesByProject(ctx, project._id))
+          .slice(0, MAX_NOTIFIED_REVIEWERS)
+          .map((share) => share.userId);
+  for (const reviewerId of reviewerIds) {
+    await queueEmail(ctx, await findUser(ctx, reviewerId), {
+      kind: EmailKind.AccessRequested,
+      requestId: request._id,
+      projectName: project.name,
+      environmentName: request.environmentName,
+      folderName: request.folderName,
+      requesterName: requester.name || requester.email,
+      requesterEmail: requester.email,
+      keys: request.keys,
+      durationMs: request.requestedDurationMs,
+      reason: request.reason,
+    });
+  }
+}
+
+async function notifyRequester(
+  ctx: ProtectedMutationCtx,
+  project: Doc<"project">,
+  request: AccessRequest,
+  decision: "approved" | "denied" | "revoked",
+  expiresAt?: number,
+) {
+  const decider = await findUser(ctx, ctx.userId);
+  await queueEmail(ctx, await findUser(ctx, request.requesterId), {
+    kind: EmailKind.AccessDecided,
+    requestId: request._id,
+    projectName: project.name,
+    environmentName: request.environmentName,
+    folderName: request.folderName,
+    decision,
+    deciderName: decider?.name || decider?.email || "A project member",
+    isProtectedRead: requestKind(request) === "protected_read",
+    expiresAt,
+  });
 }
 
 async function isActiveMember(
@@ -852,7 +905,9 @@ export const create = protectedMutation({
       keyCount: keys.length,
       kind,
     });
-    return toSummary((await ctx.db.get(id))!, now);
+    const request = (await ctx.db.get(id))!;
+    await notifyReviewers(ctx, project, request, requester);
+    return toSummary(request, now);
   },
 });
 
@@ -1010,6 +1065,7 @@ export const createOverride = protectedMutation({
         data: {
           kind: EmailKind.ProtectedEnvironmentOverride,
           userName: owner.name || "there",
+          projectId: project._id,
           projectName: project.name,
           environmentName: location.environment.name,
           folderName: location.folder?.name,
@@ -1382,6 +1438,8 @@ export const approve = protectedMutation({
       { folderId, folderName: source.folder?.name, grantExpiresAt: expiresAt },
     );
 
+    await notifyRequester(ctx, project, request, "approved", expiresAt);
+
     log.info("Access request approved", {
       requestId: request._id,
       projectId: project._id,
@@ -1495,6 +1553,8 @@ export const approveProtectedRead = protectedMutation({
       },
     );
 
+    await notifyRequester(ctx, project, request, "approved", expiresAt);
+
     log.info("Protected environment access approved", {
       requestId: request._id,
       projectId: project._id,
@@ -1534,6 +1594,7 @@ export const deny = protectedMutation({
       request.environmentId,
       { reason: "denied" },
     );
+    await notifyRequester(ctx, project, request, "denied");
     log.info("Access request denied", { requestId: request._id });
     return { status: "denied" as const };
   },
@@ -1592,6 +1653,7 @@ export const revoke = protectedMutation({
         request.environmentId,
         { reason: status },
       );
+      if (status !== "cancelled") await notifyRequester(ctx, project, request, status);
     }
     log.info("Access request closed", { requestId: request._id, status });
     return { status };

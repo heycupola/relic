@@ -104,6 +104,7 @@
           "configuration/session",
           "configuration/telemetry",
           "configuration/audit-logs",
+          "configuration/emails",
           "configuration/keybindings",
           "configuration/themes"
         ]

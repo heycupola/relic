@@ -16,10 +16,11 @@ import {
 } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import { hasPaidOrganization } from "./lib/organizations";
 import { checkRateLimit } from "./lib/rateLimit";
 import type { ProtectedMutationCtx, ProtectedQueryCtx } from "./lib/types";
-import { ApiKeyScope, ErrorSeverity, hasScopes, validateScopes } from "./lib/types";
+import { ApiKeyScope, EmailKind, ErrorSeverity, hasScopes, validateScopes } from "./lib/types";
 
 const log = createLogger("apiKey");
 
@@ -148,6 +149,16 @@ export const createApiKey = protectedMutation({
       metadata: {
         apiKeyPrefix: prefix,
       },
+    });
+
+    const project = args.projectId ? await ctx.db.get(args.projectId) : null;
+    await queueEmail(ctx, currentUser, {
+      kind: EmailKind.CredentialCreated,
+      type: "api-key",
+      name: args.name.trim(),
+      projectName: project?.name,
+      expiresAt: args.expiresAt,
+      createdAt: now,
     });
 
     log.info("API key created", { userId: ctx.userId, prefix });

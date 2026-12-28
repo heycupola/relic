@@ -27,12 +27,13 @@ import {
   MAX_REQUESTS_PER_REQUESTER_PER_DAY,
 } from "../convex/lib/accessRequestSchema";
 import { ErrorCode } from "../convex/lib/errors";
-import { SecretValueType } from "../convex/lib/types";
+import { EmailKind, SecretValueType } from "../convex/lib/types";
 import schema from "../convex/schema";
 import {
   betterAuthModules,
   expectConvexError,
   getTestUsers,
+  listEmails,
   mockBilling,
   modules,
   randomString,
@@ -722,6 +723,17 @@ describe("Access requests", () => {
 
       const row = await loadRow(denied.id);
       expect(row?.events.map((event) => event.type)).toEqual(["requested", "denied"]);
+
+      // One email for each step, to the person who has to know about it.
+      const emails = await listEmails(t);
+      expect(emails.map(({ to, data }) => ({ to, kind: data.kind }))).toEqual([
+        { to: alice.email, kind: EmailKind.AccessRequested },
+        { to: bob.email, kind: EmailKind.AccessDecided },
+        { to: alice.email, kind: EmailKind.AccessRequested },
+        { to: bob.email, kind: EmailKind.AccessDecided },
+      ]);
+      expect(emails[1]?.data).toMatchObject({ decision: "approved", isProtectedRead: false });
+      expect(emails[3]?.data).toMatchObject({ decision: "denied" });
     });
 
     test("pending requests expire", async () => {

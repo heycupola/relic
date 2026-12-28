@@ -16,6 +16,7 @@ import {
   betterAuthModules,
   expectConvexError,
   getTestUsers,
+  listEmails,
   mockBilling,
   modules,
   setPlan,
@@ -544,6 +545,10 @@ describe("Project Sharing", () => {
       );
 
       await owner.asUser.action(api.projectShare.revokeShare, { shareId: projectShare.id });
+      expect((await listEmails(t)).slice(-2)).toMatchObject([
+        { to: collaborator.email, data: { kind: "collaborator-added" } },
+        { to: collaborator.email, data: { kind: "access-removed" } },
+      ]);
 
       await expectConvexError(
         () => owner.asUser.action(api.projectShare.revokeShare, { shareId: projectShare.id }),

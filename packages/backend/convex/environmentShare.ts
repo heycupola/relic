@@ -21,8 +21,9 @@ import {
 import { createError, ErrorCode, notFoundError, permissionError } from "./lib/errors";
 import { generateSlug, unknownRecipientMessage } from "./lib/helpers";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import { checkRateLimit } from "./lib/rateLimit";
-import type { ProtectedMutationCtx } from "./lib/types";
+import { EmailKind, type ProtectedMutationCtx } from "./lib/types";
 import { RSA_WRAPPED_AES_KEY } from "./lib/vaultSchema";
 
 const MAX_KEYS = 100;
@@ -341,6 +342,18 @@ export const publish = protectedMutation({
       action: current ? "share.key_updated" : "share.added",
       metadata: { reason: `environment_share:${id}`, affectedValueCount: entries.length },
     });
+    // A refresh gives the same person newer values, which needs no email.
+    if (!current) {
+      const owner = await loadUser(ctx, ctx.userId);
+      await queueEmail(ctx, await findUser(ctx, recipientId), {
+        kind: EmailKind.EnvironmentShared,
+        ownerName: owner.name || owner.email,
+        projectName,
+        environmentName: descriptor.environment,
+        shareId: id,
+        keyCount: entries.length,
+      });
+    }
     return id;
   },
 });
@@ -460,6 +473,19 @@ export const revoke = protectedMutation({
       action: "share.revoked",
       metadata: { reason: `environment_share:${shareId}` },
     });
+    if (share.recipientId !== ctx.userId) {
+      const [project, environment, owner] = await Promise.all([
+        ctx.db.get(share.projectId),
+        ctx.db.get(share.environmentId),
+        findUser(ctx, ctx.userId),
+      ]);
+      await queueEmail(ctx, await findUser(ctx, share.recipientId), {
+        kind: EmailKind.AccessRemoved,
+        actorName: owner?.name || owner?.email,
+        projectName: project?.name,
+        environmentName: environment?.name,
+      });
+    }
     return { success: true };
   },
 });

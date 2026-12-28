@@ -18,7 +18,12 @@ export type MockBilling = {
   setPro(
     customerId: string,
     hasActivePro: boolean,
-    subscription?: { planId?: string; trialEndsAt?: number },
+    subscription?: {
+      planId?: string;
+      trialEndsAt?: number;
+      isProCancelled?: boolean;
+      isProPastDue?: boolean;
+    },
   ): void;
   setTeam(customerId: string, hasActiveTeam: boolean, trialEndsAt?: number): void;
   getTeamSeats(customerId: string): number | undefined;

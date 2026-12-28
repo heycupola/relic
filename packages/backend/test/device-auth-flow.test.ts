@@ -8,6 +8,7 @@ import {
   betterAuthModules,
   expectConvexError,
   getTestUsers,
+  listEmails,
   modules,
   type TestUser,
 } from "./setup";
@@ -120,6 +121,9 @@ describe("Device Auth Flow", () => {
 
       expect(info).toBeDefined();
       expect(info!.status).toBe("approved");
+      expect(await listEmails(t)).toMatchObject([
+        { to: user.email, data: { kind: "device-signed-in" } },
+      ]);
     });
 
     test("should throw error for non-existent device code", async () => {

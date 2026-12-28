@@ -39,6 +39,12 @@ export type AutumnSnapshot = {
   /** The active Pro plan, when there is one. */
   planId?: string;
   trialEndsAt?: number;
+  /** The plan stops at the end of the period or trial, so nothing is charged then. */
+  isProCancelled?: boolean;
+  isTeamCancelled?: boolean;
+  /** The plan is off because a payment failed, not because someone cancelled it. */
+  isProPastDue?: boolean;
+  isTeamPastDue?: boolean;
   usage: Partial<Record<BillingFeatureId, number>>;
 };
 
@@ -64,6 +70,8 @@ export const autumnApi = {
 
     const team = active.find((s) => s.planId === TEAM_PLAN_ID);
 
+    const pastDue = result.subscriptions.filter((s) => s.status === "active" && s.pastDue);
+
     const usage: AutumnSnapshot["usage"] = {};
     for (const [featureId, balance] of Object.entries(result.balances)) {
       usage[featureId as BillingFeatureId] = balance.usage;
@@ -76,6 +84,10 @@ export const autumnApi = {
       teamSeats: team && result.balances[BillingFeature.Seats]?.granted,
       planId: pro?.planId,
       trialEndsAt: pro?.trialEndsAt ?? undefined,
+      isProCancelled: typeof pro?.canceledAt === "number",
+      isTeamCancelled: typeof team?.canceledAt === "number",
+      isProPastDue: pastDue.some((s) => s.planId === LEGACY_PRO_PLAN_ID || isNewProPlan(s.planId)),
+      isTeamPastDue: pastDue.some((s) => s.planId === TEAM_PLAN_ID),
       usage,
     };
   },

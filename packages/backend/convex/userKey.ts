@@ -1,12 +1,18 @@
 import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { listActiveHeldProjects, listActiveSharesByUser } from "./lib/data";
+import { findUser, listActiveHeldProjects, listActiveSharesByUser } from "./lib/data";
 import { createError, ErrorCode, notFoundError, permissionError } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import { checkRateLimit } from "./lib/rateLimit";
-import { ErrorSeverity, type ProtectedMutationCtx, type ProtectedQueryCtx } from "./lib/types";
+import {
+  EmailKind,
+  ErrorSeverity,
+  type ProtectedMutationCtx,
+  type ProtectedQueryCtx,
+} from "./lib/types";
 import { RSA_WRAPPED_AES_KEY } from "./lib/vaultSchema";
 
 const log = createLogger("userKey");
@@ -90,6 +96,10 @@ export const updatePassword = protectedMutation({
       metadata: {
         reason: "password_update",
       },
+    });
+    await queueEmail(ctx, await findUser(ctx, ctx.userId), {
+      kind: EmailKind.PasswordChanged,
+      at: Date.now(),
     });
 
     return { success: true };
@@ -287,6 +297,11 @@ export const rotateUserKeys = protectedMutation({
 
       projectsUpdatedCount++;
     }
+
+    await queueEmail(ctx, await findUser(ctx, ctx.userId), {
+      kind: EmailKind.PasswordChanged,
+      at: now,
+    });
 
     log.info("User keys rotated", {
       userId: ctx.userId,
