@@ -1,19 +1,12 @@
-import { randomUUID } from "node:crypto";
-import { mkdir, writeFile } from "node:fs/promises";
-import { join } from "node:path";
-import { closeMainWindow, environment, open } from "@raycast/api";
-import { commandScript } from "./script";
+import { Clipboard, showHUD } from "@raycast/api";
 import { cliPath } from "./client";
+import { commandLine } from "./shell";
 
 /**
- * Runs an interactive Relic command in the user's default app for .command files.
- * The file holds only arguments and removes itself when it starts.
+ * Copies an interactive Relic command, which only works in a terminal. It holds the full path,
+ * because the terminal may not have the directory of the CLI in its PATH.
  */
-export async function openInTerminal(args: string[]): Promise<void> {
-  const script = commandScript(cliPath(), args);
-  await mkdir(environment.supportPath, { recursive: true });
-  const path = join(environment.supportPath, `relic-${randomUUID()}.command`);
-  await writeFile(path, script, { mode: 0o700 });
-  await closeMainWindow();
-  await open(path);
+export async function copyCommand(args: string[]): Promise<void> {
+  await Clipboard.copy(commandLine([cliPath(), ...args]));
+  await showHUD("Copied command. Paste it in your terminal");
 }

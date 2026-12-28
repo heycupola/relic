@@ -21,6 +21,7 @@
     "**/rust/target",
     "**/rust/prebuilt",
     "**/_generated",
+    "**/raycast-env.d.ts",
     "**/*.mdx"
   ]
 }

@@ -26,6 +26,8 @@ The commands stay in Raycast after you stop `bun run dev`.
 
 **Search Secrets** lists the secret names in one environment. Choose the environment next to the search bar. Raycast remembers it.
 
+![Search Secrets in Raycast](/assets/raycast-search-secrets.webp)
+
 - **↩** decrypts the value and copies it. To paste it into the app in front instead, set **Primary Action** to **Paste Value** in the extension settings.
 - **⌘E** replaces the value, and **⌘N** creates a secret.
 - **Copy Reference** copies a [secret reference](/guides/secret-references), such as `${{ production.DATABASE_URL }}`.
@@ -34,7 +36,7 @@ The commands stay in Raycast after you stop `bun run dev`.
 
 ## Personal vault
 
-**Search Vault** lists your [personal vault](/guides/personal-vault) items and marks the ones that expired or expire in the next 30 days. **↩** shows an item's fields. Choose a field to reveal it in your terminal, where the CLI asks you to confirm.
+**Search Vault** lists your [personal vault](/guides/personal-vault) items and marks the ones that expired or expire in the next 30 days. **↩** shows an item's fields. Choose a field to copy its `relic vault reveal` command, then run it in your terminal, where the CLI asks you to confirm.
 
 **Add Vault Item** saves an API key, login, secret, or note.
 
