@@ -2,7 +2,6 @@ import { v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import { internalAction, internalMutation, internalQuery } from "./_generated/server";
-import { toBillingCustomer } from "./billing";
 import { autumnApi } from "./lib/autumn";
 import { betterAuthAdapter } from "./lib/betterAuthStore";
 import { findUser, findUserPlan } from "./lib/data";
