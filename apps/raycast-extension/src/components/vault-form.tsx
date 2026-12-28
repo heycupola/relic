@@ -26,6 +26,13 @@ export function VaultForm({ onSaved }: { onSaved?: () => void }) {
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState<Errors>({});
 
+  function changeKind(next: NewItemKind) {
+    // A note shows its text, so a value typed in a masked field must not carry over.
+    if (next === "note" && kind !== "note") setValue("");
+    setKind(next);
+    setErrors({});
+  }
+
   async function submit() {
     if (saving) return;
     const found: Errors = {};
@@ -83,7 +90,7 @@ export function VaultForm({ onSaved }: { onSaved?: () => void }) {
         id="kind"
         title="Kind"
         value={kind}
-        onChange={(next) => setKind(next as NewItemKind)}
+        onChange={(next) => changeKind(next as NewItemKind)}
       >
         {KINDS.map((option) => (
           <Form.Dropdown.Item key={option} value={option} title={kindLabel(option)} />
