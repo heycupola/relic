@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { generateValue } from "../src/lib/generate";
-import { commandScript } from "../src/lib/script";
 import { groupByFolder, secretReference } from "../src/lib/selection";
+import { commandLine } from "../src/lib/shell";
 import { expiryNotice, fieldLabel, toVaultInput } from "../src/lib/vault";
 
 test("generates values with every character class", () => {
@@ -9,9 +9,12 @@ test("generates values with every character class", () => {
   expect(generateValue("password")).toMatch(/^(?=.*[^A-Za-z0-9])[^\s"'`$|\\]{24}$/);
 });
 
-test("quotes every argument of a terminal script", () => {
-  expect(commandScript("/a b/relic", ["vault", "it's"])).toContain(
-    String.raw`exec '/a b/relic' 'vault' 'it'\''s'`,
+test("quotes the parts of a copied command that need it", () => {
+  expect(commandLine(["relic", "vault", "reveal", "k17-a_b", "apiKey"])).toBe(
+    "relic vault reveal k17-a_b apiKey",
+  );
+  expect(commandLine(["/a b/relic", "it's", "$(id)", ""])).toBe(
+    String.raw`'/a b/relic' 'it'\''s' '$(id)' ''`,
   );
 });
 
