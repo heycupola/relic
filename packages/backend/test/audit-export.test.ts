@@ -18,6 +18,7 @@ import {
   betterAuthModules,
   expectConvexError,
   getTestUsers,
+  listEmails,
   mockBilling,
   modules,
   randomString,
@@ -405,6 +406,9 @@ describe("audit export backend", () => {
     const updated = await owner.asUser.query(api.audit.getAuditWebhook, {});
     expect(updated?.lastDeliveryStatus).toBe("failed");
     expect(updated?.lastDeliveryError).toBe("HTTP 503");
+    expect(await listEmails(t)).toMatchObject([
+      { to: owner.email, data: { kind: "audit-webhook-failing", host: "siem.example.com" } },
+    ]);
   });
 
   test("drops a delivery when its webhook is paused before sending", async () => {

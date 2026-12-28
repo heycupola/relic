@@ -33,6 +33,9 @@ crons.daily(
   {},
 );
 
+// After the plan reconciles above, and in the working day of Europe and the US east coast.
+crons.daily("send-reminders", { hourUTC: 13, minuteUTC: 0 }, internal.reminders._sendAll, {});
+
 crons.daily(
   "cleanup-old-webhook-events",
   { hourUTC: 4, minuteUTC: 0 },

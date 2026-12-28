@@ -28,9 +28,10 @@ import {
 } from "./lib/data";
 import { createError, ErrorCode } from "./lib/errors";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { claimNotice, queueEmail } from "./lib/notify";
 import { findOrganization } from "./lib/organizations";
 import { signSvixPayload } from "./lib/svix";
-import { ErrorSeverity } from "./lib/types";
+import { EmailKind, ErrorSeverity } from "./lib/types";
 
 type WebhookRecord = Doc<"auditWebhook">;
 
@@ -486,6 +487,22 @@ export const _finishAuditDelivery = internalMutation({
           lastDeliveryStatus: args.outcome === "delivered" ? "success" : "failed",
           lastDeliveryError: args.outcome === "failed" ? error : undefined,
         });
+        // Once per outage, and once a day at most when the address answers only now and then.
+        if (
+          args.outcome === "failed" &&
+          webhook.lastDeliveryStatus !== "failed" &&
+          (await claimNotice(
+            ctx,
+            webhook.userId,
+            `audit-webhook:${new Date(now).toISOString().slice(0, 10)}`,
+          ))
+        ) {
+          await queueEmail(ctx, await findUser(ctx, webhook.userId), {
+            kind: EmailKind.AuditWebhookFailing,
+            host: new URL(webhook.url).host,
+            error,
+          });
+        }
       }
     }
     return { recorded: true };

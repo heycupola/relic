@@ -20,8 +20,9 @@ import authSchema from "../convex/betterAuth/schema";
 import { betterAuthAdapter } from "../convex/lib/betterAuthStore";
 import { ErrorCode } from "../convex/lib/errors";
 import { UNKNOWN_MEMBER_MESSAGE } from "../convex/lib/helpers";
+import { EmailKind } from "../convex/lib/types";
 import schema from "../convex/schema";
-import { betterAuthModules, expectConvexError, mockBilling, modules } from "./setup";
+import { betterAuthModules, expectConvexError, listEmails, mockBilling, modules } from "./setup";
 
 type Keys = {
   publicKey: string;
@@ -654,6 +655,17 @@ describe("leaving an organization", () => {
     const { rotations } = await owner.asUser.query(api.organization.listPendingKeyRotations, {});
     expect(rotations).toMatchObject([{ projectId, revokedUserId: creator.id }]);
     expect((await t.run((ctx) => ctx.db.get(personal.projectId)))?.ownerId).toBe(creator.id);
+    expect((await listEmails(t)).slice(-2)).toMatchObject([
+      { to: creator.email, data: { kind: EmailKind.AccessRemoved, organizationName: "Acme" } },
+      {
+        to: owner.email,
+        data: {
+          kind: EmailKind.KeyRotationNeeded,
+          removedEmail: creator.email,
+          projects: [{ isNewOwner: true }],
+        },
+      },
+    ]);
   });
 
   test("leaving by yourself takes away the same access as being removed", async () => {
@@ -676,6 +688,9 @@ describe("leaving an organization", () => {
     expect(shares.every((entry) => entry.revokedAt !== undefined)).toBe(true);
     const { rotations } = await owner.asUser.query(api.organization.listPendingKeyRotations, {});
     expect(rotations).toHaveLength(1);
+    const kinds = (await listEmails(t)).map(({ data }) => data.kind);
+    expect(kinds).toContain(EmailKind.KeyRotationNeeded);
+    expect(kinds).not.toContain(EmailKind.AccessRemoved);
   });
 
   test("deleting an account keeps the organization's projects", async () => {
@@ -730,9 +745,7 @@ describe("invitations", () => {
         auth.api.createInvitation({ headers, body: { organizationId, email, role: "member" } }),
       );
     const invitation = await invite(owner, "Invited@acme.test");
-    const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
-    const email = jobs.find((job) => job.name.includes("emails"));
-    expect(email?.args[0]).toMatchObject({
+    expect((await listEmails(t))[0]).toMatchObject({
       to: "invited@acme.test",
       data: { organizationName: "Acme", invitationId: invitation.id },
     });
@@ -748,6 +761,10 @@ describe("invitations", () => {
       );
     await expect(accept(other)).rejects.toMatchObject({ statusCode: 403 });
     await accept(invited);
+    expect((await listEmails(t)).at(-1)).toMatchObject({
+      to: owner.email,
+      data: { kind: EmailKind.InvitationAccepted, memberEmail: invited.email, role: "member" },
+    });
     await expect(invite(invited, "someone@acme.test")).rejects.toMatchObject({ statusCode: 403 });
 
     const joined = await invited.asUser.query(api.organization.getOrganizationSettings, {});

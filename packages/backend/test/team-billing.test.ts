@@ -10,8 +10,9 @@ import authSchema from "../convex/betterAuth/schema";
 import { betterAuthAdapter } from "../convex/lib/betterAuthStore";
 import { ErrorCode } from "../convex/lib/errors";
 import { getTeamMonthlyPrice, TEAM_PLAN_ID } from "../convex/lib/plans";
+import { EmailKind } from "../convex/lib/types";
 import schema from "../convex/schema";
-import { betterAuthModules, expectConvexError, mockBilling, modules } from "./setup";
+import { betterAuthModules, expectConvexError, listEmails, mockBilling, modules } from "./setup";
 
 type Account = {
   id: string;
@@ -242,6 +243,10 @@ describe("Team billing", () => {
     const ended = await billingOf(owner, organizationId);
     expect(ended).toMatchObject({ plan: null, isSubscribed: false, canStart: true });
     expect(ended?.readOnlyAt).toBeGreaterThan(Date.now());
+    expect((await listEmails(t)).map(({ to, data }) => ({ to, kind: data.kind }))).toEqual([
+      { to: owner.email, kind: EmailKind.TeamStarted },
+      { to: owner.email, kind: EmailKind.GracePeriodStarted },
+    ]);
 
     await pay(owner, organizationId);
     expect(await billingOf(owner, organizationId)).toMatchObject({
@@ -268,6 +273,10 @@ describe("Team billing", () => {
     expect(ended?.readOnlyAt).toBeLessThanOrEqual(Date.now());
     expect(await owner.asUser.query(api.user.getCurrentUser, {})).toMatchObject({
       planName: "No plan",
+    });
+    expect((await listEmails(t)).at(-1)?.data).toMatchObject({
+      kind: EmailKind.TrialEnded,
+      organizationName: "Acme",
     });
   });
 
