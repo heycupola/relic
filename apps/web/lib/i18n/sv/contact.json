@@ -1,0 +1,12 @@
+{
+  "contact.title": "Kontakt",
+  "contact.description": "Kontakta oss om försäljning, support eller ett säkerhetsproblem.",
+  "contact.sales": "Försäljning",
+  "contact.salesText": "Fråga om en egen instans, drift på egna servrar eller en offert för ert företag.",
+  "contact.form": "Kontaktformulär",
+  "contact.supportText": "Få hjälp med appen, kontot eller faktureringen. Ange Relic-version och felmeddelande, men aldrig värdet på en hemlighet.",
+  "contact.security": "Säkerhet",
+  "contact.securityText": "Rapportera en sårbarhet privat. Öppna inte ett offentligt issue.",
+  "contact.expect": "Vi strävar efter att bekräfta säkerhetsrapporter inom några dagar.",
+  "contact.policy": "Säkerhetspolicy"
+}

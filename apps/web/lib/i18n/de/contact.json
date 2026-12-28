@@ -1,0 +1,12 @@
+{
+  "contact.title": "Kontakt",
+  "contact.description": "Schreiben Sie uns zu Vertrieb, Support oder einem Sicherheitsproblem.",
+  "contact.sales": "Vertrieb",
+  "contact.salesText": "Fragen Sie nach einer eigenen Instanz, Self-Hosting oder einem Angebot für Ihr Unternehmen.",
+  "contact.form": "Kontaktformular",
+  "contact.supportText": "Hilfe zur App, zu Ihrem Konto oder zur Abrechnung. Nennen Sie Ihre Relic-Version und die Fehlermeldung, aber niemals den Wert eines Secrets.",
+  "contact.security": "Sicherheit",
+  "contact.securityText": "Melden Sie Schwachstellen vertraulich. Eröffnen Sie kein öffentliches Issue.",
+  "contact.expect": "Wir bemühen uns, den Eingang von Sicherheitsmeldungen innerhalb weniger Tage zu bestätigen.",
+  "contact.policy": "Sicherheitsrichtlinie"
+}

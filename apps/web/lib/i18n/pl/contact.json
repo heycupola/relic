@@ -1,0 +1,12 @@
+{
+  "contact.title": "Kontakt",
+  "contact.description": "Napisz do nas w sprawie sprzedaży, wsparcia lub problemu z bezpieczeństwem.",
+  "contact.sales": "Sprzedaż",
+  "contact.salesText": "Zapytaj o dedykowaną instancję, własny hosting lub wycenę dla swojej firmy.",
+  "contact.form": "Formularz kontaktowy",
+  "contact.supportText": "Uzyskaj pomoc dotyczącą aplikacji, konta lub płatności. Podaj wersję Relic i komunikat o błędzie, ale nigdy wartości sekretu.",
+  "contact.security": "Bezpieczeństwo",
+  "contact.securityText": "Zgłoś lukę prywatnie. Nie otwieraj publicznego zgłoszenia na GitHubie.",
+  "contact.expect": "Staramy się potwierdzać otrzymanie zgłoszeń dotyczących bezpieczeństwa w ciągu kilku dni.",
+  "contact.policy": "Polityka bezpieczeństwa"
+}

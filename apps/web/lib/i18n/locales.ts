@@ -139,7 +139,7 @@ export function parseAcceptLanguage(header: string | null | undefined): string[]
  * page without a browser language, so it finds a translation only at an address of its own. Every
  * other page has one address and follows the reader's language.
  */
-export const LOCALIZED_PATHS = ["/", "/download", "/agents", "/enterprise"] as const;
+export const LOCALIZED_PATHS = ["/", "/download", "/agents", "/enterprise", "/contact"] as const;
 
 export function isLocalizedPath(path: string): boolean {
   return (LOCALIZED_PATHS as readonly string[]).includes(path);

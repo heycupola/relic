@@ -51,6 +51,11 @@ export const ENTERPRISE_PATH = "/enterprise";
 export const ENTERPRISE_DOCS_URL = `${SITE_DOCS_URL}/enterprise`;
 export const ENTERPRISE_FORM_URL =
   process.env.NEXT_PUBLIC_ENTERPRISE_URL || "https://form.typeform.com/to/JJ4KTKd7";
+export const CONTACT_PATH = "/contact";
+export const SUPPORT_EMAIL = "support@withrelic.com";
+/** The address that SECURITY.md gives for vulnerability reports. */
+export const SECURITY_EMAIL = "can@withrelic.com";
+export const SECURITY_POLICY_URL = `${SITE_GITHUB_URL}/security/policy`;
 export const BLOG_PATH = "/blog";
 export const CHANGELOG_PATH = "/changelog";
 export const BLOG_TITLE = "Blog";
@@ -62,6 +67,7 @@ export const PUBLIC_SITE_ROUTES = [
   DOWNLOAD_PATH,
   AGENTS_PATH,
   ENTERPRISE_PATH,
+  CONTACT_PATH,
   BLOG_PATH,
   CHANGELOG_PATH,
   ...Object.keys(LEGAL_PAGES).map((slug) => `/${slug}`),

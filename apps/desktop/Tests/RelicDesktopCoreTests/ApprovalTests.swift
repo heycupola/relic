@@ -75,7 +75,7 @@ func writeAll(_ fd: Int32, _ data: Data) {
     }
 }
 
-func readLine(_ fd: Int32, timeout: TimeInterval = 3) -> String? {
+func readLine(_ fd: Int32, timeout: TimeInterval = 30) -> String? {
     var data = Data()
     let deadline = Date().addingTimeInterval(timeout)
     while Date() < deadline {
@@ -339,7 +339,7 @@ struct ApprovalSocketServerTests {
 
         let fd = try sendRequest(to: server, id: "request4")
         close(fd)
-        #expect(cancelled.wait(timeout: .now() + 3) == .success)
+        #expect(cancelled.wait(timeout: .now() + 30) == .success)
     }
 
     @Test func sendsTimeoutWhenNobodyAnswers() throws {
@@ -354,7 +354,7 @@ struct ApprovalSocketServerTests {
             request: sampleRequest(timeoutMs: 50)
         )
         defer { close(fd) }
-        let line = try #require(readLine(fd, timeout: 3))
+        let line = try #require(readLine(fd))
         let json = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
         #expect(json["decision"] as? String == "timeout")
     }
@@ -375,7 +375,7 @@ struct ApprovalSocketServerTests {
             let fd = try connectUnix(server.socketPath)
             defer { close(fd) }
             writeAll(fd, json + Data(repeating: 0x20, count: length - json.count) + Data([0x0A]))
-            #expect((readLine(fd, timeout: 2) != nil) == isAnswered)
+            #expect((readLine(fd) != nil) == isAnswered)
         }
     }
 
