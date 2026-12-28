@@ -1,10 +1,11 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { FolderKanban, KeyRound, Lock, Plus, Search } from "lucide-react";
+import { Folder, KeyRound, Lock, Plus, Search } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
+  CopyButton,
   dashboardInput,
   DashboardCard,
   EmptyState,
@@ -184,13 +185,6 @@ function EnvironmentRail({ environments, activeId, onSelect, onCreate }: Environ
                 checked={selected}
                 onChange={() => onSelect(environment.id)}
                 className={`absolute inset-0 size-full cursor-pointer appearance-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground`}
-              />
-              <span
-                aria-hidden="true"
-                className={cn(
-                  "size-1.5 transition-colors",
-                  selected ? "bg-electric-ink" : "bg-foreground/25",
-                )}
               />
               <span className="truncate">{environment.name}</span>
             </label>
@@ -372,16 +366,27 @@ export function VaultWorkspace({
         title={project.name}
         description={description}
         actions={
-          unlocked ? (
-            <button
-              type="button"
-              onClick={handleLock}
-              className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${secondaryButton}`}
+          <>
+            <CopyButton
+              value={project.id}
+              label={t("dashboard.projects.copyId", { name: project.name })}
+              className={cn("px-3 font-mono text-xs max-sm:-ms-3", !unlocked && "sm:-me-3")}
             >
-              <Lock className="size-3.5" aria-hidden="true" />
-              {t("vault.lock")}
-            </button>
-          ) : undefined
+              <span dir="ltr">
+                {project.id.length > 10 ? `${project.id.slice(0, 10)}…` : project.id}
+              </span>
+            </CopyButton>
+            {unlocked && (
+              <button
+                type="button"
+                onClick={handleLock}
+                className={`inline-flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${secondaryButton}`}
+              >
+                <Lock className="size-3.5" aria-hidden="true" />
+                {t("vault.lock")}
+              </button>
+            )}
+          </>
         }
       />
 
@@ -404,7 +409,7 @@ export function VaultWorkspace({
           {environments.length === 0 ? (
             <DashboardCard title={t("vault.environments")}>
               <EmptyState
-                icon={FolderKanban}
+                icon={Folder}
                 title={t("vault.noEnvironments")}
                 action={
                   canEdit && onCreateEnvironment ? (
@@ -440,7 +445,7 @@ export function VaultWorkspace({
               </div>
 
               <div className="flex min-w-0 flex-col">
-                <div className="flex flex-wrap items-center gap-2.5 border-b border-border p-3 sm:px-5">
+                <div className="flex flex-wrap items-center gap-2.5 border-b border-border px-5 py-3 sm:px-6">
                   <label className="relative block min-w-0 flex-1 basis-40">
                     <span className="sr-only">{t("vault.searchSecrets")}</span>
                     <Search

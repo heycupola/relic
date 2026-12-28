@@ -45,12 +45,7 @@ export function ProjectMembersCard({
   return (
     <DashboardCard
       title={t("team.members")}
-      action={
-        <span className="inline-flex items-center gap-1.5 font-mono text-xs tabular-nums text-muted-foreground">
-          <Users className="size-3.5" aria-hidden="true" />
-          {members.length}
-        </span>
-      }
+      action={<span className="text-sm tabular-nums text-muted-foreground">{members.length}</span>}
       bodyClassName="p-0 sm:p-0"
       footer={
         collaborators.length === 0
@@ -75,12 +70,6 @@ export function ProjectMembersCard({
             const email = member.email ?? t("team.unknownEmail");
             return (
               <li key={member.id} className="flex items-start gap-3 px-5 py-3 sm:px-6">
-                <span
-                  className="mt-0.5 flex size-7 shrink-0 items-center justify-center border border-border bg-muted/20 font-mono text-xs uppercase text-foreground/70"
-                  aria-hidden="true"
-                >
-                  {(displayName ?? email).slice(0, 1)}
-                </span>
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {displayName && (
@@ -98,15 +87,8 @@ export function ProjectMembersCard({
                       )}
                     </span>
                   </div>
-                  <p className="mt-1 flex items-center gap-1.5 text-xs leading-5 text-muted-foreground">
-                    <span className="truncate font-mono">{email}</span>
-                    <CopyButton
-                      value={member.userId}
-                      label={t("team.copyUserId", { email })}
-                      className="p-0.5"
-                    />
-                  </p>
-                  <p className="mt-1 text-xs leading-5 text-muted-foreground wrap-anywhere">
+                  <p className="mt-1 truncate text-xs leading-5 text-muted-foreground">{email}</p>
+                  <p className="text-xs leading-5 text-muted-foreground wrap-anywhere">
                     {member.role === "owner"
                       ? t("team.createdOn", { date: formatDate(member.sharedAt) })
                       : member.sharedByEmail
@@ -117,6 +99,11 @@ export function ProjectMembersCard({
                         : t("team.addedOn", { date: formatDate(member.sharedAt) })}
                   </p>
                 </div>
+                <CopyButton
+                  value={member.userId}
+                  label={t("team.copyUserId", { email })}
+                  className="-me-3.5 -mt-2"
+                />
               </li>
             );
           })}

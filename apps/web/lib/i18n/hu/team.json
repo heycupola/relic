@@ -1,5 +1,4 @@
 {
-  "team.title": "Csapattevékenység",
   "team.members": "Tagok",
   "team.note": "Az előzmények műveleteket, titokneveket, környezeteket, darabszámokat és közreműködői e-mail-címeket tartalmaznak. Titkos érték sosem jelenik meg itt vagy az exportban.",
   "team.memberCount": "Tagok: {count}",

@@ -12,36 +12,38 @@ interface PageHeaderProps {
   back?: { href: string; label: string };
 }
 
+/** On wide screens the line under it continues the line under the logo in the rail. */
 export function PageHeader({ title, description, actions, back }: PageHeaderProps) {
   return (
-    <header className="bg-background px-5 py-7 sm:px-6 lg:py-9">
-      {back && (
-        <Link
-          href={back.href}
-          className={`-mt-3 mb-1 inline-flex min-h-11 items-center gap-2 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
-        >
-          <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
-          {back.label}
-        </Link>
-      )}
-      <div className="flex flex-col gap-5 sm:min-h-11 sm:flex-row sm:items-end sm:justify-between">
-        <div className="min-w-0 space-y-2.5">
-          <h1 className="text-[2rem] leading-[1.1] tracking-[-0.04em] text-balance wrap-anywhere font-[550] sm:text-4xl">
-            {title ?? (
-              <span className="block h-[1.1em] w-56 max-w-full bg-muted motion-safe:animate-pulse">
-                <span className="sr-only">
-                  <Trans id="common.loading" />
-                </span>
-              </span>
-            )}
-          </h1>
-          {description && (
-            <p className="max-w-xl text-sm leading-relaxed text-pretty text-foreground/65 sm:text-base">
-              {description}
-            </p>
+    <header className="flex flex-col justify-center bg-background px-5 py-3 sm:px-6 lg:min-h-[calc(4.5rem-1px)] lg:py-2">
+      <div className="flex flex-col gap-3 sm:min-h-11 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex min-w-0 items-center gap-2">
+          {back && (
+            <Link
+              href={back.href}
+              aria-label={back.label}
+              title={back.label}
+              className={`-ms-3.5 inline-flex size-11 shrink-0 items-center justify-center text-foreground/65 transition-colors hover:text-foreground ${focusRing}`}
+            >
+              <ArrowLeft className="size-4 rtl:rotate-180" aria-hidden="true" />
+            </Link>
           )}
+          <div className="min-w-0">
+            <h1 className="text-xl leading-7 font-medium tracking-[-0.03em] text-balance wrap-anywhere sm:text-2xl sm:leading-7">
+              {title ?? (
+                <span className="block h-7 w-56 max-w-full bg-muted motion-safe:animate-pulse">
+                  <span className="sr-only">
+                    <Trans id="common.loading" />
+                  </span>
+                </span>
+              )}
+            </h1>
+            {description && (
+              <p className="max-w-xl text-sm text-pretty text-foreground/65">{description}</p>
+            )}
+          </div>
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap gap-2">{actions}</div>}
+        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
       </div>
     </header>
   );

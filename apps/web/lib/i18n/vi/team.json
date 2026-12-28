@@ -1,5 +1,4 @@
 {
-  "team.title": "Hoạt động của nhóm",
   "team.members": "Thành viên",
   "team.note": "Lịch sử ghi lại hành động, tên bí mật, môi trường, số lượng và email cộng tác viên. Giá trị bí mật không bao giờ xuất hiện ở đây hay trong tệp xuất.",
   "team.memberCount": "Thành viên: {count}",

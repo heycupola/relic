@@ -1,5 +1,4 @@
 {
-  "team.title": "팀 활동",
   "team.members": "구성원",
   "team.note": "기록에는 작업, 시크릿 이름, 환경, 개수, 공동 작업자 이메일이 남습니다. 시크릿 값은 여기나 내보낸 파일에 나타나지 않습니다.",
   "team.memberCount": "구성원: {count}",

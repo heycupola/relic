@@ -1,15 +1,17 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { ArrowRight, FolderKanban, Search } from "lucide-react";
+import { Folder, Search } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
   dashboardInput,
   EmptyState,
+  ListSkeleton,
   SegmentedTabs,
   StatusLabel,
+  tabStrip,
   type Tone,
 } from "@/components/dashboard/primitives";
 import { StatusBox } from "@/components/status-box";
@@ -75,83 +77,58 @@ function ProjectRow({ project }: { project: VaultProjectSummary }) {
   if (project.isOwner && project.shareCount > 0) {
     details.push(t("dashboard.projects.collaborators", { count: project.shareCount }));
   }
-  if (project.updatedAt) {
-    details.push(t("vault.updated", { time: formatTimeAgo(project.updatedAt) }));
-  }
-
-  const content = (
-    <>
-      <div className="flex items-start justify-between gap-4">
-        <span className="grid size-10 place-items-center border border-border text-foreground/65 transition-colors group-hover:border-electric-ink/40 group-hover:bg-electric-ink/10 group-hover:text-ink">
-          <FolderKanban className="size-4" aria-hidden="true" />
-        </span>
-        {meta && <StatusLabel status={t(meta.label)} toneName={meta.tone} />}
-      </div>
-      <div className="mt-auto min-w-0 pt-10">
-        <p className="flex items-center gap-2 text-lg font-medium tracking-tight">
-          <span className="truncate">{project.name}</span>
-          {linkable && (
-            <ArrowRight
-              className="size-4 shrink-0 text-muted-foreground transition-transform group-hover:translate-x-1 rtl:-scale-x-100 rtl:group-hover:-translate-x-1"
-              aria-hidden="true"
-            />
-          )}
-        </p>
-        <p className="mt-1 min-h-5 truncate text-[13px] leading-5 text-muted-foreground">
-          {details.join(" · ")}
-        </p>
-      </div>
-    </>
-  );
+  if (project.description) details.push(project.description);
 
   return (
-    <li className="flex min-w-0 shadow-[1px_1px_0_var(--border)]">
-      {linkable ? (
-        <Link
-          href={`/dashboard/projects/${project.id}`}
-          className={cn(
-            "group flex min-h-36 sm:min-h-44 w-full flex-col p-5 sm:p-6 transition-colors hover:bg-muted/30",
-            "focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground",
+    <li
+      className={cn(
+        "relative flex min-h-[4.25rem] items-center gap-4 px-5 py-3 sm:px-6",
+        linkable
+          ? "transition-colors focus-within:bg-muted/30 hover:bg-muted/30"
+          : "text-foreground/65",
+      )}
+    >
+      <div className="min-w-0 flex-1">
+        <div className="flex items-center gap-3">
+          {linkable ? (
+            <Link
+              href={`/dashboard/projects/${project.id}`}
+              dir="auto"
+              title={project.name}
+              className="truncate text-sm font-medium after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:outline-2 focus-visible:after:-outline-offset-2 focus-visible:after:outline-foreground"
+            >
+              {project.name}
+            </Link>
+          ) : (
+            <span dir="auto" className="truncate text-sm font-medium" title={project.name}>
+              {project.name}
+            </span>
           )}
-        >
-          {content}
-        </Link>
-      ) : (
-        <div className="flex min-h-36 sm:min-h-44 w-full flex-col p-5 opacity-65 sm:p-6">
-          {content}
+          {meta && <StatusLabel status={t(meta.label)} toneName={meta.tone} />}
         </div>
+        {details.length > 0 && (
+          <p className="mt-0.5 truncate text-xs leading-5 text-muted-foreground">
+            {details.join(" · ")}
+          </p>
+        )}
+      </div>
+      {project.updatedAt && (
+        <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">
+          {t("vault.updated", { time: formatTimeAgo(project.updatedAt) })}
+        </span>
       )}
     </li>
   );
 }
 
-function ProjectGridSkeleton() {
+function ProjectListSkeleton() {
   const { t } = useI18n();
   return (
-    <div role="status" className="flex flex-col gap-px">
-      <span className="sr-only">
-        {t("dashboard.section.loading", { label: t("dashboard.section.projects") })}
-      </span>
-      <div aria-hidden="true" className="flex h-[4.25rem] items-center bg-background px-3">
-        <div className="h-9 w-72 max-w-full bg-muted motion-safe:animate-pulse" />
+    <div className="bg-background">
+      <div aria-hidden="true" className={tabStrip}>
+        <div className="ms-3 h-9 w-72 max-w-full bg-muted motion-safe:animate-pulse" />
       </div>
-      <div
-        aria-hidden="true"
-        className="grid gap-px overflow-hidden bg-background sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[120rem]:grid-cols-5"
-      >
-        {Array.from({ length: 6 }, (_, index) => (
-          <div
-            key={index}
-            className="flex min-h-36 flex-col p-5 shadow-[1px_1px_0_var(--border)] sm:min-h-44 sm:p-6"
-          >
-            <div className="size-10 bg-muted motion-safe:animate-pulse" />
-            <div className="mt-10 h-[3.25rem] space-y-3 pt-1.5 motion-safe:animate-pulse">
-              <div className="h-4 w-1/3 bg-muted" />
-              <div className="h-3 w-1/2 bg-muted" />
-            </div>
-          </div>
-        ))}
-      </div>
+      <ListSkeleton label={t("dashboard.section.projects")} rows={6} />
     </div>
   );
 }
@@ -211,18 +188,23 @@ export function ProjectsList({
       )}
 
       {isLoading ? (
-        <ProjectGridSkeleton />
+        <ProjectListSkeleton />
       ) : (
         <>
           {projects.length === 0 ? (
             <div className="bg-background p-5 sm:p-8">
-              <EmptyState icon={FolderKanban} title={t("dashboard.projects.empty")}>
+              <EmptyState icon={Folder} title={t("dashboard.projects.empty")}>
                 <Trans id="vault.noProjects" values={{ command: RELIC }} />
               </EmptyState>
             </div>
           ) : (
             <>
-              <div className="flex min-h-[4.25rem] flex-col gap-3 bg-background px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                className={cn(
+                  tabStrip,
+                  "-mb-px flex flex-col gap-3 bg-background sm:flex-row sm:items-center sm:justify-between sm:pe-6",
+                )}
+              >
                 <SegmentedTabs
                   label={t("dashboard.projects.filter")}
                   value={filter}
@@ -243,7 +225,7 @@ export function ProjectsList({
                   ]}
                 />
                 {projects.length > SEARCH_THRESHOLD && (
-                  <label className="relative block sm:w-48">
+                  <label className="relative block max-sm:mx-3 sm:w-48">
                     <span className="sr-only">{t("dashboard.projects.searchLabel")}</span>
                     <Search
                       className="pointer-events-none absolute top-1/2 start-3 size-3.5 -translate-y-1/2 text-muted-foreground"
@@ -273,7 +255,7 @@ export function ProjectsList({
                   )}
                 </p>
               ) : (
-                <ul className="grid gap-px overflow-hidden bg-background sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 min-[120rem]:grid-cols-5">
+                <ul className="divide-y divide-border bg-background">
                   {visible.map((project) => (
                     <ProjectRow key={project.id} project={project} />
                   ))}

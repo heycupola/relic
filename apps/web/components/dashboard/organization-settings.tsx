@@ -1,7 +1,7 @@
 "use client";
 
 import { cn } from "@repo/ui/lib/utils";
-import { Building2, KeyRound, Plus, RefreshCw, ShieldCheck, X, Trash2 } from "lucide-react";
+import { Building2, KeyRound, Plus, RefreshCw, X, Trash2 } from "lucide-react";
 import { type FormEvent, type ReactNode, useCallback, useState } from "react";
 import { Dialog } from "@/components/dialog";
 import { PageHeader } from "@/components/dashboard/page-header";
@@ -949,14 +949,11 @@ export function OrganizationSettings({
               ) : undefined
             }
           >
-            <div className="flex max-w-2xl items-start gap-3">
-              <ShieldCheck className={`mt-0.5 size-4 shrink-0 ${tone.info}`} aria-hidden="true" />
-              <div className="space-y-1 text-sm">
-                <p className="font-medium text-foreground">{t("org.ssoOnly")}</p>
-                <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
-                  {t("org.ssoOnlyText")}
-                </p>
-              </div>
+            <div className="max-w-2xl space-y-1 text-sm">
+              <p className="font-medium text-foreground">{t("org.ssoOnly")}</p>
+              <p className="text-[13px] leading-5 text-muted-foreground text-pretty">
+                {t("org.ssoOnlyText")}
+              </p>
             </div>
           </DashboardCard>
 
@@ -998,7 +995,7 @@ export function OrganizationSettings({
                   <button
                     type="button"
                     onClick={() => setProviderDialog({ mode: "create" })}
-                    className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
+                    className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${secondaryButton}`}
                   >
                     <Plus className="size-3.5" aria-hidden="true" />
                     {t("org.addProvider")}
@@ -1201,7 +1198,7 @@ export function OrganizationSettings({
                   <button
                     type="button"
                     onClick={() => setScimDialogOpen(true)}
-                    className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${primaryButton}`}
+                    className={`flex items-center gap-1.5 min-h-11 px-3.5 text-sm ${secondaryButton}`}
                   >
                     <Plus className="size-3.5" aria-hidden="true" />
                     {t("org.generateToken")}

@@ -1,5 +1,4 @@
 {
-  "team.title": "团队动态",
   "team.members": "成员",
   "team.note": "历史记录包含操作、密钥名称、环境、数量和协作者邮箱。密钥值绝不会出现在这里或导出文件中。",
   "team.memberCount": "成员：{count}",

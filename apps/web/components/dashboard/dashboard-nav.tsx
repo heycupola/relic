@@ -3,12 +3,12 @@
 import { api } from "@repo/backend";
 import { useQuery } from "convex/react";
 import {
-  Activity,
-  ArrowUpRight,
+  BookOpen,
   Building2,
   Download,
-  FolderKanban,
-  LayoutGrid,
+  Folder,
+  History,
+  House,
   LogOut,
   Search,
   Settings,
@@ -28,15 +28,15 @@ import { CommandPalette } from "./command-palette";
 import { PlanBadge } from "./primitives";
 
 const TABS = [
-  { href: "/dashboard", label: "dashboard.nav.overview", icon: LayoutGrid },
-  { href: "/dashboard/projects", label: "dashboard.nav.projects", icon: FolderKanban },
-  { href: "/dashboard/activity", label: "dashboard.nav.activity", icon: Activity },
+  { href: "/dashboard", label: "dashboard.nav.overview", icon: House },
+  { href: "/dashboard/projects", label: "dashboard.nav.projects", icon: Folder },
+  { href: "/dashboard/activity", label: "dashboard.nav.activity", icon: History },
   { href: "/dashboard/organization", label: "dashboard.nav.organization", icon: Building2 },
   { href: "/dashboard/settings", label: "dashboard.nav.settings", icon: Settings },
 ] as const;
 
 const railLink =
-  "flex min-h-11 w-full items-center gap-3 px-6 text-start text-sm font-medium text-foreground/65 transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-[current=page]:bg-electric-ink/10 aria-[current=page]:text-ink";
+  "flex min-h-11 w-full items-center gap-3 px-6 text-start text-sm font-medium text-foreground/80 transition-colors hover:bg-muted/50 hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-foreground aria-[current=page]:bg-electric-ink/10 aria-[current=page]:text-ink";
 const barLink = `inline-flex min-h-11 items-center gap-1.5 px-1 text-sm text-foreground/65 transition-colors hover:text-foreground ${focusRing}`;
 
 /** The rail on wide screens; a top bar with scrolling tabs everywhere else. */
@@ -139,12 +139,13 @@ export function DashboardNav() {
         <div className="flex h-[4.5rem] shrink-0 items-center border-b border-border px-6">
           {home}
         </div>
+        {/* The icon and the text of the search box stand in the same columns as those of the links. */}
         <div className="p-4">
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
             aria-keyshortcuts="Meta+K Control+K"
-            className={`flex min-h-10 w-full items-center gap-3 border border-foreground/20 px-3 text-start text-sm text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground ${focusRing}`}
+            className={`flex min-h-10 w-full items-center gap-3 border border-foreground/20 ps-[calc(0.5rem-1px)] pe-3 text-start text-sm text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground ${focusRing}`}
           >
             <Search className="size-4 shrink-0" aria-hidden="true" />
             <span className="min-w-0 flex-1 truncate">{t("dashboard.nav.jump")}</span>
@@ -172,7 +173,7 @@ export function DashboardNav() {
             {t("download.all")}
           </Link>
           <a href={SITE_DOCS_URL} target="_blank" rel="noopener noreferrer" className={railLink}>
-            <ArrowUpRight className="size-4 shrink-0" aria-hidden="true" />
+            <BookOpen className="size-4 shrink-0" aria-hidden="true" />
             {t("common.docs")}
           </a>
           <button type="button" onClick={handleLogout} className={railLink}>

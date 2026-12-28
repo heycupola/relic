@@ -1,5 +1,4 @@
 {
-  "team.title": "Team activity",
   "team.members": "Members",
   "team.note": "Timelines record actions, secret names, environments, counts, and collaborator emails. Secret values never appear here or in exports.",
   "team.memberCount": "Members: {count}",
