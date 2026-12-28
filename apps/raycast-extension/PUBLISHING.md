@@ -12,11 +12,12 @@ For every release:
 2. Copy this folder out of the monorepo, because the store needs an npm lockfile:
 
    ```sh
-   rsync -a --exclude node_modules --exclude dist --exclude turbo.json --exclude PUBLISHING.md apps/raycast-extension/ /tmp/relic-raycast/
+   rsync -a --exclude node_modules --exclude dist --exclude raycast-env.d.ts --exclude turbo.json --exclude PUBLISHING.md apps/raycast-extension/ /tmp/relic-raycast/
    cd /tmp/relic-raycast
    npm install
    npx ray lint
    npm run build
+   git init && git add -A && git commit -m "Relic"
    npx ray publish
    ```
 
