@@ -164,7 +164,7 @@ export function OrganizationAccessCard({
             >
               <div className="min-w-0">
                 <p className="truncate text-sm text-foreground">{member.name}</p>
-                <p className="truncate font-mono text-xs text-muted-foreground">{member.email}</p>
+                <p className="truncate text-xs text-muted-foreground">{member.email}</p>
               </div>
               <div className="flex items-center gap-3 text-[13px] text-muted-foreground">
                 {project.projectName}

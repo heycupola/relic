@@ -27,7 +27,7 @@ export default function TeamActivityPage() {
 
   return (
     <div className="site-enter site-sheet">
-      <PageHeader title={t("team.title")} />
+      <PageHeader title={t("dashboard.nav.activity")} />
 
       <div className="grid grid-cols-1 gap-px xl:grid-cols-5">
         <div className="bg-background flex min-w-0 flex-col xl:col-span-3">

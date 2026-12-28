@@ -1,5 +1,4 @@
 {
-  "team.title": "Actividad del equipo",
   "team.members": "Miembros",
   "team.note": "El historial registra acciones, nombres de secretos, entornos, cantidades y correos de colaboradores. Los valores secretos nunca aparecen aquí ni en las exportaciones.",
   "team.memberCount": "Miembros: {count}",

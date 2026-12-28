@@ -35,6 +35,12 @@ These rules hold for every surface: web, emails, TUI, Chrome extension and Mac a
 8. When a row opens something, the whole row is the link. Other controls in it stay above the link.
 9. Before you design a screen, look at how good apps solve the same one.
 10. A page loads with one skeleton, shaped like its content, until all of its data is there.
+11. Text and icons stand in shared columns. A tab, search box or button starts on the same line as the rows under it, and the line under a page title continues the line under the logo.
+12. Take spacing from what is there: one height for page titles, one for card titles, one for tab strips (`PageHeader`, `DashboardCard`, `tabStrip`). No one-off gaps.
+13. Color means state: violet for the current item, amber for a warning, red for danger. Ordinary icons are gray.
+14. An icon says something its text doesn't, or helps to find the row. Do not put the same icon on every row, in a box or not.
+15. Mono is for what people type or paste: secret names, commands, IDs, tokens. Times, counts, emails and labels use the normal font.
+16. Show an ID only where people copy it, not in lists.
 
 Web text lives in `apps/web/lib/i18n` in every locale. When you delete text, delete its key from all of them.
 

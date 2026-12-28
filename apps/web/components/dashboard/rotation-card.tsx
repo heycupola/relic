@@ -12,7 +12,6 @@ interface RotationAlert {
   projectName: string;
   environmentName: string;
   folderName: string | null;
-  ageDays: number;
   rotateEveryDays: number | null;
   policySource: "secret" | "environment" | null;
   status: "ok" | "due_soon" | "overdue" | "no_policy";
@@ -22,8 +21,6 @@ interface RotationAlert {
 interface RotationCardProps {
   alerts: {
     items: RotationAlert[];
-    overdueCount: number;
-    dueSoonCount: number;
     truncated: boolean;
   };
   className?: string;
@@ -40,23 +37,11 @@ function formatDue(alert: RotationAlert, t: Translate, formatDays: (days: number
 export function RotationCard({ alerts, className }: RotationCardProps) {
   const { t } = useI18n();
   const { formatDays } = useFormat();
-  const { items, overdueCount, dueSoonCount, truncated } = alerts;
+  const { items, truncated } = alerts;
 
   return (
     <DashboardCard
       title={t("dashboard.rotation.title")}
-      description={
-        items.length > 0 && (
-          <span className="flex flex-wrap gap-x-3 gap-y-1 font-mono text-xs tabular-nums">
-            <span className={overdueCount ? tone.danger : tone.muted}>
-              {t("dashboard.rotation.overdue", { count: overdueCount })}
-            </span>
-            <span className={dueSoonCount ? tone.warning : tone.muted}>
-              {t("dashboard.rotation.dueSoon", { count: dueSoonCount })}
-            </span>
-          </span>
-        )
-      }
       footer={
         truncated && (
           <Trans
@@ -104,7 +89,7 @@ export function RotationCard({ alerts, className }: RotationCardProps) {
               >
                 <code
                   dir="ltr"
-                  className="block font-mono text-[13px] wrap-anywhere text-foreground"
+                  className="block w-fit font-mono text-[13px] wrap-anywhere text-foreground"
                 >
                   {alert.folderName ? `${alert.folderName}/${alert.key}` : alert.key}
                 </code>
@@ -121,11 +106,6 @@ export function RotationCard({ alerts, className }: RotationCardProps) {
                   >
                     <StatusIcon className="size-3 shrink-0" aria-hidden="true" />
                     {formatDue(alert, t, formatDays)}
-                  </span>
-                  <span>
-                    {alert.ageDays < 1
-                      ? t("dashboard.rotation.ageUnder", { duration: formatDays(1) })
-                      : t("dashboard.rotation.age", { duration: formatDays(alert.ageDays) })}
                   </span>
                   {alert.rotateEveryDays !== null && (
                     <span>

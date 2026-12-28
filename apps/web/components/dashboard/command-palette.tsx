@@ -3,7 +3,7 @@
 import { api } from "@repo/backend";
 import { cn } from "@repo/ui/lib/utils";
 import { useQuery } from "convex/react";
-import { FolderKanban, type LucideIcon, Search } from "lucide-react";
+import { Folder, type LucideIcon, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type KeyboardEvent, useEffect, useId, useMemo, useState } from "react";
 import { Dialog } from "@/components/dialog";
@@ -69,7 +69,7 @@ function Results({
       projects.set(project.id, {
         href: `/dashboard/projects/${project.id}`,
         label: project.name,
-        icon: FolderKanban,
+        icon: Folder,
       });
     }
     for (const share of shared?.shares ?? []) {
@@ -77,7 +77,7 @@ function Results({
       projects.set(share.projectId, {
         href: `/dashboard/projects/${share.projectId}`,
         label: share.projectName,
-        icon: FolderKanban,
+        icon: Folder,
       });
     }
     const q = query.trim().toLowerCase();

@@ -1,5 +1,4 @@
 {
-  "team.title": "Teamaktivitet",
   "team.members": "Medlemmar",
   "team.note": "Historiken visar åtgärder, namn på hemligheter, miljöer, antal och medarbetares e-post. Hemliga värden visas aldrig här eller i exporter.",
   "team.memberCount": "Medlemmar: {count}",

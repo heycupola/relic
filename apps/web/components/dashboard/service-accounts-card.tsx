@@ -3,7 +3,7 @@
 import type { Id } from "@repo/backend";
 import { api } from "@repo/backend";
 import { useQuery } from "convex/react";
-import { Bot, ExternalLink, FolderKanban, Lock, Plus, X } from "lucide-react";
+import { Bot, ExternalLink, Folder, Lock, Plus, X } from "lucide-react";
 import { useId, useState } from "react";
 import { Select } from "@/components/select";
 import { useFormat } from "@/lib/format";
@@ -76,7 +76,6 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
   return (
     <>
       <DashboardCard
-        heading="h3"
         title={t("settings.serviceAccounts.title")}
         description={hasPro && t("settings.serviceAccounts.description")}
         action={
@@ -121,7 +120,7 @@ export function ServiceAccountsCard({ projects, hasPro }: ServiceAccountsCardPro
             {t("settings.serviceAccounts.proDescription")}
           </EmptyState>
         ) : !project ? (
-          <EmptyState icon={FolderKanban} title={t("settings.serviceAccounts.createProject")}>
+          <EmptyState icon={Folder} title={t("settings.serviceAccounts.createProject")}>
             <Trans
               id="settings.serviceAccounts.projectRequired"
               values={{

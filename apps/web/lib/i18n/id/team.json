@@ -1,5 +1,4 @@
 {
-  "team.title": "Aktivitas tim",
   "team.members": "Anggota",
   "team.note": "Riwayat mencatat tindakan, nama rahasia, lingkungan, jumlah, dan email kolaborator. Nilai rahasia tidak pernah muncul di sini atau di ekspor.",
   "team.memberCount": "Anggota: {count}",

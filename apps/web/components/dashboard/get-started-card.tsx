@@ -89,7 +89,7 @@ export function GetStartedCard({ hasProject, hasSecrets, onDismiss }: GetStarted
       title={t("dashboard.setup.title")}
       action={
         <>
-          <span className="font-mono text-xs tabular-nums text-muted-foreground">
+          <span className="text-xs tabular-nums text-muted-foreground">
             <span dir="ltr" aria-hidden="true">
               {completed}/{steps.length}
             </span>
@@ -145,7 +145,7 @@ export function GetStartedCard({ hasProject, hasSecrets, onDismiss }: GetStarted
               >
                 <span
                   className={cn(
-                    "flex size-4 shrink-0 items-center justify-center font-mono text-xs",
+                    "flex size-4 shrink-0 items-center justify-center text-xs tabular-nums",
                     s.done && "text-ink",
                   )}
                   aria-hidden="true"
