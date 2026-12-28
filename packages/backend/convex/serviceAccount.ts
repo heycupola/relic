@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { MAX_SERVICE_ACCOUNTS_PER_PROJECT } from "./lib/plans";
-import { getProjectOrThrow } from "./lib/data";
+import { findUser, getProjectOrThrow } from "./lib/data";
 import { doc } from "convex-helpers/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -16,8 +16,14 @@ import {
 import { createLogger } from "./lib/logger";
 import { validateAudience, validateIssuerUrl, validateSubjectPattern } from "./lib/oidc";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import { checkRateLimit } from "./lib/rateLimit";
-import { ErrorSeverity, type ProtectedMutationCtx, type ProtectedQueryCtx } from "./lib/types";
+import {
+  EmailKind,
+  ErrorSeverity,
+  type ProtectedMutationCtx,
+  type ProtectedQueryCtx,
+} from "./lib/types";
 import schema from "./schema";
 
 const log = createLogger("serviceAccount");
@@ -213,6 +219,19 @@ export const createServiceAccount = protectedMutation({
       action: "serviceaccount.created",
       metadata: { apiKeyPrefix: args.tokenPrefix },
     });
+
+    const creator = await findUser(ctx, ctx.userId);
+    for (const userId of new Set([ctx.userId, project.ownerId])) {
+      await queueEmail(ctx, userId === ctx.userId ? creator : await findUser(ctx, userId), {
+        kind: EmailKind.CredentialCreated,
+        type: "service-account",
+        name: args.name.trim(),
+        projectName: project.name,
+        creatorEmail: creator?.email,
+        expiresAt: args.expiresAt,
+        createdAt: now,
+      });
+    }
 
     log.info("Service account created", {
       serviceAccountId: saId,

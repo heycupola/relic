@@ -33,6 +33,7 @@ Enums: `ApiKeyScope`, `EmailKind`, `ErrorSeverity`, `SecretValueType`.
 | `secret`                     | Encrypted secrets with scope, tags, soft delete     |
 | `secretHistory`              | Previous encrypted secret versions                  |
 | `rotationDigestSubscription` | Rotation digest preferences                         |
+| `emailNotice`                | One-time email reminders that were already sent     |
 | `keyRotation`                | Key rotation audit records                          |
 | `actionLog`                  | Full audit trail for all actions                    |
 | `apiKey`                     | Hashed API keys with scopes and expiration          |

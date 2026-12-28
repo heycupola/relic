@@ -1,11 +1,13 @@
 import { v } from "convex/values";
 import { components } from "./_generated/api";
 import { mutation, query } from "./_generated/server";
+import { findUser } from "./lib/data";
 import { deviceAuthError, notFoundError } from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedMutation } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import { checkRateLimit } from "./lib/rateLimit";
-import type { ProtectedMutationCtx } from "./lib/types";
+import { EmailKind, type ProtectedMutationCtx } from "./lib/types";
 
 const log = createLogger("deviceAuth");
 
@@ -102,6 +104,11 @@ export const approveDeviceCode = protectedMutation({
       user_code: args.user_code,
     });
     if ("error" in result) throw deviceAuthError(result.error);
+
+    await queueEmail(ctx, await findUser(ctx, ctx.userId), {
+      kind: EmailKind.DeviceSignedIn,
+      at: Date.now(),
+    });
 
     log.info("Device code approved", { userId: ctx.userId, userCode: args.user_code });
 

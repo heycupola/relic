@@ -5,6 +5,7 @@ import type { convexTest } from "convex-test";
 import { expect } from "vitest";
 import { components } from "../convex/_generated/api";
 import type { Id as BetterAuthId } from "../convex/betterAuth/_generated/dataModel";
+import type { EmailData } from "../convex/lib/emails/data";
 import type { ErrorCode } from "../convex/lib/errors";
 
 // Re-export from setup-modules to avoid circular import / TDZ.
@@ -27,6 +28,16 @@ export async function setPlan(
       { userId },
     );
   });
+}
+
+export type QueuedEmail = { userId: string; to: string; data: EmailData };
+
+/** The emails that were queued so far, oldest first. */
+export async function listEmails(t: Pick<ReturnType<typeof convexTest>, "run">) {
+  const jobs = await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect());
+  return jobs
+    .filter((job) => job.name.startsWith("emails"))
+    .map((job) => job.args[0] as QueuedEmail);
 }
 
 export interface TestUser {
