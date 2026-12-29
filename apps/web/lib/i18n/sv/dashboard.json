@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "I går",
   "dashboard.activity.projectMoved": "Projekt flyttat till en organisation",
   "dashboard.activity.projectTransferred": "Projekt överlämnat till en annan medlem",
-  "dashboard.activity.roleUpdated": "Medarbetarens roll ändrad"
+  "dashboard.activity.roleUpdated": "Medarbetarens roll ändrad",
+  "dashboard.activity.agents": "Agenter",
+  "dashboard.activity.agentRequested": "En agent bad om att köra ett kommando",
+  "dashboard.activity.agentApproved": "Agentkörning godkänd",
+  "dashboard.activity.agentAllowed": "Agentkörning tillåten utan fråga",
+  "dashboard.activity.agentDeclined": "Agentkörning avvisad",
+  "dashboard.activity.agentRefused": "Agentkörning nekad av Relic",
+  "dashboard.activity.agentNotApproved": "Agentkörning inte godkänd",
+  "dashboard.activity.agentFinished": "Agentkörning avslutad med kod {code}",
+  "dashboard.activity.agentStopped": "Agentkörning slutfördes inte"
 }

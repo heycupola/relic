@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Hôm qua",
   "dashboard.activity.projectMoved": "Đã chuyển dự án vào tổ chức",
   "dashboard.activity.projectTransferred": "Đã giao dự án cho thành viên khác",
-  "dashboard.activity.roleUpdated": "Đã đổi vai trò cộng tác viên"
+  "dashboard.activity.roleUpdated": "Đã đổi vai trò cộng tác viên",
+  "dashboard.activity.agents": "Tác nhân",
+  "dashboard.activity.agentRequested": "Tác nhân yêu cầu chạy một lệnh",
+  "dashboard.activity.agentApproved": "Đã phê duyệt lượt chạy của tác nhân",
+  "dashboard.activity.agentAllowed": "Đã cho phép lượt chạy của tác nhân mà không hỏi",
+  "dashboard.activity.agentDeclined": "Đã từ chối lượt chạy của tác nhân",
+  "dashboard.activity.agentRefused": "Relic đã chặn lượt chạy của tác nhân",
+  "dashboard.activity.agentNotApproved": "Lượt chạy của tác nhân chưa được phê duyệt",
+  "dashboard.activity.agentFinished": "Lượt chạy của tác nhân kết thúc với mã thoát {code}",
+  "dashboard.activity.agentStopped": "Lượt chạy của tác nhân không hoàn tất"
 }

@@ -281,6 +281,7 @@ describe("resolveAgentPolicyRequest", () => {
           { key: "URL", folder: "database", as: "URL" },
         ],
       },
+      rule: 1,
     });
   });
 

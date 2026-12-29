@@ -1028,6 +1028,7 @@ describe("projectCommands", () => {
       "Delete environment",
       "Set rotation policy",
       "Manage collaborators",
+      "Agent runs",
       "Approve waiting members",
       "Complete key rotation",
       "Switch theme",

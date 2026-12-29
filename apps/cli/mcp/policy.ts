@@ -46,6 +46,8 @@ export type AgentPolicyResolution =
       projectId?: string;
       /** Absent only for callers that bypass the file policy, such as legacy tests. */
       selection?: AgentPolicySelection;
+      /** Position of the matching entry in relic.toml, from 1. */
+      rule?: number;
     }
   | { allowed: false; message: string };
 
@@ -301,11 +303,15 @@ export function resolveAgentPolicyRequest(
   }
   if (policy.rules.length === 0) return unrestricted();
 
-  const rule = policy.rules.find((candidate) => sameCommand(candidate.command, request.command));
+  const index = policy.rules.findIndex((candidate) =>
+    sameCommand(candidate.command, request.command),
+  );
+  const rule = policy.rules[index];
   if (!rule) {
     return {
       allowed: false,
-      message: `Command ${JSON.stringify(request.command)} is not allowed by the agent policy in relic.toml. Add an [[agent.commands]] entry whose command array matches it exactly.`,
+      message:
+        "This command is not allowed by the agent policy in relic.toml. Add an [[agent.commands]] entry whose command array matches it exactly.",
     };
   }
 
@@ -340,5 +346,6 @@ export function resolveAgentPolicyRequest(
     environment: rule.environment,
     projectId: policy.projectId,
     selection: rule.selection,
+    rule: index + 1,
   };
 }

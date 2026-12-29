@@ -144,7 +144,7 @@ Clients can also read a bound format, marked with a `v2:` prefix. It uses the sa
 | Master password                         | Never sent                                                                                                                           |
 | Service account private key             | AES-256-GCM ciphertext under the token-derived HKDF key, plus the salt                                                               |
 | Service token and API key               | SHA-256 hash and a short prefix. The raw token is shown once at creation.                                                            |
-| Audit log                               | Action type, user IDs, project and environment names, secret key names, counts, and timestamps in plaintext                         |
+| Audit log                               | Action type, user IDs, project and environment names, secret key names, counts, agent run results, and timestamps in plaintext                         |
 | Environment share                       | A fresh snapshot key wrapped for the recipient's RSA public key, and the encrypted snapshot                                         |
 | Personal vault item                     | A per-item data key wrapped for the owner's RSA public key, and ciphertext containing the item and its links                         |
 | OIDC policy                             | Issuer, subject pattern, and audience in plaintext                                                                                   |

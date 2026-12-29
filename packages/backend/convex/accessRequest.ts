@@ -304,7 +304,7 @@ function auditGrant(
   environmentName: string,
   environmentId: Id<"environment"> | undefined,
   metadata: Partial<NonNullable<ActionLogEntry["metadata"]>> = {},
-): Promise<void> {
+): Promise<Id<"actionLog">> {
   return insertActionLog(ctx, {
     projectId: project._id,
     projectName: project.name,

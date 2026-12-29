@@ -1,6 +1,33 @@
 import { basename } from "node:path";
+import { createLogger, trackEvent } from "@repo/logger";
+import {
+  agentRunFailed,
+  agentRunKeys,
+  type AgentRunList,
+  agentRunLocation,
+  agentRunResult,
+} from "@repo/tui/utils/agentRuns";
 import type { Command } from "commander";
+import pc from "picocolors";
 import { secretFileInToolCall } from "../lib/agent-files";
+import { getApi } from "../lib/api";
+import {
+  hasActiveSession,
+  NOT_LOGGED_IN_MESSAGE,
+  PROJECT_ID_REQUIRED_MESSAGE,
+  parseConvexError,
+  resolveProjectIdWithConfig,
+} from "../lib/cli";
+import { toFailure } from "../lib/failure";
+import { formatRelativeTime } from "../lib/history";
+import { printJson, printJsonError } from "../lib/json";
+import ora from "../lib/spinner";
+import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
+
+const log = createLogger("cli");
+const DEFAULT_RUNS = 20;
+const MAX_RUNS = 200;
 
 /** What a PreToolUse hook prints to refuse a call. Printing nothing lets the call go on. */
 export interface HookDenial {
@@ -37,8 +64,109 @@ export async function guardToolCall(raw: string): Promise<HookDenial | null> {
   };
 }
 
+export interface AgentLogOptions {
+  project?: string;
+  limit?: string;
+  json?: boolean;
+}
+
+export function toAgentLogJson(projectId: string, list: AgentRunList, now = Date.now()) {
+  return {
+    projectId,
+    projectName: list.projectName,
+    hasMore: list.hasMore,
+    runs: list.runs.map((run) => ({ ...run, result: agentRunResult(run, now) })),
+  };
+}
+
+export function renderAgentLog(list: AgentRunList, now = Date.now()): string[] {
+  return ui.formatTable(
+    [
+      { header: "WHEN", style: pc.dim },
+      {
+        header: "RESULT",
+        style: (cell, row) => (agentRunFailed(list.runs[row]!) ? pc.yellow(cell) : cell),
+      },
+      { header: "ENVIRONMENT" },
+      { header: "RULE", style: pc.dim },
+      { header: "BY", style: pc.dim },
+      { header: "KEYS" },
+    ],
+    list.runs.map((run) => [
+      formatRelativeTime(run.requestedAt, now),
+      agentRunResult(run, now),
+      agentRunLocation(run),
+      run.rule === null ? "-" : String(run.rule),
+      run.userEmail ?? "unknown",
+      agentRunKeys(run),
+    ]),
+  );
+}
+
+export async function agentLog(options: AgentLogOptions): Promise<void> {
+  const limit = options.limit === undefined ? DEFAULT_RUNS : Number(options.limit);
+  if (!Number.isInteger(limit) || limit < 1 || limit > MAX_RUNS) {
+    const message = `--limit must be a whole number from 1 to ${MAX_RUNS}`;
+    if (options.json) printJsonError("invalid_option", message);
+    else ui.err.fail(message);
+    return exitWithTelemetry(1);
+  }
+
+  const spinner = ora({ text: "Loading agent runs...", isSilent: !!options.json }).start();
+  try {
+    if (!(await hasActiveSession())) throw new Error(NOT_LOGGED_IN_MESSAGE);
+    const projectId = await resolveProjectIdWithConfig(options.project);
+    if (!projectId) {
+      spinner.stop();
+      if (options.json) printJsonError("no_config", PROJECT_ID_REQUIRED_MESSAGE);
+      else ui.err.fail(PROJECT_ID_REQUIRED_MESSAGE);
+      return await exitWithTelemetry(1);
+    }
+    const list = await getApi().listAgentRuns({ projectId, limit });
+    spinner.stop();
+    trackEvent("cli_command_executed", { command: "agent_log", count: list.runs.length });
+
+    if (options.json) {
+      printJson(toAgentLogJson(projectId, list));
+      return;
+    }
+    if (list.runs.length === 0) {
+      ui.out.note("No agent has asked to run a command in this project yet.");
+      return;
+    }
+    for (const line of renderAgentLog(list)) ui.out.line(line);
+    if (list.hasMore && limit < MAX_RUNS) {
+      ui.out.blank();
+      ui.out.hint(`Show more with \`relic agent log --limit ${Math.min(limit * 5, MAX_RUNS)}\``);
+    }
+  } catch (err) {
+    log.error("Agent log failed", err);
+    if (options.json) printJsonError(toFailure(err));
+    spinner.fail(parseConvexError(err).message);
+    await exitWithTelemetry(1);
+  }
+}
+
 export function registerAgentCommands(program: Command): void {
-  const agent = program.command("agent").description("Control what coding agents can reach");
+  const agent = program.command("agent").description("See and limit what coding agents do");
+
+  agent
+    .command("log")
+    .description("List what agents asked to run in this project, and what came of it")
+    .option("-p, --project <id>", "Project ID (overrides relic.toml)")
+    .option("--limit <n>", `Newest runs to show, up to ${MAX_RUNS} (default: ${DEFAULT_RUNS})`)
+    .option("--json", "Print machine-readable JSON")
+    .addHelpText(
+      "after",
+      `
+Shows key names, the policy entry and the result. Commands are not recorded,
+because their arguments can contain secrets.
+
+Examples:
+  relic agent log
+  relic agent log --limit 100 --json`,
+    )
+    .action(agentLog);
 
   agent
     .command("guard")
