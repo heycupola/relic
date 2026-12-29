@@ -1,5 +1,6 @@
 import { trackEvent } from "@repo/logger";
 import pc from "picocolors";
+import { type AgentFile, type AgentFileScan, findAgentFiles } from "../lib/agent-files";
 import { getErrorMessage } from "../lib/cli";
 import { type ConfigResult, findConfig } from "../lib/config";
 import { DEFAULT_MIN_LENGTH, type SecretSource } from "../lib/guard/patterns";
@@ -419,6 +420,62 @@ export async function scanGithub(options: ScanGithubOptions): Promise<void> {
     } else {
       ui.err.fail(message);
     }
+    return exitWithTelemetry(EXIT_ERROR);
+  }
+}
+
+export interface AgentsScanReport extends AgentFileScan {
+  mode: "agents";
+  root: string;
+}
+
+const AGENT_FILE_KINDS: Record<AgentFile["kind"], string> = {
+  dotenv: "dotenv",
+  "private-key": "private key",
+  credentials: "credentials",
+};
+
+export function renderAgentsReport(report: AgentsScanReport, to: ui.Printer = ui.out): void {
+  const files = [...report.project, ...report.home];
+  if (files.length === 0) {
+    to.ok("No .env or key files that an agent can read");
+    return;
+  }
+  to.table(
+    [{ header: "FILE" }, { header: "HOLDS" }],
+    files.map((file) => [
+      ui.toTerminalText(file.path),
+      file.variables === undefined
+        ? AGENT_FILE_KINDS[file.kind]
+        : ui.plural(file.variables, "variable"),
+    ]),
+  );
+  to.blank();
+  to.fail(`An agent you start here can read ${ui.plural(files.length, "secret file")}`);
+  if (report.project.some((file) => file.kind === "dotenv")) {
+    to.detail("Move a .env file into Relic with `relic import <file>`, then delete it.");
+  }
+}
+
+/** Lists files by name and kind. It needs no login, and no value reaches the report. */
+export async function scanAgents(options: { json?: boolean }): Promise<void> {
+  try {
+    const root = process.cwd();
+    const report: AgentsScanReport = { mode: "agents", root, ...(await findAgentFiles(root)) };
+    if (options.json) console.log(JSON.stringify(report, null, 2));
+    else renderAgentsReport(report);
+
+    const count = report.project.length + report.home.length;
+    trackEvent("cli_command_executed", {
+      command: "scan_agents",
+      finding_count: count,
+      json: !!options.json,
+    });
+    return exitWithTelemetry(count > 0 ? EXIT_FINDINGS : EXIT_CLEAN);
+  } catch (err) {
+    const message = getErrorMessage(err);
+    if (options.json) console.log(JSON.stringify({ error: message }, null, 2));
+    else ui.err.fail(message);
     return exitWithTelemetry(EXIT_ERROR);
   }
 }

@@ -19,6 +19,8 @@ Choose **Check keys** in [client setup](https://withrelic.com/agents). For examp
 claude mcp add --scope local relic -- relic mcp --mode check
 ```
 
+In Claude Code, the [Relic plugin](#install-the-claude-code-plugin) does this for you.
+
 If you already have a Relic entry, edit it instead of adding a second one. Restart the client. Under Relic you should see just `check-keys`. If you see `list-projects` or a command tool, check the server arguments before continuing.
 
 ## Find the missing key
@@ -55,7 +57,32 @@ Approval requires a macOS system dialog or a controlling Unix terminal. In clien
 
 ## Keep the agent away from `.env`
 
-Check mode doesn't stop an agent from opening a `.env` file that is still on disk. Import it with [`relic import`](/guides/importing), then delete it. If you have to keep the file, [block it in your agent's settings](https://withrelic.com/blog/stop-coding-agents-reading-env-files) and test the block with a fake value.
+Check mode doesn't stop an agent from opening a `.env` file that is still on disk. First, see what is there:
+
+```bash
+relic scan --agents
+```
+
+It lists the `.env` and key files an agent started in this directory could open, including files that git ignores and credential files in your home directory such as `~/.aws/credentials`. It never prints a value or a variable name, and it doesn't need a sign-in. It exits with `1` when it finds a file.
+
+Import each `.env` file with [`relic import`](/guides/importing), then delete it. If you have to keep a file, use the plugin below or [block it in your agent's settings](https://withrelic.com/blog/stop-coding-agents-reading-env-files), and test the block with a fake value.
+
+## Install the Claude Code plugin
+
+The plugin adds the MCP server in check mode, the [Relic skill](https://withrelic.com/skill.md), and a hook that refuses tool calls that read a `.env` or key file. It needs Relic CLI 0.20.0 or later. In Claude Code, run:
+
+```text
+/plugin marketplace add heycupola/relic
+/plugin install relic@relic
+```
+
+If you added the MCP server by hand before, remove it with `claude mcp remove relic`. Then restart Claude Code.
+
+The hook runs `relic agent guard` on your computer before Claude reads or searches a file or runs a shell command. It refuses calls such as reading `.env`, `cat .env.local`, and `cp .env notes.txt`. Files such as `.env.example` stay readable. The hook sends nothing to Relic.
+
+<Warning>
+  The hook stops known reads. It isn't a sandbox. A script that opens the file itself, such as `node read.js`, still works. If `relic` isn't on the `PATH` or is older than 0.20.0, Claude Code shows a hook error and the call goes on. Deleting the file is the only complete fix.
+</Warning>
 
 ## Follow the session with Wrapper
 

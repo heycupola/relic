@@ -6,6 +6,7 @@ import {
 } from "@repo/logger";
 import { Command, CommanderError, Option } from "commander";
 import { registerAccessCommands } from "./commands/access";
+import { registerAgentCommands } from "./commands/agent";
 import { registerBrowserCommands } from "./commands/browser";
 import check, { type CheckOptions } from "./commands/check";
 import { registerConnectCommands } from "./commands/connect";
@@ -34,6 +35,7 @@ import run from "./commands/run";
 import {
   type ScanGithubOptions,
   type ScanLogsOptions,
+  scanAgents,
   scanGithub,
   scanLogs,
 } from "./commands/scan";
@@ -152,7 +154,7 @@ const COMMAND_GROUPS = [
   },
   {
     label: "Tools",
-    commands: ["mcp", "theme", "telemetry", "version", "upgrade"],
+    commands: ["mcp", "agent", "theme", "telemetry", "version", "upgrade"],
   },
 ];
 
@@ -249,6 +251,7 @@ registerMemberCommands(program);
 registerOrgCommands(program);
 registerPasswordCommands(program);
 registerLimitsCommand(program);
+registerAgentCommands(program);
 registerThemeCommand(program);
 
 const telemetryCmd = program
@@ -634,7 +637,15 @@ guardCmd
 
 const scanCmd = program
   .command("scan")
-  .description("Scan CI logs and GitHub for leaked secret values (matched locally)");
+  .description("Scan CI logs and GitHub for leaks, or list the secret files an agent can read")
+  .helpCommand("help [command]", "Show help for a command")
+  .enablePositionalOptions()
+  .option("--agents", "List the .env and key files an agent started here can read, without values")
+  .option("--json", "With --agents, print the result as JSON")
+  .action((options: { agents?: boolean; json?: boolean }) => {
+    if (options.agents) return scanAgents(options);
+    return scanCmd.help({ error: true });
+  });
 
 scanCmd
   .command("logs")

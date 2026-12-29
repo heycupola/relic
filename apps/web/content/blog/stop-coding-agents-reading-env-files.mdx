@@ -54,6 +54,8 @@ The sandbox narrows both, because it can apply your `Read` deny rules to every c
 
 It works on macOS, Linux, and WSL2. Hooks and local MCP servers [run outside it](https://code.claude.com/docs/en/sandbox-reference), and Anthropic says it isn't a security boundary against someone who can choose the commands.
 
+Our [Claude Code plugin](https://docs.withrelic.com/guides/coding-agents#install-the-claude-code-plugin) does something similar with a hook, and also covers key files. It stops known reads, and has the same gap: a script that opens the file itself.
+
 ## Codex
 
 Codex has [permission profiles](https://learn.chatgpt.com/docs/permissions), currently in beta. This one, in `~/.codex/config.toml`, starts from the built-in workspace profile and denies dotenv files:

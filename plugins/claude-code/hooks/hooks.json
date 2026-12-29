@@ -1,0 +1,17 @@
+{
+  "description": "Refuse tool calls that read a .env or key file",
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Read|Edit|Grep|Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "relic agent guard",
+            "timeout": 10
+          }
+        ]
+      }
+    ]
+  }
+}
