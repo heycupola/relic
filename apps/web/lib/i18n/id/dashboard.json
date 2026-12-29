@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Kemarin",
   "dashboard.activity.projectMoved": "Proyek dipindahkan ke organisasi",
   "dashboard.activity.projectTransferred": "Proyek diserahkan ke anggota lain",
-  "dashboard.activity.roleUpdated": "Peran kolaborator diubah"
+  "dashboard.activity.roleUpdated": "Peran kolaborator diubah",
+  "dashboard.activity.agents": "Agen",
+  "dashboard.activity.agentRequested": "Agen meminta menjalankan perintah",
+  "dashboard.activity.agentApproved": "Eksekusi agen disetujui",
+  "dashboard.activity.agentAllowed": "Eksekusi agen diizinkan tanpa bertanya",
+  "dashboard.activity.agentDeclined": "Eksekusi agen ditolak",
+  "dashboard.activity.agentRefused": "Eksekusi agen diblokir oleh Relic",
+  "dashboard.activity.agentNotApproved": "Eksekusi agen tidak disetujui",
+  "dashboard.activity.agentFinished": "Eksekusi agen selesai dengan kode keluar {code}",
+  "dashboard.activity.agentStopped": "Eksekusi agen tidak selesai"
 }

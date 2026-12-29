@@ -121,6 +121,19 @@ Logs can be queried by:
 | `access.grant_revoked`    | Access request or grant denied, revoked, or withdrawn           |
 | `access.override_created` | Break-glass override recorded with a reason                     |
 
+### Agent runs
+
+| Action            | Description                                                                   |
+| ----------------- | ----------------------------------------------------------------------------- |
+| `agent.requested` | A coding agent asked `run-with-secrets` to run a command                      |
+| `agent.approved`  | The run was approved, or approval was turned off for the server               |
+| `agent.denied`    | The run was declined, not answered, or refused by Relic                       |
+| `agent.finished`  | The command ended                                                             |
+
+An entry holds the key names, the position of the matching `[[agent.commands]]` entry in `relic.toml`, and the outcome. It never holds the command, because its arguments can contain secrets, or any output. The Relic CLI on your device reports these entries, so they show what an honest CLI saw. They don't prove that nothing else ran.
+
+Agent runs need CLI 0.20.0 or later and a local login. A run with a service token or an API key is not listed here. Its read of the secrets is still logged as `secret.exported`. List the runs with [`relic agent log`](/guides/cli#relic-agent-log).
+
 ## Metadata
 
 Each log entry includes contextual metadata depending on the action type:
@@ -144,6 +157,12 @@ Each log entry includes contextual metadata depending on the action type:
 | `pushTarget` / `pushDestination`       | Platform push (`vercel`, `cloudflare`, `github`, `fly`) and its project, Worker, repository, or app |
 | `pushDryRun`                           | Platform push run with `--dry-run`      |
 | `rotateEveryDays`                      | Rotation policy set (absent if cleared) |
+| `agentKeys` / `allKeys`                | The key names of an agent run, or that it gets every key of the location |
+| `agentRule` / `agentProfile`           | The policy entry of an agent run, counted from 1, and its profile |
+| `agentApproval`                        | `asked`, `session` (approved earlier in the session), or `off` |
+| `agentDenial`                          | `declined`, `timeout`, `unavailable`, `policy`, `cancelled`, or `failed` |
+| `exitCode` / `signal` / `timedOut` / `durationMs` / `agentStarted` | The result of an agent run |
+| `agentRunId`                           | The `agent.requested` entry that this entry belongs to |
 
 A `secret.exported` entry names the secret when exactly one was read by its name, for example with `relic secrets get --audit` or `relic history --reveal --audit`. Other exports record only the count. Entries never contain values.
 

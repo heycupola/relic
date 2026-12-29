@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Včera",
   "dashboard.activity.projectMoved": "Projekt přesunut do organizace",
   "dashboard.activity.projectTransferred": "Projekt předán jinému členovi",
-  "dashboard.activity.roleUpdated": "Role spolupracovníka změněna"
+  "dashboard.activity.roleUpdated": "Role spolupracovníka změněna",
+  "dashboard.activity.agents": "Agenti",
+  "dashboard.activity.agentRequested": "Agent požádal o spuštění příkazu",
+  "dashboard.activity.agentApproved": "Spuštění agentem schváleno",
+  "dashboard.activity.agentAllowed": "Spuštění agentem povoleno bez dotazu",
+  "dashboard.activity.agentDeclined": "Spuštění agentem zamítnuto",
+  "dashboard.activity.agentRefused": "Spuštění agentem odmítl Relic",
+  "dashboard.activity.agentNotApproved": "Spuštění agentem nebylo schváleno",
+  "dashboard.activity.agentFinished": "Spuštění agentem skončilo s kódem {code}",
+  "dashboard.activity.agentStopped": "Spuštění agentem nebylo dokončeno"
 }

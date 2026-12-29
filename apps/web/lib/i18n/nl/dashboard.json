@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Gisteren",
   "dashboard.activity.projectMoved": "Project naar een organisatie verplaatst",
   "dashboard.activity.projectTransferred": "Project overgedragen aan een ander lid",
-  "dashboard.activity.roleUpdated": "Rol van samenwerker gewijzigd"
+  "dashboard.activity.roleUpdated": "Rol van samenwerker gewijzigd",
+  "dashboard.activity.agents": "Agents",
+  "dashboard.activity.agentRequested": "Agent wilde een opdracht uitvoeren",
+  "dashboard.activity.agentApproved": "Uitvoering door agent goedgekeurd",
+  "dashboard.activity.agentAllowed": "Uitvoering door agent toegestaan zonder te vragen",
+  "dashboard.activity.agentDeclined": "Uitvoering door agent afgewezen",
+  "dashboard.activity.agentRefused": "Uitvoering door agent geweigerd door Relic",
+  "dashboard.activity.agentNotApproved": "Uitvoering door agent niet goedgekeurd",
+  "dashboard.activity.agentFinished": "Uitvoering door agent beëindigd met exitcode {code}",
+  "dashboard.activity.agentStopped": "Uitvoering door agent niet voltooid"
 }

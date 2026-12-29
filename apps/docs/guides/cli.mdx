@@ -927,6 +927,22 @@ relic scan --agents
 
 `relic scan --agents` reads only the current directory and known credential files in your home directory. It needs no sign-in, sends nothing, and prints file names and counts, never values or variable names. See [Keep the agent away from `.env`](/guides/coding-agents#keep-the-agent-away-from-env).
 
+### `relic agent log`
+
+List what coding agents asked to run in a project, newest first. It shows key names, the policy entry and the result, never the command.
+
+```bash
+relic agent log [options]
+```
+
+| Flag            | Description                                        |
+| --------------- | -------------------------------------------------- |
+| `-p, --project` | Project ID (overrides `relic.toml`)                |
+| `--limit <n>`   | Newest runs to show, up to `200` (default: `20`)   |
+| `--json`        | Print machine-readable JSON                        |
+
+`RESULT` is the exit code, a signal, `time limit`, or `not started` for an approved run, and `declined`, `not answered`, `no prompt`, `refused`, `cancelled` or `failed` for one that was not approved. `unknown` means that no result arrived, for example because the MCP server was closed.
+
 ### `relic agent guard`
 
 The hook behind the [Claude Code plugin](/guides/coding-agents#install-the-claude-code-plugin). It reads one `PreToolUse` event as JSON from stdin and prints a refusal when the call would read a `.env` or key file. It prints nothing when the call may go on, and exits with `1` when it can't read the event.

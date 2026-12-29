@@ -55,6 +55,22 @@ Check the directory, project, environment, argument list, and key names in the l
 
 Approval requires a macOS system dialog or a controlling Unix terminal. In clients without a prompt, use check mode. See [MCP modes and tool inputs](/development/mcp#restricted-modes) for environment and folder selection.
 
+## See what agents ran
+
+Relic records each request to run a command, the answer, and the result:
+
+```bash
+relic agent log
+```
+
+```text
+WHEN    RESULT    ENVIRONMENT  RULE  BY               KEYS
+2m ago  exit 0    development  1     can@example.com  DATABASE_URL, REDIS_URL
+9m ago  declined  development  -     can@example.com  DATABASE_URL
+```
+
+The record holds key names and results, never the command, its output, or a value. Everyone with access to the project can see it, here, in the terminal app with `m`, and in the dashboard under **Activity**. See [Audit logs](/configuration/audit-logs#agent-runs) for the fields and limits.
+
 ## Keep the agent away from `.env`
 
 Check mode doesn't stop an agent from opening a `.env` file that is still on disk. First, see what is there:

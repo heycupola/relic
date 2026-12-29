@@ -306,6 +306,14 @@ relic scan github --repo heycupola/fono --commits 50 --runs 20 -e production
 
 `relic scan --agents` lists the `.env` and key files a coding agent could open from this directory. It prints no values or variable names and needs no sign-in. It exits `0` when there are none, `1` when it finds a file, and `2` on errors.
 
+### `relic agent log`
+
+```bash
+relic agent log [--limit <n>] [-p <id>] [--json]
+```
+
+Lists what coding agents asked to run in the project, with key names, the policy entry and the result. Commands are never recorded, because their arguments can contain secrets.
+
 ### `relic agent guard`
 
 The `PreToolUse` hook of the [Claude Code plugin](../../plugins/claude-code). It reads one event as JSON from stdin and refuses calls that read a `.env` or key file. It stops known reads; a script can still open the file.

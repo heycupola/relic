@@ -19,6 +19,8 @@ import { entryLine } from "./entryLine";
 import { fitLines, linkRows } from "./lines";
 import { ManageCollaboratorsModal } from "./ManageCollaboratorsModal";
 import { ProWelcomeModal } from "./ProWelcomeModal";
+import type { AgentRun } from "../../utils/agentRuns";
+import { AgentRunsView } from "./AgentRunsModal";
 import { SecretHistoryView } from "./SecretHistoryModal";
 
 type Setup = Awaited<ReturnType<typeof testRender>>;
@@ -1010,5 +1012,48 @@ describe("ProWelcomeModal", () => {
     expect(frame).toContain("You can add more projects and share them.");
     await enter();
     expect(closed).toBe(1);
+  });
+});
+
+describe("AgentRunsView", () => {
+  const run = {
+    id: "run_1",
+    status: "finished",
+    requestedAt: Date.now() - 3_600_000,
+    environment: "development",
+    folder: "api",
+    keys: ["DATABASE_URL"],
+    allKeys: false,
+    denialReason: null,
+    started: true,
+    exitCode: 0,
+    signal: null,
+    timedOut: false,
+    userEmail: "can@example.com",
+  } as unknown as AgentRun;
+
+  test("lists what came of each run and the keys it got", async () => {
+    let closed = 0;
+    const { captureCharFrame, escape } = await render(
+      <AgentRunsView
+        runs={[run, { ...run, id: "run_2" as AgentRun["id"], status: "denied", allKeys: true }]}
+        isLoading={false}
+        error={null}
+        onClose={() => closed++}
+      />,
+    );
+    const frame = captureCharFrame();
+    expect(frame).toMatch(/When +Result +Environment +By +Keys/);
+    expect(frame).toMatch(/1h ago +exit 0 +development\/api +can@example\.com +DATABASE_URL/);
+    expect(frame).toMatch(/1h ago +failed +development\/api +can@example\.com +all keys/);
+    await escape();
+    expect(closed).toBe(1);
+  });
+
+  test("says when there is nothing to list", async () => {
+    const { captureCharFrame } = await render(
+      <AgentRunsView runs={[]} isLoading={false} error={null} onClose={noop} />,
+    );
+    expect(captureCharFrame()).toContain("No agent has asked to run a command yet.");
   });
 });

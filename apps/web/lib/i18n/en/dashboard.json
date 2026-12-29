@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Yesterday",
   "dashboard.activity.projectMoved": "Project moved to an organization",
   "dashboard.activity.projectTransferred": "Project handed to another member",
-  "dashboard.activity.roleUpdated": "Collaborator role changed"
+  "dashboard.activity.roleUpdated": "Collaborator role changed",
+  "dashboard.activity.agents": "Agents",
+  "dashboard.activity.agentRequested": "Agent asked to run a command",
+  "dashboard.activity.agentApproved": "Agent run approved",
+  "dashboard.activity.agentAllowed": "Agent run allowed without asking",
+  "dashboard.activity.agentDeclined": "Agent run declined",
+  "dashboard.activity.agentRefused": "Agent run refused by Relic",
+  "dashboard.activity.agentNotApproved": "Agent run not approved",
+  "dashboard.activity.agentFinished": "Agent run finished with exit code {code}",
+  "dashboard.activity.agentStopped": "Agent run did not finish"
 }

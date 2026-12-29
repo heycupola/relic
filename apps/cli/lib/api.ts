@@ -8,6 +8,8 @@ import {
   type TableNames,
 } from "@repo/backend";
 import { ConvexHttpClient } from "convex/browser";
+import type { AgentRunList } from "@repo/tui/utils/agentRuns";
+import type { FunctionArgs } from "convex/server";
 import { trackCliError } from "./telemetry";
 import type { SecretScope } from "./types";
 
@@ -965,6 +967,55 @@ export class ProtectedApi {
       encryptedProjectKey: result.encryptedProjectKey,
       retentionLimit: result.retentionLimit,
     };
+  }
+
+  async recordAgentRequest(args: {
+    projectId: string;
+    environment: string;
+    folder?: string;
+    keys?: readonly string[];
+    allKeys?: boolean;
+    rule?: number;
+    profile?: string;
+  }): Promise<string> {
+    const { runId } = await this.withAuth(() =>
+      this.client.mutation(api.agentRun.recordAgentRequest, {
+        projectId: toId<"project">(args.projectId),
+        environmentName: args.environment,
+        folderName: args.folder,
+        keys: args.keys && [...args.keys],
+        allKeys: args.allKeys,
+        rule: args.rule,
+        profile: args.profile,
+      }),
+    );
+    return runId;
+  }
+
+  async recordAgentOutcome(
+    runId: string,
+    outcome: FunctionArgs<typeof api.agentRun.recordAgentOutcome>["outcome"],
+  ): Promise<void> {
+    await this.withAuth(() =>
+      this.client.mutation(api.agentRun.recordAgentOutcome, {
+        runId: toId<"actionLog">(runId),
+        outcome,
+      }),
+    );
+  }
+
+  async listAgentRuns(args: {
+    projectId: string;
+    limit: number;
+    since?: number;
+  }): Promise<AgentRunList> {
+    return await this.withAuth(() =>
+      this.client.query(api.agentRun.listAgentRuns, {
+        projectId: toId<"project">(args.projectId),
+        limit: args.limit,
+        since: args.since,
+      }),
+    );
   }
 
   async restoreSecretVersion(

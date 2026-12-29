@@ -172,6 +172,10 @@ The policy is tied to `project_id` in the same `relic.toml`; a request for anoth
 
 The policy governs the original `run-with-secrets` tool. The [restricted modes](#restricted-modes) don't read it, because each reviewed run already names its exact keys and needs your approval.
 
+## Agent record
+
+With a local login, each `run-with-secrets` request, its approval and its result go to the project's [audit log](/configuration/audit-logs#agent-runs). The record holds key names and the number of the policy entry, never the command. If the record can't be written, the run goes on and the server prints a warning to stderr. List the runs with [`relic agent log`](/guides/cli#relic-agent-log).
+
 ## Available tools
 
 The following tools belong to the original `relic mcp` server **without** `--mode`. The two restricted modes use the [smaller schemas above](#restricted-modes).

@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Учора",
   "dashboard.activity.projectMoved": "Проєкт перенесено до організації",
   "dashboard.activity.projectTransferred": "Проєкт передано іншому учаснику",
-  "dashboard.activity.roleUpdated": "Роль учасника змінено"
+  "dashboard.activity.roleUpdated": "Роль учасника змінено",
+  "dashboard.activity.agents": "Агенти",
+  "dashboard.activity.agentRequested": "Агент попросив запустити команду",
+  "dashboard.activity.agentApproved": "Запуск агента схвалено",
+  "dashboard.activity.agentAllowed": "Запуск агента дозволено без запиту",
+  "dashboard.activity.agentDeclined": "Запуск агента відхилено",
+  "dashboard.activity.agentRefused": "Relic заборонив запуск агента",
+  "dashboard.activity.agentNotApproved": "Запуск агента не схвалено",
+  "dashboard.activity.agentFinished": "Запуск агента завершено з кодом виходу {code}",
+  "dashboard.activity.agentStopped": "Запуск агента не завершено"
 }

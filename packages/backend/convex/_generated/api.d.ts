@@ -10,6 +10,7 @@
 
 import type * as accessRequest from "../accessRequest.js";
 import type * as actionLog from "../actionLog.js";
+import type * as agentRun from "../agentRun.js";
 import type * as apiKey from "../apiKey.js";
 import type * as audit from "../audit.js";
 import type * as auth from "../auth.js";
@@ -23,6 +24,7 @@ import type * as folder from "../folder.js";
 import type * as http from "../http.js";
 import type * as lib_access from "../lib/access.js";
 import type * as lib_accessRequestSchema from "../lib/accessRequestSchema.js";
+import type * as lib_agentRun from "../lib/agentRun.js";
 import type * as lib_audit from "../lib/audit.js";
 import type * as lib_autumn from "../lib/autumn.js";
 import type * as lib_autumnPlans from "../lib/autumnPlans.js";
@@ -88,6 +90,7 @@ import type {
 declare const fullApi: ApiFromModules<{
   accessRequest: typeof accessRequest;
   actionLog: typeof actionLog;
+  agentRun: typeof agentRun;
   apiKey: typeof apiKey;
   audit: typeof audit;
   auth: typeof auth;
@@ -101,6 +104,7 @@ declare const fullApi: ApiFromModules<{
   http: typeof http;
   "lib/access": typeof lib_access;
   "lib/accessRequestSchema": typeof lib_accessRequestSchema;
+  "lib/agentRun": typeof lib_agentRun;
   "lib/audit": typeof lib_audit;
   "lib/autumn": typeof lib_autumn;
   "lib/autumnPlans": typeof lib_autumnPlans;

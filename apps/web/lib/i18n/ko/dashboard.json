@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "어제",
   "dashboard.activity.projectMoved": "프로젝트를 조직으로 이동함",
   "dashboard.activity.projectTransferred": "프로젝트를 다른 구성원에게 넘김",
-  "dashboard.activity.roleUpdated": "공동 작업자 역할 변경됨"
+  "dashboard.activity.roleUpdated": "공동 작업자 역할 변경됨",
+  "dashboard.activity.agents": "에이전트",
+  "dashboard.activity.agentRequested": "에이전트가 명령 실행을 요청함",
+  "dashboard.activity.agentApproved": "에이전트 실행 승인됨",
+  "dashboard.activity.agentAllowed": "에이전트 실행이 확인 없이 허용됨",
+  "dashboard.activity.agentDeclined": "에이전트 실행 거부됨",
+  "dashboard.activity.agentRefused": "Relic이 에이전트 실행을 차단함",
+  "dashboard.activity.agentNotApproved": "에이전트 실행이 승인되지 않음",
+  "dashboard.activity.agentFinished": "에이전트 실행이 종료 코드 {code}(으)로 끝남",
+  "dashboard.activity.agentStopped": "에이전트 실행이 완료되지 않음"
 }

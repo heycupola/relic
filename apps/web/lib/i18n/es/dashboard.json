@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Ayer",
   "dashboard.activity.projectMoved": "Proyecto movido a una organización",
   "dashboard.activity.projectTransferred": "Proyecto transferido a otro miembro",
-  "dashboard.activity.roleUpdated": "Rol de colaborador cambiado"
+  "dashboard.activity.roleUpdated": "Rol de colaborador cambiado",
+  "dashboard.activity.agents": "Agentes",
+  "dashboard.activity.agentRequested": "Un agente pidió ejecutar un comando",
+  "dashboard.activity.agentApproved": "Ejecución del agente aprobada",
+  "dashboard.activity.agentAllowed": "Ejecución del agente permitida sin preguntar",
+  "dashboard.activity.agentDeclined": "Ejecución del agente rechazada",
+  "dashboard.activity.agentRefused": "Relic bloqueó la ejecución del agente",
+  "dashboard.activity.agentNotApproved": "Ejecución del agente sin aprobar",
+  "dashboard.activity.agentFinished": "El agente terminó con el código de salida {code}",
+  "dashboard.activity.agentStopped": "La ejecución del agente no terminó"
 }

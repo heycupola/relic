@@ -5,6 +5,7 @@ import {
   History,
   Building2,
   Archive,
+  Ban,
   Bot,
   Check,
   FileDown,
@@ -18,6 +19,7 @@ import {
   RotateCcw,
   RefreshCw,
   Shield,
+  Terminal,
   Trash2,
   UserMinus,
   UserPlus,
@@ -65,6 +67,11 @@ export interface ActionLog {
     restoredVersion?: number;
     wasDeleted?: boolean;
     rotateEveryDays?: number;
+    agentKeys?: string[];
+    agentApproval?: string;
+    agentDenial?: string;
+    exitCode?: number;
+    timedOut?: boolean;
   };
 }
 
@@ -81,7 +88,7 @@ interface ActivityLogsCardProps {
   emptyDescription?: string;
 }
 
-type Category = "all" | "secrets" | "projects" | "team" | "access";
+type Category = "all" | "secrets" | "projects" | "team" | "access" | "agents";
 
 export interface Described {
   text: string;
@@ -111,6 +118,7 @@ export function describe(
   formatDays: (days: number) => string,
 ): Described {
   const m = log.metadata ?? {};
+  const agentKeys = m.agentKeys?.join(", ") || undefined;
   switch (log.action) {
     case "secret.created":
       return {
@@ -359,6 +367,47 @@ export function describe(
         icon: Shield,
         category: "access",
       };
+    case "agent.requested":
+      return {
+        text: t("dashboard.activity.agentRequested"),
+        subject: agentKeys,
+        icon: Terminal,
+        category: "agents",
+      };
+    case "agent.approved":
+      return {
+        text: t(
+          m.agentApproval === "off"
+            ? "dashboard.activity.agentAllowed"
+            : "dashboard.activity.agentApproved",
+        ),
+        subject: agentKeys,
+        icon: Check,
+        category: "agents",
+      };
+    case "agent.denied":
+      return {
+        text: t(
+          m.agentDenial === "declined"
+            ? "dashboard.activity.agentDeclined"
+            : m.agentDenial === "policy"
+              ? "dashboard.activity.agentRefused"
+              : "dashboard.activity.agentNotApproved",
+        ),
+        subject: agentKeys,
+        icon: Ban,
+        category: "agents",
+      };
+    case "agent.finished":
+      return {
+        text:
+          m.exitCode === undefined || m.timedOut
+            ? t("dashboard.activity.agentStopped")
+            : t("dashboard.activity.agentFinished", { code: m.exitCode }),
+        subject: agentKeys,
+        icon: Terminal,
+        category: "agents",
+      };
     case "user.keys_created":
       return {
         text: t("dashboard.activity.keysCreated"),
@@ -479,6 +528,7 @@ export function ActivityLogsCard({
                 { value: "projects", label: t("dashboard.projects.title") },
                 { value: "team", label: t("dashboard.activity.team") },
                 { value: "access", label: t("dashboard.activity.access") },
+                { value: "agents", label: t("dashboard.activity.agents") },
               ]}
             />
           </div>

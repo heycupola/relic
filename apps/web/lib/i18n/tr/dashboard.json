@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Dün",
   "dashboard.activity.projectMoved": "Proje bir kuruluşa taşındı",
   "dashboard.activity.projectTransferred": "Proje başka bir üyeye devredildi",
-  "dashboard.activity.roleUpdated": "İşbirlikçi rolü değiştirildi"
+  "dashboard.activity.roleUpdated": "İşbirlikçi rolü değiştirildi",
+  "dashboard.activity.agents": "Ajanlar",
+  "dashboard.activity.agentRequested": "Ajan bir komut çalıştırmak istedi",
+  "dashboard.activity.agentApproved": "Ajan çalıştırması onaylandı",
+  "dashboard.activity.agentAllowed": "Ajan çalıştırmasına sorulmadan izin verildi",
+  "dashboard.activity.agentDeclined": "Ajan çalıştırması reddedildi",
+  "dashboard.activity.agentRefused": "Relic ajan çalıştırmasını engelledi",
+  "dashboard.activity.agentNotApproved": "Ajan çalıştırması onaylanmadı",
+  "dashboard.activity.agentFinished": "Ajan çalıştırması {code} çıkış koduyla bitti",
+  "dashboard.activity.agentStopped": "Ajan çalıştırması tamamlanmadı"
 }

@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Вчера",
   "dashboard.activity.projectMoved": "Проект перенесён в организацию",
   "dashboard.activity.projectTransferred": "Проект передан другому участнику",
-  "dashboard.activity.roleUpdated": "Роль участника изменена"
+  "dashboard.activity.roleUpdated": "Роль участника изменена",
+  "dashboard.activity.agents": "Агенты",
+  "dashboard.activity.agentRequested": "Агент запросил запуск команды",
+  "dashboard.activity.agentApproved": "Запуск агента одобрен",
+  "dashboard.activity.agentAllowed": "Запуск агента разрешён без запроса",
+  "dashboard.activity.agentDeclined": "Запуск агента отклонён",
+  "dashboard.activity.agentRefused": "Relic запретил запуск агента",
+  "dashboard.activity.agentNotApproved": "Запуск агента не одобрен",
+  "dashboard.activity.agentFinished": "Запуск агента завершён с кодом выхода {code}",
+  "dashboard.activity.agentStopped": "Запуск агента не завершён"
 }
