@@ -124,6 +124,9 @@ describe("desktop approval channel", () => {
     expect(desktopApprovalMac(token, "abc", "allow-once")).toBe(
       "7b79696d9bdb41f3c557c1ce2cdd2737a60d4d4e81281eb6dbc9c9cb60f516c3",
     );
+    expect(desktopApprovalMac(token, "abc", "allow-once", 3)).toBe(
+      "9978dbb5323489849f203d02e1eece0c730406af0cefad985c6c0626b955a2a8",
+    );
   });
 
   test("sends the structured request with key names and accepts a signed allow", async () => {

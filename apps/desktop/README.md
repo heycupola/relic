@@ -336,7 +336,8 @@ When the Relic CLI runs `relic mcp` (`--approval ask`, the default) or `--approv
 command that needs secrets is sent to this app over a local Unix socket at
 `~/.config/relic/desktop/approval.sock`. The app shows the exact command and
 arguments, working directory, secret key names (never values), environment,
-folder, scope, credential source and timeout. **Allow once** and **Allow for
+folder, scope, credential source and timeout. When the entry in `relic.toml` sets `lease` or
+`output`, it shows those too. **Allow once** and **Allow for
 session** require Touch ID or your login password every time; **Deny** and
 closing the request's window refuse it. Up to four requests wait in line.
 
