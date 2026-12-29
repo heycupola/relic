@@ -296,6 +296,7 @@ This design protects secret values from the Relic server and from network observ
 - A revoked collaborator who kept a copy of the old project key, unless the owner rotates the key.
 - A lost master password. There is no recovery path.
 - A service token leaked without an OIDC policy, or an OIDC token replayed before it expires when the service token is also known.
-- Best-effort redaction in the MCP server and `relic push` error handling. Encoded or transformed values can pass through.
+- Best-effort redaction in the MCP server, including the output of failed runs that a policy allows, and in `relic push` error handling. Encoded or transformed values can pass through.
+- What a command does with a leased database role while the lease lasts.
 
 The [threat model](/security/threat-model) walks through each of these with the relevant code paths.

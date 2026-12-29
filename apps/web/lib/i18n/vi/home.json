@@ -73,7 +73,7 @@
   "home.importQuestion": "Tôi có thể nhập tệp .env hiện có không?",
   "home.importAnswer": "Có. Dán .env vào trình soạn thảo terminal hoặc chạy relic import. Bạn cũng có thể nhập từ JSON, Doppler, Infisical, Vercel hoặc 1Password.",
   "home.agentQuestion": "Tác nhân AI của tôi thấy được gì?",
-  "home.agentAnswer": "Ở chế độ kiểm tra, Relic báo những tên còn thiếu. Ở chế độ xem lại, bạn phê duyệt từng lệnh và các khóa, còn tác nhân nhận trạng thái thoát mà không có nhật ký. Relic không trả giá trị đã giải mã cho tác nhân. Chỉ phê duyệt mã bạn tin tưởng.",
+  "home.agentAnswer": "Ở chế độ kiểm tra, Relic báo những tên còn thiếu. Ở chế độ xem lại, bạn phê duyệt từng lệnh và các khóa, còn tác nhân nhận trạng thái thoát mà không có nhật ký. Relic không trả giá trị đã giải mã cho tác nhân. Nếu chính sách của bạn cho phép, tác nhân cũng nhận những dòng cuối của lần chạy thất bại, đã xóa các giá trị đã biết. Chỉ phê duyệt mã bạn tin tưởng.",
   "home.installQuestion": "Làm sao để cài Relic?",
   "home.installAnswer": "Cài CLI bằng curl, Homebrew, npm, Bun hoặc PowerShell, rồi chạy relic login. Tiện ích VS Code và Cursor có trên Visual Studio Marketplace và Open VSX. Tài liệu mô tả kho web, tiện ích Chrome và ứng dụng Mac.",
   "home.openQuestion": "Relic có phải mã nguồn mở không?",

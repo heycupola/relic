@@ -1,4 +1,5 @@
 import * as vscode from "vscode";
+import { addAgentCommand, showAgentRuns } from "./agentPolicy";
 import { DEBUG_TYPES, debugCurrentFile, RelicDebugProvider } from "./debug";
 import {
   copyKeyCheckForAgent,
@@ -169,6 +170,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     }),
 
     vscode.commands.registerCommand("relic.copyKeyCheckForAgent", copyKeyCheckForAgent),
+    vscode.commands.registerCommand("relic.addAgentCommand", async () => {
+      const project = await requireProject();
+      if (project) await addAgentCommand(relic, project);
+    }),
+    vscode.commands.registerCommand("relic.showAgentRuns", async () => {
+      const project = await requireProject();
+      if (project) showAgentRuns(relic, project);
+    }),
     vscode.commands.registerCommand("relic.copySecretGuidance", copySecretGuidance),
     vscode.commands.registerCommand("relic.ignoreVariable", ignoreVariable),
     vscode.commands.registerCommand(TASK_ENVIRONMENT_COMMAND, () => taskEnvironment(relic)),

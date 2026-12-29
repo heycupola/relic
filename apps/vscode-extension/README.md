@@ -131,6 +131,12 @@ Place the cursor on `DATABASE_URL` in `process.env.DATABASE_URL`, run **Relic: C
 
 The agent needs a [Relic MCP connection](https://withrelic.com/agents) launched with `relic mcp --mode check` or `relic mcp --mode review`. The MCP server determines the target, independently of the editor's environment picker.
 
+### Allow a command for agents
+
+Run **Relic: Allow a Command for Agents**. Enter the exact command, then pick its environment and the keys it gets. The extension adds an `[[agent.commands]]` entry to `relic.toml` and leaves the file unsaved, so you can check it first. Once the file has an entry, agents that use the original MCP tools can run only the commands in it. See [Limit what a command gets](https://docs.withrelic.com/guides/coding-agents#limit-what-a-command-gets) for the optional database lease and failed output.
+
+**Relic: Show Agent Runs** opens a terminal with `relic agent log`: what agents asked to run in this project, and the result. It needs Relic CLI 0.20.0 or later.
+
 ## Settings
 
 | Setting                      | Default             | Description                                                     |

@@ -73,7 +73,7 @@
   "home.importQuestion": "Mevcut .env dosyalarımı içe aktarabilir miyim?",
   "home.importAnswer": "Evet. .env dosyanızı terminal düzenleyicisine yapıştırın veya relic import çalıştırın. JSON, Doppler, Infisical, Vercel veya 1Password’den de içe aktarabilirsiniz.",
   "home.agentQuestion": "Yapay zekâ ajanım neleri görebilir?",
-  "home.agentAnswer": "Denetim kipinde Relic hangi adların eksik olduğunu bildirir. İnceleme kipinde her komutu ve anahtarlarını siz onaylarsınız; ajan günlükler olmadan çıkış durumunu alır. Relic çözülmüş değerleri ajana döndürmez. Yalnızca güvendiğiniz kodu onaylayın.",
+  "home.agentAnswer": "Denetim kipinde Relic hangi adların eksik olduğunu bildirir. İnceleme kipinde her komutu ve anahtarlarını siz onaylarsınız; ajan günlükler olmadan çıkış durumunu alır. Relic çözülmüş değerleri ajana döndürmez. Politikanız izin verirse ajan, başarısız bir çalıştırmanın son satırlarını da bilinen değerler çıkarılmış olarak alır. Yalnızca güvendiğiniz kodu onaylayın.",
   "home.installQuestion": "Relic’i nasıl kurarım?",
   "home.installAnswer": "CLI’yi curl, Homebrew, npm, Bun veya PowerShell ile kurun, ardından relic login çalıştırın. VS Code ve Cursor eklentisi Visual Studio Marketplace ve Open VSX’tedir. Belgeler web kasasını, Chrome eklentisini ve Mac uygulamasını anlatır.",
   "home.openQuestion": "Relic açık kaynak mı?",

@@ -25,6 +25,11 @@
   "agents.example": "Beispielprojekt",
   "agents.copy": "Prompt kopieren",
   "agents.copyFailed": "Kopieren fehlgeschlagen. Erneut versuchen",
+  "agents.plugin": "Claude-Code-Plugin",
+  "agents.pluginText": "Fügt den Prüfmodus, den Relic-Skill und einen Hook hinzu, der bekannte Lesezugriffe auf {env}-Dateien stoppt.",
+  "agents.limits": "Grenzen für einen Befehl",
+  "agents.limitsText": "Geben Sie einem Befehl in {file} eine Datenbankrolle, die mit ihm endet, oder zeigen Sie dem Agenten das Ende eines fehlgeschlagenen Laufs. Das Freigabefenster zeigt beides. Relic entfernt bekannte Werte aus der Ausgabe, kann aber einen übersehen.",
+  "agents.minimum": "Erfordert Relic CLI {version} oder neuer.",
   "agents.away": "Nicht am Schreibtisch?",
   "agents.wrapper": "Verfolgen Sie eine Coding-Sitzung auf dem Telefon mit {wrapper}. Nutzen Sie beim Teilen den Prüfmodus. Gekoppelte Geräte sehen die Terminalausgabe, daher Anmeldung und Secret-Verwaltung in einem separaten privaten Terminal belassen."
 }

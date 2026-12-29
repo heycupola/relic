@@ -47,13 +47,57 @@ If you need to test the values, change the existing server arguments to `mcp --m
   Use Relic to check DATABASE_URL and REDIS_URL. If both exist, request node verify.mjs through run-with-secrets with only those keys. Stop if declined or unavailable. Report the exit status.
 </Prompt>
 
-Check the directory, project, environment, argument list, and key names in the local approval prompt. On success, the agent receives `{"exitCode":0}`. If the check fails, investigate in a private terminal. Relic discards both output streams in review mode.
+Check the directory, project, environment, argument list, and key names in the local approval prompt. On success, the agent receives `{"exitCode":0}`. If the check fails, investigate in a private terminal. Relic discards both output streams in review mode, unless you [allow the end of a failed run](#show-why-a-command-failed).
 
 <Warning>
   Only approve code you trust. The program and its children can read the selected values, write files, and make network requests. Relic controls its own MCP tools, not the agent's other shell or file access. A missing or declined approval stops the run.
 </Warning>
 
 Approval requires a macOS system dialog or a controlling Unix terminal. In clients without a prompt, use check mode. See [MCP modes and tool inputs](/development/mcp#restricted-modes) for environment and folder selection.
+
+## Limit what a command gets
+
+An entry in `relic.toml` can add two settings to a command. Both need Relic CLI 0.20.0 or later. An older CLI doesn't know the fields and refuses every agent command in that project, so update everyone who uses the file first.
+
+```toml
+project_id = "your-project-id"
+
+[[agent.commands]]
+command = ["bun", "test"]
+environment = "development"
+keys = ["DATABASE_URL"]
+lease = "15m"
+output = "redacted-tail"
+```
+
+In review mode, the settings apply when the command and the environment match the entry exactly. The approval window shows them before the command starts. If a setting is missing there, decline: someone may have changed the file.
+
+### Database leases
+
+With `lease`, the command doesn't get the password in `DATABASE_URL`. Relic creates a PostgreSQL role with a random password on your computer, puts it in the URL, and drops the role when the command ends. The value is the time after which the role can't sign in anymore, from `1s` to `24h`.
+
+- Exactly one of the command's keys must hold a `postgres://` or `postgresql://` URL. `sslmode` and `channel_binding` are the only options the URL can have.
+- The role in the URL needs `CREATEROLE`. On PostgreSQL 15 and earlier, the temporary role acts as that role. On PostgreSQL 16 and later, a role that isn't a superuser can't pass on its own rights, so the temporary role acts as the group role that the role in the URL may grant. There must be exactly one:
+
+  ```sql
+  CREATE ROLE fono_app NOLOGIN;
+  GRANT fono_app TO your_role WITH ADMIN OPTION;
+  -- Then give fono_app the rights the command needs.
+  ```
+
+- Your computer needs `psql`. The server needs SCRAM passwords and a TLS certificate that your system trusts. Use the direct address of the database, not a connection pooler.
+
+If the connection drops or your computer stops, the role expires on its own and the next run with a lease for that database drops it. A connection that is still open when the lease ends stays open until the command or the server closes it. When a role can't be dropped, the result has `"leaseDropped": false`.
+
+### Show why a command failed
+
+With `output = "redacted-tail"`, a command that fails returns the last 40 lines of each output stream, at most 4,000 characters:
+
+```json
+{ "exitCode": 1, "outputTail": { "stdout": "", "stderr": "relation \"users\" does not exist" } }
+```
+
+A command that succeeds returns only its exit status. Relic removes the values it gave the command, the password inside a URL, and common encodings of both. It can miss a value that the program changed in another way, and it doesn't know other sensitive data such as rows from your database. That is why the setting is off by default.
 
 ## See what agents ran
 

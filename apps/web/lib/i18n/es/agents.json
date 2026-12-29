@@ -25,6 +25,11 @@
   "agents.example": "Proyecto de ejemplo",
   "agents.copy": "Copiar instrucción",
   "agents.copyFailed": "No se pudo copiar. Inténtalo de nuevo",
+  "agents.plugin": "Plugin de Claude Code",
+  "agents.pluginText": "Añade el modo de comprobación, la skill de Relic y un hook que detiene las lecturas conocidas de archivos {env}.",
+  "agents.limits": "Límites para un comando",
+  "agents.limitsText": "En {file}, da a un comando un rol de base de datos que termina con él, o deja que el agente vea el final de una ejecución fallida. La ventana de aprobación muestra ambos. Relic quita de la salida los valores que conoce, pero puede pasar alguno por alto.",
+  "agents.minimum": "Requiere Relic CLI {version} o posterior.",
   "agents.away": "¿Lejos del escritorio?",
   "agents.wrapper": "Sigue una sesión de código en el teléfono con {wrapper}. Usa el modo de comprobación al compartir. Los dispositivos emparejados pueden ver lo que imprime el terminal, así que deja el inicio de sesión y la gestión de secretos en un terminal privado aparte."
 }

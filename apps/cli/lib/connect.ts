@@ -68,6 +68,26 @@ function databaseConnection(fields: Record<string, string>): Connection {
   return { kind: "database", host: canonicalHost(host), port, username, database, password };
 }
 
+// libpq options that only pick how the connection is encrypted. A lease always verifies TLS.
+const TLS_OPTIONS = new Set(["sslmode", "channel_binding"]);
+
+export function isPostgresUrl(value: string): boolean {
+  return /^postgres(?:ql)?:\/\//i.test(value);
+}
+
+/** The connection in a project secret. Its TLS options are dropped, any other option is refused. */
+export function connectionForUrl(value: string): Extract<Connection, { kind: "database" }> {
+  const [url = "", query, ...rest] = value.trim().split("?");
+  if (rest.length > 0 || query?.split("&").some((pair) => !TLS_OPTIONS.has(pair.split("=")[0]!))) {
+    throw new ConnectError(
+      "The PostgreSQL URL has options that a lease can't keep. Use one with only sslmode or channel_binding.",
+    );
+  }
+  const target = databaseConnection({ url });
+  if (target.kind !== "database") invalidDatabase();
+  return target;
+}
+
 // OpenSSH envelope: cipher "none", KDF "none", empty KDF options and exactly one key.
 // ssh-add performs the actual key parsing, without a terminal or an askpass helper.
 const SINGLE_KEY = Buffer.from(

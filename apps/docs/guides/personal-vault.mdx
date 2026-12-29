@@ -102,7 +102,7 @@ Run a command with a short-lived PostgreSQL role created from an admin `database
 relic run --db-lease ITEM_ID --ttl 1h -- npm run migrate
 ```
 
-`--ttl` is required and accepts `s`, `m`, `h` or `d` units up to 24 hours. Relic creates a random role with a random password and `VALID UNTIL`, injects its connection URL as `DATABASE_URL`, and drops the role when the command exits. Use an admin account that can create roles and grant its own role membership; PostgreSQL 16 and later require a superuser for that. Without `-e`, only the lease URL and the default system variables are injected. Relic uses the same host, TLS, executable and expiry checks as `relic connect`. A missed cleanup is retried on the next lease for the same item, and the role also expires at `VALID UNTIL`.
+`--ttl` is required and accepts `s`, `m`, `h` or `d` units up to 24 hours. Relic creates a random role with a random password and `VALID UNTIL`, injects its connection URL as `DATABASE_URL`, and drops the role when the command exits. Use an admin account that can create roles. On PostgreSQL 16 and later, it must be a superuser or be able to grant [exactly one group role](/guides/coding-agents#database-leases). Without `-e`, only the lease URL and the default system variables are injected. Relic uses the same host, TLS, executable and expiry checks as `relic connect`. A missed cleanup is retried on the next lease for the same item, and the role also expires at `VALID UNTIL`.
 
 <Warning>
   The temporary URL is in the command's environment and its children can read it. The role has the admin account's privileges until it expires or is dropped.

@@ -73,7 +73,7 @@
   "home.importQuestion": "Kan jag importera mina befintliga .env-filer?",
   "home.importAnswer": "Ja. Klistra in din .env i terminalredigeraren eller kör relic import. Du kan också importera från JSON, Doppler, Infisical, Vercel eller 1Password.",
   "home.agentQuestion": "Vad kan min AI-agent se?",
-  "home.agentAnswer": "I kontrolläge rapporterar Relic vilka namn som saknas. I granskningsläge godkänner du varje kommando och dess nycklar, och agenten får slutstatus utan loggar. Relic returnerar inte dekrypterade värden till agenten. Godkänn bara kod du litar på.",
+  "home.agentAnswer": "I kontrolläge rapporterar Relic vilka namn som saknas. I granskningsläge godkänner du varje kommando och dess nycklar, och agenten får slutstatus utan loggar. Relic returnerar inte dekrypterade värden till agenten. Om din policy tillåter det får agenten också de sista raderna från en misslyckad körning, utan de kända värdena. Godkänn bara kod du litar på.",
   "home.installQuestion": "Hur installerar jag Relic?",
   "home.installAnswer": "Installera CLI:t med curl, Homebrew, npm, Bun eller PowerShell och kör sedan relic login. VS Code- och Cursor-tillägget finns på Visual Studio Marketplace och Open VSX. Dokumentationen täcker webbvalvet, Chrome-tillägget och Mac-appen.",
   "home.openQuestion": "Är Relic öppen källkod?",

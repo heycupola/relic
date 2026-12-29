@@ -23,6 +23,17 @@ export const AGENT_MODES = [
  */
 export const AGENT_INSTALL_PROMPT = "Read withrelic.com/skill.md and set up Relic in this project.";
 
+/** The plugin, and what an entry in relic.toml can add to a command. */
+export const AGENT_MIN_VERSION = "0.20.0";
+export const PLUGIN_INSTALL = `/plugin marketplace add heycupola/relic
+/plugin install relic@relic`;
+export const COMMAND_LIMITS = `[[agent.commands]]
+command = ["bun", "test"]
+environment = "development"
+keys = ["DATABASE_URL"]
+lease = "15m"
+output = "redacted-tail"`;
+
 type AgentMode = (typeof AGENT_MODES)[number]["id"];
 
 /** Static, project-scoped instructions. The browser never needs a project ID or a credential. */
