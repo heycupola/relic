@@ -300,7 +300,7 @@ relic scan github --repo <owner/name> [options]
 relic scan logs ci.log
 cat ci.log | relic scan logs -
 relic scan logs build.log -e production --json
-relic scan github --repo acme/web --commits 50 --runs 20 -e production
+relic scan github --repo heycupola/fono --commits 50 --runs 20 -e production
 ```
 
 ### `relic theme`

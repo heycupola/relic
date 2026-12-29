@@ -44,9 +44,9 @@ const SOURCES: Source[] = [
   {
     name: "1Password",
     source: "1password",
-    flags: "--op-item shop",
+    flags: "--op-item fono",
     environment: "production",
-    label: "1Password (shop)",
+    label: "1Password (fono)",
     skipped: { names: ["notesPlain"], reason: "1Password notes field" },
   },
 ];
@@ -239,7 +239,7 @@ function Run({ source, flags, environment, label, skipped }: Source) {
       {"  "}
       <b className="font-medium">Import plan</b>
       {"  "}
-      <span className={dim}>{label} →</span> shop / {environment}
+      <span className={dim}>{label} →</span> fono / {environment}
     </>,
     null,
     <>
@@ -267,7 +267,7 @@ function Run({ source, flags, environment, label, skipped }: Source) {
   const imported = uploading + 0.7;
 
   return (
-    <Frame title="zsh — shop">
+    <Frame title="zsh — fono">
       {/* On a narrow screen a long line goes past the edge of the window, and the window scrolls. */}
       <div className={cn(styles.window, "scrollbar-none overflow-x-auto p-4 sm:p-5")}>
         <div className="w-max font-mono text-xs leading-[1.375rem] whitespace-pre sm:text-[13px]">
