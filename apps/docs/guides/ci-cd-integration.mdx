@@ -168,7 +168,7 @@ To pass secrets to a `docker build` without baking them into an image, use `reli
 ```bash
 relic run -e production -- docker build \
   --secret id=npm_token,env=NPM_TOKEN \
-  -t acme/web .
+  -t heycupola/fono .
 ```
 
 ```dockerfile

@@ -14,7 +14,7 @@ Use `--secret id=<id>,env=<VAR>` to read a value from the environment that `reli
 ```bash
 relic run -e production -- docker build \
   --secret id=npm_token,env=NPM_TOKEN \
-  -t acme/web .
+  -t heycupola/fono .
 ```
 
 In the Dockerfile, mount that secret for one `RUN` step. By default it is available as a file at `/run/secrets/<id>`:
@@ -54,7 +54,7 @@ Build it with the same command:
 ```bash
 relic run -e production -- docker build \
   --secret id=npm_token,env=NPM_TOKEN \
-  -t acme/web .
+  -t heycupola/fono .
 ```
 
 If your builder does not support the `env` option on `RUN --mount`, read the file from `/run/secrets/npm_token` as in the first example.
@@ -68,7 +68,7 @@ relic run -e production --profile build -- docker build \
   --secret id=bundle_token,env=BUNDLE_GITHUB_TOKEN \
   --secret id=db_url,env=DATABASE_URL \
   --secret id=secret_key_base,env=SECRET_KEY_BASE \
-  -t acme/app .
+  -t heycupola/yep .
 ```
 
 ```dockerfile
@@ -104,7 +104,7 @@ RUN --mount=type=secret,id=npmrc,required=true \
 ```bash
 relic run -e production -- docker build \
   --secret id=npmrc,env=NPMRC \
-  -t acme/web .
+  -t heycupola/fono .
 ```
 
 ## Use in GitHub Actions
@@ -128,7 +128,7 @@ steps:
       command: >-
         docker build
         --secret id=npm_token,env=NPM_TOKEN
-        -t acme/web .
+        -t heycupola/fono .
 ```
 
 The action runs the command through `relic run`, so `docker build` reads `NPM_TOKEN` from the injected environment and forwards it to BuildKit as a secret mount. See [CI/CD Integration](/guides/ci-cd-integration#github-actions) for service accounts and OIDC setup.

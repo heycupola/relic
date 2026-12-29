@@ -56,7 +56,7 @@ export function TerminalPicture({ className }: PictureProps) {
     <Picture className={className}>
       <Window className="inset-x-3 top-3 font-mono">
         <p className="flex h-6 items-center border-b border-border px-2.5">
-          <span className={cn("whitespace-pre", muted)}>shop / </span>development
+          <span className={cn("whitespace-pre", muted)}>fono / </span>development
         </p>
         {[
           ["DATABASE_URL", "12d"],
@@ -93,7 +93,7 @@ export function MacPicture({ className }: PictureProps) {
             <UserRound className={icon} /> Logins
           </p>
           <p className={cn(row, "bg-foreground/10")}>
-            <Box className={cn(icon, muted)} /> shop
+            <Box className={cn(icon, muted)} /> fono
           </p>
         </div>
         <div>
@@ -198,7 +198,7 @@ export function WebPicture({ className }: PictureProps) {
     <Picture className={className}>
       <Window>
         <p className="flex h-[1.625rem] items-center gap-2 border-b border-border px-2.5 font-medium">
-          <Mark /> shop
+          <Mark /> fono
         </p>
         <p className="flex h-[1.625rem] border-b border-border">
           {["development", "staging"].map((name, index) => (

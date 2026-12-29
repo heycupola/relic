@@ -344,7 +344,7 @@ function Conversation({
   children: ReactNode;
 }) {
   return (
-    <Frame title="claude — shop" localized className={cn("relative", className)}>
+    <Frame title="claude — fono" localized className={cn("relative", className)}>
       <div className="space-y-4 p-4 font-mono text-xs leading-[1.375rem] sm:p-5 sm:text-[13px] sm:leading-6">
         <p>
           <span className="text-ink select-none">&gt; </span>

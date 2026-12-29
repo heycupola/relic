@@ -186,9 +186,9 @@ Commits are scanned on the lines they add, like `relic guard scan --range`, so e
 **Examples:**
 
 ```bash
-relic scan github --repo acme/web
-relic scan github --repo acme/web --commits 50 --runs 20 -e production
-relic scan github --repo acme/web --runs 0 --json
+relic scan github --repo heycupola/fono
+relic scan github --repo heycupola/fono --commits 50 --runs 20 -e production
+relic scan github --repo heycupola/fono --runs 0 --json
 ```
 
 Findings name the commit, file, and line, or the workflow run, log file, and line, followed by the same **rotate now** hints:
@@ -202,7 +202,7 @@ Actions logs
 RUN      LOG                 FOUND
 42 (CI)  build/1_Test.txt:2  DATABASE_URL (production)
 
-✖ 2 findings in "acme/web" (30 commits, 10 workflow runs)
+✖ 2 findings in "heycupola/fono" (30 commits, 10 workflow runs)
   Matched 14 secret values from: production
 ⚠ Rotate now: STRIPE_SECRET_KEY was exposed. Rotate it, then run `relic rotation status -e production` to check its age.
 ⚠ Rotate now: DATABASE_URL was exposed. Rotate it, then run `relic rotation status -e production` to check its age.

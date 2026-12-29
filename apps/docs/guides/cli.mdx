@@ -192,7 +192,7 @@ relic whoami --json
 {
   "id": "user_abc123",
   "name": "Alice",
-  "email": "alice@example.com",
+  "email": "can@example.com",
   "plan": "Pro",
   "hasPro": true,
   "canWrite": true,
@@ -308,11 +308,11 @@ relic projects
 [
   {
     "id": "proj_abc123",
-    "name": "Storefront",
-    "slug": "storefront",
+    "name": "Fono",
+    "slug": "fono",
     "isShared": false,
     "isArchived": false,
-    "organization": { "id": "org_abc123", "name": "Acme" },
+    "organization": { "id": "org_abc123", "name": "Cupola" },
     "canEdit": true,
     "canManage": true,
     "isRestricted": false,
@@ -365,7 +365,7 @@ relic project access <project> <none|viewer|editor> [--json]
 relic project create "Web App"
 relic project rename "Web App" "Website"
 relic project archive "Website" --yes
-relic project create "Storefront" --org acme --access editor
+relic project create "Fono" --org cupola --access editor
 ```
 
 With `--json`, `create` and `rename` print `{ "id": "...", "name": "..." }` and `archive` prints `{ "id": "...", "name": "...", "isArchived": true }`. `unarchive` prints the same document with `"isArchived": false`. When a project needs a paid slot, a non-interactive run or `--json` without `--yes` fails with `invalid_option` and the [confirmation fields](#json-output); re-run with `--yes` to confirm.
@@ -585,7 +585,7 @@ With `--json`, `member list` prints:
   "members": [
     {
       "id": "share_id",
-      "email": "alice@example.com",
+      "email": "can@example.com",
       "name": "Alice",
       "sharedAt": "2026-12-21T00:00:00.000Z"
     }
@@ -599,27 +599,27 @@ With `--json`, `member list` prints:
 
 ```bash
 relic member list -p your-project-id --json
-relic member add alice@example.com
-relic member remove alice@example.com --yes
+relic member add can@example.com
+relic member remove can@example.com --yes
 ```
 
 `member allow`, `member allowed`, and `member disallow` manage who can find your own account by email. They need no project and work for every account with a session. Run `member allow` before a person outside your organizations and projects adds you to a project or shares an environment with you. Relic doesn't say whether that person has an account. You can allow up to 100 emails; one more fails with `limit_reached`.
 
 ```bash
-relic member allow alice@example.com
+relic member allow can@example.com
 relic member allowed
-relic member disallow alice@example.com
+relic member disallow can@example.com
 ```
 
-`member allow --json` prints `{ "status": "allowed", "email": "alice@example.com", "hasKeys": true }` with the email in lowercase, as it is stored. `hasKeys` is `false` while your own account has no encryption keys. Nobody can share with you until you create them with `relic password set`, and in a terminal `member allow` says so. `member allowed --json` prints the newest first:
+`member allow --json` prints `{ "status": "allowed", "email": "can@example.com", "hasKeys": true }` with the email in lowercase, as it is stored. `hasKeys` is `false` while your own account has no encryption keys. Nobody can share with you until you create them with `relic password set`, and in a terminal `member allow` says so. `member allowed --json` prints the newest first:
 
 ```json
 {
-  "allowed": [{ "email": "alice@example.com", "allowedAt": "2026-12-21T00:00:00.000Z" }]
+  "allowed": [{ "email": "can@example.com", "allowedAt": "2026-12-21T00:00:00.000Z" }]
 }
 ```
 
-`member disallow --json` prints `{ "status": "removed", "email": "alice@example.com" }`, and fails with `item_not_found` when the email isn't in your list. Shares that exist stay. A malformed email fails with `invalid_option`, and so does your own email with `member allow`.
+`member disallow --json` prints `{ "status": "removed", "email": "can@example.com" }`, and fails with `item_not_found` when the email isn't in your list. Shares that exist stay. A malformed email fails with `invalid_option`, and so does your own email with `member allow`.
 
 ### `relic org`
 
@@ -920,7 +920,7 @@ relic scan github --repo <owner/name>     # Scan recent commits and Actions logs
 relic scan logs ci.log
 cat ci.log | relic scan logs -
 relic scan logs build.log -e production --json
-relic scan github --repo acme/web --commits 50 --runs 20 -e production
+relic scan github --repo heycupola/fono --commits 50 --runs 20 -e production
 ```
 
 ### `relic browser`

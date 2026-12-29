@@ -768,7 +768,7 @@ function CreateOrganizationDialog({
               setName(event.target.value);
               if (!slugTouched) setSlug(slugify(event.target.value));
             }}
-            placeholder="Acme"
+            placeholder="Cupola"
             disabled={busy}
             autoFocus
             className={inputClass}
@@ -782,7 +782,7 @@ function CreateOrganizationDialog({
               setSlugTouched(true);
               setSlug(slugify(event.target.value));
             }}
-            placeholder="acme"
+            placeholder="cupola"
             disabled={busy}
             autoComplete="off"
             spellCheck={false}

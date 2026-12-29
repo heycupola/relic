@@ -56,15 +56,15 @@ The project owner is the person who created it or moved it in. Projects outside 
 Create a project in the organization, or move one you own:
 
 ```bash
-relic project create "Storefront" --org acme --access editor
-relic project move "Billing" --org acme
+relic project create "Fono" --org cupola --access editor
+relic project move "Yep" --org cupola
 ```
 
-`--access` sets what every member gets: `none` (the default), `viewer`, or `editor`. Change it later with `relic project access "Storefront" viewer`, or from the dashboard. To give one person more than that, add them with a role:
+`--access` sets what every member gets: `none` (the default), `viewer`, or `editor`. Change it later with `relic project access "Fono" viewer`, or from the dashboard. To give one person more than that, add them with a role:
 
 ```bash
-relic member add sam@example.com -p <project-id> --role editor
-relic member role sam@example.com viewer -p <project-id>
+relic member add can@example.com -p <project-id> --role editor
+relic member role can@example.com viewer -p <project-id>
 ```
 
 Only members of the organization can be added to its projects, and they don't have to [allow you first](/guides/project-collaboration#who-you-can-add). For anyone else, `relic member add` says to invite them to the organization.
@@ -82,8 +82,8 @@ Relic's servers never have a project key, so they can't hand one to a new member
 - **CLI:** `relic org waiting` lists who is waiting and `relic org approve` gives them access.
 
 ```bash
-relic org waiting --org acme
-relic org approve sam@example.com --org acme
+relic org waiting --org cupola
+relic org approve can@example.com --org cupola
 ```
 
 `relic org approve` shows who would get the key of which project. It goes on only after you type the person's email, or the number of people when there is more than one. It needs an interactive terminal and refuses to run in CI, and with `--json` alone it fails with `approval_required`. See [Confirming in Relic Desktop](/guides/cli#confirming-in-relic-desktop).
@@ -109,7 +109,7 @@ The person may still have a copy of a project key, so Relic queues a rotation fo
 
 ```bash
 relic org rotations
-relic org rotate "Billing"
+relic org rotate "Yep"
 ```
 
 [SCIM deactivation](/guides/sso-scim#deprovisioning-and-key-rotation) goes further and signs the person out of Relic completely.

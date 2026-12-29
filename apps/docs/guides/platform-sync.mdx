@@ -122,7 +122,7 @@ If neither works, run `npx wrangler login`.
 
 ```bash
 relic push -e production --target github --github-env production
-relic push -e ci --target github --github-repo acme/web
+relic push -e ci --target github --github-repo heycupola/fono
 ```
 
 | Flag            | Description                                                                |
@@ -140,7 +140,7 @@ GitHub rejects names that start with `GITHUB_`, names with characters other than
 
 ```bash
 relic push -e production --target fly
-relic push -e production --target fly --fly-app acme-api --fly-stage
+relic push -e production --target fly --fly-app fono-api --fly-stage
 ```
 
 | Flag          | Description                                                       |
@@ -161,7 +161,7 @@ In CI, pass `--yes` after you've reviewed the plan. Without it, `relic push` exi
   env:
     RELIC_SERVICE_TOKEN: ${{ secrets.RELIC_SERVICE_TOKEN }}
     VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
-  run: relic push -e production --target vercel --vercel-project acme-web --yes
+  run: relic push -e production --target vercel --vercel-project fono-web --yes
 ```
 
 Service accounts work the same way as with `relic run`. See [Service Accounts](/guides/service-accounts).
