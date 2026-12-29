@@ -210,6 +210,10 @@ RUN      LOG                 FOUND
 
 Exit codes match `relic scan logs`: `0` clean, `1` findings, `2` error or values couldn't be loaded. With `--json`, findings include `type` (`commit` or `log`), `line`, and `secrets`; commit findings add `sha` and `file`, and log findings add `runId`, `runName`, and `entry`.
 
+## Files a coding agent can open
+
+`relic scan --agents` lists the `.env` and key files on disk that a coding agent could open. See [Keep the agent away from `.env`](/guides/coding-agents#keep-the-agent-away-from-env).
+
 ## Ignoring Findings
 
 Inline ignores and `.relicguardignore` apply to `relic guard`. `relic scan logs` and `relic scan github` report every match so a leaked value in a log or remote repository isn't hidden.
