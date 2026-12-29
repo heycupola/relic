@@ -73,7 +73,7 @@
   "home.importQuestion": "Kann ich vorhandene .env-Dateien importieren?",
   "home.importAnswer": "Ja. Fügen Sie Ihre .env in den Terminal-Editor ein oder führen Sie relic import aus. Import aus JSON, Doppler, Infisical, Vercel oder 1Password ist ebenfalls möglich.",
   "home.agentQuestion": "Was kann mein KI-Agent sehen?",
-  "home.agentAnswer": "Im Prüfmodus meldet Relic, welche Namen fehlen. Im Laufprüfmodus geben Sie jeden Befehl und seine Schlüssel frei, und der Agent erhält den Exit-Status ohne Protokolle. Relic gibt keine entschlüsselten Werte an den Agenten zurück. Geben Sie nur Code frei, dem Sie vertrauen.",
+  "home.agentAnswer": "Im Prüfmodus meldet Relic, welche Namen fehlen. Im Laufprüfmodus geben Sie jeden Befehl und seine Schlüssel frei, und der Agent erhält den Exit-Status ohne Protokolle. Relic gibt keine entschlüsselten Werte an den Agenten zurück. Wenn Ihre Richtlinie es erlaubt, erhält der Agent auch die letzten Zeilen eines fehlgeschlagenen Laufs ohne die bekannten Werte. Geben Sie nur Code frei, dem Sie vertrauen.",
   "home.installQuestion": "Wie installiere ich Relic?",
   "home.installAnswer": "Installieren Sie die CLI mit curl, Homebrew, npm, Bun oder PowerShell und führen Sie dann relic login aus. Die VS-Code- und Cursor-Erweiterung liegt im Visual Studio Marketplace und auf Open VSX. Die Dokumentation beschreibt den Web-Tresor, die Chrome-Erweiterung und die Mac-App.",
   "home.openQuestion": "Ist Relic Open Source?",

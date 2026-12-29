@@ -25,6 +25,11 @@
   "agents.example": "示例项目",
   "agents.copy": "复制提示",
   "agents.copyFailed": "复制失败。请重试",
+  "agents.plugin": "Claude Code 插件",
+  "agents.pluginText": "添加检查模式、Relic 技能，以及一个阻止已知 {env} 文件读取方式的钩子。",
+  "agents.limits": "单条命令的限制",
+  "agents.limitsText": "在 {file} 中，可以给命令一个随其结束而失效的数据库角色，或让代理看到失败运行的结尾。批准窗口会显示这两项。Relic 会从输出中移除它已知的值，但可能有遗漏。",
+  "agents.minimum": "需要 Relic CLI {version} 或更高版本。",
   "agents.away": "不在工位？",
   "agents.wrapper": "用 {wrapper} 在手机上跟进编程会话。分享时请使用检查模式。已配对设备可以看到终端输出，因此请把登录和密钥管理放在单独的私人终端中。"
 }

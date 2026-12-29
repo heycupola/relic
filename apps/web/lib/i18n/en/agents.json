@@ -25,6 +25,11 @@
   "agents.example": "Example project",
   "agents.copy": "Copy prompt",
   "agents.copyFailed": "Copy failed. Try again",
+  "agents.plugin": "Claude Code plugin",
+  "agents.pluginText": "Adds check mode, the Relic skill and a hook that stops known reads of {env} files.",
+  "agents.limits": "Limits for one command",
+  "agents.limitsText": "In {file}, give a command a database role that ends with it, or let the agent see the end of a failed run. The approval window shows both. Relic removes the values it knows from the output, but can miss one.",
+  "agents.minimum": "Requires Relic CLI {version} or later.",
   "agents.away": "Away from your desk?",
   "agents.wrapper": "Follow a coding session on your phone with {wrapper}. Use check mode when sharing. Paired devices can see what the terminal prints, so keep sign-in and secret management in a separate, private terminal."
 }

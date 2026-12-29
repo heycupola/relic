@@ -4,6 +4,7 @@ import {
   connectUnix,
   DESKTOP_CONNECT_TIMEOUT_MS,
   desktopApprovalDirectory,
+  DesktopSocketError,
   inspectDesktopApprovalEndpoint,
   isDesktopApprovalAvailable,
   MAX_DESKTOP_RESPONSE_BYTES,
@@ -22,13 +23,24 @@ import { PromptBusyError, PromptUnavailableError } from "./approval-errors";
  * socket is missing or unsafe), the prompt falls back to the previous local prompt.
  */
 export const DESKTOP_APPROVAL_PROTOCOL_VERSION = 1;
+/**
+ * Requests with a lease or an output setting. An app that doesn't know this version closes the
+ * connection without showing anything, so nobody approves a setting they did not see. Version 2
+ * is taken by consent messages.
+ */
+export const DESKTOP_SETTINGS_PROTOCOL_VERSION = 3;
 export const MAX_DESKTOP_MESSAGE_BYTES = 64 * 1024;
 export const DESKTOP_RESPONSE_GRACE_MS = 2_000;
 
 /** MAC input must match ApprovalProtocol.swift exactly. */
-export function desktopApprovalMac(token: string, id: string, decision: string): string {
+export function desktopApprovalMac(
+  token: string,
+  id: string,
+  decision: string,
+  version = DESKTOP_APPROVAL_PROTOCOL_VERSION,
+): string {
   return createHmac("sha256", token)
-    .update(`relic-desktop-approval-v1\n${id}\n${decision}`)
+    .update(`relic-desktop-approval-v${version}\n${id}\n${decision}`)
     .digest("hex");
 }
 
@@ -39,10 +51,16 @@ const DECISIONS: Record<string, PromptAnswer> = {
   timeout: "timeout",
 };
 
+function protocolVersion({ request }: PromptInput): number {
+  return request?.lease || request?.output
+    ? DESKTOP_SETTINGS_PROTOCOL_VERSION
+    : DESKTOP_APPROVAL_PROTOCOL_VERSION;
+}
+
 function desktopRequestPayload(input: PromptInput, id: string, token: string) {
   const request = input.request!;
   return {
-    v: DESKTOP_APPROVAL_PROTOCOL_VERSION,
+    v: protocolVersion(input),
     type: "approval",
     id,
     token,
@@ -59,6 +77,8 @@ function desktopRequestPayload(input: PromptInput, id: string, token: string) {
       keyNames: request.keyNames ?? null,
       // Set only for reviewed, status-only runs. The app needs it to show the same facts.
       ...(request.keys && { keys: [...request.keys] }),
+      ...(request.lease && { lease: request.lease }),
+      ...(request.output && { output: request.output }),
       allowSession: input.allowSession,
       sessionTtlMs: input.sessionTtlMs ?? 0,
       timeoutMs: input.timeoutMs,
@@ -130,6 +150,11 @@ export function createDesktopApprovalPrompt(
       } catch (err) {
         socket.destroy();
         if (input.signal?.aborted) return "deny";
+        const isOldApp =
+          protocolVersion(input) === DESKTOP_SETTINGS_PROTOCOL_VERSION &&
+          err instanceof DesktopSocketError &&
+          err.reason === "closed";
+        if (isOldApp) return fallbackOrUnavailable(input);
         throw err;
       }
       socket.end();
@@ -147,7 +172,7 @@ export function createDesktopApprovalPrompt(
       const decision = message.decision;
       const mac = message.mac;
       if (
-        message.v !== DESKTOP_APPROVAL_PROTOCOL_VERSION ||
+        message.v !== protocolVersion(input) ||
         message.type !== "decision" ||
         message.id !== id ||
         typeof decision !== "string" ||
@@ -155,7 +180,10 @@ export function createDesktopApprovalPrompt(
       ) {
         throw new Error("Relic Desktop sent an unexpected approval response");
       }
-      const expected = Buffer.from(desktopApprovalMac(endpoint.token, id, decision), "hex");
+      const expected = Buffer.from(
+        desktopApprovalMac(endpoint.token, id, decision, protocolVersion(input)),
+        "hex",
+      );
       const received = Buffer.from(mac, "hex");
       if (received.length !== expected.length || !timingSafeEqual(received, expected)) {
         throw new Error("Relic Desktop approval response failed authentication");

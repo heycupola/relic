@@ -73,7 +73,7 @@
   "home.importQuestion": "기존 .env 파일을 가져올 수 있나요?",
   "home.importAnswer": "네. 터미널 편집기에 .env를 붙여 넣거나 relic import를 실행하세요. JSON, Doppler, Infisical, Vercel, 1Password에서도 가져올 수 있습니다.",
   "home.agentQuestion": "AI 에이전트는 무엇을 볼 수 있나요?",
-  "home.agentAnswer": "확인 모드에서 Relic은 빠진 이름을 알려 줍니다. 검토 모드에서는 각 명령과 키를 직접 승인하고, 에이전트는 로그 없이 종료 상태를 받습니다. Relic은 복호화된 값을 에이전트에 돌려주지 않습니다. 신뢰하는 코드만 승인하세요.",
+  "home.agentAnswer": "확인 모드에서 Relic은 빠진 이름을 알려 줍니다. 검토 모드에서는 각 명령과 키를 직접 승인하고, 에이전트는 로그 없이 종료 상태를 받습니다. Relic은 복호화된 값을 에이전트에 돌려주지 않습니다. 정책에서 허용하면 에이전트는 알려진 값을 지운, 실패한 실행의 마지막 몇 줄도 받습니다. 신뢰하는 코드만 승인하세요.",
   "home.installQuestion": "Relic은 어떻게 설치하나요?",
   "home.installAnswer": "curl, Homebrew, npm, Bun 또는 PowerShell로 CLI를 설치한 다음 relic login을 실행하세요. VS Code와 Cursor 확장은 Visual Studio Marketplace와 Open VSX에 있습니다. 문서는 웹 보관함, Chrome 확장, Mac 앱을 다룹니다.",
   "home.openQuestion": "Relic은 오픈 소스인가요?",

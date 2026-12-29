@@ -3,7 +3,10 @@ import { isAbsolute } from "node:path";
 import { isatty, ReadStream, WriteStream } from "node:tty";
 import { isDesktopApprovalAvailable } from "../lib/desktop-socket";
 import { PromptBusyError, PromptUnavailableError } from "./approval-errors";
+import { leaseDuration } from "../lib/db-lease";
 import { createDesktopApprovalPrompt } from "./desktop-approval";
+import { AGENT_OUTPUTS, type AgentOutput } from "./policy";
+import { TAIL_LINES } from "./run-command";
 
 export { PromptBusyError, PromptUnavailableError } from "./approval-errors";
 
@@ -40,6 +43,10 @@ export interface ApprovalRequest {
   timeoutSeconds: number;
   /** Secret key names (never values) that will be injected, when they are known. */
   keyNames?: readonly string[] | null;
+  /** From the policy entry: the lifetime of a temporary database role, such as "15m". */
+  lease?: string;
+  /** From the policy entry: what the agent sees when the command fails. */
+  output?: AgentOutput;
 }
 
 export type PromptAnswer = "allow-once" | "allow-session" | "deny" | "timeout";
@@ -176,6 +183,13 @@ export function snapshotRequest(request: ApprovalRequest): Readonly<ApprovalRequ
   if (!Number.isFinite(request.timeoutSeconds)) {
     throw new InvalidRequestError("timeoutSeconds must be finite");
   }
+  const { lease, output } = request;
+  if (lease !== undefined && (typeof lease !== "string" || leaseDuration(lease) === null)) {
+    throw new InvalidRequestError("lease must be a duration");
+  }
+  if (output !== undefined && !AGENT_OUTPUTS.includes(output)) {
+    throw new InvalidRequestError("unknown output setting");
+  }
   const keyNames = optionalKeyNames(request.keyNames);
   return Object.freeze({
     command,
@@ -189,6 +203,8 @@ export function snapshotRequest(request: ApprovalRequest): Readonly<ApprovalRequ
     allowDangerousEnvDump: request.allowDangerousEnvDump === true,
     timeoutSeconds: request.timeoutSeconds,
     keyNames,
+    ...(lease && { lease }),
+    ...(output && { output }),
   });
 }
 
@@ -196,7 +212,7 @@ export function snapshotRequest(request: ApprovalRequest): Readonly<ApprovalRequ
 export function sessionKey(request: Readonly<ApprovalRequest>): string | null {
   if (request.projectId === null || request.keys) return null;
   return JSON.stringify([
-    1,
+    2,
     request.command,
     request.cwd,
     request.projectId,
@@ -207,6 +223,8 @@ export function sessionKey(request: Readonly<ApprovalRequest>): string | null {
     request.allowDangerousEnvDump,
     request.timeoutSeconds,
     request.keyNames ?? null,
+    request.lease ?? null,
+    request.output ?? null,
   ]);
 }
 
@@ -215,6 +233,23 @@ const CREDENTIAL_LABELS: Record<CredentialSource, string> = {
   "api-key": "RELIC_API_KEY and RELIC_PASSWORD",
   "service-token": "RELIC_SERVICE_TOKEN",
 };
+
+/** What reaches the agent. The desktop app says the same, see ApprovalDisplay.outputText. */
+export function describeOutput(request: Pick<ApprovalRequest, "keys" | "output">): string {
+  if (request.output === "redacted-tail") {
+    return (
+      `If the command fails, the agent gets the last ${TAIL_LINES} lines of its output. ` +
+      "Relic removes the secret values it knows, but can miss a changed one."
+    );
+  }
+  return request.keys
+    ? "exit status only. Command output is discarded."
+    : "all output. Relic removes the secret values it knows, but can miss a changed one.";
+}
+
+export function describeLease(lease: string): string {
+  return `${lease}. The PostgreSQL URL is replaced by a temporary role that is dropped when the command ends.`;
+}
 
 export interface FormatOptions {
   allowSession: boolean;
@@ -256,12 +291,9 @@ export function formatApprovalRequest(
     `Environment: ${quoteForDisplay(request.environment)}`,
     `Folder: ${request.folder === null ? (request.keys ? "(root)" : "(all)") : quoteForDisplay(request.folder)}`,
     `Scope: ${request.scope === null ? "(all)" : quoteForDisplay(request.scope)}`,
-    ...(request.keys
-      ? [
-          `Only these keys: ${request.keys.map(quoteForDisplay).join(", ")}`,
-          "MCP result: exit status only. Command output is discarded.",
-        ]
-      : []),
+    ...(request.keys ? [`Only these keys: ${request.keys.map(quoteForDisplay).join(", ")}`] : []),
+    ...(request.lease ? [`Database lease: ${describeLease(request.lease)}`] : []),
+    `MCP result: ${describeOutput(request)}`,
     `Credentials: ${CREDENTIAL_LABELS[request.credentialSource]}`,
     `Env-dump check: ${
       request.allowDangerousEnvDump

@@ -25,6 +25,11 @@
   "agents.example": "Proyek contoh",
   "agents.copy": "Salin perintah agen",
   "agents.copyFailed": "Gagal menyalin. Coba lagi",
+  "agents.plugin": "Plugin Claude Code",
+  "agents.pluginText": "Menambahkan mode periksa, skill Relic, dan hook yang menghentikan pembacaan file {env} yang dikenal.",
+  "agents.limits": "Batas untuk satu perintah",
+  "agents.limitsText": "Di {file}, beri perintah peran basis data yang berakhir bersamanya, atau biarkan agen melihat akhir dari proses yang gagal. Jendela persetujuan menampilkan keduanya. Relic menghapus nilai yang dikenalnya dari output, tetapi bisa melewatkan satu nilai.",
+  "agents.minimum": "Memerlukan Relic CLI {version} atau yang lebih baru.",
   "agents.away": "Jauh dari meja Anda?",
   "agents.wrapper": "Ikuti sesi pengodean di ponsel dengan {wrapper}. Gunakan mode periksa saat berbagi. Perangkat yang dipasangkan dapat melihat apa yang dicetak terminal, jadi simpan masuk dan pengelolaan rahasia di terminal pribadi yang terpisah."
 }

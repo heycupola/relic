@@ -25,6 +25,11 @@
   "agents.example": "Voorbeeldproject",
   "agents.copy": "Prompt kopiëren",
   "agents.copyFailed": "Kopiëren mislukt. Probeer het opnieuw",
+  "agents.plugin": "Claude Code-plug-in",
+  "agents.pluginText": "Voegt de controlemodus, de Relic-skill en een hook toe die bekende leesacties van {env}-bestanden stopt.",
+  "agents.limits": "Limieten voor één commando",
+  "agents.limitsText": "Geef een commando in {file} een databaserol die samen met het commando eindigt, of laat de agent het einde van een mislukte run zien. Het goedkeuringsvenster toont beide. Relic verwijdert de waarden die het kent uit de uitvoer, maar kan er een missen.",
+  "agents.minimum": "Vereist Relic CLI {version} of nieuwer.",
   "agents.away": "Weg van je bureau?",
   "agents.wrapper": "Volg een codesessie op je telefoon met {wrapper}. Gebruik de controlemodus bij delen. Gekoppelde apparaten kunnen zien wat de terminal afdrukt, dus houd inloggen en geheimenbeheer in een aparte, privéterminal."
 }

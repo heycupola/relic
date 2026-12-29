@@ -20,6 +20,13 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { type ConfigResult, findConfig } from "../lib/config";
+import { isPostgresUrl } from "../lib/connect";
+import {
+  createDatabaseLeaseFromUrl,
+  type DatabaseLease,
+  DbLeaseError,
+  leaseDuration,
+} from "../lib/db-lease";
 import { buildChildEnv } from "../lib/env";
 import {
   bindingSource,
@@ -50,7 +57,9 @@ import {
   type AgentPolicyRequest,
   type AgentPolicyResolution,
   type AgentPolicySelection,
+  type AgentRunSettings,
   resolveAgentPolicyRequest,
+  resolveReviewedSettings,
 } from "./policy";
 import {
   assertEnvDumpAllowed,
@@ -110,6 +119,11 @@ export interface RunWithSecretsDeps {
   hasPassword: () => Promise<boolean>;
   resolveProjectId: (explicit?: string) => Promise<string | null>;
   resolveAgentPolicy: (request: AgentPolicyRequest) => Promise<AgentPolicyResolution>;
+  /** The settings of the policy entry for a reviewed run. Throws when the policy is not valid. */
+  resolveReviewed?: (
+    request: Parameters<typeof resolveReviewedSettings>[1],
+  ) => Promise<ReturnType<typeof resolveReviewedSettings>>;
+  createLease?: (url: string, ttlMs: number) => Promise<DatabaseLease>;
   fetchSecrets: (
     source: CredentialSource,
     projectId: string | null,
@@ -146,6 +160,8 @@ const defaultRunDeps: AgentDeps = {
     return secrets.map(({ key }) => key);
   },
   resolveAgentPolicy: async (request) => resolveAgentPolicyRequest(await findConfig(), request),
+  resolveReviewed: async (request) => resolveReviewedSettings(await findConfig(), request),
+  createLease: createDatabaseLeaseFromUrl,
   async fetchSecrets(source, projectId, options, selection) {
     if (source === "service-token") {
       return (await prepareSecretsWithServiceToken(options, selection)).secrets;
@@ -240,6 +256,26 @@ async function fetchPolicySecrets(
   }
 }
 
+/** Puts a temporary role in the place of the one PostgreSQL URL that the command would get. */
+async function leaseDatabase(
+  secrets: Record<string, string>,
+  lease: string,
+  deps: RunWithSecretsDeps,
+): Promise<{ lease: DatabaseLease; key: string }> {
+  const keys = Object.keys(secrets).filter((key) => isPostgresUrl(secrets[key]!));
+  const [key] = keys;
+  if (key === undefined || keys.length > 1) {
+    throw new DbLeaseError(
+      `A lease needs exactly one PostgreSQL URL among the keys of the command, and there ${
+        keys.length === 0 ? "is none" : `are ${keys.length}`
+      }.`,
+    );
+  }
+  const ttlMs = leaseDuration(lease);
+  if (ttlMs === null || !deps.createLease) throw new DbLeaseError("Database leases are off.");
+  return { lease: await deps.createLease(secrets[key]!, ttlMs), key };
+}
+
 /**
  * With approval enabled, the operator sees the exact request after the local checks and
  * before any secret is fetched; only the approved snapshot is executed.
@@ -253,6 +289,17 @@ export async function runWithSecrets(
 ) {
   let record: AgentRunRecord | undefined;
   let approved = false;
+  let lease: DatabaseLease | undefined;
+  const endLease = async (): Promise<boolean> => {
+    const dropped = lease ? await lease.drop().catch(() => false) : true;
+    lease = undefined;
+    if (!dropped) {
+      ui.err.warn(
+        "Could not drop the temporary PostgreSQL role. It can't sign in after its lease ends, and Relic drops it on the next run with a lease for this database.",
+      );
+    }
+    return dropped;
+  };
   try {
     // A restricted request may never fall back to the full environment, an approval
     // cache, or credentials supplied by the parent process.
@@ -275,8 +322,24 @@ export async function runWithSecrets(
 
     // Reviewed runs already name their exact keys and need per-run approval, so the
     // relic.toml agent policy governs only the unrestricted run-with-secrets tool.
+    let reviewed: { rule: number; settings: AgentRunSettings } | null | undefined;
+    if (keys && deps.resolveReviewed) {
+      try {
+        reviewed = await deps.resolveReviewed({
+          command: args.command,
+          environment: args.environment,
+          projectId: args.projectId,
+        });
+      } catch {
+        // Without the policy, nobody can tell whether this run was meant to have a lease.
+        await recordRefusal(args, deps);
+        return errorText(
+          "The agent policy in relic.toml is not valid, so the command was not run. Ask the user to fix it.",
+        );
+      }
+    }
     const policy: AgentPolicyResolution = keys
-      ? { allowed: true, environment: args.environment }
+      ? { allowed: true, environment: args.environment, ...reviewed }
       : await deps.resolveAgentPolicy({
           command: args.command,
           environment: args.environment,
@@ -290,6 +353,7 @@ export async function runWithSecrets(
     }
 
     const timeoutSeconds = args.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS;
+    const settings = policy.settings ?? {};
     let command = args.command;
     let options: RunOptions = {
       environment: policy.environment,
@@ -364,6 +428,7 @@ export async function runWithSecrets(
         allowDangerousEnvDump,
         timeoutSeconds,
         keyNames,
+        ...settings,
       });
       const decision = await gate.authorize(snapshot, signal);
       if (!decision.approved) {
@@ -393,12 +458,36 @@ export async function runWithSecrets(
       return errorText("Request cancelled. The command was not run.");
     }
 
+    // The command gets the leased URL. Both URLs are removed from what the agent can see.
+    let injected = secrets;
+    let redacted = secrets;
+    if (settings.lease) {
+      const created = await leaseDatabase(secrets, settings.lease, deps);
+      lease = created.lease;
+      if (lease.staleCleanupFailed) {
+        ui.err.warn("Could not drop a temporary PostgreSQL role of an earlier run.");
+      }
+      injected = { ...secrets, [created.key]: lease.url };
+      redacted = {
+        ...secrets,
+        [`${created.key}\0lease`]: lease.url,
+        [`${created.key}\0password`]: lease.password,
+      };
+      if (signal?.aborted) {
+        await endLease();
+        record?.add({ type: "finished", started: false });
+        return errorText("Request cancelled. The command was not run.");
+      }
+    }
+
+    const tail = settings.output === "redacted-tail";
     const startedAt = performance.now();
     const result = await deps.runCommand({
       command,
-      env: keys ? reviewedEnvironment(deps.env, secrets, keys) : buildChildEnv(deps.env, secrets),
-      discardOutput: !!keys,
-      secrets,
+      env: keys ? reviewedEnvironment(deps.env, injected, keys) : buildChildEnv(deps.env, injected),
+      discardOutput: !!keys && !tail,
+      ...(tail && { tailOnFailure: true }),
+      secrets: redacted,
       timeoutMs: timeoutSeconds * 1000,
       ...(cwd ? { cwd } : {}),
     });
@@ -409,22 +498,30 @@ export async function runWithSecrets(
       timedOut: result.timedOut || undefined,
       durationMs: Math.round(performance.now() - startedAt),
     });
+    const leaseDropped = await endLease();
+    const failed = result.exitCode !== 0 || result.timedOut;
 
     return json({
       exitCode: result.exitCode,
       ...(result.signal ? { signal: result.signal } : {}),
       ...(result.timedOut ? { timedOut: true, timeoutSeconds } : {}),
-      ...(!keys && { stdout: result.stdout, stderr: result.stderr }),
+      ...(!leaseDropped && { leaseDropped }),
+      ...(tail
+        ? failed && { outputTail: { stdout: result.stdout, stderr: result.stderr } }
+        : !keys && { stdout: result.stdout, stderr: result.stderr }),
     });
   } catch (err) {
     record?.add(
       approved ? { type: "finished", started: false } : { type: "denied", reason: "failed" },
     );
+    // Lease errors are fixed texts, and the person needs them to set the lease up.
+    if (err instanceof DbLeaseError) return errorText(`${err.message} The command was not run.`);
     // Backend and process-launch errors can contain details that don't belong in a prompt.
     if (reviewKeys)
       return errorText("Reviewed run failed. Check the requested keys and command locally.");
     return failure("run command", err);
   } finally {
+    await endLease();
     await record?.flush();
   }
 }
@@ -464,7 +561,7 @@ function registerAgentTools(
     "run-with-secrets",
     {
       description:
-        "Request a trusted command with exactly the named keys. The local operator must approve each run. Returns exit status only, never stdout or stderr. Stop on refusal.",
+        "Request a trusted command with exactly the named keys. The local operator must approve each run. Returns the exit status, and never the full output. When the operator allowed it for this command, a failed run also returns outputTail, the redacted end of its output. Stop on refusal.",
       annotations: { readOnlyHint: false, destructiveHint: true },
       inputSchema: z.strictObject({
         keys: agentKeys,

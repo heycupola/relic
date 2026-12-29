@@ -25,6 +25,11 @@
   "agents.example": "Projet d’exemple",
   "agents.copy": "Copier l’invite",
   "agents.copyFailed": "Échec de la copie. Réessayez",
+  "agents.plugin": "Plugin Claude Code",
+  "agents.pluginText": "Ajoute le mode vérification, la skill Relic et un hook qui bloque les lectures connues des fichiers {env}.",
+  "agents.limits": "Limites pour une commande",
+  "agents.limitsText": "Dans {file}, donnez à une commande un rôle de base de données qui prend fin avec elle, ou laissez l’agent voir la fin d’une exécution échouée. La fenêtre d’approbation affiche les deux. Relic retire de la sortie les valeurs qu’il connaît, mais peut en manquer une.",
+  "agents.minimum": "Nécessite Relic CLI {version} ou une version ultérieure.",
   "agents.away": "Loin de votre bureau ?",
   "agents.wrapper": "Suivez une session de code sur votre téléphone avec {wrapper}. Utilisez le mode vérification lors du partage. Les appareils associés peuvent voir ce que le terminal affiche, donc gardez la connexion et la gestion des secrets dans un terminal privé séparé."
 }

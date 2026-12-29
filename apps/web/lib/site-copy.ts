@@ -10,7 +10,7 @@ export const OG_VERSION = "11";
 export const AGENTS_TITLE = "Coding agents";
 export const AGENTS_DESCRIPTION =
   "Connect your coding agent to Relic over MCP. Check for missing keys or approve a command and return just its exit status.";
-export const AGENTS_UPDATED = "2026-12-20";
+export const AGENTS_UPDATED = "2026-12-30";
 export const DOWNLOAD_TITLE = "Download Relic";
 export const DOWNLOAD_DESCRIPTION =
   "Install the Relic CLI on macOS, Linux, or Windows, and get the Mac app and the VS Code, Cursor, and Chrome extensions.";

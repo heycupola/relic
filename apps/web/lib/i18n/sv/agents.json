@@ -25,6 +25,11 @@
   "agents.example": "Exempelprojekt",
   "agents.copy": "Kopiera prompt",
   "agents.copyFailed": "Kopieringen misslyckades. Försök igen",
+  "agents.plugin": "Claude Code-tillägg",
+  "agents.pluginText": "Lägger till kontrolläge, Relic-färdigheten och en hook som stoppar kända läsningar av {env}-filer.",
+  "agents.limits": "Gränser för ett kommando",
+  "agents.limitsText": "I {file} kan du ge ett kommando en databasroll som upphör med det, eller låta agenten se slutet av en misslyckad körning. Godkännandefönstret visar båda. Relic tar bort de värden det känner till ur utdata, men kan missa något.",
+  "agents.minimum": "Kräver Relic CLI {version} eller senare.",
   "agents.away": "Borta från skrivbordet?",
   "agents.wrapper": "Följ en kodningssession på telefonen med {wrapper}. Använd kontrolläget när du delar. Parade enheter kan se vad terminalen skriver ut, så håll inloggning och hemlighetshantering i en separat, privat terminal."
 }

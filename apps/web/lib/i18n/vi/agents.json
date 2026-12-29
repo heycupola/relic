@@ -25,6 +25,11 @@
   "agents.example": "Dự án mẫu",
   "agents.copy": "Sao chép lời nhắc",
   "agents.copyFailed": "Sao chép thất bại. Thử lại",
+  "agents.plugin": "Plugin Claude Code",
+  "agents.pluginText": "Thêm chế độ kiểm tra, skill Relic và một hook chặn các cách đọc tệp {env} đã biết.",
+  "agents.limits": "Giới hạn cho một lệnh",
+  "agents.limitsText": "Trong {file}, cấp cho lệnh một vai trò cơ sở dữ liệu kết thúc cùng lệnh đó, hoặc cho tác nhân xem phần cuối của một lần chạy thất bại. Cửa sổ phê duyệt hiển thị cả hai. Relic xóa các giá trị nó biết khỏi đầu ra, nhưng có thể bỏ sót.",
+  "agents.minimum": "Yêu cầu Relic CLI {version} trở lên.",
   "agents.away": "Bạn không ngồi trước máy?",
   "agents.wrapper": "Theo dõi phiên lập trình trên điện thoại bằng {wrapper}. Dùng chế độ kiểm tra khi chia sẻ. Thiết bị đã ghép có thể thấy những gì terminal in ra, vì vậy hãy để đăng nhập và quản lý bí mật ở một terminal riêng tư khác."
 }
