@@ -11,7 +11,7 @@ import styles from "./who-sees.module.css";
 const SECRETS = [
   [
     "DATABASE_URL",
-    "postgres://shop_app@db.internal.example:5432/shop?sslmode=verify-full&connect_timeout=10&application_name=checkout",
+    "postgres://fono_app@db.internal.example:5432/fono?sslmode=verify-full&connect_timeout=10&application_name=calls",
     "pTyGJMuHbEL31IeL2HPcHyGcFRl1SPnXNYvMIHa/2o76umfXfKm/r5kJP1VrT+1FJors/6ILi8IHn5kxsC7tVO/HbkQfyy/K",
   ],
   [
@@ -21,7 +21,7 @@ const SECRETS = [
   ],
   [
     "REDIS_URL",
-    "redis://cache.internal.example:6379/0?family=4&connectTimeout=10000&maxRetriesPerRequest=3&keyPrefix=shop:",
+    "redis://cache.internal.example:6379/0?family=4&connectTimeout=10000&maxRetriesPerRequest=3&keyPrefix=fono:",
     "Dj8hYs5suKcNd8Zra9A9sKPxZ9W3qLy7zKUVQDT7S8sTQCBNR3YbDgbleph1QHt61QTC4XATWS8PHp9NHfYjFM5DI4pZj59f",
   ],
 ] as const;

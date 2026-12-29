@@ -625,7 +625,7 @@ Invite and remove members in the web dashboard.
 
 Examples:
   $ relic org list
-  $ relic org projects --org acme
+  $ relic org projects --org cupola
   $ relic org waiting --json
   $ relic org approve alice@example.com
   $ relic org approve --project api

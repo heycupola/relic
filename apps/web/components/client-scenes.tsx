@@ -58,7 +58,7 @@ export function TerminalScene() {
         <p className="mx-5 border-b border-border pb-4 sm:mx-10">
           <span className="truncate">
             <span className="text-ink">relic</span>
-            <span className={muted}> / shop / </span>
+            <span className={muted}> / fono / </span>
             <b className="font-medium">development</b>
           </span>
         </p>
@@ -119,7 +119,7 @@ export function EditorScene() {
     "});",
   ];
   return (
-    <Frame title="cache.ts — shop" className="h-full">
+    <Frame title="cache.ts — fono" className="h-full">
       <div className="relative flex-1 overflow-hidden py-6 font-mono text-[13px] leading-8 sm:py-10 sm:text-base sm:leading-9">
         {lines.map((line, index) => (
           <div key={index} className={cn("flex whitespace-pre", index === 3 && "bg-muted/60")}>
@@ -181,7 +181,7 @@ export function WebScene() {
                         time={1.4}
                         className="text-end"
                         before={<span className="text-foreground/40">••••••••••••</span>}
-                        after="postgres://app@localhost/shop"
+                        after="postgres://app@localhost/fono"
                       />
                     </span>
                     <span className={styles.press} style={at(1.15)}>
@@ -257,7 +257,7 @@ export function MacScene() {
     [Inbox, "All Items", ""],
     [KeyRound, "API Keys", ""],
     [UserRound, "Logins", ""],
-    [Box, "shop", "mt-4"],
+    [Box, "fono", "mt-4"],
     [Server, "development", "ps-7"],
     [Server, "staging", "ps-7"],
     [Server, "production", "ps-7"],
@@ -305,7 +305,7 @@ export function MacScene() {
             <LockKeyhole className="size-4 text-foreground/60" />
           </p>
           <p className="truncate font-mono @2xl:text-base">SESSION_SECRET</p>
-          <p className={cn("mt-1 truncate text-[13px]", muted)}>shop · development</p>
+          <p className={cn("mt-1 truncate text-[13px]", muted)}>fono · development</p>
           <div className="mt-5 border border-border bg-background">
             <div className="flex h-11 items-center gap-2 border-b border-border px-3">
               <span>Value</span>
@@ -328,7 +328,7 @@ export function MacScene() {
           <dl className="mt-4 divide-y divide-border border border-border bg-background px-3 text-[13px]">
             {[
               ["Scope", "Server"],
-              ["Modified by", "sam@acme.dev"],
+              ["Modified by", "can@example.com"],
             ].map(([label, value]) => (
               <div
                 key={label}

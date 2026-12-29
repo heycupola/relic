@@ -5,7 +5,7 @@ This example uses two fictional URLs and Node.js 20+. `verify.mjs` validates the
 Try the program without Relic first (macOS or Linux):
 
 ```sh
-DATABASE_URL=postgres://db.example.invalid/shop REDIS_URL=redis://cache.example.invalid node verify.mjs
+DATABASE_URL=postgres://db.example.invalid/fono REDIS_URL=redis://cache.example.invalid node verify.mjs
 ```
 
 ## Hand the check to an agent
