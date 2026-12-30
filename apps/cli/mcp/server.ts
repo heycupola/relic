@@ -43,6 +43,7 @@ import {
   type AgentTarget,
   type McpOptions,
   resolveAgentTarget,
+  type UnlinkedTarget,
   reviewedEnvironment,
 } from "./agent";
 import {
@@ -533,9 +534,16 @@ export async function runWithSecrets(
   }
 }
 
+const NOT_LINKED_MESSAGE =
+  "No keys were checked, because this folder is not linked to a Relic project yet. " +
+  "Ask the user to do this in their own terminal, in this folder: " +
+  "1. Run `relic scan --agents` to see which .env and key files an agent can read here. " +
+  "2. Run `relic init` to link the folder to a project. " +
+  "3. Restart this MCP server.";
+
 function registerAgentTools(
   server: McpServer,
-  target: AgentTarget,
+  target: AgentTarget | UnlinkedTarget,
   gate: ApprovalGate,
   deps: AgentDeps,
 ) {
@@ -548,6 +556,7 @@ function registerAgentTools(
       inputSchema: z.strictObject({ keys: agentKeys }),
     },
     async ({ keys }) => {
+      if (target.projectId === null) return errorText(NOT_LINKED_MESSAGE);
       try {
         const authError = await deps.requireAuth();
         if (authError) return errorText(authError);
@@ -602,7 +611,7 @@ export interface McpServerOptions {
 
 export function createMcpServer(
   gate: ApprovalGate,
-  target?: AgentTarget,
+  target?: AgentTarget | UnlinkedTarget,
   options: McpServerOptions = {},
 ): McpServer {
   const deps: AgentDeps = { ...defaultRunDeps, ...options.runDeps };
@@ -875,7 +884,10 @@ export function createMcpServer(
 }
 
 /** Review mode always asks. The original tools ask unless the operator chose another policy. */
-export function resolveApprovalMode(options: McpOptions, target?: AgentTarget): ApprovalMode {
+export function resolveApprovalMode(
+  options: McpOptions,
+  target?: AgentTarget | UnlinkedTarget,
+): ApprovalMode {
   if (target?.mode === "review") return "ask";
   return parseApprovalMode(options.approval ?? DEFAULT_APPROVAL_MODE);
 }
@@ -887,6 +899,9 @@ export async function startMcpServer(options: McpOptions = {}): Promise<void> {
   const transport = new StdioServerTransport();
   await server.connect(transport);
   ui.err.ok(`Relic MCP server v${pkg.version} started${target ? ` (${target.mode} mode)` : ""}`);
+  if (target?.projectId === null) {
+    ui.err.note("This folder is not linked yet. Run `relic scan --agents`, then `relic init`.");
+  }
   if (gate.enabled && target?.mode !== "check") {
     if (gate.promptKind) {
       ui.err.note(`Operator approval: ${gate.mode} (${gate.promptKind})`);

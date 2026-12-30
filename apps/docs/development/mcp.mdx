@@ -18,7 +18,7 @@ relic mcp --mode review -e development -f api
 - `check` exposes only `check-keys`. It can't run commands or list your account, projects, or other keys.
 - `review` exposes `check-keys` and a restricted `run-with-secrets`. It requires a fresh local decision for every run.
 
-The server reads the nearest `relic.toml` at startup. `-e, --environment` defaults to `development`. `-f, --folder` selects a folder instead of the environment root. The agent can't change these settings through a tool call. Restart the server to change targets.
+The server reads the nearest `relic.toml` at startup. Without one, review mode doesn't start. Check mode starts, and `check-keys` returns a tool error with the next step: run `relic scan --agents`, then `relic init`, and restart the server. `-e, --environment` defaults to `development`. `-f, --folder` selects a folder instead of the environment root. The agent can't change these settings through a tool call. Restart the server to change targets.
 
 These modes reject `--approval`, service tokens, API keys, and a `RELIC_PROJECT_ID` that conflicts with the linked project. They don't resolve personal vault links.
 

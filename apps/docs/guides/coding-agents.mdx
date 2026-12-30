@@ -138,10 +138,37 @@ The plugin adds the MCP server in check mode, the [Relic skill](https://withreli
 
 If you added the MCP server by hand before, remove it with `claude mcp remove relic`. Then restart Claude Code.
 
-The hook runs `relic agent guard` on your computer before Claude reads or searches a file or runs a shell command. It refuses calls such as reading `.env`, `cat .env.local`, and `cp .env notes.txt`. Files such as `.env.example` stay readable. The hook sends nothing to Relic.
+The server also starts in a directory that isn't linked yet. There, `check-keys` answers with the next step: run `relic scan --agents`, then `relic init`, and restart the server. This needs CLI 0.20.1 or later.
+
+The hook runs `relic agent guard` on your computer before Claude reads or searches a file or runs a shell command. The hook sends nothing to Relic. It refuses:
+
+- A call that names a secret file, such as reading `.env`, `cat .env.local`, or `cp .env notes.txt`. Files such as `.env.example` stay readable, and so do commands that don't print the content, such as `ls -la .env` and `rm .env`.
+- A path that the shell completes, such as `cat $HOME/.aws/credentials`, `cd config && cat server.pem`, or `cat config/*.pem`. The hook follows `cd`, variables and loops within the line, and looks up globs on your disk.
+- A search of a folder that would reach a secret file: `grep -r`, `rg`, `ag`, `git grep`, `find` with `-exec` or `xargs`, and the Grep tool.
+
+A refused search names the options that make it safe, so Claude can run it again without those files:
+
+```text
+Relic stopped this search because it would read files that can hold secrets in plain text: ".env".
+Leave them out with --exclude=.env, or search a folder without them.
+```
+
+A search that can't reach a secret file goes on, such as `grep -rn KEY src`. `rg` and the Grep tool skip files that git ignores, so the hook lets them through when all secret files are ignored. `grep -r` reads ignored files. Folder searches and the paths that the shell completes need CLI 0.20.1 or later.
+
+### Limits of the hook
+
+The hook stops known reads. It isn't a sandbox. These still get through:
+
+- A script or program that opens the file itself, such as `node read.js`, `npm test`, or a script in a here-document.
+- Copying or packing a whole folder, such as `cp -r config /tmp` or `tar cf - config`.
+- Other tools that search or list files, such as `fd -x` and `Get-ChildItem -Recurse`, and file names that come from a list on the disk.
+- Older versions of a file in Git's history, such as `git log -p`, unless the command names the file.
+- Secret files in `node_modules`, `.git`, `target` and virtual environments, and links to other folders. A search doesn't check these.
+- A file whose name and content don't look like a secret, such as `config.yml` with a password in it. Run `relic scan --agents` to see which files the hook knows.
+- Tools other than Read, Edit, Grep, Bash and PowerShell, such as other MCP servers.
 
 <Warning>
-  The hook stops known reads. It isn't a sandbox. A script that opens the file itself, such as `node read.js`, still works. If `relic` isn't on the `PATH` or is older than 0.20.0, Claude Code shows a hook error and the call goes on. Deleting the file is the only complete fix.
+  If `relic` isn't on the `PATH`, is older than 0.20.0, or takes longer than 10 seconds, Claude Code shows a hook error and the call goes on. Deleting the file is the only complete fix.
 </Warning>
 
 ## Follow the session with Wrapper
