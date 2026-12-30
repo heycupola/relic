@@ -28,6 +28,7 @@ import {
   leaseDuration,
 } from "../lib/db-lease";
 import { buildChildEnv } from "../lib/env";
+import { toFailure } from "../lib/failure";
 import {
   bindingSource,
   parseProfiles,
@@ -541,6 +542,30 @@ const NOT_LINKED_MESSAGE =
   "2. Run `relic init` to link the folder to a project. " +
   "3. Restart this MCP server.";
 
+/** Why the names could not be read. The environment and folder come from the operator, not the agent. */
+function checkFailureMessage(err: unknown, { environment, folder }: AgentTarget): string {
+  const { code } = toFailure(err);
+  const next = (option: string) =>
+    `Ask the user to create it with \`relic\`, or to start this MCP server with \`${option} <name>\` ` +
+    "for one that exists, and then to restart it.";
+  if (code === "environment_not_found") {
+    return (
+      `No keys were checked, because the linked project has no environment ${JSON.stringify(environment)}. ` +
+      next("--environment")
+    );
+  }
+  if (code === "folder_not_found") {
+    return (
+      `No keys were checked, because the environment ${JSON.stringify(environment)} has no folder ${JSON.stringify(folder)}. ` +
+      next("--folder")
+    );
+  }
+  return (
+    `Could not check keys in the environment ${JSON.stringify(environment)}. ` +
+    "Ask the user to check their login with `relic whoami`, and the project and its environments with `relic projects`."
+  );
+}
+
 function registerAgentTools(
   server: McpServer,
   target: AgentTarget | UnlinkedTarget,
@@ -563,10 +588,8 @@ function registerAgentTools(
         const names = new Set(await deps.listNames(target));
         const missing = keys.filter((key) => !names.has(key));
         return json({ ok: missing.length === 0, checked: keys.length, missing });
-      } catch {
-        return errorText(
-          "Could not check keys. Verify your login, project and environment locally.",
-        );
+      } catch (err) {
+        return errorText(checkFailureMessage(err, target));
       }
     },
   );

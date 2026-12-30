@@ -124,7 +124,7 @@ The operator starts the server inside a linked project and chooses the mode:
 - \`relic mcp --mode check\`: call \`check-keys\` with names only, e.g. \`{"keys":["DATABASE_URL"]}\`. Report missing names and stop.
 - \`relic mcp --mode review\`: also request \`run-with-secrets\` with an argument array and the exact key names. Each command needs local approval. Only the exit status, signal or timeout comes back, unless the project's policy allows the redacted end of a failed run.
 
-In Claude Code, a [plugin](${AGENT_GUIDE_URL}#install-the-claude-code-plugin) adds check mode, the skill, and a hook that stops known reads of .env files. In \`relic.toml\`, \`[[agent.commands]]\` entries can give a command a [temporary database role](${AGENT_GUIDE_URL}#database-leases). Both need CLI 0.20.0 or later.
+In Claude Code, a [plugin](${AGENT_GUIDE_URL}#install-the-claude-code-plugin) adds check mode, the skill, and a hook that stops known reads of .env files. In \`relic.toml\`, \`[[agent.commands]]\` entries can give a command a [temporary database role](${AGENT_GUIDE_URL}#database-leases). Both need CLI 0.20.1 or later.
 
 Both modes default to the development environment root. Check the available tools first. Never ask for values, open a .env file, or switch modes to bypass a refusal. If the CLI lacks \`--mode\`, upgrade it before connecting.
 
