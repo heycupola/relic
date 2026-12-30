@@ -1,12 +1,12 @@
 {
-  "version": "0.20.1",
+  "version": "0.20.2",
   "description": "End-to-end encrypted secrets for developers and AI agents",
   "homepage": "https://withrelic.com",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/heycupola/relic/releases/download/v0.20.1/relic-win32-x64.zip",
-      "hash": "e65bd3ba8448ec3b4f032f8c7efbaa2806cb742c0f537242b74eee19cc841e24"
+      "url": "https://github.com/heycupola/relic/releases/download/v0.20.2/relic-win32-x64.zip",
+      "hash": "0886b846ecfedb1bb7e5bac42b2a52813ef4e6c0e6126656490b385abe320395"
     }
   },
   "bin": "relic.exe",
