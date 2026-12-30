@@ -19,6 +19,12 @@ export interface AgentTarget {
   readonly folder?: string;
 }
 
+/** Check mode in a folder that isn't linked yet. Its one tool answers with the next step. */
+export interface UnlinkedTarget {
+  readonly mode: "check";
+  readonly projectId: null;
+}
+
 export class McpSetupError extends Error {}
 
 /** Bind once at startup. Tool arguments and subsequent edits to relic.toml cannot retarget a run. */
@@ -26,7 +32,7 @@ export async function resolveAgentTarget(
   options: McpOptions,
   env: NodeJS.ProcessEnv = process.env,
   cwd = process.cwd(),
-): Promise<AgentTarget | undefined> {
+): Promise<AgentTarget | UnlinkedTarget | undefined> {
   const { mode, folder, environment = "development" } = options;
   if (mode === undefined) {
     if (options.environment !== undefined || folder !== undefined) {
@@ -48,7 +54,10 @@ export async function resolveAgentTarget(
       "Agent modes require a local login without service tokens or API keys.",
     );
   }
-  const projectId = (await findConfig(cwd))?.config.project_id;
+  const config = await findConfig(cwd);
+  // The Claude Code plugin starts the server before anyone has run `relic init`.
+  if (!config && mode === "check") return Object.freeze({ mode, projectId: null });
+  const projectId = config?.config.project_id;
   if (typeof projectId !== "string" || !/^[a-zA-Z0-9_-]+$/.test(projectId)) {
     throw new McpSetupError("Start the MCP server in a project linked with `relic init`.");
   }

@@ -3,6 +3,7 @@ import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync } from "node:
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { parse } from "smol-toml";
 import type { SecretFetchOptions } from "../commands/run";
@@ -411,6 +412,9 @@ describe("restricted agent modes", () => {
       const resolve = (options: Parameters<typeof resolveAgentTarget>[0], env = {}) =>
         resolveAgentTarget(options, env, cwd);
       expect(await resolve({ approval: "ask" })).toBeUndefined();
+      expect(await resolve({ mode: "check" })).toEqual({ mode: "check", projectId: null });
+      await expect(resolve({ mode: "review" })).rejects.toThrow("relic init");
+      await Bun.write(config, "");
       await expect(resolve({ mode: "check" })).rejects.toThrow("relic init");
       await Bun.write(config, 'project_id = "linked"');
       const bound = await resolve({ mode: "check" });
@@ -460,6 +464,35 @@ describe("restricted agent modes", () => {
       expect(events).toEqual(["names"]);
     } finally {
       await client.close();
+    }
+  });
+
+  test("check starts without a linked project and answers with the next step", async () => {
+    const cwd = mkdtempSync(join(tmpdir(), "relic-unlinked-"));
+    const { RELIC_SERVICE_TOKEN: _, RELIC_API_KEY: __, ...env } = process.env;
+    const client = new Client({ name: "test", version: "1" });
+    const transport = new StdioClientTransport({
+      command: process.execPath,
+      args: [join(import.meta.dir, "../index.ts"), "mcp", "--mode", "check"],
+      cwd,
+      env: { ...(env as Record<string, string>), HOME: cwd },
+      stderr: "ignore",
+    });
+    try {
+      await client.connect(transport);
+      const { tools } = await client.listTools();
+      expect(tools.map((tool) => tool.name)).toEqual(["check-keys"]);
+      const result = await client.callTool({
+        name: "check-keys",
+        arguments: { keys: ["API_KEY"] },
+      });
+      expect(result.isError).toBe(true);
+      const [{ text }] = result.content as [{ text: string }];
+      expect(text).toMatch(/relic scan --agents.*relic init/s);
+      expect(text).not.toContain("missing");
+    } finally {
+      await client.close();
+      rmSync(cwd, { recursive: true, force: true });
     }
   });
 

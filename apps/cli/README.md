@@ -104,7 +104,7 @@ relic mcp --mode check
 relic mcp --mode review -e development -f api
 ```
 
-- `check` exposes only `check-keys`. The names-only API answers whether requested keys exist. The result contains `ok`, `checked`, and `missing`.
+- `check` exposes only `check-keys`. The names-only API answers whether requested keys exist. The result contains `ok`, `checked`, and `missing`. In a directory without `relic.toml` the server starts anyway, and the tool answers with the next step.
 - `review` adds `run-with-secrets`. Each request needs an explicit list of keys and fresh local approval before Relic loads their values. The process receives the selected values plus a small set of system variables. Both output streams are discarded.
 - Without `--mode`, the original tools remain available. Each `run-with-secrets` request needs local approval by default (`--approval ask`). `--approval session` also lets you reuse an approval for the exact request, and `--approval off` runs commands without asking. No setting changes the original output policy.
 
@@ -316,7 +316,7 @@ Lists what coding agents asked to run in the project, with key names, the policy
 
 ### `relic agent guard`
 
-The `PreToolUse` hook of the [Claude Code plugin](../../plugins/claude-code). It reads one event as JSON from stdin and refuses calls that read a `.env` or key file. It stops known reads; a script can still open the file.
+The `PreToolUse` hook of the [Claude Code plugin](../../plugins/claude-code). It reads one event as JSON from stdin and refuses calls that read a `.env` or key file, and searches of a folder that would reach one. A refused search names the options that leave those files out. A script can still open the file; see [what the hook doesn't stop](https://docs.withrelic.com/guides/coding-agents#limits-of-the-hook).
 
 ### `relic theme`
 
