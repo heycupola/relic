@@ -1,0 +1,14 @@
+{
+  "name": "relic",
+  "owner": { "name": "Cupola" },
+  "metadata": {
+    "description": "Relic for Cursor: check environment variables by name instead of reading .env files"
+  },
+  "plugins": [
+    {
+      "name": "relic",
+      "source": "./plugins/cursor",
+      "description": "Set up Relic and check environment variables by name instead of reading .env files"
+    }
+  ]
+}

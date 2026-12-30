@@ -1,0 +1,14 @@
+{
+  "name": "relic",
+  "displayName": "Relic",
+  "version": "1.0.0",
+  "description": "Set up Relic and check environment variables by name instead of reading .env files",
+  "author": { "name": "Cupola" },
+  "homepage": "https://docs.withrelic.com/guides/coding-agents",
+  "repository": "https://github.com/heycupola/relic",
+  "license": "MIT",
+  "logo": "assets/icon.png",
+  "keywords": ["secrets", "dotenv", "mcp", "security"],
+  "category": "developer-tools",
+  "skills": "./skills/"
+}
