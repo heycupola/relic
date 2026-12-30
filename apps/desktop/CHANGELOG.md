@@ -3,6 +3,7 @@
 ## 0.4.0
 
 - The approval window shows the database lease and the output setting of an agent's command. This needs CLI 0.20.0 or newer.
+- The approval window is taller, so its warning shows without scrolling.
 
 ## 0.3.0
 
