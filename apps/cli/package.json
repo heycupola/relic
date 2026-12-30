@@ -1,6 +1,6 @@
 {
   "name": "@repo/cli",
-  "version": "0.20.1",
+  "version": "0.20.2",
   "private": true,
   "description": "End-to-end encrypted secrets for the terminal, CI, and coding agents",
   "keywords": [
