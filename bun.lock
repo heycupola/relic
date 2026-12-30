@@ -21,7 +21,7 @@
     },
     "apps/cli": {
       "name": "@repo/cli",
-      "version": "0.19.0",
+      "version": "0.20.0",
       "bin": {
         "relic": "dist/cli.js",
       },
@@ -83,6 +83,7 @@
       "dependencies": {
         "@raycast/api": "^2.18.1",
         "@raycast/utils": "^2.3.3",
+        "smol-toml": "^1.9.0",
       },
       "devDependencies": {
         "@raycast/eslint-config": "^2.2.0",
@@ -96,7 +97,7 @@
     },
     "apps/vscode-extension": {
       "name": "relic-vscode",
-      "version": "0.3.2",
+      "version": "0.4.0",
       "devDependencies": {
         "@repo/typescript-config": "*",
         "@types/bun": "^1.4.2",
@@ -163,7 +164,7 @@
     },
     "packages/backend": {
       "name": "@repo/backend",
-      "version": "0.5.0",
+      "version": "0.6.0",
       "dependencies": {
         "@better-auth/passkey": "catalog:",
         "@better-auth/scim": "1.6.33",
@@ -246,7 +247,7 @@
     },
     "packages/tui": {
       "name": "@repo/tui",
-      "version": "0.5.2",
+      "version": "0.6.0",
       "dependencies": {
         "@opentui/core": "^0.5.17",
         "@opentui/react": "^0.5.17",

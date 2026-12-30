@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { parse } from "smol-toml";
-import { agentCommandToml, splitCommand } from "../src/core/agentPolicy";
+import { agentCommandToml, policyKey, splitCommand } from "../src/core/agentPolicy";
 
 describe("splitCommand", () => {
   test("keeps quoted arguments together", () => {
@@ -29,4 +29,9 @@ test("agentCommandToml appends an entry and leaves the file as it is", () => {
   expect(parse(result)).toEqual({ project_id: "proj_1", agent: { commands: [entry] } });
   const twice = parse(result + agentCommandToml(result, { ...entry, lease: undefined }));
   expect((twice.agent as { commands: object[] }).commands).toHaveLength(2);
+});
+
+test("policyKey names the folder of a secret", () => {
+  expect(policyKey({ name: "TOKEN", folder: null })).toBe("TOKEN");
+  expect(policyKey({ name: "TOKEN", folder: "api" })).toBe("api/TOKEN");
 });

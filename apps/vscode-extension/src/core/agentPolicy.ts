@@ -35,6 +35,11 @@ export function splitCommand(line: string): string[] | null {
   return args.length > 0 && args[0] ? args : null;
 }
 
+/** The policy looks for a bare name outside of all folders. */
+export function policyKey(secret: { name: string; folder: string | null }): string {
+  return secret.folder ? `${secret.folder}/${secret.name}` : secret.name;
+}
+
 // A TOML basic string has the same escapes as JSON, except that DEL needs one too.
 const text = (value: string) => JSON.stringify(value).replaceAll("\u007f", "\\u007f");
 const list = (values: readonly string[]) => `[${values.map(text).join(", ")}]`;

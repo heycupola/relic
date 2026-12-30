@@ -7,6 +7,8 @@ Search, copy, and save [Relic](https://withrelic.com) secrets from Raycast. The 
 1. [Install the Relic CLI](https://docs.withrelic.com/introduction#installation).
 2. Run `relic login`, then run `relic` once to enter your password.
 
+Show Agent Runs needs Relic CLI 0.20.0 or later, and so do the two limits in Allow Agent Command.
+
 The extension looks for `relic` in the Homebrew, install script, Bun, and npm locations. If yours is somewhere else, such as under nvm, set **Relic CLI Path** in the extension settings.
 
 ## Account and plans
@@ -21,16 +23,18 @@ New accounts start with a 7-day trial of Pro or Team, which needs a card. See [p
 
 ## Commands
 
-| Command        | What it does                                                             |
-| -------------- | ------------------------------------------------------------------------ |
-| Search Secrets | Find a secret in an environment, then copy, paste, edit, or delete it    |
-| Save Secret    | Add a secret to an environment                                           |
-| Search Vault   | Find a personal vault item, see what expires soon, copy a reveal command |
-| Add Vault Item | Save an API key, login, secret, or note                                  |
+| Command             | What it does                                                             |
+| ------------------- | ------------------------------------------------------------------------ |
+| Search Secrets      | Find a secret in an environment, then copy, paste, edit, or delete it    |
+| Save Secret         | Add a secret to an environment                                           |
+| Search Vault        | Find a personal vault item, see what expires soon, copy a reveal command |
+| Add Vault Item      | Save an API key, login, secret, or note                                  |
+| Allow Agent Command | Add a command that coding agents may run, with its keys, to `relic.toml` |
+| Show Agent Runs     | See what coding agents asked to run in a project, and what came of it    |
 
 ## Security
 
 - New values go to the CLI over stdin, never in arguments.
 - Copied values are marked as concealed, so Raycast leaves them out of Clipboard History.
-- Project, environment, and folder names are cached on your Mac. Secret names, vault item names, and values are not.
+- Project, environment, and folder names are cached on your Mac. So is the path of the last `relic.toml` you chose. Secret names, vault item names, agent runs, and values are not.
 - Vault values show only in your terminal, because `relic vault reveal` asks a person to confirm. The extension copies that command and does not run it.

@@ -1,7 +1,7 @@
 ---
 title: Raycast
 description: Search, copy, and save project secrets and personal vault items from Raycast on macOS.
-keywords: ["raycast", "macos", "launcher", "clipboard", "vault"]
+keywords: ["raycast", "macos", "launcher", "clipboard", "vault", "agent"]
 ---
 
 The Raycast extension runs the Relic CLI on your Mac, so it uses your existing login and keeps no keys of its own.
@@ -40,8 +40,16 @@ The commands stay in Raycast after you stop `bun run dev`.
 
 **Add Vault Item** saves an API key, login, secret, or note.
 
+## Coding agents
+
+**Allow Agent Command** adds an [`[[agent.commands]]` entry](/guides/coding-agents#limit-what-a-command-gets) to a project's `relic.toml`. Choose the folder your agent opens, type the exact command, then pick the environment and the keys. You can also turn on a database lease of 15 minutes and the end of a failed run's output. The rest of the file stays as it is.
+
+Once the file has an entry, agents that use the original MCP tools can run only the commands in it.
+
+**Show Agent Runs** lists the last 100 [requests of coding agents](/guides/coding-agents#see-what-agents-ran) in a project: the key names, the policy entry, and the result. **↩** opens the project's activity in the dashboard. It needs Relic CLI 0.20.0 or later.
+
 ## What stays on your Mac
 
 - New values go to the CLI over stdin, never in command arguments.
 - Copied values are marked as concealed, so Raycast leaves them out of Clipboard History.
-- The extension caches project, environment, and folder names. It does not store secret names, vault item names, or values.
+- The extension caches project, environment, and folder names. It also keeps the path of the last `relic.toml` you chose. It does not store secret names, vault item names, agent runs, or values.
