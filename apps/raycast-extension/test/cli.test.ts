@@ -44,20 +44,28 @@ test("reports a timeout and a missing executable", async () => {
   expect(missing.kind).toBe("not_installed");
 });
 
-test("redacts the submitted value from an error", async () => {
+test("drops an error that holds a submitted value", async () => {
+  const generic = "Relic could not finish the command.";
+  const message = (stderr: string, secret: string) =>
+    errorOf(() => assertSuccess({ exitCode: 1, stdout: "", stderr }, [secret])).message;
+
   const result = await runCli(FAKE, ["fail"], { input: "s3cret" });
-  const error = errorOf(() => assertSuccess(result, ["s3cret"]));
-  expect(error.message).toBe("Error: [redacted]");
+  expect(errorOf(() => assertSuccess(result, ["s3cret"])).message).toBe(generic);
+  expect(message("Bad value: s3cret", " s3cret\n")).toBe(generic);
+  expect(message("Bad value: s3\x1b[31mcret\x1b[0m", "s3cret")).toBe(generic);
+  expect(message(String.raw`Bad value: {"v":"a\"b\\c\nd"}`, 'a"b\\c\nd')).toBe(generic);
+  expect(message("Bad line: second", "first\nsecond\n")).toBe(generic);
+  expect(message("Bad value: s3cret", "s3\x1b[31mcret")).toBe(generic);
+  expect(message("\x1b[31mYour account has no active plan\x1b[0m", "s3cret")).toBe(
+    "Your account has no active plan",
+  );
 });
 
-test("redacts values with outer spaces and values that contain each other", () => {
-  const message = (stderr: string, redact: string[]) =>
-    errorOf(() => assertSuccess({ exitCode: 1, stdout: "", stderr }, redact)).message;
-  expect(message("Bad value:  s3cret ", [" s3cret "])).toBe("Bad value: [redacted]");
-  expect(message("Bad value: s3cret", [" s3cret\n"])).toBe("Bad value: [redacted]");
-  expect(message("Bad value: s3cret-long", ["s3cret", "s3cret-long"])).toBe(
-    "Bad value: [redacted]",
-  );
+test("drops a submitted value from an error in JSON", () => {
+  const stdout = JSON.stringify({ error: { code: "failed", message: 'Bad: {"v":"a\\"b"}' } });
+  const error = errorOf(() => parseJson({ exitCode: 1, stdout, stderr: "" }, ['a"b']));
+  expect(error.message).toBe("Relic could not finish the command.");
+  expect(error.stack).not.toContain('a\\"b');
 });
 
 test("reads JSON below the first-run welcome text", () => {
