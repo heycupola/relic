@@ -7,6 +7,16 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
         <title>Relic Desktop</title>
         <sparkle:bundleIdentifier>com.relic.desktop</sparkle:bundleIdentifier>
         <item>
+            <title>0.4.0</title>
+            <pubDate>Wed, 30 Dec 2026 10:23:38 +0000</pubDate>
+            <link>https://withrelic.com</link>
+            <sparkle:version>9</sparkle:version>
+            <sparkle:shortVersionString>0.4.0</sparkle:shortVersionString>
+            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
+            <sparkle:releaseNotesLink sparkle:edSignature="bnPnkTckIbwnMFkBKLkhsCFeKth7eQYL/tbypZ4ZbN+TIE5lfNZPY6s4TRQyGgmDc7xMCYno9WkeU3mFgCa+Ag==" sparkle:length="433">https://raw.githubusercontent.com/heycupola/relic/desktop-appcast/Relic-Desktop-0.4.0.md</sparkle:releaseNotesLink>
+            <enclosure url="https://github.com/heycupola/relic/releases/download/desktop-v0.4.0/Relic-Desktop-0.4.0.zip" length="9422765" type="application/octet-stream" sparkle:edSignature="S/hTVrHdqfYJWVCnWyKsAYWeTd5tFXwx3Je+my6ViK98duwv626wwK+PeqOcSD97s+1MVCSKC5MCzEeRUwrfBg=="/>
+        </item>
+        <item>
             <title>0.3.0</title>
             <pubDate>Sun, 27 Dec 2026 15:27:05 +0000</pubDate>
             <link>https://withrelic.com</link>
@@ -26,19 +36,9 @@ IMPORTANT: This file was signed by Sparkle. Any modifications to this file requi
             <sparkle:releaseNotesLink sparkle:edSignature="bQre3z6WdFZIoTbTUaCN7xjlPQBbmT6gKSeViVMswxwIvbKFjh1jrzygvAaZr4Qj1nupzjy7H8eWsGfAnoj8Bw==" sparkle:length="2295">https://raw.githubusercontent.com/heycupola/relic/desktop-appcast/Relic-Desktop-0.2.0.md</sparkle:releaseNotesLink>
             <enclosure url="https://github.com/heycupola/relic/releases/download/desktop-v0.2.0/Relic-Desktop-0.2.0.zip" length="5454413" type="application/octet-stream" sparkle:edSignature="mUg+yEEIUor7Z5ihOYEPvnmGLM0H3ui9bmi6e4OLleIik8Zqq0W4wVXLsGJORc3VRhy8adGN+zZn/Hper7RQDA=="/>
         </item>
-        <item>
-            <title>0.1.2</title>
-            <pubDate>Sat, 26 Dec 2026 17:16:46 +0000</pubDate>
-            <link>https://withrelic.com</link>
-            <sparkle:version>5</sparkle:version>
-            <sparkle:shortVersionString>0.1.2</sparkle:shortVersionString>
-            <sparkle:minimumSystemVersion>14.0</sparkle:minimumSystemVersion>
-            <sparkle:releaseNotesLink sparkle:edSignature="s4jnqNAsYR5+P/d2Sj2B61Y4G/aE7j+VBLqrRWMkzveJHZJkCbZlrBGTM86mMKTUvxGlTd1QtjUzjcVXDpoNBA==" sparkle:length="433">https://raw.githubusercontent.com/heycupola/relic/desktop-appcast/Relic-Desktop-0.1.2.md</sparkle:releaseNotesLink>
-            <enclosure url="https://github.com/heycupola/relic/releases/download/desktop-v0.1.2/Relic-Desktop-0.1.2.zip" length="2344756" type="application/octet-stream" sparkle:edSignature="pSvqMc8u/LisHcHQoiwCNrM9qkP5++5Fx+3mwj7MWX0n0jKjwIaKvu+1O8WE3wqr2FcyHZRZC84LGkN+BCJhAg=="/>
-        </item>
     </channel>
 </rss>
 <!-- sparkle-signatures:
-edSignature: +rRqcfbT2cOhRc0HwWW0GdFMl7ijnG7n3UshAVkWq4ORnmIvLNBj+/iZJ2WL8J7nHTx0ckwSts44Zw3OlY1lDQ==
+edSignature: 9jShEQpOFhMw05LlsHxDWAriLe2n7H7qyjTUIm23PEzoA8Lr7vmAr9JczlZRIm8HBdDa2VE7Cvjqs4cc7n2BAw==
 length: 3353
 -->
