@@ -1,7 +1,7 @@
 {
   "name": "withrelic",
   "displayName": "withrelic",
-  "version": "1.0.1",
+  "version": "1.0.2",
   "description": "A skill that has Claude check environment variables by name with the Relic CLI, instead of reading .env files",
   "author": { "name": "Cupola", "url": "https://withrelic.com" },
   "homepage": "https://withrelic.com",
