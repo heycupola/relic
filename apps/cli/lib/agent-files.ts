@@ -1,7 +1,7 @@
 import { realpathSync, statSync } from "node:fs";
 import { open, readdir, stat } from "node:fs/promises";
 import { homedir } from "node:os";
-import { basename, join, relative, resolve, sep } from "node:path";
+import { basename, isAbsolute, join, relative, sep } from "node:path";
 import { parseEnvKeys } from "./env-keys";
 import { DotenvDetector } from "./guard/dotenv";
 
@@ -107,8 +107,15 @@ async function inspect(path: string): Promise<Omit<AgentFile, "path"> | null> {
   return PRIVATE_KEY.test(start) ? { kind: "private-key" } : null;
 }
 
-async function walk(root: string, limits: typeof WALK_LIMITS): Promise<string[]> {
+export class TooManyFilesError extends Error {}
+
+/** Links to folders are in `links` too. It doesn't follow them. */
+async function walk(
+  root: string,
+  limits: typeof WALK_LIMITS,
+): Promise<{ files: string[]; links: string[] }> {
   const files: string[] = [];
+  const links: string[] = [];
   const pending = [{ dir: root, depth: 0 }];
   let seen = 0;
   while (pending.length > 0) {
@@ -116,21 +123,22 @@ async function walk(root: string, limits: typeof WALK_LIMITS): Promise<string[]>
     const entries = await readdir(dir, { withFileTypes: true }).catch(() => []);
     seen += entries.length;
     if (seen > limits.entries || depth > limits.depth) {
-      throw new Error(`Too many files to scan in ${root}. Run this in the folder of your project.`);
+      throw new TooManyFilesError(
+        `Too many files to scan in ${root}. Run this in the folder of your project.`,
+      );
     }
     for (const entry of entries) {
       const path = join(dir, entry.name);
       if (entry.isDirectory()) {
         if (!SKIPPED_DIRS.has(entry.name)) pending.push({ dir: path, depth: depth + 1 });
-      } else if (entry.isFile() || entry.isSymbolicLink()) {
-        files.push(path);
-      }
+      } else if (entry.isSymbolicLink()) links.push(path);
+      else if (entry.isFile()) files.push(path);
     }
   }
-  return files;
+  return { files, links };
 }
 
-const byPath = (a: AgentFile, b: AgentFile) => a.path.localeCompare(b.path);
+const byPath = (a: { path: string }, b: { path: string }) => a.path.localeCompare(b.path);
 
 /**
  * The secret files that a coding agent started in `root` can read, in the project and at the usual
@@ -142,11 +150,16 @@ export async function findAgentFiles(
   limits = WALK_LIMITS,
 ): Promise<AgentFileScan> {
   const project: AgentFile[] = [];
-  for (const path of await walk(root, limits)) {
+  const { files, links } = await walk(root, limits);
+  for (const path of [...files, ...links]) {
     const found = await inspect(path);
     if (found) project.push({ path: relative(root, path).split(sep).join("/"), ...found });
   }
 
+  return { project: project.sort(byPath), home: (await findHomeFiles(home)).sort(byPath) };
+}
+
+async function findHomeFiles(home: string): Promise<AgentFile[]> {
   const atHome: AgentFile[] = [];
   for (const { path, content } of HOME_FILES) {
     const start = await readStart(join(home, path));
@@ -160,191 +173,44 @@ export async function findAgentFiles(
       atHome.push({ path: `~/.ssh/${name}`, kind: "private-key" });
     }
   }
-  return { project: project.sort(byPath), home: atHome.sort(byPath) };
+  return atHome;
 }
 
-/** One tool call of an agent, as Claude Code sends it to a PreToolUse hook. */
-export interface AgentToolCall {
-  tool: string;
-  input: Record<string, unknown>;
-  cwd: string;
-}
-
-/** Programs that name a file without printing or loading its content. */
-const HARMLESS = new Set([
-  "[",
-  "[[",
-  "chmod",
-  "chown",
-  "echo",
-  "ls",
-  "mkdir",
-  "printf",
-  "remove-item",
-  "rm",
-  "stat",
-  "test",
-  "test-path",
-  "touch",
-  "unlink",
-]);
-const HARMLESS_GIT = new Set(["add", "check-ignore", "commit", "ls-files", "rm", "status"]);
-/** Their first operand is a pattern. `grep "\.env" src` searches the code for the text. */
-const SEARCHERS = new Set(["ag", "egrep", "fgrep", "grep", "rg", "ugrep"]);
-const SHELLS = new Set(["bash", "dash", "eval", "ksh", "powershell", "pwsh", "sh", "zsh"]);
-/** Dotenv names to try a shell pattern such as `.e*` on. */
-const SAMPLE_NAMES = [".env", ".env.local", ".env.production", ".dev.vars", ".envrc"];
-
-function patternNamesDotenv(token: string): boolean {
-  const name = basename(token);
-  if (!/[*?[{]/.test(name)) return false;
-  // `*` does not match a name that starts with a dot, so `cat *` never reaches a dotenv file.
-  if (!/^[.{[]/.test(name)) return false;
-  try {
-    const glob = new Bun.Glob(name.toLowerCase());
-    return SAMPLE_NAMES.some((sample) => glob.match(sample));
-  } catch {
-    return false;
-  }
-}
-
-interface ShellCommand {
-  words: string[];
-  /** Files after `<`, which the shell reads whatever the program is. */
-  inputs: string[];
-}
-
-/** Where the `$(` that starts at `open` ends, or the end of the text. */
-function closingParen(source: string, open: number): number {
-  let depth = 0;
-  for (let i = open; i < source.length; i++) {
-    if (source[i] === "\\") i++;
-    else if (source[i] === "(") depth++;
-    else if (source[i] === ")" && --depth === 0) return i;
-  }
-  return source.length;
-}
+export const isInside = (folder: string, path: string): boolean => {
+  const below = relative(folder, path);
+  return below !== ".." && !below.startsWith(`..${sep}`) && !isAbsolute(below);
+};
 
 /**
- * Splits a shell line into its commands, those in `$( )` and backticks included. It knows quotes,
- * escapes, comments and here-documents, so that text about a file is not taken for a read of it.
+ * The secret files below a folder, for a search that goes into it. A link counts when what it
+ * points to is one, but most searches don't follow it.
  */
-export function shellCommands(line: string): ShellCommand[] {
-  const source = line.replace(
-    /(<<-?\s*(["']?)(\w+)\2[^\n]*)\n[\s\S]*?\n[\t ]*\3(?=\n|$)/g,
-    (_, first: string) => first.replace(/<<-?\s*(["']?)\w+\1/, " "),
-  );
-  const commands: ShellCommand[] = [];
-  let current: ShellCommand = { words: [], inputs: [] };
-  let word: string | null = null;
-  let redirect: "in" | "out" | null = null;
-  let quote: string | null = null;
-
-  const endWord = () => {
-    if (word !== null) {
-      if (redirect === "in") current.inputs.push(word);
-      else if (redirect === null) current.words.push(word);
-      redirect = null;
-    }
-    word = null;
-  };
-  const endCommand = () => {
-    endWord();
-    redirect = null;
-    if (current.words.length > 0 || current.inputs.length > 0) commands.push(current);
-    current = { words: [], inputs: [] };
-  };
-
-  for (let i = 0; i < source.length; i++) {
-    const char = source[i]!;
-    if (quote === "'") {
-      if (char === "'") quote = null;
-      else word += char;
-      continue;
-    }
-    if (char === "\\") {
-      word = (word ?? "") + (source[++i] ?? "");
-    } else if (char === "$" && source[i + 1] === "(") {
-      const end = closingParen(source, i + 1);
-      commands.push(...shellCommands(source.slice(i + 2, end)));
-      word ??= "";
-      i = end;
-    } else if (char === "`") {
-      const end = source.indexOf("`", i + 1);
-      const stop = end === -1 ? source.length : end;
-      commands.push(...shellCommands(source.slice(i + 1, stop)));
-      word ??= "";
-      i = stop;
-    } else if (quote === '"') {
-      if (char === '"') quote = null;
-      else word += char;
-    } else if (char === '"' || char === "'") {
-      quote = char;
-      word ??= "";
-    } else if (char === "#" && word === null) {
-      const end = source.indexOf("\n", i);
-      i = end === -1 ? source.length : end - 1;
-    } else if (/[;&|\n()]/.test(char)) {
-      endCommand();
-    } else if (char === "<" || char === ">") {
-      endWord();
-      redirect = char === "<" ? "in" : "out";
-    } else if (/\s/.test(char)) {
-      endWord();
-    } else {
-      word = (word ?? "") + char;
-    }
+export async function secretsBelow(
+  root: string,
+  home: string,
+): Promise<Array<{ path: string; link: boolean }>> {
+  if (!statSync(root, { throwIfNoEntry: false })?.isDirectory()) return [];
+  const { files, links } = await walk(root, WALK_LIMITS);
+  const found = new Map<string, boolean>();
+  for (const path of files) if (await inspect(path)) found.set(path, false);
+  for (const path of links) if (await secretAt(path, home)) found.set(path, true);
+  for (const { path } of await findHomeFiles(home)) {
+    const full = join(home, path.slice(2));
+    if (isInside(root, full) && !found.has(full)) found.set(full, false);
   }
-  endCommand();
-  return commands;
+  return [...found].map(([path, link]) => ({ path, link })).sort(byPath);
 }
 
-/** The words of a command that can name a file it reads. */
-function operands(words: readonly string[]): string[] {
-  const start = words.findIndex((word) => !/^[A-Za-z_]\w*=/.test(word));
-  if (start === -1) return [];
-  const program = basename(words[start]!).toLowerCase();
-  const rest = words.slice(start + 1);
-  if (HARMLESS.has(program) || (program === "git" && HARMLESS_GIT.has(rest[0] ?? ""))) return [];
-  if (SEARCHERS.has(program) && !rest.some((word) => /^(?:-e|--regexp)/.test(word))) {
-    const pattern = rest.findIndex((word) => !word.startsWith("-"));
-    return rest.filter((_, index) => index !== pattern);
+function realPath(path: string): string {
+  try {
+    return realpathSync(path);
+  } catch {
+    return path;
   }
-  return rest;
-}
-
-async function namesSecret(word: string, cwd: string): Promise<boolean> {
-  // `--env-file=.env`, `if=.env`, `@.env` and `HEAD:.env` name the file after a separator.
-  for (const part of new Set([word, ...word.split(/[=:@,]/)])) {
-    if (!part) continue;
-    if (patternNamesDotenv(part)) return true;
-    if (await secretAt(resolve(cwd, part.replace(/^~(?=\/)/, homedir())))) return true;
-  }
-  return false;
-}
-
-async function secretInCommand(line: string, cwd: string): Promise<string | null> {
-  for (const { words, inputs } of shellCommands(line)) {
-    const isShell = words.some((word) => SHELLS.has(basename(word).toLowerCase()));
-    for (const word of [...inputs, ...operands(words)]) {
-      if (/\s|["'`(]/.test(word)) {
-        // One argument that is itself code: a line for a shell, or a script with a quoted path.
-        if (isShell) {
-          const nested = await secretInCommand(word, cwd);
-          if (nested) return nested;
-        }
-        for (const [, literal] of word.matchAll(/["'`]([^"'`\s]+)["'`]/g)) {
-          if (literal && (await namesSecret(literal, cwd))) return literal;
-        }
-      }
-      if (!/\s/.test(word) && (await namesSecret(word, cwd))) return word;
-    }
-  }
-  return null;
 }
 
 /** Follows links, so that a harmless name can't stand in for a secret file. */
-async function secretAt(path: string): Promise<boolean> {
+export async function secretAt(path: string, home = homedir()): Promise<boolean> {
   let target = path;
   try {
     target = realpathSync(path);
@@ -356,30 +222,8 @@ async function secretAt(path: string): Promise<boolean> {
   }
   if (isDotenvPath(path) || isDotenvPath(target)) return true;
   if ((await inspect(path)) !== null || (await inspect(target)) !== null) return true;
-  const inHome = relative(homedir(), target).split(sep).join("/");
+  const inHome = relative(realPath(home), target).split(sep).join("/");
   const known = HOME_FILES.find((file) => file.path === inHome);
   if (known) return known.content.test((await readStart(target)) ?? "");
   return inHome.startsWith(".ssh/") && PRIVATE_KEY.test((await readStart(target)) ?? "");
-}
-
-const text = (value: unknown): string => (typeof value === "string" ? value : "");
-
-/**
- * The secret file a tool call would read, or null. It stops the reads it knows: a script, or a
- * search that never names the file, still gets through.
- */
-export async function secretFileInToolCall(call: AgentToolCall): Promise<string | null> {
-  const { tool, input, cwd } = call;
-  if (tool === "Bash" || tool === "PowerShell") return secretInCommand(text(input.command), cwd);
-  if (tool === "Read" || tool === "Edit") {
-    const path = text(input.file_path);
-    return path && (await secretAt(resolve(cwd, path))) ? path : null;
-  }
-  if (tool === "Grep") {
-    const path = text(input.path);
-    if (path && (await secretAt(resolve(cwd, path)))) return path;
-    const glob = text(input.glob);
-    return isDotenvPath(glob) || patternNamesDotenv(glob) ? glob : null;
-  }
-  return null;
 }
