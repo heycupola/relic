@@ -85,8 +85,9 @@ test("the directory plugin adds no server and downloads no script", async () => 
   const plugin = join(import.meta.dir, "../../../plugins/withrelic");
   for (const path of ["README.md", "skills/withrelic/SKILL.md"]) {
     const text = await Bun.file(join(plugin, path)).text();
-    // The Claude directory refuses text that adds a server the plugin doesn't declare.
-    expect(text).not.toMatch(/\bmcp\b|\/plugin (marketplace|install)/i);
+    // The Claude directory refuses text that adds a server, points to another plugin, or
+    // has Claude send values away.
+    expect(text).not.toMatch(/\bmcp\b|marketplace|\/plugin |relic (push|run|import|login)/i);
     expect(text).not.toMatch(/\|\s*(bash|sh|iex)\b/);
   }
 });
