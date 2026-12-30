@@ -1,5 +1,13 @@
 # @repo/cli
 
+## 0.20.0
+
+### Minor Changes
+
+- 4d7a931: Two new settings for an `[[agent.commands]]` entry in `relic.toml`. `lease = "15m"` gives the command a temporary PostgreSQL role instead of the project's password, and drops it when the command ends. `output = "redacted-tail"` returns the last lines of a failed command without the values Relic knows. The approval prompt shows both. Older CLI versions refuse a policy with these fields, so update everyone in the project first. Database leases, also from the personal vault, now work on PostgreSQL 16 and later without a superuser when there is one group role to grant.
+- 4d7a931: Relic now records what coding agents ask to run: the key names, the policy entry, the answer and the result, never the command or a value. `relic agent log` lists the runs, `m` opens them in the terminal app, and the dashboard shows them under Activity. The refusal of a command outside the agent policy no longer repeats the command.
+- 4d7a931: `relic scan --agents` lists the `.env` and key files a coding agent could open from the current directory, without printing values or variable names. A new Claude Code plugin adds the MCP server in check mode, the Relic skill, and a hook (`relic agent guard`) that stops known reads of those files.
+
 ## 0.19.0
 
 ### Minor Changes
