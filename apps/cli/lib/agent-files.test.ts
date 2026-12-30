@@ -81,15 +81,12 @@ test("the agent plugins carry the same skill as the repository", async () => {
   expect(await read("plugins/cursor")).toBe(skill);
 });
 
-test("the directory plugin differs from the skill only in its name and setup", async () => {
-  const repo = join(import.meta.dir, "../../..");
-  const read = (path: string) => Bun.file(join(repo, path)).text();
-  const skill = await read("skills/relic/SKILL.md");
-  const small = await read("plugins/withrelic/skills/withrelic/SKILL.md");
-  const usage = (text: string) =>
-    text.slice(text.indexOf("## Start with the tools the operator enabled"));
-  expect(usage(small)).toBe(usage(skill));
-  expect(small).toContain("/plugin install relic@relic");
-  // The Claude directory flags commands that download a script and run it.
-  expect(small).not.toMatch(/\|\s*(bash|sh|iex)\b/);
+test("the directory plugin adds no server and downloads no script", async () => {
+  const plugin = join(import.meta.dir, "../../../plugins/withrelic");
+  for (const path of ["README.md", "skills/withrelic/SKILL.md"]) {
+    const text = await Bun.file(join(plugin, path)).text();
+    // The Claude directory refuses text that adds a server the plugin doesn't declare.
+    expect(text).not.toMatch(/\bmcp\b|\/plugin (marketplace|install)/i);
+    expect(text).not.toMatch(/\|\s*(bash|sh|iex)\b/);
+  }
 });
