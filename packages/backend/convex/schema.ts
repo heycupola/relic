@@ -1,6 +1,7 @@
 import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { accessRequestTables } from "./lib/accessRequestSchema";
+import { agentApprovalValidator, agentDenialValidator } from "./lib/agentRun";
 import {
   organizationAccessValidator,
   organizationTables,
@@ -239,6 +240,10 @@ export default defineSchema({
       v.literal("access.grant_used"),
       v.literal("access.grant_revoked"),
       v.literal("access.override_created"),
+      v.literal("agent.requested"),
+      v.literal("agent.approved"),
+      v.literal("agent.denied"),
+      v.literal("agent.finished"),
     ),
     metadata: v.optional(
       v.object({
@@ -282,13 +287,27 @@ export default defineSchema({
         organizationId: v.optional(v.string()),
         organizationAccess: v.optional(organizationAccessValidator),
         role: v.optional(projectAccessRoleValidator),
+        // Agent runs. Never add the command here: its arguments can contain secrets.
+        agentRunId: v.optional(v.id("actionLog")),
+        agentKeys: v.optional(v.array(v.string())),
+        agentRule: v.optional(v.number()),
+        agentProfile: v.optional(v.string()),
+        agentApproval: v.optional(agentApprovalValidator),
+        agentDenial: v.optional(agentDenialValidator),
+        agentStarted: v.optional(v.boolean()),
+        exitCode: v.optional(v.number()),
+        signal: v.optional(v.string()),
+        timedOut: v.optional(v.boolean()),
+        durationMs: v.optional(v.number()),
       }),
     ),
     timestamp: v.number(),
   })
     .index("by_project", ["projectId", "timestamp"])
+    .index("by_project_action", ["projectId", "action", "timestamp"])
     .index("by_environment", ["environmentId", "timestamp"])
-    .index("by_user", ["userId", "timestamp"]),
+    .index("by_user", ["userId", "timestamp"])
+    .index("by_agent_run", ["metadata.agentRunId"]),
   apiKey: defineTable({
     userId: v.string(),
     name: v.string(),

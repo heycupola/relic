@@ -95,6 +95,17 @@ const ALLOWED_METADATA_KEYS = new Set<string>([
   "pushDestination",
   "pushDryRun",
   "rotateEveryDays",
+  "allKeys",
+  "agentRunId",
+  "agentRule",
+  "agentProfile",
+  "agentApproval",
+  "agentDenial",
+  "agentStarted",
+  "exitCode",
+  "signal",
+  "timedOut",
+  "durationMs",
 ]);
 
 export function sanitizeAuditMetadata(
@@ -109,6 +120,7 @@ export function sanitizeAuditMetadata(
       safe[key] = value;
     }
   }
+  if (metadata.agentKeys?.length) safe.agentKeys = metadata.agentKeys.join(",");
   return safe;
 }
 
@@ -289,12 +301,16 @@ export function auditWebhookRetryDelayMs(attempts: number): number {
   );
 }
 
-// Exports can be performed by a project's service account or a shared collaborator, so those
+// Exports and agent runs can come from a service account or a shared collaborator, so those
 // actions belong to the project owner's workspace. Every other action is written by its actor.
 const PROJECT_OWNER_WORKSPACE_ACTIONS = new Set<string>([
   "secret.exported",
   "secrets.bulk_exported",
   "secrets.pushed",
+  "agent.requested",
+  "agent.approved",
+  "agent.denied",
+  "agent.finished",
 ]);
 
 /** Queues one webhook delivery for the workspace that owns the action's project (or the actor). */

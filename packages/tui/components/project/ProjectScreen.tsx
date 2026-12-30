@@ -27,6 +27,7 @@ import {
   secretsInView,
 } from "../../utils/projectItems";
 import { openUrl } from "../../utils/ui";
+import { AgentRunsModal } from "../modals/AgentRunsModal";
 import { ApproveMembersModal } from "../modals/ApproveMembersModal";
 import { BulkImportModal } from "../modals/BulkImportModal";
 import { CheckoutRedirectModal } from "../modals/CheckoutRedirectModal";
@@ -96,6 +97,7 @@ type ScreenDialog =
   | "manageCollaborators"
   | "approveMembers"
   | "secretHistory"
+  | "agentRuns"
   | "bulkImport";
 
 /** The one dialog that is open. */
@@ -563,6 +565,7 @@ export function ProjectScreen({
     copy: () => copySecret(false),
     copyPair: () => copySecret(true),
     history: openHistory,
+    agentRuns: () => setDialog("agentRuns"),
     collaborators: openCollaborators,
     approve: openApproval,
     rotateKey: completeRotation,
@@ -670,6 +673,8 @@ export function ProjectScreen({
       openApproval();
     } else if (key.name === "t") {
       openHistory();
+    } else if (key.name === "m") {
+      commands.agentRuns();
     } else if (key.name === "y") {
       copySecret(key.shift);
     } else if (key.name === "r" && key.shift && pendingRotation) {
@@ -883,6 +888,10 @@ export function ProjectScreen({
           }}
           onClose={closeDialog}
         />
+      )}
+
+      {overlay === "agentRuns" && project && (
+        <AgentRunsModal projectId={project.id} onClose={closeDialog} />
       )}
 
       {overlay === "checkout" && (

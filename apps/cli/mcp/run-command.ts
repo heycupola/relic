@@ -1,5 +1,10 @@
+import { stripVTControlCharacters } from "node:util";
+
 export const MIN_REDACT_LENGTH = 4;
 export const MAX_OUTPUT_CHARS = 50_000;
+/** What `output = "redacted-tail"` returns of each stream, at most. */
+export const TAIL_LINES = 40;
+export const MAX_TAIL_CHARS = 4_000;
 export const DEFAULT_TIMEOUT_SECONDS = 120;
 export const MAX_TIMEOUT_SECONDS = 600;
 const KILL_GRACE_MS = 2_000;
@@ -443,7 +448,8 @@ export function redactSecrets(text: string, secrets: Record<string, string>): st
   let result = text;
   for (const { key, value } of redactionEntries(secrets)) {
     if (result.includes(value)) {
-      result = result.split(value).join(`[REDACTED:${key}]`);
+      // A form of a value is listed as KEY\0n, see withPrintedForms.
+      result = result.split(value).join(`[REDACTED:${key.split("\0")[0]}]`);
     }
   }
   return result;
@@ -463,9 +469,106 @@ function stripTrailingSecretPrefix(text: string, secrets: Record<string, string>
   return longest > 0 ? text.slice(0, text.length - longest) : text;
 }
 
+/** Drops a leading partial secret left behind when the start of the output was cut off. */
+function stripLeadingSecretSuffix(text: string, secrets: Record<string, string>): string {
+  let longest = 0;
+  for (const { value } of redactionEntries(secrets)) {
+    for (let length = Math.min(value.length - 1, text.length); length > longest; length--) {
+      if (text.startsWith(value.slice(-length))) {
+        longest = length;
+        break;
+      }
+    }
+  }
+  return text.slice(longest);
+}
+
+/**
+ * The forms in which a program is likely to print a secret again: encoded, as one line of a longer
+ * value, or as the password inside a connection URL. Still best effort.
+ */
+export function withPrintedForms(secrets: Record<string, string>): Record<string, string> {
+  const forms: Record<string, string> = {};
+  for (const [key, value] of Object.entries(secrets)) {
+    const parts = new Set([value, value.trim()]);
+    if (value.includes("\n")) {
+      for (const line of value.split(/\r?\n/)) if (line.trim().length >= 12) parts.add(line.trim());
+    }
+    const password = /^[a-z][a-z0-9+.-]*:\/\/[^/?#\s]*?:([^/?#\s]+)@/i.exec(value)?.[1];
+    if (password) {
+      parts.add(password);
+      try {
+        parts.add(decodeURIComponent(password));
+      } catch {
+        // Not percent-encoded.
+      }
+    }
+    const plain = [...parts];
+    for (const part of plain) {
+      parts.add(encodeURIComponent(part));
+      parts.add(JSON.stringify(part).slice(1, -1));
+      parts.add(Buffer.from(part).toString("base64").replace(/=+$/, ""));
+      parts.add(Buffer.from(part).toString("base64url"));
+    }
+    let index = 0;
+    for (const part of parts) forms[`${key}\0${index++}`] = part;
+  }
+  return forms;
+}
+
+/** The last lines of a stream, without the secret values Relic knows. */
+export function redactedTail(
+  captured: { text: string; truncated: boolean },
+  secrets: Record<string, string>,
+): string {
+  const forms = withPrintedForms(secrets);
+  let text = captured.truncated ? stripLeadingSecretSuffix(captured.text, forms) : captured.text;
+  // Colors can stand between the characters of a value, and other sequences can hide text.
+  text = stripVTControlCharacters(text);
+  text = redactSecrets(text, forms).trimEnd();
+  const lines = text.split(/\r?\n/);
+  let start = Math.max(captured.truncated ? 1 : 0, lines.length - TAIL_LINES);
+  let length = lines.slice(start).join("\n").length;
+  // Whole lines only, so that a cut never leaves the end of something that was not recognized.
+  while (length > MAX_TAIL_CHARS && start < lines.length) length -= lines[start++]!.length + 1;
+  return lines.slice(start).join("\n");
+}
+
 interface CapturedStream {
   text: string;
   truncated: boolean;
+}
+
+/** Keeps the end of a stream instead of its start. */
+async function captureTail(
+  stream: ReadableStream<Uint8Array>,
+  limit: number,
+  registerCancel: (cancel: () => void) => void,
+): Promise<CapturedStream> {
+  const reader = stream.getReader();
+  registerCancel(() => {
+    reader.cancel().catch(() => undefined);
+  });
+  const decoder = new TextDecoder();
+  let text = "";
+  let truncated = false;
+  const keep = (added: string) => {
+    text += added;
+    if (text.length <= limit) return;
+    text = text.slice(-limit);
+    truncated = true;
+  };
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      keep(decoder.decode(value, { stream: true }));
+    }
+    keep(decoder.decode());
+  } catch {
+    // stream cancelled after a timeout; keep what was captured
+  }
+  return { text, truncated };
 }
 
 async function captureStream(
@@ -511,6 +614,8 @@ export interface RunCapturedOptions {
   maxOutputChars?: number;
   /** Reviewed runs send both streams to the null device, never into model context. */
   discardOutput?: boolean;
+  /** Returns only the redacted end of each stream, and nothing at all when the command succeeds. */
+  tailOnFailure?: boolean;
   cwd?: string;
 }
 
@@ -550,7 +655,11 @@ export async function runCommandCaptured(options: RunCapturedOptions): Promise<R
   const maxChars = options.maxOutputChars ?? MAX_OUTPUT_CHARS;
   const longestSecret = Math.max(0, ...Object.values(options.secrets).map((v) => v.length));
   // Capture a little extra so a secret straddling the limit is still redacted as a whole.
-  const captureLimit = maxChars + longestSecret;
+  const captureLimit = options.tailOnFailure
+    ? // Encoded forms are longer than the value, and colors take room that the result doesn't.
+      MAX_TAIL_CHARS * 4 + longestSecret * 3
+    : maxChars + longestSecret;
+  const capture = options.tailOnFailure ? captureTail : captureStream;
 
   // A separate process group lets a timeout kill the whole tree (e.g. `sh -c "sleep 30"`).
   const proc = Bun.spawn(options.command, {
@@ -592,10 +701,23 @@ export async function runCommandCaptured(options: RunCapturedOptions): Promise<R
 
   try {
     const [stdout, stderr] = await Promise.all([
-      proc.stdout && captureStream(proc.stdout, captureLimit, registerCancel),
-      proc.stderr && captureStream(proc.stderr, captureLimit, registerCancel),
+      proc.stdout && capture(proc.stdout, captureLimit, registerCancel),
+      proc.stderr && capture(proc.stderr, captureLimit, registerCancel),
     ]);
     await proc.exited;
+
+    if (options.tailOnFailure) {
+      const failed = proc.exitCode !== 0 || timedOut;
+      return {
+        exitCode: proc.exitCode,
+        signal: proc.signalCode == null ? null : String(proc.signalCode),
+        timedOut,
+        stdout: failed && stdout ? redactedTail(stdout, options.secrets) : "",
+        stderr: failed && stderr ? redactedTail(stderr, options.secrets) : "",
+        stdoutTruncated: stdout?.truncated ?? false,
+        stderrTruncated: stderr?.truncated ?? false,
+      };
+    }
 
     const out = stdout && finalizeOutput(stdout, options.secrets, maxChars);
     const err = stderr && finalizeOutput(stderr, options.secrets, maxChars);

@@ -123,8 +123,9 @@ export type ActionLogEntry = Omit<WithoutSystemFields<Doc<"actionLog">>, "timest
 export async function insertActionLog(
   ctx: Pick<MutationCtx, "db" | "scheduler">,
   entry: ActionLogEntry,
-): Promise<void> {
+): Promise<Id<"actionLog">> {
   const timestamp = Date.now();
   const actionLogId = await ctx.db.insert("actionLog", { ...entry, timestamp });
   await enqueueAuditWebhook(ctx, { _id: actionLogId, timestamp, ...entry });
+  return actionLogId;
 }

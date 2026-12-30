@@ -1,8 +1,8 @@
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { mkdir, readdir, readFile, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { getConfigDir } from "@repo/logger";
-import { type Connection, connectionFor } from "./connect";
+import { type Connection, connectionFor, connectionForUrl } from "./connect";
 import { PSQL, psqlEnvironment, trusted } from "./connect-native";
 import { assessVaultItem } from "./vault-health";
 import type { VaultRecord } from "./vault-store";
@@ -31,8 +31,9 @@ export interface DbLeaseRuntime {
 export interface DatabaseLease {
   readonly role: string;
   readonly expiresAt: number;
-  /** Connection URL for the temporary role, with verified TLS required. */
+  /** Connection URL for the temporary role. From a vault item it requires verified TLS. */
   readonly url: string;
+  readonly password: string;
   /** A previous lease for this item could not be dropped and will be retried. */
   readonly staleCleanupFailed: boolean;
   /** Drops the role and removes its local ledger entry. Idempotent. */
@@ -59,10 +60,16 @@ export function isDatabaseLeaseId(value: string): boolean {
   return UUID_V4.test(value);
 }
 
-export function parseLeaseTtl(value: string): number {
+/** Milliseconds of a duration such as 15m, or null when it is not one between 1s and 24h. */
+export function leaseDuration(value: string): number | null {
   const match = /^([1-9]\d{0,5})([smhd])$/.exec(value);
   const ms = match ? Number(match[1]) * TTL_UNITS[match[2]!]! : Number.NaN;
-  if (!Number.isSafeInteger(ms) || ms < 1_000 || ms > MAX_LEASE_TTL_MS) {
+  return Number.isSafeInteger(ms) && ms >= 1_000 && ms <= MAX_LEASE_TTL_MS ? ms : null;
+}
+
+export function parseLeaseTtl(value: string): number {
+  const ms = leaseDuration(value);
+  if (ms === null) {
     throw new DbLeaseError("--ttl must be a duration like 30s, 15m, 1h or 1d, between 1s and 24h.");
   }
   return ms;
@@ -106,6 +113,11 @@ function adminConnection(item: VaultRecord, expectedId: string, now: number): Da
   return target;
 }
 
+/**
+ * The new role acts as `parent`: the admin role itself or, where PostgreSQL 16 and later don't let
+ * a role grant itself, the one group role (NOLOGIN) that the admin role may grant. More than one
+ * is refused, because a guess could give the command the wrong rights.
+ */
 function provisionSql(admin: string, role: string, password: string, ttlSeconds: number): string {
   return [
     "\\set ON_ERROR_STOP on",
@@ -113,10 +125,17 @@ function provisionSql(admin: string, role: string, password: string, ttlSeconds:
     "BEGIN;",
     "SET LOCAL password_encryption = 'scram-sha-256';",
     "DO $relic$",
+    "DECLARE",
+    `  parent name := ${quoteLiteral(admin)};`,
     "BEGIN",
+    `  IF current_setting('server_version_num')::int >= 160000 AND NOT (SELECT rolsuper FROM pg_roles WHERE rolname = ${quoteLiteral(admin)}) THEN`,
+    "    SELECT DISTINCT r.rolname INTO STRICT parent FROM pg_auth_members m",
+    "      JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles a ON a.oid = m.member",
+    `      WHERE a.rolname = ${quoteLiteral(admin)} AND m.admin_option AND NOT r.rolcanlogin AND r.rolname !~ '^pg_';`,
+    "  END IF;",
     `  EXECUTE format('CREATE ROLE %I LOGIN PASSWORD %L VALID UNTIL %L', ${quoteLiteral(role)}, ${quoteLiteral(password)}, now() + interval '${ttlSeconds} seconds');`,
-    `  EXECUTE format('GRANT %I TO %I', ${quoteLiteral(admin)}, ${quoteLiteral(role)});`,
-    `  EXECUTE format('ALTER ROLE %I SET role = %L', ${quoteLiteral(role)}, ${quoteLiteral(admin)});`,
+    `  EXECUTE format('GRANT %I TO %I', parent, ${quoteLiteral(role)});`,
+    `  EXECUTE format('ALTER ROLE %I SET role = %L', ${quoteLiteral(role)}, parent);`,
     "END",
     "$relic$;",
     "COMMIT;",
@@ -245,6 +264,9 @@ function processAlive(pid: number | undefined): boolean {
   }
 }
 
+/** Roles in use by a run of this process. An MCP server can have more than one at a time. */
+const inUse = new Set<string>();
+
 async function cleanupStaleLeases(
   psql: string,
   target: DatabaseConnection,
@@ -271,6 +293,7 @@ async function cleanupStaleLeases(
     }
     const entry = parseLedgerEntry(raw);
     if (!entry || entry.itemId !== itemId || name !== `${entry.role}.json`) continue;
+    if (inUse.has(entry.role)) continue;
     // Another live process may own this lease. Expired roles cannot log in anyway.
     if (entry.pid !== process.pid && processAlive(entry.pid) && entry.expiresAt > runtime.now()) {
       continue;
@@ -300,23 +323,55 @@ export async function createDatabaseLease(
     throw new DbLeaseError("--ttl must be between 1s and 24h.");
   }
   const now = runtime.now();
-  const target = adminConnection(item, expectedId, now);
+  return leaseFrom(adminConnection(item, expectedId, now), item.id, ttlMs, now, runtime);
+}
+
+/** Leases from a PostgreSQL URL in a project environment instead of a personal vault item. */
+export async function createDatabaseLeaseFromUrl(
+  url: string,
+  ttlMs: number,
+  runtime: DbLeaseRuntime = systemRuntime,
+): Promise<DatabaseLease> {
+  let target: DatabaseConnection;
+  try {
+    target = connectionForUrl(url);
+  } catch (err) {
+    // Connection validation errors are fixed diagnostics, never submitted values.
+    throw new DbLeaseError(err instanceof Error ? err.message : "Invalid PostgreSQL URL.");
+  }
+  // The ledger has to find the same database again, but it must not say which one it is.
+  const { host, port, database, username } = target;
+  const id = createHash("sha256").update([host, port, database, username].join("\n")).digest("hex");
+  const lease = await leaseFrom(target, `url:${id}`, ttlMs, runtime.now(), runtime);
+  // The command keeps the host and the options it already works with.
+  const rest = url.trim().slice(url.trim().indexOf("@"));
+  return { ...lease, url: `postgresql://${lease.role}:${lease.password}${rest}` };
+}
+
+async function leaseFrom(
+  target: DatabaseConnection,
+  itemId: string,
+  ttlMs: number,
+  now: number,
+  runtime: DbLeaseRuntime,
+): Promise<DatabaseLease> {
   const psql = findPsql(runtime);
-  const stale = await cleanupStaleLeases(psql, target, item.id, runtime);
+  const stale = await cleanupStaleLeases(psql, target, itemId, runtime);
 
   const role = `${ROLE_PREFIX}${randomBytes(8).toString("hex")}`;
   const password = randomBytes(24).toString("base64url");
   const expiresAt = now + ttlMs;
   const directory = ledgerDirectory(runtime);
   const ledgerPath = join(directory, `${role}.json`);
+  inUse.add(role);
   try {
     await mkdir(directory, { recursive: true, mode: 0o700 });
-    await writeFile(
-      ledgerPath,
-      JSON.stringify({ itemId: item.id, role, expiresAt, pid: process.pid }),
-      { mode: 0o600, flag: "wx" },
-    );
+    await writeFile(ledgerPath, JSON.stringify({ itemId, role, expiresAt, pid: process.pid }), {
+      mode: 0o600,
+      flag: "wx",
+    });
   } catch {
+    inUse.delete(role);
     throw new DbLeaseError("Could not record the temporary database lease on this device.");
   }
 
@@ -329,8 +384,9 @@ export async function createDatabaseLease(
   if (!created) {
     // Keep the ledger record: if the connection failed around COMMIT, the next run
     // will drop the role. A failed transaction leaves no role and the drop is a no-op.
+    inUse.delete(role);
     throw new DbLeaseError(
-      "Could not create the temporary PostgreSQL role. Check the admin item's privileges and server settings.",
+      "Could not create the temporary PostgreSQL role. Check the rights of the role in the URL (https://docs.withrelic.com/guides/coding-agents#database-leases) and the server's TLS.",
     );
   }
 
@@ -340,9 +396,12 @@ export async function createDatabaseLease(
     role,
     expiresAt,
     url,
+    password,
     staleCleanupFailed: stale.failed > 0,
     async drop() {
       if (finished) return true;
+      // From here on the next run may retry the drop.
+      inUse.delete(role);
       if (!(await dropRole(psql, target, role, runtime))) return false;
       finished = true;
       await unlink(ledgerPath).catch(() => {});

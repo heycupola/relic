@@ -1,3 +1,4 @@
+import { leaseDuration } from "../lib/db-lease";
 import type { ConfigResult, RelicConfig } from "../lib/config";
 import {
   isEnvironmentName,
@@ -19,7 +20,18 @@ export type AgentPolicySelection =
   | { kind: "keys"; bindings: readonly ProfileBinding[] }
   | { kind: "profile"; profile: ResolvedProfile };
 
-export interface AgentCommandRule {
+export const AGENT_OUTPUTS = ["redacted-tail"] as const;
+export type AgentOutput = (typeof AGENT_OUTPUTS)[number];
+
+/** What an entry asks for beyond its keys. The approval window shows both. */
+export interface AgentRunSettings {
+  /** How long a temporary database role may sign in, as written: "15m". */
+  lease?: string;
+  /** Lets the agent see the end of the output of a failed command. */
+  output?: AgentOutput;
+}
+
+export interface AgentCommandRule extends AgentRunSettings {
   command: readonly string[];
   environment: string;
   selection: AgentPolicySelection;
@@ -46,6 +58,9 @@ export type AgentPolicyResolution =
       projectId?: string;
       /** Absent only for callers that bypass the file policy, such as legacy tests. */
       selection?: AgentPolicySelection;
+      /** Position of the matching entry in relic.toml, from 1. */
+      rule?: number;
+      settings?: AgentRunSettings;
     }
   | { allowed: false; message: string };
 
@@ -54,7 +69,7 @@ const MAX_KEYS = 1000;
 const MAX_COMMAND_ARGS = 128;
 const MAX_ARG_LENGTH = 4096;
 const AGENT_FIELDS = new Set(["commands"]);
-const COMMAND_FIELDS = new Set(["command", "environment", "keys", "profile"]);
+const COMMAND_FIELDS = new Set(["command", "environment", "keys", "profile", "lease", "output"]);
 
 type Table = Record<string, unknown>;
 
@@ -159,6 +174,23 @@ function parseKeys(where: string, value: unknown): ProfileBinding[] {
   return bindings;
 }
 
+function parseSettings(where: string, entry: Table): AgentRunSettings {
+  const settings: AgentRunSettings = {};
+  if (Object.hasOwn(entry, "lease")) {
+    if (typeof entry.lease !== "string" || leaseDuration(entry.lease) === null) {
+      fail(`relic.toml: ${where}.lease must be a duration such as "15m", from 1s to 24h`);
+    }
+    settings.lease = entry.lease;
+  }
+  if (Object.hasOwn(entry, "output")) {
+    if (!AGENT_OUTPUTS.includes(entry.output as AgentOutput)) {
+      fail(`relic.toml: ${where}.output must be "redacted-tail"`);
+    }
+    settings.output = entry.output as AgentOutput;
+  }
+  return settings;
+}
+
 /** Validates `[agent]` in relic.toml. Errors name the offending entry but never echo its value. */
 export function parseAgentPolicy(config: RelicConfig): AgentPolicy {
   if (!isTable(config) || !Object.hasOwn(config, "agent") || config.agent === undefined) {
@@ -208,7 +240,7 @@ export function parseAgentPolicy(config: RelicConfig): AgentPolicy {
     for (const field of Object.keys(entry)) {
       if (!COMMAND_FIELDS.has(field)) {
         fail(
-          `relic.toml: ${where} has ${quoteField(field)}; only "command", "environment", "keys" and "profile" are allowed`,
+          `relic.toml: ${where} has ${quoteField(field)}; this version knows "command", "environment", "keys", "profile", "lease" and "output". If the field is new, run \`relic upgrade\``,
         );
       }
     }
@@ -220,6 +252,8 @@ export function parseAgentPolicy(config: RelicConfig): AgentPolicy {
       fail(`relic.toml: ${where}.command duplicates agent.commands[${previous}]`);
     }
     seenCommands.set(commandKey, index);
+
+    const settings = parseSettings(where, entry);
 
     let environment: string | undefined;
     if (Object.hasOwn(entry, "environment")) {
@@ -243,7 +277,7 @@ export function parseAgentPolicy(config: RelicConfig): AgentPolicy {
         fail(`relic.toml: ${where} must set environment when keys is used`);
       }
       const bindings = parseKeys(where, entry.keys);
-      rules.push({ command, environment, selection: { kind: "keys", bindings } });
+      rules.push({ command, environment, selection: { kind: "keys", bindings }, ...settings });
       continue;
     }
 
@@ -271,7 +305,12 @@ export function parseAgentPolicy(config: RelicConfig): AgentPolicy {
       );
     }
     const resolved: ResolvedProfile = { ...profile, environment: environment! };
-    rules.push({ command, environment, selection: { kind: "profile", profile: resolved } });
+    rules.push({
+      command,
+      environment,
+      selection: { kind: "profile", profile: resolved },
+      ...settings,
+    });
   }
 
   return { projectId, rules };
@@ -301,11 +340,15 @@ export function resolveAgentPolicyRequest(
   }
   if (policy.rules.length === 0) return unrestricted();
 
-  const rule = policy.rules.find((candidate) => sameCommand(candidate.command, request.command));
+  const index = policy.rules.findIndex((candidate) =>
+    sameCommand(candidate.command, request.command),
+  );
+  const rule = policy.rules[index];
   if (!rule) {
     return {
       allowed: false,
-      message: `Command ${JSON.stringify(request.command)} is not allowed by the agent policy in relic.toml. Add an [[agent.commands]] entry whose command array matches it exactly.`,
+      message:
+        "This command is not allowed by the agent policy in relic.toml. Add an [[agent.commands]] entry whose command array matches it exactly.",
     };
   }
 
@@ -340,5 +383,31 @@ export function resolveAgentPolicyRequest(
     environment: rule.environment,
     projectId: policy.projectId,
     selection: rule.selection,
+    rule: index + 1,
+    ...((rule.lease || rule.output) && { settings: settingsOf(rule) }),
   };
+}
+
+function settingsOf({ lease, output }: AgentRunSettings): AgentRunSettings {
+  return { ...(lease && { lease }), ...(output && { output }) };
+}
+
+/**
+ * The entry for a reviewed run. The policy doesn't limit those runs, because each one names its
+ * keys and needs an approval, but an entry for the same command and environment adds its settings.
+ */
+export function resolveReviewedSettings(
+  configResult: ConfigResult | null,
+  request: { command: readonly string[]; environment: string; projectId?: string },
+): { rule: number; settings: AgentRunSettings } | null {
+  if (!configResult) return null;
+  const policy = parseAgentPolicy(configResult.config);
+  if (request.projectId !== undefined && policy.projectId !== request.projectId) return null;
+  const index = policy.rules.findIndex(
+    (rule) =>
+      sameCommand(rule.command, request.command) &&
+      rule.environment.toLowerCase() === request.environment.toLowerCase(),
+  );
+  const rule = policy.rules[index];
+  return rule ? { rule: index + 1, settings: settingsOf(rule) } : null;
 }

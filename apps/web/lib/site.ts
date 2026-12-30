@@ -86,7 +86,7 @@ export const SITE_FAQS = [
   {
     question: "What can my AI agent see?",
     answer:
-      "In check mode, Relic reports which names are missing. In review mode, you approve each command and its keys, and the agent gets the exit status without logs. Relic does not return decrypted values to the agent. Only approve code you trust.",
+      "In check mode, Relic reports which names are missing. In review mode, you approve each command and its keys, and the agent gets the exit status without logs. Relic does not return decrypted values to the agent. If your policy allows it, the agent also gets the last lines of a failed run, with the known values removed. Only approve code you trust.",
   },
   {
     question: "How do I install Relic?",

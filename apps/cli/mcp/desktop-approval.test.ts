@@ -124,6 +124,9 @@ describe("desktop approval channel", () => {
     expect(desktopApprovalMac(token, "abc", "allow-once")).toBe(
       "7b79696d9bdb41f3c557c1ce2cdd2737a60d4d4e81281eb6dbc9c9cb60f516c3",
     );
+    expect(desktopApprovalMac(token, "abc", "allow-once", 3)).toBe(
+      "9978dbb5323489849f203d02e1eece0c730406af0cefad985c6c0626b955a2a8",
+    );
   });
 
   test("sends the structured request with key names and accepts a signed allow", async () => {
@@ -175,6 +178,54 @@ describe("desktop approval channel", () => {
       expect(desktop.requests[0]!.request).not.toHaveProperty("keys");
       expect(desktop.requests[1]!.request.keys).toEqual(["API_KEY"]);
       expect(desktop.requests[1]!.v).toBe(1);
+    } finally {
+      await desktop.close();
+    }
+  });
+
+  test("sends lease and output with version 3 and a version 3 signature", async () => {
+    const settings = { lease: "15m", output: "redacted-tail" as const };
+    const answer = (socket: Socket, token: string, id: string, macVersion: number) =>
+      socket.end(
+        `${JSON.stringify({
+          v: 3,
+          type: "decision",
+          id,
+          decision: "allow-once",
+          mac: desktopApprovalMac(token, id, "allow-once", macVersion),
+        })}\n`,
+      );
+    for (const macVersion of [3, 1]) {
+      const desktop = await startDesktop((req, socket, token) =>
+        answer(socket, token, req.id, macVersion),
+      );
+      try {
+        const prompt = createDesktopApprovalPrompt({ directory: desktop.dir, fallback: null });
+        const asked = prompt.ask(input({ request: snapshotRequest(request(settings)) }));
+        if (macVersion === 3) expect(await asked).toBe("allow-once");
+        else await expect(asked).rejects.toThrow("failed authentication");
+        expect(desktop.requests[0]!.v).toBe(3);
+        expect(desktop.requests[0]!.request).toMatchObject(settings);
+      } finally {
+        await desktop.close();
+      }
+    }
+  });
+
+  test("shows the settings in the system dialog when the app is too old for them", async () => {
+    // An app that doesn't know the version closes the connection without a window.
+    const desktop = await startDesktop((_req, socket) => socket.end());
+    try {
+      const { prompt, calls } = fallbackPrompt("allow-once");
+      const desktopPrompt = createDesktopApprovalPrompt({
+        directory: desktop.dir,
+        fallback: prompt,
+      });
+      const leased = input({ request: snapshotRequest(request({ lease: "15m" })) });
+      expect(await desktopPrompt.ask(leased)).toBe("allow-once");
+      expect(calls).toHaveLength(1);
+      await expect(desktopPrompt.ask(input())).rejects.toThrow();
+      expect(calls).toHaveLength(1);
     } finally {
       await desktop.close();
     }

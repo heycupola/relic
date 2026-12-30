@@ -73,7 +73,7 @@
   "home.importQuestion": "Mohu importovat stávající soubory .env?",
   "home.importAnswer": "Ano. Vložte svůj .env do editoru v terminálu nebo spusťte relic import. Importovat můžete také z JSON, Doppler, Infisical, Vercel nebo 1Password.",
   "home.agentQuestion": "Co může vidět můj agent AI?",
-  "home.agentAnswer": "V režimu kontroly Relic hlásí, které názvy chybí. V režimu kontroly spuštění schvalujete každý příkaz a jeho klíče a agent dostane návratový stav bez záznamů. Relic nevrací agentovi dešifrované hodnoty. Schvalujte jen kód, kterému důvěřujete.",
+  "home.agentAnswer": "V režimu kontroly Relic hlásí, které názvy chybí. V režimu kontroly spuštění schvalujete každý příkaz a jeho klíče a agent dostane návratový stav bez záznamů. Relic nevrací agentovi dešifrované hodnoty. Pokud to vaše pravidla dovolí, agent dostane i poslední řádky neúspěšného spuštění bez známých hodnot. Schvalujte jen kód, kterému důvěřujete.",
   "home.installQuestion": "Jak nainstaluji Relic?",
   "home.installAnswer": "Nainstalujte CLI přes curl, Homebrew, npm, Bun nebo PowerShell a pak spusťte relic login. Rozšíření pro VS Code a Cursor je na Visual Studio Marketplace a Open VSX. Dokumentace popisuje webový trezor, rozšíření Chrome a aplikaci pro Mac.",
   "home.openQuestion": "Je Relic open source?",

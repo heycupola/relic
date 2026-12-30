@@ -98,6 +98,16 @@
         "category": "Relic"
       },
       {
+        "command": "relic.addAgentCommand",
+        "title": "Allow a Command for Agents",
+        "category": "Relic"
+      },
+      {
+        "command": "relic.showAgentRuns",
+        "title": "Show Agent Runs",
+        "category": "Relic"
+      },
+      {
         "command": "relic.login",
         "title": "Log In",
         "category": "Relic"
@@ -136,6 +146,14 @@
         },
         {
           "command": "relic.copyKeyCheckForAgent",
+          "when": "relic.hasProject"
+        },
+        {
+          "command": "relic.addAgentCommand",
+          "when": "relic.hasProject"
+        },
+        {
+          "command": "relic.showAgentRuns",
           "when": "relic.hasProject"
         }
       ],

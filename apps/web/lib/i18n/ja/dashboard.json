@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "昨日",
   "dashboard.activity.projectMoved": "プロジェクトを組織に移動",
   "dashboard.activity.projectTransferred": "プロジェクトを別のメンバーに引き継ぎ",
-  "dashboard.activity.roleUpdated": "共同作業者のロールを変更"
+  "dashboard.activity.roleUpdated": "共同作業者のロールを変更",
+  "dashboard.activity.agents": "エージェント",
+  "dashboard.activity.agentRequested": "エージェントがコマンドの実行を要求",
+  "dashboard.activity.agentApproved": "エージェントの実行を承認",
+  "dashboard.activity.agentAllowed": "エージェントの実行を確認なしで許可",
+  "dashboard.activity.agentDeclined": "エージェントの実行を拒否",
+  "dashboard.activity.agentRefused": "Relic がエージェントの実行をブロック",
+  "dashboard.activity.agentNotApproved": "エージェントの実行は未承認",
+  "dashboard.activity.agentFinished": "エージェントの実行が終了コード {code} で終了",
+  "dashboard.activity.agentStopped": "エージェントの実行が完了せず"
 }

@@ -73,7 +73,7 @@
   "home.importQuestion": "Kan ik mijn bestaande .env-bestanden importeren?",
   "home.importAnswer": "Ja. Plak je .env in de terminaleditor of voer relic import uit. Je kunt ook importeren vanuit JSON, Doppler, Infisical, Vercel of 1Password.",
   "home.agentQuestion": "Wat kan mijn AI-agent zien?",
-  "home.agentAnswer": "In de controlemodus meldt Relic welke namen ontbreken. In de beoordelingsmodus keur jij elk commando en de sleutels goed, en krijgt de agent de exitstatus zonder logs. Relic geeft geen ontsleutelde waarden terug aan de agent. Keur alleen code goed die je vertrouwt.",
+  "home.agentAnswer": "In de controlemodus meldt Relic welke namen ontbreken. In de beoordelingsmodus keur jij elk commando en de sleutels goed, en krijgt de agent de exitstatus zonder logs. Relic geeft geen ontsleutelde waarden terug aan de agent. Als je beleid het toestaat, krijgt de agent ook de laatste regels van een mislukte run, zonder de bekende waarden. Keur alleen code goed die je vertrouwt.",
   "home.installQuestion": "Hoe installeer ik Relic?",
   "home.installAnswer": "Installeer de CLI met curl, Homebrew, npm, Bun of PowerShell en voer daarna relic login uit. De VS Code- en Cursor-extensie staat op Visual Studio Marketplace en Open VSX. De documentatie behandelt de webkluis, de Chrome-extensie en de Mac-app.",
   "home.openQuestion": "Is Relic open source?",

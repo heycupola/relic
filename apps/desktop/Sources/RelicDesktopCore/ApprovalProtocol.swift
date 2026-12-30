@@ -5,6 +5,10 @@ import Foundation
 /// MAC input in sync; the CLI authenticates every response with this MAC.
 public enum ApprovalProtocol {
     public static let version = 1
+    /// Requests with a lease or an output setting. An app that doesn't know it closes the connection, so
+    /// nobody approves a setting they did not see. Version 2 is a consent.
+    public static let settingsVersion = 3
+    public static let redactedTail = "redacted-tail"
     public static let directoryName = "desktop"
     public static let socketName = "approval.sock"
     public static let tokenName = "token"
@@ -37,8 +41,12 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
     public let allowDangerousEnvDump: Bool
     public let timeoutSeconds: Double
     public let keyNames: [String]?
-    /// Set for a reviewed run only: the command gets these keys, and the agent sees its exit status alone.
+    /// Set for a reviewed run only: the command gets these keys and no others.
     public let keys: [String]?
+    /// How long a temporary database role can sign in, such as "15m".
+    public let lease: String?
+    /// "redacted-tail" when the agent sees the end of a failed command's output.
+    public let output: String?
     public let allowSession: Bool
     public let sessionTtlMs: Double?
     public let timeoutMs: Double?
@@ -55,6 +63,8 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
         timeoutSeconds: Double,
         keyNames: [String]?,
         keys: [String]? = nil,
+        lease: String? = nil,
+        output: String? = nil,
         allowSession: Bool,
         sessionTtlMs: Double?,
         timeoutMs: Double?
@@ -70,6 +80,8 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
         self.timeoutSeconds = timeoutSeconds
         self.keyNames = keyNames
         self.keys = keys
+        self.lease = lease
+        self.output = output
         self.allowSession = allowSession
         self.sessionTtlMs = sessionTtlMs
         self.timeoutMs = timeoutMs
@@ -127,6 +139,12 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
                 throw ApprovalProtocolError.invalidRequest(field)
             }
         }
+        if let lease, !Self.isDuration(lease) {
+            throw ApprovalProtocolError.invalidRequest("lease")
+        }
+        if let output, output != ApprovalProtocol.redactedTail {
+            throw ApprovalProtocolError.invalidRequest("output")
+        }
         if let sessionTtlMs {
             guard sessionTtlMs.isFinite, sessionTtlMs >= 0, sessionTtlMs <= 900_000 else {
                 throw ApprovalProtocolError.invalidRequest("sessionTtlMs")
@@ -138,6 +156,16 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
             }
         }
         return self
+    }
+
+    /// A number and a unit, from 1s to 24h, as in `leaseDuration` in apps/cli/lib/db-lease.ts.
+    static func isDuration(_ value: String) -> Bool {
+        let units: [Character: Int] = ["s": 1, "m": 60, "h": 3_600, "d": 86_400]
+        let digits = value.dropLast()
+        guard let last = value.last, let unit = units[last], (1...6).contains(digits.count), digits.first != "0",
+              digits.allSatisfy({ ("0"..."9").contains($0) }), let count = Int(digits)
+        else { return false }
+        return count * unit <= 86_400
     }
 
     public var timeoutInterval: TimeInterval {
@@ -175,7 +203,10 @@ public struct ApprovalWireRequest: Codable, Equatable, Sendable {
     }
 
     public func validated(token expectedToken: String) throws -> ApprovalPromptRequest {
-        guard v == ApprovalProtocol.version, type == "approval" else {
+        let hasSettings = request.lease != nil || request.output != nil
+        guard type == "approval",
+              v == (hasSettings ? ApprovalProtocol.settingsVersion : ApprovalProtocol.version)
+        else {
             throw ApprovalProtocolError.invalidMessage
         }
         guard Self.isValidIdentifier(id) else {
@@ -206,12 +237,13 @@ public struct ApprovalWireResponse: Encodable, Equatable, Sendable {
     public let decision: String
     public let mac: String
 
-    public init(id: String, decision: ApprovalDecision, token: String) {
-        self.v = ApprovalProtocol.version
+    /// `version` is the one of the request.
+    public init(id: String, decision: ApprovalDecision, token: String, version: Int = ApprovalProtocol.version) {
+        self.v = version
         self.type = "decision"
         self.id = id
         self.decision = decision.rawValue
-        self.mac = ApprovalCrypto.mac(token: token, id: id, decision: decision.rawValue)
+        self.mac = ApprovalCrypto.mac(token: token, id: id, decision: decision.rawValue, version: version)
     }
 }
 
@@ -222,9 +254,14 @@ public enum ApprovalCrypto {
         return hex(bytes)
     }
 
-    public static func mac(token: String, id: String, decision: String) -> String {
+    public static func mac(
+        token: String,
+        id: String,
+        decision: String,
+        version: Int = ApprovalProtocol.version
+    ) -> String {
         let key = SymmetricKey(data: Data(token.utf8))
-        let message = Data("relic-desktop-approval-v1\n\(id)\n\(decision)".utf8)
+        let message = Data("relic-desktop-approval-v\(version)\n\(id)\n\(decision)".utf8)
         let code = HMAC<SHA256>.authenticationCode(for: message, using: key)
         return hex(Array(code))
     }
@@ -302,11 +339,22 @@ public enum ApprovalDisplay {
         request.folder.map(quote) ?? (request.keys == nil ? "(all)" : "(root)")
     }
 
-    /// What a reviewed run is limited to, one sentence a line. Empty for any other run.
-    public static func reviewedRunLines(_ request: ApprovalPromptRequest) -> [String] {
-        guard let keys = request.keys else { return [] }
-        return ["Only these keys: \(keyNamesText(keys))",
-                "MCP result: exit status only. Command output is discarded."]
+    /// What a reviewed run is limited to and what the policy adds, one line each, as the terminal says it
+    /// (`formatApprovalRequest` in apps/cli/mcp/approval.ts). Empty for any other run.
+    public static func runLines(_ request: ApprovalPromptRequest) -> [String] {
+        var lines: [String] = []
+        if let keys = request.keys {
+            lines.append("Only these keys: \(keyNamesText(keys))")
+        }
+        if let lease = request.lease {
+            lines.append("Database lease: \(lease). The PostgreSQL URL is replaced by a temporary role that is dropped when the command ends.")
+        }
+        if request.output != nil {
+            lines.append("MCP result: If the command fails, the agent gets the last 40 lines of its output. Relic removes the secret values it knows, but can miss a changed one.")
+        } else if request.keys != nil {
+            lines.append("MCP result: exit status only. Command output is discarded.")
+        }
+        return lines
     }
 
     /// Whether anything in the request shows with an escape.

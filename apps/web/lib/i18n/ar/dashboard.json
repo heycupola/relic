@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "أمس",
   "dashboard.activity.projectMoved": "نُقل مشروع إلى مؤسسة",
   "dashboard.activity.projectTransferred": "سُلّم مشروع إلى عضو آخر",
-  "dashboard.activity.roleUpdated": "تغيّر دور متعاون"
+  "dashboard.activity.roleUpdated": "تغيّر دور متعاون",
+  "dashboard.activity.agents": "الوكلاء",
+  "dashboard.activity.agentRequested": "طلب وكيل تشغيل أمر",
+  "dashboard.activity.agentApproved": "تمت الموافقة على تشغيل الوكيل",
+  "dashboard.activity.agentAllowed": "سُمح بتشغيل الوكيل دون سؤال",
+  "dashboard.activity.agentDeclined": "رُفض تشغيل الوكيل",
+  "dashboard.activity.agentRefused": "منع Relic تشغيل الوكيل",
+  "dashboard.activity.agentNotApproved": "لم تتم الموافقة على تشغيل الوكيل",
+  "dashboard.activity.agentFinished": "انتهى تشغيل الوكيل برمز الخروج {code}",
+  "dashboard.activity.agentStopped": "لم يكتمل تشغيل الوكيل"
 }

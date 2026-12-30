@@ -25,6 +25,11 @@
   "agents.example": "Örnek proje",
   "agents.copy": "İstemi kopyala",
   "agents.copyFailed": "Kopyalanamadı. Yeniden deneyin",
+  "agents.plugin": "Claude Code eklentisi",
+  "agents.pluginText": "Denetim kipini, Relic becerisini ve {env} dosyalarının bilinen okunma yollarını durduran bir kancayı ekler.",
+  "agents.limits": "Tek bir komut için sınırlar",
+  "agents.limitsText": "{file} içinde bir komuta kendisiyle birlikte sona eren bir veritabanı rolü verin veya ajanın başarısız bir çalıştırmanın sonunu görmesine izin verin. Onay penceresi ikisini de gösterir. Relic bildiği değerleri çıktıdan çıkarır, ancak birini kaçırabilir.",
+  "agents.minimum": "Relic CLI {version} veya sonrası gerekir.",
   "agents.away": "Masanızdan uzakta mısınız?",
   "agents.wrapper": "Bir kodlama oturumunu telefonunuzdan {wrapper} ile izleyin. Paylaşırken denetim kipini kullanın. Eşleştirilmiş cihazlar terminalin yazdırdığını görebilir; bu yüzden oturum açmayı ve sır yönetimini ayrı, özel bir terminalde tutun."
 }

@@ -73,7 +73,7 @@
   "home.importQuestion": "Posso importare i file .env esistenti?",
   "home.importAnswer": "Sì. Incolla il .env nell’editor del terminale o esegui relic import. Puoi anche importare da JSON, Doppler, Infisical, Vercel o 1Password.",
   "home.agentQuestion": "Cosa può vedere il mio agente IA?",
-  "home.agentAnswer": "In modalità controllo, Relic indica quali nomi mancano. In modalità revisione approvi ogni comando e le sue chiavi, e l’agente riceve lo stato di uscita senza log. Relic non restituisce valori decifrati all’agente. Approva solo codice di cui ti fidi.",
+  "home.agentAnswer": "In modalità controllo, Relic indica quali nomi mancano. In modalità revisione approvi ogni comando e le sue chiavi, e l’agente riceve lo stato di uscita senza log. Relic non restituisce valori decifrati all’agente. Se la tua policy lo consente, l’agente riceve anche le ultime righe di un’esecuzione non riuscita, senza i valori noti. Approva solo codice di cui ti fidi.",
   "home.installQuestion": "Come installo Relic?",
   "home.installAnswer": "Installa la CLI con curl, Homebrew, npm, Bun o PowerShell, poi esegui relic login. L’estensione per VS Code e Cursor è su Visual Studio Marketplace e Open VSX. La documentazione copre la cassaforte web, l’estensione Chrome e l’app per Mac.",
   "home.openQuestion": "Relic è open source?",

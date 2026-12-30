@@ -73,7 +73,7 @@
   "home.importQuestion": "Bisakah saya mengimpor berkas .env yang sudah ada?",
   "home.importAnswer": "Ya. Tempel .env Anda ke editor terminal atau jalankan relic import. Anda juga dapat mengimpor dari JSON, Doppler, Infisical, Vercel, atau 1Password.",
   "home.agentQuestion": "Apa yang dapat dilihat agen AI saya?",
-  "home.agentAnswer": "Dalam mode periksa, Relic melaporkan nama yang hilang. Dalam mode tinjauan, Anda menyetujui setiap perintah dan kuncinya, dan agen menerima status keluar tanpa log. Relic tidak mengembalikan nilai terdekripsi kepada agen. Setujui hanya kode yang Anda percayai.",
+  "home.agentAnswer": "Dalam mode periksa, Relic melaporkan nama yang hilang. Dalam mode tinjauan, Anda menyetujui setiap perintah dan kuncinya, dan agen menerima status keluar tanpa log. Relic tidak mengembalikan nilai terdekripsi kepada agen. Jika kebijakan Anda mengizinkan, agen juga menerima baris terakhir dari proses yang gagal tanpa nilai yang dikenal. Setujui hanya kode yang Anda percayai.",
   "home.installQuestion": "Bagaimana cara memasang Relic?",
   "home.installAnswer": "Pasang CLI dengan curl, Homebrew, npm, Bun, atau PowerShell, lalu jalankan relic login. Ekstensi VS Code dan Cursor ada di Visual Studio Marketplace dan Open VSX. Dokumentasi mencakup brankas web, ekstensi Chrome, dan aplikasi Mac.",
   "home.openQuestion": "Apakah Relic open source?",

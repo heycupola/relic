@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "relic": {
+      "command": "relic",
+      "args": ["mcp", "--mode", "check"]
+    }
+  }
+}

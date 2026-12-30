@@ -102,7 +102,14 @@ Check `relic mcp --help` for `--mode` first. Omitting it enables the original, b
 
 Using [Wrapper](https://wrapper.sh) to follow your agent from a phone? Share the agent’s terminal in check mode. Keep sign-in and secret editing in a private terminal.
 
-Still have a `.env` file on disk? [Block it in Claude Code, Codex, Cursor, and Copilot](https://withrelic.com/blog/stop-coding-agents-reading-env-files).
+In Claude Code, the plugin adds the same server, the skill, and a hook that stops known reads of `.env` and key files. It needs Relic CLI 0.20.0 or later:
+
+```text
+/plugin marketplace add heycupola/relic
+/plugin install relic@relic
+```
+
+Still have a `.env` file on disk? `relic scan --agents` lists the files an agent could open. [Block it in Claude Code, Codex, Cursor, and Copilot](https://withrelic.com/blog/stop-coding-agents-reading-env-files).
 
 [Client setup](https://withrelic.com/agents) · [Example project](./examples/agent-handoff) · [Agent skill](./skills/relic/SKILL.md) · [MCP reference](https://docs.withrelic.com/development/mcp)
 

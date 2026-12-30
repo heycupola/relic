@@ -1,0 +1,12 @@
+{
+  "name": "relic",
+  "description": "Relic for Claude Code: check secrets by name and keep .env files out of the conversation",
+  "owner": { "name": "Cupola", "url": "https://withrelic.com" },
+  "plugins": [
+    {
+      "name": "relic",
+      "source": "./plugins/claude-code",
+      "description": "Check environment variables by name, and stop Claude's known ways to read .env and key files"
+    }
+  ]
+}

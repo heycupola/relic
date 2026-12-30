@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Tegnap",
   "dashboard.activity.projectMoved": "Projekt szervezetbe helyezve",
   "dashboard.activity.projectTransferred": "Projekt átadva egy másik tagnak",
-  "dashboard.activity.roleUpdated": "Közreműködő szerepe módosítva"
+  "dashboard.activity.roleUpdated": "Közreműködő szerepe módosítva",
+  "dashboard.activity.agents": "Ügynökök",
+  "dashboard.activity.agentRequested": "Egy ügynök parancsot szeretett volna futtatni",
+  "dashboard.activity.agentApproved": "Ügynökfuttatás jóváhagyva",
+  "dashboard.activity.agentAllowed": "Ügynökfuttatás kérdés nélkül engedélyezve",
+  "dashboard.activity.agentDeclined": "Ügynökfuttatás elutasítva",
+  "dashboard.activity.agentRefused": "Az ügynökfuttatást a Relic megtagadta",
+  "dashboard.activity.agentNotApproved": "Ügynökfuttatás nem lett jóváhagyva",
+  "dashboard.activity.agentFinished": "Az ügynökfuttatás {code} kilépési kóddal ért véget",
+  "dashboard.activity.agentStopped": "Az ügynökfuttatás nem fejeződött be"
 }

@@ -25,6 +25,11 @@
   "agents.example": "Példaprojekt",
   "agents.copy": "Prompt másolása",
   "agents.copyFailed": "A másolás sikertelen. Próbáld újra",
+  "agents.plugin": "Claude Code bővítmény",
+  "agents.pluginText": "Hozzáadja az ellenőrző módot, a Relic készséget és egy hookot, amely megállítja a {env} fájlok ismert olvasásait.",
+  "agents.limits": "Korlátok egy parancshoz",
+  "agents.limitsText": "A {file} fájlban adj egy parancsnak olyan adatbázis-szerepkört, amely vele együtt megszűnik, vagy engedd, hogy az ügynök lássa egy sikertelen futás végét. A jóváhagyási ablak mindkettőt mutatja. A Relic eltávolítja a kimenetből az ismert értékeket, de egyet kihagyhat.",
+  "agents.minimum": "Relic CLI {version} vagy újabb szükséges.",
   "agents.away": "Nem vagy a gépednél?",
   "agents.wrapper": "Kövesd a kódolási munkamenetet a telefonodon a {wrapper} segítségével. Megosztáskor használd az ellenőrző módot. A párosított eszközök látják, amit a terminál kiír, ezért a bejelentkezést és a titokkezelést tartsd külön, privát terminálban."
 }

@@ -186,6 +186,19 @@ export class RelicService implements vscode.Disposable {
   }
 
   async pickEnvironment(project: RelicProject): Promise<string | undefined> {
+    const picked = await this.pickEnvironmentName(
+      project,
+      "Select the Relic environment used to run and debug code",
+    );
+    if (picked) await this.setEnvironment(project, picked);
+    return picked;
+  }
+
+  /** Asks for an environment without changing the one the editor uses. */
+  async pickEnvironmentName(
+    project: RelicProject,
+    placeHolder: string,
+  ): Promise<string | undefined> {
     let environments: Environments;
     try {
       environments = await vscode.window.withProgress(
@@ -214,11 +227,9 @@ export class RelicService implements vscode.Disposable {
             ? `Folders: ${env.folders.map((folder) => folder.name).join(", ")}`
             : undefined,
       })),
-      { placeHolder: "Select the Relic environment used to run and debug code" },
+      { placeHolder },
     );
-    if (!picked) return undefined;
-    await this.setEnvironment(project, picked.label);
-    return picked.label;
+    return picked?.label;
   }
 
   async ensureEnvironment(project: RelicProject): Promise<string | undefined> {

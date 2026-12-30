@@ -208,7 +208,8 @@ and no grant. Each of these changes is in the project audit log.
 Protection cannot recall values already read, invalidate a credential at its
 provider, or stop a process that is already running. Use provider-issued
 temporary credentials or an operation-specific broker when those guarantees
-are required.
+are required. For PostgreSQL, a [database lease](/guides/coding-agents#database-leases)
+gives an agent's command a role that is dropped when the command ends.
 
 The project owner can always unprotect an environment; that action is audited.
 Key rotation remains an owner-only administrative operation over project

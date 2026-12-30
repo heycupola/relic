@@ -25,6 +25,11 @@
   "agents.example": "Przykładowy projekt",
   "agents.copy": "Kopiuj polecenie",
   "agents.copyFailed": "Kopiowanie nie powiodło się. Spróbuj ponownie",
+  "agents.plugin": "Wtyczka do Claude Code",
+  "agents.pluginText": "Dodaje tryb sprawdzania, umiejętność Relic i hook, który zatrzymuje znane odczyty plików {env}.",
+  "agents.limits": "Ograniczenia jednego polecenia",
+  "agents.limitsText": "W pliku {file} daj poleceniu rolę bazy danych, która kończy się razem z nim, albo pozwól agentowi zobaczyć koniec nieudanego uruchomienia. Okno zatwierdzania pokazuje jedno i drugie. Relic usuwa z wyjścia wartości, które zna, ale może którąś pominąć.",
+  "agents.minimum": "Wymaga Relic CLI {version} lub nowszego.",
   "agents.away": "Nie ma Cię przy biurku?",
   "agents.wrapper": "Śledź sesję kodowania na telefonie przez {wrapper}. Przy udostępnianiu używaj trybu sprawdzania. Sparowane urządzenia widzą, co wypisuje terminal, więc logowanie i zarządzanie sekretami zostaw w osobnym, prywatnym terminalu."
 }

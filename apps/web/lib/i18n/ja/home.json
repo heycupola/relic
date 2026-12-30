@@ -73,7 +73,7 @@
   "home.importQuestion": "既存の .env ファイルをインポートできますか？",
   "home.importAnswer": "はい。ターミナルエディターに .env を貼り付けるか、relic import を実行してください。JSON、Doppler、Infisical、Vercel、1Password からもインポートできます。",
   "home.agentQuestion": "AI エージェントは何を見られますか？",
-  "home.agentAnswer": "確認モードでは、Relic は不足している名前を報告します。レビューモードでは、各コマンドとそのキーをあなたが承認し、エージェントはログなしの終了ステータスを受け取ります。Relic は復号した値をエージェントに返しません。信頼できるコードだけを承認してください。",
+  "home.agentAnswer": "確認モードでは、Relic は不足している名前を報告します。レビューモードでは、各コマンドとそのキーをあなたが承認し、エージェントはログなしの終了ステータスを受け取ります。Relic は復号した値をエージェントに返しません。ポリシーで許可した場合、エージェントは既知の値を取り除いた、失敗した実行の最後の数行も受け取ります。信頼できるコードだけを承認してください。",
   "home.installQuestion": "Relic はどうインストールしますか？",
   "home.installAnswer": "curl、Homebrew、npm、Bun、PowerShell で CLI を入れ、relic login を実行します。VS Code と Cursor の拡張機能は Visual Studio Marketplace と Open VSX にあります。ドキュメントではウェブ保管庫、Chrome 拡張機能、Mac アプリを説明しています。",
   "home.openQuestion": "Relic はオープンソースですか？",

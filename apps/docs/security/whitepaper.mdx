@@ -144,7 +144,7 @@ Clients can also read a bound format, marked with a `v2:` prefix. It uses the sa
 | Master password                         | Never sent                                                                                                                           |
 | Service account private key             | AES-256-GCM ciphertext under the token-derived HKDF key, plus the salt                                                               |
 | Service token and API key               | SHA-256 hash and a short prefix. The raw token is shown once at creation.                                                            |
-| Audit log                               | Action type, user IDs, project and environment names, secret key names, counts, and timestamps in plaintext                         |
+| Audit log                               | Action type, user IDs, project and environment names, secret key names, counts, agent run results, and timestamps in plaintext                         |
 | Environment share                       | A fresh snapshot key wrapped for the recipient's RSA public key, and the encrypted snapshot                                         |
 | Personal vault item                     | A per-item data key wrapped for the owner's RSA public key, and ciphertext containing the item and its links                         |
 | OIDC policy                             | Issuer, subject pattern, and audience in plaintext                                                                                   |
@@ -296,6 +296,7 @@ This design protects secret values from the Relic server and from network observ
 - A revoked collaborator who kept a copy of the old project key, unless the owner rotates the key.
 - A lost master password. There is no recovery path.
 - A service token leaked without an OIDC policy, or an OIDC token replayed before it expires when the service token is also known.
-- Best-effort redaction in the MCP server and `relic push` error handling. Encoded or transformed values can pass through.
+- Best-effort redaction in the MCP server, including the output of failed runs that a policy allows, and in `relic push` error handling. Encoded or transformed values can pass through.
+- What a command does with a leased database role while the lease lasts.
 
 The [threat model](/security/threat-model) walks through each of these with the relevant code paths.

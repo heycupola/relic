@@ -25,6 +25,11 @@
   "agents.example": "Progetto di esempio",
   "agents.copy": "Copia prompt",
   "agents.copyFailed": "Copia non riuscita. Riprova",
+  "agents.plugin": "Plugin per Claude Code",
+  "agents.pluginText": "Aggiunge la modalità controllo, la skill Relic e un hook che blocca le letture note dei file {env}.",
+  "agents.limits": "Limiti per un comando",
+  "agents.limitsText": "In {file}, dai a un comando un ruolo del database che termina con esso, o lascia che l’agente veda la fine di un’esecuzione non riuscita. La finestra di approvazione mostra entrambi. Relic rimuove dall’output i valori che conosce, ma può non riconoscerne uno.",
+  "agents.minimum": "Richiede Relic CLI {version} o successivo.",
   "agents.away": "Lontano dalla scrivania?",
   "agents.wrapper": "Segui una sessione di codice sul telefono con {wrapper}. Usa la modalità di controllo quando condividi. I dispositivi associati possono vedere ciò che stampa il terminale, quindi tieni accesso e gestione dei segreti in un terminale privato separato."
 }

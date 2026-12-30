@@ -25,6 +25,11 @@
   "agents.example": "Ukázkový projekt",
   "agents.copy": "Kopírovat výzvu",
   "agents.copyFailed": "Kopírování selhalo. Zkuste to znovu",
+  "agents.plugin": "Plugin pro Claude Code",
+  "agents.pluginText": "Přidá režim kontroly, dovednost Relic a hook, který zastaví známé způsoby čtení souborů {env}.",
+  "agents.limits": "Omezení pro jeden příkaz",
+  "agents.limitsText": "V souboru {file} dejte příkazu databázovou roli, která skončí spolu s ním, nebo nechte agenta vidět konec neúspěšného spuštění. Schvalovací okno ukáže obojí. Relic z výstupu odstraní hodnoty, které zná, ale některou může přehlédnout.",
+  "agents.minimum": "Vyžaduje Relic CLI {version} nebo novější.",
   "agents.away": "Nejste u stolu?",
   "agents.wrapper": "Sledujte kódovací relaci v telefonu pomocí {wrapper}. Při sdílení použijte režim kontroly. Spárovaná zařízení vidí, co terminál vypisuje, proto nechte přihlášení a správu tajemství v samostatném soukromém terminálu."
 }

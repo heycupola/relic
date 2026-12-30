@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Wczoraj",
   "dashboard.activity.projectMoved": "Przeniesiono projekt do organizacji",
   "dashboard.activity.projectTransferred": "Przekazano projekt innemu członkowi",
-  "dashboard.activity.roleUpdated": "Zmieniono rolę współpracownika"
+  "dashboard.activity.roleUpdated": "Zmieniono rolę współpracownika",
+  "dashboard.activity.agents": "Agenci",
+  "dashboard.activity.agentRequested": "Agent poprosił o uruchomienie polecenia",
+  "dashboard.activity.agentApproved": "Zatwierdzono uruchomienie agenta",
+  "dashboard.activity.agentAllowed": "Uruchomienie agenta dozwolone bez pytania",
+  "dashboard.activity.agentDeclined": "Odrzucono uruchomienie agenta",
+  "dashboard.activity.agentRefused": "Relic zablokował uruchomienie agenta",
+  "dashboard.activity.agentNotApproved": "Nie zatwierdzono uruchomienia agenta",
+  "dashboard.activity.agentFinished": "Uruchomienie agenta zakończone z kodem wyjścia {code}",
+  "dashboard.activity.agentStopped": "Uruchomienie agenta nie zostało ukończone"
 }

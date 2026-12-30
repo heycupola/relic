@@ -73,7 +73,7 @@
   "home.importQuestion": "可以导入现有的 .env 文件吗？",
   "home.importAnswer": "可以。把 .env 粘贴到终端编辑器，或运行 relic import。也可以从 JSON、Doppler、Infisical、Vercel 或 1Password 导入。",
   "home.agentQuestion": "我的 AI 智能体能看到什么？",
-  "home.agentAnswer": "在检查模式下，Relic 会报告缺少哪些名称。在审核模式下，你批准每条命令及其密钥，代理只收到不含日志的退出状态。Relic 不会把解密后的值返回给代理。只批准你信任的代码。",
+  "home.agentAnswer": "在检查模式下，Relic 会报告缺少哪些名称。在审核模式下，你批准每条命令及其密钥，代理只收到不含日志的退出状态。Relic 不会把解密后的值返回给代理。如果你的策略允许，代理还会收到失败运行的最后几行，其中已知的值已被移除。只批准你信任的代码。",
   "home.installQuestion": "如何安装 Relic？",
   "home.installAnswer": "用 curl、Homebrew、npm、Bun 或 PowerShell 安装 CLI，然后运行 relic login。VS Code 和 Cursor 扩展位于 Visual Studio Marketplace 和 Open VSX。文档涵盖网页保险库、Chrome 扩展和 Mac 应用。",
   "home.openQuestion": "Relic 是开源的吗？",

@@ -13,6 +13,7 @@ import {
 } from "@repo/backend";
 import { createLogger, trackError } from "@repo/logger";
 import { ConvexHttpClient } from "convex/browser";
+import type { AgentRunList } from "./utils/agentRuns";
 import type {
   ApiSharedProjectResponse,
   ApiShareResponse,
@@ -641,6 +642,15 @@ export class ProtectedApi {
       publicKey: sa.publicKey,
       revokedAt: sa.revokedAt,
     }));
+  }
+
+  async listAgentRuns(projectId: string, limit: number): Promise<AgentRunList> {
+    return await this.withAuth(() =>
+      this.client.query(api.agentRun.listAgentRuns, {
+        projectId: toId<"project">(projectId),
+        limit,
+      }),
+    );
   }
 
   async getSecretHistory(secretId: string): Promise<SecretHistory> {

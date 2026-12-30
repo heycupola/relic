@@ -140,5 +140,14 @@
   "dashboard.time.yesterday": "Gestern",
   "dashboard.activity.projectMoved": "Projekt in eine Organisation verschoben",
   "dashboard.activity.projectTransferred": "Projekt an ein anderes Mitglied übergeben",
-  "dashboard.activity.roleUpdated": "Rolle geändert"
+  "dashboard.activity.roleUpdated": "Rolle geändert",
+  "dashboard.activity.agents": "Agenten",
+  "dashboard.activity.agentRequested": "Agent wollte einen Befehl ausführen",
+  "dashboard.activity.agentApproved": "Agentenlauf genehmigt",
+  "dashboard.activity.agentAllowed": "Agentenlauf ohne Nachfrage erlaubt",
+  "dashboard.activity.agentDeclined": "Agentenlauf abgelehnt",
+  "dashboard.activity.agentRefused": "Agentenlauf von Relic verweigert",
+  "dashboard.activity.agentNotApproved": "Agentenlauf nicht genehmigt",
+  "dashboard.activity.agentFinished": "Agentenlauf mit Exit-Code {code} beendet",
+  "dashboard.activity.agentStopped": "Agentenlauf nicht abgeschlossen"
 }

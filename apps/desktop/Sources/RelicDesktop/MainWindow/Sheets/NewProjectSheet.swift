@@ -42,7 +42,7 @@ struct NewProjectSheet: View {
             isRunning: isRunning,
             onCancel: { environment.router.closeSheet() }
         ) {
-            TextField("Name", text: $name, prompt: Text(verbatim: "shop-api"))
+            TextField("Name", text: $name, prompt: Text(verbatim: "fono"))
                 .focused($isNameFocused)
                 .autocorrectionDisabled()
             ownerRow

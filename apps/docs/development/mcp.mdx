@@ -40,7 +40,7 @@ In review mode, `run-with-secrets` requires `keys` and `command`. The only other
 { "keys": ["DATABASE_URL"], "command": ["npm", "test"] }
 ```
 
-Relic shows the exact arguments, location, key list, and timeout to the operator before fetching any values. A missing source key stops the run. The command gets the approved values plus a small set of system variables. The tool returns `exitCode` and, when applicable, `signal`, `timedOut` and `timeoutSeconds`. It discards stdout and stderr instead of redacting them.
+Relic shows the exact arguments, location, key list, and timeout to the operator before fetching any values. A missing source key stops the run. The command gets the approved values plus a small set of system variables. The tool returns `exitCode` and, when applicable, `signal`, `timedOut` and `timeoutSeconds`. It discards stdout and stderr instead of redacting them. An [agent policy](#lease-and-output) entry for the same command and environment can add a database lease, or the redacted end of a failed run as `outputTail`.
 
 Review uses a macOS dialog or a controlling Unix terminal. If no prompt is available, including on Windows, approval fails and the command doesn't run. The client's own tool timeout can be shorter than the approval and execution time combined.
 
@@ -86,6 +86,8 @@ Add this entry to `.cursor/mcp.json` in your project root:
 ```bash
 claude mcp add --scope local relic -- relic mcp --mode check
 ```
+
+Or install the [Relic plugin](/guides/coding-agents#install-the-claude-code-plugin), which adds the same server and refuses known reads of `.env` files.
 
 Local scope keeps the registration private to you in this project. Project scope writes a shared `.mcp.json`.
 
@@ -164,11 +166,29 @@ Each `[[agent.commands]]` entry allows one exact command and argument array. Mat
 
 - `keys` is a non-empty list of `KEY` or `folder/KEY` sources. Only those values are fetched and injected. A `folder/KEY` source is injected as `KEY`. Names must be valid environment variable names and unique ignoring case.
 - `profile` names a `[profiles.<name>]` entry in the same `relic.toml`. The command receives the profile's output names. The profile must pin an environment or the command entry must set `environment`.
+- `lease` and `output` are optional, see [Lease and output](#lease-and-output).
 - `environment` is the environment the command receives. It is required with `keys`. With a pinned profile it is optional, but if set it must match the profile's pin.
 
 The policy is tied to `project_id` in the same `relic.toml`; a request for another project is refused. Because the entry chooses the keys, `folder` and `scope` cannot be set on `run-with-secrets` while a policy is active. Invalid policy entries are refused with an error that names the entry without echoing its value. The declared keys or profile are fetched with only those names, and existing env-dump blocking, redaction, and approval behavior still apply.
 
-The policy governs the original `run-with-secrets` tool. The [restricted modes](#restricted-modes) don't read it, because each reviewed run already names its exact keys and needs your approval.
+The policy governs the original `run-with-secrets` tool. It doesn't limit [review mode](#restricted-modes), because each reviewed run already names its exact keys and needs your approval. Review mode takes only `lease` and `output` from an entry with the same command and environment. If the policy isn't valid, review mode refuses every run.
+
+### Lease and output
+
+Both fields need Relic CLI 0.20.0 or later. An older CLI refuses the whole policy when it finds a field it doesn't know.
+
+| Field    | Value                  | Effect |
+| -------- | ---------------------- | ------ |
+| `lease`  | `1s` to `24h`, such as `15m` | Replaces the command's one PostgreSQL URL with a [temporary role](/guides/coding-agents#database-leases) that is dropped when the command ends |
+| `output` | `redacted-tail`        | Returns [the end of the output](/guides/coding-agents#show-why-a-command-failed) as `outputTail`, and only when the command fails. With the original tool, this replaces `stdout` and `stderr` |
+
+The approval prompt shows both settings. With `--approval off` there is no prompt, and the settings still apply. A result with `"leaseDropped": false` means that the temporary role is still there. It can't sign in after its lease ends.
+
+Relic Desktop shows the settings from the version that supports them. With an older app, the request goes to the macOS system dialog instead.
+
+## Agent record
+
+With a local login, each `run-with-secrets` request, its approval and its result go to the project's [audit log](/configuration/audit-logs#agent-runs). The record holds key names and the number of the policy entry, never the command. If the record can't be written, the run goes on and the server prints a warning to stderr. List the runs with [`relic agent log`](/guides/cli#relic-agent-log).
 
 ## Available tools
 
