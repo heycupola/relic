@@ -339,22 +339,34 @@ public enum ApprovalDisplay {
         request.folder.map(quote) ?? (request.keys == nil ? "(all)" : "(root)")
     }
 
-    /// What a reviewed run is limited to and what the policy adds, one line each, as the terminal says it
+    public struct RunRow: Equatable, Sendable {
+        public let label: String
+        public let text: String
+    }
+
+    /// What the policy adds to a run and what the agent gets back, as the terminal says it
     /// (`formatApprovalRequest` in apps/cli/mcp/approval.ts). Empty for any other run.
-    public static func runLines(_ request: ApprovalPromptRequest) -> [String] {
-        var lines: [String] = []
-        if let keys = request.keys {
-            lines.append("Only these keys: \(keyNamesText(keys))")
+    public static func runRows(_ request: ApprovalPromptRequest) -> [RunRow] {
+        var rows: [RunRow] = []
+        // The CLI sends the same list as the key names, which show above.
+        if let keys = request.keys, keys != request.keyNames {
+            rows.append(RunRow(label: "Only these keys", text: keyNamesText(keys)))
         }
         if let lease = request.lease {
-            lines.append("Database lease: \(lease). The PostgreSQL URL is replaced by a temporary role that is dropped when the command ends.")
+            rows.append(RunRow(
+                label: "Database lease",
+                text: "\(lease). The PostgreSQL URL is replaced by a temporary role that is dropped when the command ends."
+            ))
         }
         if request.output != nil {
-            lines.append("MCP result: If the command fails, the agent gets the last 40 lines of its output. Relic removes the secret values it knows, but can miss a changed one.")
+            rows.append(RunRow(
+                label: "MCP result",
+                text: "If the command fails, the agent gets the last 40 lines of its output. Relic removes the secret values it knows, but can miss a changed one."
+            ))
         } else if request.keys != nil {
-            lines.append("MCP result: exit status only. Command output is discarded.")
+            rows.append(RunRow(label: "MCP result", text: "Exit status only. Command output is discarded."))
         }
-        return lines
+        return rows
     }
 
     /// Whether anything in the request shows with an escape.
