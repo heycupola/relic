@@ -1,0 +1,11 @@
+{
+  "name": "withrelic",
+  "displayName": "withrelic",
+  "version": "1.0.0",
+  "description": "A skill that has Claude check environment variables by name with the Relic CLI, instead of reading .env files",
+  "author": { "name": "Cupola", "url": "https://withrelic.com" },
+  "homepage": "https://docs.withrelic.com/guides/coding-agents",
+  "repository": "https://github.com/heycupola/relic",
+  "license": "MIT",
+  "keywords": ["secrets", "dotenv", "security"]
+}
