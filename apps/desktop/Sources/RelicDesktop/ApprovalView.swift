@@ -32,7 +32,7 @@ final class ApprovalPanelController: NSObject, NSWindowDelegate {
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 560),
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 640),
             styleMask: [.titled, .fullSizeContentView, .closable],
             backing: .buffered,
             defer: true
@@ -99,7 +99,7 @@ struct ApprovalView: View {
                 Color.clear
             }
         }
-        .frame(width: 600, height: 560)
+        .frame(width: 600, height: 640)
     }
 
     private func content(_ request: ApprovalPromptRequest) -> some View {
@@ -187,30 +187,25 @@ struct ApprovalView: View {
     }
 
     private func keyNamesSection(_ request: ApprovalPromptRequest) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(alignment: .firstTextBaseline, spacing: 12) {
-                sectionLabel("Key names")
-                Spacer(minLength: 8)
-                Text(ApprovalDisplay.keyNamesText(request.keyNames))
-                    .font(RelicTheme.monoDataFont)
-                    .foregroundStyle(request.keyNames == nil ? .secondary : .primary)
-                    .textSelection(.enabled)
-                    .multilineTextAlignment(.trailing)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            // A reviewed run gets fewer keys than the place holds. The rest is what the policy adds.
-            ForEach(ApprovalDisplay.runLines(request), id: \.self) { line in
-                Text(verbatim: line)
-                    .font(RelicTheme.monoDataFont)
-                    .textSelection(.enabled)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
+            sectionLabel("Key names")
+            Spacer(minLength: 8)
+            Text(ApprovalDisplay.keyNamesText(request.keyNames))
+                .font(RelicTheme.monoDataFont)
+                .foregroundStyle(request.keyNames == nil ? .secondary : .primary)
+                .textSelection(.enabled)
+                .multilineTextAlignment(.trailing)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 
     private func contextSection(_ request: ApprovalPromptRequest) -> some View {
         VStack(spacing: 0) {
+            // First, so that they show without scrolling.
+            ForEach(ApprovalDisplay.runRows(request), id: \.label) { row in
+                contextRow(row.label, row.text)
+                Divider()
+            }
             contextRow("Working directory", ApprovalDisplay.quote(request.cwd), mono: true)
             Divider()
             contextRow("Environment", ApprovalDisplay.quote(request.environment), mono: true)

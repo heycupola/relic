@@ -288,8 +288,8 @@ These work in the window:
 When an AI agent asks [`relic mcp`](/development/mcp) to run a command that needs approval, the request appears in a Relic panel. It shows the exact command, working directory, environment, and key names, and the [database lease and output setting](/guides/coding-agents#limit-what-a-command-gets) if the project's policy has them. Choose **Allow once**, **Allow for session**, or **Deny**. Allowing always asks for Touch ID or your Mac password first, and the agent never sees the decision step.
 
 <Frame caption="An agent asked to run a migration against production. Nothing is decrypted until you allow it.">
-  <img className="block dark:hidden" src="/assets/desktop-approval-light.png" alt="Approval panel showing the command, key names, and environment" />
-  <img className="hidden dark:block" src="/assets/desktop-approval-dark.png" alt="Approval panel showing the command, key names, and environment" />
+  <img className="block dark:hidden" src="/assets/desktop-approval-light.png" alt="Approval panel showing the command, key names, database lease, MCP result, and environment" />
+  <img className="hidden dark:block" src="/assets/desktop-approval-dark.png" alt="Approval panel showing the command, key names, database lease, MCP result, and environment" />
 </Frame>
 
 If the app isn't running, the CLI falls back to its usual approval prompt.
