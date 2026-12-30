@@ -1,5 +1,11 @@
 # @repo/cli
 
+## 0.20.2
+
+### Patch Changes
+
+- eb4080b: `check-keys` says why it failed. When the project has no environment with the name that the MCP server was started with, such as `development`, the error names it and tells the user to create it or to start the server with `--environment`. The same goes for a missing folder. Before, every failure was "Could not check keys".
+
 ## 0.20.1
 
 ### Patch Changes
