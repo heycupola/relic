@@ -32,7 +32,7 @@ final class ApprovalPanelController: NSObject, NSWindowDelegate {
 
     private func makePanel() -> NSPanel {
         let panel = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 600, height: 560),
+            contentRect: NSRect(x: 0, y: 0, width: 600, height: 640),
             styleMask: [.titled, .fullSizeContentView, .closable],
             backing: .buffered,
             defer: true
@@ -99,7 +99,7 @@ struct ApprovalView: View {
                 Color.clear
             }
         }
-        .frame(width: 600, height: 560)
+        .frame(width: 600, height: 640)
     }
 
     private func content(_ request: ApprovalPromptRequest) -> some View {
