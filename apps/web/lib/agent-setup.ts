@@ -24,7 +24,7 @@ export const AGENT_MODES = [
 export const AGENT_INSTALL_PROMPT = "Read withrelic.com/skill.md and set up Relic in this project.";
 
 /** The plugin, and what an entry in relic.toml can add to a command. */
-export const AGENT_MIN_VERSION = "0.20.0";
+export const AGENT_MIN_VERSION = "0.20.1";
 export const PLUGIN_INSTALL = `/plugin marketplace add heycupola/relic
 /plugin install relic@relic`;
 export const COMMAND_LIMITS = `[[agent.commands]]

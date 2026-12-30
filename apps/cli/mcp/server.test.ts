@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { ConvexError } from "convex/values";
 import { parse } from "smol-toml";
 import type { SecretFetchOptions } from "../commands/run";
 import type { ProtectedApi } from "../lib/api";
@@ -493,6 +494,49 @@ describe("restricted agent modes", () => {
     } finally {
       await client.close();
       rmSync(cwd, { recursive: true, force: true });
+    }
+  });
+
+  test.each([
+    [
+      new ConvexError({ code: "ENVIRONMENT_NOT_FOUND", message: "Environment not found" }),
+      /no environment "development".*`relic`.*`--environment <name>`.*restart/s,
+    ],
+    [
+      new ConvexError({ code: "FOLDER_NOT_FOUND", message: "Folder not found" }),
+      /"development" has no folder "api".*`relic`.*`--folder <name>`.*restart/s,
+    ],
+    [
+      new Error("internal detail"),
+      /Could not check keys in the environment "development".*`relic whoami`.*`relic projects`/s,
+    ],
+  ])("check names what is missing and the next step: %s", async (error, expected) => {
+    const server = createMcpServer(
+      gateWith("off", []).gate,
+      { mode: "check", projectId: "linked", environment: "development", folder: "api" },
+      {
+        runDeps: {
+          requireAuth: async () => null,
+          listNames: async () => {
+            throw error;
+          },
+        },
+      },
+    );
+    const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+    const client = new Client({ name: "test", version: "1" });
+    await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
+    try {
+      const result = await client.callTool({
+        name: "check-keys",
+        arguments: { keys: ["API_KEY"] },
+      });
+      expect(result.isError).toBe(true);
+      const [{ text }] = result.content as [{ text: string }];
+      expect(text).toMatch(expected);
+      expect(text).not.toContain("internal detail");
+    } finally {
+      await client.close();
     }
   });
 

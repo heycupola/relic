@@ -1,6 +1,6 @@
 # Relic for Claude Code
 
-The MCP server in check mode, the Relic skill, and a hook that stops known reads of `.env` and key files, and searches that would reach them. It needs Relic CLI 0.20.0 or later on your `PATH`.
+The MCP server in check mode, the Relic skill, and a hook that stops known reads of `.env` and key files, and searches that would reach them. It needs Relic CLI 0.20.1 or later on your `PATH`.
 
 ```text
 /plugin marketplace add heycupola/relic

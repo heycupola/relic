@@ -129,7 +129,7 @@ Import each `.env` file with [`relic import`](/guides/importing), then delete it
 
 ## Install the Claude Code plugin
 
-The plugin adds the MCP server in check mode, the [Relic skill](https://withrelic.com/skill.md), and a hook that refuses tool calls that read a `.env` or key file. It needs Relic CLI 0.20.0 or later. In Claude Code, run:
+The plugin adds the MCP server in check mode, the [Relic skill](https://withrelic.com/skill.md), and a hook that refuses tool calls that read a `.env` or key file. The plugin needs Relic CLI 0.20.1 or later. In Claude Code, run:
 
 ```text
 /plugin marketplace add heycupola/relic
@@ -138,7 +138,9 @@ The plugin adds the MCP server in check mode, the [Relic skill](https://withreli
 
 If you added the MCP server by hand before, remove it with `claude mcp remove relic`. Then restart Claude Code.
 
-The server also starts in a directory that isn't linked yet. There, `check-keys` answers with the next step: run `relic scan --agents`, then `relic init`, and restart the server. This needs CLI 0.20.1 or later.
+The server also starts in a directory that isn't linked yet. There, `check-keys` answers with the next step: run `relic scan --agents`, then `relic init`, and restart the server.
+
+The plugin checks the `development` environment. If your project doesn't have one, `check-keys` returns an error that names it. Create `development` with `relic`, or add a server for the environment you have with `claude mcp add --scope local relic-env -- relic mcp --mode check -e <name>`.
 
 The hook runs `relic agent guard` on your computer before Claude reads or searches a file or runs a shell command. The hook sends nothing to Relic. It refuses:
 
@@ -153,7 +155,7 @@ Relic stopped this search because it would read files that can hold secrets in p
 Leave them out with --exclude=.env, or search a folder without them.
 ```
 
-A search that can't reach a secret file goes on, such as `grep -rn KEY src`. `rg` and the Grep tool skip files that git ignores, so the hook lets them through when all secret files are ignored. `grep -r` reads ignored files. Folder searches and the paths that the shell completes need CLI 0.20.1 or later.
+A search that can't reach a secret file goes on, such as `grep -rn KEY src`. `rg` and the Grep tool skip files that git ignores, so the hook lets them through when all secret files are ignored. `grep -r` reads ignored files.
 
 ### Limits of the hook
 
@@ -168,7 +170,7 @@ The hook stops known reads. It isn't a sandbox. These still get through:
 - Tools other than Read, Edit, Grep, Bash and PowerShell, such as other MCP servers.
 
 <Warning>
-  If `relic` isn't on the `PATH`, is older than 0.20.0, or takes longer than 10 seconds, Claude Code shows a hook error and the call goes on. Deleting the file is the only complete fix.
+  If `relic` isn't on the `PATH` or takes longer than 10 seconds, Claude Code shows a hook error and the call goes on. Version 0.20.0 has the hook, but lets folder searches and paths such as `$HOME/.aws/credentials` through. Deleting the file is the only complete fix.
 </Warning>
 
 ## Follow the session with Wrapper

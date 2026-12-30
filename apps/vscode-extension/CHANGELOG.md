@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.1
+
+### Patch Changes
+
+- 969293f: **Allow a Command for Agents** now writes a secret in a folder as `folder/KEY`. Before, the entry named the key alone, and the agent's run failed.
+
 ## 0.4.0
 
 ### Minor Changes

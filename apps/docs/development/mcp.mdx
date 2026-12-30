@@ -30,7 +30,7 @@ Pass 1–32 distinct environment variable names. Use letters, digits, and unders
 { "keys": ["DATABASE_URL", "REDIS_URL"] }
 ```
 
-The server uses the names-only API. It returns `ok`, `checked`, and `missing` for the requested names. It doesn't need a decryption password or read your source files. A missing key is a normal result; a failed lookup is a tool error.
+The server uses the names-only API. It returns `ok`, `checked`, and `missing` for the requested names. It doesn't need a decryption password or read your source files. A missing key is a normal result; a failed lookup is a tool error. When the environment or folder that the server was started with doesn't exist, the error names it and the next step.
 
 ### Reviewed commands
 
