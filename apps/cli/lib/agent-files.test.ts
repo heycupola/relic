@@ -73,12 +73,10 @@ describe("findAgentFiles", () => {
   });
 });
 
-test("the Claude Code plugin carries the same skill as the repository", async () => {
+test("the agent plugins carry the same skill as the repository", async () => {
   const repo = join(import.meta.dir, "../../..");
-  const [skill, copy] = await Promise.all(
-    ["skills/relic/SKILL.md", "plugins/claude-code/skills/relic/SKILL.md"].map((path) =>
-      Bun.file(join(repo, path)).text(),
-    ),
-  );
-  expect(copy).toBe(skill);
+  const read = (path: string) => Bun.file(join(repo, path, "skills/relic/SKILL.md")).text();
+  const skill = await read(".");
+  expect(await read("plugins/claude-code")).toBe(skill);
+  expect(await read("plugins/cursor")).toBe(skill);
 });

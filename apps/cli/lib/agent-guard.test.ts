@@ -219,6 +219,24 @@ describe("searches of a folder", () => {
     "for f in $(find . -name '*.pem'); do cat $f; done",
     "ls .env | xargs cat",
     "rg --files --hidden | xargs cat",
+    "ls -A | xargs cat",
+    "ls -a | xargs cat",
+    "ls -1A | xargs -n 1 cat",
+    "ls --almost-all | xargs cat",
+    "ls -A config | xargs cat",
+    "ls -A config | xargs -I{} cat config/{}",
+    "ls -A config | xargs -I % sh -c 'cat config/%'",
+    "cd config && ls | xargs cat",
+    "for f in $(ls config); do cat config/$f; done",
+    'ls -A | while read -r f; do cat "$f"; done',
+    "xargs -a .env echo",
+    "xargs --arg-file=.env echo",
+    "xargs --arg-file .env echo",
+    "xargs -a.env",
+    "xargs -n 1 -a .env echo",
+    "xargs -0a .env echo",
+    "xargs < .env",
+    "grep -o -f .env src/index.ts",
   ])("follows file names in %s", async (command) => {
     expect(await bash(command)).toMatchObject({ kind: "file" });
   });
@@ -241,6 +259,14 @@ describe("searches of a folder", () => {
     "find . -name '.env*'",
     "find . -name '.env' -exec ls -l {} +",
     "find . -name '.env' | xargs rm",
+    "ls -A",
+    "ls -A config",
+    "ls -A | wc -l",
+    "ls -A | xargs",
+    "ls -A | xargs ls -ld",
+    "ls | grep config",
+    "ls src | xargs -I{} cat src/{}",
+    "xargs -a src/index.ts echo",
     "find . -name '*.ts' -exec cat {} +",
     "find . \\( -name config -o -name certs -o -name api \\) -prune -o -name '*.pem' -exec cat {} +",
     "find . -maxdepth 1 -name '*.pem' -exec cat {} +",
@@ -281,6 +307,72 @@ describe("searches of a folder", () => {
     expect(await bash("git grep export src", repo)).toBeNull();
     expect(await bash("git grep export -- '*.ts'", repo)).toBeNull();
     expect(await bash("git grep BEGIN -- ':!tracked'", repo)).toBeNull();
+  });
+
+  test("checks the files whose changes git prints", async () => {
+    const work = join(base, "stash");
+    const run = (...args: string[]) => {
+      const { exitCode } = Bun.spawnSync([
+        ...["git", "-C", work, "-c", "user.name=t", "-c", "user.email=t@example.com"],
+        ...args,
+      ]);
+      if (exitCode !== 0) throw new Error(`git ${args[0]} failed`);
+    };
+    await mkdir(join(work, "src"), { recursive: true });
+    await writeFile(join(work, ".env"), "KEY=\n");
+    await writeFile(join(work, "src/index.ts"), "export {};\n");
+    run("init", "-q");
+    run("add", ".");
+    run("commit", "-qm", "first");
+    await writeFile(join(work, "src/index.ts"), "export const a = 1;\n");
+    run("stash");
+
+    for (const command of [
+      "git stash show -p",
+      "git stash list -p",
+      "git diff",
+      "git diff --cached",
+      "git show --stat",
+    ]) {
+      expect(await bash(command, work)).toBeNull();
+    }
+    expect(await bash("git show", work)).toMatchObject({ kind: "file", file: ".env" });
+
+    await writeFile(join(work, ".env"), `KEY=${FAKE}\n`);
+    for (const command of ["git diff", "git diff HEAD", "git diff --stat -p", "git -C src diff"]) {
+      expect(await bash(command, work)).toMatchObject({ kind: "file", file: ".env" });
+    }
+    for (const command of [
+      "git diff --stat",
+      "git diff --name-only",
+      "git diff src",
+      "git diff -- src",
+      "git diff -- . ':(exclude,glob)**/.env'",
+      "git status",
+    ]) {
+      expect(await bash(command, work)).toBeNull();
+    }
+
+    run("stash");
+    for (const command of [
+      "git stash show -p",
+      "git stash show --patch",
+      "git stash show -p stash@{0}",
+      "git stash show -p 0",
+      "git -C src stash show -p",
+      "git stash list -p",
+    ]) {
+      expect(await bash(command, work)).toMatchObject({ kind: "file", file: ".env" });
+    }
+    for (const command of [
+      "git stash list",
+      "git stash show",
+      "git stash show --stat",
+      "git stash show -p stash@{1}",
+      "git stash pop",
+    ]) {
+      expect(await bash(command, work)).toBeNull();
+    }
   });
 
   test("reads the options in the configuration file of ripgrep", async () => {
