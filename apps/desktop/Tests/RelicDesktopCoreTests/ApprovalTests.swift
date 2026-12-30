@@ -143,26 +143,26 @@ struct ApprovalProtocolTests {
         let reviewed = sampleRequest(keys: ["API_KEY", "np\u{200B}m"], folder: nil)
         #expect(try reviewed.validated() == reviewed)
         #expect(ApprovalDisplay.folderText(reviewed) == "(root)")
-        #expect(ApprovalDisplay.runLines(reviewed) == [
-            #"Only these keys: "API_KEY", "np\u{200B}m""#,
-            "MCP result: exit status only. Command output is discarded.",
+        #expect(ApprovalDisplay.runRows(reviewed) == [
+            .init(label: "Only these keys", text: #""API_KEY", "np\u{200B}m""#),
+            .init(label: "MCP result", text: "Exit status only. Command output is discarded."),
         ])
         #expect(ApprovalDisplay.hasEscapedCharacters(in: reviewed))
 
         let other = sampleRequest(folder: nil)
         #expect(ApprovalDisplay.folderText(other) == "(all)")
-        #expect(ApprovalDisplay.runLines(other).isEmpty)
+        #expect(ApprovalDisplay.runRows(other).isEmpty)
         #expect(!ApprovalDisplay.hasEscapedCharacters(in: other))
         #expect(ApprovalDisplay.folderText(sampleRequest(keys: ["A"])) == "\"db\"")
     }
 
     @Test func theLeaseAndTheOutputShowAndNeedVersion3() throws {
         let leased = sampleRequest(keys: ["DATABASE_URL"], lease: "15m", output: "redacted-tail")
-        let lines = ApprovalDisplay.runLines(leased)
-        #expect(lines.count == 3)
-        #expect(lines[1].hasPrefix("Database lease: 15m. "))
-        #expect(lines[2].hasPrefix("MCP result: If the command fails, the agent gets the last 40 lines"))
-        #expect(ApprovalDisplay.runLines(sampleRequest(lease: "1h")).count == 1)
+        let rows = ApprovalDisplay.runRows(leased)
+        #expect(rows.map(\.label) == ["Only these keys", "Database lease", "MCP result"])
+        #expect(rows[1].text.hasPrefix("15m. "))
+        #expect(rows[2].text.hasPrefix("If the command fails, the agent gets the last 40 lines"))
+        #expect(ApprovalDisplay.runRows(sampleRequest(lease: "1h")).count == 1)
 
         func wire(_ version: Int, _ request: ApprovalPromptRequest) -> ApprovalWireRequest {
             ApprovalWireRequest(v: version, type: "approval", id: "abc", token: "t", request: request)
