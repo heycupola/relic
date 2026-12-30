@@ -1,3 +1,4 @@
+import type { AgentRun } from "./agents";
 import { assertSuccess, type CliResult, parseJson, type RunOptions } from "./cli";
 import type { VaultInput, VaultItem } from "./vault";
 
@@ -100,6 +101,17 @@ export class Relic {
       ref.key,
     ]);
     parseJson(result);
+  }
+
+  async agentRuns(projectId: string): Promise<AgentRun[]> {
+    const result = await this.run([
+      "agent",
+      "log",
+      `--project=${projectId}`,
+      "--limit=100",
+      "--json",
+    ]);
+    return parseJson<{ runs: AgentRun[] }>(result).runs;
   }
 
   async vaultItems(): Promise<VaultItem[]> {
