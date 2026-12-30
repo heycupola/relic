@@ -1,5 +1,5 @@
 import * as vscode from "vscode";
-import { agentCommandToml, splitCommand } from "./core/agentPolicy";
+import { agentCommandToml, policyKey, splitCommand } from "./core/agentPolicy";
 import { quoteArg, shellKindFor } from "./core/args";
 import type { RelicProject } from "./projects";
 import type { RelicService } from "./relic";
@@ -21,7 +21,12 @@ export async function addAgentCommand(relic: RelicService, project: RelicProject
 
   let names: string[];
   try {
-    names = [...(await relic.secretNames(project, environment))].sort();
+    const { secrets } = await relic.cli.secretNames(
+      project.projectId,
+      environment,
+      project.root.fsPath,
+    );
+    names = [...new Set(secrets.map(policyKey))].sort();
   } catch (err) {
     await relic.showProblem(err);
     return;

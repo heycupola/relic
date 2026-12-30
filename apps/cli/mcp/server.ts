@@ -197,6 +197,12 @@ function describeSelection(
   return { keys: [...new Set(bindings.map(({ key }) => key))], profile: name };
 }
 
+/** The keys that a policy entry gives, for the approval prompt. */
+function policyKeyNames(selection: AgentPolicySelection): string[] {
+  const { bindings } = selection.kind === "keys" ? selection : selection.profile;
+  return [...new Set(bindings.map(({ folder, key }) => (folder ? `${folder}/${key}` : key)))];
+}
+
 /** Records a request that Relic refused by itself, before anyone was asked. */
 async function recordRefusal(args: RunWithSecretsArgs, deps: RunWithSecretsDeps): Promise<void> {
   if (!deps.runStore || credentialSource(deps.env) !== "session") return;
@@ -408,8 +414,9 @@ export async function runWithSecrets(
         );
       }
 
-      let keyNames: readonly string[] | null = keys ?? null;
-      if (!keys && deps.listKeyNames) {
+      let keyNames: readonly string[] | null =
+        keys ?? (policy.selection ? policyKeyNames(policy.selection) : null);
+      if (!keyNames && deps.listKeyNames) {
         try {
           keyNames = await deps.listKeyNames(source, projectId, options);
         } catch {

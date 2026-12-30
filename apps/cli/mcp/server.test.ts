@@ -622,6 +622,24 @@ describe("runWithSecrets with agent policy", () => {
     expect(h.runs[0]!.env.API_KEY).toBeUndefined();
   });
 
+  test("the approval prompt names only the keys that the policy entry gives", async () => {
+    const h = harness({
+      policy: (request) => resolveAgentPolicyRequest(POLICY_CONFIG, request),
+    });
+    h.deps.listKeyNames = async () => ["API_KEY", "TOKEN"];
+    const { gate, calls } = gateWith("ask", ["deny", "deny"], h.events);
+    for (const command of [
+      ["bun", "test"],
+      ["bun", "dev"],
+    ]) {
+      await runWithSecrets(args({ command, environment: "development" }), gate, undefined, h.deps);
+    }
+    expect(calls.map((call) => call.request?.keyNames)).toEqual([
+      ["TOKEN", "database/URL"],
+      ["database/URL"],
+    ]);
+  });
+
   test("a profile policy entry delivers only the profile's aliased outputs", async () => {
     const h = harness({
       policy: (request) => resolveAgentPolicyRequest(POLICY_CONFIG, request),

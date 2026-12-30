@@ -26,6 +26,10 @@ declare namespace Preferences {
   export type SearchVault = ExtensionPreferences & {}
   /** Preferences accessible in the `add-vault-item` command */
   export type AddVaultItem = ExtensionPreferences & {}
+  /** Preferences accessible in the `allow-agent-command` command */
+  export type AllowAgentCommand = ExtensionPreferences & {}
+  /** Preferences accessible in the `show-agent-runs` command */
+  export type ShowAgentRuns = ExtensionPreferences & {}
 }
 
 declare namespace Arguments {
@@ -37,5 +41,9 @@ declare namespace Arguments {
   export type SearchVault = {}
   /** Arguments passed to the `add-vault-item` command */
   export type AddVaultItem = {}
+  /** Arguments passed to the `allow-agent-command` command */
+  export type AllowAgentCommand = {}
+  /** Arguments passed to the `show-agent-runs` command */
+  export type ShowAgentRuns = {}
 }
 

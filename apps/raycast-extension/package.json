@@ -7,6 +7,7 @@
     "Security"
   ],
   "keywords": [
+    "agent",
     "api key",
     "dotenv",
     "env",
@@ -29,7 +30,8 @@
   },
   "dependencies": {
     "@raycast/api": "^2.18.1",
-    "@raycast/utils": "^2.3.3"
+    "@raycast/utils": "^2.3.3",
+    "smol-toml": "^1.9.0"
   },
   "devDependencies": {
     "@raycast/eslint-config": "^2.2.0",
@@ -68,6 +70,20 @@
       "title": "Add Vault Item",
       "subtitle": "Relic",
       "description": "Save an API key, login, secret, or note to your personal vault.",
+      "mode": "view"
+    },
+    {
+      "name": "allow-agent-command",
+      "title": "Allow Agent Command",
+      "subtitle": "Relic",
+      "description": "Add a command that coding agents may run with chosen secrets to relic.toml.",
+      "mode": "view"
+    },
+    {
+      "name": "show-agent-runs",
+      "title": "Show Agent Runs",
+      "subtitle": "Relic",
+      "description": "See what coding agents asked to run in a project, and what came of it.",
       "mode": "view"
     }
   ],
