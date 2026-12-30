@@ -135,6 +135,73 @@ function programOf(words: readonly string[]): { name: string; start: number } {
   return { name: nameAt(at), start: at + 1 };
 }
 
+/** Options of xargs that take the next word. */
+const XARGS_VALUES = /^-(?:[adEILnPRSsJ]|-(?:arg-file|delimiter|max-args|max-chars|max-procs))$/;
+
+/** The files that xargs reads its words from, and what it replaces with them. */
+function xargsOptions(args: readonly string[]): { files: string[]; placeholder?: string } {
+  const files: string[] = [];
+  let placeholder: string | undefined;
+  for (let at = 0; args[at]?.startsWith("-"); at++) {
+    const option = args[at]!;
+    const next = XARGS_VALUES.test(option) ? args[++at] : undefined;
+    const file = /^(?:--arg-file(?:=|$)|-[0rtpox]*a)(.*)$/s.exec(option);
+    if (file) files.push(file[1] || (next ?? args[++at] ?? ""));
+    if (option === "-I" || option === "-J") placeholder = next;
+    else if (/^-[IJ]./.test(option)) placeholder = option.slice(2);
+    else if (/^(?:-i|--replace)/.test(option)) {
+      placeholder = option.replace(/^(?:-i|--replace=?)/, "") || "{}";
+    }
+  }
+  return { files, placeholder };
+}
+
+const PRINTS_PATCH = /^(?:-p|-u|--patch|--patch-with-.*|-U\d*|--unified.*|-c|--cc|-W|--binary)$/;
+const PRINTS_NO_PATCH =
+  /^(?:-s|--no-patch|--quiet|--name-only|--name-status|--(?:short|num|dir|compact-)?(?:stat|summary)(?:=.*)?|--raw|--check)$/;
+const isExcluded = (spec: string) => /^:(?:[!^]|\([^)]*exclude)/.test(spec);
+
+/** The arguments that make Git name the files whose changes a command prints, or null for none. */
+function shownByGit(name: string, args: readonly string[]): string[] | null {
+  const end = args.indexOf("--");
+  const options = (end === -1 ? args : args.slice(0, end)).filter((arg) => arg.startsWith("-"));
+  // Only these options go into the command that the guard runs.
+  const kept = options.filter((option) =>
+    /^--(?:cached|staged|merge-base|include-untracked|only-untracked|no-index)$/.test(option),
+  );
+  const operands = args.filter(
+    (arg, index) => !arg.startsWith("-") || (end !== -1 && index >= end),
+  );
+  if (name === "stash") {
+    const [action = "", ...rest] = operands;
+    // For `stash show`, `-u` stands for the untracked files and not for a patch.
+    const isPatch = options.some((option) => option !== "-u" && PRINTS_PATCH.test(option));
+    if (!isPatch || (action !== "show" && action !== "list")) return null;
+    if (action === "list") return ["stash", "list", "--name-only", "--format=", "-m"];
+    const untracked = options.includes("-u") ? ["--include-untracked"] : [];
+    return ["stash", "show", "--name-only", ...untracked, ...kept, ...rest];
+  }
+  if (name !== "diff" && name !== "show") return null;
+  const isPatch = options.some((option) => PRINTS_PATCH.test(option));
+  if (!isPatch && options.some((option) => PRINTS_NO_PATCH.test(option))) return null;
+  const format = name === "show" ? ["--format="] : [];
+  return [name, "--name-only", "--no-ext-diff", ...format, ...kept, ...operands];
+}
+
+/** The names that Git prints for one of its commands, or none when the command fails. */
+async function changedFiles(folder: string, args: readonly string[]): Promise<string[]> {
+  try {
+    const git = Bun.spawn(
+      ["git", "-c", "core.fsmonitor=false", "-c", "core.quotePath=false", "-C", folder, ...args],
+      { stdin: "ignore", stdout: "pipe", stderr: "ignore" },
+    );
+    const output = await new Response(git.stdout).text();
+    return output.split("\n").filter(Boolean);
+  } catch {
+    return [];
+  }
+}
+
 /** The subcommand of git, after options such as `-C folder`. */
 function gitCommand(args: readonly string[]): { name: string; start: number; folder?: string } {
   let folder: string | undefined;
@@ -219,9 +286,21 @@ class ShellCheck {
       this.changeFolder(name, rest, state);
       return [];
     }
-    if (words.some((word) => basename(word) === "xargs")) {
-      rest.push(...upstream.map((text) => ({ text, matches: null })));
-      values.push(...upstream);
+    const xargs = words.findIndex((word) => basename(word) === "xargs");
+    if (xargs !== -1) {
+      const { files, placeholder } = xargsOptions(words.slice(xargs + 1));
+      // It prints the words in this file, or hands them to a program that does.
+      for (const file of files) await this.checkRead({ text: file, matches: null }, state);
+      // Without a program it prints the names it gets.
+      if (name === "xargs") return upstream;
+      const filled = placeholder
+        ? values
+            .filter((value) => value.includes(placeholder))
+            .flatMap((value) => upstream.map((text) => value.split(placeholder).join(text)))
+        : [];
+      const added = [...upstream, ...filled];
+      rest.push(...added.map((text) => ({ text, matches: null })));
+      values.push(...added);
     }
 
     if (name === "find") return this.find(rest, state, isRead);
@@ -236,15 +315,52 @@ class ShellCheck {
       if (git.name === "rev-parse" && values.includes("--show-toplevel")) {
         return folders.map(repositoryOf);
       }
+      const shown = shownByGit(git.name, values.slice(git.start));
+      if (shown) {
+        for (const folder of folders) await this.checkChanges(folder, shown);
+        // `:(exclude).env` names a file to leave out.
+        const named = rest.slice(git.start).filter(({ text }) => !isExcluded(text));
+        for (const arg of named) await this.checkRead(arg, inFolder);
+        return upstream;
+      }
       if (HARMLESS_GIT.has(git.name)) return upstream;
     }
     if (name === "pwd") return state.folders;
+    if (name === "ls") return isRead ? this.list(rest, state) : [];
     if (HARMLESS.has(name)) return isRead ? rest.flatMap(filesOf) : [];
     if (SEARCHERS.has(name)) return this.search(name, rest, state, command, isRead, upstream);
 
     const isShell = words.some((word) => SHELLS.has(basename(word).toLowerCase()));
     for (const arg of rest) await this.checkRead(arg, state, isShell);
     return upstream;
+  }
+
+  /** The names that `ls` prints. Those in a folder also count with the folder, for `config/{}`. */
+  private async list(args: readonly Arg[], state: ShellState): Promise<string[]> {
+    const options = args.filter(({ text }) => text.startsWith("-")).map(({ text }) => text);
+    const isAll = options.some((option) => /^-[^-]*[aAf]|^--(?:all|almost-all)$/.test(option));
+    const given = args.filter(({ text }) => !text.startsWith("-")).flatMap(filesOf);
+    const names: string[] = [];
+    for (const path of given.length > 0 ? given : ["."]) {
+      names.push(path);
+      for (const folder of this.resolveAll(path, state)) {
+        for (const entry of await readdir(folder).catch(() => [])) {
+          if (isAll || !entry.startsWith(".")) names.push(entry, join(path, entry));
+        }
+      }
+    }
+    if (names.length > EXPANSION_LIMIT) throw new TooManyFilesError();
+    return [...new Set(names)];
+  }
+
+  /** Refuses when Git would print the changes of a secret file. */
+  private async checkChanges(folder: string, args: readonly string[]): Promise<void> {
+    const root = repositoryOf(folder);
+    for (const name of await changedFiles(folder, args)) {
+      if (isDotenvPath(name) || (await secretAt(join(root, name), this.home))) {
+        throw new Refused({ kind: "file", file: name });
+      }
+    }
   }
 
   private changeFolder(name: string, args: readonly Arg[], state: ShellState): void {
@@ -291,6 +407,8 @@ class ShellCheck {
     if (search.namesOnly) {
       return search.recursive && isRead ? this.reached(search, operands, state) : [];
     }
+    for (const text of search.patternFiles ?? [])
+      await this.checkRead({ text, matches: null }, state);
     for (const operand of operands) await this.checkRead(operand, state);
     if (search.recursive) this.refuseSearch(await this.reached(search, operands, state), search);
     return upstream;

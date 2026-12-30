@@ -85,6 +85,7 @@ With `lease`, the command doesn't get the password in `DATABASE_URL`. Relic crea
   -- Then give fono_app the rights the command needs.
   ```
 
+- Don't use the URL of a superuser. Relic accepts it, but the command can then create a superuser of its own, which stays after the lease ends.
 - Your computer needs `psql`. The server needs SCRAM passwords and a TLS certificate that your system trusts. Use the direct address of the database, not a connection pooler.
 
 If the connection drops or your computer stops, the role expires on its own and the next run with a lease for that database drops it. A connection that is still open when the lease ends stays open until the command or the server closes it. When a role can't be dropped, the result has `"leaseDropped": false`.
@@ -164,7 +165,7 @@ The hook stops known reads. It isn't a sandbox. These still get through:
 - A script or program that opens the file itself, such as `node read.js`, `npm test`, or a script in a here-document.
 - Copying or packing a whole folder, such as `cp -r config /tmp` or `tar cf - config`.
 - Other tools that search or list files, such as `fd -x` and `Get-ChildItem -Recurse`, and file names that come from a list on the disk.
-- Older versions of a file in Git's history, such as `git log -p`, unless the command names the file.
+- Older versions of a file in Git's history, such as `git log -p`, unless the command names the file. The hook checks the files in `git diff`, `git show` and `git stash show -p`.
 - Secret files in `node_modules`, `.git`, `target` and virtual environments, and links to other folders. A search doesn't check these.
 - A file whose name and content don't look like a secret, such as `config.yml` with a password in it. Run `relic scan --agents` to see which files the hook knows.
 - Tools other than Read, Edit, Grep, Bash and PowerShell, such as other MCP servers.

@@ -18,6 +18,8 @@ export interface Search {
   operands: number[];
   /** Whether it goes into folders. Without operands it then searches the current one. */
   recursive: boolean;
+  /** Files that the patterns come from. */
+  patternFiles?: string[];
   /** It prints the names of files, not their content. */
   namesOnly?: boolean;
   reaches(file: SearchCandidate): Promise<boolean>;
@@ -113,6 +115,9 @@ function readOptions(
 const has = (options: readonly Option[], ...names: string[]) =>
   options.some(({ name }) => names.includes(name));
 
+const patternFiles = (options: readonly Option[]) =>
+  options.filter(({ name }) => name === "-f" || name === "--file").map(({ value }) => value);
+
 const GIVES_PATTERN = ["-e", "-f", "--regexp", "--file"];
 
 const GREP_VALUES = {
@@ -147,6 +152,7 @@ function readGrep(program: string, args: readonly string[]): Search {
   const follows = has(options, "-R", "--dereference-recursive");
   return {
     operands: has(options, ...GIVES_PATTERN) ? operands : operands.slice(1),
+    patternFiles: patternFiles(options),
     recursive:
       program === "rgrep" ||
       follows ||
@@ -283,6 +289,7 @@ function readRipgrep(args: readonly string[], config: readonly string[], piped: 
   };
   return {
     operands: files,
+    patternFiles: patternFiles(options),
     // Without a path, it reads what is piped into it.
     recursive:
       (files.length > 0 || !piped || namesOnly) &&
@@ -352,6 +359,7 @@ function readGitGrep(args: readonly string[]): Search {
   const excluded = all.filter((spec) => spec.excludes);
   const anyFile = has(options, "--no-index", "--no-exclude-standard");
   return {
+    patternFiles: options.filter(({ name }) => name === "-f").map(({ value }) => value),
     // The rest can also be a commit, which no folder has the name of.
     operands: all.filter((spec) => !spec.isGlob).map((spec) => spec.index),
     recursive: true,
