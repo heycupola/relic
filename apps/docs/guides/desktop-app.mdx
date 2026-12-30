@@ -285,7 +285,7 @@ These work in the window:
 
 ## Approve agent requests
 
-When an AI agent asks [`relic mcp`](/development/mcp) to run a command that needs approval, the request appears in a Relic panel. It shows the exact command, working directory, environment, and key names. Choose **Allow once**, **Allow for session**, or **Deny**. Allowing always asks for Touch ID or your Mac password first, and the agent never sees the decision step.
+When an AI agent asks [`relic mcp`](/development/mcp) to run a command that needs approval, the request appears in a Relic panel. It shows the exact command, working directory, environment, and key names, and the [database lease and output setting](/guides/coding-agents#limit-what-a-command-gets) if the project's policy has them. Choose **Allow once**, **Allow for session**, or **Deny**. Allowing always asks for Touch ID or your Mac password first, and the agent never sees the decision step.
 
 <Frame caption="An agent asked to run a migration against production. Nothing is decrypted until you allow it.">
   <img className="block dark:hidden" src="/assets/desktop-approval-light.png" alt="Approval panel showing the command, key names, and environment" />

@@ -8,6 +8,8 @@ func sampleRequest(
     cwd: String = "/work/app",
     keyNames: [String]? = ["API_KEY", "DATABASE_URL"],
     keys: [String]? = nil,
+    lease: String? = nil,
+    output: String? = nil,
     folder: String? = "db",
     allowSession: Bool = true,
     timeoutMs: Double = 5_000
@@ -24,6 +26,8 @@ func sampleRequest(
         timeoutSeconds: 120,
         keyNames: keyNames,
         keys: keys,
+        lease: lease,
+        output: output,
         allowSession: allowSession,
         sessionTtlMs: 900_000,
         timeoutMs: timeoutMs
@@ -139,7 +143,7 @@ struct ApprovalProtocolTests {
         let reviewed = sampleRequest(keys: ["API_KEY", "np\u{200B}m"], folder: nil)
         #expect(try reviewed.validated() == reviewed)
         #expect(ApprovalDisplay.folderText(reviewed) == "(root)")
-        #expect(ApprovalDisplay.reviewedRunLines(reviewed) == [
+        #expect(ApprovalDisplay.runLines(reviewed) == [
             #"Only these keys: "API_KEY", "np\u{200B}m""#,
             "MCP result: exit status only. Command output is discarded.",
         ])
@@ -147,9 +151,39 @@ struct ApprovalProtocolTests {
 
         let other = sampleRequest(folder: nil)
         #expect(ApprovalDisplay.folderText(other) == "(all)")
-        #expect(ApprovalDisplay.reviewedRunLines(other).isEmpty)
+        #expect(ApprovalDisplay.runLines(other).isEmpty)
         #expect(!ApprovalDisplay.hasEscapedCharacters(in: other))
         #expect(ApprovalDisplay.folderText(sampleRequest(keys: ["A"])) == "\"db\"")
+    }
+
+    @Test func theLeaseAndTheOutputShowAndNeedVersion3() throws {
+        let leased = sampleRequest(keys: ["DATABASE_URL"], lease: "15m", output: "redacted-tail")
+        let lines = ApprovalDisplay.runLines(leased)
+        #expect(lines.count == 3)
+        #expect(lines[1].hasPrefix("Database lease: 15m. "))
+        #expect(lines[2].hasPrefix("MCP result: If the command fails, the agent gets the last 40 lines"))
+        #expect(ApprovalDisplay.runLines(sampleRequest(lease: "1h")).count == 1)
+
+        func wire(_ version: Int, _ request: ApprovalPromptRequest) -> ApprovalWireRequest {
+            ApprovalWireRequest(v: version, type: "approval", id: "abc", token: "t", request: request)
+        }
+        #expect(try wire(3, leased).validated(token: "t") == leased)
+        for wrong in [wire(1, leased), wire(2, leased), wire(3, sampleRequest())] {
+            #expect(throws: ApprovalProtocolError.invalidMessage) { try wrong.validated(token: "t") }
+        }
+        for lease in ["", "m", "15", "0m", "2d", "25h", "1.5h", "15M", "1000000s"] {
+            #expect(throws: ApprovalProtocolError.invalidRequest("lease")) { try sampleRequest(lease: lease).validated() }
+        }
+        #expect(throws: ApprovalProtocolError.invalidRequest("output")) { try sampleRequest(output: "all").validated() }
+
+        let response = ApprovalWireResponse(id: "abc", decision: .allowOnce, token: "t", version: 3)
+        #expect(response.v == 3)
+        #expect(response.mac == ApprovalCrypto.mac(token: "t", id: "abc", decision: "allow-once", version: 3))
+        // The same value as in apps/cli/mcp/desktop-approval.test.ts.
+        let token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        #expect(ApprovalCrypto.mac(token: token, id: "abc", decision: "allow-once", version: 3)
+            == "9978dbb5323489849f203d02e1eece0c730406af0cefad985c6c0626b955a2a8")
+        #expect(response.mac != ApprovalCrypto.mac(token: "t", id: "abc", decision: "allow-once"))
     }
 
     @Test func theReviewedKeysAreOptionalAndBounded() throws {

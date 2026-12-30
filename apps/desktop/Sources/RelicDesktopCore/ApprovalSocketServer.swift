@@ -72,7 +72,7 @@ public final class ApprovalResponder: @unchecked Sendable {
 /// current user, the socket lives inside it, and a random per-launch token authenticates
 /// clients and signs every decision.
 ///
-/// It takes two messages. An `approval` (version 1) goes to the handler, which asks a person. A `consent`
+/// It takes two messages. An `approval` (version 1, or 3 with settings) goes to the handler, which asks a person. A `consent`
 /// (version 2) is answered at once from the tickets, and never brings anything on screen.
 public final class ApprovalSocketServer: @unchecked Sendable {
     public struct Configuration: Sendable {
@@ -437,7 +437,8 @@ public final class ApprovalSocketServer: @unchecked Sendable {
         guard let line = readRequestLine(fd), let head = try? JSONDecoder().decode(MessageHead.self, from: line)
         else { return }
         switch (head.v, head.type) {
-        case (ApprovalProtocol.version, "approval"): answerApproval(fd, line)
+        case (ApprovalProtocol.version, "approval"), (ApprovalProtocol.settingsVersion, "approval"):
+            answerApproval(fd, line)
         case (ConsentProtocol.version, ConsentProtocol.requestType): answerConsent(fd, line)
         default: return
         }
@@ -462,7 +463,7 @@ public final class ApprovalSocketServer: @unchecked Sendable {
             // Do not give a caller without the token any response at all.
             return
         } catch {
-            sendLine(ApprovalWireResponse(id: wire.id, decision: .invalid, token: expectedToken), to: fd)
+            sendLine(ApprovalWireResponse(id: wire.id, decision: .invalid, token: expectedToken, version: wire.v), to: fd)
             return
         }
 
@@ -488,7 +489,7 @@ public final class ApprovalSocketServer: @unchecked Sendable {
             }
         }
         guard let decision else { return }
-        sendLine(ApprovalWireResponse(id: wire.id, decision: decision, token: expectedToken), to: fd)
+        sendLine(ApprovalWireResponse(id: wire.id, decision: decision, token: expectedToken, version: wire.v), to: fd)
     }
 
     private func answerConsent(_ fd: Int32, _ line: Data) {

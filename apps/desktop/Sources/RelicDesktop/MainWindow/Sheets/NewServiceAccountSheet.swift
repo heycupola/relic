@@ -114,7 +114,7 @@ struct NewServiceAccountSheet: View {
             }
             TextField(
                 "Repository", text: $repository,
-                prompt: Text(verbatim: origin == .gitLab ? "group/project" : "acme/shop-api")
+                prompt: Text(verbatim: origin == .gitLab ? "group/project" : "cupola/fono")
             )
             .font(RelicTheme.monoDataFont)
             .autocorrectionDisabled()

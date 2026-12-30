@@ -198,8 +198,8 @@ struct ApprovalView: View {
                     .multilineTextAlignment(.trailing)
                     .fixedSize(horizontal: false, vertical: true)
             }
-            // A reviewed run gets fewer keys than the place holds, and says what the agent sees of it.
-            ForEach(ApprovalDisplay.reviewedRunLines(request), id: \.self) { line in
+            // A reviewed run gets fewer keys than the place holds. The rest is what the policy adds.
+            ForEach(ApprovalDisplay.runLines(request), id: \.self) { line in
                 Text(verbatim: line)
                     .font(RelicTheme.monoDataFont)
                     .textSelection(.enabled)
