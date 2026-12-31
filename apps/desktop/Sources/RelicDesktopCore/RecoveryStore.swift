@@ -178,6 +178,11 @@ public final class RecoveryStore {
         }
     }
 
+    /// Asks nothing: a denied device gets nothing, and can ask again.
+    public func deny(_ device: WaitingDevice) async throws {
+        try await look { try await $0.denyDevice(id: device.id) }
+    }
+
     // MARK: Running
 
     private func look<Output: Sendable>(

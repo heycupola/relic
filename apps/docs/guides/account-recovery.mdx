@@ -87,7 +87,7 @@ relic recovery check
 
 ### Replace or remove it
 
-If somebody may have seen the code, replace it in the same places. `relic recovery remove` deletes it without a new one.
+If somebody may have seen the code, replace it in the same places. To delete it without a new one, use the same screens or `relic recovery remove`.
 
 If you suspect that somebody already used the code, that isn't enough, because they may have kept your key. See [When a key may be stolen](#when-a-key-may-be-stolen).
 
@@ -135,7 +135,7 @@ relic device approve
 
 The new device needs a [keychain](/configuration/security#where-it-is-stored), and keeps your key in it. A browser can't be unlocked this way: it needs your master password, recovery code, or passkey.
 
-The request expires after 10 minutes. `relic device list` shows the ones that wait, and `relic device deny <id>` refuses one.
+The request expires after 10 minutes. `relic device list` shows the ones that wait, and `relic device deny <id>` refuses one. You can also refuse it on the website, in the TUI, or with **Deny** in the Mac app's **Approve Another Device…** sheet.
 
 ### Why the code matters
 

@@ -91,6 +91,8 @@ struct RecoveryDocumentTests {
         #expect(try RecoveryArguments.approve(code: "7KQ2-9XHT-4BDM", .desktop)
             == ["device", "approve", "--json", "--desktop", "--stdin", "--", "7KQ2-9XHT-4BDM"])
         #expect(throws: VaultError.deviceCodeMismatch) { try RecoveryArguments.approve(code: "--json", .review) }
+        #expect(try RecoveryArguments.deny(id: "req_1") == ["device", "deny", "--json", "--", "req_1"])
+        #expect(throws: VaultError.self) { try RecoveryArguments.deny(id: "req 1") }
     }
 
     @Test func theSheetNamesTheAccountOnlyWhenItIsKnown() {
@@ -178,6 +180,18 @@ struct RecoveryClientTests {
             await #expect(throws: error) {
                 _ = try await RecoveryClientTests.asking(refusal(code, "None waits.")).reviewDevice(withCode: "7KQ2-9XHT-4BDM")
             }
+        }
+    }
+
+    @Test func deniesAWaitingDevice() async throws {
+        let runner = MockRunner { _ in result(#"{"status":"denied"}"#) }
+        try await client(runner: runner).denyDevice(id: "req_1")
+        #expect(runner.requests.map(\.arguments) == [["device", "deny", "--json", "--", "req_1"]])
+        await #expect(throws: VaultError.notFound(.request, detail: "None waits.")) {
+            try await RecoveryClientTests.asking(refusal("request_not_found", "None waits.")).denyDevice(id: "req_1")
+        }
+        await #expect(throws: VaultError.outcomeUnknown) {
+            try await RecoveryClientTests.asking(result(#"{"status":"approved"}"#)).denyDevice(id: "req_1")
         }
     }
 
@@ -374,6 +388,8 @@ private actor MockRecoveryClient: RecoveryClient {
     }
 
     func approveDevice(_ reviewed: ConsentAction.DeviceApprove) async throws { try call("approve \(reviewed.code)") }
+
+    func denyDevice(id: String) async throws { try call("deny \(id)") }
 }
 
 @MainActor
@@ -483,6 +499,17 @@ struct RecoveryStoreTests {
         try await setup.store.approve(approval)
         #expect(prompt.calls == 1)
         #expect(await setup.client.calls.last == "approve 7KQ2-9XHT-4BDM")
+    }
+
+    @Test func deniesWithoutAsking() async throws {
+        let prompt = MockAuthenticator()
+        let setup = await Setup(prompt)
+        let device = try #require(try await setup.store.waitingDevices().first)
+        try await setup.store.deny(device)
+        #expect(prompt.calls == 0)
+        #expect(await setup.client.calls.last == "deny req_1")
+        setup.vault.lock()
+        await #expect(throws: VaultError.locked) { try await setup.store.deny(device) }
     }
 
     @Test func aLockWhileItAsksSendsNothing() async {

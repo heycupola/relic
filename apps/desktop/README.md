@@ -128,7 +128,8 @@ its commands and stores none of them.
 - **Recovery Code…** creates the code or replaces it, and shows it once with **Copy**,
   **Save…** and **Print…**. Settings says whether there is one, and can check and remove it.
 - **Approve Another Device…** takes the code that a waiting device or browser shows, names the
-  device, and gives it your key after Touch ID or your login password.
+  device, and gives it your key after Touch ID or your login password. **Deny** refuses a waiting
+  device and asks nothing.
 - These three, **Allowed Emails…**, **Environment Shares…** and **Sign Out…** are in the
   **Relic Desktop** menu and in the menu of the account at the bottom of the sidebar.
   Signing out signs `relic` out in Terminal too.

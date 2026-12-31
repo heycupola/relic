@@ -10,13 +10,14 @@ struct ApproveDeviceSheet: View {
     let environment: AppEnvironment
 
     @State private var typed = ""
-    /// The names of the devices that wait. Nil until the CLI has said them.
-    @State private var waiting: [String]?
+    /// The devices that wait. Nil until the CLI has said them.
+    @State private var waiting: [WaitingDevice]?
     /// The device with the typed code. Set for the second step.
     @State private var approval: RecoveryStore.DeviceApproval?
     @State private var failure: VaultError?
     @State private var isChecking = false
     @State private var isApproving = false
+    @State private var isDenying = false
     @FocusState private var isFocused: Bool
 
     private var recovery: RecoveryStore { environment.recovery }
@@ -39,10 +40,13 @@ struct ApproveDeviceSheet: View {
                     .focused($isFocused)
                     .disabled(isChecking)
                 LabeledContent("Waiting now") {
-                    Text(verbatim: waitingText)
-                        .lineLimit(1)
-                        .truncationMode(.tail)
-                        .help(waitingText)
+                    HStack(spacing: 8) {
+                        Text(verbatim: waitingText)
+                            .lineLimit(1)
+                            .truncationMode(.tail)
+                            .help(waitingText)
+                        denyMenu
+                    }
                 }
             }
         }
@@ -60,7 +64,18 @@ struct ApproveDeviceSheet: View {
     /// Empty while it isn't known, at the height of a name.
     private var waitingText: String {
         guard let waiting else { return " " }
-        return waiting.isEmpty ? "None" : waiting.joined(separator: ", ")
+        return waiting.isEmpty ? "None" : waiting.map(\.name).joined(separator: ", ")
+    }
+
+    /// Takes its place from the start, so that the names don't move when they arrive.
+    private var denyMenu: some View {
+        Menu("Deny") {
+            ForEach(waiting ?? []) { device in
+                Button { deny(device) } label: { Text(verbatim: device.name) }
+            }
+        }
+        .fixedSize()
+        .disabled((waiting ?? []).isEmpty || isChecking || isDenying || !environment.isSessionFree)
     }
 
     @ViewBuilder
@@ -135,15 +150,36 @@ struct ApproveDeviceSheet: View {
         let recovery = recovery
         let result = await environment.actions.look { try await recovery.waitingDevices() }
         switch result {
-        case .success(let devices)?: waiting = devices.map(\.name)
+        case .success(let devices)?: waiting = devices
         case .failure(.unsupportedCLI)?: failure = .unsupportedCLI
         case .failure?, nil: break
         }
     }
 
+    private func deny(_ device: WaitingDevice) {
+        guard !isDenying, !isChecking, environment.isSessionFree else { return }
+        let recovery = recovery
+        isDenying = true
+        failure = nil
+        Task {
+            let result = await environment.actions.look { try await recovery.deny(device) }
+            isDenying = false
+            guard environment.router.sheet == .approveDevice else { return }
+            switch result {
+            case .success?:
+                environment.feedback.showToast("Denied \(device.name)")
+            case .failure(let error)?:
+                failure = error
+            case nil:
+                return
+            }
+            await loadWaiting()
+        }
+    }
+
     /// Changes nothing and asks nothing.
     private func review() {
-        guard approval == nil, !isChecking, environment.isSessionFree,
+        guard approval == nil, !isChecking, !isDenying, environment.isSessionFree,
               let code = DeviceCode.normalized(typed) else { return }
         let recovery = recovery
         isChecking = true

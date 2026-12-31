@@ -49,6 +49,8 @@ public protocol RecoveryClient: Sendable {
     func reviewDevice(withCode code: String) async throws -> ConsentAction.DeviceApprove
     /// Gives the device the account's key.
     func approveDevice(_ reviewed: ConsentAction.DeviceApprove) async throws
+    /// Ends the request of a device from `waitingDevices`. It gets nothing.
+    func denyDevice(id: String) async throws
 }
 
 /// The code that another device shows: 12 characters without I, L, O and U, in three groups.
@@ -131,6 +133,11 @@ enum RecoveryArguments {
     static func approve(code: String, _ mode: ConsentMode) throws(VaultError) -> [String] {
         guard let code = DeviceCode.normalized(code) else { throw .deviceCodeMismatch }
         return ["device", "approve", "--json"] + mode.options + ["--", code]
+    }
+
+    static func deny(id: String) throws(VaultError) -> [String] {
+        guard VaultListDecoder.isReference(id) else { throw .invalidInput("This device can’t be denied here.") }
+        return ["device", "deny", "--json", "--", id]
     }
 }
 
@@ -268,5 +275,15 @@ extension RelicCLIClient: RecoveryClient {
                                          for: .deviceApprove(reviewed), timeout: limits.timeout(requests: 4),
                                          outputLimit: limits.changeOutputLimit)
         guard try changeReport(result).status == "approved" else { throw VaultError.outcomeUnknown }
+    }
+
+    public func denyDevice(id: String) async throws {
+        let arguments = try RecoveryArguments.deny(id: id)
+        let result = try await started {
+            try await execute(arguments: arguments, input: nil, timeout: limits.timeout(requests: 2),
+                              outputLimit: limits.changeOutputLimit)
+        }
+        try requireChange(result)
+        guard try changeReport(result).status == "denied" else { throw VaultError.outcomeUnknown }
     }
 }
