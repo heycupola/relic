@@ -1,13 +1,15 @@
 import { type Infer, v } from "convex/values";
 import { components } from "./_generated/api";
-import type { MutationCtx } from "./_generated/server";
-import { createError, ErrorCode } from "./lib/errors";
+import { findUser, insertActionLog } from "./lib/data";
+import { createError, ErrorCode, keysChangedError } from "./lib/errors";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import { checkRateLimit } from "./lib/rateLimit";
-import { ErrorSeverity, type ProtectedMutationCtx } from "./lib/types";
+import { EmailKind, ErrorSeverity, type ProtectedMutationCtx } from "./lib/types";
+import { DEFAULT_PASSKEY_NAME, findOwnPasskey } from "./lib/unlockMethods";
 import { unlockMethodKind } from "./lib/unlockSchema";
 
-const MAX_UNLOCK_METHODS = 20;
+const MAX_PASSKEYS = 20;
 const MAX_CREDENTIAL_ID_LENGTH = 1400;
 /** 16 bytes, and the PKCS8 form of an RSA-2048 key with IV and tag, both as base64. */
 const SALT = /^[A-Za-z0-9+/]{22}==$/;
@@ -36,23 +38,19 @@ async function assertCurrentCopy(
     invalid("The encrypted key has an unexpected format.");
   }
   const user = await ctx.runQuery(components.betterAuth.user.loadUserById, { userId: ctx.userId });
-  if (!user.publicKey || user.publicKey !== copy.publicKey) {
-    createError({
-      code: ErrorCode.INVALID_OPERATION,
-      message: "The encryption keys of this account changed. Reload and try again.",
-      severity: ErrorSeverity.Medium,
-    });
-  }
+  if (!user.publicKey || user.publicKey !== copy.publicKey) keysChangedError();
 }
 
-/** Deletes every copy of an account: they all open a private key that is no longer in use. */
-export async function deleteUnlockMethods(ctx: MutationCtx, userId: string): Promise<number> {
-  const rows = await ctx.db
-    .query("unlockMethod")
-    .withIndex("by_user", (q) => q.eq("userId", userId))
-    .collect();
-  for (const row of rows) await ctx.db.delete(row._id);
-  return rows.length;
+async function notifyRecoveryCodeChanged(
+  ctx: ProtectedMutationCtx,
+  change: "created" | "replaced" | "removed",
+): Promise<void> {
+  await insertActionLog(ctx, { userId: ctx.userId, action: `user.recovery_code_${change}` });
+  await queueEmail(ctx, await findUser(ctx, ctx.userId), {
+    kind: EmailKind.RecoveryCodeChanged,
+    change,
+    at: Date.now(),
+  });
 }
 
 /** The ways to open the account's private key besides its password, with their encrypted copies. */
@@ -73,7 +71,7 @@ export const list = protectedQuery({
     const rows = await ctx.db
       .query("unlockMethod")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
-      .take(MAX_UNLOCK_METHODS);
+      .take(MAX_PASSKEYS + 1);
     return rows.map(({ _id, _creationTime, userId: _userId, ...row }) => ({ id: _id, ...row }));
   },
 });
@@ -99,7 +97,9 @@ export const saveRecoveryCode = protectedMutation({
       wrappedPrivateKey: args.wrappedPrivateKey,
       createdAt: Date.now(),
     });
-    return { id, replaced: older.length > 0 };
+    const replaced = older.length > 0;
+    await notifyRecoveryCodeChanged(ctx, replaced ? "replaced" : "created");
+    return { id, replaced };
   },
 });
 
@@ -113,13 +113,16 @@ export const savePasskey = protectedMutation({
       invalid("The passkey has an unexpected format.");
     }
     await assertCurrentCopy(ctx, args);
+    const passkey = await findOwnPasskey(ctx, ctx.userId, args.credentialId);
+    if (!passkey) return invalid("This passkey isn't in your account. Add it first.");
     const rows = await ctx.db
       .query("unlockMethod")
       .withIndex("by_user", (q) => q.eq("userId", ctx.userId))
       .collect();
     const older = rows.filter((row) => row.credentialId === args.credentialId);
-    if (rows.length - older.length >= MAX_UNLOCK_METHODS) {
-      invalid(`An account can have at most ${MAX_UNLOCK_METHODS} of these. Remove one first.`);
+    const others = rows.filter((row) => row.kind === "passkey").length - older.length;
+    if (others >= MAX_PASSKEYS) {
+      invalid(`At most ${MAX_PASSKEYS} passkeys can open your secrets. Remove one first.`);
     }
     for (const row of older) await ctx.db.delete(row._id);
     const id = await ctx.db.insert("unlockMethod", {
@@ -130,6 +133,16 @@ export const savePasskey = protectedMutation({
       wrappedPrivateKey: args.wrappedPrivateKey,
       credentialId: args.credentialId,
       createdAt: Date.now(),
+    });
+    await insertActionLog(ctx, {
+      userId: ctx.userId,
+      action: "user.passkey_unlock_added",
+      metadata: { passkeyName: passkey.name },
+    });
+    await queueEmail(ctx, await findUser(ctx, ctx.userId), {
+      kind: EmailKind.PasskeyUnlockAdded,
+      name: passkey.name,
+      at: Date.now(),
     });
     return { id };
   },
@@ -144,11 +157,21 @@ export const remove = protectedMutation({
     if (!row || row.userId !== ctx.userId) {
       createError({
         code: ErrorCode.INVALID_ARGUMENTS,
-        message: "This way to unlock is already gone. Reload to see the current ones.",
+        message: "This was already removed. Reload to see what is left.",
         severity: ErrorSeverity.Low,
       });
     }
     await ctx.db.delete(row._id);
+    if (row.kind === "recovery_code") {
+      await notifyRecoveryCodeChanged(ctx, "removed");
+    } else {
+      const passkey = await findOwnPasskey(ctx, ctx.userId, row.credentialId ?? "");
+      await insertActionLog(ctx, {
+        userId: ctx.userId,
+        action: "user.passkey_unlock_removed",
+        metadata: { passkeyName: passkey?.name ?? DEFAULT_PASSKEY_NAME },
+      });
+    }
     return { success: true };
   },
 });

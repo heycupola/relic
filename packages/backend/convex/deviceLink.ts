@@ -1,9 +1,12 @@
 import { v } from "convex/values";
+import { internal } from "./_generated/api";
 import { internalMutation } from "./_generated/server";
+import { findUser, insertActionLog, loadUser } from "./lib/data";
 import { createError, ErrorCode, notFoundError } from "./lib/errors";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
+import { queueEmail } from "./lib/notify";
 import { checkRateLimit } from "./lib/rateLimit";
-import { ErrorSeverity, type ProtectedMutationCtx } from "./lib/types";
+import { EmailKind, ErrorSeverity, type ProtectedMutationCtx } from "./lib/types";
 import { deviceLinkStatus } from "./lib/unlockSchema";
 import type { Doc, Id } from "./_generated/dataModel";
 
@@ -31,10 +34,17 @@ export const request = protectedMutation({
   handler: async (ctx, args) => {
     await checkRateLimit(ctx, "write");
     if (!REQUEST_PUBLIC_KEY.test(args.publicKey)) invalid("The device key is not valid.");
-    const deviceName = args.deviceName
-      .replace(/[\p{Cc}\p{Cf}]/gu, "")
-      .trim()
-      .slice(0, MAX_DEVICE_NAME_LENGTH);
+    if (!(await loadUser(ctx, ctx.userId)).publicKey) {
+      createError({
+        code: ErrorCode.INVALID_OPERATION,
+        message: "This account has no encryption keys yet, so no other device has them.",
+        severity: ErrorSeverity.Low,
+      });
+    }
+    // By code point: half of a surrogate pair is not a string that Convex can store.
+    const deviceName = [...args.deviceName.replace(/[\p{Cc}\p{Cf}]/gu, "").trim()]
+      .slice(0, MAX_DEVICE_NAME_LENGTH)
+      .join("");
     const now = Date.now();
     const rows = await ctx.db
       .query("deviceLink")
@@ -57,6 +67,9 @@ export const request = protectedMutation({
       createdAt: now,
       expiresAt,
     });
+    // The queries below compare with the clock, which doesn't refresh a cached result. The deletion
+    // does, so an answer can't be read after its time.
+    await ctx.scheduler.runAt(expiresAt, internal.deviceLink._expire, { id });
     return { id, expiresAt };
   },
 });
@@ -134,6 +147,16 @@ export const approve = protectedMutation({
     }
     const row = await loadPending(ctx, args.id);
     await ctx.db.patch(row._id, { status: "approved", sealedPrivateKey: args.sealedPrivateKey });
+    await insertActionLog(ctx, {
+      userId: ctx.userId,
+      action: "user.device_unlocked",
+      metadata: { deviceName: row.deviceName },
+    });
+    await queueEmail(ctx, await findUser(ctx, ctx.userId), {
+      kind: EmailKind.DeviceUnlocked,
+      deviceName: row.deviceName,
+      at: Date.now(),
+    });
     return { success: true };
   },
 });
@@ -154,12 +177,23 @@ export const finish = protectedMutation({
   args: { id: v.id("deviceLink") },
   returns: v.object({ success: v.boolean() }),
   handler: async (ctx, args) => {
+    await checkRateLimit(ctx, "write");
     const row = await ctx.db.get(args.id);
     if (row && row.userId === ctx.userId) await ctx.db.delete(row._id);
     return { success: true };
   },
 });
 
+export const _expire = internalMutation({
+  args: { id: v.id("deviceLink") },
+  returns: v.null(),
+  handler: async (ctx, { id }) => {
+    if (await ctx.db.get(id)) await ctx.db.delete(id);
+    return null;
+  },
+});
+
+/** A safety net for `_expire`. */
 export const _purgeExpired = internalMutation({
   args: {},
   returns: v.object({ deleted: v.number() }),
@@ -169,6 +203,9 @@ export const _purgeExpired = internalMutation({
       .withIndex("by_expiresAt", (q) => q.lte("expiresAt", Date.now()))
       .take(PURGE_BATCH);
     for (const row of rows) await ctx.db.delete(row._id);
+    if (rows.length === PURGE_BATCH) {
+      await ctx.scheduler.runAfter(0, internal.deviceLink._purgeExpired, {});
+    }
     return { deleted: rows.length };
   },
 });

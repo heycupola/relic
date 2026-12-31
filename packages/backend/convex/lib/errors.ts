@@ -164,6 +164,15 @@ export function notFoundError(
   });
 }
 
+/** A client that holds an old key must not write with it after a rotation. */
+export function keysChangedError(): never {
+  createError({
+    code: ErrorCode.INVALID_OPERATION,
+    message: "The encryption keys of this account changed. Reload and try again.",
+    severity: ErrorSeverity.Medium,
+  });
+}
+
 export function permissionError(
   action?: string,
   severity: ErrorSeverity = ErrorSeverity.High,

@@ -3,6 +3,9 @@ import { v } from "convex/values";
 
 export const unlockMethodKind = v.union(v.literal("recovery_code"), v.literal("passkey"));
 
+/** What opened the private key when a password was set without the old one. */
+export const passwordResetSource = v.union(unlockMethodKind, v.literal("device"));
+
 export const deviceLinkStatus = v.union(
   v.literal("pending"),
   v.literal("approved"),

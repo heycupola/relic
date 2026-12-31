@@ -23,25 +23,27 @@ Enums: `ApiKeyScope`, `EmailKind`, `ErrorSeverity`, `SecretValueType`.
 
 ## Schema
 
-| Table                        | Description                                         |
-| ---------------------------- | --------------------------------------------------- |
-| `project`                    | Projects with encrypted key, archive status, owner  |
-| `projectShare`               | Project sharing (encrypted key and role per person) |
-| `organizationPlan`           | Organizations that may own projects                 |
-| `environment`                | Environments per project (dev, staging, production) |
-| `folder`                     | Folders within environments                         |
-| `secret`                     | Encrypted secrets with scope, tags, soft delete     |
-| `secretHistory`              | Previous encrypted secret versions                  |
-| `rotationDigestSubscription` | Rotation digest preferences                         |
-| `emailNotice`                | One-time email reminders that were already sent     |
-| `keyRotation`                | Key rotation audit records                          |
-| `actionLog`                  | Full audit trail for all actions                    |
-| `apiKey`                     | Hashed API keys with scopes and expiration          |
-| `serviceAccount`             | CI/CD service accounts with OIDC policies           |
-| `onboarding`                 | User onboarding data (source, team size)            |
-| `processedWebhook`           | Webhook idempotency records                         |
-| `billingSync`                | Pending Autumn usage sync per user                  |
-| `deletedAccount`             | Anonymized records of deleted accounts              |
+| Table                        | Description                                                |
+| ---------------------------- | ---------------------------------------------------------- |
+| `project`                    | Projects with encrypted key, archive status, owner         |
+| `projectShare`               | Project sharing (encrypted key and role per person)        |
+| `organizationPlan`           | Organizations that may own projects                        |
+| `environment`                | Environments per project (dev, staging, production)        |
+| `folder`                     | Folders within environments                                |
+| `secret`                     | Encrypted secrets with scope, tags, soft delete            |
+| `secretHistory`              | Previous encrypted secret versions                         |
+| `rotationDigestSubscription` | Rotation digest preferences                                |
+| `emailNotice`                | One-time email reminders that were already sent            |
+| `keyRotation`                | Key rotation audit records                                 |
+| `actionLog`                  | Full audit trail for all actions                           |
+| `apiKey`                     | Hashed API keys with scopes and expiration                 |
+| `serviceAccount`             | CI/CD service accounts with OIDC policies                  |
+| `onboarding`                 | User onboarding data (source, team size)                   |
+| `processedWebhook`           | Webhook idempotency records                                |
+| `billingSync`                | Pending Autumn usage sync per user                         |
+| `deletedAccount`             | Anonymized records of deleted accounts                     |
+| `unlockMethod`               | Copies of the private key for a recovery code or a passkey |
+| `deviceLink`                 | Ten-minute requests of a device for the private key        |
 
 ## HTTP Routes
 
@@ -68,7 +70,9 @@ Better Auth registers the remaining `/api/auth/*` routes in the default Convex r
 | `user.ts`                | Current user, checkout/portal links, account deletion, cron emails                                                |
 | `billing.ts`             | Plan refresh from Autumn, usage sync, billing overview                                                            |
 | `organizationBilling.ts` | Team checkout, billing portal, member count sync and cancellation                                                 |
-| `userKey.ts`             | Encryption key storage and rotation                                                                               |
+| `userKey.ts`             | Encryption key storage, rotation and password changes                                                             |
+| `unlockMethod.ts`        | Recovery code and passkeys that open the private key                                                              |
+| `deviceLink.ts`          | A signed-in device gets the private key from another one                                                          |
 | `project.ts`             | Project CRUD, archive/unarchive, plan-gated creation                                                              |
 | `projectShare.ts`        | Collaborator sharing, revocation, atomic key rotation                                                             |
 | `organizationProject.ts` | Organization projects, members waiting for a key, turning an organization's plan on or off                        |
@@ -97,21 +101,22 @@ Better Auth registers the remaining `/api/auth/*` routes in the default Convex r
 
 ## Lib
 
-| Module          | Description                                              |
-| --------------- | -------------------------------------------------------- |
-| `plans.ts`      | Plan limits, add-on prices, grace period and access math |
-| `autumn.ts`     | Thin Autumn SDK wrapper (the only module that calls it)  |
-| `data.ts`       | Shared database loaders                                  |
-| `middleware.ts` | Authenticated query/mutation/action builders             |
-| `access.ts`     | Permission and ownership checks                          |
-| `types.ts`      | Shared types, enums, constants                           |
-| `errors.ts`     | Error formatting and HTTP error responses                |
-| `crypto.ts`     | API key and service token generation and hashing         |
-| `oidc.ts`       | OIDC token validation for service accounts               |
-| `svix.ts`       | Webhook signature verification                           |
-| `rateLimit.ts`  | Rate limit definitions                                   |
-| `site.ts`       | Site URL resolution                                      |
-| `logger.ts`     | Structured logging                                       |
+| Module             | Description                                              |
+| ------------------ | -------------------------------------------------------- |
+| `plans.ts`         | Plan limits, add-on prices, grace period and access math |
+| `autumn.ts`        | Thin Autumn SDK wrapper (the only module that calls it)  |
+| `data.ts`          | Shared database loaders                                  |
+| `middleware.ts`    | Authenticated query/mutation/action builders             |
+| `unlockMethods.ts` | Deletes private key copies, finds the caller's passkeys  |
+| `access.ts`        | Permission and ownership checks                          |
+| `types.ts`         | Shared types, enums, constants                           |
+| `errors.ts`        | Error formatting and HTTP error responses                |
+| `crypto.ts`        | API key and service token generation and hashing         |
+| `oidc.ts`          | OIDC token validation for service accounts               |
+| `svix.ts`          | Webhook signature verification                           |
+| `rateLimit.ts`     | Rate limit definitions                                   |
+| `site.ts`          | Site URL resolution                                      |
+| `logger.ts`        | Structured logging                                       |
 
 ## Access Control
 

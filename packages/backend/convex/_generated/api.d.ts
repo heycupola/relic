@@ -61,6 +61,7 @@ import type * as lib_rotationData from "../lib/rotationData.js";
 import type * as lib_site from "../lib/site.js";
 import type * as lib_svix from "../lib/svix.js";
 import type * as lib_types from "../lib/types.js";
+import type * as lib_unlockMethods from "../lib/unlockMethods.js";
 import type * as lib_unlockSchema from "../lib/unlockSchema.js";
 import type * as lib_vaultSchema from "../lib/vaultSchema.js";
 import type * as organization from "../organization.js";
@@ -144,6 +145,7 @@ declare const fullApi: ApiFromModules<{
   "lib/site": typeof lib_site;
   "lib/svix": typeof lib_svix;
   "lib/types": typeof lib_types;
+  "lib/unlockMethods": typeof lib_unlockMethods;
   "lib/unlockSchema": typeof lib_unlockSchema;
   "lib/vaultSchema": typeof lib_vaultSchema;
   organization: typeof organization;

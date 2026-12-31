@@ -8,7 +8,7 @@ import {
   projectAccessRoleValidator,
 } from "./lib/organizationSchema";
 import { previewTables } from "./lib/previewSchema";
-import { unlockTables } from "./lib/unlockSchema";
+import { passwordResetSource, unlockTables } from "./lib/unlockSchema";
 import { vaultTables } from "./lib/vaultSchema";
 
 export default defineSchema({
@@ -202,6 +202,13 @@ export default defineSchema({
     action: v.union(
       v.literal("user.keys_created"),
       v.literal("user.password_changed"),
+      v.literal("user.keys_rotated"),
+      v.literal("user.recovery_code_created"),
+      v.literal("user.recovery_code_replaced"),
+      v.literal("user.recovery_code_removed"),
+      v.literal("user.passkey_unlock_added"),
+      v.literal("user.passkey_unlock_removed"),
+      v.literal("user.device_unlocked"),
       v.literal("project.created"),
       v.literal("project.updated"),
       v.literal("project.archived"),
@@ -286,6 +293,12 @@ export default defineSchema({
         allKeys: v.optional(v.boolean()),
         keyCount: v.optional(v.number()),
         grantExpiresAt: v.optional(v.number()),
+        /** What opened the private key when a password was reset without the old one. */
+        resetWith: v.optional(passwordResetSource),
+        /** How many recovery code and passkey copies a rotation of the account keys deleted. */
+        removedCopies: v.optional(v.number()),
+        passkeyName: v.optional(v.string()),
+        deviceName: v.optional(v.string()),
         organizationId: v.optional(v.string()),
         organizationAccess: v.optional(organizationAccessValidator),
         role: v.optional(projectAccessRoleValidator),
