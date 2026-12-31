@@ -1,6 +1,6 @@
-import { cacheUserKeys, getUserKeyCacheDb } from "@repo/auth";
+import { type AccountKeys, cacheUserKeys, clearPrivateKey, getUserKeyCacheDb } from "@repo/auth";
 import { createLogger, trackError } from "@repo/logger";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getProtectedApi } from "../../api";
 
 const logger = createLogger("tui");
@@ -13,10 +13,11 @@ interface UseUserKeysReturn {
   publicKey: string | null;
   encryptedPrivateKey: string | null;
   salt: string | null;
+  /** What opens the private key, once it is loaded. */
+  accountKeys: AccountKeys | null;
   hasKeys: boolean;
   isLoading: boolean;
   isStoring: boolean;
-  isUpdating: boolean;
   isRotating: boolean;
   error: Error | null;
   refetch: () => Promise<void>;
@@ -25,7 +26,6 @@ interface UseUserKeysReturn {
     encryptedPrivateKey: string;
     salt: string;
   }) => Promise<void>;
-  updatePassword: (args: { encryptedPrivateKey: string; salt: string }) => Promise<void>;
   rotateUserKeys: (args: {
     newPublicKey: string;
     newEncryptedPrivateKey: string;
@@ -43,7 +43,6 @@ export function useUserKeys(options?: UseUserKeysOptions): UseUserKeysReturn {
   const [salt, setSalt] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isStoring, setIsStoring] = useState(false);
-  const [isUpdating, setIsUpdating] = useState(false);
   const [isRotating, setIsRotating] = useState(false);
   const [error, setError] = useState<Error | null>(null);
   const onErrorRef = useRef<((error: Error) => void) | undefined>(options?.onError);
@@ -73,6 +72,7 @@ export function useUserKeys(options?: UseUserKeysOptions): UseUserKeysReturn {
         cacheUserKeys(userKeyDb, {
           encryptedPrivateKey: user.encryptedPrivateKey,
           salt: user.salt,
+          publicKey: user.publicKey,
           keysUpdatedAt: user.keysUpdatedAt ?? Date.now(),
         });
       }
@@ -118,6 +118,7 @@ export function useUserKeys(options?: UseUserKeysOptions): UseUserKeysReturn {
         cacheUserKeys(userKeyDb, {
           encryptedPrivateKey: args.encryptedPrivateKey,
           salt: args.salt,
+          publicKey: args.publicKey,
           keysUpdatedAt: Date.now(),
         });
       } catch (err) {
@@ -129,38 +130,6 @@ export function useUserKeys(options?: UseUserKeysOptions): UseUserKeysReturn {
         throw error;
       } finally {
         setIsStoring(false);
-      }
-    },
-    [],
-  );
-
-  const updatePassword = useCallback(
-    async (args: { encryptedPrivateKey: string; salt: string }) => {
-      setIsUpdating(true);
-      setError(null);
-
-      try {
-        const api = getProtectedApi();
-        await api.ensureAuth();
-        await api.updatePassword(args);
-        setEncryptedPrivateKey(args.encryptedPrivateKey);
-        setSalt(args.salt);
-
-        const userKeyDb = await getUserKeyCacheDb();
-        cacheUserKeys(userKeyDb, {
-          encryptedPrivateKey: args.encryptedPrivateKey,
-          salt: args.salt,
-          keysUpdatedAt: Date.now(),
-        });
-      } catch (err) {
-        logger.error("Failed to update password:", err);
-        trackError("tui", err, { action: "update_password" });
-        const error = err instanceof Error ? err : new Error("Failed to update password");
-        setError(error);
-        onErrorRef.current?.(error);
-        throw error;
-      } finally {
-        setIsUpdating(false);
       }
     },
     [],
@@ -190,11 +159,14 @@ export function useUserKeys(options?: UseUserKeysOptions): UseUserKeysReturn {
         setPublicKey(args.newPublicKey);
         setEncryptedPrivateKey(args.newEncryptedPrivateKey);
         setSalt(args.newSalt);
+        // A private key that this device saved is the one that was just replaced.
+        await clearPrivateKey();
 
         const userKeyDb = await getUserKeyCacheDb();
         cacheUserKeys(userKeyDb, {
           encryptedPrivateKey: args.newEncryptedPrivateKey,
           salt: args.newSalt,
+          publicKey: args.newPublicKey,
           keysUpdatedAt: Date.now(),
         });
       } catch (err) {
@@ -215,20 +187,23 @@ export function useUserKeys(options?: UseUserKeysOptions): UseUserKeysReturn {
   }, [fetchUserKeys]);
 
   const hasKeys = publicKey !== null && encryptedPrivateKey !== null && salt !== null;
+  const accountKeys = useMemo<AccountKeys | null>(
+    () => (encryptedPrivateKey && salt ? { encryptedPrivateKey, salt, publicKey } : null),
+    [encryptedPrivateKey, salt, publicKey],
+  );
 
   return {
     publicKey,
     encryptedPrivateKey,
     salt,
+    accountKeys,
     hasKeys,
     isLoading,
     isStoring,
-    isUpdating,
     isRotating,
     error,
     refetch: fetchUserKeys,
     storeUserKeys,
-    updatePassword,
     rotateUserKeys,
     checkHasKeys,
     clearError,

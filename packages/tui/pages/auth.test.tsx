@@ -1,12 +1,28 @@
 /** @jsxImportSource @opentui/react */
 import { afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
 import { testRender } from "@opentui/react/test-utils";
-import { createUserKeys } from "@repo/crypto";
+import {
+  generateRecoveryCode,
+  matchesDeviceLinkCode,
+  sealForDevice,
+  unwrapWithRecoveryCode,
+  wrapWithRecoveryCode,
+} from "@repo/crypto/unlock";
 import { act, type ReactNode, useSyncExternalStore } from "react";
+import {
+  accountKeys,
+  accountPrivateKey,
+  client,
+  device as saved,
+  PASSWORD,
+  resetAccount,
+  server,
+  writesOf,
+} from "../testing/account";
 import { DOT_POINT, DOT_TICK } from "../utils/dots";
 
 const noop = () => {};
-const PASSWORD = "Tr0ub4dor&3";
+const NEW_PASSWORD = "C0rrect-horse";
 
 // What the mocked hooks answer. `arrive` changes it the way an answer from the server would.
 const IDLE = {
@@ -17,15 +33,12 @@ const IDLE = {
   error: null as Error | null,
 };
 const device = { ...IDLE };
-const keys = {
-  encryptedPrivateKey: null as string | null,
-  salt: null as string | null,
-  hasKeysOnServer: false,
-};
 // Like the hook: asking for a code clears the last error, and stopping clears the code.
 const startAuth = mock(async () => arrive({ status: "pending", error: null }));
 const cancelAuth = mock(() => arrive({ status: "idle", userCode: null, verificationUri: null }));
-const storeUserKeys = mock(async (..._args: unknown[]) => {});
+const storeUserKeys = mock(async (keys: typeof accountKeys) => {
+  server.keys = keys;
+});
 
 const watchers = new Set<() => void>();
 let version = 0;
@@ -53,9 +66,7 @@ mock.module("../convex/hooks/useDeviceAuth", () => ({
 
 mock.module("../convex/hooks/useUserKeys", () => ({
   useUserKeys: () => ({
-    encryptedPrivateKey: keys.encryptedPrivateKey,
-    salt: keys.salt,
-    checkHasKeys: async () => keys.hasKeysOnServer,
+    checkHasKeys: async () => server.keys !== null,
     storeUserKeys,
   }),
 }));
@@ -66,6 +77,15 @@ mock.module("@repo/logger", () => ({
   createLogger: () => ({ error: noop, debug: noop, info: noop, warn: noop }),
 }));
 
+// Nobody wants a browser to open while the tests run.
+const openedUrls: string[] = [];
+mock.module("open", () => ({
+  default: async (url: string) => {
+    openedUrls.push(url);
+  },
+}));
+
+const { ProtectedApi, setProtectedApi } = await import("../api");
 const { PasswordInput } = await import("../components/PasswordInput");
 const { ErrorBoundary } = await import("../components/shared/ErrorBoundary");
 const { Toast } = await import("../components/ui/Toast");
@@ -138,7 +158,9 @@ const rowOf = (text: string) =>
 
 beforeEach(() => {
   Object.assign(device, IDLE);
-  Object.assign(keys, { encryptedPrivateKey: null, salt: null, hasKeysOnServer: false });
+  resetAccount();
+  setProtectedApi(new ProtectedApi({ client, getJwt: async () => "a.b.c" }));
+  openedUrls.length = 0;
   startAuth.mockClear();
   cancelAuth.mockClear();
   storeUserKeys.mockClear();
@@ -252,19 +274,59 @@ describe("LoginPage", () => {
   });
 });
 
-describe("PasswordSetupPage", () => {
+/** The screen between logging in and the projects. */
+async function renderSetup(hasExistingKeys: boolean, size: [number, number] = [100, 30]) {
+  const onDone = mock(() => {});
+  const onLogout = mock(async () => {});
+  await render(
+    <PasswordSetupPage
+      hasExistingKeys={hasExistingKeys}
+      account={{ userId: "u1", email: "ada@example.com" }}
+      onDone={onDone}
+      onLogout={onLogout}
+    />,
+    ...size,
+  );
+  return { onDone, onLogout };
+}
+
+const RECOVERY_ROW = /[0-9A-Z]{4} - [0-9A-Z]{4} - [0-9A-Z]{4} - [0-9A-Z]{4}/g;
+/** The recovery code on the screen, as a person would write it down. */
+const shownCode = () => (frame().match(RECOVERY_ROW) ?? []).join(" - ").replaceAll(" ", "");
+
+/** Types the groups of the code that the screen asks for. */
+async function typeGroups(code: string) {
+  for (const [, group] of frame().matchAll(/Group ([1-8])/g)) {
+    await press(code.split("-")[Number(group) - 1]!.toLowerCase(), enter);
+  }
+}
+
+async function addRecoveryCode(): Promise<string> {
+  const code = await generateRecoveryCode();
+  const copy = await wrapWithRecoveryCode(accountPrivateKey, accountKeys.publicKey, code);
+  server.copies = [{ ...copy, id: "c1", kind: "recovery_code", createdAt: Date.now() }];
+  return code;
+}
+
+describe("PasswordSetupPage, the first setup", () => {
+  beforeEach(() => {
+    server.keys = null;
+  });
+
+  async function createPassword() {
+    const calls = await renderSetup(false);
+    await press(PASSWORD, tab, PASSWORD, enter);
+    await until(() => shownCode() !== "");
+    return calls;
+  }
+
   test("says once what the password encrypts and lists what it needs", async () => {
-    await render(
-      <PasswordSetupPage
-        hasExistingKeys={false}
-        onComplete={async () => {}}
-        onLogout={async () => {}}
-      />,
-    );
+    await renderSetup(false);
     expect(frame()).toContain("Create your master password");
     expect(frame()).toContain("It encrypts your private key on this device.");
     expect(frame().match(/private key/g)).toHaveLength(1);
     expect(frame()).toContain("Confirm password");
+    expect(frame()).not.toContain("Forgot your password?");
     expect(lineWith("At least 8 characters")).toContain(DOT_POINT);
 
     await press("Tr0ub4dor");
@@ -275,55 +337,88 @@ describe("PasswordSetupPage", () => {
     expect(lineWith("Both passwords match")).toContain(DOT_POINT);
   });
 
-  test("creates the keys on this device and hands the password on", async () => {
-    const onComplete = mock(async (_password: string) => {});
-    await render(
-      <PasswordSetupPage
-        hasExistingKeys={false}
-        onComplete={onComplete}
-        onLogout={async () => {}}
-      />,
-    );
+  test("creates the keys, and saves the recovery code once two groups are typed back", async () => {
+    const { onDone } = await renderSetup(false);
     await press(PASSWORD, enter);
     // The two passwords are not the same yet, so nothing is sent.
     expect(storeUserKeys).not.toHaveBeenCalled();
+    await press(PASSWORD, enter);
+    await until(() => shownCode() !== "");
 
-    await press(PASSWORD);
-    expect(lineWith("Both passwords match")).toContain(DOT_TICK);
-    await press(enter);
-    await until(() => onComplete.mock.calls.length > 0);
-    expect(onComplete).toHaveBeenCalledWith(PASSWORD);
-    const stored = storeUserKeys.mock.calls[0]?.[0] as Record<string, string>;
+    const stored = storeUserKeys.mock.calls[0]![0];
     expect(Object.keys(stored).sort()).toEqual(["encryptedPrivateKey", "publicKey", "salt"]);
     expect(JSON.stringify(stored)).not.toContain(PASSWORD);
+    expect(saved.password).toBe(PASSWORD);
+
+    const code = shownCode();
+    await press(enter, "0000", enter, "0000", enter);
+    expect(frame()).toMatch(/That is not group [1-8]/);
+    expect(server.copies).toEqual([]);
+
+    // Back at the code, and through it again.
+    await press(escape);
+    expect(shownCode()).toBe(code);
+    await press(enter);
+    await typeGroups(code);
+    await until(() => onDone.mock.calls.length > 0);
+    expect(server.copies).toHaveLength(1);
+    expect(JSON.stringify(server.writes)).not.toContain(code);
+    await unwrapWithRecoveryCode(server.copies[0]!, stored.publicKey, code);
   });
 
-  test("unlocks with the right password and refuses a wrong one", async () => {
-    const created = await createUserKeys(PASSWORD);
-    Object.assign(keys, { encryptedPrivateKey: created.encryptedPrivateKey, salt: created.salt });
-    const onComplete = mock(async (_password: string) => {});
-    await render(
-      <PasswordSetupPage hasExistingKeys onComplete={onComplete} onLogout={async () => {}} />,
+  test("says what skipping the code means, and saves nothing then", async () => {
+    const { onDone } = await createPassword();
+    expect(frame().replace(/\s+/g, " ")).toContain(
+      "If you skip this and forget your master password, nobody can open your secrets.",
     );
+    expect(frame()).toContain("s skip");
+    await press("s");
+    expect(onDone).toHaveBeenCalledTimes(1);
+    expect(server.copies).toEqual([]);
+  });
+
+  test("keeps the same code when it could not be saved, and tries again", async () => {
+    const { onDone } = await createPassword();
+    const code = shownCode();
+    server.failures.set("unlockMethod:saveRecoveryCode", new Error("network down"));
+    await press(enter);
+    await typeGroups(code);
+    await until(() => frame().includes("network down"));
+    expect(onDone).not.toHaveBeenCalled();
+    await press(enter);
+    await until(() => onDone.mock.calls.length > 0);
+    await unwrapWithRecoveryCode(server.copies[0]!, server.keys!.publicKey, code);
+  });
+
+  test("keeps the code and the keys on the screen in a short terminal", async () => {
+    await renderSetup(false, [60, 16]);
+    await press(PASSWORD, tab, PASSWORD, enter);
+    await until(() => shownCode() !== "");
+    expect(shownCode()).toHaveLength(39);
+    expect(frame()).toContain("s skip");
+  });
+});
+
+describe("PasswordSetupPage, unlocking", () => {
+  test("unlocks with the right password and refuses a wrong one", async () => {
+    const { onDone } = await renderSetup(true);
     expect(frame()).toContain("Enter your master password");
     expect(frame()).not.toContain("At least 8 characters");
 
     await press("wrong-password", enter);
     await until(() => frame().includes("Incorrect password"));
     expect(frame()).toContain("Incorrect password");
-    expect(onComplete).not.toHaveBeenCalled();
+    expect(onDone).not.toHaveBeenCalled();
+    expect(saved.password).toBeNull();
 
     // ctrl+u empties the field.
     await press(ctrl("u"), PASSWORD, enter);
-    await until(() => onComplete.mock.calls.length > 0);
-    expect(onComplete).toHaveBeenCalledWith(PASSWORD);
+    await until(() => onDone.mock.calls.length > 0);
+    expect(saved.password).toBe(PASSWORD);
   });
 
   test("asks before logging out", async () => {
-    const onLogout = mock(async () => {});
-    await render(
-      <PasswordSetupPage hasExistingKeys onComplete={async () => {}} onLogout={onLogout} />,
-    );
+    const { onLogout } = await renderSetup(true);
     expect(frame()).toContain("ctrl+l log out");
     await press(ctrl("l"));
     expect(frame()).toContain("Log out?");
@@ -332,6 +427,107 @@ describe("PasswordSetupPage", () => {
     expect(onLogout).not.toHaveBeenCalled();
     await press(ctrl("l"), "y");
     expect(onLogout).toHaveBeenCalledTimes(1);
+  });
+
+  test("goes from a forgotten password over the recovery code to a new one", async () => {
+    const code = await addRecoveryCode();
+    const { onDone } = await renderSetup(true);
+    await press(ctrl("r"));
+    expect(frame()).toContain("Enter your recovery code");
+
+    await press(`${code.slice(0, -1)}${code.endsWith("0") ? "1" : "0"}`, enter);
+    await until(() => frame().includes("This isn't a recovery code"));
+    // Any case and no dashes do as well.
+    await press(ctrl("u"), code.toLowerCase().replaceAll("-", ""), enter);
+    await until(() => frame().includes("Set a new master password"));
+
+    await press(NEW_PASSWORD, tab, NEW_PASSWORD, enter);
+    await until(() => onDone.mock.calls.length > 0);
+    expect(writesOf("userKey:updatePassword")).toMatchObject([{ resetWith: "recovery_code" }]);
+    expect(server.keys!.publicKey).toBe(accountKeys.publicKey);
+    expect(saved.password).toBe(NEW_PASSWORD);
+    expect(server.copies).toHaveLength(1);
+  });
+
+  test("keeps the old password when the person wants no new one", async () => {
+    const code = await addRecoveryCode();
+    const { onDone } = await renderSetup(true);
+    // The ways in are rows as well.
+    await press(
+      (input) => input.pressArrow("down"),
+      (input) => input.pressArrow("down"),
+      enter,
+    );
+    await press(code, enter);
+    await until(() => frame().includes("Set a new master password"));
+    await press(escape);
+    await until(() => onDone.mock.calls.length > 0);
+    expect(server.writes).toEqual([]);
+    expect(saved.privateKey).not.toBeNull();
+    expect(saved.password).toBeNull();
+  });
+
+  test("says when the account has no recovery code, or a newer one", async () => {
+    await renderSetup(true);
+    await press(ctrl("r"), await generateRecoveryCode(), enter);
+    await until(() => frame().includes("This account has no recovery code."));
+    await addRecoveryCode();
+    await press(enter);
+    await until(() => frame().includes("This is not your current recovery code."));
+    await press(escape);
+    expect(frame()).toContain("Enter your master password");
+  });
+
+  test("gets the key from another device that shows the same code", async () => {
+    const { onDone } = await renderSetup(true);
+    await press(ctrl("o"));
+    await until(() => lineWith("Code ") !== "");
+    const code = lineWith("Code ").trim().split(" ")[1]!;
+    const [link] = server.links;
+    expect(await matchesDeviceLinkCode(code, link!.publicKey, accountKeys.publicKey)).toBe(true);
+    expect(openedUrls[0]).toEndWith(`/dashboard/unlock-device#${code}`);
+    // The code is what shows a swapped key, so the server must not learn it.
+    expect(JSON.stringify(server.writes)).not.toContain(code);
+
+    Object.assign(link!, {
+      status: "approved",
+      sealedPrivateKey: await sealForDevice(
+        accountPrivateKey,
+        accountKeys.publicKey,
+        link!.publicKey,
+      ),
+    });
+    await until(() => onDone.mock.calls.length > 0);
+    expect(saved.privateKey).not.toBeNull();
+    expect(saved.password).toBeNull();
+    expect(server.links).toEqual([]);
+  });
+
+  test("says when the request was denied, asks again with enter and deletes it with esc", async () => {
+    const { onDone } = await renderSetup(true);
+    await press(ctrl("o"));
+    await until(() => server.links.length > 0);
+    server.links[0]!.status = "denied";
+    await until(() => frame().includes("The request was denied"));
+    expect(lineWith("Code ")).toBe("");
+
+    await press(enter);
+    await until(() => lineWith("Code ") !== "");
+    expect(server.links).toHaveLength(1);
+    await press(escape);
+    expect(frame()).toContain("Enter your master password");
+    await until(() => server.links.length === 0);
+    expect(server.links).toEqual([]);
+    expect(onDone).not.toHaveBeenCalled();
+  });
+
+  test("says when the request has expired", async () => {
+    await renderSetup(true);
+    await press(ctrl("o"));
+    await until(() => server.links.length > 0);
+    server.links = [];
+    await until(() => frame().includes("The code expired"));
+    expect(frame()).toContain("enter new code");
   });
 });
 

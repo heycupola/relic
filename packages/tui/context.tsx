@@ -2,6 +2,7 @@
 import {
   clearCachedUserKeys,
   clearPassword,
+  clearPrivateKey,
   clearSession,
   getUserKeyCacheDb,
   type Session,
@@ -69,6 +70,7 @@ export function AppProvider({ children, onProStatusChange }: AppProviderProps) {
     clearCachedUserKeys(userKeyDb);
     await clearSession();
     await clearPassword();
+    await clearPrivateKey();
     setIsAuthenticated(false);
     setSession(null);
   }, []);

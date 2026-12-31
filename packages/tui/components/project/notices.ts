@@ -22,18 +22,27 @@ interface NoticeContext {
   inOrganization: boolean;
   waitingMembers: number;
   pendingRotation: boolean;
+  /** Devices of this person that wait to be unlocked by this one. */
+  waitingDevices?: number;
 }
 
 /**
  * The one line under the header: what stops this person here, or what waits for them. Rows that
- * may be old come before everything else. Then what they can act on comes first, and a project
- * that is read-only for everyone says only that.
+ * may be old come before everything else, and then a device, which waits only for minutes. After
+ * that what they can act on comes first, and a project that is read-only for everyone says only
+ * that.
  */
 export function projectNotice(context: NoticeContext): ProjectNotice | null {
   if (context.reloadFailed) {
     return {
       text: "Could not load the latest secrets. Open the environment again to retry.",
       tone: "error",
+    };
+  }
+  if (context.waitingDevices) {
+    return {
+      text: "A device is waiting for your approval. Answer it on the home screen.",
+      tone: "info",
     };
   }
   if (context.status === "archived") {

@@ -1,9 +1,5 @@
-import {
-  decryptPrivateKeyWithPassword,
-  importPublicKey,
-  unwrapAESKeyWithRSA,
-  wrapAESKeyWithRSA,
-} from "@repo/crypto";
+import type { AccountKeys } from "@repo/auth";
+import { importPublicKey, unwrapAESKeyWithRSA, wrapAESKeyWithRSA } from "@repo/crypto";
 
 // Mirrors the backend vault schema: refs are UUID v4 and wrapped keys are RSA-OAEP-2048 output.
 const VAULT_REF = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
@@ -15,16 +11,18 @@ export interface RewrappedVaultItem {
   wrappedKey: string;
 }
 
+/** The current keys of the account, and how this device opens the private one. */
 export interface VaultUnlockMaterial {
   encryptedPrivateKey?: string | null;
   salt?: string | null;
-  password?: string | null;
+  publicKey?: string | null;
+  unlock: (keys: AccountKeys) => Promise<CryptoKey | null>;
 }
 
 export type VaultRewrapErrorCode =
   | "MALFORMED_VAULT"
   | "NO_KEYS"
-  | "NO_PASSWORD"
+  | "LOCKED"
   | "DECRYPTION_FAILED"
   | "REWRAP_FAILED";
 
@@ -104,29 +102,30 @@ export async function rewrapVaultEnvelopes(args: {
   unlock: VaultUnlockMaterial;
   newPublicKey: string;
 }): Promise<RewrappedVaultItem[]> {
-  const { encryptedPrivateKey, salt, password } = args.unlock;
+  const { encryptedPrivateKey, salt, publicKey, unlock } = args.unlock;
   if (!encryptedPrivateKey || !salt) {
     throw new VaultRewrapError(
       "Cannot rotate keys: your current encryption keys were not found.",
       "NO_KEYS",
     );
   }
-  if (!password) {
-    throw new VaultRewrapError(
-      "Cannot rotate keys: unlock with your password first so vault items can be rewrapped.",
-      "NO_PASSWORD",
-    );
-  }
 
-  let privateKey: CryptoKey;
+  let privateKey: CryptoKey | null;
   try {
-    privateKey = await decryptPrivateKeyWithPassword(encryptedPrivateKey, password, salt);
+    privateKey = await unlock({ encryptedPrivateKey, salt, publicKey });
   } catch {
     throw new VaultRewrapError(
       "Cannot rotate keys: the stored password does not unlock your current keys.",
       "DECRYPTION_FAILED",
     );
   }
+  if (!privateKey) {
+    throw new VaultRewrapError(
+      "Cannot rotate keys: unlock this device first so vault items can be rewrapped.",
+      "LOCKED",
+    );
+  }
+  const currentKey = privateKey;
 
   let newKey: CryptoKey;
   try {
@@ -142,7 +141,7 @@ export async function rewrapVaultEnvelopes(args: {
     args.envelopes.map(async ({ ref, revision, wrappedKey }) => {
       let wrapped: string;
       try {
-        const dataKey = await unwrapAESKeyWithRSA(wrappedKey, privateKey);
+        const dataKey = await unwrapAESKeyWithRSA(wrappedKey, currentKey);
         wrapped = await wrapAESKeyWithRSA(dataKey, newKey);
       } catch {
         throw new VaultRewrapError(
@@ -163,7 +162,7 @@ export async function rewrapVaultEnvelopes(args: {
 
 /**
  * Returns `undefined` for an empty vault so the request stays identical to older clients and no
- * password is needed. Throws before any write if any item cannot be rewrapped.
+ * private key is needed. Throws before any write if any item cannot be rewrapped.
  */
 export async function buildVaultRewrap(args: {
   fetchPage: (cursor: string | null) => Promise<unknown>;

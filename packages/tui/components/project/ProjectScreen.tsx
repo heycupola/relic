@@ -55,6 +55,8 @@ export interface ProjectScreenProps {
   data: ReturnType<typeof useProjectPage>;
   /** The person's plan lets them write. */
   canWrite: boolean;
+  /** Devices of this person that wait to be unlocked by this one. */
+  waitingDevices?: number;
   /** The note that the account has just become Pro. */
   proNotice: { visible: boolean; dismiss: () => void };
   unlock: ReturnType<typeof useSessionUnlock>;
@@ -120,6 +122,7 @@ export function ProjectScreen({
   projectStatus: initialStatus,
   data,
   canWrite,
+  waitingDevices = 0,
   proNotice,
   unlock,
   onLeave,
@@ -701,6 +704,7 @@ export function ProjectScreen({
     inOrganization: !!project?.organizationId,
     waitingMembers: waitingMembers.length,
     pendingRotation: pendingRotation !== null,
+    waitingDevices,
   });
   const hints = typing
     ? FILTER_HINTS
