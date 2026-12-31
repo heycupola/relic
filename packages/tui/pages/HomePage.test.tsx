@@ -447,6 +447,7 @@ describe("HomePage dialogs", () => {
     expect(frame()).toContain("In Acme Inc");
 
     await press("docs", enter);
+    await until(() => frame().includes('Project "docs" created'));
     expect(account.createProject).toHaveBeenCalledTimes(1);
     const [name, encryptedProjectKey, confirmPayment, organizationId] =
       account.createProject.mock.calls[0] ?? [];
@@ -465,6 +466,8 @@ describe("HomePage dialogs", () => {
     });
     await renderHome();
     await press("n", "shop", enter);
+    // The key of the project is made first, which takes a while on a busy machine.
+    await until(() => lineWith("A project with this name already exists") !== "");
     expect(frame()).toContain("New project");
     expect(lineWith("A project with this name already exists")).not.toBe("");
     expect(frame()).toContain(" shop");
@@ -632,6 +635,33 @@ describe("HomePage recovery code", () => {
     expect(frame()).not.toContain("Recovery code");
     expect(server.writes).toEqual([]);
     await unwrapWithRecoveryCode(server.copies[0]!, accountKeys.publicKey, old);
+  });
+});
+
+describe("HomePage removing the recovery code", () => {
+  test("asks first, then removes the code that was shown", async () => {
+    await addRecoveryCode();
+    await renderHome();
+    await refresh();
+    await press("r", "jj", enter);
+    expect(frame()).toContain("Remove the recovery code?");
+    await press("n");
+    expect(server.writes).toEqual([]);
+    await press(enter, "y");
+    await until(() => frame().includes("Recovery code removed"));
+    expect(writesOf("unlockMethod:remove")).toEqual([{ id: "c1" }]);
+    expect(server.copies).toEqual([]);
+  });
+
+  test("keeps the code of an account that has no master password", async () => {
+    await addRecoveryCode();
+    server.keys = { ...accountKeys, salt: server.copies[0]!.salt };
+    await renderHome();
+    await refresh();
+    await press("r", "jj", enter, "y");
+    await until(() => frame().includes("has no master password"));
+    expect(frame()).toContain("has no master password");
+    expect(server.writes).toEqual([]);
   });
 });
 

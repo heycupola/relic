@@ -1,10 +1,11 @@
 /** @jsxImportSource @opentui/react */
 import { useKeyboard } from "@opentui/react";
-import type { RecoveryCopies } from "@repo/auth";
+import type { AccountCopy, RecoveryCopies } from "@repo/auth";
 import { useState } from "react";
 import { useCopySecret } from "../../hooks/useCopySecret";
 import { useNewRecoveryCode } from "../../hooks/useNewRecoveryCode";
 import { useRecoveryCodeEntry } from "../../hooks/useRecoveryCodeEntry";
+import { useRemoveRecoveryCode } from "../../hooks/useRemoveRecoveryCode";
 import { useTaskQueue } from "../../hooks/useTaskQueue";
 import { useTheme } from "../../theme/context";
 import { formatHistoryTime } from "../../utils/history";
@@ -25,6 +26,7 @@ const NONE =
   "Without one, nobody can open your secrets if you forget your master password and lose your unlocked devices.";
 const CHECK = "Type the code you saved. Checking does not use it up.";
 const RESULT_ROWS = 2;
+const REMOVE_ERROR_ROWS = 3;
 
 interface RecoveryDialogProps {
   /** Null while they are loading. */
@@ -34,7 +36,7 @@ interface RecoveryDialogProps {
   onClose: () => void;
 }
 
-type View = "menu" | "new" | "check";
+type View = "menu" | "new" | "check" | "remove";
 
 function Muted({ text, width }: { text: string; width: number }) {
   const theme = useTheme();
@@ -130,6 +132,56 @@ function CheckCode({ layout, onBack }: { layout: DialogLayout; onBack: () => voi
   );
 }
 
+function RemoveCode({
+  layout,
+  code,
+  passkeys,
+  onRemoved,
+  onBack,
+}: {
+  layout: DialogLayout;
+  code: AccountCopy;
+  passkeys: number;
+  onRemoved: () => void;
+  onBack: () => void;
+}) {
+  const theme = useTheme();
+  const { remove, isRemoving, error } = useRemoveRecoveryCode(onRemoved);
+
+  useKeyboard((key) => {
+    if (isRemoving || key.ctrl || key.meta) return;
+    if (key.name === "y") void remove(code);
+    else if (key.name === "n" || key.name === "escape") onBack();
+  });
+
+  const ways = passkeys > 0 ? "your master password and your passkeys" : "your master password";
+  return (
+    <Dialog
+      title="Remove the recovery code?"
+      aside=""
+      layout={layout}
+      hints={[
+        { key: "y", label: "remove", disabled: isRemoving },
+        { key: "n", label: "cancel", disabled: isRemoving },
+      ]}
+    >
+      <Muted
+        text={`After this, only ${ways} can open your secrets on a new device.`}
+        width={layout.inner}
+      />
+      <box height={1} />
+      {error &&
+        fitLines(wrapText(error, layout.inner), REMOVE_ERROR_ROWS, layout.inner).map(
+          (line, row) => (
+            <text key={row} fg={theme.error} wrapMode="none">
+              {line}
+            </text>
+          ),
+        )}
+    </Dialog>
+  );
+}
+
 function codeState(copies: RecoveryCopies | null, failed: boolean): Seg {
   if (failed) return { text: "could not be loaded", tone: "error" };
   if (!copies) return { text: "loading", tone: "muted" };
@@ -144,6 +196,8 @@ export function RecoveryDialog({ copies, failed, onClose }: RecoveryDialogProps)
   const layout = useDialogLayout({ rows: newRecoveryCodeRows(probe.inner, { replaces: true }) });
   const [view, setView] = useState<View>("menu");
   const [selected, setSelected] = useState(0);
+  // The one the question is about. The live list can change under it.
+  const [removing, setRemoving] = useState<AccountCopy | null>(null);
   // A new code can replace one that is not known here yet, so it is said unless there is none.
   const hasCode = copies?.recoveryCode !== null;
 
@@ -152,6 +206,7 @@ export function RecoveryDialog({ copies, failed, onClose }: RecoveryDialogProps)
       ? [
           { view: "check", title: "Check a saved code" },
           { view: "new", title: "Replace the code" },
+          { view: "remove", title: "Remove the code" },
         ]
       : [{ view: "new", title: "Make a recovery code", disabled: !copies }];
   const current = Math.min(selected, actions.length - 1);
@@ -164,7 +219,9 @@ export function RecoveryDialog({ copies, failed, onClose }: RecoveryDialogProps)
       setSelected(Math.min(actions.length - 1, current + 1));
     } else if (key.name === "return") {
       const action = actions[current];
-      if (action && !action.disabled) setView(action.view);
+      if (!action || action.disabled) return;
+      if (action.view === "remove") setRemoving(copies?.recoveryCode ?? null);
+      setView(action.view);
     }
   });
 
@@ -178,6 +235,20 @@ export function RecoveryDialog({ copies, failed, onClose }: RecoveryDialogProps)
           showSuccess(
             hasCode ? "Recovery code saved. The older one no longer works" : "Recovery code saved",
           );
+        }}
+        onBack={() => setView("menu")}
+      />
+    );
+  }
+  if (view === "remove" && removing) {
+    return (
+      <RemoveCode
+        layout={layout}
+        code={removing}
+        passkeys={copies?.passkeys ?? 0}
+        onRemoved={() => {
+          onClose();
+          showSuccess("Recovery code removed");
         }}
         onBack={() => setView("menu")}
       />

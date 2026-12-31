@@ -66,6 +66,9 @@ const functions: Record<string, (args: any) => unknown> = {
     ];
     return { id: "copy", replaced };
   },
+  "unlockMethod:remove": ({ id }) => {
+    server.copies = server.copies.filter((copy) => copy.id !== id);
+  },
   "userKey:updatePassword": (args) => {
     server.keys = {
       publicKey: server.keys!.publicKey,

@@ -90,7 +90,7 @@ function toRotationArgs(payload: RotationPayload) {
   };
 }
 
-export class ProtectedApi implements Omit<RecoveryBackend, "removeCopy"> {
+export class ProtectedApi implements RecoveryBackend {
   private client: ConvexHttpClient;
   private authPromise: Promise<void> | null = null;
   private getJwt: () => Promise<string>;
@@ -189,6 +189,12 @@ export class ProtectedApi implements Omit<RecoveryBackend, "removeCopy"> {
 
   async saveRecoveryCode(copy: WrappedPrivateKey): Promise<{ replaced: boolean }> {
     return this.withAuth(() => this.client.mutation(api.unlockMethod.saveRecoveryCode, copy));
+  }
+
+  async removeCopy(id: string): Promise<unknown> {
+    return this.withAuth(() =>
+      this.client.mutation(api.unlockMethod.remove, { id: toId<"unlockMethod">(id) }),
+    );
   }
 
   /** How a device gets the private key from another one. */
