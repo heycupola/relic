@@ -1,5 +1,5 @@
 import type { AgentRun } from "./agents";
-import { assertSuccess, type CliResult, parseJson, parseSaved, type RunOptions } from "./cli";
+import { assertSuccess, type CliResult, parseJson, type RunOptions } from "./cli";
 import type { VaultInput, VaultItem } from "./vault";
 
 export type Scope = "client" | "server" | "shared";
@@ -86,7 +86,7 @@ export class Relic {
       // The CLI drops one trailing newline, so add one to keep the value exact.
       { input: `${value}\n` },
     );
-    return parseSaved<{ status: "created" | "updated" }>(result).status;
+    return parseJson<{ status: "created" | "updated" }>(result).status;
   }
 
   async deleteSecret(ref: SecretRef): Promise<void> {
@@ -127,7 +127,7 @@ export class Relic {
     const result = await this.run(["vault", "add", "--stdin", "--json"], {
       input: JSON.stringify(input),
     });
-    parseSaved(result);
+    parseJson(result);
   }
 
   async deleteVaultItem(id: string): Promise<void> {
