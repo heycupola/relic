@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Skonfiguruj klucze szyfrowania",
-  "vault.keysDescription": "Utwórz hasło główne, aby szyfrować sekrety i odblokowywać projekty w przeglądarce. Relic nigdy go nie widzi i nikt nie odzyska go, jeśli je zapomnisz.",
   "vault.keysReady": "Twoje klucze szyfrowania są gotowe. Projekty udostępnione na Twój e-mail pojawią się tutaj.",
   "vault.noProjects": "Utwórz projekt w CLI poleceniem {command} albo poproś właściciela projektu o udostępnienie go na Twój e-mail.",
   "vault.noActive": "Brak aktywnych projektów. Utwórz projekt w CLI poleceniem {command}.",

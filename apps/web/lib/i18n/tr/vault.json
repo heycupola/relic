@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Şifreleme anahtarlarınızı oluşturun",
-  "vault.keysDescription": "Sırları şifrelemek ve projelerin kilidini tarayıcıda açmak için bir ana parola oluşturun. Relic bu parolayı hiç görmez ve unutursanız kimse kurtaramaz.",
   "vault.keysReady": "Şifreleme anahtarlarınız hazır. E-postanızla paylaşılan projeler burada görünecek.",
   "vault.noProjects": "CLI’da {command} ile bir proje oluşturun veya bir proje sahibinden projeyi e-postanızla paylaşmasını isteyin.",
   "vault.noActive": "Etkin proje yok. CLI’da {command} ile bir tane oluşturun.",

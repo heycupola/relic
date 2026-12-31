@@ -28,6 +28,7 @@
     "@mdx-js/mdx": "^3.1.1",
     "@opennextjs/cloudflare": "^1.21.2",
     "@repo/backend": "*",
+    "@repo/crypto": "*",
     "@repo/ui": "*",
     "@tailwindcss/postcss": "catalog:",
     "better-auth": "catalog:",
@@ -44,7 +45,6 @@
     "tailwindcss": "catalog:"
   },
   "devDependencies": {
-    "@repo/crypto": "*",
     "@repo/typescript-config": "*",
     "@types/node": "^24.19.1",
     "@types/react": "^19.3.0",

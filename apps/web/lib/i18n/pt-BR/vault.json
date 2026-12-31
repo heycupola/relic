@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Configure suas chaves de criptografia",
-  "vault.keysDescription": "Crie uma senha mestra para criptografar segredos e desbloquear projetos no navegador. O Relic nunca a vê, e ninguém pode recuperá-la se você esquecer.",
   "vault.keysReady": "Suas chaves de criptografia estão prontas. Os projetos compartilhados com seu e-mail aparecerão aqui.",
   "vault.noProjects": "Crie um projeto na CLI com {command} ou peça ao dono de um projeto que o compartilhe com seu e-mail.",
   "vault.noActive": "Nenhum projeto ativo. Crie um na CLI com {command}.",

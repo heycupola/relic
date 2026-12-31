@@ -28,7 +28,8 @@ Pages are organized into `(protected)` and `(public)` route groups. Protected pa
 | `/dashboard/activity/[projectId]` | Audit timeline for one project                    |
 | `/dashboard/organization`         | Organization members, projects, access, SSO, SCIM |
 | `/invite/[invitationId]`          | Accept or decline an organization invitation      |
-| `/dashboard/settings`             | Account settings, passkeys, billing               |
+| `/dashboard/settings`             | Account settings, recovery, passkeys, billing     |
+| `/dashboard/unlock-device`        | Approve a device that waits to be unlocked        |
 | `/onboarding`                     | Post-signup flow                                  |
 | `/oauth/authorize`                | CLI device code authorization                     |
 

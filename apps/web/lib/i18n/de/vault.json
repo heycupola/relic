@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Verschlüsselungsschlüssel einrichten",
-  "vault.keysDescription": "Erstellen Sie ein Master-Passwort, um Secrets zu verschlüsseln und Projekte im Browser zu entsperren. Relic sieht es nie, und niemand kann es wiederherstellen, wenn Sie es vergessen.",
   "vault.keysReady": "Ihre Verschlüsselungsschlüssel sind bereit. Projekte, die für Ihre E-Mail freigegeben wurden, erscheinen hier.",
   "vault.noProjects": "Erstellen Sie in der CLI mit {command} ein Projekt oder bitten Sie jemanden, ein Projekt für Ihre E-Mail freizugeben.",
   "vault.noActive": "Keine aktiven Projekte. Erstellen Sie eines in der CLI mit {command}.",

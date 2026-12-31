@@ -2,12 +2,13 @@
 
 import { cn } from "@repo/ui/lib/utils";
 import { ArrowUpRight, Check, X } from "lucide-react";
+import Link from "next/link";
 import { type ReactNode, useState } from "react";
 import { Installer } from "@/components/installer";
 import { Trans, useI18n } from "@/lib/i18n";
 import { SITE_DOCS_URL } from "@/lib/site";
-import { focusRing } from "@/lib/styles";
-import { CommandLine, DashboardCard } from "./primitives";
+import { focusRing, secondaryButton } from "@/lib/styles";
+import { CommandLine, DashboardCard, RECOVERY_SECTION_ID } from "./primitives";
 
 interface Step {
   keyword: string;
@@ -20,10 +21,16 @@ interface Step {
 interface GetStartedCardProps {
   hasProject: boolean;
   hasSecrets: boolean;
+  hasRecoveryCode: boolean;
   onDismiss: () => void;
 }
 
-export function GetStartedCard({ hasProject, hasSecrets, onDismiss }: GetStartedCardProps) {
+export function GetStartedCard({
+  hasProject,
+  hasSecrets,
+  hasRecoveryCode,
+  onDismiss,
+}: GetStartedCardProps) {
   const { t } = useI18n();
   // Projects can only be created from the CLI, so an existing project implies it is installed.
   const steps: Step[] = [
@@ -61,6 +68,20 @@ export function GetStartedCard({ hasProject, hasSecrets, onDismiss }: GetStarted
       ),
       content: <CommandLine command="relic login" />,
       done: hasProject,
+    },
+    {
+      keyword: "recovery",
+      title: t("unlockDevice.setupTitle"),
+      description: t("unlockDevice.setupText"),
+      content: (
+        <Link
+          href={`/dashboard/settings#${RECOVERY_SECTION_ID}`}
+          className={`inline-flex min-h-11 items-center px-5 text-sm ${secondaryButton}`}
+        >
+          {t("unlockDevice.setupOpen")}
+        </Link>
+      ),
+      done: hasRecoveryCode,
     },
     {
       keyword: "run",

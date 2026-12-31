@@ -117,6 +117,7 @@ export default function DashboardPage() {
   const apiKeysData = useQuery(api.apiKey.listApiKeys, enabled);
   const billing = useQuery(api.billing.getBillingOverview, enabled);
   const rotationAlerts = useQuery(api.rotation.listRotationAlerts, enabled);
+  const unlockMethods = useQuery(api.unlockMethod.list, enabled);
   const {
     logs: actionLogs,
     isLoading: logsLoading,
@@ -139,6 +140,7 @@ export default function DashboardPage() {
     apiKeysData === undefined ||
     billing === undefined ||
     rotationAlerts === undefined ||
+    unlockMethods === undefined ||
     logsLoading;
 
   const projects = useMemo<DashboardProject[]>(() => {
@@ -308,6 +310,7 @@ export default function DashboardPage() {
                   <GetStartedCard
                     hasProject={projects.length > 0}
                     hasSecrets={hasSecrets}
+                    hasRecoveryCode={unlockMethods.some((row) => row.kind === "recovery_code")}
                     onDismiss={dismissGetStarted}
                   />
                 )}
