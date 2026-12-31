@@ -8,6 +8,7 @@ import {
   projectAccessRoleValidator,
 } from "./lib/organizationSchema";
 import { previewTables } from "./lib/previewSchema";
+import { unlockTables } from "./lib/unlockSchema";
 import { vaultTables } from "./lib/vaultSchema";
 
 export default defineSchema({
@@ -15,6 +16,7 @@ export default defineSchema({
   ...organizationTables,
   ...previewTables,
   ...vaultTables,
+  ...unlockTables,
   // Independent, read-only publications. Deliberately not a projectShare: a recipient
   // gets a fresh snapshot key, never the key used by the existing project records.
   environmentShare: defineTable({

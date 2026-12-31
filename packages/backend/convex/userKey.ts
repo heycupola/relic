@@ -13,7 +13,9 @@ import {
   type ProtectedMutationCtx,
   type ProtectedQueryCtx,
 } from "./lib/types";
+import { unlockMethodKind } from "./lib/unlockSchema";
 import { RSA_WRAPPED_AES_KEY } from "./lib/vaultSchema";
+import { deleteUnlockMethods } from "./unlockMethod";
 
 const log = createLogger("userKey");
 
@@ -64,11 +66,10 @@ export const updatePassword = protectedMutation({
   args: {
     newEncryptedPrivateKey: v.string(),
     newSalt: v.string(),
+    /** What opened the private key when the current password did not. */
+    resetWith: v.optional(v.union(unlockMethodKind, v.literal("device"))),
   },
-  handler: async (
-    ctx: ProtectedMutationCtx,
-    args: { newEncryptedPrivateKey: string; newSalt: string },
-  ) => {
+  handler: async (ctx, args) => {
     await checkRateLimit(ctx, "write");
 
     const user = await ctx.runQuery(components.betterAuth.user.loadUserById, {
@@ -243,6 +244,7 @@ export const rotateUserKeys = protectedMutation({
       encryptedPrivateKey: args.newEncryptedPrivateKey,
       salt: args.newSalt,
     });
+    await deleteUnlockMethods(ctx, ctx.userId);
 
     const now = Date.now();
     let sharesUpdatedCount = 0;

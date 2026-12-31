@@ -41,6 +41,18 @@ export {
   verifyPasswordWithExistingKeys,
   wasPasswordTyped,
 } from "./src/password";
+export {
+  type AccountKeys,
+  canUnlock,
+  clearPrivateKey,
+  createPrivateKeyStore,
+  getStoredPrivateKey,
+  type PrivateKeyKeychain,
+  type PrivateKeyStoreOptions,
+  savePrivateKey,
+  type StoredPrivateKeyOwner,
+  unlockPrivateKey,
+} from "./src/privateKey";
 export { getConfigDir, isDev, KEYCHAIN_SERVICE } from "./src/paths";
 export {
   clearSession,
