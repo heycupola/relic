@@ -30,6 +30,7 @@ async function run(options: { json?: boolean }, overrides: Partial<WhoamiDeps> =
     hasSession: async () => true,
     getFullUser: async () => USER,
     hasPassword: async () => true,
+    canUnlock: async () => true,
     exit: async (code) => {
       throw new ExitError(code);
     },
@@ -76,7 +77,31 @@ describe("whoami --json", () => {
       canWrite: false,
       hasKeys: true,
       hasStoredPassword: true,
+      canUnlock: true,
     });
+  });
+
+  test("tells a device with only the private key from a locked one", async () => {
+    const keys: Array<string | undefined> = [];
+    for (const isUnlocked of [true, false]) {
+      const { stdout } = await run(
+        { json: true },
+        {
+          hasPassword: async () => false,
+          canUnlock: async (publicKey) => {
+            keys.push(publicKey);
+            return isUnlocked;
+          },
+        },
+      );
+      expect(JSON.parse(stdout)).toMatchObject({
+        hasKeys: true,
+        hasStoredPassword: false,
+        canUnlock: isUnlocked,
+      });
+    }
+    // With the public key, a key from before a rotation doesn't count.
+    expect(keys).toEqual(["public", "public"]);
   });
 
   test("can write when an older server does not say, and needs all three parts of the keys", async () => {
@@ -99,6 +124,7 @@ describe("whoami --json", () => {
         canWrite: true,
         hasKeys: false,
         hasStoredPassword: false,
+        canUnlock: false,
       });
     }
   });
@@ -155,6 +181,9 @@ describe("whoami", () => {
       {},
       {
         hasPassword: async () => {
+          throw new Error("keychain was read");
+        },
+        canUnlock: async () => {
           throw new Error("keychain was read");
         },
       },

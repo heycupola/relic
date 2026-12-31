@@ -73,6 +73,7 @@ const mockDecryptSecrets = mock(() => Promise.resolve(MOCK_DECRYPTED_SECRETS));
 
 const realCliCrypto = { ...(await import("../lib/crypto")) };
 mock.module("../lib/crypto", () => ({
+  ensureUnlocked: mock(() => Promise.resolve(true)),
   getProjectKey: mockGetProjectKey,
   decryptSecrets: mockDecryptSecrets,
   ProjectKeyError: MockProjectKeyError,
@@ -152,8 +153,7 @@ describe("prepareSecrets", () => {
 
     expect(mockGetProjectKey).toHaveBeenCalledWith(
       "enc_project_key_test",
-      "enc_private_key_test",
-      "salt_test",
+      expect.objectContaining({ encryptedPrivateKey: "enc_private_key_test", salt: "salt_test" }),
     );
     expect(mockDecryptSecrets).toHaveBeenCalledTimes(1);
 
@@ -184,8 +184,7 @@ describe("prepareSecrets", () => {
     });
     expect(mockGetProjectKey).toHaveBeenCalledWith(
       "enc_project_key_test",
-      "enc_private_key_test",
-      "salt_test",
+      expect.objectContaining({ encryptedPrivateKey: "enc_private_key_test", salt: "salt_test" }),
     );
     expect(mockDecryptSecrets).toHaveBeenCalledTimes(1);
   });
@@ -270,6 +269,32 @@ describe("prepareSecrets", () => {
       DB_HOST: "localhost:5432",
     });
   });
+
+  test.each(["NO_PASSWORD", "UNKNOWN"])(
+    "should retry with fresh user keys when a cache from before a key rotation ends in %s",
+    async (code) => {
+      cacheUserKeys(userKeyDb, { ...MOCK_USER_KEYS, publicKey: "old_public_key" });
+      mockGetProjectKey.mockImplementationOnce(() =>
+        Promise.reject(new MockProjectKeyError("Not opened.", code)),
+      );
+      const api = createMockApi({
+        getFullUser: mock(() =>
+          Promise.resolve({ ...MOCK_FULL_USER, publicKey: "new_public_key" }),
+        ) as never,
+      });
+
+      const result = await prepareSecrets(PROJECT_ID, DEFAULT_OPTIONS, db, userKeyDb, api);
+
+      expect(result.count).toBe(2);
+      expect(api.getFullUser).toHaveBeenCalledTimes(1);
+      expect(mockGetProjectKey).toHaveBeenLastCalledWith(
+        expect.any(String),
+        expect.objectContaining({ publicKey: "new_public_key" }),
+      );
+      // The next run knows which saved key fits, without asking the server.
+      expect(getCachedUserKeys(userKeyDb)?.publicKey).toBe("new_public_key");
+    },
+  );
 
   test("should throw when no secrets are found", async () => {
     const api = createMockApi({

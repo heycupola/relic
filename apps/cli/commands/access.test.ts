@@ -6,6 +6,7 @@ import * as prompts from "@clack/prompts";
 import * as auth from "@repo/auth";
 import {
   encryptBoundSecret,
+  decryptPrivateKeyWithPassword,
   encryptPrivateKeyWithPassword,
   exportPublicKey,
   generateAESKey,
@@ -1137,9 +1138,9 @@ describe("access approve for Relic Desktop", () => {
           ReturnType<typeof auth.validateSession>
         >;
       }),
-      spyOn(auth, "getPasswordFromStorage").mockImplementation(async () => {
+      spyOn(auth, "unlockPrivateKey").mockImplementation(async ({ encryptedPrivateKey, salt }) => {
         steps.push("unlock");
-        return PASSWORD;
+        return decryptPrivateKeyWithPassword(encryptedPrivateKey, PASSWORD, salt);
       }),
       spyOn(apiModule, "getApi").mockReturnValue({
         withClient: (run: (client: unknown) => unknown) => run({ query: call, mutation: call }),

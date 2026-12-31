@@ -107,8 +107,7 @@ describe("rotate command", () => {
         isExpired: false,
       } as Awaited<ReturnType<typeof auth.validateSession>>),
     );
-    add(spyOn(auth, "hasPassword").mockResolvedValue(true));
-    add(spyOn(auth, "getPasswordFromStorage").mockResolvedValue("password"));
+    add(spyOn(auth, "canUnlock").mockResolvedValue(true));
     add(spyOn(auth, "getUserKeyCacheDb").mockResolvedValue({} as never));
     add(spyOn(apiModule, "getApi").mockReturnValue(fakeApi as unknown as apiModule.ProtectedApi));
     add(

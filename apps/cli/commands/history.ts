@@ -198,9 +198,10 @@ export async function history(key: string, options: HistoryOptions): Promise<voi
       // The audited read counts a use of a grant and is recorded, so the key is opened first: a
       // missing or wrong password must not cost a use.
       const user = await api.getFullUser();
-      const { encryptedPrivateKey, salt } = user;
+      const { encryptedPrivateKey, salt, publicKey } = user;
       if (!encryptedPrivateKey || !salt) throw new CommandError(NO_KEYS_HISTORY_MESSAGE);
-      const open = (wrapped: string) => getProjectKey(wrapped, encryptedPrivateKey, salt);
+      const open = (wrapped: string) =>
+        getProjectKey(wrapped, { encryptedPrivateKey, salt, publicKey });
       // The history of a protected environment comes without the wrapped key.
       const wrapped =
         result.encryptedProjectKey || (await loadWrappedProjectKey(api, projectId, user.id));

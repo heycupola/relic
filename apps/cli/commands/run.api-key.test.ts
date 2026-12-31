@@ -1,5 +1,6 @@
 import { Database } from "bun:sqlite";
 import { afterAll, afterEach, beforeEach, describe, expect, mock, test } from "bun:test";
+import type { AccountKeys } from "@repo/auth";
 import type { RunOptions } from "./run";
 
 const realAuth = { ...(await import("@repo/auth")) };
@@ -10,7 +11,10 @@ const userKeyDb = new Database(":memory:");
 realAuth.initializeUserKeyCacheSchema(userKeyDb);
 
 const mockClearCachedUserKeys = mock(realAuth.clearCachedUserKeys);
-const mockGetPasswordFromStorage = mock(() => Promise.resolve("test-password"));
+/** Stands for the private key, and shows which keys of the account it was opened from. */
+const mockUnlockPrivateKey = mock((keys: AccountKeys) =>
+  Promise.resolve(`key of ${keys.encryptedPrivateKey}` as unknown as CryptoKey | null),
+);
 
 const mockExportSecretsViaApiKey = mock(() =>
   Promise.resolve({
@@ -31,6 +35,7 @@ const mockFetchUserKeysViaApiKey = mock(() =>
 const mockDecryptSecrets = mock(() =>
   Promise.resolve([{ key: "API_KEY", value: "decrypted-value" }]),
 );
+const mockEnsureUnlocked = mock(() => Promise.resolve(true));
 const mockUnwrapProjectKey = mock(() =>
   Promise.resolve("mock_project_key" as unknown as CryptoKey),
 );
@@ -38,7 +43,7 @@ const mockUnwrapProjectKey = mock(() =>
 mock.module("@repo/auth", () => ({
   ...realAuth,
   clearCachedUserKeys: mockClearCachedUserKeys,
-  getPasswordFromStorage: mockGetPasswordFromStorage,
+  unlockPrivateKey: mockUnlockPrivateKey,
   getUserKeyCacheDb: mock(() => Promise.resolve(userKeyDb)),
 }));
 
@@ -61,6 +66,7 @@ mock.module("../lib/api", () => ({
 
 const realCliCrypto = { ...(await import("../lib/crypto")) };
 mock.module("../lib/crypto", () => ({
+  ensureUnlocked: mockEnsureUnlocked,
   decryptSecrets: mockDecryptSecrets,
   getProjectKey: mock(() => Promise.resolve("unused_project_key")),
   ProjectKeyError: class ProjectKeyError extends Error {
@@ -74,7 +80,7 @@ mock.module("../lib/crypto", () => ({
 
 mock.module("@repo/crypto", () => ({
   ...realCrypto,
-  unwrapProjectKey: mockUnwrapProjectKey,
+  unwrapAESKeyWithRSA: mockUnwrapProjectKey,
 }));
 
 // Bun's module overrides persist across files. Later preview and vault tests use real keys.
@@ -97,13 +103,13 @@ describe("prepareSecretsWithApiKey", () => {
     realAuth.clearCachedUserKeys(userKeyDb);
 
     mockClearCachedUserKeys.mockClear();
-    mockGetPasswordFromStorage.mockClear();
+    mockUnlockPrivateKey.mockClear();
     mockExportSecretsViaApiKey.mockClear();
     mockFetchUserKeysViaApiKey.mockClear();
     mockDecryptSecrets.mockClear();
     mockUnwrapProjectKey.mockClear();
 
-    mockGetPasswordFromStorage.mockImplementation(() => Promise.resolve("test-password"));
+    mockEnsureUnlocked.mockImplementation(() => Promise.resolve(true));
     mockExportSecretsViaApiKey.mockImplementation(() =>
       Promise.resolve({
         secrets: [{ key: "API_KEY", encryptedValue: "enc_val_1" }],
@@ -156,22 +162,27 @@ describe("prepareSecretsWithApiKey", () => {
     expect(mockUnwrapProjectKey).toHaveBeenNthCalledWith(
       1,
       "enc_project_key",
-      "stale_encrypted_private_key",
-      "test-password",
-      "stale_salt",
+      "key of stale_encrypted_private_key",
     );
     expect(mockUnwrapProjectKey).toHaveBeenNthCalledWith(
       2,
       "enc_project_key",
-      "fresh_encrypted_private_key",
-      "test-password",
-      "fresh_salt",
+      "key of fresh_encrypted_private_key",
     );
     expect(realAuth.getCachedUserKeys(userKeyDb)?.encryptedPrivateKey).toBe(
       "fresh_encrypted_private_key",
     );
     expect(realAuth.getCachedUserKeys(userKeyDb)?.salt).toBe("fresh_salt");
     expect(result.secrets).toEqual({ API_KEY: "decrypted-value" });
+  });
+
+  test("asks nothing of the server when the device is locked", async () => {
+    mockEnsureUnlocked.mockImplementation(() => Promise.resolve(false));
+    await expect(prepareSecretsWithApiKey("project_123", DEFAULT_OPTIONS)).rejects.toThrow(
+      "RELIC_PASSWORD is required for API key mode.",
+    );
+    expect(mockExportSecretsViaApiKey).not.toHaveBeenCalled();
+    expect(mockFetchUserKeysViaApiKey).not.toHaveBeenCalled();
   });
 
   test("does not retry when keys are not from cache", async () => {

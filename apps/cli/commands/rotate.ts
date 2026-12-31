@@ -1,5 +1,5 @@
 import * as p from "@clack/prompts";
-import { getPasswordFromStorage, getUserKeyCacheDb, validateSession } from "@repo/auth";
+import { getUserKeyCacheDb, validateSession } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
 import { getApi, type ProtectedApi } from "../lib/api";
 import {
@@ -10,7 +10,7 @@ import {
   resolveProjectIdWithConfig,
 } from "../lib/cli";
 import { findConfig, type RelicConfig } from "../lib/config";
-import { decryptSecretValue, encryptSecretValue } from "../lib/crypto";
+import { decryptSecretValue, encryptSecretValue, ensureUnlocked } from "../lib/crypto";
 import { findByIdOrName } from "../lib/location";
 import { createDefaultDeps } from "../lib/push/deps";
 import { executeRotation } from "../lib/rotate/execute";
@@ -132,7 +132,7 @@ export default async function rotate(key: string, options: RotateCommandOptions)
     if (!session.isValid || session.isExpired) {
       throw new RotationError(NOT_LOGGED_IN_MESSAGE, { code: "AUTH" });
     }
-    if (!(await getPasswordFromStorage())) {
+    if (!(await ensureUnlocked())) {
       throw new RotationError(NO_PASSWORD_MESSAGE, { code: "AUTH" });
     }
 

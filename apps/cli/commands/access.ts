@@ -1,7 +1,6 @@
 import * as p from "@clack/prompts";
-import { getPasswordFromStorage } from "@repo/auth";
+import { unlockPrivateKey } from "@repo/auth";
 import { DEFAULT_BREAK_GLASS_DURATION_MS } from "@repo/backend/convex/lib/accessRequestSchema";
-import { decryptPrivateKeyWithPassword } from "@repo/crypto";
 import { createLogger, trackEvent } from "@repo/logger";
 import type { Command } from "commander";
 import {
@@ -176,13 +175,9 @@ function sessionDeps(): AccessDeps {
       };
     },
     async unlockPrivateKey(identity) {
-      const password = await getPasswordFromStorage();
-      if (!password) throw new AccessCommandError(NO_PASSWORD_MESSAGE, "password_required");
-      return await decryptPrivateKeyWithPassword(
-        identity.encryptedPrivateKey,
-        password,
-        identity.salt,
-      );
+      const privateKey = await unlockPrivateKey(identity);
+      if (!privateKey) throw new AccessCommandError(NO_PASSWORD_MESSAGE, "password_required");
+      return privateKey;
     },
   };
 }

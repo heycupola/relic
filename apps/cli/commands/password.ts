@@ -1,9 +1,17 @@
 import * as p from "@clack/prompts";
 import {
+  type AccountWithKeys,
+  assertNewPassword,
   cacheUserKeys,
   clearPassword,
   getUserKeyCacheDb,
   isKeychainAvailable,
+  isPasswordFromEnv,
+  loadRecoveryCopies,
+  openWithRecoveryCode,
+  rememberNewPassword,
+  requireKeys,
+  resetMasterPassword,
   savePassword,
   validatePassword,
   type CachedUserKeys,
@@ -28,11 +36,35 @@ import {
   NOT_LOGGED_IN_MESSAGE,
   parseConvexError,
 } from "../lib/cli";
+import { fingerprintPublicKey } from "../lib/access-request";
+import {
+  assertDesktopAllowed,
+  type ConsentAction,
+  DesktopConsentError,
+  type DesktopFlags,
+  guardedMode,
+  isCi,
+} from "../lib/desktop-consent";
 import { type Failure, toFailure, toJsonFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
+import {
+  createCodeAtTerminal,
+  defaultRecoveryDeps,
+  failRecovery,
+  MAX_RECOVERY_INPUT_BYTES,
+  promptRecoveryCode,
+  readBoundedStdin,
+  RecoveryCancelledError,
+  RecoveryCommandError,
+  type RecoveryDeps,
+  requireOwnSession,
+  requirePerson,
+  toRecoveryFailure,
+} from "../lib/recovery";
 import ora from "../lib/spinner";
 import { stdinChunks } from "../lib/stdin";
 import { exitWithTelemetry } from "../lib/telemetry";
+import * as ui from "../lib/ui";
 
 const MAX_PASSWORD_INPUT_BYTES = 16 * 1024;
 const NO_KEYCHAIN_MESSAGE =
@@ -41,6 +73,10 @@ const KEYCHAIN_REFUSED_MESSAGE =
   "The keychain of this device refused the master password, so it isn't saved. Unlock the keychain and run `relic password unlock` again.";
 const KEYS_EXIST_MESSAGE =
   "This account already has encryption keys. Run `relic password unlock` to save its master password on this device.";
+
+const RESET_CANCELLED_MESSAGE = "Cancelled. Your password was not changed.";
+const INCORRECT_PASSWORD_MESSAGE =
+  "Incorrect password. If you forgot it, run `relic password reset`.";
 
 export interface PasswordChangeInput {
   currentPassword: string;
@@ -66,7 +102,11 @@ export interface PasswordCommandDeps {
   hasSession(): Promise<boolean>;
   getFullUser(): Promise<FullUser>;
   storeUserKeys(keys: SerializedKeyPair): Promise<void>;
-  updatePassword(args: { encryptedPrivateKey: string; salt: string }): Promise<void>;
+  updatePassword(args: {
+    encryptedPrivateKey: string;
+    salt: string;
+    publicKey: string;
+  }): Promise<void>;
   /** False when the keychain did not take it. */
   savePassword(password: string, account?: PasswordAccount): Promise<boolean | void>;
   isKeychainAvailable(): Promise<boolean>;
@@ -75,26 +115,22 @@ export interface PasswordCommandDeps {
   promptInput(): Promise<PasswordChangeInput>;
   promptPassword(): Promise<string>;
   promptFirstPassword(): Promise<string>;
+  /** Null when there is no terminal to show a recovery code on, or no person at it. */
+  offerRecoveryCode: ((keys: SerializedKeyPair, password: string) => Promise<void>) | null;
   stdinIsTTY(): boolean;
   readStdin(maxBytes: number): Promise<string>;
   now(): number;
   exit(code: number): Promise<never>;
 }
 
-export class PasswordCommandError extends Error {
-  constructor(
-    message: string,
-    readonly code: JsonErrorCode = "failed",
-  ) {
-    super(message);
+export class PasswordCommandError extends RecoveryCommandError {
+  constructor(message: string, code?: JsonErrorCode) {
+    super(message, code);
     this.name = "PasswordCommandError";
   }
 }
 
-function unwrapPrompt<T>(
-  value: T,
-  cancelled = "Cancelled. Your password was not changed.",
-): Exclude<T, symbol> {
+function unwrapPrompt<T>(value: T, cancelled = RESET_CANCELLED_MESSAGE): Exclude<T, symbol> {
   if (p.isCancel(value)) throw new PasswordCommandError(cancelled, "failed");
   return value as Exclude<T, symbol>;
 }
@@ -149,24 +185,32 @@ async function defaultPromptPassword(): Promise<string> {
   );
 }
 
-async function readBoundedStdin(
-  stream: AsyncIterable<Uint8Array | string>,
-  maxBytes: number,
-): Promise<string> {
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for await (const chunk of stream) {
-    const bytes = typeof chunk === "string" ? new TextEncoder().encode(chunk) : chunk;
-    total += bytes.byteLength;
-    if (total > maxBytes) {
-      throw new PasswordCommandError(`Input exceeds ${maxBytes} bytes.`, "invalid_option");
-    }
-    chunks.push(bytes);
-  }
+const LATER_MESSAGE = "You can make one at any time with `relic recovery create`.";
+
+/**
+ * The last step of the setup. The keys exist by now, so nothing that happens here can fail the
+ * command: a person who skips it, or loses the connection, still has a working account.
+ */
+export async function offerRecoveryCode(
+  { publicKey, encryptedPrivateKey, salt }: SerializedKeyPair,
+  password: string,
+  deps: Pick<RecoveryDeps, "backend" | "terminal"> = defaultRecoveryDeps,
+  to: { out: ui.Printer; err: ui.Printer } = ui,
+): Promise<void> {
+  to.err.blank();
+  to.err.hint(
+    "Relic can't reset your master password. A recovery code lets you set a new one if you forget it.",
+  );
   try {
-    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.concat(chunks));
-  } catch {
-    throw new PasswordCommandError("Input is not valid UTF-8.", "invalid_option");
+    if (!(await deps.terminal.confirm("Make a recovery code now?", true))) {
+      to.err.note(`Skipped. ${LATER_MESSAGE}`);
+      return;
+    }
+    const privateKey = await decryptPrivateKeyWithPassword(encryptedPrivateKey, password, salt);
+    await createCodeAtTerminal(privateKey, publicKey, false, deps, to.out);
+  } catch (err) {
+    const { message } = toRecoveryFailure(err);
+    to.err[err instanceof RecoveryCancelledError ? "note" : "warn"](`${message} ${LATER_MESSAGE}`);
   }
 }
 
@@ -187,6 +231,7 @@ export const defaultPasswordDeps: PasswordCommandDeps = {
       client.mutation(api.userKey.updatePassword, {
         newEncryptedPrivateKey: args.encryptedPrivateKey,
         newSalt: args.salt,
+        publicKey: args.publicKey,
       }),
     );
   },
@@ -205,6 +250,9 @@ export const defaultPasswordDeps: PasswordCommandDeps = {
       "Confirm master password",
       "Cancelled. No encryption keys were created.",
     ),
+  get offerRecoveryCode() {
+    return defaultRecoveryDeps.terminal.interactive && !isCi() ? offerRecoveryCode : null;
+  },
   stdinIsTTY: () => !!process.stdin.isTTY,
   readStdin: (maxBytes) => readBoundedStdin(stdinChunks(), maxBytes),
   now: () => Date.now(),
@@ -296,7 +344,7 @@ export function parsePasswordUnlockInput(text: string): string {
 /** Damaged key data is not a wrong password: a user would retry forever. */
 function toDecryptFailure(err: unknown): PasswordCommandError {
   if (err instanceof CryptoError && err.code === "DECRYPTION_FAILED") {
-    return new PasswordCommandError("Incorrect password.", "password_incorrect");
+    return new PasswordCommandError(INCORRECT_PASSWORD_MESSAGE, "password_incorrect");
   }
   return new PasswordCommandError("Could not read the keys of this account.");
 }
@@ -347,7 +395,11 @@ export async function changePasswordWithInput(
     throw new PasswordCommandError("Failed to encrypt with new password.");
   }
 
-  await deps.updatePassword({ encryptedPrivateKey: newEncryptedPrivateKey, salt: newSalt });
+  await deps.updatePassword({
+    encryptedPrivateKey: newEncryptedPrivateKey,
+    salt: newSalt,
+    publicKey: user.publicKey,
+  });
   await deps
     .cacheUserKeys({
       encryptedPrivateKey: newEncryptedPrivateKey,
@@ -380,7 +432,7 @@ export async function changePasswordWithInput(
 }
 
 function toPasswordFailure(err: unknown): Failure {
-  if (err instanceof PasswordCommandError) return { code: err.code, message: err.message };
+  if (err instanceof RecoveryCommandError) return { code: err.code, message: err.message };
   if (isAuthError(err)) return { code: "not_logged_in", message: NOT_LOGGED_IN_MESSAGE };
   const parsed = parseConvexError(err);
   const code: JsonErrorCode = parsed.code === "INVALID_ARGUMENTS" ? "invalid_option" : "failed";
@@ -509,14 +561,14 @@ export async function passwordUnlock(
 }
 
 /**
- * Creates the first keys of the account and stores their password on this device. False on a
- * device without a keychain, where the password stays in this process only.
+ * Creates the first keys of the account and stores their password on this device. `saved` is false
+ * on a device without a keychain, where the password stays in this process only.
  */
 async function createFirstKeys(
   password: string,
   user: FullUser,
   deps: PasswordCommandDeps,
-): Promise<boolean> {
+): Promise<{ keys: SerializedKeyPair; saved: boolean }> {
   const validation = validatePassword(password);
   if (!validation.isValid) {
     throw new PasswordCommandError(
@@ -547,10 +599,10 @@ async function createFirstKeys(
 
   try {
     const saved = await deps.savePassword(password, { userId: user.id, email: user.email });
-    if (saved !== false) return true;
+    if (saved !== false) return { keys, saved: true };
     // Without a keychain there is nowhere to save it. One that is there and refused is a failure.
     if (await deps.isKeychainAvailable()) throw new Error("Not saved.");
-    return false;
+    return { keys, saved: false };
   } catch {
     // An older stored password can't open the new keys, so it is dropped too.
     await deps.clearPassword().catch(() => {});
@@ -594,12 +646,14 @@ export async function passwordSet(
         "The signed-in account changed. Run `relic password set` again.",
       );
     }
-    const saved = await createFirstKeys(password, user, deps);
+    const { keys, saved } = await createFirstKeys(password, user, deps);
     trackEvent("cli_command_executed", { command: "password", action: "set", json });
     trackEvent("password_setup_completed", { success: true });
     if (json) printJson({ status: "created" });
     else if (saved) spinner?.succeed("Encryption keys created and password saved on this device");
     else spinner?.succeed("Encryption keys created");
+    const offer = fromStdin || json ? null : deps.offerRecoveryCode;
+    if (offer) await offer(keys, password);
   } catch (err) {
     const failure = toFailure(err);
     const { message } = failure;
@@ -610,16 +664,284 @@ export async function passwordSet(
   }
 }
 
+export interface PasswordResetOptions extends DesktopFlags {
+  recoveryCode?: boolean;
+}
+
+export interface PasswordResetDeps extends RecoveryDeps {
+  promptNewPassword(): Promise<string>;
+  remember(account: AccountWithKeys, password: string): ReturnType<typeof rememberNewPassword>;
+  isPasswordFromEnv(): boolean;
+}
+
+export const defaultPasswordResetDeps: PasswordResetDeps = {
+  ...defaultRecoveryDeps,
+  promptNewPassword: () => promptTwice("New master password", "Confirm new master password"),
+  remember: (account, password) => rememberNewPassword(account, password),
+  isPasswordFromEnv,
+};
+
+const RESET_NEEDS_PERSON = "Setting a new master password without a recovery code";
+const DEVICE_LOCKED_MESSAGE =
+  "This device can't open your encryption keys. Use your recovery code with `relic password reset --recovery-code`, or run `relic unlock` first.";
+const NO_CODE_MESSAGE =
+  "This account has no recovery code. Run `relic unlock` to open your secrets with another device or browser, then `relic password reset`.";
+const NO_WAY_IN_MESSAGE =
+  "This device can't open your encryption keys, and the account has no recovery code. Run `relic unlock` to open them with another device or browser, then reset the password.";
+
+const personNeeded = () =>
+  new DesktopConsentError(
+    `${RESET_NEEDS_PERSON} needs a person. Run this command in a terminal, confirm it in Relic Desktop, or pass "recoveryCode" with --stdin.`,
+    "approval_required",
+  );
+
+interface PasswordResetInput {
+  newPassword: string;
+  recoveryCode?: string;
+  ticket?: string;
+}
+
+/** Reads `{"newPassword","recoveryCode"?}`, or `{"ticket","newPassword"}` from Relic Desktop. */
+export function parsePasswordResetInput(text: string, desktop = false): PasswordResetInput {
+  const shape = desktop
+    ? '{"ticket":"...","newPassword":"..."}'
+    : '{"newPassword":"...","recoveryCode":"..."}';
+  const refuse = () =>
+    new PasswordCommandError(`Stdin must be the JSON object ${shape}.`, "invalid_option");
+  let input: unknown;
+  try {
+    input = JSON.parse(text);
+  } catch {
+    // The parser can quote its input in its message, so that error must not get out.
+    throw refuse();
+  }
+  if (typeof input !== "object" || input === null || Array.isArray(input)) throw refuse();
+  const { newPassword, recoveryCode, ticket, ...others } = input as Record<string, unknown>;
+  if (typeof newPassword !== "string" || !newPassword || Object.keys(others).length > 0) {
+    throw refuse();
+  }
+  if (desktop) {
+    if (typeof ticket !== "string" || !ticket || recoveryCode !== undefined) throw refuse();
+    return { newPassword, ticket };
+  }
+  if (ticket !== undefined) throw refuse();
+  if (recoveryCode === undefined || recoveryCode === null) return { newPassword };
+  if (typeof recoveryCode !== "string" || !recoveryCode) throw refuse();
+  return { newPassword, recoveryCode };
+}
+
+type Opened = { account: AccountWithKeys; privateKey: CryptoKey };
+
+async function finishReset(
+  { account, privateKey }: Opened,
+  newPassword: string,
+  resetWith: "recovery_code" | "device",
+  json: boolean,
+  deps: PasswordResetDeps,
+): Promise<void> {
+  const spinner = json ? null : ora("Setting the new master password...").start();
+  let kept: Awaited<ReturnType<typeof rememberNewPassword>>;
+  try {
+    const updated = await resetMasterPassword(deps.backend, {
+      account,
+      privateKey,
+      newPassword,
+      resetWith,
+    });
+    kept = await deps.remember(updated, newPassword);
+  } finally {
+    spinner?.stop();
+  }
+  trackEvent("cli_command_executed", { command: "password", action: "reset", json });
+  trackEvent("password_changed", { success: true });
+  if (kept === "refused") {
+    throw new PasswordCommandError(
+      "New master password set, but it couldn't be saved on this device. Run `relic password unlock` to save it.",
+      "password_not_saved",
+    );
+  }
+  if (json) {
+    printJson({ status: "reset" });
+    return;
+  }
+  ui.err.ok(
+    kept === "saved"
+      ? "New master password set and saved on this device"
+      : "New master password set",
+  );
+  ui.err.detail("Your other devices need it too: run `relic password unlock` on each of them.");
+  if (resetWith === "recovery_code") ui.err.detail("Your recovery code still works.");
+  if (deps.isPasswordFromEnv()) {
+    ui.err.warn("RELIC_PASSWORD still holds the old master password. Change it, or unset it.");
+  }
+}
+
+/** With the code from stdin: whoever has it needs no other proof. */
+async function resetWithPipedCode(
+  { newPassword, recoveryCode }: PasswordResetInput,
+  json: boolean,
+  deps: PasswordResetDeps,
+): Promise<void> {
+  assertNewPassword(newPassword);
+  await requireOwnSession(deps);
+  const opened = await openWithRecoveryCode(deps.backend, recoveryCode!);
+  await finishReset(opened, newPassword, "recovery_code", json, deps);
+}
+
+async function resetWithTypedCode(
+  deps: PasswordResetDeps,
+  { deviceIsLocked = false } = {},
+): Promise<void> {
+  const loading = ora("Loading...").start();
+  try {
+    // Nobody should type a long code only to read that there is none.
+    const account = requireKeys(await deps.backend.getAccount());
+    const { recoveryCode } = await loadRecoveryCopies(deps.backend, account.publicKey);
+    if (!recoveryCode) {
+      throw deviceIsLocked
+        ? new PasswordCommandError(NO_WAY_IN_MESSAGE, "password_required")
+        : new PasswordCommandError(NO_CODE_MESSAGE, "no_recovery_code");
+    }
+  } finally {
+    loading.stop();
+  }
+  if (deviceIsLocked) {
+    ui.err.note("This device can't open your encryption keys. Use your recovery code.");
+  }
+  const code = await promptRecoveryCode(deps.terminal);
+  if (code === null) throw new RecoveryCancelledError(RESET_CANCELLED_MESSAGE);
+  const spinner = ora("Checking the recovery code...").start();
+  const opened = await openWithRecoveryCode(deps.backend, code).finally(() => spinner.stop());
+  await finishReset(opened, await deps.promptNewPassword(), "recovery_code", false, deps);
+}
+
+async function resetFromDesktop(
+  mode: "review" | "desktop",
+  deps: PasswordResetDeps,
+): Promise<void> {
+  let input: PasswordResetInput | null = null;
+  if (mode === "desktop") {
+    assertDesktopAllowed(deps.env as NodeJS.ProcessEnv);
+    if (deps.terminal.stdinIsTTY) {
+      throw new PasswordCommandError(
+        "--desktop needs the ticket piped on stdin.",
+        "invalid_option",
+      );
+    }
+    const text = await deps.terminal.readStdin(MAX_RECOVERY_INPUT_BYTES);
+    input = parsePasswordResetInput(text, true);
+    assertNewPassword(input.newPassword);
+  }
+  await requireOwnSession(deps);
+  const account = requireKeys(await deps.backend.getAccount());
+  const privateKey = await deps.openWithDevice(account);
+  if (!privateKey) throw new PasswordCommandError(DEVICE_LOCKED_MESSAGE, "password_required");
+  const action: ConsentAction = {
+    kind: "password.reset",
+    accountId: account.id,
+    email: account.email ?? "",
+    keyFingerprint: await fingerprintPublicKey(account.publicKey),
+  };
+  if (!input) {
+    printJson({ action });
+    return;
+  }
+  await deps.requestConsent(action, input.ticket!);
+  await finishReset({ account, privateKey }, input.newPassword, "device", true, deps);
+}
+
+async function resetAtTerminal(deps: PasswordResetDeps): Promise<void> {
+  await requireOwnSession(deps);
+  const spinner = ora("Loading...").start();
+  let account: AccountWithKeys;
+  let privateKey: CryptoKey | null;
+  try {
+    account = requireKeys(await deps.backend.getAccount());
+    privateKey = await deps.openWithDevice(account);
+  } finally {
+    spinner.stop();
+  }
+  if (!privateKey) {
+    await resetWithTypedCode(deps, { deviceIsLocked: true });
+    return;
+  }
+  const newPassword = await deps.promptNewPassword();
+  await finishReset({ account, privateKey }, newPassword, "device", false, deps);
+}
+
+async function resetPassword(
+  options: PasswordResetOptions,
+  deps: PasswordResetDeps,
+): Promise<void> {
+  const { terminal } = deps;
+  const json = !!options.json;
+  if (options.desktop || options.review) {
+    if (options.recoveryCode) {
+      throw new PasswordCommandError(
+        "--recovery-code needs no confirmation, so it can't be used with --desktop or --review.",
+        "invalid_option",
+      );
+    }
+    const mode = guardedMode(options, RESET_NEEDS_PERSON);
+    if (mode !== "terminal") await resetFromDesktop(mode, deps);
+    return;
+  }
+
+  if (options.stdin || (options.recoveryCode && !terminal.stdinIsTTY)) {
+    if (terminal.stdinIsTTY) {
+      throw new PasswordCommandError("--stdin expects JSON piped on stdin.", "invalid_option");
+    }
+    const input = parsePasswordResetInput(await terminal.readStdin(MAX_RECOVERY_INPUT_BYTES));
+    if (!input.recoveryCode) {
+      throw options.recoveryCode
+        ? new PasswordCommandError('Stdin JSON must include "recoveryCode".', "invalid_option")
+        : personNeeded();
+    }
+    await resetWithPipedCode(input, json, deps);
+    return;
+  }
+
+  if (options.recoveryCode) {
+    if (json) {
+      throw new PasswordCommandError(
+        "--json needs --stdin or piped input; hidden prompts cannot be used with JSON output.",
+        "invalid_option",
+      );
+    }
+    requirePerson("Typing a recovery code", deps);
+    await requireOwnSession(deps);
+    await resetWithTypedCode(deps);
+    return;
+  }
+
+  if (json) throw personNeeded();
+  requirePerson(RESET_NEEDS_PERSON, deps);
+  await resetAtTerminal(deps);
+}
+
+export async function passwordReset(
+  options: PasswordResetOptions,
+  deps: PasswordResetDeps = defaultPasswordResetDeps,
+): Promise<void> {
+  try {
+    await resetPassword(options, deps);
+  } catch (err) {
+    await failRecovery(err, options.json, deps);
+  }
+}
+
 export interface PasswordHandlers {
   change(options: PasswordChangeOptions): Promise<void>;
   unlock(options: PasswordUnlockOptions): Promise<void>;
   set(options: PasswordSetOptions): Promise<void>;
+  reset(options: PasswordResetOptions): Promise<void>;
 }
 
 const defaultHandlers: PasswordHandlers = {
   change: passwordChange,
   unlock: passwordUnlock,
   set: passwordSet,
+  reset: passwordReset,
 };
 
 const PASSWORD_HELP = `
@@ -636,6 +958,13 @@ password once, or reads {"password":"..."} or one line from stdin.
 
 set creates the encryption keys of an account that has none and saves the master
 password on this device. It asks for the password twice, or reads stdin as unlock does.
+In a terminal it then offers to make a recovery code.
+
+reset sets a new master password when you forgot the old one. It needs your secrets
+to be open on this device, or your recovery code. Your secrets, your recovery code
+and your passkeys stay as they are. With --stdin it reads:
+
+  {"newPassword":"...","recoveryCode":"..."}
 
 The password is saved in the system keychain only: on a device without one, Relic
 asks for it in a terminal when a command needs it.
@@ -644,6 +973,9 @@ Examples:
   $ relic password change
   $ printf '{"currentPassword":"...","newPassword":"..."}' | relic password change --stdin
   $ relic password change --stdin --json < password.json
+  $ relic password reset
+  $ relic password reset --recovery-code
+  $ relic password reset --recovery-code --stdin --json < reset.json
   $ printf '{"password":"..."}' | relic password unlock --stdin
   $ printf '{"password":"..."}' | relic password set --stdin`;
 
@@ -678,4 +1010,20 @@ export function registerPasswordCommands(
     .option("--stdin", "Read the password from stdin as JSON or one line")
     .option("--json", "Output machine-readable JSON")
     .action((options: PasswordSetOptions) => handlers.set(options));
+
+  password
+    .command("reset")
+    .description("Set a new master password without the old one")
+    .option("--recovery-code", "Use your recovery code instead of this device")
+    .option(
+      "--review",
+      "For Relic Desktop: print what there is to review and change nothing (needs --json)",
+    )
+    .option(
+      "--desktop",
+      "For Relic Desktop: confirm in the app instead of the terminal (needs --stdin and --json)",
+    )
+    .option("--stdin", "Read the new password and the recovery code from stdin as JSON")
+    .option("--json", "Output machine-readable JSON")
+    .action((options: PasswordResetOptions) => handlers.reset(options));
 }

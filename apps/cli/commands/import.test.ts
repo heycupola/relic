@@ -76,8 +76,7 @@ describe("relic import", () => {
         isExpired: false,
       } as Awaited<ReturnType<typeof auth.validateSession>>),
     );
-    add(spyOn(auth, "hasPassword").mockResolvedValue(true));
-    add(spyOn(auth, "getPasswordFromStorage").mockResolvedValue("password"));
+    add(spyOn(auth, "canUnlock").mockResolvedValue(true));
     add(spyOn(auth, "getUserKeyCacheDb").mockResolvedValue({} as never));
     add(spyOn(apiModule, "getApi").mockReturnValue(api as unknown as apiModule.ProtectedApi));
     add(spyOn(runModule, "resolveUserKeys").mockResolvedValue({} as never));

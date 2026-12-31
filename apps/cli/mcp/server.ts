@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { getUserKeyCacheDb, hasPassword } from "@repo/auth";
+import { canUnlock, getUserKeyCacheDb } from "@repo/auth";
 import { z } from "zod";
 import {
   prepareSecrets,
@@ -118,7 +118,7 @@ export interface RunWithSecretsDeps {
   env: NodeJS.ProcessEnv;
   cwd: () => string;
   requireAuth: () => Promise<string | null>;
-  hasPassword: () => Promise<boolean>;
+  canUnlock: () => Promise<boolean>;
   resolveProjectId: (explicit?: string) => Promise<string | null>;
   resolveAgentPolicy: (request: AgentPolicyRequest) => Promise<AgentPolicyResolution>;
   /** The settings of the policy entry for a reviewed run. Throws when the policy is not valid. */
@@ -151,7 +151,7 @@ const defaultRunDeps: AgentDeps = {
   env: process.env,
   cwd: () => process.cwd(),
   requireAuth,
-  hasPassword,
+  canUnlock,
   resolveProjectId: resolveProjectIdWithConfig,
   async listNames({ projectId, environment, folder }) {
     const { secrets } = await getApi().listSecretNames({
@@ -376,7 +376,7 @@ export async function runWithSecrets(
       const authError = await deps.requireAuth();
       if (authError) return errorText(authError);
 
-      if (!(await deps.hasPassword())) {
+      if (!(await deps.canUnlock())) {
         return errorText(NO_PASSWORD_MESSAGE);
       }
 

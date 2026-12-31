@@ -5,7 +5,7 @@ import {
   PREVIEW_SOURCE_ENVIRONMENT_SLUGS as PREVIEW_SOURCE_ENVIRONMENTS,
   validatePreviewKeys,
 } from "@repo/backend/convex/lib/previewSchema";
-import { decryptSecret, unwrapProjectKey } from "@repo/crypto";
+import { decryptSecret, unwrapAESKeyWithRSA } from "@repo/crypto";
 import type { ConvexHttpClient } from "convex/browser";
 
 const MINUTE_MS = 60 * 1000;
@@ -36,6 +36,8 @@ export interface ResolvedPreview {
   encryptedProjectKey: string;
   encryptedPrivateKey: string;
   salt: string;
+  /** Absent from older backends. */
+  publicKey?: string;
   /** Absent from backends that predate location-bound values. */
   environmentId?: string;
   folderId?: string | null;
@@ -146,7 +148,7 @@ export type PreviewApi = ReturnType<typeof createPreviewApi>;
 /** Decrypts only the selected ciphertexts the server returned for this preview. */
 export async function decryptPreview(
   resolved: ResolvedPreview,
-  password: string,
+  privateKey: CryptoKey,
 ): Promise<Record<string, string>> {
   if (!Number.isSafeInteger(resolved.expiresAt) || resolved.expiresAt <= Date.now()) {
     throw new PreviewInputError("This preview has expired.");
@@ -156,12 +158,7 @@ export async function decryptPreview(
     throw new PreviewInputError("Preview returned a key more than once.");
   const error = validatePreviewKeys(keys);
   if (error) throw new PreviewInputError(error);
-  const projectKey = await unwrapProjectKey(
-    resolved.encryptedProjectKey,
-    resolved.encryptedPrivateKey,
-    password,
-    resolved.salt,
-  );
+  const projectKey = await unwrapAESKeyWithRSA(resolved.encryptedProjectKey, privateKey);
 
   const env: Record<string, string> = {};
   for (const secret of resolved.secrets) {

@@ -56,7 +56,7 @@ function createDeps(overrides: Partial<ValuesDeps> = {}): ValuesDeps {
   return {
     env: {},
     validateSession: mock(() => Promise.resolve({ isValid: true, isExpired: false })),
-    getPassword: mock(() => Promise.resolve("password")),
+    canUnlock: mock(() => Promise.resolve(true)),
     getApi: mock(() => Promise.resolve(api)),
     getProjectKey: mock(() => Promise.resolve("project_key" as unknown as CryptoKey)),
     decryptSecrets: mock((_key: CryptoKey, secrets: { key: string; encryptedValue: string }[]) =>
@@ -68,6 +68,7 @@ function createDeps(overrides: Partial<ValuesDeps> = {}): ValuesDeps {
   };
 }
 
+const KEYS = expect.objectContaining({ encryptedPrivateKey: "enc_private", salt: "salt" });
 const BASE = { projectId: "project_123", environments: [], minLength: 8 };
 
 describe("loadSecretValues (session)", () => {
@@ -80,7 +81,7 @@ describe("loadSecretValues (session)", () => {
     expect(result.environments).toEqual(["development", "production"]);
     expect(result.patterns.values.sort()).toEqual(["dev-api-key-123", "prod-api-key-456"]);
     expect(result.patterns.skipped).toBe(1);
-    expect(deps.getProjectKey).toHaveBeenCalledWith("owner_key", "enc_private", "salt");
+    expect(deps.getProjectKey).toHaveBeenCalledWith("owner_key", KEYS);
   });
 
   test("only loads the requested environments, case-insensitively", async () => {
@@ -106,7 +107,7 @@ describe("loadSecretValues (session)", () => {
     );
 
     await loadSecretValues(BASE, deps);
-    expect(deps.getProjectKey).toHaveBeenCalledWith("share_key", "enc_private", "salt");
+    expect(deps.getProjectKey).toHaveBeenCalledWith("share_key", KEYS);
   });
 
   test("skips when not logged in", async () => {

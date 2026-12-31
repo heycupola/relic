@@ -11,6 +11,7 @@ import { registerBrowserCommands } from "./commands/browser";
 import check, { type CheckOptions } from "./commands/check";
 import { registerConnectCommands } from "./commands/connect";
 import { registerDevCommands } from "./commands/dev";
+import { registerDeviceCommands } from "./commands/device";
 import { registerEnvCommands } from "./commands/env";
 import { registerEnvironmentCommands } from "./commands/environment";
 import { registerExportCommand } from "./commands/export";
@@ -29,6 +30,7 @@ import { registerOrgCommands } from "./commands/org";
 import { registerProjectCommands } from "./commands/project";
 import projects, { type ProjectsOptions } from "./commands/projects";
 import push from "./commands/push";
+import { registerRecoveryCommands } from "./commands/recovery";
 import rotate, { type RotateCommandOptions } from "./commands/rotate";
 import { rotationClear, rotationSet, rotationStatus } from "./commands/rotation";
 import run from "./commands/run";
@@ -58,6 +60,7 @@ import {
 } from "./commands/telemetry";
 import { registerThemeCommand } from "./commands/theme";
 import { registerTimelineCommands } from "./commands/timeline";
+import { registerUnlockCommand } from "./commands/unlock";
 import upgrade from "./commands/upgrade";
 import { registerVaultCommands } from "./commands/vault";
 import whoami, { type WhoamiOptions } from "./commands/whoami";
@@ -111,7 +114,7 @@ if (notice === "first-run") {
 const COMMAND_GROUPS = [
   {
     label: "Auth",
-    commands: ["login", "logout", "whoami", "limits", "password"],
+    commands: ["login", "logout", "whoami", "limits", "unlock", "device", "password", "recovery"],
   },
   {
     label: "Projects",
@@ -249,7 +252,10 @@ registerTimelineCommands(program);
 registerDevCommands(program);
 registerMemberCommands(program);
 registerOrgCommands(program);
+registerUnlockCommand(program);
+registerDeviceCommands(program);
 registerPasswordCommands(program);
+registerRecoveryCommands(program);
 registerLimitsCommand(program);
 registerAgentCommands(program);
 registerThemeCommand(program);

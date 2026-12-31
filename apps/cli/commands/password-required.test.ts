@@ -1,8 +1,14 @@
 import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import * as auth from "@repo/auth";
-import { createProjectKey, createUserKeys } from "@repo/crypto";
+import {
+  createProjectKey,
+  createUserKeys,
+  decryptPrivateKeyWithPassword,
+  decryptWithAES,
+  encryptWithAES,
+} from "@repo/crypto";
 import * as apiModule from "../lib/api";
-import { getProjectKey } from "../lib/crypto";
+import { ensureUnlocked, getProjectKey } from "../lib/crypto";
 import * as telemetryModule from "../lib/telemetry";
 import { plain } from "../lib/ui.capture";
 import importSecrets from "./import";
@@ -55,6 +61,7 @@ describe("a command that needs the master password", () => {
         session: { sessionToken: "synthetic-session" },
       } as Awaited<ReturnType<typeof auth.validateSession>>),
     );
+    add(spyOn(auth, "canUnlock").mockResolvedValue(false));
     passwordSpy = add(spyOn(auth, "getPasswordFromStorage").mockResolvedValue(null));
     add(spyOn(apiModule, "getApi").mockReturnValue({} as apiModule.ProtectedApi));
     add(spyOn(telemetryModule, "exitWithTelemetry").mockImplementation(async (code) => stop(code)));
@@ -82,7 +89,7 @@ describe("a command that needs the master password", () => {
     const [, message, start] = command;
     await expect(start()).rejects.toThrow(/^exit [1-9]/);
     expect(stderr()).toContain(message);
-    expect(stderr()).toContain("relic password unlock");
+    expect(stderr()).toContain("relic unlock");
     expect(passwordSpy).toHaveBeenCalledTimes(1);
   });
 
@@ -96,6 +103,83 @@ describe("a command that needs the master password", () => {
   });
 });
 
+/** A device whose keychain is `saved`, with a master password or without one. */
+function useDevice(password: string | null = null) {
+  let saved: string | null = null;
+  const store = auth.createPrivateKeyStore({
+    keychain: {
+      get: async () => saved,
+      set: async (value) => {
+        saved = value;
+      },
+      delete: async () => {
+        saved = null;
+      },
+    },
+    getPassword: async () => password,
+    peekPassword: async () => password,
+    isPasswordFromEnv: () => false,
+  });
+  const spies = [
+    spyOn(auth, "unlockPrivateKey").mockImplementation(store.unlockPrivateKey),
+    spyOn(auth, "canUnlock").mockImplementation(store.canUnlock),
+    spyOn(auth, "getPasswordFromStorage").mockImplementation(async () => password),
+  ];
+  return { ...store, restore: () => spies.forEach((spy) => spy.mockRestore()) };
+}
+
+async function account(password: string) {
+  const keys = await createUserKeys(password);
+  const privateKey = await decryptPrivateKeyWithPassword(
+    keys.encryptedPrivateKey,
+    password,
+    keys.salt,
+  );
+  return { keys, privateKey, project: await createProjectKey(keys.publicKey) };
+}
+
+describe("a device that has the private key and no master password", () => {
+  const PASSWORD = "Synthetic password 123!";
+
+  test("opens a project key", async () => {
+    const { keys, privateKey, project } = await account(PASSWORD);
+    const device = useDevice();
+    try {
+      expect(await ensureUnlocked()).toBe(false);
+      await device.savePrivateKey(privateKey, { userId: "user_1", publicKey: keys.publicKey });
+
+      expect(await ensureUnlocked()).toBe(true);
+      const opened = await getProjectKey(project.encryptedProjectKey, keys);
+      expect(await decryptWithAES(opened, await encryptWithAES(project.projectKey, "value"))).toBe(
+        "value",
+      );
+    } finally {
+      device.restore();
+    }
+  });
+
+  test("never uses the key of another account or from before a rotation", async () => {
+    const older = await account(PASSWORD);
+    const { keys, project } = await account(PASSWORD);
+    const device = useDevice();
+    try {
+      await device.savePrivateKey(older.privateKey, {
+        userId: "user_1",
+        publicKey: older.keys.publicKey,
+      });
+      expect(await ensureUnlocked(keys.publicKey)).toBe(false);
+      const refused = getProjectKey(project.encryptedProjectKey, keys);
+      await expect(refused).rejects.toMatchObject({ code: "NO_PASSWORD" });
+      // An old cache has no public key. The key is then tried, fails, and the caller loads new keys.
+      const { publicKey: _, ...oldCache } = keys;
+      const failed = getProjectKey(project.encryptedProjectKey, oldCache);
+      await expect(failed).rejects.toMatchObject({ code: "UNKNOWN" });
+    } finally {
+      device.restore();
+    }
+  });
+});
+
 describe("a master password that doesn't open the project key", () => {
   test.each([
     [true, "Incorrect master password."],
@@ -103,19 +187,14 @@ describe("a master password that doesn't open the project key", () => {
   ])("typed %p gets its own message", async (isTyped, message) => {
     const keys = await createUserKeys("Synthetic password 123!");
     const { encryptedProjectKey } = await createProjectKey(keys.publicKey);
-    const spies = [
-      spyOn(auth, "getPasswordFromStorage").mockResolvedValue("Synthetic wrong password 1!"),
-      spyOn(auth, "wasPasswordTyped").mockReturnValue(isTyped),
-    ];
+    const device = useDevice("Synthetic wrong password 1!");
+    const typedSpy = spyOn(auth, "wasPasswordTyped").mockReturnValue(isTyped);
     try {
-      const error = await getProjectKey(
-        encryptedProjectKey,
-        keys.encryptedPrivateKey,
-        keys.salt,
-      ).catch((err: unknown) => err);
+      const error = await getProjectKey(encryptedProjectKey, keys).catch((err: unknown) => err);
       expect(error).toMatchObject({ code: "DECRYPTION_FAILED", message });
     } finally {
-      for (const spy of spies) spy.mockRestore();
+      typedSpy.mockRestore();
+      device.restore();
     }
   });
 });

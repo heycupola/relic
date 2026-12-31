@@ -627,6 +627,27 @@ describe("relic", () => {
     }
   });
 
+  test("never repeats a recovery code typed as an argument", async () => {
+    for (const args of [
+      ["recovery", "check", "HUNTER2"],
+      ["recovery", "check", "--HUNTER2"],
+      ["recovery", "HUNTER2"],
+    ]) {
+      const { stderr, stdout } = await relic(args);
+      expect(stderr).toContain("A recovery code is never taken as an argument");
+      expect(stderr + stdout).not.toContain("HUNTER2");
+    }
+  });
+
+  test("never repeats a recovery code typed as an argument of unlock", async () => {
+    for (const args of [["7K2M-SECRET"], ["--7K2M-SECRET"], ["--recovery-code", "7K2M-SECRET"]]) {
+      const { stdout, stderr, exitCode } = await relic(["unlock", ...args]);
+      expect(exitCode).toBe(1);
+      expect(stderr).toContain("A recovery code is never taken as an argument");
+      expect(stdout + stderr).not.toContain("7K2M");
+    }
+  });
+
   test("still suggests the password command that was meant", async () => {
     const { stderr } = await relic(["password", "unlok"]);
     expect(stderr).toContain("Unknown command. Did you mean `relic password unlock`?");

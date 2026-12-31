@@ -76,7 +76,7 @@ describe("a run with a lease and an output setting", () => {
       env: { PATH: "/usr/bin" },
       cwd: () => process.cwd(),
       requireAuth: async () => null,
-      hasPassword: async () => true,
+      canUnlock: async () => true,
       resolveProjectId: async (id) => id ?? "proj_1",
       resolveAgentPolicy: async () => {
         throw new Error("not used");

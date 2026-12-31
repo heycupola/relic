@@ -468,6 +468,7 @@ export async function orgApprove(
         item.encryptedProjectKey,
         user.encryptedPrivateKey,
         user.salt,
+        user.publicKey,
       );
       const grants = await buildProjectKeyGrants(projectKey, item.members);
       for (let start = 0; start < grants.length; start += MAX_GRANTS_PER_CALL) {

@@ -9,11 +9,11 @@ export const NOT_LOGGED_IN_MESSAGE = "Not logged in. Run `relic login` first.";
 // The Mac app and the Raycast extension recognize these sentences by their first words, so those
 // stay. Each names a command, because the standalone binary has no terminal UI to send people to.
 export const NO_PASSWORD_MESSAGE =
-  "No password set on this device. Run `relic password unlock` to save your master password.";
+  "No password set on this device. Run `relic unlock` to unlock it.";
 export const NO_KEYS_MESSAGE = "No encryption keys found. Run `relic password set` to create them.";
 /** The wording of `relic import`. */
 export const NO_PASSWORD_AVAILABLE_MESSAGE =
-  "No password available. Run `relic password unlock` to save your master password on this device.";
+  "No password available. Run `relic unlock` to unlock this device.";
 /** `relic history --reveal` had a wording of its own. */
 export const NO_KEYS_HISTORY_MESSAGE = NO_KEYS_MESSAGE;
 export const PROJECT_ID_REQUIRED_MESSAGE =
