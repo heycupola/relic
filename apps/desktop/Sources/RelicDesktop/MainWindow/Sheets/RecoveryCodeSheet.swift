@@ -5,7 +5,7 @@ import SwiftUI
 /// service account's token, the code is a `SecretValue` in this view's state and nowhere else. Closing the
 /// sheet drops it, and so does a lock.
 struct RecoveryCodeSheet: View {
-    static let size = CGSize(width: 480, height: 316)
+    static let size = CGSize(width: 480, height: 320)
 
     /// For an answer that never came. The code was in that answer.
     private static let unconfirmed = Notice(

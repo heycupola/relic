@@ -45,6 +45,7 @@ struct ApproveDeviceSheet: View {
                             .lineLimit(1)
                             .truncationMode(.tail)
                             .help(waitingText)
+                            .frame(maxWidth: 200, alignment: .trailing)
                         denyMenu
                     }
                 }
@@ -78,6 +79,7 @@ struct ApproveDeviceSheet: View {
         .disabled((waiting ?? []).isEmpty || isChecking || isDenying || !environment.isSessionFree)
     }
 
+    /// Without a widest size the form puts a long value under its label, and the rows no longer fit.
     @ViewBuilder
     private func reviewedRows(_ approval: RecoveryStore.DeviceApproval) -> some View {
         LabeledContent("Device") {
@@ -86,6 +88,7 @@ struct ApproveDeviceSheet: View {
                 .lineLimit(1)
                 .truncationMode(.middle)
                 .help(approval.name)
+                .frame(maxWidth: 320, alignment: .trailing)
         }
         LabeledContent("Code") {
             Text(verbatim: approval.code)
@@ -100,6 +103,7 @@ struct ApproveDeviceSheet: View {
                     .lineLimit(1)
                     .truncationMode(.middle)
                     .help(email)
+                    .frame(maxWidth: 320, alignment: .trailing)
             }
         }
     }
