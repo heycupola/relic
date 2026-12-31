@@ -3,7 +3,12 @@ import { getProjectOrThrow } from "./lib/data";
 import { doc } from "convex-helpers/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import {
+  internalMutation,
+  internalQuery,
+  type MutationCtx,
+  type QueryCtx,
+} from "./_generated/server";
 import {
   assertProjectAccess,
   assertProjectWriteAccess,
@@ -11,13 +16,13 @@ import {
   getProjectRole,
 } from "./lib/access";
 import { alreadyExistsError, createError, ErrorCode, notFoundError } from "./lib/errors";
-import { generateSlug } from "./lib/helpers";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
 import { consumeProtectedRead, isEnvironmentProtected } from "./lib/protectedEnvironment";
 import { buildExportAudit, type PushAudit, pushAuditValidator } from "./lib/push";
 import { checkRateLimit } from "./lib/rateLimit";
 import { inferValueChangedAt } from "./lib/rotation";
 import { loadKeyRotationTimestamps } from "./lib/rotationData";
+import { loadSecretLocation } from "./lib/secretLocation";
 import {
   ErrorSeverity,
   type ProtectedMutationCtx,
@@ -854,6 +859,171 @@ export const deleteSecret = protectedMutation({
   },
 });
 
+/**
+ * What `exportSecrets` does. The mutation calls it directly, because in production Convex drops the
+ * code of an error that crosses `ctx.runMutation`, and the client only gets "Server Error".
+ */
+async function exportSecretsForUser(
+  ctx: MutationCtx,
+  args: {
+    userId: string;
+    apiKeyId?: Id<"apiKey">;
+    projectId: Id<"project">;
+    environmentName?: string;
+    environmentId?: Id<"environment">;
+    folderName?: string;
+    folderId?: Id<"folder">;
+    scope?: "client" | "server" | "shared";
+    scopes?: Array<"client" | "server" | "shared">;
+    keys?: string[];
+    push?: PushAudit;
+    authorizationId?: string;
+  },
+): Promise<ExportSecretsResult> {
+  const audit = buildExportAudit(args.push);
+  const selectedKeys = parseExportKeys(args.keys);
+
+  if (args.apiKeyId) {
+    await checkRateLimit(ctx, "apiKeyExport", `apiKeyExport:${args.apiKeyId}`);
+  }
+
+  const authCtx = {
+    ...ctx,
+    userId: args.userId,
+    email: undefined,
+    name: undefined,
+  } as unknown as ProtectedMutationCtx;
+  await checkRateLimit(authCtx, "read");
+
+  const project = await getProjectOrThrow(ctx, args.projectId);
+
+  await assertProjectAccess(authCtx, project);
+
+  let encryptedProjectKey: string = project.encryptedProjectKey;
+  if (project.ownerId !== args.userId) {
+    const projectShare = await ctx.runQuery(
+      internal.projectShare._loadActiveShareByProjectAndUser,
+      {
+        projectId: args.projectId,
+        userId: args.userId,
+      },
+    );
+
+    if (projectShare !== null) {
+      encryptedProjectKey = projectShare.encryptedProjectKey;
+    }
+  }
+
+  let resolvedEnvironmentId: Id<"environment">;
+  let resolvedFolderId: Id<"folder"> | undefined;
+  if (args.environmentName) {
+    const { environmentId, folderId } = await loadSecretLocation(ctx, {
+      projectId: args.projectId,
+      environmentName: args.environmentName,
+      folderName: args.folderName,
+    });
+    resolvedEnvironmentId = environmentId;
+    resolvedFolderId = folderId ?? undefined;
+  } else if (args.environmentId) {
+    resolvedEnvironmentId = args.environmentId;
+    resolvedFolderId = args.folderId ?? undefined;
+  } else {
+    throw createError({
+      code: ErrorCode.INVALID_ARGUMENTS,
+      message: "Either environmentName or environmentId is required",
+      severity: ErrorSeverity.Medium,
+    });
+  }
+
+  const environment = await ctx.runQuery(internal.environment._loadEnvironmentById, {
+    environmentId: resolvedEnvironmentId,
+  });
+
+  if (environment.projectId !== args.projectId) {
+    throw createError({
+      code: ErrorCode.INVALID_ARGUMENTS,
+      message: "Environment does not belong to this project",
+      severity: ErrorSeverity.Medium,
+    });
+  }
+
+  let folder: Doc<"folder"> | undefined;
+  if (resolvedFolderId) {
+    folder = await ctx.runQuery(internal.folder._loadFolderById, {
+      folderId: resolvedFolderId,
+    });
+
+    if (folder && folder.environmentId !== resolvedEnvironmentId) {
+      throw createError({
+        code: ErrorCode.INVALID_ARGUMENTS,
+        message: "Folder does not belong to this environment",
+        severity: ErrorSeverity.Medium,
+      });
+    }
+  }
+
+  const secrets: Doc<"secret">[] = await ctx.runQuery(internal.secret._loadSecrets, {
+    environmentId: resolvedEnvironmentId,
+    projectId: args.projectId,
+    folderId: resolvedFolderId,
+  });
+
+  const scopeFilter = args.scopes ?? (args.scope ? [args.scope] : undefined);
+  const filteredSecrets = selectExportSecrets(secrets, scopeFilter, selectedKeys);
+
+  const authorization = await consumeProtectedRead(ctx, {
+    userId: args.userId,
+    project,
+    environment,
+    folderId: resolvedFolderId,
+    folderName: folder?.name,
+    keys: filteredSecrets.map((s) => s.key),
+    authorizationId: args.authorizationId,
+    now: Date.now(),
+  });
+
+  await ctx.runMutation(internal.actionLog._insertActionLog, {
+    projectId: project._id,
+    projectName: project.name,
+    userId: args.userId,
+    action: audit.action,
+    environmentId: resolvedEnvironmentId,
+    environmentName: environment.name,
+    metadata: {
+      folderId: resolvedFolderId,
+      folderName: folder?.name,
+      exportCount: filteredSecrets.length,
+      exportFormat: "env",
+      ...namedExport(selectedKeys, filteredSecrets),
+      ...audit.metadata,
+    },
+  });
+
+  return {
+    secrets: filteredSecrets.map((s) => ({
+      id: s._id,
+      key: s.key,
+      encryptedValue: s.encryptedValue,
+      scope: s.scope,
+      valueType: s.valueType,
+    })),
+    count: filteredSecrets.length,
+    encryptedProjectKey,
+    environmentId: resolvedEnvironmentId,
+    folderId: resolvedFolderId ?? null,
+    ...(authorization
+      ? {
+          authorization: {
+            id: authorization.id,
+            via: authorization.via,
+            approverId: authorization.approverId,
+            expiresAt: authorization.expiresAt,
+          },
+        }
+      : {}),
+  };
+}
+
 export const _exportSecretsCore = internalMutation({
   args: {
     userId: v.string(),
@@ -887,169 +1057,7 @@ export const _exportSecretsCore = internalMutation({
     folderId: v.union(v.id("folder"), v.null()),
     authorization: exportAuthorizationValidator,
   }),
-  handler: async (
-    ctx,
-    args: {
-      userId: string;
-      apiKeyId?: Id<"apiKey">;
-      projectId: Id<"project">;
-      environmentName?: string;
-      environmentId?: Id<"environment">;
-      folderName?: string;
-      folderId?: Id<"folder">;
-      scope?: "client" | "server" | "shared";
-      scopes?: Array<"client" | "server" | "shared">;
-      keys?: string[];
-      push?: PushAudit;
-      authorizationId?: string;
-    },
-  ): Promise<ExportSecretsResult> => {
-    const audit = buildExportAudit(args.push);
-    const selectedKeys = parseExportKeys(args.keys);
-
-    if (args.apiKeyId) {
-      await checkRateLimit(ctx, "apiKeyExport", `apiKeyExport:${args.apiKeyId}`);
-    }
-
-    const authCtx = {
-      ...ctx,
-      userId: args.userId,
-      email: undefined,
-      name: undefined,
-    } as unknown as ProtectedMutationCtx;
-    await checkRateLimit(authCtx, "read");
-
-    const project = await getProjectOrThrow(ctx, args.projectId);
-
-    await assertProjectAccess(authCtx, project);
-
-    let encryptedProjectKey: string = project.encryptedProjectKey;
-    if (project.ownerId !== args.userId) {
-      const projectShare = await ctx.runQuery(
-        internal.projectShare._loadActiveShareByProjectAndUser,
-        {
-          projectId: args.projectId,
-          userId: args.userId,
-        },
-      );
-
-      if (projectShare !== null) {
-        encryptedProjectKey = projectShare.encryptedProjectKey;
-      }
-    }
-
-    let resolvedEnvironmentId: Id<"environment">;
-    let resolvedFolderId: Id<"folder"> | undefined;
-    if (args.environmentName) {
-      const { environmentId, folderId } = await ctx.runQuery(
-        internal.secret._loadSecretLocationIdsPair,
-        {
-          projectId: args.projectId,
-          environmentName: args.environmentName,
-          folderName: args.folderName,
-        },
-      );
-      resolvedEnvironmentId = environmentId;
-      resolvedFolderId = folderId ?? undefined;
-    } else if (args.environmentId) {
-      resolvedEnvironmentId = args.environmentId;
-      resolvedFolderId = args.folderId ?? undefined;
-    } else {
-      throw createError({
-        code: ErrorCode.INVALID_ARGUMENTS,
-        message: "Either environmentName or environmentId is required",
-        severity: ErrorSeverity.Medium,
-      });
-    }
-
-    const environment = await ctx.runQuery(internal.environment._loadEnvironmentById, {
-      environmentId: resolvedEnvironmentId,
-    });
-
-    if (environment.projectId !== args.projectId) {
-      throw createError({
-        code: ErrorCode.INVALID_ARGUMENTS,
-        message: "Environment does not belong to this project",
-        severity: ErrorSeverity.Medium,
-      });
-    }
-
-    let folder: Doc<"folder"> | undefined;
-    if (resolvedFolderId) {
-      folder = await ctx.runQuery(internal.folder._loadFolderById, {
-        folderId: resolvedFolderId,
-      });
-
-      if (folder && folder.environmentId !== resolvedEnvironmentId) {
-        throw createError({
-          code: ErrorCode.INVALID_ARGUMENTS,
-          message: "Folder does not belong to this environment",
-          severity: ErrorSeverity.Medium,
-        });
-      }
-    }
-
-    const secrets: Doc<"secret">[] = await ctx.runQuery(internal.secret._loadSecrets, {
-      environmentId: resolvedEnvironmentId,
-      projectId: args.projectId,
-      folderId: resolvedFolderId,
-    });
-
-    const scopeFilter = args.scopes ?? (args.scope ? [args.scope] : undefined);
-    const filteredSecrets = selectExportSecrets(secrets, scopeFilter, selectedKeys);
-
-    const authorization = await consumeProtectedRead(ctx, {
-      userId: args.userId,
-      project,
-      environment,
-      folderId: resolvedFolderId,
-      folderName: folder?.name,
-      keys: filteredSecrets.map((s) => s.key),
-      authorizationId: args.authorizationId,
-      now: Date.now(),
-    });
-
-    await ctx.runMutation(internal.actionLog._insertActionLog, {
-      projectId: project._id,
-      projectName: project.name,
-      userId: args.userId,
-      action: audit.action,
-      environmentId: resolvedEnvironmentId,
-      environmentName: environment.name,
-      metadata: {
-        folderId: resolvedFolderId,
-        folderName: folder?.name,
-        exportCount: filteredSecrets.length,
-        exportFormat: "env",
-        ...namedExport(selectedKeys, filteredSecrets),
-        ...audit.metadata,
-      },
-    });
-
-    return {
-      secrets: filteredSecrets.map((s) => ({
-        id: s._id,
-        key: s.key,
-        encryptedValue: s.encryptedValue,
-        scope: s.scope,
-        valueType: s.valueType,
-      })),
-      count: filteredSecrets.length,
-      encryptedProjectKey,
-      environmentId: resolvedEnvironmentId,
-      folderId: resolvedFolderId ?? null,
-      ...(authorization
-        ? {
-            authorization: {
-              id: authorization.id,
-              via: authorization.via,
-              approverId: authorization.approverId,
-              expiresAt: authorization.expiresAt,
-            },
-          }
-        : {}),
-    };
-  },
+  handler: exportSecretsForUser,
 });
 
 export const _exportSecretsForServiceAccount = internalMutation({
@@ -1107,14 +1115,11 @@ export const _exportSecretsForServiceAccount = internalMutation({
       });
     }
 
-    const { environmentId, folderId } = await ctx.runQuery(
-      internal.secret._loadSecretLocationIdsPair,
-      {
-        projectId: args.projectId,
-        environmentName: args.environmentName,
-        folderName: args.folderName,
-      },
-    );
+    const { environmentId, folderId } = await loadSecretLocation(ctx, {
+      projectId: args.projectId,
+      environmentName: args.environmentName,
+      folderName: args.folderName,
+    });
 
     const environment = await ctx.runQuery(internal.environment._loadEnvironmentById, {
       environmentId,
@@ -1206,10 +1211,7 @@ export const exportSecrets = protectedMutation({
     authorizationId: v.optional(v.string()),
   },
   handler: async (ctx: ProtectedMutationCtx, args): Promise<ExportSecretsResult> => {
-    return await ctx.runMutation(internal.secret._exportSecretsCore, {
-      userId: ctx.userId,
-      ...args,
-    });
+    return await exportSecretsForUser(ctx, { userId: ctx.userId, ...args });
   },
 });
 
@@ -1281,14 +1283,11 @@ const secretNamesResult = v.object({
 });
 
 async function loadSecretNames(ctx: QueryCtx, args: SecretNamesArgs): Promise<SecretNamesResult> {
-  const { environmentId, folderId } = await ctx.runQuery(
-    internal.secret._loadSecretLocationIdsPair,
-    {
-      projectId: args.projectId,
-      environmentName: args.environmentName,
-      folderName: args.folderName,
-    },
-  );
+  const { environmentId, folderId } = await loadSecretLocation(ctx, {
+    projectId: args.projectId,
+    environmentName: args.environmentName,
+    folderName: args.folderName,
+  });
 
   const secrets: Doc<"secret">[] = await ctx.runQuery(internal.secret._loadSecrets, {
     environmentId,
@@ -1352,54 +1351,6 @@ export const _listSecretNamesForServiceAccount = internalQuery({
   returns: secretNamesResult,
   handler: async (ctx, args: SecretNamesArgs): Promise<SecretNamesResult> => {
     return await loadSecretNames(ctx, args);
-  },
-});
-
-export const _loadSecretLocationIdsPair = internalQuery({
-  args: {
-    projectId: v.id("project"),
-    environmentName: v.string(),
-    folderName: v.optional(v.string()),
-  },
-  handler: async (
-    ctx,
-    args,
-  ): Promise<{
-    environmentId: Id<"environment">;
-    folderId: Id<"folder"> | null;
-  }> => {
-    const environment = await ctx.runQuery(
-      internal.environment._loadEnvironmentByProjectIdAndSlug,
-      {
-        projectId: args.projectId,
-        slug: generateSlug(args.environmentName),
-      },
-    );
-
-    if (!environment) {
-      throw notFoundError("environment");
-    }
-
-    const environmentId: Id<"environment"> = environment._id;
-    let folderId: Id<"folder"> | null = null;
-
-    if (args.folderName) {
-      const folder = await ctx.runQuery(internal.folder._loadFolderBySlug, {
-        environmentId: environment._id,
-        slug: generateSlug(args.folderName),
-      });
-
-      if (!folder) {
-        throw notFoundError("folder");
-      }
-
-      folderId = folder._id;
-    }
-
-    return {
-      environmentId,
-      folderId,
-    };
   },
 });
 
