@@ -64,7 +64,7 @@ Chrome 123 or later is required. Fill requires macOS; Save works on macOS, Linux
 
    It prints every path and registry key it writes. Run `relic browser uninstall` to remove both hosts.
 
-3. **Sign in to the CLI** with `relic login` if you have not already done so.
+3. **Sign in to the CLI** with `relic login`, then `relic unlock`, if you have not already done so.
 
 4. Click the extension icon to save or fill.
 

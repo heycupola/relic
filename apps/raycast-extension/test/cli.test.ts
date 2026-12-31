@@ -86,7 +86,11 @@ test("classifies the CLI's errors", () => {
   });
   const kind = (result: Parameters<typeof parseJson>[0]) => errorOf(() => parseJson(result)).kind;
   expect(kind(json("not_logged_in", "Not logged in."))).toBe("not_logged_in");
-  expect(kind(json("failed", "No password set. Run `relic`."))).toBe("no_password");
+  expect(kind(json("failed", "No password set. Run `relic`."))).toBe("locked");
+  expect(kind(json("password_required", "This Mac can't unlock."))).toBe("locked");
+  expect(kind(json("password_incorrect", "Stored password doesn't work."))).toBe("locked");
+  expect(kind(json("no_keys", "Set it up first."))).toBe("no_keys");
+  expect(kind({ exitCode: 1, stdout: "", stderr: "No encryption keys found." })).toBe("no_keys");
   expect(kind(json("failed", "Server error"))).toBe("failed");
   expect(kind({ exitCode: 1, stdout: "", stderr: "error: unknown command 'get'" })).toBe(
     "outdated",
