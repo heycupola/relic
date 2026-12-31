@@ -10,7 +10,7 @@ import {
   Toast,
 } from "@raycast/api";
 import { useCachedState, usePromise } from "@raycast/utils";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useProjects } from "./components/environments";
 import { ErrorView, showError } from "./components/errors";
 import {
@@ -65,7 +65,14 @@ export default function AllowAgentCommand() {
       ? [...new Set(names.data?.keys)].sort((a, b) => a.localeCompare(b))
       : [];
 
-  if (projects.error && !projects.isLoading) {
+  // Once the form shows, it stays: a failed refresh must not drop what someone typed.
+  const failedRefresh = projects.data && projects.error;
+  useEffect(() => {
+    if (failedRefresh) showError(failedRefresh);
+  }, [failedRefresh]);
+
+  if (!projects.data) {
+    if (!projects.error || projects.isLoading) return <Form isLoading />;
     return (
       <List searchBarPlaceholder="Allow Agent Command">
         <ErrorView error={projects.error} onRetry={projects.revalidate} />

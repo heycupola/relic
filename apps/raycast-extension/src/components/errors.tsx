@@ -42,10 +42,15 @@ function describe(error: unknown): { kind: RelicErrorKind; title: string; messag
 export async function showError(error: unknown): Promise<void> {
   const { kind, title, message } = describe(error);
   const fix = FIXES[kind];
-  await showFailureToast(error, {
+  // "Report Error" puts the error in the link to a public issue, so the CLI's words stay out of it.
+  const report = error instanceof RelicError ? new Error(`Relic CLI error: ${kind}`) : error;
+  await showFailureToast(report, {
     title,
     message,
-    primaryAction: fix && { title: fix.title, onAction: () => copyCommand(fix.args) },
+    primaryAction: fix && {
+      title: fix.title,
+      onAction: () => copyCommand(fix.args).catch(showError),
+    },
   });
 }
 

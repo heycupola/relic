@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { assertSuccess, parseJson, RelicError, resolveCliPath, runCli } from "../src/lib/cli";
+import { parseJson, parseSaved, RelicError, resolveCliPath, runCli } from "../src/lib/cli";
 
 const FAKE = join(import.meta.dir, "fake-relic");
 
@@ -44,28 +44,44 @@ test("reports a timeout and a missing executable", async () => {
   expect(missing.kind).toBe("not_installed");
 });
 
-test("drops an error that holds a submitted value", async () => {
-  const generic = "Relic could not finish the command.";
-  const message = (stderr: string, secret: string) =>
-    errorOf(() => assertSuccess({ exitCode: 1, stdout: "", stderr }, [secret])).message;
+test("says nothing of the CLI's own words when a save fails", async () => {
+  const saveError = (result: Partial<Parameters<typeof parseSaved>[0]>) =>
+    errorOf(() => parseSaved({ exitCode: 1, stdout: "", stderr: "", ...result }));
+  const coded = (code: string, message: string) =>
+    saveError({ stdout: JSON.stringify({ error: { code, message } }) });
 
-  const result = await runCli(FAKE, ["fail"], { input: "s3cret" });
-  expect(errorOf(() => assertSuccess(result, ["s3cret"])).message).toBe(generic);
-  expect(message("Bad value: s3cret", " s3cret\n")).toBe(generic);
-  expect(message("Bad value: s3\x1b[31mcret\x1b[0m", "s3cret")).toBe(generic);
-  expect(message(String.raw`Bad value: {"v":"a\"b\\c\nd"}`, 'a"b\\c\nd')).toBe(generic);
-  expect(message("Bad line: second", "first\nsecond\n")).toBe(generic);
-  expect(message("Bad value: s3cret", "s3\x1b[31mcret")).toBe(generic);
-  expect(message("\x1b[31mYour account has no active plan\x1b[0m", "s3cret")).toBe(
-    "Your account has no active plan",
-  );
-});
+  const forms = [
+    "abc&123/x",
+    String.raw`Bad: "abc\u0026123\/x"`,
+    "abc&\n123/x",
+    "a\x1b[31mbc&123/x",
+    "YWJjJjEyMy94",
+  ];
+  for (const form of forms) {
+    for (const error of [
+      saveError({ stderr: form }),
+      saveError({ stdout: form }),
+      saveError({ stdout: form, exitCode: 0 }),
+      coded("failed", form),
+      coded(form, form),
+    ]) {
+      expect(error.message).toBe("Relic could not save this.");
+      expect(error.code).toBeUndefined();
+      expect(error.cause).toBeUndefined();
+      expect(error.stack).not.toContain("123/x");
+    }
+  }
 
-test("drops a submitted value from an error in JSON", () => {
-  const stdout = JSON.stringify({ error: { code: "failed", message: 'Bad: {"v":"a\\"b"}' } });
-  const error = errorOf(() => parseJson({ exitCode: 1, stdout, stderr: "" }, ['a"b']));
-  expect(error.message).toBe("Relic could not finish the command.");
-  expect(error.stack).not.toContain('a\\"b');
+  const plan = coded("plan_required", "abc&123/x");
+  expect(plan.message).toContain("plan");
+  expect(plan.stack).not.toContain("abc");
+  expect(coded("not_logged_in", "abc&123/x")).toMatchObject({
+    kind: "not_logged_in",
+    message: "Relic could not save this.",
+  });
+  expect(parseSaved<unknown>({ exitCode: 0, stdout: '{"status":"created"}', stderr: "" })).toEqual({
+    status: "created",
+  });
 });
 
 test("reads JSON below the first-run welcome text", () => {

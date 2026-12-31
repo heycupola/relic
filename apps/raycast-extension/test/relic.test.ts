@@ -60,3 +60,10 @@ test("sends a vault item over stdin only", async () => {
   expect(calls[0]?.args.join(" ")).toBe("vault add --stdin --json");
   expect(JSON.parse(calls[0]?.options?.input ?? "")).toEqual(input);
 });
+
+test("hides the CLI's words when a new value could be in them", async () => {
+  const relic = new Relic(async () => ({ exitCode: 1, stdout: "", stderr: "Bad: s3cret" }));
+  const input = { kind: "secret", name: "Test", fields: { value: "s3cret" } };
+  await expect(relic.setSecret(REF, "s3cret")).rejects.toThrow("Relic could not save this.");
+  await expect(relic.addVaultItem(input)).rejects.toThrow("Relic could not save this.");
+});

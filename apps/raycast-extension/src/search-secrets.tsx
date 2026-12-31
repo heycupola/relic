@@ -4,6 +4,7 @@ import {
   Alert,
   Clipboard,
   confirmAlert,
+  getFrontmostApplication,
   getPreferenceValues,
   Icon,
   Keyboard,
@@ -27,9 +28,26 @@ async function copyValue(ref: SecretRef) {
   await showHUD(`Copied ${ref.key}`);
 }
 
+async function frontmostApp(): Promise<string | undefined> {
+  try {
+    const { bundleId, path } = await getFrontmostApplication();
+    return bundleId ?? path;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Decrypting can take a while. A value never goes into an app that came to the front meanwhile. */
 async function pasteValue(ref: SecretRef) {
+  const app = await frontmostApp();
   await showToast({ style: Toast.Style.Animated, title: `Decrypting ${ref.key}` });
-  await Clipboard.paste(await relic.secretValue(ref));
+  const value = await relic.secretValue(ref);
+  if (app && (await frontmostApp()) === app) {
+    await Clipboard.paste(value);
+    return;
+  }
+  await Clipboard.copy(value, { concealed: true });
+  await showHUD(`Copied ${ref.key} instead. Paste it where you need it`);
 }
 
 export default function SearchSecrets() {
