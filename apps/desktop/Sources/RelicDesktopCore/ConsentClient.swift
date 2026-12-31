@@ -48,7 +48,9 @@ extension RelicCLIClient {
     /// command ends. `.reviewChanged` means that the CLI found another action than this one.
     ///
     /// With `changes`, an end that says nothing is `.outcomeUnknown`. A command that only reads passes false.
-    func consented(_ arguments: [String], for action: ConsentAction, timeout: TimeInterval,
+    /// `secrets` go beside the ticket in the same document, for a command that needs a typed value too.
+    func consented(_ arguments: [String], for action: ConsentAction, with secrets: [String: SecretValue] = [:],
+                   timeout: TimeInterval,
                    outputLimit: Int, changes: Bool = true, formCodes: Set<String> = [],
                    naming: (ErrorBody) -> VaultError? = { _ in nil }) async throws -> CommandResult {
         guard let tickets else { throw VaultError.confirmationFailed }
@@ -61,18 +63,23 @@ extension RelicCLIClient {
                                                       outputLimit: outputLimit) { processID in
                 guard let ticket = tickets.issue(for: action, processID: processID, validFor: timeout, in: round)
                 else { return nil }
+                guard let input = Self.consentInput(ticket: ticket, with: secrets) else {
+                    tickets.remove(ticketDigest: ConsentCrypto.digest(ticket))
+                    return nil
+                }
                 issued.digest = ConsentCrypto.digest(ticket)
-                return Data(#"{"ticket":"\#(ticket)"}"#.utf8)
+                return input
             }
             guard let result else { throw VaultError.unsupportedCLI }
             return result
         }
         var result = changes ? try await started(run) : try await run()
+        let typed = result.status == 0 ? [] : secrets.values.map { $0.reveal() }
         do {
             if changes {
-                try requireChange(result, formCodes: formCodes, naming: naming)
+                try requireChange(result, redacting: typed, formCodes: formCodes, naming: naming)
             } else if result.status != 0 {
-                throw Self.failure(of: result, formCodes: formCodes, naming: naming)
+                throw Self.failure(of: result, redacting: typed, formCodes: formCodes, naming: naming)
             }
         } catch {
             // The output can hold a value also when the command failed.
@@ -87,6 +94,13 @@ extension RelicCLIClient {
             throw error
         }
         return result
+    }
+
+    private static func consentInput(ticket: String, with secrets: [String: SecretValue]) -> Data? {
+        guard !secrets.isEmpty else { return Data(#"{"ticket":"\#(ticket)"}"#.utf8) }
+        var document = secrets.mapValues { $0.reveal() }
+        document["ticket"] = ticket
+        return try? JSONEncoder().encode(document)
     }
 
     /// Runs a command that changes something, and checks that it did. With an action the person confirmed

@@ -27,11 +27,17 @@ struct FullWindowView: View {
     private static let approvedMessage = "The browser approved the sign-in."
     private static let masterPasswordMessage = "Your master password decrypts your private key on this Mac.\nThe Relic CLI stores it. This app doesn’t."
     private static let storedPasswordMessage = "The master password was probably changed on another device.\nEnter the current one. The Relic CLI stores it, this app doesn’t."
-    private static let newMasterPasswordMessage = "It encrypts your private key on this Mac.\nIt is never sent to Relic and can’t be recovered."
+    private static let askDeviceMessage = "If Relic is unlocked in your browser, approve this Mac there.\nIf not, run `relic device approve` on a device where it is."
+    private static let deviceApprovedMessage = "The other device approved this Mac."
+    private static let recoveryCodeMessage = "Afterwards you choose a new master password.\nIf you have lost every way in, nobody can recover your secrets."
+    private static let newMasterPasswordMessage = "It encrypts your private key on this Mac.\nIt is never sent to Relic, so nobody there can reset it."
     private static let noKeysMessage = "This account has no master password yet.\nSet one in the dashboard or with `relic` in Terminal, then reload."
 
     let environment: AppEnvironment
     let phase: VaultStore.Phase
+
+    /// True while the locked stack asks for the recovery code in the place of the master password.
+    @State private var usesRecoveryCode = false
 
     private var store: VaultStore { environment.store }
 
@@ -57,6 +63,11 @@ struct FullWindowView: View {
                 controls(of: offer)
                     .padding(.top, 14)
                     .disabled(waitsForAnotherChange)
+                if case .masterPassword = offer, !asksDevice {
+                    otherWays
+                        .padding(.top, 6)
+                        .disabled(waitsForAnotherChange || store.isUnlockingCLI)
+                }
             }
             .padding(.horizontal, 24)
             // A little above the middle at every window size.
@@ -72,7 +83,13 @@ struct FullWindowView: View {
                 Spacer()
             }
         }
-        .onChange(of: store.signIn) { _, signIn in announce(signIn) }
+        .onChange(of: store.signIn) { _, signIn in
+            announce(signIn, code: "Sign-in code", waitingFor: "approval in the browser")
+        }
+        .onChange(of: store.deviceUnlock) { _, unlock in
+            announce(unlock, code: "Code for the other device", waitingFor: "approval there")
+        }
+        .onChange(of: store.lockCount) { usesRecoveryCode = false }
     }
 
     private var offer: Offer {
@@ -105,6 +122,9 @@ struct FullWindowView: View {
         case .newMasterPassword: "Create your master password"
         // The list is asked behind the stack, and "Signed out" is no longer true.
         case .signIn where store.signIn == .finishing: "Signed in"
+        case .masterPassword where store.deviceUnlock == .finishing: "Unlocked"
+        case .masterPassword where asksDevice: "Use another device or browser"
+        case .masterPassword where usesRecoveryCode: "Use your recovery code"
         case .masterPassword(.passwordIncorrect), .reload(.passwordIncorrect): "Stored password doesn’t work"
         case .signIn(let error), .masterPassword(let error), .dashboard(let error), .reload(let error): error.title
         }
@@ -127,6 +147,12 @@ struct FullWindowView: View {
             case .finishing: return Self.approvedMessage
             case .idle, .starting, .failed: return Self.signInMessage
             }
+        case .masterPassword where store.deviceUnlock == .finishing:
+            return Self.deviceApprovedMessage
+        case .masterPassword where asksDevice:
+            return Self.askDeviceMessage
+        case .masterPassword where usesRecoveryCode:
+            return Self.recoveryCodeMessage
         case .masterPassword(.passwordIncorrect):
             return Self.storedPasswordMessage
         case .masterPassword:
@@ -157,6 +183,10 @@ struct FullWindowView: View {
             }
         case .signIn:
             SignInControls(environment: environment, failure: failure)
+        case .masterPassword where asksDevice:
+            DeviceUnlockControls(environment: environment)
+        case .masterPassword where usesRecoveryCode:
+            RecoveryUnlockControls(environment: environment, failure: failure)
         case .masterPassword(let error):
             UnlockControls(environment: environment, note: error.unlockNote, failure: failure)
         case .newMasterPassword:
@@ -175,6 +205,40 @@ struct FullWindowView: View {
         }
     }
 
+    /// The ways in without the master password. Under everything else, so nothing moves when a CLI without
+    /// them takes the row away. A CLI that refused one says in the line above that it needs an update.
+    private var otherWays: some View {
+        HStack(spacing: 16) {
+            if store.canOffer(.unlockWithDevice) {
+                Button("Use Another Device or Browser") {
+                    environment.closeUnlockFailure()
+                    store.startDeviceUnlock()
+                }
+            }
+            if usesRecoveryCode {
+                Button("Use the Master Password") {
+                    environment.closeUnlockFailure()
+                    usesRecoveryCode = false
+                }
+            } else if store.canOffer(.unlockWithRecoveryCode) {
+                Button("Use a Recovery Code") {
+                    environment.closeUnlockFailure()
+                    usesRecoveryCode = true
+                }
+            }
+        }
+        .buttonStyle(.link)
+        .font(RelicTheme.metaFont)
+    }
+
+    /// Whether another device or the browser is asked for the key now.
+    private var asksDevice: Bool {
+        switch store.deviceUnlock {
+        case .starting, .waiting, .finishing: true
+        case .idle, .failed: false
+        }
+    }
+
     /// "Sign Out…" is in the menus while a state without a session is in front, and a change
     /// that was sent before the session ended can still run. Neither has dots here, so the
     /// controls wait until it has answered.
@@ -187,14 +251,15 @@ struct FullWindowView: View {
     private var failure: String? {
         if let said = environment.feedback.stackFailure { return said }
         if case .failed(let error) = store.signIn { return error.brief }
+        if case .failed(let error) = store.deviceUnlock { return error.brief }
         return nil
     }
 
     /// The other failures of the stack are announced by `WindowFeedback` when they are set.
-    private func announce(_ signIn: VaultStore.SignInState) {
-        switch signIn {
+    private func announce(_ state: VaultStore.SignInState, code label: String, waitingFor answer: String) {
+        switch state {
         case .waiting(let code):
-            Announcer.announce("Sign-in code \(SignInControls.spelled(code.userCode)). Waiting for approval in the browser.")
+            Announcer.announce("\(label) \(SignInControls.spelled(code.userCode)). Waiting for \(answer).")
         case .failed(let error):
             Announcer.announce(error.brief)
         case .idle, .starting, .finishing:

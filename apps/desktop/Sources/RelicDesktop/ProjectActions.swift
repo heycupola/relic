@@ -66,6 +66,7 @@ final class ProjectActions {
     @ObservationIgnored let router: WindowRouter
     @ObservationIgnored let feedback: WindowFeedback
     @ObservationIgnored let vault: VaultStore
+    @ObservationIgnored let recovery: RecoveryStore
     @ObservationIgnored let browser: VaultBrowserModel
     @ObservationIgnored let panels = FilePanels()
     /// The main window's undo manager, for "Undo Delete Secret".
@@ -78,10 +79,11 @@ final class ProjectActions {
     /// the command for Terminal, and asks nobody for Touch ID for an answer that is known.
     var fieldsNeedTerminal = false
 
-    init(store: ProjectStore, vault: VaultStore, browser: VaultBrowserModel, navigation: NavigationModel,
-         secrets: SecretsModel, router: WindowRouter, feedback: WindowFeedback) {
+    init(store: ProjectStore, vault: VaultStore, recovery: RecoveryStore, browser: VaultBrowserModel,
+         navigation: NavigationModel, secrets: SecretsModel, router: WindowRouter, feedback: WindowFeedback) {
         self.store = store
         self.vault = vault
+        self.recovery = recovery
         self.browser = browser
         self.navigation = navigation
         self.secrets = secrets
@@ -109,6 +111,8 @@ final class ProjectActions {
                 await setAccess(access, of: id)
             case .signOut:
                 await signOut()
+            case .removeRecoveryCode:
+                await removeRecoveryCode()
             case .removeCollaborator(let id, let projectID, let email):
                 await removeCollaborator(id, from: projectID, email: email)
             case .rotateKey(let id, let name):

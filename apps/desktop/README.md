@@ -66,6 +66,9 @@ Homebrew cask.
 - The CLI's own check of the app's question before a waiting member gets the project key needs
   a CLI newer than 0.18.0. **Give Access** works with older ones too.
 - **Allowed Emails…** needs a CLI newer than 0.18.0.
+- Unlocking with another device or a recovery code, setting a new master password without the
+  old one, the recovery code and approving another device need a CLI that has `relic unlock`,
+  `relic recovery` and `relic device`.
 
 ## Build, test, run
 
@@ -101,21 +104,33 @@ doesn't install anything, sign in, notarize or publish a release. See
 4. Unlock with Touch ID or your login password.
 5. If the CLI is signed out, click **Sign In**. The window shows a code and opens Relic's
    page in your browser. Check that the page shows the same code, then approve there.
-6. If the CLI has no master password on this Mac, enter it and click **Unlock**. A new
-   account creates its master password here.
+6. If the CLI is locked on this Mac, enter your master password and click **Unlock**, or choose
+   **Use Another Device or Browser** or **Use a Recovery Code**. A new account creates its
+   master password here, and then its recovery code.
 
 To use another file later, open Settings (**⌘,**).
 
 ## Session
 
-The CLI holds the session and the master password. The app starts its commands and stores
-neither.
+The CLI holds the session, the master password and the key that unlocks this Mac. The app starts
+its commands and stores none of them.
 
 - **Sign In** runs `relic login --json`. **Cancel**, a lock and quitting end the wait.
 - **Unlock** gives the master password to `relic password unlock`, which checks it and
   stores it, as it does in Terminal.
-- **Change Master Password…**, **Allowed Emails…**, **Environment Shares…** and **Sign Out…**
-  are in the **Relic Desktop** menu and in the menu of the account at the bottom of the sidebar.
+- **Use Another Device or Browser** runs `relic unlock --device`. The window shows a code and
+  opens Relic's page, which approves this Mac if Relic is unlocked in your browser. On another
+  device, `relic device approve` or **Approve Another Device…** takes the code. **Cancel**, a lock
+  and quitting withdraw the request.
+- **Use a Recovery Code** unlocks the CLI with the code, then asks for a new master password.
+- **Change Master Password…** needs the current password, the recovery code, or only this Mac:
+  while the CLI is unlocked here, Touch ID or your login password is enough to set a new one.
+- **Recovery Code…** creates the code or replaces it, and shows it once with **Copy**,
+  **Save…** and **Print…**. Settings says whether there is one, and can check and remove it.
+- **Approve Another Device…** takes the code that a waiting device or browser shows, names the
+  device, and gives it your key after Touch ID or your login password.
+- These three, **Allowed Emails…**, **Environment Shares…** and **Sign Out…** are in the
+  **Relic Desktop** menu and in the menu of the account at the bottom of the sidebar.
   Signing out signs `relic` out in Terminal too.
 
 With a CLI that lacks one of these commands, the window names the command to run in Terminal
@@ -555,7 +570,9 @@ in the palette.
   cancel, kind change, leaving the form and lock. A scope change alone sends no value.
 - **The master password.** The app takes it in a secure field in three places: to unlock the
   CLI, to create an account's first master password, and to change it. It goes to `relic
-  password unlock`, `set` or `change` as one JSON document on stdin. It is never in an
+  password unlock`, `set`, `change` or `reset` as one JSON document on stdin. A reset with the key
+  on this Mac asks for Touch ID or the login password every time, and its document has the
+  ticket too. It is never in an
   argument, an environment variable, a file, a preference, a log, a notification or an error
   text. The field is cleared when its button is pressed, and the bytes that were written are
   overwritten. The app doesn't store the master password and never reads the copy that the
@@ -567,6 +584,17 @@ in the palette.
   CLI's wait. **Sign Out…** runs `relic logout`. The CLI forgets the session and its stored
   master password for this user of the Mac, in Terminal too. The app never sends
   `--clear-receipts`.
+- **The recovery code.** Typing one follows the rules of the master password. A new one is made
+  by the CLI after Touch ID or the login password, which an AI agent can't answer. It is shown
+  once, held in memory only, and wiped when the sheet closes and when the app locks. **Copy**
+  puts it on the clipboard as a concealed item for this Mac only, for 30 seconds. **Save…**
+  writes it in plain text to the file you choose, which only your account on this Mac can read.
+  **Print…** gives it to the system's print panel, so the printer and its queue get it. If a lock takes the code off
+  the screen before you said that you saved it, Settings asks you to make another one.
+- **Other devices.** The app shows the code of a device and never decides by its name, which the
+  device chooses. The CLI computes the code from the key that the device asked with, and the app
+  refuses a review with another code than the typed one. An approved device can read every
+  secret. The key goes from CLI to CLI or browser, encrypted for that device. The app never has it.
 - **Service account tokens.** A token is shown once, in the sheet that created it. It is held
   in memory only, is wiped when the sheet closes and when the app locks, and is written
   nowhere. The question comes before the account is created, so Show and Copy in that sheet
@@ -699,6 +727,18 @@ Session and account:
 | `password unlock --stdin --json` | 45 s | 64 KiB |
 | `password set --stdin --json` | 105 s | 64 KiB |
 | `password change --stdin --json` | 75 s | 64 KiB |
+| `password reset --json --review` | 45 s | 1 MiB |
+| `password reset --json --desktop --stdin` | 135 s | 64 KiB |
+| `password reset --recovery-code --stdin --json` | 135 s | 64 KiB |
+| `unlock --device --no-open --json` | 45 min | 16 KiB |
+| `unlock --recovery-code --stdin --json` | 75 s | 64 KiB |
+| `recovery status --json` | 75 s | 64 KiB |
+| `recovery create --json --review`, `recovery remove --json --review` | 105 s | 1 MiB |
+| `recovery create --json --desktop --stdin`, `recovery remove --json --desktop --stdin` | 135 s | 64 KiB |
+| `recovery check --stdin --json` | 75 s | 64 KiB |
+| `device list --json` | 45 s | 64 KiB |
+| `device approve --json --review -- <code>` | 105 s | 1 MiB |
+| `device approve --json --desktop --stdin -- <code>` | 135 s | 64 KiB |
 | `limits --json [--project=<id>]` | 135 s | 64 KiB |
 | `telemetry status --json` | 15 s | 64 KiB |
 | `telemetry enable --json`, `telemetry disable --json` | 15 s | 64 KiB |
@@ -788,12 +828,14 @@ Service accounts:
 | `service-account revoke --json --project=<id> --id=<id>` | 75 s | 64 KiB |
 
 These commands get a payload on stdin: `secrets set` (the value), `vault add` and `vault
-update` (a JSON document), the three `password` commands (a JSON document), and every run
-with `--desktop --stdin` (the ticket). A new secret is sent with `--create-only`; one that
+update` (a JSON document), the `password` commands, `unlock --recovery-code` and `recovery check`
+(a JSON document), and every run with `--desktop --stdin` (the ticket, and for `password reset`
+the new password beside it). A new secret is sent with `--create-only`; one that
 replaces a value is sent without it. `project create`, `project unarchive` and `member add`
 get `--yes` only after you confirmed the price that the CLI named. A run with `--review` may
-print 1 MiB. `login --json` is also stopped 75 seconds after its start if it printed nothing,
-and 15 seconds after its code ran out. CLI 0.16.1 gets `logout` without `--json`.
+print 1 MiB. `login --json` and `unlock --device` are also stopped 75 seconds
+after their start if they printed nothing, and 15 seconds after their code ran out. CLI 0.16.1
+gets `logout` without `--json`.
 
 Each time the app loads all projects, it also looks for the ones that wait for access: `org list`,
 then `org projects` for the first 16 organizations, four at a time. The whole lookup has 10 s, and
@@ -946,6 +988,17 @@ code waits; unlock with a wrong and with the right master password; a first mast
 password; change it; sign out in front of the lists and in front of a full-window state;
 secure keyboard entry while a master password field has the keyboard; no typed password in
 `ps`, in the unified log or in a crash report; the same window with CLI 0.16.1 and 0.17.0.
+
+Ways back in: with the CLI locked, unlock with the browser, with another device, and with a
+recovery code; a denied and an expired request; **Cancel**, a lock and quitting while the code
+waits, after which `relic device list` elsewhere shows no request; a mistyped and an old recovery
+code; the new master password that is asked for afterwards; a new master password with only this
+Mac, and with a cancelled Touch ID; a new account's recovery code after its first master password;
+create, replace, check and remove a code from Settings with the main window open and closed;
+**Copy**, **Save…** over an existing file (`ls -l` says `-rw-------`) and **Print…** (black text in
+Dark Mode), and a lock with each panel open; **Done** before the tick; approve a device with a
+right, a wrong and an expired code; VoiceOver on both codes; Settings on a small screen; the same
+window with a CLI that has none of these commands; no code in `ps` or in the unified log.
 
 People: add a collaborator to a personal and to an organization's project, with the
 fingerprint compared against `relic env shares` on the other account; a price; an unknown

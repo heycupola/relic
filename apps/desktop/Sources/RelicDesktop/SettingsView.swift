@@ -44,6 +44,7 @@ struct SettingsView: View {
         Form {
             executableSection
             securitySection
+            recoverySection
             approvalsSection
             updatesSection
             keyboardSection
@@ -51,6 +52,10 @@ struct SettingsView: View {
         .formStyle(.grouped)
         // Again for every file that is trusted, and not at all while none is.
         .task(id: settings.trustedExecutable?.sha256) { await readTelemetry() }
+        // Once the lists have answered, and again after every unlock.
+        .task(id: canAskForRecovery) {
+            if canAskForRecovery { await environment.recovery.load() }
+        }
         .onChange(of: pathDraft) { trustError = nil }
         .onChange(of: settings.requireAuthentication) { environment.store.configurationDidChange() }
         .onChange(of: settings.hotKey) {
@@ -322,6 +327,88 @@ struct SettingsView: View {
                 }
             }
         )
+    }
+
+    // MARK: Recovery
+
+    /// The status is about the account, so it is there only while the lists are.
+    private var canAskForRecovery: Bool {
+        environment.showsLists && environment.store.phase != .loading
+    }
+
+    /// Every button opens something in the main window, which has the sheets and the alerts.
+    private var recoverySection: some View {
+        let recovery = environment.recovery
+        let hasCode = recovery.status?.codeCreatedAt != nil
+        let isFree = canAskForRecovery && environment.isSessionFree
+        return Section {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Recovery code")
+                    recoveryLine
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                Button("Remove…", role: .destructive) {
+                    environment.showMainWindow()
+                    environment.actions.askToRemoveRecoveryCode()
+                }
+                .disabled(!hasCode || !isFree)
+                Button("Check…") { environment.present(.checkRecoveryCode) }
+                    .disabled(!hasCode || !isFree)
+                Button(hasCode ? "Replace…" : "Create…") { environment.present(.recoveryCode) }
+                    .disabled(recovery.status?.hasKeys != true || !isFree)
+            }
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Another device")
+                    Text("Unlock it with the code that it shows.")
+                        .font(RelicTheme.metaFont)
+                        .foregroundStyle(.secondary)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .accessibilityElement(children: .combine)
+                Button("Approve…") { environment.present(.approveDevice) }
+                    .disabled(!isFree)
+            }
+        } header: {
+            Text("Recovery")
+        }
+    }
+
+    /// Two lines, whichever it holds. Only an account without a code that works gets a colour.
+    private var recoveryLine: some View {
+        let sentence: String
+        var color = Color.secondary
+        switch environment.recovery.state {
+        case .idle, .loading:
+            sentence = canAskForRecovery ? " " : "Unlock Relic Desktop to see it."
+        case .failed(.unsupportedCLI):
+            sentence = VaultError.unsupportedCLI.brief
+        case .failed(let error):
+            sentence = error.brief
+            color = RelicTheme.error(for: colorScheme)
+        case .ready(let status):
+            if environment.recovery.hasUnsavedCode {
+                sentence = "The last code wasn’t saved. Make another one."
+                color = RelicTheme.warning(for: colorScheme)
+            } else if let created = status.codeCreatedAt {
+                sentence = "Created \(VaultFormat.day(created))"
+            } else if !status.hasKeys {
+                sentence = "Create your master password first."
+            } else if status.passkeys > 0 {
+                sentence = "None. Without your passkey, nobody can help if you forget the master password."
+                color = RelicTheme.warning(for: colorScheme)
+            } else {
+                sentence = "None. If you forget your master password, nobody can recover your secrets."
+                color = RelicTheme.warning(for: colorScheme)
+            }
+        }
+        return Text(verbatim: sentence)
+            .font(RelicTheme.metaFont)
+            .foregroundStyle(color)
+            .lineLimit(2, reservesSpace: true)
+            .help(sentence)
     }
 
     // MARK: Agent approvals, updates and keyboard

@@ -321,7 +321,8 @@ struct ErrorTextTests {
             #expect(error.isAboutSession)
         }
         for error in [VaultError.network(detail: nil), .timedOut, .unsupportedCLI, .locked, .authenticationFailed, .commandFailed(status: 1, detail: nil),
-                      .rateLimited(retryAfterSeconds: 1), .planRequired(detail: nil, upgradeURL: nil), .signInDenied, .signInExpired] {
+                      .rateLimited(retryAfterSeconds: 1), .planRequired(detail: nil, upgradeURL: nil), .signInDenied, .signInExpired,
+                      .recoveryCodeInvalid, .recoveryCodeWrong, .noRecoveryCode, .deviceRequestDenied, .deviceRequestExpired, .deviceCodeMismatch] {
             #expect(!error.isAboutSession)
         }
     }
