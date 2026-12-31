@@ -4,7 +4,7 @@ description: View, add, and edit secrets in the browser. Relic decrypts them on 
 keywords: ["web", "dashboard", "browser", "vault", "teammates"]
 ---
 
-The web vault lets teammates who don't use a terminal work with Relic secrets. Open [withrelic.com/dashboard/projects](https://withrelic.com/dashboard/projects), choose a project, and unlock it with your master password. The website and dashboard use your browser language when a translation exists, and US English otherwise. Change the language from the footer if you want a different one.
+The web vault lets teammates who don't use a terminal work with Relic secrets. Open [withrelic.com/dashboard/projects](https://withrelic.com/dashboard/projects), choose a project, and unlock it with your master password, a [passkey](/guides/account-recovery#unlock-with-a-passkey) that supports it, or your recovery code. The website and dashboard use your browser language when a translation exists, and US English otherwise. Change the language from the footer if you want a different one.
 
 <Frame>
   <img className="block dark:hidden" src="/assets/web-vault-light.png" alt="A project in the web vault with its environments and masked secrets" />
@@ -15,11 +15,17 @@ The web vault lets teammates who don't use a terminal work with Relic secrets. O
 
 The browser uses the same keys and formats as the CLI: Argon2id for your master password, RSA-OAEP for the project key, and AES-256-GCM for values. Relic's servers still only see ciphertext.
 
-- The unlocked project key lives only in the page's memory. Relic never writes it, or any value, to browser storage, the URL, logs, or analytics.
+- The unlocked keys live only in the page's memory. Relic never writes it, or any value, to browser storage, the URL, logs, or analytics.
 - Values stay masked until you reveal or copy one.
 - The vault locks when you click **Lock**, close or reload the tab, or leave it idle for 5 minutes.
 
-If you've never used the CLI, the vault asks you to create a master password first. It generates your keys in the browser.
+If you've never used the CLI, the vault generates your keys in the browser first. You choose a master password, or a [passkey and a recovery code](/guides/account-recovery#start-without-a-master-password).
+
+## If you can't unlock
+
+Choose **Forgot your master password?** under the password field. You can unlock with your recovery code or a passkey and then set a new master password. [Account recovery](/guides/account-recovery#i-forgot-my-master-password) says which way to take.
+
+A new computer can also be unlocked from an unlocked web vault. The CLI opens the page to approve it, and you compare the code there. See [Unlock a new device](/guides/account-recovery#unlock-a-new-device-from-another-one).
 
 ## What you can do
 

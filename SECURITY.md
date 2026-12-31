@@ -34,7 +34,7 @@ In scope:
 
 - `apps/cli`: authentication, local caches, decryption, `relic run` and `relic shell`, `relic mcp` (including approvals, env-dump blocking, and output redaction), imports, push adapters, `relic check`, and `relic guard`.
 - `packages/runner`: process launch, environment isolation, signal and exit-code handling, core-dump limits, and FFI input validation.
-- `packages/crypto`: key generation, Argon2id and HKDF derivation, AES-256-GCM encryption, RSA-OAEP key wrapping, and key storage formats.
+- `packages/crypto`: key generation, Argon2id and HKDF derivation, AES-256-GCM encryption, RSA-OAEP key wrapping, recovery codes, passkey unlocking, device links, and key storage formats.
 - `packages/backend`: Convex queries, mutations, HTTP routes, authorization, project sharing, environment shares, personal vault, access requests, service accounts, API keys, and OIDC validation.
 - `apps/web`: authentication, session handling, dashboard, billing, project management, and the browser vault, which decrypts values in the browser. The server does not receive plaintext values.
 - `apps/browser-extension`: the browser extension and its interaction with the CLI and native host.

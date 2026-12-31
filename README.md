@@ -78,7 +78,9 @@ Prebuilt binaries are also available on the [releases page](https://github.com/h
 
 ```bash
 relic login                                    # Authenticate via browser
+relic unlock                                   # On a new device: password, another device, or recovery code
 relic                                          # Create or open a project and its environments
+relic recovery create                          # Print a recovery code to keep outside Relic
 relic init                                     # Link your project (creates relic.toml)
 relic import -e development                    # Import the local .env file
 relic shell -e development                     # Open a shell; type exit to leave
@@ -115,7 +117,7 @@ Still have a `.env` file on disk? `relic scan --agents` lists the files an agent
 
 ### How It Works
 
-Each project has its own encryption key. Relic wraps that key for each collaborator using RSA-OAEP. A key derived from your master password with Argon2id protects your private key.
+Each project has its own encryption key. Relic wraps that key for each collaborator using RSA-OAEP. A key derived from your master password with Argon2id protects your private key. A recovery code, a passkey, or another of your devices can open it too, so a forgotten password isn't the end. If you lose all of them, nobody can recover your secrets. See [Account recovery](https://docs.withrelic.com/guides/account-recovery).
 
 `relic run` and `relic shell` decrypt values locally. The [Rust runner](https://docs.withrelic.com/development/runner) passes them as environment variables without creating a plaintext `.env` file.
 

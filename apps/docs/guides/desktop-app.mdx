@@ -27,9 +27,17 @@ After a CLI update, the app asks you to trust the file again.
 
 If the CLI is signed out, click **Sign In**. The window shows a code and opens Relic in your browser. Check that the page shows the same code, then approve the sign-in there.
 
-If the CLI doesn't have your master password on this Mac, enter it and click **Unlock**. The CLI checks and stores it, as [`relic password unlock`](/guides/cli#relic-password-unlock) does. The app doesn't keep it. A new account creates its master password in the same place. Relic can't recover a master password.
+If the CLI doesn't have your master password on this Mac, enter it and click **Unlock**. The CLI checks and stores it, as [`relic password unlock`](/guides/cli#relic-password-unlock) does. The app doesn't keep it. A new account creates its master password in the same place. It then offers a [recovery code](/guides/account-recovery).
 
-**Change Master Password…**, **Allowed Emails…**, **Environment Shares…**, and **Sign Out…** are in the **Relic Desktop** menu, and in the menu of your account at the bottom of the sidebar. Signing out also signs `relic` out in Terminal.
+Without the password, choose **Use Another Device or Browser** and approve the code that the window shows, or **Use a Recovery Code**.
+
+- **Recovery Code…** creates or replaces your code and shows it once. You can also check and remove it in **Settings**.
+- **Approve Another Device…** unlocks a waiting device. Type the code that it shows.
+- **Change Master Password…** also works without the current password, with your recovery code or, while this Mac is unlocked, with Touch ID.
+
+These need a CLI that has `relic recovery` and `relic device`.
+
+**Change Master Password…**, **Recovery Code…**, **Approve Another Device…**, **Allowed Emails…**, **Environment Shares…**, and **Sign Out…** are in the **Relic Desktop** menu, and in the menu of your account at the bottom of the sidebar. Signing out also signs `relic` out in Terminal.
 
 **Allowed Emails…** lets people outside your organizations and projects find your account, so that they can [add you or share an environment with you](/guides/project-collaboration#who-you-can-add). The sheet lists the emails, and **Remove** takes one off the list but keeps the shares that exist. It needs a CLI newer than 0.18.0.
 
@@ -210,7 +218,7 @@ The app doesn't start your own programs, work in a repository, or sign in to ano
 
 ## When the app asks for Touch ID
 
-Besides **Show** and **Copy**, the app asks for Touch ID or your Mac password every time you add a collaborator, give a waiting member access, approve a request, remove or override a protection, create a service account, link a vault field, export secrets, or share or refresh an environment. Turning off Touch ID for unlocking doesn't change that.
+Besides **Show** and **Copy**, the app asks for Touch ID or your Mac password every time you add a collaborator, give a waiting member access, approve a request or a device, create or remove a recovery code, set a new master password without the old one, remove or override a protection, create a service account, link a vault field, export secrets, or share or refresh an environment. Turning off Touch ID for unlocking doesn't change that.
 
 Changing a role or **Every member**, moving a project, and taking access away don't ask.
 

@@ -49,6 +49,30 @@ Solutions for common issues you may encounter while using Relic.
   </Accordion>
 </AccordionGroup>
 
+## Master password
+
+<AccordionGroup>
+  <Accordion title="I forgot my master password">
+    If Relic still works on one of your computers, run `relic password reset` there and don't log out first. With a recovery code, run `relic password reset --recovery-code` on any signed-in computer. [Account recovery](/guides/account-recovery#i-forgot-my-master-password) has the other ways.
+  </Accordion>
+
+  <Accordion title="My recovery code isn't accepted">
+    - `recovery_code_invalid`: there is a typing mistake. Compare each group with your copy.
+    - `recovery_code_wrong`: the code is well-formed but isn't the current one of the account you are signed in to. `relic whoami` shows the account, and `relic recovery status` shows when its code was created.
+    - `no_recovery_code`: the account has none. It was removed, never created, or deleted when the encryption keys were replaced.
+  </Accordion>
+
+  <Accordion title="A new device can't be unlocked from another one">
+    - The request expires after 10 minutes. Run `relic unlock --device` again for a new code.
+    - `device_code_mismatch`: no waiting device has this code. Read it again from the screen of the new device, and check that both are signed in to the same account. If the code is right and still isn't found, don't approve anything, and unlock with your master password or recovery code.
+    - The approving device has to be able to open your secrets itself. Unlock it first.
+  </Accordion>
+
+  <Accordion title="My passkey signs me in but doesn't unlock">
+    The passkey or the browser may not support the PRF feature, or unlocking wasn't turned on for this passkey. See [which ones work](/guides/account-recovery#unlock-with-a-passkey).
+  </Accordion>
+</AccordionGroup>
+
 ## Secret Injection
 
 <AccordionGroup>
@@ -273,7 +297,7 @@ These precautions also apply to AI prompts and shared terminals. Use example nam
 
 **Never paste (or show on camera):**
 
-- Secret values, API tokens, JWTs, cookies, Authorization headers, private keys / PEM blocks, master passwords
+- Secret values, API tokens, JWTs, cookies, Authorization headers, private keys / PEM blocks, master passwords, recovery codes
 - Full `.env` bodies or any `RELIC_*` credential values
 - Wrapper pairing links, QR codes, share codes, or session URLs
 - Device-auth / OIDC one-time codes, login callback URLs, or magic links

@@ -10,11 +10,11 @@ Sign in with Google or GitHub first. Open **Dashboard → Settings → Passkeys*
 Next time, choose **Continue with passkey** on the sign-in page. Your linked Google or GitHub account still works if you lose access to the device or cancel the prompt.
 
 - **Rename** gives a passkey a label in Relic, such as `Work laptop`.
-- **Remove** stops that passkey from signing you in. It doesn't delete the copy in your device or password manager, or end existing sessions.
+- **Remove** stops that passkey from signing you in and from unlocking your secrets. It doesn't delete the copy in your device or password manager, or end existing sessions.
 - If Relic asks for a recent sign-in before you add, rename or remove a passkey, sign out and sign back in first.
 
 <Note>
-  A passkey authenticates your Relic account. It doesn't replace or recover the [master password](/configuration/security#master-password) that protects your encryption keys. Relic stores the public credential, not the private passkey or your biometrics.
+  A passkey signs you in. If it and your browser support it, you can also let it [unlock your secrets](/guides/account-recovery#unlock-with-a-passkey) on the website. Otherwise you still need your [master password](/configuration/security#master-password) or recovery code. Relic stores the public credential, not the private passkey or your biometrics.
 </Note>
 
 For self-hosted deployments, set the backend's `SITE_URL` to the exact public web origin, including the port if needed. Use HTTPS, or `http://localhost:3000` for local development. The relying party ID is the web hostname, not the Convex API host. A passkey registered on localhost won't sign you in on the production domain.
@@ -35,6 +35,8 @@ Relic uses the [OAuth 2.0 Device Authorization Grant](https://datatracker.ietf.o
     Once approved, a session token is returned and stored locally. You are now authenticated.
   </Step>
 </Steps>
+
+Signing in doesn't unlock your secrets. For that, a new device needs your master password, your recovery code, or [another device](/guides/account-recovery#unlock-a-new-device-from-another-one).
 
 No passwords are sent to the server during login. The server issues a session token after OAuth approval.
 
@@ -65,7 +67,7 @@ On macOS and Linux, the config directory is created with `0700` permissions (own
 
 - **Created** after a successful device authorization
 - **Refreshed** automatically: the JWT token is refreshed when it expires (15-minute lifetime, 60-second buffer)
-- **Cleared** on `relic logout`, which also removes cached keys and the stored password
+- **Cleared** on `relic logout`, which also removes cached keys and the stored password or private key
 - **Expired** sessions are automatically deleted when detected
 
 ### JWT Refresh
