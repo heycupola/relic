@@ -18,8 +18,6 @@ export class RelicError extends Error {
   constructor(
     readonly kind: RelicErrorKind,
     message: string,
-    /** The CLI's error code, such as `plan_required`. */
-    readonly code?: string,
   ) {
     super(message);
   }
@@ -47,7 +45,6 @@ const SYSTEM_PATH = [
   "/usr/sbin",
   "/sbin",
 ];
-const ANSI = new RegExp(String.raw`\x1b\[[0-?]*[ -/]*[@-~]`, "g");
 
 export function cliCandidates(home: string): string[] {
   return [
@@ -167,10 +164,41 @@ export function runCli(
   });
 }
 
-function classify(message: string, code?: string): RelicErrorKind {
-  if (code === "not_logged_in" || /not logged in|session expired/i.test(message)) {
-    return "not_logged_in";
-  }
+const KINDS_BY_CODE: Record<string, RelicErrorKind> = {
+  not_logged_in: "not_logged_in",
+  password_required: "no_password",
+  password_incorrect: "no_password",
+  no_keys: "no_password",
+};
+
+const MESSAGES_BY_CODE: Record<string, string> = {
+  network: "Relic could not reach the server. Check your connection.",
+  rate_limited: "Too many requests. Wait a moment, then try again.",
+  plan_required: "Your Relic plan does not include this.",
+  limit_reached: "You reached a limit of your Relic account.",
+  permission_denied: "Your role does not allow this.",
+  grant_required: "This environment is protected. Request access in Relic first.",
+  project_not_found: "This project no longer exists.",
+  project_inaccessible: "This project is archived or not shared with you.",
+  environment_not_found: "This environment no longer exists.",
+  folder_not_found: "This folder no longer exists.",
+  secret_not_found: "This secret no longer exists.",
+  secret_exists: "This secret already exists.",
+  item_not_found: "This vault item no longer exists.",
+  item_changed: "This vault item changed. Refresh, then try again.",
+  invalid_option: "Relic did not accept this input.",
+};
+
+const MESSAGES_BY_KIND: Partial<Record<RelicErrorKind, string>> = {
+  not_logged_in: "You are not logged in to Relic.",
+  no_password: "Relic needs your password.",
+  outdated: "This extension needs a newer Relic CLI.",
+};
+
+function classify(message: string, code: string): RelicErrorKind {
+  const known = KINDS_BY_CODE[code];
+  if (known) return known;
+  if (/not logged in|session expired/i.test(message)) return "not_logged_in";
   if (/no password set|no encryption keys|password may be incorrect/i.test(message)) {
     return "no_password";
   }
@@ -178,45 +206,21 @@ function classify(message: string, code?: string): RelicErrorKind {
   return "failed";
 }
 
-function toError(message: string, code?: string): RelicError {
-  const kind = classify(message, code);
-  if (kind === "outdated") {
-    return new RelicError(kind, "This extension needs a newer Relic CLI.");
-  }
-  const plain = message.replace(ANSI, "").trim();
-  return new RelicError(kind, plain || "Relic could not finish the command.", code);
-}
-
-const SAVE_ERRORS = new Map([
-  ["environment_not_found", "This environment no longer exists."],
-  ["folder_not_found", "This folder no longer exists."],
-  ["grant_required", "You need access to this protected environment."],
-  ["invalid_option", "Relic did not accept what you entered."],
-  ["network", "Relic could not be reached. Check your connection."],
-  ["permission_denied", "You can't make changes here."],
-  ["plan_required", "Your plan does not include this change. See withrelic.com."],
-  ["project_inaccessible", "This project is archived or locked."],
-  ["project_not_found", "This project no longer exists."],
-  ["rate_limited", "Too many requests. Try again in a minute."],
-]);
-
 /**
- * For a command that got a new value over stdin. The CLI's words could repeat that value in a form
- * that no search finds, so none of them pass: the message comes from the error code alone.
+ * Raycast's "Report Error" puts an error and its stack in the link of a public issue. The CLI's
+ * text could hold a value in a form that no filter knows, so it only helps to pick one of the
+ * messages above and never becomes part of the error.
  */
-export function parseSaved<T>(result: CliResult): T {
-  try {
-    return parseJson<T>(result);
-  } catch (error) {
-    const { kind, code } = error as RelicError;
-    throw new RelicError(kind, SAVE_ERRORS.get(code ?? "") ?? "Relic could not save this.");
-  }
+function toError(message: string, code = ""): RelicError {
+  const kind = classify(message, code);
+  return new RelicError(
+    kind,
+    MESSAGES_BY_KIND[kind] ?? MESSAGES_BY_CODE[code] ?? "Relic could not finish the command.",
+  );
 }
 
-/** Throws the CLI's own error. Never includes stdout, which can hold a decrypted value. */
 export function assertSuccess(result: CliResult): void {
-  if (result.exitCode === 0) return;
-  throw toError(result.stderr);
+  if (result.exitCode !== 0) throw toError(result.stderr);
 }
 
 export function parseJson<T>(result: CliResult): T {

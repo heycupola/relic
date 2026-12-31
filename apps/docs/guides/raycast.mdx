@@ -28,7 +28,7 @@ The commands stay in Raycast after you stop `bun run dev`.
 
 ![Search Secrets in Raycast](/assets/raycast-search-secrets.webp)
 
-- **↩** decrypts the value and copies it. To paste it into the app in front instead, set **Primary Action** to **Paste Value** in the extension settings. If you switch to another app before Relic has decrypted the value, it is copied instead.
+- **↩** decrypts the value and copies it. To paste it into the app in front instead, set **Primary Action** to **Paste Value** in the extension settings. If another app comes to the front before the value is ready, Relic copies it instead.
 - **⌘E** replaces the value, and **⌘N** creates a secret.
 - **Copy Reference** copies a [secret reference](/guides/secret-references), such as `${{ production.DATABASE_URL }}`.
 
@@ -52,4 +52,5 @@ Once the file has an entry, agents that use the original MCP tools can run only 
 
 - New values go to the CLI over stdin, never in command arguments.
 - Copied values are marked as concealed, so Raycast leaves them out of Clipboard History.
+- Error messages never include output of the CLI, so a report to Raycast cannot hold a value.
 - The extension caches project, environment, and folder names. It also keeps the path of the last `relic.toml` you chose. It does not store secret names, vault item names, agent runs, or values.

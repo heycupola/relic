@@ -1,18 +1,8 @@
-import {
-  Action,
-  ActionPanel,
-  Form,
-  Icon,
-  List,
-  open,
-  popToRoot,
-  showToast,
-  Toast,
-} from "@raycast/api";
+import { Action, ActionPanel, Form, Icon, open, popToRoot, showToast, Toast } from "@raycast/api";
 import { useCachedState, usePromise } from "@raycast/utils";
-import { useEffect, useMemo, useState } from "react";
-import { useProjects } from "./components/environments";
-import { ErrorView, showError } from "./components/errors";
+import { useMemo, useState } from "react";
+import { showError } from "./components/errors";
+import { ProjectsPlaceholder, useFormProjects } from "./components/projects-placeholder";
 import {
   addAgentCommand,
   type PolicyFile,
@@ -25,7 +15,7 @@ import { relic } from "./lib/client";
 type Problems = { file?: string; command?: string; environment?: string; keys?: string };
 
 export default function AllowAgentCommand() {
-  const projects = useProjects();
+  const projects = useFormProjects();
   // Only the path stays between uses.
   const [paths, setPaths] = useCachedState<string[]>("policy-file", []);
   const [command, setCommand] = useState("");
@@ -65,19 +55,8 @@ export default function AllowAgentCommand() {
       ? [...new Set(names.data?.keys)].sort((a, b) => a.localeCompare(b))
       : [];
 
-  // Once the form shows, it stays: a failed refresh must not drop what someone typed.
-  const failedRefresh = projects.data && projects.error;
-  useEffect(() => {
-    if (failedRefresh) showError(failedRefresh);
-  }, [failedRefresh]);
-
   if (!projects.data) {
-    if (!projects.error || projects.isLoading) return <Form isLoading />;
-    return (
-      <List searchBarPlaceholder="Allow Agent Command">
-        <ErrorView error={projects.error} onRetry={projects.revalidate} />
-      </List>
-    );
+    return <ProjectsPlaceholder title="Allow Agent Command" projects={projects} />;
   }
 
   const missingProject =

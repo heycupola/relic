@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { join } from "node:path";
-import { parseJson, parseSaved, RelicError, resolveCliPath, runCli } from "../src/lib/cli";
+import { assertSuccess, parseJson, RelicError, resolveCliPath, runCli } from "../src/lib/cli";
 
 const FAKE = join(import.meta.dir, "fake-relic");
 
@@ -44,44 +44,45 @@ test("reports a timeout and a missing executable", async () => {
   expect(missing.kind).toBe("not_installed");
 });
 
-test("says nothing of the CLI's own words when a save fails", async () => {
-  const saveError = (result: Partial<Parameters<typeof parseSaved>[0]>) =>
-    errorOf(() => parseSaved({ exitCode: 1, stdout: "", stderr: "", ...result }));
-  const coded = (code: string, message: string) =>
-    saveError({ stdout: JSON.stringify({ error: { code, message } }) });
-
+test("never puts the CLI's text in an error", async () => {
+  const secret = "abc&12/3";
   const forms = [
-    "abc&123/x",
-    String.raw`Bad: "abc\u0026123\/x"`,
-    "abc&\n123/x",
-    "a\x1b[31mbc&123/x",
-    "YWJjJjEyMy94",
+    secret,
+    String.raw`{"v":"abc\u002612/3"}`,
+    String.raw`{"v":"abc&12\/3"}`,
+    "abc&\n12/3",
+    "abc\x1b[31m&12/3",
+    "YWJjJjEyLzM=",
+    // Texts that pick a kind of error must not carry the rest along.
+    `Not logged in ${secret}`,
+    `No password set ${secret}`,
+    `unknown option ${secret}`,
   ];
-  for (const form of forms) {
-    for (const error of [
-      saveError({ stderr: form }),
-      saveError({ stdout: form }),
-      saveError({ stdout: form, exitCode: 0 }),
-      coded("failed", form),
-      coded(form, form),
-    ]) {
-      expect(error.message).toBe("Relic could not save this.");
-      expect(error.code).toBeUndefined();
-      expect(error.cause).toBeUndefined();
-      expect(error.stack).not.toContain("123/x");
+  for (const text of forms) {
+    for (const code of ["failed", "invalid_option", "not_logged_in", "new_code", secret]) {
+      const stdout = JSON.stringify({ error: { code, message: text } });
+      const errors = [
+        errorOf(() => assertSuccess({ exitCode: 1, stdout: "", stderr: text })),
+        errorOf(() => parseJson({ exitCode: 1, stdout: text, stderr: text })),
+        errorOf(() => parseJson({ exitCode: 1, stdout, stderr: text })),
+      ];
+      for (const error of errors) {
+        expect(error.stack).toContain(error.message);
+        expect(error.stack).not.toContain(text);
+        expect(error.stack).not.toContain("abc");
+        expect(error.cause).toBeUndefined();
+      }
     }
   }
+  const result = await runCli(FAKE, ["fail"], { input: "s3cret" });
+  expect(errorOf(() => assertSuccess(result)).message).toBe("Relic could not finish the command.");
+});
 
-  const plan = coded("plan_required", "abc&123/x");
-  expect(plan.message).toContain("plan");
-  expect(plan.stack).not.toContain("abc");
-  expect(coded("not_logged_in", "abc&123/x")).toMatchObject({
-    kind: "not_logged_in",
-    message: "Relic could not save this.",
-  });
-  expect(parseSaved<unknown>({ exitCode: 0, stdout: '{"status":"created"}', stderr: "" })).toEqual({
-    status: "created",
-  });
+test("explains known errors in its own words", () => {
+  const stdout = JSON.stringify({ error: { code: "plan_required", message: "s3cret" } });
+  expect(errorOf(() => parseJson({ exitCode: 1, stdout, stderr: "" })).message).toBe(
+    "Your Relic plan does not include this.",
+  );
 });
 
 test("reads JSON below the first-run welcome text", () => {
@@ -103,6 +104,7 @@ test("classifies the CLI's errors", () => {
   const kind = (result: Parameters<typeof parseJson>[0]) => errorOf(() => parseJson(result)).kind;
   expect(kind(json("not_logged_in", "Not logged in."))).toBe("not_logged_in");
   expect(kind(json("failed", "No password set. Run `relic`."))).toBe("no_password");
+  expect(kind(json("password_incorrect", "Wrong."))).toBe("no_password");
   expect(kind(json("failed", "Server error"))).toBe("failed");
   expect(kind({ exitCode: 1, stdout: "", stderr: "error: unknown command 'get'" })).toBe(
     "outdated",
