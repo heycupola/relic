@@ -11,6 +11,9 @@ import {
   prepareRecoveryCode,
   type RecoveryBackend,
   RecoveryCodeUnconfirmedError,
+  confirmPresence,
+  NOT_CONFIRMED_MESSAGE,
+  type Presence,
   RecoveryError,
   unlockPrivateKey,
 } from "@repo/auth";
@@ -68,6 +71,8 @@ export interface RecoveryDeps {
   openWithDevice(account: AccountWithKeys): Promise<CryptoKey | null>;
   /** The same, but asks for the master password on a device without a keychain. */
   unlock(account: AccountWithKeys): Promise<CryptoKey | null>;
+  /** Has the system ask for the login password, where it can. */
+  confirmPresence(): Presence;
   terminal: RecoveryTerminal;
   readTicket(): Promise<string>;
   requestConsent: typeof requestDesktopConsent;
@@ -151,6 +156,7 @@ export const defaultRecoveryDeps: RecoveryDeps = {
   backend: recoveryBackend,
   openWithDevice: (account) => openWithThisDevice(account),
   unlock: (account) => unlockPrivateKey(account),
+  confirmPresence: () => confirmPresence(),
   terminal: createTerminal(),
   readTicket: () => readTicket(),
   requestConsent: requestDesktopConsent,
@@ -180,13 +186,27 @@ export function requirePerson(what: string, deps: Pick<RecoveryDeps, "env" | "te
   }
 }
 
-/** The private key for a new code: from this device, or with the password typed at the prompt. */
+/**
+ * Stops a program that only imitates a terminal. For a key that this device opened by itself: a
+ * master password that was typed just now is proof enough.
+ */
+export function requirePresence(deps: Pick<RecoveryDeps, "confirmPresence">): void {
+  if (deps.confirmPresence() === "refused") {
+    throw new RecoveryCommandError(NOT_CONFIRMED_MESSAGE, "approval_required");
+  }
+}
+
+/**
+ * The private key for a new code: from this device, or with the password typed at the prompt.
+ * `typed` says which.
+ */
 export async function unlockForRecovery(
   account: AccountWithKeys,
   mayAsk: boolean,
   deps: Pick<RecoveryDeps, "openWithDevice" | "unlock">,
-): Promise<CryptoKey> {
+): Promise<{ privateKey: CryptoKey; typed: boolean }> {
   let privateKey = await deps.openWithDevice(account);
+  const typed = !privateKey;
   if (!privateKey && mayAsk) {
     try {
       privateKey = await deps.unlock(account);
@@ -198,7 +218,7 @@ export async function unlockForRecovery(
       );
     }
   }
-  if (privateKey) return privateKey;
+  if (privateKey) return { privateKey, typed };
   throw new RecoveryCommandError(
     "This device can't open your encryption keys. Run `relic unlock` first.",
     "password_required",

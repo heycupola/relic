@@ -72,6 +72,7 @@ function setup(overrides: Partial<DeviceDeps> = {}, backendOverrides: Partial<Un
     denied: [] as string[],
     consents: [] as unknown[],
     questions: [] as string[],
+    presence: 0,
   };
   const never = async () => {
     throw new Error("not expected here");
@@ -97,6 +98,10 @@ function setup(overrides: Partial<DeviceDeps> = {}, backendOverrides: Partial<Un
     confirm: async (question) => {
       seen.questions.push(question);
       return true;
+    },
+    confirmPresence: () => {
+      seen.presence++;
+      return "confirmed";
     },
     assertDesktopAllowed: () => {},
     readTicket: async () => TICKET,
@@ -133,6 +138,7 @@ describe("relic device approve", () => {
     const opened = await openFromDevice(sealedPrivateKey, account.publicKey, keys);
     expect(await isKeyPair(opened, account.publicKey)).toBe(true);
     expect(seen.questions).toHaveLength(1);
+    expect(seen.presence).toBe(1);
     expect(printed()).toContain(keys.code);
     expect(printed()).toContain("Ada's ?[2Jlaptop is approved");
     expect(stdout.join("")).not.toContain("\u001B[2J");
@@ -164,6 +170,20 @@ describe("relic device approve", () => {
     await deviceApprove(undefined, {}, second.deps);
     expect(asked).toBe(3);
     expect(second.seen).toMatchObject({ sealed: [], exits: [1] });
+  });
+
+  test("sends nothing when the login password is not confirmed", async () => {
+    const { deps, seen } = setup({ confirmPresence: () => "refused" });
+    await deviceApprove(keys.code, {}, deps);
+    expect(printed()).toContain("The login password wasn't confirmed");
+    expect(seen).toMatchObject({ sealed: [], exits: [1] });
+  });
+
+  test("does not ask again after the master password was typed", async () => {
+    const { deps, seen } = setup({ openWithThisDevice: async () => null });
+    await deviceApprove(keys.code, {}, deps);
+    expect(seen.sealed).toHaveLength(1);
+    expect(seen.presence).toBe(0);
   });
 
   test("needs a person", async () => {

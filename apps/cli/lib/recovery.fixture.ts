@@ -1,5 +1,10 @@
 /** For tests: an account in memory and a person at a terminal who answers from a list. */
-import { type AccountCopy, openWithThisDevice, type RecoveryAccount } from "@repo/auth";
+import {
+  type AccountCopy,
+  openWithThisDevice,
+  type Presence,
+  type RecoveryAccount,
+} from "@repo/auth";
 import type { ConsentAction } from "./desktop-consent";
 import type { RecoveryDeps } from "./recovery";
 
@@ -16,6 +21,8 @@ export interface World {
   copies: AccountCopy[];
   /** The master password that this device has saved. */
   password: string | null;
+  /** What the system says when it asks for the login password. */
+  presence: { answer: Presence; asked: number };
   events: string[];
   prompts: string[];
   asked: Array<{ action: ConsentAction; ticket: string }>;
@@ -35,7 +42,15 @@ export function makeRecoveryDeps(
   account: RecoveryAccount,
   { answers = [], interactive = true, stdin, env = {} }: FixtureOptions = {},
 ) {
-  const world: World = { account, copies: [], password: null, events: [], prompts: [], asked: [] };
+  const world: World = {
+    account,
+    copies: [],
+    password: null,
+    presence: { answer: "confirmed", asked: 0 },
+    events: [],
+    prompts: [],
+    asked: [],
+  };
   const queue = [...answers];
   const answer = (prompt: string) => {
     world.prompts.push(prompt);
@@ -79,6 +94,10 @@ export function makeRecoveryDeps(
         getStoredPassword: async () => world.password,
       }),
     unlock: async () => null,
+    confirmPresence: () => {
+      world.presence.asked++;
+      return world.presence.answer;
+    },
     terminal: {
       interactive,
       stdinIsTTY: interactive,

@@ -59,6 +59,7 @@ import {
   type RecoveryDeps,
   requireOwnSession,
   requirePerson,
+  requirePresence,
   toRecoveryFailure,
 } from "../lib/recovery";
 import ora from "../lib/spinner";
@@ -865,6 +866,7 @@ async function resetAtTerminal(deps: PasswordResetDeps): Promise<void> {
     await resetWithTypedCode(deps, { deviceIsLocked: true });
     return;
   }
+  requirePresence(deps);
   const newPassword = await deps.promptNewPassword();
   await finishReset({ account, privateKey }, newPassword, "device", false, deps);
 }

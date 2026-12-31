@@ -15,6 +15,7 @@ import {
 import { createLogger, trackEvent } from "@repo/logger";
 import { useCallback, useState } from "react";
 import { getProtectedApi } from "../api";
+import { usePresence } from "./usePresence";
 import { useTaskQueue } from "./useTaskQueue";
 
 const logger = createLogger("tui");
@@ -58,9 +59,11 @@ async function changeWithPassword(
 async function resetWithDevice(
   account: AccountWithKeys,
   newPassword: string,
+  requirePresence: () => void,
 ): Promise<AccountWithKeys> {
   const privateKey = await openWithThisDevice(account);
   if (!privateKey) throw new Error("This device can no longer open your secrets.");
+  requirePresence();
   return resetMasterPassword(getProtectedApi(), {
     account,
     privateKey,
@@ -71,6 +74,7 @@ async function resetWithDevice(
 
 export function useChangePassword({ onChanged, onLocalSaveFailed }: UseChangePasswordOptions) {
   const { showProgress, cancelTask } = useTaskQueue();
+  const requirePresence = usePresence();
   const [isChanging, setIsChanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -88,7 +92,7 @@ export function useChangePassword({ onChanged, onLocalSaveFailed }: UseChangePas
       const account = requireKeys(await getProtectedApi().getAccount());
       const updated =
         currentPassword === null
-          ? await resetWithDevice(account, newPassword)
+          ? await resetWithDevice(account, newPassword, requirePresence)
           : await changeWithPassword(account, currentPassword, newPassword);
       trackEvent("password_changed", { success: true, reset: currentPassword === null });
 

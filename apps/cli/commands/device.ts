@@ -3,10 +3,12 @@ import * as p from "@clack/prompts";
 import {
   type AccountWithKeys,
   approveDevice,
+  confirmPresence,
   DeviceLinkError,
   findPendingDevice,
   openWithThisDevice,
   type PendingDevice,
+  type Presence,
   RecoveryError,
   requireKeys,
   unlockPrivateKey,
@@ -26,7 +28,7 @@ import {
 } from "../lib/desktop-consent";
 import { printJson, printJsonError } from "../lib/json";
 import { formatRemaining } from "../lib/preview";
-import { defaultRecoveryDeps, requireOwnSession } from "../lib/recovery";
+import { defaultRecoveryDeps, requireOwnSession, requirePresence } from "../lib/recovery";
 import ora from "../lib/spinner";
 import { exitWithTelemetry } from "../lib/telemetry";
 import * as ui from "../lib/ui";
@@ -52,6 +54,8 @@ export interface DeviceDeps {
   /** Null when the person cancelled. */
   askCode(): Promise<string | null>;
   confirm(message: string): Promise<boolean>;
+  /** Has the system ask for the login password, where it can. */
+  confirmPresence(): Presence;
   assertDesktopAllowed(): void;
   readTicket(): Promise<string>;
   requestConsent: typeof requestDesktopConsent;
@@ -74,6 +78,7 @@ export const defaultDeviceDeps: DeviceDeps = {
     return p.isCancel(code) ? null : code;
   },
   confirm: async (message) => (await p.confirm({ message, initialValue: false })) === true,
+  confirmPresence: () => confirmPresence(),
   assertDesktopAllowed: () => assertDesktopAllowed(),
   readTicket: () => readTicket(),
   requestConsent: requestDesktopConsent,
@@ -214,9 +219,9 @@ export async function deviceApprove(
 
     const backend = deps.backend();
     const account = requireKeys(await backend.getAccount());
-    const privateKey = await (mode === "terminal"
-      ? deps.unlockPrivateKey(account)
-      : deps.openWithThisDevice(account));
+    let privateKey = await deps.openWithThisDevice(account);
+    const typed = !privateKey;
+    if (!privateKey && mode === "terminal") privateKey = await deps.unlockPrivateKey(account);
     if (!privateKey) throw new UnlockCommandError(NO_PASSWORD_MESSAGE, "password_required");
 
     const { device, code } = typedCode
@@ -243,6 +248,8 @@ export async function deviceApprove(
         ui.out.note("Cancelled. Nothing was approved.");
         return;
       }
+      // A master password that was typed just now is proof enough.
+      if (!typed) requirePresence(deps);
     }
 
     await approveDevice(backend, { account, privateKey, device, code });

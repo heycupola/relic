@@ -213,6 +213,30 @@ describe("relic recovery create", () => {
     expect(stderr).toContain("relic recovery check");
   });
 
+  test("shows no code when the login password is not confirmed", async () => {
+    const made = setup();
+    made.world.presence.answer = "refused";
+    expect(await create(made)).toBe(1);
+    expect(made.world.presence.asked).toBe(1);
+    expect(stderr).toContain("The login password wasn't confirmed");
+    expect(CODE.test(stdout)).toBe(false);
+    expect(made.world.events).toEqual([]);
+  });
+
+  test("goes on where the system has no login password, or the master password was typed", async () => {
+    const without = setup({ answers: [fromScreen, fromScreen] });
+    without.world.presence.answer = "unavailable";
+    expect(await create(without)).toBe(0);
+
+    stdout = "";
+    const typed = setup({ answers: [fromScreen, fromScreen] });
+    const { openWithDevice } = typed.deps;
+    typed.deps.unlock = openWithDevice;
+    typed.deps.openWithDevice = async () => null;
+    expect(await create(typed)).toBe(0);
+    expect(typed.world.presence.asked).toBe(0);
+  });
+
   test("is refused without a person, before Relic is asked", async () => {
     const cases: Array<[FixtureOptions, DesktopFlags, string]> = [
       [{ interactive: false }, {}, "needs a person at an interactive terminal"],
@@ -524,6 +548,23 @@ describe("relic password reset", () => {
       throw err;
     }
   }
+
+  test("keeps the password when the login password is not confirmed", async () => {
+    const made = setup();
+    made.world.presence.answer = "refused";
+    const deps = {
+      ...made.deps,
+      promptNewPassword: async (): Promise<string> => {
+        throw new Error("asked too early");
+      },
+      remember: async () => "saved" as const,
+      isPasswordFromEnv: () => false,
+    };
+    expect(await reset({}, deps)).toBe(1);
+    expect(made.world.presence.asked).toBe(1);
+    expect(stderr).toContain("The login password wasn't confirmed");
+    expect(made.world.events).toEqual([]);
+  });
 
   async function expectNewPassword({ world }: Pick<Made, "world">) {
     const { encryptedPrivateKey, salt } = world.account;

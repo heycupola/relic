@@ -131,6 +131,7 @@ export const writesOf = (name: string) =>
 export function resetAccount(): void {
   Object.assign(server, { keys: accountKeys, copies: [], links: [], writes: [] });
   server.failures.clear();
+  Object.assign(presence, { answer: "confirmed", asked: 0 });
   Object.assign(device, {
     password: null,
     privateKey: null,
@@ -173,9 +174,16 @@ const clearPassword = async () => {
   device.password = null;
 };
 const cacheKeys = async () => {};
+/** What the system says when it asks for the login password. */
+export const presence = { answer: "confirmed" as auth.Presence, asked: 0 };
+const confirmPresence = () => {
+  presence.asked++;
+  return presence.answer;
+};
 await mock.module("@repo/auth", () => ({
   ...actual,
   ...deviceStore,
+  confirmPresence,
   savePassword,
   savePrivateKey,
   isPasswordFromEnv: () => false,

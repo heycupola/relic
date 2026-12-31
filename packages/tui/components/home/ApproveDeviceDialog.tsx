@@ -11,6 +11,7 @@ import {
 import { createLogger, trackEvent } from "@repo/logger";
 import { useRef, useState } from "react";
 import { getProtectedApi } from "../../api";
+import { usePresence } from "../../hooks/usePresence";
 import { useTaskQueue } from "../../hooks/useTaskQueue";
 import { useTheme } from "../../theme/context";
 import { formatHistoryTime } from "../../utils/history";
@@ -41,6 +42,7 @@ interface ApproveDeviceDialogProps {
 export function ApproveDeviceDialog({ devices, onClose }: ApproveDeviceDialogProps) {
   const theme = useTheme();
   const { showSuccess } = useTaskQueue();
+  const requirePresence = usePresence();
   const layout = useDialogLayout({ rows: 3 + ERROR_ROWS + MAX_DEVICES });
   const code = useRef("");
   const [matched, setMatched] = useState<PendingDevice | null>(null);
@@ -81,6 +83,7 @@ export function ApproveDeviceDialog({ devices, onClose }: ApproveDeviceDialogPro
       const account = requireKeys(await api.getAccount());
       const privateKey = await openWithThisDevice(account);
       if (!privateKey) throw new Error("This device can no longer open your secrets.");
+      requirePresence();
       // This checks the code against the key it encrypts for once more.
       await approveDevice(api.deviceLink, { account, privateKey, device, code: code.current });
       trackEvent("tui_device_approved");

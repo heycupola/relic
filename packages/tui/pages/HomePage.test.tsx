@@ -18,6 +18,7 @@ import {
   client,
   device,
   PASSWORD,
+  presence,
   resetAccount,
   server,
   writesOf,
@@ -638,6 +639,37 @@ describe("HomePage recovery code", () => {
   });
 });
 
+describe("HomePage without the login password", () => {
+  beforeEach(() => {
+    presence.answer = "refused";
+  });
+
+  test("shows no recovery code", async () => {
+    await renderHome();
+    await refresh();
+    await press("r", enter);
+    await until(() => frame().includes("login password wasn't confirmed"));
+    expect(frame()).toContain("login password wasn't confirmed");
+    expect(shownCode()).toBe("");
+    expect(presence.asked).toBe(1);
+  });
+
+  test("sets no new master password", async () => {
+    await renderHome();
+    await press("p", ctrl("r"), "C0rrect-horse", tab, "C0rrect-horse", enter);
+    await until(() => frame().includes("Could not change the password"));
+    expect(presence.asked).toBe(1);
+    expect(server.writes).toEqual([]);
+  });
+
+  test("asks nothing when the current master password is typed", async () => {
+    await renderHome();
+    await press("p", PASSWORD, tab, "C0rrect-horse", tab, "C0rrect-horse", enter);
+    await until(() => device.password === "C0rrect-horse");
+    expect(presence.asked).toBe(0);
+  });
+});
+
 describe("HomePage removing the recovery code", () => {
   test("asks first, then removes the code that was shown", async () => {
     await addRecoveryCode();
@@ -740,6 +772,18 @@ describe("HomePage devices", () => {
     await openFromDevice(approval.sealedPrivateKey, accountKeys.publicKey, keys);
     expect(JSON.stringify(server.writes)).not.toContain(keys.code);
     await until(() => !frame().includes("Unlock"));
+  });
+
+  test("sends nothing without the login password", async () => {
+    presence.answer = "refused";
+    const keys = await addRequest("ada-laptop");
+    await renderHome();
+    await press("a", keys.code, enter);
+    await until(() => frame().includes('Unlock "ada-laptop"?'));
+    await press("y");
+    await until(() => frame().includes("login password wasn't confirmed"));
+    expect(presence.asked).toBe(1);
+    expect(server.writes).toEqual([]);
   });
 
   test("sends nothing to a request whose key was swapped after the match", async () => {

@@ -13,6 +13,7 @@ import {
 import { createLogger, trackEvent } from "@repo/logger";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { getProtectedApi } from "../api";
+import { usePresence } from "./usePresence";
 
 const logger = createLogger("tui");
 
@@ -25,7 +26,15 @@ export type NewRecoveryCodeStep = "making" | "failed" | "show" | "confirm" | "sa
  * A new recovery code, from making it to the person having typed two of its groups back. Only
  * then is it saved, so leaving at any step before keeps an older code valid.
  */
-export function useNewRecoveryCode({ onSaved }: { onSaved: () => void }) {
+export function useNewRecoveryCode({
+  onSaved,
+  justUnlocked = false,
+}: {
+  onSaved: () => void;
+  /** The person has typed the master password a moment ago, so the system need not ask. */
+  justUnlocked?: boolean;
+}) {
+  const requirePresence = usePresence();
   const [step, setStep] = useState<NewRecoveryCodeStep>("making");
   const [error, setError] = useState<string | null>(null);
   const [prepared, setPrepared] = useState<PreparedRecoveryCode | null>(null);
@@ -39,6 +48,7 @@ export function useNewRecoveryCode({ onSaved }: { onSaved: () => void }) {
       const account = requireKeys(await getProtectedApi().getAccount());
       const privateKey = await openWithThisDevice(account);
       if (!privateKey) throw new Error("This device can no longer open your secrets.");
+      if (!justUnlocked) requirePresence();
       const next = await prepareRecoveryCode(privateKey, account.publicKey);
       if (!mounted.current) return;
       setPrepared(next);
@@ -50,7 +60,7 @@ export function useNewRecoveryCode({ onSaved }: { onSaved: () => void }) {
       setError(extractErrorMessage(err));
       setStep("failed");
     }
-  }, []);
+  }, [justUnlocked, requirePresence]);
 
   useEffect(() => {
     mounted.current = true;

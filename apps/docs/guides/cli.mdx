@@ -112,7 +112,9 @@ Thirteen commands print a credential, give an account or a device access, change
 - `relic recovery create` and `relic recovery remove`
 - `relic password reset`, unless you use a recovery code
 
-Each one needs an interactive terminal and refuses to run in CI. [Relic Desktop](/guides/desktop-app) can ask instead. The app runs them with the flags below. They aren't for scripts: the ticket comes from the app.
+`relic device approve`, `relic recovery create`, and `relic password reset` also ask for the **login password of your computer** on macOS and Linux, because a program can imitate a terminal. Your system asks and checks it, and Relic never sees it. After three wrong tries they fail and change nothing. They don't ask on Windows, as root, for a user without a password, or when you have just typed your master password. The TUI does the same.
+
+Each of the thirteen needs an interactive terminal and refuses to run in CI. [Relic Desktop](/guides/desktop-app) can ask instead. The app runs them with the flags below. They aren't for scripts: the ticket comes from the app.
 
 | Flags                      | What the command does                                                                          |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
@@ -1045,7 +1047,7 @@ relic agent log [options]
 
 ### `relic agent guard`
 
-The hook behind the [Claude Code plugin](/guides/coding-agents#install-the-claude-code-plugin). It reads one `PreToolUse` event as JSON from stdin and prints a refusal when the call would read a `.env` or key file, or search a folder that has one. A refused search names the options that leave those files out. It prints nothing when the call may go on, and exits with `1` when it can't read the event. See [what it doesn't stop](/guides/coding-agents#limits-of-the-hook).
+The hook behind the [Claude Code plugin](/guides/coding-agents#install-the-claude-code-plugin). It reads one `PreToolUse` event as JSON from stdin and prints a refusal when the call would read a `.env` or key file, search a folder that has one, or run a [command that needs you](/guides/coding-agents#commands-that-need-you). A refused search names the options that leave those files out. It prints nothing when the call may go on, and exits with `1` when it can't read the event. See [what it doesn't stop](/guides/coding-agents#limits-of-the-hook).
 
 ### `relic browser`
 

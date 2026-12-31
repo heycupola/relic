@@ -33,6 +33,7 @@ import {
   type RecoveryDeps,
   requireOwnSession,
   requirePerson,
+  requirePresence,
   toActivationError,
   unlockForRecovery,
 } from "../lib/recovery";
@@ -160,7 +161,7 @@ export async function recoveryCreate(options: DesktopFlags, deps: RecoveryDeps):
     loadAccount(deps),
   );
   const older = copies.recoveryCode;
-  const privateKey = await unlockForRecovery(account, mode === "terminal", deps);
+  const { privateKey, typed } = await unlockForRecovery(account, mode === "terminal", deps);
 
   if (mode === "terminal") {
     if (older) {
@@ -169,6 +170,7 @@ export async function recoveryCreate(options: DesktopFlags, deps: RecoveryDeps):
         throw new RecoveryCancelledError("Cancelled. Your recovery code still works.");
       }
     }
+    if (!typed) requirePresence(deps);
     await createCodeAtTerminal(privateKey, account.publicKey, older !== null, deps);
     return;
   }

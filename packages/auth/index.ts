@@ -141,3 +141,4 @@ export {
   getUserKeyCacheDb,
   initializeSchema as initializeUserKeyCacheSchema,
 } from "./src/userKeyCache";
+export { confirmPresence, NOT_CONFIRMED_MESSAGE, type Presence } from "./src/presence";

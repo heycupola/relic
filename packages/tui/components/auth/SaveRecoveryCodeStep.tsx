@@ -26,7 +26,7 @@ export function SaveRecoveryCodeStep({
   const layout = useAuthLayout();
   const { width, bodyHeight } = layout;
   const copySecret = useCopySecret();
-  const state = useNewRecoveryCode({ onSaved });
+  const state = useNewRecoveryCode({ onSaved, justUnlocked: true });
   const { step } = state;
   const canSkip = step === "making" || step === "show" || step === "failed";
 
