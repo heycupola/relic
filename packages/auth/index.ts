@@ -2,6 +2,20 @@ export { PublicApi, publicApi } from "./src/api";
 export { CONVEX_SITE_URL, CONVEX_URL, SITE_URL } from "./src/constants";
 export { DeviceAuthService, deviceAuth } from "./src/deviceAuth";
 export {
+  approveDevice,
+  type DeviceLinkBackend,
+  DeviceLinkError,
+  type DeviceLinkErrorCode,
+  type DeviceUnlockRequest,
+  findPendingDevice,
+  finishDeviceUnlock,
+  type PendingDevice,
+  rememberPrivateKey,
+  requestDeviceUnlock,
+  waitForDeviceUnlock,
+  type WaitOptions,
+} from "./src/deviceLink";
+export {
   AuthenticationError,
   AuthNetworkError,
   InvalidJwtError,
@@ -53,6 +67,37 @@ export {
   type StoredPrivateKeyOwner,
   unlockPrivateKey,
 } from "./src/privateKey";
+export {
+  type AccountCopy,
+  type AccountWithKeys,
+  activateRecoveryCode,
+  assertRemovableCode,
+  assertNewPassword,
+  type DeviceKeyOptions,
+  loadRecoveryCopies,
+  matchesRecoveryCodeGroup,
+  openWithRecoveryCode,
+  openWithThisDevice,
+  parseRecoveryCode,
+  type PasswordReset,
+  pickGroupsToConfirm,
+  type PreparedRecoveryCode,
+  passwordIsRecoveryCode,
+  prepareRecoveryCode,
+  type RecoveryAccount,
+  type RecoveryBackend,
+  RecoveryCodeUnconfirmedError,
+  type RecoveryCopies,
+  recoveryCodeGroups,
+  RecoveryError,
+  type RecoveryErrorCode,
+  rememberNewPassword,
+  type RememberPasswordOptions,
+  type RememberReplacedPasswordOptions,
+  removeRecoveryCode,
+  requireKeys,
+  resetMasterPassword,
+} from "./src/recovery";
 export { getConfigDir, isDev, KEYCHAIN_SERVICE } from "./src/paths";
 export {
   clearSession,

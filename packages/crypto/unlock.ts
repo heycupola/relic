@@ -18,6 +18,10 @@ const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 const RECOVERY_CODE_LENGTH = 32;
 const RECOVERY_CHECKSUM_LENGTH = 2;
 const DEVICE_CODE_LENGTH = 12;
+/** Makes each guess at a key with the same code slow. Changing it breaks clients of other versions. */
+const DEVICE_CODE_ITERATIONS = 600_000;
+/** SPKI of an RSA-2048 key, in its one spelling: 294 bytes. */
+const DEVICE_PUBLIC_KEY = /^[A-Za-z0-9+/]{392}$/;
 const GROUP_LENGTH = 4;
 
 export type UnlockMethodKind = "recovery_code" | "passkey";
@@ -310,28 +314,68 @@ export interface DeviceLinkKeys {
   code: string;
 }
 
-/** The code of a request, computed from its public key, so a swapped key changes the code. */
-export async function deviceLinkCode(requestPublicKey: string): Promise<string> {
-  const digest = await sha256(bind(DEVICE_LINK_CONTEXT, requestPublicKey));
-  return group(toBase32(digest, DEVICE_CODE_LENGTH));
+/** Spaces in the base64 would give one key many codes, and so make a search for a code cheap. */
+function assertDevicePublicKey(requestPublicKey: string): void {
+  if (!DEVICE_PUBLIC_KEY.test(requestPublicKey)) {
+    throw new UnlockError("KEY_MISMATCH", "The key of the device is not valid.");
+  }
+}
+
+/**
+ * The code of a request, computed from its public key, so a swapped key changes the code. It is
+ * short enough to type, so a slow function and the account's key make up for its length: a server
+ * can't search for a matching key in advance for everybody at once.
+ */
+export async function deviceLinkCode(
+  requestPublicKey: string,
+  accountPublicKey: string,
+): Promise<string> {
+  assertDevicePublicKey(requestPublicKey);
+  const base = await crypto.subtle.importKey(
+    "raw",
+    encoder.encode(requestPublicKey),
+    "PBKDF2",
+    false,
+    ["deriveBits"],
+  );
+  const bits = await crypto.subtle.deriveBits(
+    {
+      name: "PBKDF2",
+      hash: "SHA-256",
+      salt: bind(DEVICE_LINK_CONTEXT, accountPublicKey),
+      iterations: DEVICE_CODE_ITERATIONS,
+    },
+    base,
+    256,
+  );
+  return group(toBase32(new Uint8Array(bits), DEVICE_CODE_LENGTH));
 }
 
 /** Whether what the person typed is the code of this request. */
 export async function matchesDeviceLinkCode(
   input: string,
   requestPublicKey: string,
+  accountPublicKey: string,
 ): Promise<boolean> {
-  return readCode(input) === readCode(await deviceLinkCode(requestPublicKey));
+  const typed = readCode(input);
+  if (typed.length !== DEVICE_CODE_LENGTH || !DEVICE_PUBLIC_KEY.test(requestPublicKey))
+    return false;
+  return typed === readCode(await deviceLinkCode(requestPublicKey, accountPublicKey));
 }
 
-export async function createDeviceLinkKeys(): Promise<DeviceLinkKeys> {
+/** `accountPublicKey` is the current one of the account that the device is signed in to. */
+export async function createDeviceLinkKeys(accountPublicKey: string): Promise<DeviceLinkKeys> {
   const pair = await crypto.subtle.generateKey(
     { ...RSA, modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]) },
     false,
     ["encrypt", "decrypt"],
   );
   const publicKey = toBase64(new Uint8Array(await crypto.subtle.exportKey("spki", pair.publicKey)));
-  return { publicKey, privateKey: pair.privateKey, code: await deviceLinkCode(publicKey) };
+  return {
+    publicKey,
+    privateKey: pair.privateKey,
+    code: await deviceLinkCode(publicKey, accountPublicKey),
+  };
 }
 
 /**
@@ -344,6 +388,7 @@ export async function sealForDevice(
   accountPublicKey: string,
   requestPublicKey: string,
 ): Promise<string> {
+  assertDevicePublicKey(requestPublicKey);
   if (!(await isKeyPair(privateKey, accountPublicKey))) {
     throw new UnlockError("KEY_MISMATCH", "The private key is not the one of this account.");
   }

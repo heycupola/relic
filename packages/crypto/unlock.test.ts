@@ -119,9 +119,11 @@ describe("passkey", () => {
 
 describe("device link", () => {
   test("moves the private key to the device that asked", async () => {
-    const request = await createDeviceLinkKeys();
+    const request = await createDeviceLinkKeys(account.publicKey);
     expect(request.code).toMatch(/^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$/);
-    expect(await matchesDeviceLinkCode(request.code.toLowerCase(), request.publicKey)).toBe(true);
+    expect(
+      await matchesDeviceLinkCode(request.code.toLowerCase(), request.publicKey, account.publicKey),
+    ).toBe(true);
     const sealed = await sealForDevice(account.privateKey, account.publicKey, request.publicKey);
     expect(await opensProjects(await openFromDevice(sealed, account.publicKey, request))).toBe(
       true,
@@ -129,15 +131,33 @@ describe("device link", () => {
   });
 
   test("a swapped request key has another code", async () => {
-    const [request, attacker] = await Promise.all([createDeviceLinkKeys(), createDeviceLinkKeys()]);
-    expect(await matchesDeviceLinkCode(request.code, attacker.publicKey)).toBe(false);
-    expect(await deviceLinkCode(request.publicKey)).toBe(request.code);
+    const [request, attacker] = await Promise.all([
+      createDeviceLinkKeys(account.publicKey),
+      createDeviceLinkKeys(account.publicKey),
+    ]);
+    expect(await matchesDeviceLinkCode(request.code, attacker.publicKey, account.publicKey)).toBe(
+      false,
+    );
+    expect(await deviceLinkCode(request.publicKey, account.publicKey)).toBe(request.code);
+  });
+
+  test("one key has one code for one account", async () => {
+    const request = await createDeviceLinkKeys(account.publicKey);
+    expect(await deviceLinkCode(request.publicKey, other.publicKey)).not.toBe(request.code);
+    // atob ignores spaces, so without a check this would be the same key with another code.
+    const respelled = `${request.publicKey} `;
+    await failsWith(deviceLinkCode(respelled, account.publicKey), "KEY_MISMATCH");
+    expect(await matchesDeviceLinkCode(request.code, respelled, account.publicKey)).toBe(false);
+    await failsWith(
+      sealForDevice(account.privateKey, account.publicKey, respelled),
+      "KEY_MISMATCH",
+    );
   });
 
   test("another device or another account can't open the answer", async () => {
     const [request, eavesdropper] = await Promise.all([
-      createDeviceLinkKeys(),
-      createDeviceLinkKeys(),
+      createDeviceLinkKeys(account.publicKey),
+      createDeviceLinkKeys(account.publicKey),
     ]);
     const sealed = await sealForDevice(account.privateKey, account.publicKey, request.publicKey);
     await failsWith(openFromDevice(sealed, account.publicKey, eavesdropper), "WRONG_KEY");
