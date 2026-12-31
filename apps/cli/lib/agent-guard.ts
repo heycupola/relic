@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDotenvPath, secretAt, secretsBelow, TooManyFilesError } from "./agent-files";
 import { globToRegExp } from "./agent-glob";
+import { personCommand, personCommandInHeredocs } from "./agent-person";
 import {
   readFind,
   readGrepTool,
@@ -36,7 +37,9 @@ export type AgentRefusal =
   | { kind: "file"; file: string }
   /** A search of a folder. `exclude` are the options that make it safe. */
   | { kind: "search"; files: string[]; exclude: string }
-  | { kind: "too-many-files" };
+  | { kind: "too-many-files" }
+  /** A Relic command that a person has to run. */
+  | { kind: "person"; command: string };
 
 /** Programs that name a file without printing or loading its content. */
 const HARMLESS = new Set([
@@ -301,6 +304,11 @@ class ShellCheck {
       const added = [...upstream, ...filled];
       rest.push(...added.map((text) => ({ text, matches: null })));
       values.push(...added);
+    }
+
+    if (!HARMLESS.has(name) && !SEARCHERS.has(name)) {
+      const needed = personCommand(args.flatMap(filesOf), start - 1, upstream);
+      if (needed) throw new Refused({ kind: "person", command: needed });
     }
 
     if (name === "find") return this.find(rest, state, isRead);
@@ -614,7 +622,10 @@ export async function checkToolCall(
     );
   try {
     if (tool === "Bash" || tool === "PowerShell") {
-      await check.run(parseShell(text(input.command)), state);
+      const line = text(input.command);
+      const needed = personCommandInHeredocs(line);
+      if (needed) return { kind: "person", command: needed };
+      await check.run(parseShell(line), state);
     }
     if (tool === "Read" || tool === "Edit") {
       const path = text(input.file_path);

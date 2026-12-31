@@ -372,7 +372,7 @@ Lists what coding agents asked to run in the project, with key names, the policy
 
 ### `relic agent guard`
 
-The `PreToolUse` hook of the [Claude Code plugin](../../plugins/claude-code). It reads one event as JSON from stdin and refuses calls that read a `.env` or key file, and searches of a folder that would reach one. A refused search names the options that leave those files out. A script can still open the file; see [what the hook doesn't stop](https://docs.withrelic.com/guides/coding-agents#limits-of-the-hook).
+The `PreToolUse` hook of the [Claude Code plugin](../../plugins/claude-code). It reads one event as JSON from stdin and refuses calls that read a `.env` or key file, and searches of a folder that would reach one. It also refuses the commands that a person has to run, such as `relic recovery create` and `relic password reset`, and the terminal UI. A refused search names the options that leave those files out. A script can still open the file; see [what the hook doesn't stop](https://docs.withrelic.com/guides/coding-agents#limits-of-the-hook).
 
 ### `relic theme`
 

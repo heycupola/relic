@@ -48,6 +48,13 @@ function refusalReason(refusal: AgentRefusal): string {
       "Search a smaller folder, such as the source folder of the project."
     );
   }
+  if (refusal.kind === "person") {
+    const what = refusal.command === "relic" ? "Relic's terminal UI" : `\`${refusal.command}\``;
+    return (
+      `Relic stopped this call because a person has to run ${what}. ` +
+      "Do not run it another way. Ask the user to run it in their own terminal."
+    );
+  }
   if (refusal.kind === "file") {
     return (
       `Relic stopped this call because ${JSON.stringify(basename(refusal.file))} can hold secrets in plain text. ` +
