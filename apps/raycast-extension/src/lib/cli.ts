@@ -18,6 +18,8 @@ export class RelicError extends Error {
   constructor(
     readonly kind: RelicErrorKind,
     message: string,
+    /** The CLI's error code, such as `plan_required`. */
+    readonly code?: string,
   ) {
     super(message);
   }
@@ -176,45 +178,60 @@ function classify(message: string, code?: string): RelicErrorKind {
   return "failed";
 }
 
-/** Looks for a value as it is, as single lines, and as it reads inside JSON. */
-function mentions(message: string, secret: string): boolean {
-  return [secret, ...secret.split(/\r?\n/)]
-    .flatMap((text) => [text, text.replace(ANSI, "")])
-    .map((text) => text.trim())
-    .filter(Boolean)
-    .some((text) => message.includes(text) || message.includes(JSON.stringify(text).slice(1, -1)));
-}
-
-function toError(message: string, code: string | undefined, secrets: string[]): RelicError {
+function toError(message: string, code?: string): RelicError {
   const kind = classify(message, code);
   if (kind === "outdated") {
     return new RelicError(kind, "This extension needs a newer Relic CLI.");
   }
   const plain = message.replace(ANSI, "").trim();
-  // Raycast can put an error in a public issue, so one that holds a submitted value is dropped whole.
-  const isSafe = plain && !secrets.some((secret) => mentions(plain, secret));
-  return new RelicError(kind, isSafe ? plain : "Relic could not finish the command.");
+  return new RelicError(kind, plain || "Relic could not finish the command.", code);
+}
+
+const SAVE_ERRORS = new Map([
+  ["environment_not_found", "This environment no longer exists."],
+  ["folder_not_found", "This folder no longer exists."],
+  ["grant_required", "You need access to this protected environment."],
+  ["invalid_option", "Relic did not accept what you entered."],
+  ["network", "Relic could not be reached. Check your connection."],
+  ["permission_denied", "You can't make changes here."],
+  ["plan_required", "Your plan does not include this change. See withrelic.com."],
+  ["project_inaccessible", "This project is archived or locked."],
+  ["project_not_found", "This project no longer exists."],
+  ["rate_limited", "Too many requests. Try again in a minute."],
+]);
+
+/**
+ * For a command that got a new value over stdin. The CLI's words could repeat that value in a form
+ * that no search finds, so none of them pass: the message comes from the error code alone.
+ */
+export function parseSaved<T>(result: CliResult): T {
+  try {
+    return parseJson<T>(result);
+  } catch (error) {
+    const { kind, code } = error as RelicError;
+    throw new RelicError(kind, SAVE_ERRORS.get(code ?? "") ?? "Relic could not save this.");
+  }
 }
 
 /** Throws the CLI's own error. Never includes stdout, which can hold a decrypted value. */
-export function assertSuccess(result: CliResult, secrets: string[] = []): void {
+export function assertSuccess(result: CliResult): void {
   if (result.exitCode === 0) return;
-  throw toError(result.stderr, undefined, secrets);
+  throw toError(result.stderr);
 }
 
-export function parseJson<T>(result: CliResult, secrets: string[] = []): T {
+export function parseJson<T>(result: CliResult): T {
   let data: unknown;
   try {
     // The first run of a new CLI install prints a welcome text above the JSON.
     data = JSON.parse(result.stdout.slice(Math.max(0, result.stdout.search(/^[[{]/m))));
   } catch {
-    assertSuccess(result, secrets);
+    assertSuccess(result);
     throw new RelicError("failed", "Relic returned an unexpected response.");
   }
   if (typeof data === "object" && data !== null && "error" in data) {
     const { code, message } = data.error as { code?: string; message?: string };
-    throw toError(message ?? "", code, secrets);
+    throw toError(message ?? "", code);
   }
-  assertSuccess(result, secrets);
+  assertSuccess(result);
   return data as T;
 }

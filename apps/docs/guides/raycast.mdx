@@ -28,7 +28,7 @@ The commands stay in Raycast after you stop `bun run dev`.
 
 ![Search Secrets in Raycast](/assets/raycast-search-secrets.webp)
 
-- **↩** decrypts the value and copies it. To paste it into the app in front instead, set **Primary Action** to **Paste Value** in the extension settings.
+- **↩** decrypts the value and copies it. To paste it into the app in front instead, set **Primary Action** to **Paste Value** in the extension settings. If you switch to another app before Relic has decrypted the value, it is copied instead.
 - **⌘E** replaces the value, and **⌘N** creates a secret.
 - **Copy Reference** copies a [secret reference](/guides/secret-references), such as `${{ production.DATABASE_URL }}`.
 
