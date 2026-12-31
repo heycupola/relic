@@ -44,28 +44,45 @@ test("reports a timeout and a missing executable", async () => {
   expect(missing.kind).toBe("not_installed");
 });
 
-test("drops an error that holds a submitted value", async () => {
-  const generic = "Relic could not finish the command.";
-  const message = (stderr: string, secret: string) =>
-    errorOf(() => assertSuccess({ exitCode: 1, stdout: "", stderr }, [secret])).message;
-
+test("never puts the CLI's text in an error", async () => {
+  const secret = "abc&12/3";
+  const forms = [
+    secret,
+    String.raw`{"v":"abc\u002612/3"}`,
+    String.raw`{"v":"abc&12\/3"}`,
+    "abc&\n12/3",
+    "abc\x1b[31m&12/3",
+    "YWJjJjEyLzM=",
+    // Texts that pick a kind of error must not carry the rest along.
+    `Not logged in ${secret}`,
+    `No password set ${secret}`,
+    `unknown option ${secret}`,
+  ];
+  for (const text of forms) {
+    for (const code of ["failed", "invalid_option", "not_logged_in", "new_code", secret]) {
+      const stdout = JSON.stringify({ error: { code, message: text } });
+      const errors = [
+        errorOf(() => assertSuccess({ exitCode: 1, stdout: "", stderr: text })),
+        errorOf(() => parseJson({ exitCode: 1, stdout: text, stderr: text })),
+        errorOf(() => parseJson({ exitCode: 1, stdout, stderr: text })),
+      ];
+      for (const error of errors) {
+        expect(error.stack).toContain(error.message);
+        expect(error.stack).not.toContain(text);
+        expect(error.stack).not.toContain("abc");
+        expect(error.cause).toBeUndefined();
+      }
+    }
+  }
   const result = await runCli(FAKE, ["fail"], { input: "s3cret" });
-  expect(errorOf(() => assertSuccess(result, ["s3cret"])).message).toBe(generic);
-  expect(message("Bad value: s3cret", " s3cret\n")).toBe(generic);
-  expect(message("Bad value: s3\x1b[31mcret\x1b[0m", "s3cret")).toBe(generic);
-  expect(message(String.raw`Bad value: {"v":"a\"b\\c\nd"}`, 'a"b\\c\nd')).toBe(generic);
-  expect(message("Bad line: second", "first\nsecond\n")).toBe(generic);
-  expect(message("Bad value: s3cret", "s3\x1b[31mcret")).toBe(generic);
-  expect(message("\x1b[31mYour account has no active plan\x1b[0m", "s3cret")).toBe(
-    "Your account has no active plan",
-  );
+  expect(errorOf(() => assertSuccess(result)).message).toBe("Relic could not finish the command.");
 });
 
-test("drops a submitted value from an error in JSON", () => {
-  const stdout = JSON.stringify({ error: { code: "failed", message: 'Bad: {"v":"a\\"b"}' } });
-  const error = errorOf(() => parseJson({ exitCode: 1, stdout, stderr: "" }, ['a"b']));
-  expect(error.message).toBe("Relic could not finish the command.");
-  expect(error.stack).not.toContain('a\\"b');
+test("explains known errors in its own words", () => {
+  const stdout = JSON.stringify({ error: { code: "plan_required", message: "s3cret" } });
+  expect(errorOf(() => parseJson({ exitCode: 1, stdout, stderr: "" })).message).toBe(
+    "Your Relic plan does not include this.",
+  );
 });
 
 test("reads JSON below the first-run welcome text", () => {

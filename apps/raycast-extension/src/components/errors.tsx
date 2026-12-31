@@ -52,7 +52,10 @@ export async function showError(error: unknown): Promise<void> {
   await showFailureToast(error, {
     title,
     message,
-    primaryAction: fix && { title: fix.title, onAction: () => copyCommand(fix.args) },
+    primaryAction: fix && {
+      title: fix.title,
+      onAction: () => copyCommand(fix.args).catch(showError),
+    },
   });
 }
 
