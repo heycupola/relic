@@ -122,6 +122,37 @@ describe("agent runs", () => {
     });
   });
 
+  test("pages through the requests since a point in time, without the person", async () => {
+    await request(owner, { keys: ["OLD_KEY"] });
+    await t.run(async (ctx) => {
+      const old = (await ctx.db.query("actionLog").collect()).find(
+        (entry) => entry.action === "agent.requested",
+      )!;
+      await ctx.db.patch(old._id, { timestamp: 1_000 });
+    });
+    await request(owner);
+    await request(collaborator, { keys: undefined, allKeys: true, rule: undefined });
+    await request(collaborator, { keys: undefined, rule: 3 });
+
+    const page = (user: TestUser, cursor: string | null) =>
+      user.asUser.query(api.agentRun.listAgentRequests, {
+        projectId,
+        since: 2_000,
+        paginationOpts: { numItems: 2, cursor },
+      });
+    const first = await page(owner, null);
+    expect(first.isDone).toBe(false);
+    const second = await page(owner, first.continueCursor);
+    const found = [...first.page, ...second.page];
+    expect(found.map(({ rule, keys }) => ({ rule, keys }))).toEqual([
+      { rule: 3, keys: null },
+      { rule: null, keys: null },
+      { rule: 2, keys: ["DATABASE_URL"] },
+    ]);
+    expect(Object.keys(found[0]!).sort()).toEqual(["environment", "keys", "requestedAt", "rule"]);
+    await expect(page(stranger, null)).rejects.toThrow();
+  });
+
   test("refuses free text and never repeats it", async () => {
     const value = "postgres://fake:4821@localhost/fono";
     for (const args of [

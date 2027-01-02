@@ -370,6 +370,22 @@ relic agent log [--limit <n>] [-p <id>] [--json]
 
 Lists what coding agents asked to run in the project, with key names, the policy entry and the result. Commands are never recorded, because their arguments can contain secrets.
 
+### `relic agent suggest`
+
+```bash
+relic agent suggest [--diff] [--json]
+```
+
+Compares `[[agent.commands]]` in `relic.toml` with what agents asked for in the last 30 days, and proposes a smaller policy as a diff. It changes nothing by itself and suggests nothing from fewer than 20 requests. Relic sees which keys a command was given, not which ones it read.
+
+### `relic policy check`
+
+```bash
+relic policy check --base <ref> [--head <ref>] [--reviewer <login>] [--json]
+```
+
+Finds out whether a change to any `relic.toml` lets coding agents do more. It needs no login. It exits `0` when it doesn't, `2` when it does, and `1` when the check failed or a policy isn't valid. For GitHub Actions, see [the docs](https://docs.withrelic.com/guides/coding-agents#check-policy-changes-in-a-pull-request).
+
 ### `relic agent guard`
 
 The `PreToolUse` hook of the [Claude Code plugin](../../plugins/claude-code). It reads one event as JSON from stdin and refuses calls that read a `.env` or key file, and searches of a folder that would reach one. It also refuses the commands that a person has to run, such as `relic recovery create` and `relic password reset`, and the terminal UI. A refused search names the options that leave those files out. A script can still open the file; see [what the hook doesn't stop](https://docs.withrelic.com/guides/coding-agents#limits-of-the-hook).

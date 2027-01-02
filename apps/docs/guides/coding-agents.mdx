@@ -116,6 +116,79 @@ WHEN    RESULT    ENVIRONMENT  RULE  BY               KEYS
 
 The record holds key names and results, never the command, its output, or a value. Everyone with access to the project can see it, here, in the terminal app with `m`, and in the dashboard under **Activity**. See [Audit logs](/configuration/audit-logs#agent-runs) for the fields and limits.
 
+## Make the policy smaller
+
+An [agent policy](/development/mcp#agent-policy) tends to grow. To see what it allows and no agent asked for in the last 30 days, run:
+
+```bash
+relic agent suggest
+```
+
+```text
+ENTRY  ENVIRONMENT  REQUESTS  SUGGESTION
+    1  development        96  remove REDIS_URL
+    2  staging             0  remove the entry
+    3  development        12  none, too few requests
+
+No agent used staging.
+```
+
+Below the table is the same suggestion as a diff of `relic.toml`. Nothing changes until you apply it, for example with `relic agent suggest --diff | git apply` in the folder of the file.
+
+This needs Relic CLI 0.21.0 or later and a local login. Read a suggestion with these limits in mind:
+
+- Relic sees which keys a command was given, not which ones it read.
+- Only [review mode](#review-one-run) shows unused keys, because there the agent names the keys it wants. Without `--mode`, a command gets every key of its entry, so all of them count as used.
+- A suggestion to remove an entry needs at least 20 requests for other entries. A suggestion to remove a key needs 20 for its own entry. An entry or a key that is newer than 30 days gets none.
+- The record has the position of an entry, not its command. Relic looks up in Git what `relic.toml` said at the time of each request. Requests that can belong to two entries count for both, as in `12 (+3?)`.
+- Runs with a service token or an API key, and runs that couldn't be recorded, are missing. Runs from other folders and repositories linked to the same project are included.
+- The keys of a [profile](/guides/profiles) are only listed. Other commands can use the profile, so the diff doesn't touch it.
+
+## Check policy changes in a pull request
+
+An agent that can edit `relic.toml` can also give itself more. `relic policy check` compares a change with the version before it and reports:
+
+- a new command, a new key, or another environment or project
+- a database lease that is longer or gone, and output that agents didn't see before
+- a policy that is turned off: the last entry or the file is removed, the file isn't valid TOML, or a new `relic.toml` in a subfolder hides the one above it
+
+```bash
+relic policy check --base origin/main
+```
+
+It needs no login and sends nothing to Relic. It exits with `0` when agents can't do more, `2` when they can, and `1` when the check failed or the policy isn't valid. It names the entry and the line, never the command.
+
+In GitHub Actions, the findings show up beside the changed lines. Needs Relic 0.21.0 or later:
+
+```yaml
+name: Agent policy
+
+on: pull_request_target
+
+permissions:
+  contents: read
+  pull-requests: read
+
+jobs:
+  agent-policy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: heycupola/relic@main
+        with:
+          policy-check: true
+          policy-reviewers: teammate
+```
+
+With `policy-reviewers`, the job fails for a wider policy until one of these GitHub users approves the newest commit. Run the failed job again after the approval. Without it, the job only warns. To block the merge, make the job a required status check.
+
+- `pull_request_target` takes the workflow from your default branch, so a pull request can't change its own check. The job reads `relic.toml` from Git and runs nothing from the pull request. Don't add a step that checks out the pull request.
+- GitHub doesn't let you approve your own pull request. If your agent uses your account, name somebody else. An agent that can use the reviewer's account can also approve.
+- For a team, use [code owners](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/about-code-owners) for `relic.toml`.
+- The policy doesn't limit review mode, and the check doesn't look at how the MCP server is started, such as `--approval off`.
+
 ## Keep the agent away from `.env`
 
 Check mode doesn't stop an agent from opening a `.env` file that is still on disk. First, see what is there:

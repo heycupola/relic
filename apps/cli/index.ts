@@ -25,6 +25,7 @@ import login, { type LoginOptions } from "./commands/login";
 import logout, { type LogoutOptions } from "./commands/logout";
 import { registerMemberCommands } from "./commands/member";
 import { registerPasswordCommands } from "./commands/password";
+import { registerPolicyCommands } from "./commands/policy";
 import { registerProfileCommands } from "./commands/profile";
 import { registerOrgCommands } from "./commands/org";
 import { registerProjectCommands } from "./commands/project";
@@ -157,7 +158,7 @@ const COMMAND_GROUPS = [
   },
   {
     label: "Tools",
-    commands: ["mcp", "agent", "theme", "telemetry", "version", "upgrade"],
+    commands: ["mcp", "agent", "policy", "theme", "telemetry", "version", "upgrade"],
   },
 ];
 
@@ -258,6 +259,7 @@ registerPasswordCommands(program);
 registerRecoveryCommands(program);
 registerLimitsCommand(program);
 registerAgentCommands(program);
+registerPolicyCommands(program);
 registerThemeCommand(program);
 
 const telemetryCmd = program
