@@ -194,7 +194,7 @@ struct SettingsView: View {
         case .unsupported:
             sentence = VaultError.unsupportedCLI.brief
         case nil:
-            sentence = "For what you run in Terminal. Relic Desktop’s own commands are never counted."
+            sentence = "Only for what you run in Terminal, not for Relic Desktop."
         }
         return Text(sentence)
             .font(RelicTheme.metaFont)
@@ -341,6 +341,9 @@ struct SettingsView: View {
         let recovery = environment.recovery
         let hasCode = recovery.status?.codeCreatedAt != nil
         let isFree = canAskForRecovery && environment.isSessionFree
+        // Not for a CLI without these commands: its sentence says to update it.
+        let canRetry = if case .failed(let error) = recovery.state { error != .unsupportedCLI } else { false }
+        let codeTitle = canRetry ? "Try Again" : hasCode ? "Replace…" : "Create…"
         return Section {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -356,8 +359,22 @@ struct SettingsView: View {
                 .disabled(!hasCode || !isFree)
                 Button("Check…") { environment.present(.checkRecoveryCode) }
                     .disabled(!hasCode || !isFree)
-                Button(hasCode ? "Replace…" : "Create…") { environment.present(.recoveryCode) }
-                    .disabled(recovery.status?.hasKeys != true || !isFree)
+                Button {
+                    if canRetry {
+                        Task { await recovery.reload() }
+                    } else {
+                        environment.present(.recoveryCode)
+                    }
+                } label: {
+                    // As wide as its longest title, so that the other buttons don't move when the status arrives.
+                    ZStack {
+                        Text("Replace…").hidden()
+                        Text("Try Again").hidden()
+                        Text(verbatim: codeTitle)
+                    }
+                }
+                .accessibilityLabel(Text(verbatim: codeTitle))
+                .disabled(!isFree || (!canRetry && recovery.status?.hasKeys != true))
             }
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -400,7 +417,7 @@ struct SettingsView: View {
                 sentence = "None. Without your passkey, nobody can help if you forget the master password."
                 color = RelicTheme.warning(for: colorScheme)
             } else {
-                sentence = "None. If you forget your master password, nobody can recover your secrets."
+                sentence = "None. If you forget your master password, your secrets are lost."
                 color = RelicTheme.warning(for: colorScheme)
             }
         }
