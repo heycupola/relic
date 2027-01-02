@@ -9,6 +9,7 @@ import {
 } from "@repo/tui/utils/agentRuns";
 import type { Command } from "commander";
 import pc from "picocolors";
+import { agentSuggest } from "./agent-suggest";
 import { type AgentRefusal, checkToolCall } from "../lib/agent-guard";
 import { getApi } from "../lib/api";
 import {
@@ -199,6 +200,26 @@ Examples:
   relic agent log --limit 100 --json`,
     )
     .action(agentLog);
+
+  agent
+    .command("suggest")
+    .description("Propose a smaller agent policy from what agents asked for in 30 days")
+    .option("--diff", "Print only the diff, for `git apply`")
+    .option("--json", "Print machine-readable JSON")
+    .addHelpText(
+      "after",
+      `
+Compares [[agent.commands]] in relic.toml with the record of agent runs. It
+changes nothing by itself, and suggests nothing from fewer than 20 requests or
+for an entry that changed in the last 30 days.
+
+Relic sees which keys a command was given, not which ones it read.
+
+Examples:
+  relic agent suggest
+  relic agent suggest --diff | git apply`,
+    )
+    .action(agentSuggest);
 
   agent
     .command("guard")

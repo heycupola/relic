@@ -96,6 +96,8 @@ If you leave `command` empty, the action only installs Relic and exports the tok
 | `profile`      | Profile from `relic.toml` to pass to `relic run --profile` when `command` is set.                            |
 | `environment`  | Environment name for `relic run -e` when `command` is set. Omit when the profile pins an environment.        |
 | `command`      | Optional command to run through `relic run` with the selected profile and environment.                       |
+| `policy-check` | Set `true` to [check whether a pull request lets agents do more](/guides/coding-agents#check-policy-changes-in-a-pull-request). Needs Relic 0.21.0 or later. |
+| `policy-reviewers` | GitHub users who can approve a wider policy, separated by commas. Without it, the check only warns.      |
 
 <Note>
   OIDC verifies the job's identity but does not replace the service token, which is still required
