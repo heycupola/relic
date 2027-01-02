@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Siapkan kunci enkripsi Anda",
-  "vault.keysDescription": "Buat kata sandi utama untuk mengenkripsi rahasia dan membuka proyek di browser. Relic tidak pernah melihatnya, dan tidak ada yang bisa memulihkannya jika Anda lupa.",
   "vault.keysReady": "Kunci enkripsi Anda siap. Proyek yang dibagikan ke email Anda akan muncul di sini.",
   "vault.noProjects": "Buat proyek dari CLI dengan {command}, atau minta pemilik proyek membagikannya ke email Anda.",
   "vault.noActive": "Tidak ada proyek aktif. Buat dari CLI dengan {command}.",

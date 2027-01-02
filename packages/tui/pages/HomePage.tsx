@@ -1,10 +1,11 @@
 /** @jsxImportSource @opentui/react */
 import { useKeyboard, useRenderer } from "@opentui/react";
-import { extractErrorMessage } from "@repo/auth";
+import { extractErrorMessage, hasPassword } from "@repo/auth";
 import { createProjectKey } from "@repo/crypto";
 import { createLogger, trackEvent } from "@repo/logger";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { LogoutConfirm } from "../components/auth/LogoutConfirm";
+import { ApproveDeviceDialog } from "../components/home/ApproveDeviceDialog";
 import { ChangePasswordDialog } from "../components/home/ChangePasswordDialog";
 import { type HomeCommand, homeCommands } from "../components/home/commands";
 import {
@@ -14,6 +15,7 @@ import {
   useHomeLayout,
 } from "../components/home/HomeFrame";
 import { filterProjects, projectRow } from "../components/home/projectRow";
+import { RecoveryDialog } from "../components/home/RecoveryDialog";
 import { CheckoutRedirectModal } from "../components/modals/CheckoutRedirectModal";
 import { ConfirmPaymentModal } from "../components/modals/ConfirmPaymentModal";
 import { ProWelcomeModal } from "../components/modals/ProWelcomeModal";
@@ -30,10 +32,13 @@ import { useChangePassword } from "../hooks/useChangePassword";
 import { useListNavigation } from "../hooks/useListNavigation";
 import { useLoadingState } from "../hooks/useLoadingState";
 import { usePaymentFlow } from "../hooks/usePaymentFlow";
+import { usePendingDevices } from "../hooks/usePendingDevices";
 import { useProjects } from "../hooks/useProjects";
 import { useProUpgradeNotice } from "../hooks/useProUpgradeNotice";
+import { useRecoveryCopies } from "../hooks/useRecoveryCopies";
 import { useTaskQueue } from "../hooks/useTaskQueue";
 import { useRouter } from "../router";
+import type { Tone } from "../theme/types";
 import { CHAR_LIMITS, DASHBOARD_URL } from "../utils/constants";
 import { openUrl } from "../utils/ui";
 
@@ -52,7 +57,10 @@ type HomeDialog =
   | { kind: "rename"; id: string; name: string }
   | { kind: "archive"; id: string; name: string }
   | { kind: "logout" }
-  | { kind: "password" };
+  /** `hasOld`: this device knows the current password, so it asks for it first. */
+  | { kind: "password"; hasOld: boolean }
+  | { kind: "recovery" }
+  | { kind: "approve" };
 
 const NO_DIALOG: HomeDialog = { kind: "none" };
 
@@ -92,14 +100,9 @@ export function HomePage() {
     archiveProject,
   } = useProjects();
 
-  const {
-    publicKey,
-    hasKeys,
-    isLoading: isLoadingKeys,
-    encryptedPrivateKey,
-    salt,
-    updatePassword,
-  } = useUserKeys();
+  const { publicKey, hasKeys, isLoading: isLoadingKeys } = useUserKeys();
+  const { copies, failed: copiesFailed } = useRecoveryCopies(publicKey);
+  const pendingDevices = usePendingDevices();
 
   // The skeleton stays until the projects and the keys are both there, and never comes back.
   const [loaded, setLoaded] = useState(false);
@@ -160,12 +163,9 @@ export function HomePage() {
   const createInOrganization = organizations.find((item) => item.id === createInId) ?? null;
 
   const passwordChange = useChangePassword({
-    encryptedPrivateKey,
-    salt,
-    updatePassword,
     onChanged: () => {
       closeDialog();
-      showSuccess("Password changed");
+      showSuccess("Password changed. Your other devices ask for the new one");
     },
     onLocalSaveFailed: (message) => {
       closeDialog();
@@ -304,6 +304,10 @@ export function HomePage() {
   const startArchive = () =>
     requireManagedProject("archive", (id, name) => openDialog({ kind: "archive", id, name }));
 
+  const startChangePassword = () => {
+    void hasPassword().then((hasOld) => openDialog({ kind: "password", hasOld }));
+  };
+
   const openDashboard = () => {
     trackEvent("tui_open_dashboard");
     void openUrl(DASHBOARD_URL);
@@ -344,7 +348,13 @@ export function HomePage() {
         openDashboard();
         break;
       case "password":
-        openDialog({ kind: "password" });
+        startChangePassword();
+        break;
+      case "recovery":
+        openDialog({ kind: "recovery" });
+        break;
+      case "approve":
+        openDialog({ kind: "approve" });
         break;
       case "logout":
         openDialog({ kind: "logout" });
@@ -406,7 +416,11 @@ export function HomePage() {
     } else if (key.name === "u") {
       startRename();
     } else if (key.name === "p") {
-      openDialog({ kind: "password" });
+      startChangePassword();
+    } else if (key.name === "r") {
+      openDialog({ kind: "recovery" });
+    } else if (key.name === "a") {
+      openDialog({ kind: "approve" });
     } else if (key.name === "g") {
       openDashboard();
     } else if (key.sequence === "?") {
@@ -439,16 +453,20 @@ export function HomePage() {
         { key: "d", label: "archive", disabled: busy || !canManage },
       ];
 
-  const notice =
-    gracePeriodDaysRemaining !== null
-      ? {
-          text: `Pro has ended. Extra projects become read-only in ${gracePeriodDaysRemaining} day${
-            gracePeriodDaysRemaining === 1 ? "" : "s"
-          }. Press g to renew.`,
-        }
-      : limitsError !== null
-        ? { text: "Your plan's limits could not be loaded." }
-        : null;
+  const notice: { text: string; tone?: Tone } | null =
+    pendingDevices.length > 0
+      ? { text: "A device is waiting for your approval. Press a to answer it.", tone: "info" }
+      : gracePeriodDaysRemaining !== null
+        ? {
+            text: `Pro has ended. Extra projects become read-only in ${gracePeriodDaysRemaining} day${
+              gracePeriodDaysRemaining === 1 ? "" : "s"
+            }. Press g to renew.`,
+          }
+        : limitsError !== null
+          ? { text: "Your plan's limits could not be loaded." }
+          : copies && !copies.recoveryCode && copies.passkeys === 0
+            ? { text: "No recovery code: a lost password means lost secrets. Press r to make one." }
+            : null;
 
   const empty = query
     ? `No project matches "${query}".`
@@ -562,16 +580,25 @@ export function HomePage() {
       )}
       {dialog.kind === "password" && (
         <ChangePasswordDialog
+          hasOld={dialog.hasOld}
           busy={passwordChange.isChanging}
           error={passwordChange.error}
           onSubmit={(currentPassword, newPassword) =>
             void passwordChange.changePassword(currentPassword, newPassword)
           }
+          onForgot={passwordChange.reset}
           onClose={() => {
             closeDialog();
             passwordChange.reset();
           }}
         />
+      )}
+
+      {dialog.kind === "recovery" && (
+        <RecoveryDialog copies={copies} failed={copiesFailed} onClose={closeDialog} />
+      )}
+      {dialog.kind === "approve" && (
+        <ApproveDeviceDialog devices={pendingDevices} onClose={closeDialog} />
       )}
 
       <CheckoutRedirectModal checkoutUrl={payment.checkoutUrl} onClose={payment.closeCheckout} />

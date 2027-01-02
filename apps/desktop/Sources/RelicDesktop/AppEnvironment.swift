@@ -8,6 +8,8 @@ final class AppEnvironment {
     /// The personal vault, and the lock that the projects follow.
     let store: VaultStore
     let projects: ProjectStore
+    /// The account's recovery code, and the devices that ask this Mac for the key.
+    let recovery: RecoveryStore
     let browser: VaultBrowserModel
     let navigation: NavigationModel
     let secrets: SecretsModel
@@ -60,7 +62,7 @@ final class AppEnvironment {
             requiresAuthentication: { settings.requireAuthentication }
         )
         store.onLock { tickets.removeAll() }
-        // The store opens the sign-in page with this, and so does "Open Browser".
+        // The store opens the page of a sign-in or of a request to another device with this.
         store.openPage = { page in NSWorkspace.shared.open(page) }
         // A value asks every time it is shown or copied. Nothing here looks at the setting that
         // the unlock follows, and `LocalAuthenticator` makes a new context for every prompt.
@@ -69,6 +71,9 @@ final class AppEnvironment {
             makeClient: { makeClient() },
             authenticator: LocalAuthenticator(),
             clipboard: SecretPasteboard()
+        )
+        let recovery = RecoveryStore(
+            vault: store, makeClient: { makeClient() }, authenticator: LocalAuthenticator()
         )
         let router = WindowRouter()
         let feedback = WindowFeedback()
@@ -80,13 +85,14 @@ final class AppEnvironment {
         let secrets = SecretsModel(settings: settings, store: projects)
         self.store = store
         self.projects = projects
+        self.recovery = recovery
         self.browser = browser
         self.navigation = navigation
         self.secrets = secrets
         self.router = router
         self.feedback = feedback
         self.actions = ProjectActions(
-            store: projects, vault: store, browser: browser, navigation: navigation, secrets: secrets,
+            store: projects, vault: store, recovery: recovery, browser: browser, navigation: navigation, secrets: secrets,
             router: router, feedback: feedback
         )
         navigation.onPlaceChange = { [weak self] keepsQuery in self?.placeDidChange(keepsQuery: keepsQuery) }
@@ -258,6 +264,7 @@ final class AppEnvironment {
             feedback.closeStackFailure()
             // A sign-in that failed has its line in the store. One that waits goes on.
             if case .failed = store.signIn { store.cancelSignIn() }
+            if case .failed = store.deviceUnlock { store.cancelDeviceUnlock() }
             Task { await store.reload() }
             return
         }
@@ -342,7 +349,38 @@ final class AppEnvironment {
     /// change of the vault and for a change of a project, as the store would refuse it meanwhile.
     var isSessionFree: Bool {
         !(store.isUnlockingCLI || store.isCreatingPassword || store.isSigningOut || store.isSaving
-            || projects.isChanging)
+            || projects.isChanging || recovery.isChanging)
+    }
+
+    /// Opens a sheet of the main window from Settings, whose own window has none.
+    func present(_ sheet: WindowRouter.Sheet) {
+        guard showsLists else { return }
+        showMainWindow()
+        router.present(sheet)
+    }
+
+    /// After the first master password: without a recovery code nobody can help a person who forgets it. Nothing
+    /// opens when the CLI has no recovery codes, or when the account has one.
+    func offerRecoveryCode() async {
+        let lockCount = store.lockCount
+        await recovery.load()
+        guard store.lockCount == lockCount, showsLists,
+              let status = recovery.status, status.canUnlock, status.codeCreatedAt == nil else { return }
+        router.present(.recoveryCode)
+    }
+
+    /// After the recovery code has unlocked the CLI: whoever needed it has lost the master password.
+    func offerNewPassword() async {
+        let lockCount = store.lockCount
+        await store.reload()
+        guard store.lockCount == lockCount, showsLists else { return }
+        router.present(.resetPassword)
+    }
+
+    /// What the line under the locked stack's controls says is about the attempt before.
+    func closeUnlockFailure() {
+        feedback.closeStackFailure()
+        if case .failed = store.deviceUnlock { store.cancelDeviceUnlock() }
     }
 
     /// The client of the trusted file, for the CLI's own telemetry setting. Nil while no file is

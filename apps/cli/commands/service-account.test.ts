@@ -2,7 +2,12 @@ import { afterEach, beforeAll, beforeEach, describe, expect, spyOn, test } from 
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProjectKey, createUserKeys, type SerializedKeyPair } from "@repo/crypto";
+import {
+  createProjectKey,
+  createUserKeys,
+  decryptPrivateKeyWithPassword,
+  type SerializedKeyPair,
+} from "@repo/crypto";
 import * as logger from "@repo/logger";
 import { ConvexError } from "convex/values";
 import { NetworkError, type ServiceAccount, UPGRADE_URL } from "../lib/api";
@@ -190,6 +195,10 @@ describe("renderServiceToken", () => {
 
 describe("--json", () => {
   const PASSWORD = "Synthetic master password 123!";
+  const withPassword =
+    (password: string): ServiceAccountDeps["unlockPrivateKey"] =>
+    ({ encryptedPrivateKey, salt }) =>
+      decryptPrivateKeyWithPassword(encryptedPrivateKey, password, salt);
   const json = { project: "proj_1", json: true };
   let userKeys: SerializedKeyPair;
   let encryptedProjectKey: string;
@@ -257,7 +266,7 @@ describe("--json", () => {
             return target[String(name)];
           },
         }) as unknown as ReturnType<ServiceAccountDeps["getApi"]>,
-      getPassword: async () => PASSWORD,
+      unlockPrivateKey: withPassword(PASSWORD),
       exit: async (code) => {
         exits.push(code);
         return undefined as never;
@@ -421,15 +430,18 @@ describe("--json", () => {
 
   test("create reports the shared failures", async () => {
     const run = (deps: ServiceAccountDeps) => serviceAccountCreate({ ...json, name: "x" }, deps);
-    await run(makeDeps({}, { getPassword: async () => null }));
+    await run(makeDeps({}, { unlockPrivateKey: async () => null }));
     expect(failure()).toEqual({ code: "password_required", message: NO_PASSWORD_MESSAGE });
-    await run(makeDeps({}, { getPassword: async () => "Synthetic wrong password" }));
+    await run(makeDeps({}, { unlockPrivateKey: withPassword("Synthetic wrong password") }));
     expect(failure().code).toBe("password_incorrect");
     await run(makeDeps({ getFullUser: async () => ({ id: "user_1" }) }));
     expect(failure().code).toBe("no_keys");
     // An account without keys has no password either.
     await run(
-      makeDeps({ getFullUser: async () => ({ id: "user_1" }) }, { getPassword: async () => null }),
+      makeDeps(
+        { getFullUser: async () => ({ id: "user_1" }) },
+        { unlockPrivateKey: async () => null },
+      ),
     );
     expect(failure()).toEqual({ code: "no_keys", message: NO_KEYS_MESSAGE });
     await run(

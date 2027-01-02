@@ -7,8 +7,10 @@ import download from "./en/download.json";
 import editorial from "./en/editorial.json";
 import enterprise from "./en/enterprise.json";
 import home from "./en/home.json";
+import recovery from "./en/recovery.json";
 import settings from "./en/settings.json";
 import team from "./en/team.json";
+import unlockDevice from "./en/unlock-device.json";
 import vault from "./en/vault.json";
 import { catalogFolder, DEFAULT_LOCALE, type Locale } from "./locales";
 
@@ -22,8 +24,10 @@ export const englishMessages = {
   ...editorial,
   ...enterprise,
   ...home,
+  ...recovery,
   ...settings,
   ...team,
+  ...unlockDevice,
   ...vault,
 };
 
@@ -40,8 +44,10 @@ const CATALOGS = [
   "editorial",
   "enterprise",
   "home",
+  "recovery",
   "settings",
   "team",
+  "unlock-device",
   "vault",
 ] as const;
 

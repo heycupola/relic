@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Thiết lập khóa mã hóa của bạn",
-  "vault.keysDescription": "Tạo mật khẩu chính để mã hóa bí mật và mở khóa dự án trong trình duyệt. Relic không bao giờ thấy mật khẩu này và không ai khôi phục được nếu bạn quên.",
   "vault.keysReady": "Khóa mã hóa của bạn đã sẵn sàng. Các dự án được chia sẻ với email của bạn sẽ xuất hiện ở đây.",
   "vault.noProjects": "Tạo dự án từ CLI bằng {command}, hoặc nhờ chủ dự án chia sẻ dự án với email của bạn.",
   "vault.noActive": "Không có dự án nào đang hoạt động. Tạo dự án từ CLI bằng {command}.",

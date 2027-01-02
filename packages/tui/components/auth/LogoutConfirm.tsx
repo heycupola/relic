@@ -12,7 +12,7 @@ export function LogoutConfirm({
   return (
     <DialogConfirm
       title="Log out?"
-      message="Your session and your saved password are removed from this device."
+      message="Your session and saved password or key are removed from this device."
       action="log out"
       onConfirm={onConfirm}
       onClose={onClose}

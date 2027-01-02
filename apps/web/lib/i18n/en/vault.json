@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Set up your encryption keys",
-  "vault.keysDescription": "Create a master password to encrypt secrets and unlock projects in the browser. Relic never sees it, and nobody can recover it if you forget it.",
   "vault.keysReady": "Your encryption keys are ready. Projects shared with your email will appear here.",
   "vault.noProjects": "Create a project from the CLI with {command}, or ask a project owner to share one with your email.",
   "vault.noActive": "No active projects. Create one from the CLI with {command}.",

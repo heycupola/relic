@@ -10,6 +10,7 @@ Cryptographic primitives for Relic. Handles key generation, encryption, decrypti
 | AES-256-GCM | Symmetric encryption                | 12-byte IV prepended to ciphertext                         |
 | Argon2id    | Password-based key derivation       | 64 MiB memory, 3 iterations, parallelism 4, 32-byte output |
 | HKDF-SHA256 | Service account key derivation      | `relic-service-account` context, 32-byte output            |
+| HKDF-SHA256 | Recovery code and passkey keys      | `relic-unlock-v1` and the kind as context, 32-byte output  |
 
 ## Exports
 
@@ -83,6 +84,30 @@ Cryptographic primitives for Relic. Handles key generation, encryption, decrypti
 | `decryptSecret(projectKey, ciphertext, location)`                                | Decrypt a secret value in either format                                                             |
 
 See [Binding secret values to their location](../../docs/bound-secrets.md) for the bound format.
+
+### Other ways to open the private key (`@repo/crypto/unlock`)
+
+This module needs only Web Crypto, so the website uses it as it is. The [whitepaper](../../apps/docs/security/whitepaper.mdx#other-ways-to-open-the-private-key) describes the formats and the [threat model](../../apps/docs/security/threat-model.mdx#recovery-code-passkeys-and-linked-devices) their limits.
+
+| Function                                                           | Description                                                                             |
+| ------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| `generateRecoveryCode()`                                           | 150 random bits and a checksum, in 8 groups of 4 characters                             |
+| `normalizeRecoveryCode(input)`                                     | The one spelling of a typed code. Throws `INVALID_CODE` for a mistake                   |
+| `wrapWithRecoveryCode(privateKey, publicKey, code)`                | An encrypted copy of the private key that the code opens                                |
+| `unwrapWithRecoveryCode(wrapped, publicKey, code)`                 | Open it. Pass the account's current public key                                          |
+| `PASSKEY_PRF_INPUT`                                                | The WebAuthn PRF input. Changing it makes every stored passkey copy unreadable          |
+| `wrapWithPasskey(privateKey, publicKey, prfOutput)`                | The same copy for a passkey's 32-byte PRF result. Never send that result to the backend |
+| `unwrapWithPasskey(wrapped, publicKey, prfOutput)`                 | Open it                                                                                 |
+| `createDeviceLinkKeys(accountPublicKey)`                           | One-time key pair and code of a device that asks for the private key                    |
+| `deviceLinkCode(requestPublicKey, accountPublicKey)`               | The code of a request. Slow on purpose: 600,000 rounds of PBKDF2                        |
+| `matchesDeviceLinkCode(input, requestPublicKey, accountPublicKey)` | Compare what a person typed. Always call it before `sealForDevice`                      |
+| `sealForDevice(privateKey, accountPublicKey, requestPublicKey)`    | Encrypt the private key for the waiting device                                          |
+| `openFromDevice(sealed, accountPublicKey, request)`                | Open it there. It isn't signed: it proves a matching key pair, not who sent it          |
+| `serializePrivateKey(privateKey)`                                  | The private key as text, for the keychain of a device only                              |
+| `parsePrivateKey(serialized, publicKey)`                           | Read it. Throws `KEY_MISMATCH` when the account has other keys by now                   |
+| `isKeyPair(privateKey, publicKey)`                                 | Whether the two belong together                                                         |
+
+`UnlockError` has the code `INVALID_CODE`, `WRONG_KEY`, or `KEY_MISMATCH`.
 
 ### Types
 

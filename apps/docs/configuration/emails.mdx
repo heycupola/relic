@@ -5,7 +5,7 @@ description: Which emails Relic sends, when, and to whom.
 
 Relic emails you about access, your account, and your plan. No email has a secret value in it. The names of projects, environments, and API keys can appear, and the names of secrets in access requests and in the rotation digest.
 
-Emails come from `notifications@withrelic.com`. The welcome email and the setup reminder come from `can@withrelic.com`. Relic never asks for your master password in an email.
+Emails come from `notifications@withrelic.com`. The welcome email and the setup reminder come from `can@withrelic.com`. Relic never asks for your master password, recovery code, or a device code in an email.
 
 ## Access
 
@@ -34,7 +34,11 @@ Emails come from `notifications@withrelic.com`. The welcome email and the setup 
 | ------------------------ | --------------------------------------------------------------------------------------------- | ------------------------------------- |
 | Welcome                  | You create an account                                                                         | You                                   |
 | Setup reminder           | You have no master password three days after signing up. Sent once                             | You                                   |
-| Master password changed  | The password or your encryption keys change                                                   | You                                   |
+| Recovery reminder        | Five days after you created your encryption keys, if only your master password opens them. Sent once | You                              |
+| Master password changed  | The password is changed or reset, or your encryption keys change. After a reset, it says what was used | You                             |
+| Recovery code changed    | A [recovery code](/guides/account-recovery) is created, replaced, or removed                  | You                                   |
+| Passkey opens secrets    | You let a passkey [unlock your secrets](/guides/account-recovery#unlock-with-a-passkey)       | You                                   |
+| Device unlocked          | A device is [approved from another one](/guides/account-recovery#unlock-a-new-device-from-another-one) | You                          |
 | Passkey added or removed | A passkey changes                                                                             | You                                   |
 | Terminal signed in       | You approve `relic login`                                                                     | You                                   |
 | New API key              | You create one                                                                                | You                                   |

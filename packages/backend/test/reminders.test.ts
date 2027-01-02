@@ -1,6 +1,6 @@
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { components, internal } from "../convex/_generated/api";
+import { api, components, internal } from "../convex/_generated/api";
 
 import { GRACE_PERIOD_MS, PRO_YEARLY_PLAN_ID } from "../convex/lib/plans";
 import { EmailKind } from "../convex/lib/types";
@@ -162,6 +162,80 @@ describe("setup", () => {
     pass(30 * DAY_MS);
     await remind();
     expect(await emailsOf(EmailKind.SetupReminder)).toEqual([]);
+  });
+});
+
+describe("a recovery code", () => {
+  const makeKeys = () =>
+    user.asUser.mutation(api.userKey.storeUserKeys, {
+      publicKey: "public",
+      encryptedPrivateKey: "encrypted",
+      salt: "salt",
+    });
+  const reminderJobs = async () =>
+    (await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).filter((job) =>
+      job.name.includes("_remindRecovery"),
+    );
+  const remindRecovery = () =>
+    t.mutation(internal.reminders._remindRecovery, { userId: user.userId });
+  const addCopy = (kind: "recovery_code" | "passkey") =>
+    t.run((ctx) =>
+      ctx.db.insert("unlockMethod", {
+        userId: user.userId,
+        kind,
+        publicKey: "public",
+        salt: "synthetic",
+        wrappedPrivateKey: "synthetic",
+        createdAt: Date.now(),
+      }),
+    );
+
+  test("is brought up once, five days after the first keys", async () => {
+    const now = Date.now();
+    await makeKeys();
+    expect(await reminderJobs()).toMatchObject([
+      { scheduledTime: now + 5 * DAY_MS, args: [{ userId: user.userId }] },
+    ]);
+    await remindRecovery();
+    await remindRecovery();
+    expect(await emailsOf(EmailKind.RecoveryReminder)).toMatchObject([{ to: user.email }]);
+  });
+
+  test("isn't brought up with accounts that had keys before, by any daily run", async () => {
+    await updateUser({ publicKey: "public", keysUpdatedAt: Date.now() });
+    for (let day = 0; day < 10; day++) {
+      await remind();
+      pass(DAY_MS);
+    }
+    expect(await emailsOf(EmailKind.RecoveryReminder)).toEqual([]);
+    await user.asUser.mutation(api.userKey.updatePassword, {
+      newEncryptedPrivateKey: "encrypted",
+      newSalt: "salt",
+    });
+    expect(await reminderJobs()).toEqual([]);
+  });
+
+  test.each(["recovery_code", "passkey"] as const)(
+    "isn't brought up with someone who has a %s copy",
+    async (kind) => {
+      await makeKeys();
+      await addCopy(kind);
+      await remindRecovery();
+      expect(await emailsOf(EmailKind.RecoveryReminder)).toEqual([]);
+    },
+  );
+
+  test("isn't brought up with deactivated or deleted accounts", async () => {
+    await makeKeys();
+    await updateUser({ banned: true });
+    await remindRecovery();
+    await t.run((ctx) =>
+      ctx.runMutation(components.betterAuth.user.deleteUserAndAuthRecords, {
+        userId: user.userId,
+      }),
+    );
+    await remindRecovery();
+    expect(await emailsOf(EmailKind.RecoveryReminder)).toEqual([]);
   });
 });
 

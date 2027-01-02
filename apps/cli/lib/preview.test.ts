@@ -1,5 +1,11 @@
 import { describe, expect, test } from "bun:test";
-import { createProjectKey, createUserKeys, encryptBoundSecret } from "@repo/crypto";
+import {
+  createProjectKey,
+  createUserKeys,
+  decryptPrivateKeyWithPassword,
+  encryptBoundSecret,
+  generateRSAKeyPair,
+} from "@repo/crypto";
 import type { ConvexHttpClient } from "convex/browser";
 import { getFunctionName } from "convex/server";
 import {
@@ -136,6 +142,8 @@ describe("createPreviewApi", () => {
 describe("decryptPreview", () => {
   const password = "synthetic-password";
 
+  let privateKey: CryptoKey;
+
   async function resolvedFixture(values: Record<string, string>): Promise<ResolvedPreview> {
     const userKeys = await createUserKeys(password);
     const { projectKey, encryptedProjectKey } = await createProjectKey(userKeys.publicKey);
@@ -145,6 +153,11 @@ describe("decryptPreview", () => {
       const encryptedValue = await encryptBoundSecret(projectKey, value, { key, ...location });
       secrets.push({ key, encryptedValue });
     }
+    privateKey = await decryptPrivateKeyWithPassword(
+      userKeys.encryptedPrivateKey,
+      password,
+      userKeys.salt,
+    );
     return {
       name: "feature-a",
       expiresAt: Date.now() + DAY_MS,
@@ -158,7 +171,7 @@ describe("decryptPreview", () => {
 
   test("decrypts exactly the returned selection", async () => {
     const resolved = await resolvedFixture({ API_KEY: "synthetic-a", DB_URL: "synthetic-b" });
-    expect(await decryptPreview(resolved, password)).toEqual({
+    expect(await decryptPreview(resolved, privateKey)).toEqual({
       API_KEY: "synthetic-a",
       DB_URL: "synthetic-b",
     });
@@ -167,20 +180,20 @@ describe("decryptPreview", () => {
   test("refuses a value the server moved from another key", async () => {
     const resolved = await resolvedFixture({ API_KEY: "synthetic-a", DB_URL: "synthetic-b" });
     resolved.secrets[0]!.encryptedValue = resolved.secrets[1]!.encryptedValue;
-    await expect(decryptPreview(resolved, password)).rejects.toThrow("Failed to decrypt API_KEY");
+    await expect(decryptPreview(resolved, privateKey)).rejects.toThrow("Failed to decrypt API_KEY");
   });
 
-  test("fails with the wrong password", async () => {
+  test("fails with a key of another account", async () => {
     const resolved = await resolvedFixture({ API_KEY: "synthetic-a" });
-    await expect(decryptPreview(resolved, "wrong-password")).rejects.toThrow();
+    const other = await generateRSAKeyPair();
+    await expect(decryptPreview(resolved, other.privateKey)).rejects.toThrow();
   });
 
   test("refuses expired or reserved selections before opening a key", async () => {
     const resolved = await resolvedFixture({ NODE_OPTIONS: "synthetic-a" });
-    await expect(decryptPreview({ ...resolved, expiresAt: 0 }, "wrong-password")).rejects.toThrow(
-      "expired",
-    );
-    await expect(decryptPreview(resolved, "wrong-password")).rejects.toThrow("Reserved");
+    const unused = null as unknown as CryptoKey;
+    await expect(decryptPreview({ ...resolved, expiresAt: 0 }, unused)).rejects.toThrow("expired");
+    await expect(decryptPreview(resolved, unused)).rejects.toThrow("Reserved");
   });
 
   test("rejects duplicate keys and does not leak ciphertext in decryption errors", async () => {
@@ -188,12 +201,12 @@ describe("decryptPreview", () => {
     await expect(
       decryptPreview(
         { ...resolved, secrets: [resolved.secrets[0]!, resolved.secrets[0]!] },
-        password,
+        privateKey,
       ),
     ).rejects.toThrow("more than once");
 
     const tampered = { ...resolved, secrets: [{ key: "API_KEY", encryptedValue: "tampered" }] };
-    await expect(decryptPreview(tampered, password)).rejects.toThrow(
+    await expect(decryptPreview(tampered, privateKey)).rejects.toThrow(
       "Failed to decrypt API_KEY for this preview.",
     );
   });

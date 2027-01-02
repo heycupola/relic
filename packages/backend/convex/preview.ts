@@ -359,6 +359,8 @@ export const resolve = protectedMutation({
     encryptedProjectKey: v.string(),
     encryptedPrivateKey: v.string(),
     salt: v.string(),
+    /** Shows a client whether the private key that it has saved is still the current one. */
+    publicKey: v.optional(v.string()),
     environmentId: v.id("environment"),
     folderId: v.union(v.id("folder"), v.null()),
     secrets: v.array(v.object({ key: v.string(), encryptedValue: v.string() })),
@@ -446,6 +448,7 @@ export const resolve = protectedMutation({
       encryptedProjectKey: project.encryptedProjectKey,
       encryptedPrivateKey: owner.encryptedPrivateKey,
       salt: owner.salt,
+      publicKey: owner.publicKey ?? undefined,
       environmentId: environment._id,
       folderId: preview.sourceFolderId ?? null,
       secrets,

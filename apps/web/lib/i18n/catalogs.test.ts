@@ -14,8 +14,10 @@ const FILES = [
   "editorial.json",
   "enterprise.json",
   "home.json",
+  "recovery.json",
   "settings.json",
   "team.json",
+  "unlock-device.json",
   "vault.json",
 ];
 

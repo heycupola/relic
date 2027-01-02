@@ -65,6 +65,7 @@ const SAMPLES: { [K in EmailKind]: Extract<EmailData, { kind: K }> } = {
     credentials: [{ type: "api-key", name: "CI", expiresAt: AT }],
   },
   [EmailKind.DeviceSignedIn]: { kind: EmailKind.DeviceSignedIn, at: AT },
+  [EmailKind.DeviceUnlocked]: { kind: EmailKind.DeviceUnlocked, deviceName: "laptop", at: AT },
   [EmailKind.EnvironmentShared]: {
     kind: EmailKind.EnvironmentShared,
     ownerName: "Deniz",
@@ -115,6 +116,11 @@ const SAMPLES: { [K in EmailKind]: Extract<EmailData, { kind: K }> } = {
     name: "Laptop",
     at: AT,
   },
+  [EmailKind.PasskeyUnlockAdded]: {
+    kind: EmailKind.PasskeyUnlockAdded,
+    name: "Laptop",
+    at: AT,
+  },
   [EmailKind.PasswordChanged]: { kind: EmailKind.PasswordChanged, at: AT },
   [EmailKind.PlanUpgraded]: { kind: EmailKind.PlanUpgraded, userName: "Deniz" },
   [EmailKind.ProjectTransferred]: {
@@ -131,6 +137,12 @@ const SAMPLES: { [K in EmailKind]: Extract<EmailData, { kind: K }> } = {
     reason: "Checkout is down",
     expiresAt: AT,
   },
+  [EmailKind.RecoveryCodeChanged]: {
+    kind: EmailKind.RecoveryCodeChanged,
+    change: "created",
+    at: AT,
+  },
+  [EmailKind.RecoveryReminder]: { kind: EmailKind.RecoveryReminder },
   [EmailKind.RotationDigest]: {
     kind: EmailKind.RotationDigest,
     userName: "Deniz",
@@ -184,6 +196,55 @@ describe("email templates", () => {
     expect(subject).not.toMatch(/[\r\n]/);
     expect(subject.length).toBeLessThan(120);
     expect(html).toContain("/invite/a%2Fb");
+  });
+
+  test("a password reset says what opened the key", async () => {
+    const changed = { kind: EmailKind.PasswordChanged, at: AT } as const;
+    const plain = await renderEmail(changed);
+    expect(plain.subject).toBe("Your master password was changed");
+    expect(plain.html).not.toContain("Opened with");
+    for (const [resetWith, text] of [
+      ["recovery_code", "Recovery code"],
+      ["passkey", "Passkey"],
+      ["device", "A device that had your key"],
+    ] as const) {
+      const { subject, html } = await renderEmail({ ...changed, resetWith });
+      expect(subject).toBe("Your master password was reset");
+      expect(html).toContain(text);
+    }
+  });
+
+  test("a key rotation names what stopped working", async () => {
+    const rotated = { kind: EmailKind.PasswordChanged, at: AT } as const;
+    const text = async (removed: ("recovery_code" | "passkey")[]) =>
+      (await renderEmail({ ...rotated, removed })).html.replace(/<!--.*?-->/g, "");
+    expect(await text([])).not.toContain("no longer open");
+    expect(await text(["recovery_code"])).toContain("your recovery code no longer opens your");
+    expect(await text(["passkey"])).toContain("your passkeys no longer open your");
+    expect(await text(["passkey", "recovery_code"])).toContain(
+      "your recovery code and your passkeys no longer open your",
+    );
+  });
+
+  test("a recovery code email fits what happened to the code", async () => {
+    const at = (change: "created" | "replaced" | "removed") =>
+      renderEmail({ kind: EmailKind.RecoveryCodeChanged, change, at: AT });
+    expect((await at("created")).html).toContain("without your master password");
+    expect((await at("replaced")).html).toContain("The old one no longer works");
+    const removed = await at("removed");
+    expect(removed.subject).toBe("Your recovery code was removed");
+    expect(removed.html).toContain("no longer opens your secrets");
+    expect(removed.html).not.toContain("keep it somewhere safe");
+  });
+
+  test("the name that a waiting device gives itself is only text", async () => {
+    const { subject, html } = await renderEmail({
+      kind: EmailKind.DeviceUnlocked,
+      deviceName: "<b>https://evil.example</b>",
+      at: AT,
+    });
+    expect(html).not.toContain("<b>");
+    expect(`${subject}${html}`).not.toContain("://evil.example");
   });
 
   test("plan emails name the organization when it is about its Team plan", async () => {

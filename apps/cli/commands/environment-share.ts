@@ -1,7 +1,6 @@
 import * as p from "@clack/prompts";
-import { getPasswordFromStorage, PasswordPromptCancelledError } from "@repo/auth";
+import { PasswordPromptCancelledError, unlockPrivateKey } from "@repo/auth";
 import { api, type Id } from "@repo/backend";
-import { decryptPrivateKeyWithPassword } from "@repo/crypto";
 import type { Command } from "commander";
 import type { FunctionArgs } from "convex/server";
 import { fingerprintPublicKey, formatFingerprint, toTerminalText } from "../lib/access-request";
@@ -72,9 +71,9 @@ async function identity() {
     id: user.id,
     publicKey,
     async unlock() {
-      const password = await getPasswordFromStorage();
-      if (!password) throw new EnvironmentShareError(NO_PASSWORD_MESSAGE);
-      return decryptPrivateKeyWithPassword(encryptedPrivateKey, password, salt);
+      const privateKey = await unlockPrivateKey({ encryptedPrivateKey, salt, publicKey });
+      if (!privateKey) throw new EnvironmentShareError(NO_PASSWORD_MESSAGE);
+      return privateKey;
     },
   };
 }

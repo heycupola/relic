@@ -7,14 +7,15 @@ import { useCallback, useEffect, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { UnlockSkeleton } from "@/components/vault/unlock-card";
 import { VaultWorkspace } from "@/components/vault/vault-workspace";
+import { useUnlockMethods } from "@/hooks/useUnlockMethods";
 import { authClient } from "@/lib/auth";
 import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
-import { createUserKeys } from "@/lib/vault-crypto";
-import type {
-  VaultCreateSecretInput,
-  VaultProject,
-  VaultUpdateSecretInput,
+import {
+  toUserKeys,
+  type VaultCreateSecretInput,
+  type VaultProject,
+  type VaultUpdateSecretInput,
 } from "@/lib/vault-types";
 
 export default function ProjectVaultPage() {
@@ -29,6 +30,8 @@ export default function ProjectVaultPage() {
   const authenticated = Boolean(session?.user);
 
   const userData = useQuery(api.user.getCurrentUser, authenticated ? {} : "skip");
+  const userKeys = toUserKeys(userData);
+  const methods = useUnlockMethods(userData && { id: userData.id, keys: userKeys });
   const project = useQuery(
     api.project.getProject,
     authenticated && projectId ? { projectId: projectId as Id<"project"> } : "skip",
@@ -59,7 +62,6 @@ export default function ProjectVaultPage() {
   const updateSecret = useMutation(api.secret.updateSecret);
   const deleteSecret = useMutation(api.secret.deleteSecret);
   const createEnvironment = useMutation(api.environment.createEnvironment);
-  const storeUserKeys = useMutation(api.userKey.storeUserKeys);
 
   const handleCreateSecret = useCallback(
     async (input: VaultCreateSecretInput) => {
@@ -106,20 +108,12 @@ export default function ProjectVaultPage() {
     [createEnvironment, projectId],
   );
 
-  const handleCreateKeys = useCallback(
-    async (password: string) => {
-      const keys = await createUserKeys(password);
-      await storeUserKeys(keys);
-      return keys;
-    },
-    [storeUserKeys],
-  );
-
   if (
     project === undefined ||
     userData === undefined ||
     environmentsData === undefined ||
-    sharedData === undefined
+    sharedData === undefined ||
+    methods.loading
   ) {
     return (
       <div className="site-enter site-sheet">
@@ -151,19 +145,12 @@ export default function ProjectVaultPage() {
     organizationName: project.organizationName ?? undefined,
   };
 
-  const userKeys =
-    userData.publicKey && userData.encryptedPrivateKey && userData.salt
-      ? {
-          publicKey: userData.publicKey,
-          encryptedPrivateKey: userData.encryptedPrivateKey,
-          salt: userData.salt,
-        }
-      : null;
-
   return (
     <VaultWorkspace
       project={workspaceProject}
+      user={userData}
       userKeys={userKeys}
+      methods={methods}
       environments={environments}
       activeEnvironmentId={activeEnvironmentId}
       onSelectEnvironment={setSelectedEnvironmentId}
@@ -174,7 +161,6 @@ export default function ProjectVaultPage() {
       onUpdateSecret={handleUpdateSecret}
       onDeleteSecret={handleDeleteSecret}
       onCreateEnvironment={project.canEdit ? handleCreateEnvironment : undefined}
-      onCreateKeys={handleCreateKeys}
     />
   );
 }

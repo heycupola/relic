@@ -41,7 +41,7 @@ struct UnlockControls: View {
         .onAppear { isFocused = true }
         .onChange(of: password) { _, typed in
             // The first character after a failure. The press empties the field and says nothing by that.
-            if !typed.isEmpty { environment.feedback.closeStackFailure() }
+            if !typed.isEmpty { environment.closeUnlockFailure() }
         }
         .onChange(of: store.lockCount) {
             // The session ended and the form stayed: the CLI answered the password with another error
@@ -58,7 +58,7 @@ struct UnlockControls: View {
         let typed = SecretValue(password)
         password = ""
         isRunning = true
-        environment.feedback.closeStackFailure()
+        environment.closeUnlockFailure()
         Task {
             do {
                 try await store.unlockCLI(with: typed)

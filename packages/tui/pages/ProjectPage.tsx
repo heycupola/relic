@@ -3,6 +3,7 @@ import { trackEvent } from "@repo/logger";
 import { useEffect } from "react";
 import { ProjectScreen } from "../components/project/ProjectScreen";
 import { useUser } from "../context";
+import { usePendingDevices } from "../hooks/usePendingDevices";
 import { useProjectPage } from "../hooks/useProjectPage";
 import { useProUpgradeNotice } from "../hooks/useProUpgradeNotice";
 import { useSessionUnlock } from "../hooks/useSessionUnlock";
@@ -25,7 +26,8 @@ export function ProjectPage({ projectId, projectName, projectStatus }: ProjectPa
   const { canWrite } = useUser();
   const { goBack } = useRouter();
   const proNotice = useProUpgradeNotice(data.refetchProject);
-  const unlock = useSessionUnlock();
+  const waitingDevices = usePendingDevices();
+  const unlock = useSessionUnlock(data.accountKeys);
 
   return (
     <ProjectScreen
@@ -33,6 +35,7 @@ export function ProjectPage({ projectId, projectName, projectStatus }: ProjectPa
       projectStatus={projectStatus}
       data={data}
       canWrite={canWrite}
+      waitingDevices={waitingDevices.length}
       proNotice={proNotice}
       unlock={unlock}
       onLeave={goBack}

@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Skapa dina krypteringsnycklar",
-  "vault.keysDescription": "Skapa ett huvudlösenord för att kryptera hemligheter och låsa upp projekt i webbläsaren. Relic ser det aldrig och ingen kan återställa det om du glömmer det.",
   "vault.keysReady": "Dina krypteringsnycklar är klara. Projekt som delas med din e-post visas här.",
   "vault.noProjects": "Skapa ett projekt i CLI:t med {command}, eller be en projektägare att dela ett med din e-post.",
   "vault.noActive": "Inga aktiva projekt. Skapa ett i CLI:t med {command}.",

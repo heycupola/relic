@@ -23,7 +23,7 @@ function useLiveProjectStatus(projectId: string): ProjectStatus | null {
 
 export function useProjectPage(projectId: string) {
   const { user } = useUser();
-  const { encryptedPrivateKey, salt } = useUserKeys();
+  const { accountKeys } = useUserKeys();
   const [projectKey, setProjectKey] = useState<ProjectKeySource | null>(null);
   const [projectKeyError, setProjectKeyError] = useState<string | null>(null);
   const [keyReloadCount, setKeyReloadCount] = useState(0);
@@ -110,7 +110,7 @@ export function useProjectPage(projectId: string) {
     updateSecretBulk,
     deleteSecret,
     setSecretRotationPolicy,
-  } = useSecrets(projectKey, encryptedPrivateKey, salt, reloadProjectKey);
+  } = useSecrets(projectKey, accountKeys, reloadProjectKey);
 
   const {
     shareProject,
@@ -119,7 +119,7 @@ export function useProjectPage(projectId: string) {
     completePendingRotation,
     setShareRole,
     grantAccess,
-  } = useSharing(projectId, project, projectKey, encryptedPrivateKey, salt, shareLimits);
+  } = useSharing(projectId, project, projectKey, accountKeys, shareLimits);
 
   const pendingRotations = useQuery(api.organization.listPendingKeyRotations);
   const canEdit = project?.canEdit ?? false;
@@ -139,6 +139,7 @@ export function useProjectPage(projectId: string) {
 
   return {
     project,
+    accountKeys,
     isOwner,
     canEdit,
     canManage,

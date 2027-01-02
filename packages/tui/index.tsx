@@ -34,11 +34,10 @@ import { createRoot, useRenderer } from "@opentui/react";
 import {
   clearCachedUserKeys,
   clearPassword,
+  clearPrivateKey,
   clearSession,
   extractErrorMessage,
   getUserKeyCacheDb,
-  hasPasswordForAccount,
-  savePassword,
   validateSession,
   watchSession,
 } from "@repo/auth";
@@ -63,10 +62,11 @@ import { readTerminalLook } from "./theme/startup";
 import { ThemeRoot } from "./theme/ThemeRoot";
 import { disposeClipboard } from "./utils/clipboard";
 import { getUserDisplayName } from "./utils/mappers";
+import { canOpenAccount } from "./utils/unlock";
 
 const logger = createLogger("tui");
 
-const PASSWORD_RECHECK_DELAY_MS = 1000;
+const RECHECK_DELAY_MS = 1000;
 
 const VERSION_INFO: ShellInfo = { version: process.env._RELIC_VERSION };
 
@@ -77,53 +77,28 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => Promise<void> }) {
   const displayName = user ? getUserDisplayName(user) : "User";
   const hasExistingKeys = !!user?.publicKey && !!user?.encryptedPrivateKey && !!user?.salt;
 
-  const [passwordStatus, setPasswordStatus] = useState<{ isReady: boolean; loading: boolean }>({
-    isReady: false,
-    loading: true,
-  });
-  const isPasswordReadyRef = useRef(false);
-  isPasswordReadyRef.current = passwordStatus.isReady;
+  // Locked stays until the person is done with the unlock screen: on the way through it the keys
+  // are created or change, and its last steps come after that.
+  const [access, setAccess] = useState<"checking" | "locked" | "ready">("checking");
+  const accessRef = useRef(access);
+  accessRef.current = access;
 
   useEffect(() => {
+    if (isUserLoading || !user || accessRef.current === "locked") return;
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | undefined;
 
-    const checkPassword = async () => {
-      if (isUserLoading) {
-        return;
-      }
-
-      if (!user || !hasExistingKeys) {
-        if (!cancelled) {
-          setPasswordStatus({ isReady: false, loading: false });
-        }
-        return;
-      }
-
-      const isReady = await hasPasswordForAccount({
-        userId: user.id,
-        email: user.email,
-        encryptedPrivateKey: user.encryptedPrivateKey,
-        salt: user.salt,
-      }).catch(() => false);
-
-      if (!cancelled) {
-        setPasswordStatus({ isReady, loading: false });
-      }
+    const check = async () => {
+      const canOpen = hasExistingKeys && (await canOpenAccount(user).catch(() => false));
+      if (!cancelled) setAccess(canOpen ? "ready" : "locked");
     };
 
-    if (isPasswordReadyRef.current) {
-      // NOTE: Keys changed while unlocked (e.g. a password change). Keep the current page mounted
-      // and give the local password save a moment to land before re-checking.
-      timer = setTimeout(() => void checkPassword(), PASSWORD_RECHECK_DELAY_MS);
-    } else {
-      setPasswordStatus({ isReady: false, loading: true });
-      void checkPassword();
-    }
-
+    // NOTE: Keys changed while unlocked (e.g. a password change). Keep the current page mounted
+    // and give the local save a moment to land before re-checking.
+    const delay = accessRef.current === "ready" ? RECHECK_DELAY_MS : 0;
+    const timer = setTimeout(() => void check(), delay);
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
+      clearTimeout(timer);
     };
   }, [
     hasExistingKeys,
@@ -131,6 +106,7 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => Promise<void> }) {
     user?.email,
     user?.encryptedPrivateKey,
     user?.id,
+    user?.publicKey,
     user?.salt,
   ]);
 
@@ -139,31 +115,14 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => Promise<void> }) {
     navigate({ name: "login" });
   }, [onLogout, navigate]);
 
-  const handlePasswordSetup = async (password: string) => {
-    await savePassword(
-      password,
-      user
-        ? {
-            userId: user.id,
-            email: user.email,
-          }
-        : undefined,
-    );
-    trackEvent("password_setup_completed", { success: true });
-    setPasswordStatus({ isReady: true, loading: false });
+  const handleUnlocked = useCallback(() => {
+    setAccess("ready");
     navigate({ name: "home" });
-  };
+  }, [navigate]);
 
-  const requireUnlock = useCallback(() => {
-    setPasswordStatus({ isReady: false, loading: false });
-  }, []);
+  const requireUnlock = useCallback(() => setAccess("locked"), []);
 
-  const isUnlocked =
-    !isUserLoading &&
-    !!user &&
-    !passwordStatus.loading &&
-    hasExistingKeys &&
-    passwordStatus.isReady;
+  const isUnlocked = !isUserLoading && !!user && access === "ready";
   const isPreAuthRoute =
     route.name === "login" || route.name === "password-setup" || route.name === "password-unlock";
 
@@ -171,15 +130,16 @@ function AuthenticatedApp({ onLogout }: { onLogout: () => Promise<void> }) {
     if (isUnlocked && isPreAuthRoute) navigate({ name: "home" });
   }, [isUnlocked, isPreAuthRoute, navigate]);
 
-  if (isUserLoading || !user || passwordStatus.loading) {
+  if (isUserLoading || !user || access === "checking") {
     return <HomeSkeleton />;
   }
 
-  if (!hasExistingKeys || !passwordStatus.isReady) {
+  if (access === "locked") {
     return (
       <PasswordSetupPage
         hasExistingKeys={hasExistingKeys}
-        onComplete={handlePasswordSetup}
+        account={{ userId: user.id, email: user.email }}
+        onDone={handleUnlocked}
         onLogout={handleLogout}
       />
     );
@@ -283,6 +243,7 @@ function AppRouter() {
     clearCachedUserKeys(userKeyDb);
     await clearSession();
     await clearPassword();
+    await clearPrivateKey();
     setAuthState({ isAuthenticated: false, isLoading: false });
   }, []);
 
@@ -344,6 +305,8 @@ const renderer = await createCliRenderer({
 // NOTE: Every component that reads the terminal's size listens for a resize, and a page with a
 // dialog has more than the ten listeners Node allows before it prints a warning over the screen.
 renderer.setMaxListeners(64);
+// Every field and dialog listens for keys as well.
+renderer.keyInput.setMaxListeners(64);
 
 // NOTE: The renderer destroys itself on Ctrl+C / SIGINT on the next tick; record why first.
 renderer.keyInput.on("keypress", (key) => {

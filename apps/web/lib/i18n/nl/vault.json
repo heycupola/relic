@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Stel je versleutelingssleutels in",
-  "vault.keysDescription": "Maak een hoofdwachtwoord om geheimen te versleutelen en projecten in de browser te ontgrendelen. Relic ziet het nooit en niemand kan het herstellen als je het vergeet.",
   "vault.keysReady": "Je versleutelingssleutels zijn klaar. Projecten die met je e-mailadres zijn gedeeld, verschijnen hier.",
   "vault.noProjects": "Maak een project in de CLI met {command}, of vraag een projecteigenaar om er een met je e-mailadres te delen.",
   "vault.noActive": "Geen actieve projecten. Maak er een in de CLI met {command}.",

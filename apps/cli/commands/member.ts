@@ -119,6 +119,7 @@ export interface MemberDeps {
     encryptedProjectKey: string,
     encryptedPrivateKey: string,
     salt: string,
+    publicKey?: string,
   ): Promise<CryptoKey>;
   wrapProjectKeyFor(projectKey: CryptoKey, publicKey: string): Promise<string>;
   buildRotationPayload(input: RotationInput): Promise<RotationPayload>;
@@ -310,8 +311,8 @@ export const defaultMemberDeps: MemberDeps = {
   api: createMemberApi(),
   hasSession: hasActiveSession,
   resolveProjectId: resolveProjectIdWithConfig,
-  unlockProjectKey: (encryptedProjectKey, encryptedPrivateKey, salt) =>
-    getProjectKey(encryptedProjectKey, encryptedPrivateKey, salt),
+  unlockProjectKey: (encryptedProjectKey, encryptedPrivateKey, salt, publicKey) =>
+    getProjectKey(encryptedProjectKey, { encryptedPrivateKey, salt, publicKey }),
   wrapProjectKeyFor,
   buildRotationPayload,
   confirm: async (message) => {
@@ -565,6 +566,7 @@ export async function prepareRotation(
     project.encryptedProjectKey,
     user.encryptedPrivateKey,
     user.salt,
+    user.publicKey,
   );
   return await deps.buildRotationPayload({
     revokedShareId,
@@ -757,6 +759,7 @@ export async function memberAdd(
       project.encryptedProjectKey,
       user.encryptedPrivateKey,
       user.salt,
+      user.publicKey,
     );
     const encryptedProjectKey = await deps.wrapProjectKeyFor(projectKey, publicKey);
 

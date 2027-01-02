@@ -74,6 +74,8 @@ async function run(options: LoginOptions, overrides: Partial<LoginDeps> = {}) {
     isSessionAccepted: unexpected,
     startAuth: unexpected,
     startAuthWithoutBrowser: unexpected,
+    dropOtherKey: async () => {},
+    offerUnlock: unexpected,
     exit: async (code) => {
       exits.push(code);
       return undefined as never;
@@ -424,4 +426,42 @@ describe.skipIf(process.platform === "win32")("relic login --json", () => {
       expect(cli.sessionFiles()).toEqual(["session.json"]);
     }
   }, 20_000);
+});
+
+describe("login on a device that is locked", () => {
+  test("drops the key of another account first, then offers to unlock", async () => {
+    const steps: string[] = [];
+    const { exits, stderr } = await run(
+      {},
+      {
+        startAuth: approve,
+        dropOtherKey: async () => {
+          steps.push("drop");
+        },
+        offerUnlock: async () => {
+          steps.push("offer");
+        },
+      },
+    );
+    expect(steps).toEqual(["drop", "offer"]);
+    expect(stderr).toContain("Logged in");
+    expect(exits).toEqual([]);
+  });
+
+  test("--json drops the key too, but asks nothing, and an error there is no failed login", async () => {
+    let dropped = 0;
+    const { exits, stdout } = await run(
+      { json: true },
+      {
+        startAuthWithoutBrowser: approve,
+        dropOtherKey: async () => {
+          dropped++;
+          throw new Error("offline");
+        },
+      },
+    );
+    expect(dropped).toBe(1);
+    expect(documents(stdout).at(-1)).toEqual({ status: "logged_in" });
+    expect(exits).toEqual([]);
+  });
 });

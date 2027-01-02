@@ -15,8 +15,8 @@ const HOST_ERRORS = {
   message_too_large: "This item is too large to save.",
   invalid_message: "Relic rejected this item. Check the fields and try again.",
   timeout: "Relic did not answer in time. Try again.",
-  save_failed: "Could not save. Run relic in a terminal to check that you can open your vault.",
-  locked: "Your vault is locked. Unlock it with the Relic CLI, then try again.",
+  save_failed: "Could not save. If Relic is locked on this device, run relic unlock in a terminal.",
+  locked: "Relic is locked on this device. Run relic unlock in a terminal, then try again.",
 };
 
 const main = document.getElementById("main");

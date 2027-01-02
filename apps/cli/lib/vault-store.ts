@@ -1,8 +1,7 @@
-import { getPasswordFromStorage } from "@repo/auth";
+import { unlockPrivateKey } from "@repo/auth";
 import { api } from "@repo/backend";
 import {
   createProjectKey,
-  decryptPrivateKeyWithPassword,
   decryptWithAES,
   encryptWithAES,
   unwrapAESKeyWithRSA,
@@ -37,15 +36,11 @@ async function unlock(): Promise<Owner> {
     throw new Error("The private vault requires your own login. Unset service and API tokens.");
   }
   const user = await getApi().getFullUser();
-  if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) throw new Error(NO_KEYS_MESSAGE);
-  const password = await getPasswordFromStorage();
-  if (!password) throw new Error(NO_PASSWORD_MESSAGE);
-  const privateKey = await decryptPrivateKeyWithPassword(
-    user.encryptedPrivateKey,
-    password,
-    user.salt,
-  );
-  return { id: user.id, publicKey: user.publicKey, privateKey };
+  const { publicKey, encryptedPrivateKey, salt } = user;
+  if (!publicKey || !encryptedPrivateKey || !salt) throw new Error(NO_KEYS_MESSAGE);
+  const privateKey = await unlockPrivateKey({ encryptedPrivateKey, salt, publicKey });
+  if (!privateKey) throw new Error(NO_PASSWORD_MESSAGE);
+  return { id: user.id, publicKey, privateKey };
 }
 
 function validateLinks(input: unknown, item: VaultInput): VaultLink[] {

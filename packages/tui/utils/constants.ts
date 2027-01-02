@@ -14,3 +14,6 @@ export const PRICING = {
 } as const;
 
 export const DASHBOARD_URL = `${SITE_URL}/dashboard`;
+
+/** The page that approves a device. A browser does not send what follows the `#`. */
+export const deviceApprovalUrl = (code: string) => `${DASHBOARD_URL}/unlock-device#${code}`;

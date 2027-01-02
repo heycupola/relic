@@ -1,3 +1,4 @@
+import type { AccountKeys } from "@repo/auth";
 import { UNKNOWN_MEMBER_MESSAGE, unknownRecipientMessage } from "@repo/backend";
 import { ConvexError } from "convex/values";
 import { useCallback } from "react";
@@ -31,8 +32,7 @@ export function useSharing(
   projectId: string,
   project: Project | null,
   projectKey: ProjectKeySource | null,
-  encryptedPrivateKey: string | null,
-  salt: string | null,
+  accountKeys: AccountKeys | null,
   shareLimits: ShareLimits | null,
 ) {
   const encryptedProjectKeySource = projectKey?.encryptedProjectKey ?? null;
@@ -71,11 +71,11 @@ export function useSharing(
         return { success: false, message: unknownRecipientMessage(ownEmail) };
       }
 
-      if (!encryptedProjectKeySource || !encryptedPrivateKey || !salt) {
+      if (!encryptedProjectKeySource || !accountKeys) {
         return { success: false, message: "Cannot share project: Project key not available" };
       }
 
-      const projectKey = await getProjectKey(encryptedProjectKeySource, encryptedPrivateKey, salt);
+      const projectKey = await getProjectKey(encryptedProjectKeySource, accountKeys);
       const encryptedProjectKey = await wrapProjectKeyFor(
         projectKey,
         collaboratorKeyResult.publicKey,
@@ -88,14 +88,7 @@ export function useSharing(
         confirmPayment,
       });
     },
-    [
-      projectId,
-      isOrganizationProject,
-      encryptedProjectKeySource,
-      encryptedPrivateKey,
-      salt,
-      shareLimits,
-    ],
+    [projectId, isOrganizationProject, encryptedProjectKeySource, accountKeys, shareLimits],
   );
 
   const revokeShare = useCallback(async (shareId: string) => {
@@ -112,7 +105,7 @@ export function useSharing(
 
   const buildPayload = useCallback(
     async (revokedShareId: string) => {
-      if (!project || !encryptedProjectKeySource || !encryptedPrivateKey || !salt) {
+      if (!project || !encryptedProjectKeySource || !accountKeys) {
         throw new Error("Cannot rotate: Missing keys");
       }
 
@@ -121,7 +114,7 @@ export function useSharing(
 
       const [currentProjectKey, currentUser, { shares }, serviceAccounts, allSecrets, history] =
         await Promise.all([
-          getProjectKey(encryptedProjectKeySource, encryptedPrivateKey, salt),
+          getProjectKey(encryptedProjectKeySource, accountKeys),
           api.getCurrentUser(),
           api.listProjectShares(projectId),
           api.listServiceAccounts(projectId),
@@ -144,17 +137,17 @@ export function useSharing(
         history,
       });
     },
-    [project, projectId, encryptedProjectKeySource, encryptedPrivateKey, salt],
+    [project, projectId, encryptedProjectKeySource, accountKeys],
   );
 
   const grantAccess = useCallback(
     async (keyVersion: number, members: Array<{ userId: string; publicKey: string | null }>) => {
-      if (!encryptedProjectKeySource || !encryptedPrivateKey || !salt) {
+      if (!encryptedProjectKeySource || !accountKeys) {
         throw new Error("Cannot give access: Project key not available");
       }
       const api = getProtectedApi();
       await api.ensureAuth();
-      const projectKey = await getProjectKey(encryptedProjectKeySource, encryptedPrivateKey, salt);
+      const projectKey = await getProjectKey(encryptedProjectKeySource, accountKeys);
       const grants = await buildProjectKeyGrants(projectKey, members);
       for (let start = 0; start < grants.length; start += MAX_GRANTS_PER_CALL) {
         await api.grantProjectKeys({
@@ -164,7 +157,7 @@ export function useSharing(
         });
       }
     },
-    [projectId, encryptedProjectKeySource, encryptedPrivateKey, salt],
+    [projectId, encryptedProjectKeySource, accountKeys],
   );
 
   const revokeShareWithRotation = useCallback(

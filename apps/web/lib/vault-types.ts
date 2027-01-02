@@ -7,6 +7,18 @@ export interface VaultUserKeys {
   salt: string;
 }
 
+/** The keys of an account as `api.user.getCurrentUser` has them, or null before they are made. */
+export function toUserKeys(
+  user: { [Key in keyof VaultUserKeys]?: string | null } | undefined,
+): VaultUserKeys | null {
+  if (!user?.publicKey || !user.encryptedPrivateKey || !user.salt) return null;
+  return {
+    publicKey: user.publicKey,
+    encryptedPrivateKey: user.encryptedPrivateKey,
+    salt: user.salt,
+  };
+}
+
 export interface VaultProject {
   id: string;
   name: string;

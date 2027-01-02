@@ -247,13 +247,32 @@ actor MockVaultClient: VaultClient, SessionClient {
     nonisolated let signIns = SignInScript()
     nonisolated func canOffer(_ step: SessionStep) -> Bool { steps.isOn }
     nonisolated func signIn() -> AsyncThrowingStream<SignInCode, any Error> { signIns.start() }
+    nonisolated let deviceUnlocks = SignInScript()
+    nonisolated func unlockWithDevice() -> AsyncThrowingStream<SignInCode, any Error> { deviceUnlocks.start() }
     func createPassword(_ password: SecretValue) async throws { try await change("create password") }
     func unlock(with password: SecretValue) async throws { try await change("unlock") }
+    func unlock(withRecoveryCode code: SecretValue) async throws { try await change("unlock with a code") }
+
+    func reviewPasswordReset() async throws -> ConsentAction.PasswordReset {
+        reviews.append("reset")
+        if let reviewError { throw reviewError }
+        guard case .passwordReset(let reset) = ConsentFixtures.action(11) else { throw VaultError.invalidOutput }
+        return reset
+    }
+
+    func resetPassword(to new: SecretValue, reviewed: ConsentAction.PasswordReset) async throws {
+        try await change("reset password")
+    }
+
+    func resetPassword(to new: SecretValue, recoveryCode: SecretValue) async throws {
+        try await change("reset password with a code")
+    }
+
     func signOut() async throws { try await change("sign out") }
     func changePassword(from current: SecretValue, to new: SecretValue) async throws { try await change("change password") }
 }
 
-/// The sign-ins that a mock client started. The test plays the CLI.
+/// The sign-ins, or the requests to another device, that a mock client started. The test plays the CLI.
 final class SignInScript: @unchecked Sendable {
     private let lock = NSLock()
     private var running: AsyncThrowingStream<SignInCode, any Error>.Continuation?

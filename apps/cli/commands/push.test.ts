@@ -116,8 +116,11 @@ test.skipIf(process.platform === "win32")(
         AuthNetworkError: class extends Error {},
         getConfigDir: () => process.env.HOME,
         validateSession: async () => ({ isValid: true, isExpired: false, session: { sessionToken } }),
-        getPasswordFromStorage: async () => "synthetic-password",
-        hasPassword: async () => true,
+        PasswordPromptCancelledError: class extends Error {},
+        canUnlock: async () => true,
+        getPasswordFromStorage: async () => null,
+        unlockPrivateKey: null,
+        wasPasswordTyped: () => false,
         getUserKeyCacheDb: async () => ({}),
       }));
       mock.module(${path("../lib/api")}, () => ({

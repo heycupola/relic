@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Állítsd be a titkosítási kulcsaidat",
-  "vault.keysDescription": "Hozz létre egy mesterjelszót a titkok titkosításához és a projektek feloldásához a böngészőben. A Relic sosem látja, és senki sem tudja visszaállítani, ha elfelejted.",
   "vault.keysReady": "A titkosítási kulcsaid készen állnak. Az e-mail-címeddel megosztott projektek itt jelennek meg.",
   "vault.noProjects": "Hozz létre projektet a CLI-ben ezzel: {command}, vagy kérj meg egy projekttulajdonost, hogy ossza meg a projektet az e-mail-címeddel.",
   "vault.noActive": "Nincs aktív projekt. Hozz létre egyet a CLI-ben ezzel: {command}.",

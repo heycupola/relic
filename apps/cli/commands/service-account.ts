@@ -1,4 +1,4 @@
-import { getPasswordFromStorage } from "@repo/auth";
+import { type AccountKeys, unlockPrivateKey } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
 import { getApi, type ProtectedApi, type ServiceAccount, UPGRADE_URL } from "../lib/api";
 import {
@@ -59,7 +59,8 @@ export interface ServiceAccountDeps {
     | "listServiceAccounts"
     | "revokeServiceAccount"
   >;
-  getPassword(): Promise<string | null>;
+  /** Null when this device has neither the private key nor the password. */
+  unlockPrivateKey(keys: AccountKeys): Promise<CryptoKey | null>;
   exit(code: number): Promise<never>;
 }
 
@@ -67,7 +68,7 @@ const defaultDeps: ServiceAccountDeps = {
   hasSession: hasActiveSession,
   resolveProjectId: resolveProjectIdWithConfig,
   getApi,
-  getPassword: getPasswordFromStorage,
+  unlockPrivateKey,
   exit: exitWithTelemetry,
 };
 
@@ -340,20 +341,21 @@ export async function serviceAccountCreate(
     const api = deps.getApi();
     const user = await api.getFullUser();
 
-    if (!user.publicKey || !user.encryptedPrivateKey || !user.salt) {
+    const { publicKey, encryptedPrivateKey, salt } = user;
+    if (!publicKey || !encryptedPrivateKey || !salt) {
       throw new ServiceAccountCommandError(NO_KEYS_MESSAGE, "no_keys");
     }
 
     // After the keys, because an account without them has no password to unlock.
-    const password = await deps.getPassword();
-    if (!password) {
+    const privateKey = await deps.unlockPrivateKey({ encryptedPrivateKey, salt, publicKey });
+    if (!privateKey) {
       throw new ServiceAccountCommandError(NO_PASSWORD_MESSAGE, "password_required");
     }
 
     const project = await api.getProject(projectId);
 
     if (spinner) spinner.text = "Generating service account keys...";
-    const { createServiceAccountKeys, unwrapProjectKey, wrapAESKeyWithRSA, importPublicKey } =
+    const { createServiceAccountKeys, unwrapAESKeyWithRSA, wrapAESKeyWithRSA, importPublicKey } =
       await import("@repo/crypto");
     const { generateServiceToken, extractServiceTokenPrefix, hashKey } =
       await import("@repo/backend/convex/lib/crypto");
@@ -364,12 +366,7 @@ export async function serviceAccountCreate(
 
     const saKeys = await createServiceAccountKeys(rawToken);
 
-    const projectKey = await unwrapProjectKey(
-      project.encryptedProjectKey,
-      user.encryptedPrivateKey,
-      password,
-      user.salt,
-    );
+    const projectKey = await unwrapAESKeyWithRSA(project.encryptedProjectKey, privateKey);
 
     const saPublicKey = await importPublicKey(saKeys.publicKey);
     const encryptedProjectKey = await wrapAESKeyWithRSA(projectKey, saPublicKey);

@@ -27,6 +27,7 @@ import {
 
 const CURRENT_PASSWORD = "Synthetic current password 123!";
 const NEW_PASSWORD = "Synthetic new password 456!";
+const INCORRECT = "Incorrect password. If you forgot it, run `relic password reset`.";
 
 class ExitError extends Error {
   constructor(readonly code: number) {
@@ -57,7 +58,7 @@ function fullUser() {
 function makeDeps(overrides: Partial<PasswordCommandDeps> = {}) {
   const events: string[] = [];
   const exits: number[] = [];
-  const updates: Array<{ encryptedPrivateKey: string; salt: string }> = [];
+  const updates: Array<{ encryptedPrivateKey: string; salt: string; publicKey: string }> = [];
   const stored: SerializedKeyPair[] = [];
   const saved: Array<{ password: string; account: unknown }> = [];
   const cached: unknown[] = [];
@@ -98,6 +99,7 @@ function makeDeps(overrides: Partial<PasswordCommandDeps> = {}) {
       events.push("prompt first");
       return NEW_PASSWORD;
     },
+    offerRecoveryCode: null,
     stdinIsTTY: () => false,
     readStdin: async () => "",
     now: () => 1234,
@@ -168,6 +170,9 @@ function setupCli() {
     set: async (options) => {
       calls.push(["set", options]);
     },
+    reset: async (options) => {
+      calls.push(["reset", options]);
+    },
   };
   const program = new Command()
     .name("relic")
@@ -187,7 +192,12 @@ describe("password command parsing", () => {
   test("registers password change without any password flag", () => {
     const { program } = setupCli();
     const password = program.commands.find((cmd) => cmd.name() === "password");
-    expect(password?.commands.map((cmd) => cmd.name())).toEqual(["change", "unlock", "set"]);
+    expect(password?.commands.map((cmd) => cmd.name())).toEqual([
+      "change",
+      "unlock",
+      "set",
+      "reset",
+    ]);
     const change = password?.commands[0];
     expect(change?.options.map((option) => option.long)).toEqual(["--stdin", "--json"]);
     const unlock = password?.commands[1];
@@ -277,7 +287,7 @@ describe("changePasswordWithInput", () => {
 
     expect(events).toEqual(["update", "cache", "save"]);
     expect(updates).toHaveLength(1);
-    expect(updates[0]).toEqual(result);
+    expect(updates[0]).toEqual({ ...result, publicKey: userKeys.publicKey });
     expect(result.salt).not.toBe(userKeys.salt);
     expect(result.encryptedPrivateKey).not.toBe(userKeys.encryptedPrivateKey);
     expect(saved).toEqual([
@@ -481,7 +491,7 @@ describe("password change command", () => {
 
     expect(await change("wrong password", {})).toEqual({
       code: "password_incorrect",
-      message: "Incorrect password.",
+      message: INCORRECT,
     });
     expect(
       await change(CURRENT_PASSWORD, {
@@ -614,7 +624,7 @@ describe("password unlock command", () => {
       }
       await expectUnlockFailure(
         { getFullUser: async () => ({ ...fullUser(), ...keys }) },
-        { code: "password_incorrect", message: "Incorrect password." },
+        { code: "password_incorrect", message: INCORRECT },
         { password: password.trim() + "x" },
       );
     }
@@ -624,7 +634,7 @@ describe("password unlock command", () => {
     for (const password of ["Synthetic wrong password 1!", ` ${CURRENT_PASSWORD}`]) {
       await expectUnlockFailure(
         {},
-        { code: "password_incorrect", message: "Incorrect password." },
+        { code: "password_incorrect", message: INCORRECT },
         { password },
       );
     }
@@ -656,7 +666,8 @@ describe("password unlock command", () => {
     const { code, stdout, stderr } = await captureUnlock({}, deps);
     expect(code).toBe(1);
     expect(stdout).toBe("");
-    expect(stderr).toContain("Incorrect password.");
+    expect(stderr).toContain("Incorrect password");
+    expect(stderr).toContain("relic password reset");
     expect(stderr).not.toContain("Synthetic wrong password 1!");
     expect(saved).toEqual([]);
   });
@@ -894,6 +905,26 @@ describe("password set command", () => {
     expect(stdout).toBe("");
     expect(stderr).toContain("Encryption keys created and password saved on this device");
     expect(stderr).not.toContain(NEW_PASSWORD);
+  });
+
+  test("offers a recovery code last, and only to a person at a terminal", async () => {
+    const offers: string[] = [];
+    const offer = (deps: () => string[]) => async (keys: SerializedKeyPair, password: string) => {
+      offers.push(`${deps().at(-1)} ${password}`);
+      expect(keys.encryptedPrivateKey).toBeTruthy();
+    };
+    const atTerminal: ReturnType<typeof makeSetDeps> = makeSetDeps({
+      stdinIsTTY: () => true,
+      offerRecoveryCode: offer(() => atTerminal.events),
+    });
+    await captureRun(() => passwordSet({}, atTerminal.deps));
+    expect(offers).toEqual([`save ${NEW_PASSWORD}`]);
+
+    for (const json of [true, false]) {
+      const piped = makeSetDeps({ offerRecoveryCode: offer(() => []) });
+      await captureRun(() => passwordSet({ json }, piped.deps));
+    }
+    expect(offers).toHaveLength(1);
   });
 
   test("claims no saved password on a device without a keychain", async () => {

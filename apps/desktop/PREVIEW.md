@@ -23,7 +23,7 @@ backend, not development overrides from your terminal.
 ## Open the app
 
 1. Sign in with `./bin/relic login` and set up your encryption keys with
-   `./bin/relic` if needed.
+   `./bin/relic` if needed. `./bin/relic unlock` unlocks an account that has them.
 2. Open **Relic Desktop.app**. Its window shows **Connect the Relic CLI**. Use
    **Choose…** to pick the bundled `bin/relic`, check the path and click **Trust**.
 3. Unlock with Touch ID or your Mac login. Use **⌃⌥R** to toggle the palette.

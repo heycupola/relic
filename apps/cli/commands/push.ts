@@ -1,14 +1,10 @@
 import { Database } from "bun:sqlite";
 import * as p from "@clack/prompts";
-import {
-  getConfigDir,
-  getPasswordFromStorage,
-  getUserKeyCacheDb,
-  validateSession,
-} from "@repo/auth";
+import { getConfigDir, getUserKeyCacheDb, validateSession } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
 import { getApi } from "../lib/api";
 import { resolveProjectIdWithConfig } from "../lib/cli";
+import { ensureUnlocked } from "../lib/crypto";
 import { loadProfileSecrets, type SourceLoader } from "../lib/delivery";
 import { readProfile } from "../lib/profiles";
 import { createDefaultDeps } from "../lib/push/deps";
@@ -96,11 +92,11 @@ async function createSourceLoader(
   }
 
   await requireSession();
-  if (!(await getPasswordFromStorage())) {
+  if (!(await ensureUnlocked())) {
     throw new PushError(
       "Could not unlock your Relic keys.",
       PushExitCode.AuthRequired,
-      "Run `relic password unlock` to save your master password on this device.",
+      "Run `relic unlock` to unlock this device.",
     );
   }
 

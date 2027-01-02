@@ -6,7 +6,8 @@ import {
   cacheUserKeys,
   clearCachedUserKeys,
   getCachedUserKeys,
-  getPasswordFromStorage,
+  type AccountKeys,
+  unlockPrivateKey,
   getUserKeyCacheDb,
   validateSession,
 } from "@repo/auth";
@@ -47,7 +48,7 @@ import {
   resolveProjectIdFromEnv,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
-import { decryptSecrets, getProjectKey, ProjectKeyError } from "../lib/crypto";
+import { decryptSecrets, ensureUnlocked, getProjectKey, ProjectKeyError } from "../lib/crypto";
 import {
   createDatabaseLease,
   type DatabaseLease,
@@ -102,9 +103,7 @@ export interface PrepareSecretsResult {
   count: number;
 }
 
-export interface UserKeys {
-  encryptedPrivateKey: string;
-  salt: string;
+export interface UserKeys extends AccountKeys {
   fromCache: boolean;
 }
 
@@ -263,6 +262,8 @@ function readCachedUserKeys(userKeyDb: Database): UserKeys | null {
   return {
     encryptedPrivateKey: cachedKeys.encryptedPrivateKey,
     salt: cachedKeys.salt,
+    // Missing in caches of older versions. A saved key is then tried without this check.
+    publicKey: cachedKeys.publicKey,
     fromCache: true,
   };
 }
@@ -280,8 +281,15 @@ async function fetchAndCacheUserKeysViaApiKey(
     keysUpdatedAt: Date.now(),
   });
 
-  return { encryptedPrivateKey: keys.encryptedPrivateKey, salt: keys.salt, fromCache: false };
+  return {
+    encryptedPrivateKey: keys.encryptedPrivateKey,
+    salt: keys.salt,
+    publicKey: keys.publicKey,
+    fromCache: false,
+  };
 }
+
+const API_KEY_PASSWORD_MESSAGE = "RELIC_PASSWORD is required for API key mode.";
 
 export async function prepareSecretsWithApiKey(
   projectId: string,
@@ -293,10 +301,7 @@ export async function prepareSecretsWithApiKey(
     throw new Error("RELIC_API_KEY is required for API key mode.");
   }
 
-  const password = await getPasswordFromStorage();
-  if (!password) {
-    throw new Error("RELIC_PASSWORD is required for API key mode.");
-  }
+  if (!(await ensureUnlocked())) throw new Error(API_KEY_PASSWORD_MESSAGE);
 
   const userKeyDb = await getUserKeyCacheDb();
   const userKeys =
@@ -317,9 +322,12 @@ export async function prepareSecretsWithApiKey(
     throw new Error("No secrets found");
   }
 
-  const { unwrapProjectKey } = await import("@repo/crypto");
-  const unwrap = (keys: UserKeys) =>
-    unwrapProjectKey(result.encryptedProjectKey, keys.encryptedPrivateKey, password, keys.salt);
+  const { unwrapAESKeyWithRSA } = await import("@repo/crypto");
+  const unwrap = async (keys: UserKeys) => {
+    const privateKey = await unlockPrivateKey(keys);
+    if (!privateKey) throw new Error(API_KEY_PASSWORD_MESSAGE);
+    return unwrapAESKeyWithRSA(result.encryptedProjectKey, privateKey);
+  };
 
   let projectKey: CryptoKey;
   try {
@@ -394,10 +402,16 @@ async function fetchAndCacheUserKeys(userKeyDb: Database, api: ProtectedApi): Pr
   cacheUserKeys(userKeyDb, {
     encryptedPrivateKey: user.encryptedPrivateKey,
     salt: user.salt,
+    publicKey: user.publicKey,
     keysUpdatedAt: user.keysUpdatedAt ?? Date.now(),
   });
 
-  return { encryptedPrivateKey: user.encryptedPrivateKey, salt: user.salt, fromCache: false };
+  return {
+    encryptedPrivateKey: user.encryptedPrivateKey,
+    salt: user.salt,
+    publicKey: user.publicKey,
+    fromCache: false,
+  };
 }
 
 function loadValidCachedSecrets(
@@ -531,16 +545,17 @@ export async function resolveProjectKey(
   api: ProtectedApi,
 ): Promise<CryptoKey> {
   try {
-    return await getProjectKey(encryptedProjectKey, userKeys.encryptedPrivateKey, userKeys.salt);
+    return await getProjectKey(encryptedProjectKey, userKeys);
   } catch (err) {
-    const isDecryptionFailure = err instanceof ProjectKeyError && err.code === "DECRYPTION_FAILED";
-    if (!userKeys.fromCache || !isDecryptionFailure) {
+    // Whatever failed, the cache can be the cause: it may be from before a new password or a key
+    // rotation, and then the key or password on this device doesn't fit to it.
+    if (!userKeys.fromCache || !(err instanceof ProjectKeyError)) {
       throw err;
     }
 
     clearCachedUserKeys(userKeyDb);
     const freshKeys = await fetchAndCacheUserKeys(userKeyDb, api);
-    return await getProjectKey(encryptedProjectKey, freshKeys.encryptedPrivateKey, freshKeys.salt);
+    return await getProjectKey(encryptedProjectKey, freshKeys);
   }
 }
 
@@ -622,7 +637,7 @@ async function prepareWithSession(
   }
 
   spinner.text = "Verifying password...";
-  if (!(await getPasswordFromStorage())) {
+  if (!(await ensureUnlocked())) {
     throw new Error(NO_PASSWORD_MESSAGE);
   }
 

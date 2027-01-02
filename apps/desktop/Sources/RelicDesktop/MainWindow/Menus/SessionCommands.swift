@@ -12,6 +12,18 @@ struct SessionCommands {
         }
     }
 
+    var recoveryCode: MenuEntry {
+        MenuEntry(title: "Recovery Code…", isEnabled: canOpenSheet) {
+            environment.router.present(.recoveryCode)
+        }
+    }
+
+    var approveDevice: MenuEntry {
+        MenuEntry(title: "Approve Another Device…", isEnabled: canOpenSheet) {
+            environment.router.present(.approveDevice)
+        }
+    }
+
     var allowedEmails: MenuEntry {
         MenuEntry(title: "Allowed Emails…", isEnabled: canOpenSheet) {
             environment.router.present(.allowedEmails)
@@ -32,7 +44,7 @@ struct SessionCommands {
     }
 
     /// A sheet is attached to the split view, so its command needs the lists. A CLI without a
-    /// session couldn't do any of the three.
+    /// session couldn't do any of them.
     private var canOpenSheet: Bool {
         environment.showsLists && environment.isSessionFree
     }
@@ -46,10 +58,14 @@ struct SessionCommands {
         case .loading, .ready, .failed: break
         case .needsSetup, .locked, .authenticating: return false
         }
-        // A sign-in that is under way would bring the session back right after.
-        switch store.signIn {
-        case .starting, .waiting, .finishing: return false
-        case .idle, .failed: return true
+        // A sign-in that is under way would bring the session back right after. A request to another device
+        // belongs to the session.
+        for wait in [store.signIn, store.deviceUnlock] {
+            switch wait {
+            case .starting, .waiting, .finishing: return false
+            case .idle, .failed: break
+            }
         }
+        return true
     }
 }

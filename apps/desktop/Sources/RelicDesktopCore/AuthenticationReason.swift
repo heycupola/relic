@@ -46,6 +46,17 @@ enum AuthenticationReason {
         return "export the values of \(place) in \(shortened(project.display))"
     }
 
+    static func createRecoveryCode(replacing: Bool) -> String {
+        replacing ? "replace your recovery code" : "create a recovery code"
+    }
+
+    static let removeRecoveryCode = "remove your recovery code"
+    static let resetPassword = "set a new master password without the old one"
+
+    static func approveDevice(_ name: String) -> String {
+        "let \(shortened(CLIDocument.label(name))) read all your secrets"
+    }
+
     static func show(_ field: String, of item: String) -> String { "show \(field) of \(shortened(item))" }
     static func copy(_ field: String, of item: String) -> String { "copy \(field) of \(shortened(item))" }
 

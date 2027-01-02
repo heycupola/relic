@@ -5,7 +5,7 @@ Search, copy, and save [Relic](https://withrelic.com) secrets from Raycast. The 
 ## Setup
 
 1. [Install the Relic CLI](https://docs.withrelic.com/introduction#installation).
-2. Run `relic login`, then run `relic` once to enter your password.
+2. Run `relic login`, then `relic unlock`. A new account runs `relic` once instead, to set its master password.
 
 Show Agent Runs needs Relic CLI 0.20.0 or later, and so do the two limits in Allow Agent Command.
 

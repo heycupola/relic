@@ -1,4 +1,4 @@
-import { getPasswordFromStorage } from "@repo/auth";
+import { type AccountKeys, unlockPrivateKey } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
 import type { Command } from "commander";
 import { getApi } from "../lib/api";
@@ -10,6 +10,7 @@ import {
   parseConvexError,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
+import { ensureUnlocked } from "../lib/crypto";
 import { buildChildEnv } from "../lib/env";
 import { type Failure, toFailure } from "../lib/failure";
 import { type JsonErrorCode, printJson, printJsonError } from "../lib/json";
@@ -60,7 +61,9 @@ export interface EnvCommandDeps {
   previews: () => PreviewApi;
   hasActiveSession: () => Promise<boolean>;
   resolveProjectId: (project?: string) => Promise<string | null>;
-  getPassword: () => Promise<string | null>;
+  /** Whether this device can open the account. May ask for the password. */
+  ensureUnlocked: () => Promise<boolean>;
+  unlockPrivateKey: (keys: AccountKeys) => Promise<CryptoKey | null>;
   commandExists: (program: string, path: string | undefined) => boolean;
   runWithEnv: (command: string[], env: Record<string, string>) => Promise<number>;
   exit: (code: number) => Promise<never>;
@@ -80,7 +83,8 @@ export const defaultEnvDeps: EnvCommandDeps = {
   previews: () => createPreviewApi((fn) => getApi().withClient(fn)),
   hasActiveSession,
   resolveProjectId: resolveProjectIdWithConfig,
-  getPassword: getPasswordFromStorage,
+  ensureUnlocked,
+  unlockPrivateKey,
   commandExists,
   runWithEnv,
   exit: exitWithTelemetry,
@@ -262,13 +266,14 @@ export async function envRun(
   try {
     if (command.length === 0) throw new EnvCommandError("No command specified");
     const projectId = await requireProject(deps, options.project);
-    const password = await deps.getPassword();
-    if (!password) throw new EnvCommandError(NO_PASSWORD_MESSAGE);
+    if (!(await deps.ensureUnlocked())) throw new EnvCommandError(NO_PASSWORD_MESSAGE);
 
     spinner.text = "Resolving preview...";
     const resolved = await deps.previews().resolve(projectId, name);
     if (resolved.name !== name) throw new EnvCommandError("Unexpected preview name.");
-    const secrets = await decryptPreview(resolved, password);
+    const privateKey = await deps.unlockPrivateKey(resolved);
+    if (!privateKey) throw new EnvCommandError(NO_PASSWORD_MESSAGE);
+    const secrets = await decryptPreview(resolved, privateKey);
     const count = Object.keys(secrets).length;
 
     const childEnv = options.inheritEnv ? buildChildEnv(process.env, secrets) : secrets;

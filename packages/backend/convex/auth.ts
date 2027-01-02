@@ -22,6 +22,7 @@ import { findUser } from "./lib/data";
 import { queueEmail } from "./lib/notify";
 import { getSiteUrl } from "./lib/site";
 import { EmailKind } from "./lib/types";
+import { deletePasskeyCopy } from "./lib/unlockMethods";
 
 type CtxWithRun = GenericMutationCtx<DataModel> | GenericActionCtx<DataModel>;
 
@@ -142,7 +143,10 @@ export const authComponent = createClient<DataModel, typeof authSchema>(componen
     // Deleting an account removes its passkeys without this trigger.
     passkey: {
       onCreate: async (ctx, doc) => notifyPasskeyChanged(ctx, doc, "added"),
-      onDelete: async (ctx, doc) => notifyPasskeyChanged(ctx, doc, "removed"),
+      onDelete: async (ctx, doc) => {
+        await deletePasskeyCopy(ctx, doc);
+        await notifyPasskeyChanged(ctx, doc, "removed");
+      },
     },
   },
 }) as ReturnType<typeof createClient<DataModel>>;

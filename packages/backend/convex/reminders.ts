@@ -325,6 +325,26 @@ export const _remindSetup = internalMutation({
   },
 });
 
+/**
+ * `storeUserKeys` schedules this once for new keys, so accounts that had keys before get nothing.
+ * Someone who has another way to open their secrets by then doesn't need it either.
+ */
+export const _remindRecovery = internalMutation({
+  args: { userId: v.string() },
+  returns: v.null(),
+  handler: async (ctx, { userId }) => {
+    const user = await findUser(ctx, userId);
+    if (!user?.publicKey || user.banned) return null;
+    const other = await ctx.db
+      .query("unlockMethod")
+      .withIndex("by_user", (q) => q.eq("userId", userId))
+      .first();
+    if (other || !(await claimNotice(ctx, userId, "recovery"))) return null;
+    await queueEmail(ctx, user, { kind: EmailKind.RecoveryReminder });
+    return null;
+  },
+});
+
 /** Long after every deadline a notice could be about. */
 export const _deleteOldNotices = internalMutation({
   args: {},

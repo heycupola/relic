@@ -29,7 +29,14 @@ Logs can be queried by:
 | Action                  | Description                                  |
 | ----------------------- | -------------------------------------------- |
 | `user.keys_created`     | Encryption keys generated for the first time |
-| `user.password_changed` | Master password changed                      |
+| `user.password_changed` | Master password changed or reset             |
+| `user.recovery_code_created` | First recovery code created             |
+| `user.recovery_code_replaced` | A new recovery code replaced the old one |
+| `user.recovery_code_removed` | Recovery code removed                   |
+| `user.passkey_unlock_added` | A passkey can unlock secrets             |
+| `user.passkey_unlock_removed` | A passkey can't unlock secrets anymore, also because it was deleted |
+| `user.device_unlocked`  | Another device approved a new one and sent it the key |
+| `user.keys_rotated`     | The account's encryption keys were replaced  |
 | `account.deleted`       | Account permanently deleted                  |
 | `onboarding.completed`  | Onboarding flow completed                    |
 
@@ -151,6 +158,10 @@ Each log entry includes contextual metadata depending on the action type:
 | `oldKeyVersion` / `newKeyVersion`      | Key rotation                            |
 | `secretsReEncrypted` / `sharesUpdated` | Key rotation stats                      |
 | `historyReEncrypted` / `historyPurged` | Key rotation stats for secret history   |
+| `resetWith`                            | Master password reset without the old one: `recovery_code`, `passkey`, or `device`, as the client reports it |
+| `passkeyName`                          | Passkey unlocking added or removed      |
+| `deviceName`                           | Device unlocked. The name that the device gave itself |
+| `removedCopies`                        | Account keys replaced: how many recovery codes and passkeys stopped unlocking |
 | `restoredVersion` / `wasDeleted`       | Secret restore                          |
 | `reason`                               | Key rotation, collaborator revocation   |
 | `apiKeyPrefix`                         | API key create/revoke                   |

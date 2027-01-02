@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "设置你的加密密钥",
-  "vault.keysDescription": "创建主密码，用来加密密钥并在浏览器中解锁项目。Relic 永远看不到它，忘记后也没有人能恢复。",
   "vault.keysReady": "你的加密密钥已就绪。与你的邮箱共享的项目会显示在这里。",
   "vault.noProjects": "在 CLI 中运行 {command} 创建项目，或请项目所有者与你的邮箱共享项目。",
   "vault.noActive": "没有活跃项目。在 CLI 中运行 {command} 创建一个。",

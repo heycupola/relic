@@ -1,3 +1,4 @@
+import type { AccountKeys } from "@repo/auth";
 import type { EncryptedSecret } from "@repo/crypto";
 import type { ProtectedApi } from "../api";
 import type { DecryptedSecret } from "../crypto";
@@ -25,13 +26,9 @@ type GuardApi = Pick<
 export interface ValuesDeps {
   env: Record<string, string | undefined>;
   validateSession: () => Promise<{ isValid: boolean; isExpired?: boolean }>;
-  getPassword: () => Promise<string | null>;
+  canUnlock: () => Promise<boolean>;
   getApi: () => Promise<GuardApi>;
-  getProjectKey: (
-    encryptedProjectKey: string,
-    encryptedPrivateKey: string,
-    salt: string,
-  ) => Promise<CryptoKey>;
+  getProjectKey: (encryptedProjectKey: string, keys: AccountKeys) => Promise<CryptoKey>;
   decryptSecrets: (projectKey: CryptoKey, secrets: EncryptedSecret[]) => Promise<DecryptedSecret[]>;
   exportWithServiceToken: (environment: string) => Promise<Record<string, string>>;
   exportWithApiKey: (projectId: string, environment: string) => Promise<Record<string, string>>;
@@ -45,7 +42,7 @@ const defaultDeps: ValuesDeps = {
   env: process.env,
   validateSession: async () => (await import("@repo/auth")).validateSession(),
   // A git hook runs this, so it must not ask for the password.
-  getPassword: async () => (await import("@repo/auth")).getStoredPassword(),
+  canUnlock: async () => (await import("@repo/auth")).canUnlock(),
   getApi: async () => (await import("../api")).getApi(),
   getProjectKey: async (...args) => (await import("../crypto")).getProjectKey(...args),
   decryptSecrets: async (...args) => (await import("../crypto")).decryptSecrets(...args),
@@ -135,8 +132,8 @@ async function loadWithSession(
     return { status: "skipped", reason: "not logged in (run `relic login`)" };
   }
 
-  if (!(await deps.getPassword())) {
-    return { status: "skipped", reason: "no stored password (run `relic` to set it up)" };
+  if (!(await deps.canUnlock())) {
+    return { status: "skipped", reason: "this device is locked (run `relic unlock`)" };
   }
 
   const api = await deps.getApi();
@@ -165,11 +162,11 @@ async function loadWithSession(
   }
 
   const encryptedProjectKey = await resolveEncryptedProjectKey(api, options.projectId, user.id);
-  const projectKey = await deps.getProjectKey(
-    encryptedProjectKey,
-    user.encryptedPrivateKey,
-    user.salt,
-  );
+  const projectKey = await deps.getProjectKey(encryptedProjectKey, {
+    encryptedPrivateKey: user.encryptedPrivateKey,
+    salt: user.salt,
+    publicKey: user.publicKey,
+  });
 
   const entries: DecryptedEntry[] = [];
   const warnings: string[] = [];

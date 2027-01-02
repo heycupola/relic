@@ -96,6 +96,8 @@ struct CreatePasswordControls: View {
             do {
                 // The store loads the list itself, and the dots stay until it shows.
                 try await store.createMasterPassword(typed)
+                // Without a recovery code nobody can help a person who forgets the password.
+                await environment.offerRecoveryCode()
             } catch {
                 isRunning = false
                 let error = error as? VaultError ?? .outcomeUnknown

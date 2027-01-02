@@ -76,6 +76,25 @@ async function addPasskey(userId: string, credentialID: string) {
   });
 }
 
+/** The encrypted copy with which a passkey opens the private key. */
+async function addUnlockMethod(userId: string, credentialId: string) {
+  await t.run((ctx) =>
+    ctx.db.insert("unlockMethod", {
+      userId,
+      kind: "passkey",
+      publicKey: "synthetic",
+      salt: "synthetic",
+      wrappedPrivateKey: "synthetic",
+      credentialId,
+      createdAt: Date.now(),
+    }),
+  );
+}
+
+function listUnlockMethods() {
+  return t.run((ctx) => ctx.db.query("unlockMethod").collect());
+}
+
 function cookies(...values: (string | null | undefined)[]) {
   return new Headers({ cookie: values.filter(Boolean).join("; ") });
 }
@@ -365,6 +384,9 @@ describe("passkeys", () => {
     const bob = await signIn("bob@example.com");
     const aliceKey = await addPasskey(alice.userId, "alice-cred");
     const bobKey = await addPasskey(bob.userId, "bob-cred");
+    await addUnlockMethod(alice.userId, "alice-cred");
+    await addUnlockMethod(alice.userId, "alice-cred-2");
+    await addUnlockMethod(bob.userId, "alice-cred");
 
     await withAuth(async (auth) => {
       const asAlice = cookies(alice.cookie);
@@ -406,10 +428,23 @@ describe("passkeys", () => {
       expect(await auth.api.listPasskeys({ headers: asAlice })).toEqual([]);
       expect(await listBob()).toHaveLength(1);
     });
+    // The removed passkey no longer opens secrets; other passkeys and accounts are untouched.
+    expect((await listUnlockMethods()).map((row) => [row.userId, row.credentialId])).toEqual([
+      [alice.userId, "alice-cred-2"],
+      [bob.userId, "alice-cred"],
+    ]);
     expect((await listEmails(t)).at(-1)).toMatchObject({
       to: "alice@example.com",
       data: { kind: "passkey-changed", change: "removed", name: "Work laptop" },
     });
+    const logs = await t.run((ctx) => ctx.db.query("actionLog").collect());
+    expect(logs).toMatchObject([
+      {
+        userId: alice.userId,
+        action: "user.passkey_unlock_removed",
+        metadata: { passkeyName: "Work laptop" },
+      },
+    ]);
   });
 
   test("account deletion removes only that account's passkeys and sessions", async () => {
@@ -418,9 +453,23 @@ describe("passkeys", () => {
     await addPasskey(alice.userId, "alice-cred");
     await addPasskey(alice.userId, "alice-cred-2");
     const bobKey = await addPasskey(bob.userId, "bob-cred");
+    await addUnlockMethod(alice.userId, "alice-cred");
+    await addUnlockMethod(bob.userId, "bob-cred");
+    await t.run((ctx) =>
+      ctx.db.insert("deviceLink", {
+        userId: alice.userId,
+        deviceName: "laptop",
+        publicKey: "synthetic",
+        status: "pending",
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 60_000,
+      }),
+    );
 
     const asAlice = t.withIdentity({ subject: alice.userId, email: alice.email });
     expect(await asAlice.action(api.user.deleteAccount, {})).toEqual({ success: true });
+    expect((await listUnlockMethods()).map((row) => row.credentialId)).toEqual(["bob-cred"]);
+    expect(await t.run((ctx) => ctx.db.query("deviceLink").collect())).toEqual([]);
 
     await withAuth(async (auth, context) => {
       expect(

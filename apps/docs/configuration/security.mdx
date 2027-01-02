@@ -14,8 +14,9 @@ Relic encrypts secret values on your device before upload and decrypts them loca
 The master password is the most critical credential in Relic. It protects your private key, which in turn protects every secret you store.
 
 <Warning>
-  Your master password is never sent to the server. If you lose it, there is no way to recover your
-  secrets. There is no reset, no recovery email, no backdoor. Store it somewhere safe.
+  Your master password is never sent to the server, so Relic can't reset it for you. Create a
+  [recovery code](/guides/account-recovery) while you still know the password. If you lose every way
+  in, your secrets can't be recovered.
 </Warning>
 
 ### What it does
@@ -47,12 +48,14 @@ The password is read in this order:
 | 1        | `RELIC_PASSWORD` environment variable                                           | CI/CD pipelines                                                           |
 | 2        | System keychain (`com.relic.tui`, or `com.relic.tui.dev` in dev mode)           | macOS Keychain, Linux Secret Service (libsecret), Windows Credential Manager |
 
+A device that you [unlocked from another one](/guides/account-recovery#unlock-a-new-device-from-another-one) or with a recovery code has no password to store. It keeps your private key in the same keychain, and uses it before a stored password. `RELIC_PASSWORD` still comes first.
+
 When saving, Relic writes the password to the system keychain and never to a file.
 
 On a device without a keychain, or when Relic can't read it, the password stays only in the memory of the running process:
 
 - The TUI asks for it at each start.
-- A CLI command asks for it in a terminal when it needs it, once per command.
+- A CLI command asks for it in a terminal when it needs it, once per command. It can't be unlocked from another device or with a recovery code for longer than that, so `relic unlock` refuses there.
 - With `--json`, with piped input, in CI and in the MCP server nobody can be asked, so the command fails as it does on a device without a saved password. The error code is `password_required`. For automation on such a machine, use a [service account](/guides/service-accounts) with `RELIC_SERVICE_TOKEN`.
 - `relic guard` and `relic scan` never ask. There they match secret values only with `RELIC_PASSWORD` or `RELIC_SERVICE_TOKEN` set.
 
@@ -60,7 +63,7 @@ Older versions saved the password in plain text in a file named `password` in th
 
 - When the keychain works and is empty, Relic moves the password into it and deletes the file. It also deletes a file that holds the same password as the keychain.
 - Without a keychain, Relic doesn't use the file. A command that asks for the password tells you when the file is still there, and deletes it when you type the password it holds. With any other password the file stays, because it may be your only copy.
-- Setting, changing or unlocking your password deletes the file, and so does `relic logout`.
+- Setting, changing or unlocking your password deletes the file, and so does `relic logout`, which also removes a stored private key.
 
 <Tip>
   On macOS, Relic uses the system keychain via `bun:secrets`, which means your master password is
@@ -78,6 +81,15 @@ We plan to support platform-native credential stores for the master password:
 
 Until then, back up your master password in a password manager you trust.
 
+## Other ways to unlock
+
+Your private key can have more than one encrypted copy, each opened by something else:
+
+- a [recovery code](/guides/account-recovery#recovery-code), with a key derived with HKDF-SHA256 from 150 random bits
+- a [passkey](/guides/account-recovery#unlock-with-a-passkey) on the website, with a key derived the same way from what the passkey returns
+
+A device that can open your key can also [send it to a new device](/guides/account-recovery#unlock-a-new-device-from-another-one), encrypted for that device only. The server never gets the recovery code, the passkey's output, or the open key. The [whitepaper](/security/whitepaper#other-ways-to-open-the-private-key) has the formats.
+
 ## User Keys
 
 Every Relic user has an RSA-2048 key pair. This key pair is the foundation of the entire encryption model.
@@ -85,7 +97,7 @@ Every Relic user has an RSA-2048 key pair. This key pair is the foundation of th
 | Key         | Where              | Encrypted?                                     |
 | ----------- | ------------------ | ---------------------------------------------- |
 | Public key  | Server (plaintext) | No. Used by others to share projects with you. |
-| Private key | Server (encrypted) | Yes. Encrypted with your master password.      |
+| Private key | Server (encrypted) | Yes. Encrypted with your master password. A recovery code and each passkey that unlocks have a copy of their own. |
 | Salt        | Server             | Used for Argon2id key derivation.              |
 
 The private key is encrypted on your device before upload. The server stores only the encrypted form.
@@ -133,10 +145,13 @@ When you change your master password:
 
 <Note>
   Changing your password does not affect project keys or secrets. They are encrypted with the
-  project key, not directly with your password.
+  project key, not directly with your password. Your recovery code, passkeys, and unlocked devices also keep
+  working, so a new password doesn't shut out somebody who has one of them.
 </Note>
 
 You can change your password from the TUI with `p`, or from the CLI with `relic password change`. The CLI reads the current and new password from a hidden prompt or stdin, never from a command-line argument. It re-encrypts your private key with a fresh salt, uploads it, updates the local key cache, and saves the new password on this device when possible. If the local save fails, it clears the stale stored password so you unlock with the new one.
+
+If you forgot the current password, [`relic password reset`](/guides/cli#relic-password-reset) sets a new one with the key on this device or with your recovery code.
 
 ## How Secrets Are Encrypted
 
@@ -187,9 +202,11 @@ Every project has its own AES-256 key (the "project key"). This key encrypts and
 | Previous values     | Encrypted (AES-256-GCM ciphertext) |
 | Secret keys (names) | Plaintext                          |
 | Project key         | Encrypted (RSA-wrapped)            |
-| User private key    | Encrypted (AES-256-GCM + Argon2id) |
+| User private key    | Encrypted (AES-256-GCM + Argon2id for the password, AES-256-GCM + HKDF for a recovery code or passkey) |
 | User public key     | Plaintext                          |
 | Master password     | Never                              |
+| Recovery code       | Never. Only that you have one, and since when |
+| Passkey output for unlocking | Never                     |
 
 <Note>
   Secret names (keys like `DATABASE_URL`) are stored in plaintext so you can search and organize

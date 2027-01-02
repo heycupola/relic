@@ -650,10 +650,9 @@ async function defaultUnlockProjectKey(
   encryptedProjectKey: string,
   user: FullUser,
 ): Promise<CryptoKey> {
-  if (!user.encryptedPrivateKey || !user.salt) {
-    throw new SecretsCommandError(NO_KEYS_MESSAGE);
-  }
-  return await getProjectKey(encryptedProjectKey, user.encryptedPrivateKey, user.salt);
+  const { encryptedPrivateKey, salt, publicKey } = user;
+  if (!encryptedPrivateKey || !salt) throw new SecretsCommandError(NO_KEYS_MESSAGE);
+  return await getProjectKey(encryptedProjectKey, { encryptedPrivateKey, salt, publicKey });
 }
 
 function createTerminal(): SecretsTerminal {

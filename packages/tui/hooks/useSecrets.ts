@@ -1,4 +1,4 @@
-import { extractErrorMessage } from "@repo/auth";
+import { type AccountKeys, extractErrorMessage } from "@repo/auth";
 import { createLogger, trackError } from "@repo/logger";
 import { useCallback, useRef, useState } from "react";
 import { getProtectedApi } from "../api";
@@ -33,8 +33,7 @@ export class EnvironmentLoadError extends Error {
 
 export function useSecrets(
   projectKey: ProjectKeySource | null,
-  encryptedPrivateKey: string | null,
-  salt: string | null,
+  accountKeys: AccountKeys | null,
   onProjectKeyChanged: () => void,
 ) {
   const [folders, setFolders] = useState<Folder[]>([]);
@@ -76,14 +75,14 @@ export function useSecrets(
   }, []);
 
   const requireProjectKey = useCallback(async () => {
-    if (!projectKey || !encryptedPrivateKey || !salt) {
+    if (!projectKey || !accountKeys) {
       throw new Error("The project key isn't available yet. Try again in a moment.");
     }
     return {
-      key: await getProjectKey(projectKey.encryptedProjectKey, encryptedPrivateKey, salt),
+      key: await getProjectKey(projectKey.encryptedProjectKey, accountKeys),
       keyVersion: projectKey.keyVersion,
     };
-  }, [projectKey, encryptedPrivateKey, salt]);
+  }, [projectKey, accountKeys]);
 
   const decryptSecrets = useCallback(
     async (toDecrypt: Secret[]): Promise<Map<string, string>> => {

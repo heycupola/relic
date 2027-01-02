@@ -1,12 +1,14 @@
 "use client";
 
 import { api } from "@repo/backend";
-import { useMutation, useQuery } from "convex/react";
+import { useQuery } from "convex/react";
 import { useEffect, useMemo, useState } from "react";
+import { KeySetup, useKeySetup } from "@/components/vault/key-setup";
 import { ProjectsList, type VaultProjectSummary } from "@/components/vault/projects-list";
+import { useUnlockMethods } from "@/hooks/useUnlockMethods";
 import { authClient } from "@/lib/auth";
 import { trackWebEvent } from "@/lib/posthog";
-import { createUserKeys } from "@/lib/vault-crypto";
+import { toUserKeys } from "@/lib/vault-types";
 
 const STATUS_ORDER = { owned: 0, shared: 0, restricted: 1, archived: 2 } as const;
 
@@ -21,7 +23,6 @@ export default function ProjectsPage() {
   const userData = useQuery(api.user.getCurrentUser, enabled);
   const ownedData = useQuery(api.project.listUserProjects, enabled);
   const sharedData = useQuery(api.projectShare.listActiveSharedProjectsForCurrentUser, enabled);
-  const storeUserKeys = useMutation(api.userKey.storeUserKeys);
 
   const [keysCreated, setKeysCreated] = useState(false);
 
@@ -60,23 +61,27 @@ export default function ProjectsPage() {
     );
   }, [ownedData?.projects, sharedData?.shares]);
 
-  const hasKeys = Boolean(userData?.publicKey && userData?.encryptedPrivateKey && userData?.salt);
+  const userKeys = toUserKeys(userData);
+  const methods = useUnlockMethods(userData && { id: userData.id, keys: userKeys });
+  const keySetup = useKeySetup(userKeys !== null);
   const isLoading = userData === undefined || ownedData === undefined || sharedData === undefined;
-
-  const handleCreateKeys = async (password: string) => {
-    const keys = await createUserKeys(password);
-    await storeUserKeys(keys);
-    return keys;
-  };
 
   return (
     <ProjectsList
       projects={projects}
       isLoading={isLoading}
-      hasKeys={hasKeys}
+      setup={
+        userData && keySetup.visible ? (
+          <KeySetup
+            user={userData}
+            userKeys={userKeys}
+            methods={methods}
+            setActive={keySetup.setActive}
+            onFinished={() => setKeysCreated(true)}
+          />
+        ) : null
+      }
       keysCreated={keysCreated}
-      onCreateKeys={handleCreateKeys}
-      onKeysCreated={() => setKeysCreated(true)}
     />
   );
 }

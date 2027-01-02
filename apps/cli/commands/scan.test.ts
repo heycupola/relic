@@ -41,7 +41,7 @@ function serviceTokenDeps(
   return {
     env: { RELIC_SERVICE_TOKEN: "rsk_test" },
     validateSession: mock(() => Promise.resolve({ isValid: false })),
-    getPassword: mock(() => Promise.resolve(null)),
+    canUnlock: mock(() => Promise.resolve(false)),
     getApi: mock(() => Promise.reject(new Error("unused"))),
     getProjectKey: mock(() => Promise.reject(new Error("unused"))),
     decryptSecrets: mock(() => Promise.reject(new Error("unused"))),

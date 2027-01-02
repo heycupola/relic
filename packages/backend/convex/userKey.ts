@@ -2,7 +2,13 @@ import { v } from "convex/values";
 import { components, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { findUser, listActiveHeldProjects, listActiveSharesByUser } from "./lib/data";
-import { createError, ErrorCode, notFoundError, permissionError } from "./lib/errors";
+import {
+  createError,
+  ErrorCode,
+  keysChangedError,
+  notFoundError,
+  permissionError,
+} from "./lib/errors";
 import { createLogger } from "./lib/logger";
 import { protectedMutation, protectedQuery } from "./lib/middleware";
 import { queueEmail } from "./lib/notify";
@@ -13,9 +19,14 @@ import {
   type ProtectedMutationCtx,
   type ProtectedQueryCtx,
 } from "./lib/types";
+import { deleteUnlockMethods } from "./lib/unlockMethods";
+import { passwordResetSource } from "./lib/unlockSchema";
 import { RSA_WRAPPED_AES_KEY } from "./lib/vaultSchema";
 
 const log = createLogger("userKey");
+
+/** Time to find the recovery code without being told. */
+const RECOVERY_REMINDER_AFTER_MS = 5 * 24 * 60 * 60 * 1000;
 
 export const storeUserKeys = protectedMutation({
   args: {
@@ -55,6 +66,9 @@ export const storeUserKeys = protectedMutation({
         reason: "initial_setup",
       },
     });
+    await ctx.scheduler.runAfter(RECOVERY_REMINDER_AFTER_MS, internal.reminders._remindRecovery, {
+      userId: ctx.userId,
+    });
 
     return { success: true };
   },
@@ -64,11 +78,12 @@ export const updatePassword = protectedMutation({
   args: {
     newEncryptedPrivateKey: v.string(),
     newSalt: v.string(),
+    /** What opened the private key when the current password did not. */
+    resetWith: v.optional(passwordResetSource),
+    /** The public key of the private key inside. With it, keys that were rotated meanwhile stay. */
+    publicKey: v.optional(v.string()),
   },
-  handler: async (
-    ctx: ProtectedMutationCtx,
-    args: { newEncryptedPrivateKey: string; newSalt: string },
-  ) => {
+  handler: async (ctx, args) => {
     await checkRateLimit(ctx, "write");
 
     const user = await ctx.runQuery(components.betterAuth.user.loadUserById, {
@@ -81,6 +96,9 @@ export const updatePassword = protectedMutation({
         message: "User has no keys yet. Use storeUserKeys instead.",
         severity: ErrorSeverity.Medium,
       });
+    }
+    if (args.publicKey !== undefined && args.publicKey !== user.publicKey) {
+      throw keysChangedError();
     }
 
     await ctx.runMutation(components.betterAuth.user.setKeysAndSalt, {
@@ -95,11 +113,13 @@ export const updatePassword = protectedMutation({
       action: "user.password_changed",
       metadata: {
         reason: "password_update",
+        resetWith: args.resetWith,
       },
     });
     await queueEmail(ctx, await findUser(ctx, ctx.userId), {
       kind: EmailKind.PasswordChanged,
       at: Date.now(),
+      resetWith: args.resetWith,
     });
 
     return { success: true };
@@ -243,6 +263,7 @@ export const rotateUserKeys = protectedMutation({
       encryptedPrivateKey: args.newEncryptedPrivateKey,
       salt: args.newSalt,
     });
+    const removed = await deleteUnlockMethods(ctx, ctx.userId);
 
     const now = Date.now();
     let sharesUpdatedCount = 0;
@@ -301,18 +322,30 @@ export const rotateUserKeys = protectedMutation({
     await queueEmail(ctx, await findUser(ctx, ctx.userId), {
       kind: EmailKind.PasswordChanged,
       at: now,
+      removed: [...new Set(removed)],
+    });
+    await ctx.runMutation(internal.actionLog._insertActionLog, {
+      userId: ctx.userId,
+      action: "user.keys_rotated",
+      metadata: {
+        reason: "user_rsa_key_rotation",
+        removedCopies: removed.length,
+      },
     });
 
     log.info("User keys rotated", {
       userId: ctx.userId,
       sharesUpdated: sharesUpdatedCount,
       ownedProjectsUpdated: projectsUpdatedCount,
+      removedCopies: removed.length,
     });
 
     return {
       success: true,
       sharesUpdated: sharesUpdatedCount,
       ownedProjectsUpdated: projectsUpdatedCount,
+      /** The recovery code and passkey copies of the old key. The person needs a new code. */
+      removedCopies: removed.length,
     };
   },
 });

@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Configurez vos clés de chiffrement",
-  "vault.keysDescription": "Créez un mot de passe maître pour chiffrer les secrets et déverrouiller les projets dans le navigateur. Relic ne le voit jamais et personne ne peut le récupérer si vous l’oubliez.",
   "vault.keysReady": "Vos clés de chiffrement sont prêtes. Les projets partagés avec votre e-mail apparaîtront ici.",
   "vault.noProjects": "Créez un projet depuis la CLI avec {command}, ou demandez au propriétaire d’un projet de le partager avec votre e-mail.",
   "vault.noActive": "Aucun projet actif. Créez-en un depuis la CLI avec {command}.",

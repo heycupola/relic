@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Configura le tue chiavi di cifratura",
-  "vault.keysDescription": "Crea una password principale per cifrare i segreti e sbloccare i progetti nel browser. Relic non la vede mai e nessuno può recuperarla se la dimentichi.",
   "vault.keysReady": "Le tue chiavi di cifratura sono pronte. I progetti condivisi con la tua email appariranno qui.",
   "vault.noProjects": "Crea un progetto dalla CLI con {command} oppure chiedi al proprietario di un progetto di condividerlo con la tua email.",
   "vault.noActive": "Nessun progetto attivo. Creane uno dalla CLI con {command}.",

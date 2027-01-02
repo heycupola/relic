@@ -6,8 +6,10 @@ import { delimiter, dirname, isAbsolute, join } from "node:path";
 export type RelicErrorKind =
   | "not_installed"
   | "not_logged_in"
-  // Logged in, but the CLI has no password or keys to decrypt with.
-  | "no_password"
+  // Logged in, but nothing on this Mac opens the account's keys.
+  | "locked"
+  // Logged in to an account that has no encryption keys yet.
+  | "no_keys"
   | "outdated"
   | "timeout"
   | "failed";
@@ -166,9 +168,9 @@ export function runCli(
 
 const KINDS_BY_CODE: Record<string, RelicErrorKind> = {
   not_logged_in: "not_logged_in",
-  password_required: "no_password",
-  password_incorrect: "no_password",
-  no_keys: "no_password",
+  password_required: "locked",
+  password_incorrect: "locked",
+  no_keys: "no_keys",
 };
 
 const MESSAGES_BY_CODE: Record<string, string> = {
@@ -191,7 +193,8 @@ const MESSAGES_BY_CODE: Record<string, string> = {
 
 const MESSAGES_BY_KIND: Partial<Record<RelicErrorKind, string>> = {
   not_logged_in: "You are not logged in to Relic.",
-  no_password: "Relic needs your password.",
+  locked: "Relic is locked on this computer.",
+  no_keys: "Your Relic account has no encryption keys yet.",
   outdated: "This extension needs a newer Relic CLI.",
 };
 
@@ -199,9 +202,8 @@ function classify(message: string, code: string): RelicErrorKind {
   const known = KINDS_BY_CODE[code];
   if (known) return known;
   if (/not logged in|session expired/i.test(message)) return "not_logged_in";
-  if (/no password set|no encryption keys|password may be incorrect/i.test(message)) {
-    return "no_password";
-  }
+  if (/no encryption keys/i.test(message)) return "no_keys";
+  if (/no password set|password may be incorrect/i.test(message)) return "locked";
   if (/unknown (option|command)|too many arguments/i.test(message)) return "outdated";
   return "failed";
 }

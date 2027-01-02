@@ -23,6 +23,10 @@ public enum ConsentAction: Sendable {
     case accessUnprotect(AccessUnprotect)
     case accessOverride(AccessOverride)
     case orgApprove(OrgApprove)
+    case recoveryCreate(RecoveryCreate)
+    case recoveryRemove(RecoveryRemove)
+    case passwordReset(PasswordReset)
+    case deviceApprove(DeviceApprove)
 
     enum Kind: String, CaseIterable {
         case vaultReveal = "vault.reveal"
@@ -34,6 +38,10 @@ public enum ConsentAction: Sendable {
         case accessUnprotect = "access.unprotect"
         case accessOverride = "access.override"
         case orgApprove = "org.approve"
+        case recoveryCreate = "recovery.create"
+        case recoveryRemove = "recovery.remove"
+        case passwordReset = "password.reset"
+        case deviceApprove = "device-approve"
     }
 
     public struct VaultReveal: Codable, Sendable {
@@ -241,6 +249,51 @@ public enum ConsentAction: Sendable {
 
         enum CodingKeys: String, CodingKey, CaseIterable { case organizationId, organizationName, projects }
     }
+
+    /// The new code opens the account from then on, and the one before it doesn't any more.
+    public struct RecoveryCreate: Codable, Sendable {
+        public let accountId: String
+        public let email: String
+        /// Of the account's own key, which the code opens.
+        public let keyFingerprint: String
+        /// In milliseconds. Nil when the account has no code yet.
+        public let replacesCreatedAt: Int?
+
+        enum CodingKeys: String, CodingKey, CaseIterable { case accountId, email, keyFingerprint, replacesCreatedAt }
+    }
+
+    public struct RecoveryRemove: Codable, Sendable {
+        public let accountId: String
+        public let email: String
+        /// In milliseconds.
+        public let createdAt: Int
+        /// How many passkeys still open the account afterwards.
+        public let passkeys: Int
+
+        enum CodingKeys: String, CodingKey, CaseIterable { case accountId, email, createdAt, passkeys }
+    }
+
+    /// A new master password without the old one. The password itself isn't in it.
+    public struct PasswordReset: Codable, Sendable {
+        public let accountId: String
+        public let email: String
+        public let keyFingerprint: String
+
+        enum CodingKeys: String, CodingKey, CaseIterable { case accountId, email, keyFingerprint }
+    }
+
+    /// Another device gets the account's key, and with it every secret.
+    public struct DeviceApprove: Codable, Sendable {
+        public let accountId: String
+        public let email: String
+        public let requestId: String
+        /// What the other device calls itself. No proof of whose it is.
+        public let deviceName: String
+        /// Computed by the CLI from the key that the device asked with.
+        public let code: String
+
+        enum CodingKeys: String, CodingKey, CaseIterable { case accountId, email, requestId, deviceName, code }
+    }
 }
 
 // MARK: Decoding
@@ -329,6 +382,10 @@ extension ConsentAction: Codable {
             guard (override.folderId == nil) == (override.folder == nil) else { throw ConsentActionError.invalid }
             self = .accessOverride(override)
         case .orgApprove: self = .orgApprove(try fields(OrgApprove.CodingKeys.self))
+        case .recoveryCreate: self = .recoveryCreate(try fields(RecoveryCreate.CodingKeys.self))
+        case .recoveryRemove: self = .recoveryRemove(try fields(RecoveryRemove.CodingKeys.self))
+        case .passwordReset: self = .passwordReset(try fields(PasswordReset.CodingKeys.self))
+        case .deviceApprove: self = .deviceApprove(try fields(DeviceApprove.CodingKeys.self))
         }
     }
 
@@ -345,6 +402,10 @@ extension ConsentAction: Codable {
         case .accessUnprotect(let fields): (.accessUnprotect, fields)
         case .accessOverride(let fields): (.accessOverride, fields)
         case .orgApprove(let fields): (.orgApprove, fields)
+        case .recoveryCreate(let fields): (.recoveryCreate, fields)
+        case .recoveryRemove(let fields): (.recoveryRemove, fields)
+        case .passwordReset(let fields): (.passwordReset, fields)
+        case .deviceApprove(let fields): (.deviceApprove, fields)
         }
         var container = encoder.container(keyedBy: FieldName.self)
         try container.encode(kind.rawValue, forKey: FieldName(stringValue: Self.kindField))

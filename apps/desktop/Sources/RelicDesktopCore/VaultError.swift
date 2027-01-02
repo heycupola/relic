@@ -69,6 +69,18 @@ public enum VaultError: Error, Equatable, Sendable {
     case signInDenied
     /// Nobody approved the sign-in while its code was valid.
     case signInExpired
+    /// What was typed can't be any recovery code.
+    case recoveryCodeInvalid
+    /// A recovery code that doesn't open this account's keys.
+    case recoveryCodeWrong
+    /// The account has no recovery code.
+    case noRecoveryCode
+    /// Another device refused to unlock the CLI.
+    case deviceRequestDenied
+    /// Nobody answered the request to unlock this or another device while its code was valid.
+    case deviceRequestExpired
+    /// No device that waits has the typed code.
+    case deviceCodeMismatch
 
     public var title: String {
         switch self {
@@ -106,7 +118,11 @@ public enum VaultError: Error, Equatable, Sendable {
         case .confirmationFailed: "Not confirmed"
         case .reviewChanged: "Changed since you looked"
         case .signInDenied: "Sign-in denied"
-        case .signInExpired: "Code expired"
+        case .signInExpired, .deviceRequestExpired: "Code expired"
+        case .recoveryCodeInvalid, .recoveryCodeWrong: "Recovery code not accepted"
+        case .noRecoveryCode: "No recovery code"
+        case .deviceRequestDenied: "Request denied"
+        case .deviceCodeMismatch: "No device has this code"
         }
     }
 
@@ -190,6 +206,18 @@ public enum VaultError: Error, Equatable, Sendable {
             "The sign-in was denied in the browser."
         case .signInExpired:
             "The code expired. Sign in again."
+        case .recoveryCodeInvalid:
+            "This isn’t a recovery code. Check it for a typing mistake."
+        case .recoveryCodeWrong:
+            "This code doesn’t open your account. A newer one may have replaced it."
+        case .noRecoveryCode:
+            "This account has no recovery code."
+        case .deviceRequestDenied:
+            "The other device denied the request."
+        case .deviceRequestExpired:
+            "The code expired. Ask for a new one."
+        case .deviceCodeMismatch:
+            "No waiting device has this code. Check it on the other device, where it may have expired."
         }
     }
 
@@ -238,7 +266,9 @@ extension VaultError {
              .notFound, .protectedEnvironment, .readOnly, .rateLimited, .planRequired, .outcomeUnknown,
              .replacementNotConfirmed, .busy, .commandFailed, .authenticationCancelled, .authenticationFailed,
              .authenticationUnavailable, .invalidInput, .locked, .typedPasswordIncorrect, .itemChanged,
-             .linkWouldReplace, .confirmationFailed, .reviewChanged, .signInDenied, .signInExpired:
+             .linkWouldReplace, .confirmationFailed, .reviewChanged, .signInDenied, .signInExpired,
+             .recoveryCodeInvalid, .recoveryCodeWrong, .noRecoveryCode, .deviceRequestDenied, .deviceRequestExpired,
+             .deviceCodeMismatch:
             false
         }
     }
