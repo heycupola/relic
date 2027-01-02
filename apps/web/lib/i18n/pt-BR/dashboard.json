@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Execução do agente bloqueada pelo Relic",
   "dashboard.activity.agentNotApproved": "Execução do agente não aprovada",
   "dashboard.activity.agentFinished": "Execução do agente concluída com o código de saída {code}",
-  "dashboard.activity.agentStopped": "Execução do agente não concluída"
+  "dashboard.activity.agentStopped": "Execução do agente não concluída",
+  "dashboard.activity.appRetired": "App desativado",
+  "dashboard.activity.appStateConfirmed": "Estado do app confirmado",
+  "dashboard.activity.usageRecordingOn": "Registro de uso ligado",
+  "dashboard.activity.usageRecordingOff": "Registro de uso desligado"
 }

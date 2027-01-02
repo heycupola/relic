@@ -49,6 +49,9 @@ relic check -e development --scan src --json
 # Check staged changes before a commit
 relic guard scan --staged
 
+# See which apps read a key before it is rotated
+relic usage key STRIPE_SECRET_KEY --json
+
 # Preview a requested deployment sync by name
 relic push -e production --target vercel --dry-run
 ```

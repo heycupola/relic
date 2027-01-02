@@ -12,6 +12,9 @@ const PERSON_COMMANDS = [
   "relic password change",
   "relic device approve",
   "relic unlock --device",
+  "relic usage confirm",
+  "relic usage retire",
+  "relic usage recording",
 ];
 
 /** A line that hands out values, and the command that the guard names. */
@@ -131,6 +134,9 @@ describe("commands that an agent may not run", () => {
     "relic recovery create --help",
     "relic password unlock",
     "relic device list --json",
+    "relic usage --json",
+    "relic usage key STRIPE_SECRET_KEY",
+    "relic usage app fono",
     "relic device deny abc",
     "relic unlock",
     "relic --version",

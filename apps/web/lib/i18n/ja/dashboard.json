@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic がエージェントの実行をブロック",
   "dashboard.activity.agentNotApproved": "エージェントの実行は未承認",
   "dashboard.activity.agentFinished": "エージェントの実行が終了コード {code} で終了",
-  "dashboard.activity.agentStopped": "エージェントの実行が完了せず"
+  "dashboard.activity.agentStopped": "エージェントの実行が完了せず",
+  "dashboard.activity.appRetired": "アプリを廃止",
+  "dashboard.activity.appStateConfirmed": "アプリの状態を確認",
+  "dashboard.activity.usageRecordingOn": "使用状況の記録をオン",
+  "dashboard.activity.usageRecordingOff": "使用状況の記録をオフ"
 }

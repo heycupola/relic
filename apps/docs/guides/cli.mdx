@@ -1282,6 +1282,33 @@ The status is `unchanged` when the secret already had that scope.
   `RELIC_SERVICE_TOKEN`.
 </Info>
 
+### `relic usage`
+
+See which apps read which keys, and retire an app. See [Usage](/guides/usage) for what is recorded.
+
+```bash
+relic usage [options]
+relic usage key <key> [options]
+relic usage app <app> [options]
+relic usage unread [options]
+relic usage quiet [options]
+relic usage confirm <app> <active|quiet> [options]
+relic usage retire <app> [options]
+relic usage recording <on|off> [options]
+```
+
+| Flag                | Description                                                            |
+| ------------------- | ---------------------------------------------------------------------- |
+| `-p, --project`     | Project ID (overrides `relic.toml`)                                    |
+| `-e, --environment` | With `key`: only this environment                                      |
+| `--dry-run`         | With `retire`: show what would stop and what is left, change nothing   |
+| `--include-shared`  | With `retire`: also revoke service accounts that another app uses      |
+| `--delete-records`  | With `recording off`: also delete what was recorded                    |
+| `-y, --yes`         | With `confirm`, `retire`, and `recording`: skip the confirmation       |
+| `--json`            | Print machine-readable JSON                                            |
+
+`<app>` is a name from `relic usage`, or the ID of one of its places from `--json`. With `--json` or without a terminal, `retire` and `recording off` need `--yes`. The JSON of `retire` has the keys with their `status`, `open`, `rotated` or `deleted`, and where they were also read.
+
 ### `relic history`
 
 List previous versions of a secret. Values are masked unless you pass `--reveal`, which decrypts them locally after a confirmation.

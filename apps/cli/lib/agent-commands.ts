@@ -1,7 +1,7 @@
 /**
  * Relic commands that only a person may run: each turns the key on this device into something that
- * works elsewhere, or locks the person out. They ask for a terminal, and an agent can imitate one,
- * so the guard refuses them by name.
+ * works elsewhere, locks the person out, or records a person's word on an app. They ask for a
+ * terminal, and an agent can imitate one, so the guard refuses them by name.
  */
 const PERSON_COMMANDS = [
   "recovery create",
@@ -10,6 +10,9 @@ const PERSON_COMMANDS = [
   "password reset",
   "device approve",
   "unlock --device",
+  "usage confirm",
+  "usage retire",
+  "usage recording",
 ];
 
 /**

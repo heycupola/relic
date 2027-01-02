@@ -49,7 +49,7 @@ const defaultDeps: ValuesDeps = {
   exportWithServiceToken: async (environment) => {
     const { prepareSecretsWithServiceToken } = await import("../../commands/run");
     try {
-      return (await prepareSecretsWithServiceToken({ environment })).secrets;
+      return (await prepareSecretsWithServiceToken({ environment }, { reader: "inspect" })).secrets;
     } catch (err) {
       if (isNoSecretsError(err)) return {};
       throw err;
@@ -58,7 +58,8 @@ const defaultDeps: ValuesDeps = {
   exportWithApiKey: async (projectId, environment) => {
     const { prepareSecretsWithApiKey } = await import("../../commands/run");
     try {
-      return (await prepareSecretsWithApiKey(projectId, { environment })).secrets;
+      return (await prepareSecretsWithApiKey(projectId, { environment }, { reader: "inspect" }))
+        .secrets;
     } catch (err) {
       if (isNoSecretsError(err)) return {};
       throw err;

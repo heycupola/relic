@@ -18,6 +18,7 @@ const FILES = [
   "settings.json",
   "team.json",
   "unlock-device.json",
+  "usage.json",
   "vault.json",
 ];
 

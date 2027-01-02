@@ -2,6 +2,7 @@
 
 import { cn } from "@repo/ui/lib/utils";
 import { Folder, KeyRound, Lock, Plus, Search } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
@@ -422,6 +423,12 @@ export function VaultWorkspace({
                 {project.id.length > 10 ? `${project.id.slice(0, 10)}…` : project.id}
               </span>
             </CopyButton>
+            <Link
+              href={`/dashboard/projects/${project.id}/usage`}
+              className={`inline-flex min-h-11 items-center px-3.5 text-sm ${secondaryButton}`}
+            >
+              {t("usage.title")}
+            </Link>
             {unlocked && (
               <button
                 type="button"

@@ -49,6 +49,8 @@ crons.daily(
   {},
 );
 
+crons.daily("purge-old-usage", { hourUTC: 4, minuteUTC: 30 }, internal.usage._purge, {});
+
 crons.weekly(
   "send-rotation-digest",
   { dayOfWeek: "monday", hourUTC: 9, minuteUTC: 0 },

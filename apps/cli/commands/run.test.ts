@@ -1,5 +1,14 @@
 import { Database } from "bun:sqlite";
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  test,
+} from "bun:test";
 import {
   type CachedUserKeys,
   cacheUserKeys,
@@ -372,6 +381,70 @@ describe("prepareSecrets", () => {
     expect(api.exportSecrets).toHaveBeenCalledTimes(1);
     expect(api.getSecretsCacheValidation).toHaveBeenCalled();
     expect(result.count).toBe(2);
+  });
+
+  describe("the usage report of a cached run", () => {
+    const NOW = 1_800_000_000_000;
+    const runCached = async (
+      recordCachedRead: ProtectedApi["recordCachedRead"],
+      options: Partial<RunOptions> = {},
+      reader?: "app" | "inspect",
+    ) => {
+      const api = createMockApi({
+        recordCachedRead,
+        getSecretsCacheValidation: mock(() => Promise.resolve({ updatedAt: 1 })),
+      });
+      const fetchOptions = reader ? { reader } : {};
+      await prepareSecrets(
+        PROJECT_ID,
+        { ...DEFAULT_OPTIONS, ...options },
+        db,
+        userKeyDb,
+        api,
+        fetchOptions,
+      );
+      expect(api.exportSecrets).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => seedSecretCache(db));
+    afterEach(() => void setSystemTime());
+
+    test("has the key names of this run, once a day", async () => {
+      const report = mock(async (_: { keys: string[] }) => ({ recorded: true }));
+      setSystemTime(NOW);
+      await runCached(report);
+      await runCached(report);
+      expect(report).toHaveBeenCalledTimes(1);
+      expect(report.mock.calls[0]![0]).toMatchObject({
+        projectId: PROJECT_ID,
+        environmentId: "env_123",
+        keys: ["API_KEY", "DB_HOST"],
+      });
+      expect(JSON.stringify(report.mock.calls)).not.toContain("enc_val");
+
+      await runCached(report, { scope: "server" });
+      expect(report.mock.calls[1]![0].keys).toEqual(["DB_HOST"]);
+      setSystemTime(NOW + 86_400_000);
+      await runCached(report);
+      expect(report).toHaveBeenCalledTimes(3);
+    });
+
+    test("asks again within the day while recording is off", async () => {
+      const report = mock(async () => ({ recorded: false }));
+      setSystemTime(NOW);
+      await runCached(report);
+      await runCached(report);
+      setSystemTime(NOW + 3_700_000);
+      await runCached(report);
+      expect(report).toHaveBeenCalledTimes(2);
+    });
+
+    test("never stops the run, and is not sent for a scan", async () => {
+      const report = mock(() => Promise.reject(new Error("offline")));
+      await runCached(report);
+      await runCached(report, {}, "inspect");
+      expect(report).toHaveBeenCalledTimes(1);
+    });
   });
 
   test("should filter cached secrets by scope", async () => {

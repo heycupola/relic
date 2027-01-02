@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic اجرای عامل را مسدود کرد",
   "dashboard.activity.agentNotApproved": "اجرای عامل تأیید نشد",
   "dashboard.activity.agentFinished": "اجرای عامل با کد خروج {code} پایان یافت",
-  "dashboard.activity.agentStopped": "اجرای عامل کامل نشد"
+  "dashboard.activity.agentStopped": "اجرای عامل کامل نشد",
+  "dashboard.activity.appRetired": "برنامه بازنشسته شد",
+  "dashboard.activity.appStateConfirmed": "وضعیت برنامه تأیید شد",
+  "dashboard.activity.usageRecordingOn": "ثبت استفاده روشن شد",
+  "dashboard.activity.usageRecordingOff": "ثبت استفاده خاموش شد"
 }

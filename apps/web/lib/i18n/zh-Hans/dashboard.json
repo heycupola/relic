@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic 阻止了智能体运行",
   "dashboard.activity.agentNotApproved": "智能体运行未获批准",
   "dashboard.activity.agentFinished": "智能体运行已结束，退出代码为 {code}",
-  "dashboard.activity.agentStopped": "智能体运行未完成"
+  "dashboard.activity.agentStopped": "智能体运行未完成",
+  "dashboard.activity.appRetired": "已停用应用",
+  "dashboard.activity.appStateConfirmed": "已确认应用状态",
+  "dashboard.activity.usageRecordingOn": "已开启使用记录",
+  "dashboard.activity.usageRecordingOff": "已关闭使用记录"
 }

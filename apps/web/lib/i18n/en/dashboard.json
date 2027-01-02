@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Agent run refused by Relic",
   "dashboard.activity.agentNotApproved": "Agent run not approved",
   "dashboard.activity.agentFinished": "Agent run finished with exit code {code}",
-  "dashboard.activity.agentStopped": "Agent run did not finish"
+  "dashboard.activity.agentStopped": "Agent run did not finish",
+  "dashboard.activity.appRetired": "App retired",
+  "dashboard.activity.appStateConfirmed": "App state confirmed",
+  "dashboard.activity.usageRecordingOn": "Usage recording turned on",
+  "dashboard.activity.usageRecordingOff": "Usage recording turned off"
 }

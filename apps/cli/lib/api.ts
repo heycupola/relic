@@ -11,6 +11,7 @@ import { ConvexHttpClient } from "convex/browser";
 import type { AgentRunList } from "@repo/tui/utils/agentRuns";
 import type { AgentRequest } from "./agent-policy/suggest";
 import type { FunctionArgs, FunctionReturnType } from "convex/server";
+import { type ConsumerInfo, describeConsumer, type ReaderKind } from "./consumer";
 import { trackCliError } from "./telemetry";
 import type { SecretScope } from "./types";
 
@@ -861,6 +862,25 @@ export class ProtectedApi {
     );
   }
 
+  /** Reports a run that the local cache served, because the server sees no export for it. */
+  async recordCachedRead(args: {
+    projectId: string;
+    environmentId: string;
+    folderId?: string;
+    keys: string[];
+    consumer: ConsumerInfo;
+  }): Promise<{ recorded: boolean }> {
+    return await this.withAuth(() =>
+      this.client.mutation(api.usage.recordCachedRead, {
+        projectId: toId<"project">(args.projectId),
+        environmentId: toId<"environment">(args.environmentId),
+        folderId: toOptionalId<"folder">(args.folderId),
+        keys: args.keys,
+        consumer: args.consumer,
+      }),
+    );
+  }
+
   async exportSecrets(args: {
     projectId: string;
     environmentName?: string;
@@ -872,7 +892,12 @@ export class ProtectedApi {
     keys?: string[];
     push?: PushAuditInfo;
     authorizationId?: string;
+    /** For the record of who uses a key. Without it, an app reads. */
+    reader?: ReaderKind;
+    /** The one scope that is passed on when all of them are fetched for the cache. */
+    usedScope?: SecretScope;
   }): Promise<ExportSecretsResult> {
+    const consumer = await describeConsumer(args.reader);
     const result = await this.withAuth(() =>
       this.client.mutation(api.secret.exportSecrets, {
         projectId: toId<"project">(args.projectId),
@@ -885,6 +910,7 @@ export class ProtectedApi {
         ...(args.keys === undefined ? {} : { keys: args.keys }),
         push: args.push,
         ...(args.authorizationId === undefined ? {} : { authorizationId: args.authorizationId }),
+        consumer: { ...consumer, scope: args.usedScope },
       }),
     );
 
@@ -1220,8 +1246,10 @@ export async function exportSecretsViaApiKey(
     push?: PushAuditInfo;
     authorizationId?: string;
   },
+  reader?: ReaderKind,
 ): Promise<ExportSecretsHttpResponse> {
-  const { keys, ...rest } = body;
+  const { keys, ...given } = body;
+  const rest = { ...given, consumer: await describeConsumer(reader, { token: true }) };
   const result = await requestSiteApi<ExportSecretsHttpResponse>("/api/secrets/export", {
     token: apiKey,
     body: keys === undefined ? rest : { ...rest, keys },
@@ -1241,8 +1269,10 @@ export async function exportSecretsViaServiceToken(
     push?: PushAuditInfo;
   },
   oidcToken?: string,
+  reader?: ReaderKind,
 ): Promise<ServiceAccountExportResponse> {
-  const { keys, ...rest } = body;
+  const { keys, ...given } = body;
+  const rest = { ...given, consumer: await describeConsumer(reader, { token: true }) };
   const result = await requestSiteApi<ServiceAccountExportResponse>("/api/sa/secrets/export", {
     token: serviceToken,
     body: keys === undefined ? rest : { ...rest, keys },

@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Az ügynökfuttatást a Relic megtagadta",
   "dashboard.activity.agentNotApproved": "Ügynökfuttatás nem lett jóváhagyva",
   "dashboard.activity.agentFinished": "Az ügynökfuttatás {code} kilépési kóddal ért véget",
-  "dashboard.activity.agentStopped": "Az ügynökfuttatás nem fejeződött be"
+  "dashboard.activity.agentStopped": "Az ügynökfuttatás nem fejeződött be",
+  "dashboard.activity.appRetired": "Alkalmazás kivezetve",
+  "dashboard.activity.appStateConfirmed": "Alkalmazás állapota megerősítve",
+  "dashboard.activity.usageRecordingOn": "Használat rögzítése bekapcsolva",
+  "dashboard.activity.usageRecordingOff": "Használat rögzítése kikapcsolva"
 }
