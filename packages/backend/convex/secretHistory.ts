@@ -14,6 +14,7 @@ import { alreadyExistsError, createError, ErrorCode, notFoundError } from "./lib
 import { protectedMutation, protectedQuery } from "./lib/middleware";
 import { consumeProtectedRead, isEnvironmentProtected } from "./lib/protectedEnvironment";
 import { checkRateLimit } from "./lib/rateLimit";
+import { loadSecretLocation } from "./lib/secretLocation";
 import {
   ErrorSeverity,
   type ProtectedMutationCtx,
@@ -233,14 +234,11 @@ export const getSecretHistoryByKey = protectedQuery({
 
     await assertProjectAccess(ctx, project);
 
-    const { environmentId, folderId } = await ctx.runQuery(
-      internal.secret._loadSecretLocationIdsPair,
-      {
-        projectId: args.projectId,
-        environmentName: args.environmentName,
-        folderName: args.folderName,
-      },
-    );
+    const { environmentId, folderId } = await loadSecretLocation(ctx, {
+      projectId: args.projectId,
+      environmentName: args.environmentName,
+      folderName: args.folderName,
+    });
 
     const candidates = await ctx.db
       .query("secret")
@@ -296,14 +294,11 @@ export const revealSecretHistoryByKey = protectedMutation({
 
     await assertProjectAccess(ctx, project);
 
-    const { environmentId, folderId } = await ctx.runQuery(
-      internal.secret._loadSecretLocationIdsPair,
-      {
-        projectId: args.projectId,
-        environmentName: args.environmentName,
-        folderName: args.folderName,
-      },
-    );
+    const { environmentId, folderId } = await loadSecretLocation(ctx, {
+      projectId: args.projectId,
+      environmentName: args.environmentName,
+      folderName: args.folderName,
+    });
 
     const candidates = await ctx.db
       .query("secret")
