@@ -1,3 +1,4 @@
+import { type EntryReport, SUGGESTION_DAYS } from "@repo/tui/utils/policySuggestion";
 import type { AgentCommandRule, AgentPolicy } from "../../mcp/policy";
 import { slugOf } from "../location";
 import { bindingSource } from "../profiles";
@@ -5,7 +6,7 @@ import type { PolicyVersion } from "./history";
 import type { PolicyReduction } from "./toml-edit";
 
 const DAY_MS = 24 * 60 * 60_000;
-export const WINDOW_DAYS = 30;
+export const WINDOW_DAYS = SUGGESTION_DAYS;
 /** With fewer requests than this, a missing one says nothing. */
 export const MIN_REQUESTS = 20;
 /** How long a teammate can work with the file as it was before, or as it will be after, a commit. */
@@ -23,26 +24,6 @@ export interface AgentRequest {
   keys: readonly string[] | null;
   /** Position of the entry in the file of that moment, from 1. */
   rule: number | null;
-}
-
-/** Why an entry has no suggestion, or none about its keys. */
-export type KeptReason = "changed" | "few_requests" | "in_use";
-
-export interface EntryReport {
-  /** Position in relic.toml, from 1. */
-  entry: number;
-  environment: string;
-  /** Requests that belong to this entry without doubt. */
-  requests: number;
-  /** Requests that can belong to this entry or to another one. They count as use. */
-  uncertain: number;
-  /** Nobody asked for the entry, although agents asked for others. */
-  unused: boolean;
-  /** Keys that no request named, as written in the file. */
-  unusedKeys: string[];
-  /** The profile that gives the keys. Other commands can use it, so the diff leaves it alone. */
-  profile: string | null;
-  reason: KeptReason | null;
 }
 
 export interface PolicySuggestion {
