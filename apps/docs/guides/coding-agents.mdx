@@ -150,13 +150,13 @@ An agent that can edit `relic.toml` can also give itself more. `relic policy che
 
 - a new command, a new key, or another environment or project
 - a database lease that is longer or gone, and output that agents didn't see before
-- a policy that is turned off: the last entry or the file is removed, the file isn't valid TOML, or a new `relic.toml` in a subfolder hides the one above it
+- a policy that is turned off: the last entry or the file is removed, or a new `relic.toml` in a subfolder hides the one above it
 
 ```bash
 relic policy check --base origin/main
 ```
 
-It needs no login and sends nothing to Relic. It exits with `0` when agents can't do more, `2` when they can, and `1` when the check failed or the policy isn't valid. It names the entry and the line, never the command.
+It needs no login and sends nothing to Relic. It exits with `0` when agents can't do more, `2` when they can, and `1` when the check failed, or when a policy or the TOML of the file isn't valid. It names the entry and the line, never the command.
 
 In GitHub Actions, the findings show up beside the changed lines. Needs Relic 0.21.0 or later:
 
