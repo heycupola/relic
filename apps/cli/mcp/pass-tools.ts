@@ -1,6 +1,7 @@
 import { realpathSync } from "node:fs";
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
+import { ReceiptStore } from "../lib/agent-receipt/store";
 import { NO_PASSWORD_MESSAGE } from "../lib/cli";
 import type { AgentTarget } from "./agent";
 import type { ApprovalGate } from "./approval";
@@ -27,7 +28,7 @@ const refusal = (text: string) => ({
   isError: true,
 });
 
-export const createPasses = (): JobPasses => new JobPasses();
+export const createPasses = (): JobPasses => new JobPasses({ receipts: new ReceiptStore() });
 
 /** The pass ends with the client, also when a signal stops the server. */
 export function endPassWithProcess(passes: JobPasses): void {
@@ -101,6 +102,7 @@ export async function requestPass(
       cwd: realpathSync(deps.cwd()),
       reviewed: target !== undefined,
       environment: target?.environment,
+      policyCommit: (await deps.policyCommit?.(policy)) ?? null,
     });
     const decision = await gate.authorizePass(terms, signal);
     if (!decision.approved) return refusal(`Operator approval required: ${decision.message}`);

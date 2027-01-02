@@ -10,6 +10,7 @@ import {
 import type { Command } from "commander";
 import pc from "picocolors";
 import { agentEnd, agentPasses } from "./agent-pass";
+import { agentReceipts, agentVerify } from "./agent-receipt";
 import { agentSuggest } from "./agent-suggest";
 import { type AgentRefusal, checkToolCall } from "../lib/agent-guard";
 import { getApi } from "../lib/api";
@@ -267,6 +268,45 @@ Examples:
   relic agent end pass_0123456789abcdef`,
     )
     .action(agentEnd);
+
+  agent
+    .command("receipts [pass]")
+    .description("List the signed receipts of the job passes on this computer")
+    .option("--json", "Export the receipts as JSON")
+    .addHelpText(
+      "after",
+      `
+Relic writes one receipt when you approve a job pass and one when it ends. A
+receipt has the policy entries, the key names and the result of each run, and
+never a command or a value.
+
+Examples:
+  relic agent receipts
+  relic agent receipts pass_0123456789abcdef
+  relic agent receipts --json > receipts.json`,
+    )
+    .action(agentReceipts);
+
+  agent
+    .command("verify [file]")
+    .description("Check the signatures and the order of job pass receipts, without a network")
+    .option("--key <fingerprint...>", "Fingerprint of a computer whose receipts you trust")
+    .option("--json", "Print machine-readable JSON")
+    .addHelpText(
+      "after",
+      `
+Without a file, it checks the receipts on this computer. With one, it checks an
+export of \`relic agent receipts --json\`. For an export of another computer, ask
+its owner for the fingerprint that \`relic agent verify\` shows there.
+
+Exits with 1 when a receipt was changed, moved or removed from the middle, or
+when its key is unknown.
+
+Examples:
+  relic agent verify
+  relic agent verify receipts.json --key SHA256:...`,
+    )
+    .action(agentVerify);
 
   agent
     .command("guard")

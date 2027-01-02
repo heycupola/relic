@@ -13,6 +13,7 @@ import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import type { DatabaseLease } from "../lib/db-lease";
 import { endPasses } from "../lib/agent-pass";
+import { readReceipts, ReceiptStore } from "../lib/agent-receipt/store";
 import type { AgentTarget } from "./agent";
 import { ApprovalGate, type ApprovalMode, type PromptInput } from "./approval";
 import { JobPasses } from "./job-pass";
@@ -42,6 +43,14 @@ const ENTRIES = [
   { command: SLEEP, environment: "development", keys: ["DATABASE_URL"], lease: "1h" },
 ];
 
+function memoryKeychain() {
+  let stored: string | null = null;
+  return {
+    get: async () => stored,
+    set: async (value: string) => void (stored = value),
+  };
+}
+
 const cleanups: Array<() => unknown> = [];
 afterEach(async () => {
   for (const cleanup of cleanups.splice(0).reverse()) await cleanup();
@@ -57,6 +66,7 @@ async function connect(
 ) {
   const root = realpathSync(mkdtempSync(join(tmpdir(), "relic-pass-tools-")));
   const directory = join(root, "state");
+  const receiptDir = join(root, "receipts");
   const config = join(root, "relic.toml");
   writeFileSync(config, toml(ENTRIES));
   const prompts: PromptInput[] = [];
@@ -73,7 +83,11 @@ async function connect(
       },
     },
   });
-  const passes = new JobPasses({ directory, tickMs: 25 });
+  const passes = new JobPasses({
+    receipts: new ReceiptStore(receiptDir, memoryKeychain()),
+    directory,
+    tickMs: 25,
+  });
   const runDeps: Partial<AgentDeps> = {
     env: { PATH: process.env.PATH, ...options.env },
     cwd: () => root,
@@ -133,6 +147,7 @@ async function connect(
     client,
     config,
     directory,
+    receiptDir,
     prompts,
     recorded,
     fetched,
@@ -290,10 +305,15 @@ describe("job pass tools", () => {
     const pass = (await t.askForPass({ commands: [{ command: ECHO }, { command: SLEEP }] })).text;
     await t.run(ECHO);
     await t.passes.flush();
-    const files = readdirSync(t.directory).map((name) =>
-      readFileSync(join(t.directory, name), "utf8"),
-    );
-    expect(files).toHaveLength(1);
+    const read = (directory: string) =>
+      readdirSync(directory).map((name) => readFileSync(join(directory, name), "utf8"));
+    const status = read(t.directory);
+    expect(status).toHaveLength(1);
+    await t.call("end-pass");
+    const receipts = read(t.receiptDir);
+    expect(receipts).toHaveLength(2);
+    expect(receipts.join()).toContain("DATABASE_URL");
+    const files = [...status, ...receipts];
     // The agent gets back the command that it asked for. Nothing else does.
     const written = [
       ...files,
@@ -316,6 +336,7 @@ describe("job pass tools", () => {
       writeFileSync(
         script,
         `import { JobPasses, resolvePassTerms } from ${from("job-pass.ts")};
+         import { ReceiptStore } from ${from("../lib/agent-receipt/store.ts")};
          import { endPassWithProcess } from ${from("pass-tools.ts")};
          import { parseAgentPolicy } from ${from("policy.ts")};
          import { runCommandCaptured } from ${from("run-command.ts")};
@@ -323,7 +344,13 @@ describe("job pass tools", () => {
          const entry = { command, environment: "development", keys: ["A"] };
          const policy = parseAgentPolicy({ project_id: "p", agent: { commands: [entry] } } as never);
          const where = { projectId: "p", cwd: "/", reviewed: false };
-         const passes = new JobPasses({ directory: ${JSON.stringify(join(root, "state"))} });
+         const passes = new JobPasses({
+           directory: ${JSON.stringify(join(root, "state"))},
+           receipts: new ReceiptStore(${JSON.stringify(join(root, "receipts"))}, {
+             get: async () => { throw new Error("No keychain"); },
+             set: async () => {},
+           }),
+         });
          process.stdin.resume();
          endPassWithProcess(passes);
          await passes.start(resolvePassTerms({ commands: [{ command }], minutes: 1, runs: 1 }, policy, where));
@@ -342,6 +369,8 @@ describe("job pass tools", () => {
       expect(await server.exited).toBe(how === "SIGTERM" ? 143 : 0);
       expect(() => process.kill(pid, 0)).toThrow();
       expect(readdirSync(join(root, "state"))).toEqual([]);
+      const receipts = await readReceipts(join(root, "receipts"));
+      expect(receipts.map(({ receipt }) => receipt?.end?.endedBy)).toEqual([undefined, "closed"]);
     }
   });
 });

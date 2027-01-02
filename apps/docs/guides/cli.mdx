@@ -1059,6 +1059,31 @@ relic agent end [pass] [--json]
 
 It exits with `1` when a pass did not end within 10 seconds. Close the agent then.
 
+### `relic agent receipts`
+
+List the signed [receipts](/guides/coding-agents#keep-a-receipt-of-the-job) of the job passes on this computer, or show one pass with each of its runs.
+
+```bash
+relic agent receipts [pass] [--json]
+```
+
+`--json` exports the signed receipts for `relic agent verify`. `no receipt` under `END` means that the pass is active, or that its MCP server was killed.
+
+### `relic agent verify`
+
+Check the receipts on this computer, or an export from a file. It needs no network and no login.
+
+```bash
+relic agent verify [file] [--key <fingerprint...>] [--json]
+```
+
+| Flag                     | Description                                                     |
+| ------------------------ | --------------------------------------------------------------- |
+| `--key <fingerprint...>` | Key of another computer that you trust, such as `SHA256:...`    |
+| `--json`                 | Print machine-readable JSON                                     |
+
+The key of this computer is always trusted. The command exits with `1` when a signature is wrong, a key is unknown, or a receipt is not at its place. An export can be a part of the receipts, so a missing one is a problem only in the check of this computer.
+
 ### `relic agent suggest`
 
 Compare the [agent policy](/development/mcp#agent-policy) in `relic.toml` with what agents asked for in the last 30 days, and propose a smaller one as a diff. It changes nothing by itself. See [what the suggestions are based on](/guides/coding-agents#make-the-policy-smaller).

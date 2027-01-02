@@ -211,6 +211,10 @@ A run that the pass covers returns `pass` with the runs that are left. When the 
 
 The pass is only in the memory of the MCP server that asked for it. Another server, a file, or a changed `relic.toml` can't create or widen one. Files in `agent-passes` in the config directory show active passes to `relic agent passes`, and only an end can be requested there.
 
+### Receipts
+
+Each pass has two signed receipts in `agent-receipts` in the config directory: one for the approval and one for the end, with the result of each run. Without the first one, `request-pass` is refused. See [`relic agent receipts`](/guides/cli#relic-agent-receipts) and [`relic agent verify`](/guides/cli#relic-agent-verify).
+
 ## Agent record
 
 With a local login, each `run-with-secrets` request, its approval and its result go to the project's [audit log](/configuration/audit-logs#agent-runs). The record holds key names and the number of the policy entry, never the command. If the record can't be written, the run goes on and the server prints a warning to stderr. List the runs with [`relic agent log`](/guides/cli#relic-agent-log). [`relic agent suggest`](/guides/coding-agents#make-the-policy-smaller) uses the record to propose a smaller policy.
