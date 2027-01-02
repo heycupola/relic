@@ -1,6 +1,7 @@
 import * as vscode from "vscode";
-import { agentCommandToml, policyKey, splitCommand } from "./core/agentPolicy";
+import { agentCommandToml, policyKey, splitCommand, suggestionSummary } from "./core/agentPolicy";
 import { quoteArg, shellKindFor } from "./core/args";
+import { type PolicySuggestion, RelicCliError } from "./core/cli";
 import type { RelicProject } from "./projects";
 import type { RelicService } from "./relic";
 
@@ -88,4 +89,89 @@ export function showAgentRuns(relic: RelicService, project: RelicProject): void 
   const invoke = kind === "powershell" && cli !== relic.cli.path ? `& ${cli}` : cli;
   terminal.show();
   terminal.sendText(`${invoke} agent log`);
+}
+
+const SUGGESTION_SCHEME = "relic-policy";
+
+/** Holds the suggested file for the right side of the diff. */
+export class PolicySuggestionContent implements vscode.TextDocumentContentProvider {
+  static readonly scheme = SUGGESTION_SCHEME;
+  private readonly changed = new vscode.EventEmitter<vscode.Uri>();
+  readonly onDidChange = this.changed.event;
+  private readonly files = new Map<string, string>();
+
+  show(config: vscode.Uri, text: string): vscode.Uri {
+    const uri = config.with({ scheme: SUGGESTION_SCHEME });
+    this.files.set(uri.toString(), text);
+    this.changed.fire(uri);
+    return uri;
+  }
+
+  provideTextDocumentContent(uri: vscode.Uri): string {
+    return this.files.get(uri.toString()) ?? "";
+  }
+
+  dispose(): void {
+    this.changed.dispose();
+  }
+}
+
+/** Shows a smaller policy as a diff. It changes relic.toml only when asked, and doesn't save it. */
+export async function suggestAgentPolicy(
+  relic: RelicService,
+  project: RelicProject,
+  content: PolicySuggestionContent,
+): Promise<void> {
+  const document = await vscode.workspace.openTextDocument(project.configUri);
+  // The CLI reads the file on disk.
+  if (document.isDirty) {
+    void vscode.window.showWarningMessage("Save relic.toml first, then try again.");
+    return;
+  }
+  const before = document.getText();
+  let suggestion: PolicySuggestion;
+  try {
+    suggestion = await vscode.window.withProgress(
+      {
+        location: vscode.ProgressLocation.Notification,
+        title: "Relic: comparing the agent policy",
+      },
+      () => relic.cli.suggestPolicy(project.root.fsPath),
+    );
+  } catch (err) {
+    // The rest of the extension works with this CLI, so its status stays as it is.
+    if (err instanceof RelicCliError && err.kind === "outdated") {
+      void vscode.window.showWarningMessage(err.message);
+    } else {
+      await relic.showProblem(err);
+    }
+    return;
+  }
+
+  const summary = suggestionSummary(suggestion);
+  const { updated } = suggestion;
+  if (updated === null) {
+    void vscode.window.showInformationMessage(summary);
+    return;
+  }
+  await vscode.commands.executeCommand(
+    "vscode.diff",
+    project.configUri,
+    content.show(project.configUri, updated),
+    "relic.toml: smaller agent policy",
+  );
+  const action = await vscode.window.showInformationMessage(
+    `${summary} Relic sees which keys a command was given, not which ones it read.`,
+    "Change relic.toml",
+  );
+  if (!action) return;
+  if (document.isClosed || document.getText() !== before) {
+    void vscode.window.showWarningMessage("relic.toml changed in the meantime. Try again.");
+    return;
+  }
+  const edit = new vscode.WorkspaceEdit();
+  const all = new vscode.Range(document.positionAt(0), document.positionAt(before.length));
+  edit.replace(project.configUri, all, updated);
+  await vscode.workspace.applyEdit(edit);
+  await vscode.window.showTextDocument(document);
 }

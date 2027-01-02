@@ -22,7 +22,10 @@ type recordedRequest struct {
 	Authorization string
 	OIDCToken     string
 	ContentType   string
-	Body          exportRequest
+	Body          struct {
+		exportRequest
+		Consumer consumer `json:"consumer"`
+	}
 }
 
 type fakeRelicAPI struct {
@@ -150,6 +153,9 @@ func TestGetSecretsReturnsDecryptedMap(t *testing.T) {
 	}
 	if apiReq.Body.EnvironmentName != "production" {
 		t.Errorf("environmentName = %q, want production", apiReq.Body.EnvironmentName)
+	}
+	if apiReq.Body.Consumer.Kind != "kubernetes" {
+		t.Errorf("consumer kind = %q, want kubernetes", apiReq.Body.Consumer.Kind)
 	}
 	if apiReq.Body.FolderName != "" || apiReq.Body.Scope != "" || len(apiReq.Body.Keys) != 0 {
 		t.Errorf("unexpected filters forwarded: %#v", apiReq.Body)

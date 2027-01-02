@@ -116,6 +116,34 @@ export function isCommandHelp(result: ExecResult, command: string): boolean {
   return new RegExp(String.raw`Usage:\s+relic ${escaped}\b`).test(stripAnsi(result.stdout));
 }
 
+export interface PolicySuggestion {
+  days: number;
+  /** Requests of agents in the project in these days. */
+  requests: number;
+  entries: Array<{
+    entry: number;
+    environment: string;
+    requests: number;
+    unused: boolean;
+    unusedKeys: string[];
+    profile: string | null;
+  }>;
+  /** relic.toml with the suggestion. Null when there is no change, or none the CLI can write. */
+  updated: string | null;
+}
+
+/** A CLI without the command answers `--json` with `invalid_option`. */
+export function parseSuggestion(result: ExecResult): PolicySuggestion {
+  const data = tryParseJson(result.stdout) as { error?: { code?: string } } | undefined;
+  if (data?.error?.code === "invalid_option") {
+    throw new RelicCliError(
+      "outdated",
+      "This needs Relic CLI 0.21.0 or later. Run `relic upgrade`.",
+    );
+  }
+  return parseJsonResult<PolicySuggestion>(result);
+}
+
 export class RelicCli {
   private readonly commandSupport = new Map<string, Promise<boolean>>();
 
@@ -189,6 +217,10 @@ export class RelicCli {
       throw new RelicCliError("not_found", `Project ${projectId} was not found in your account.`);
     }
     return project;
+  }
+
+  async suggestPolicy(cwd: string): Promise<PolicySuggestion> {
+    return parseSuggestion(await this.exec(["agent", "suggest", "--json"], cwd));
   }
 
   async secretNames(

@@ -137,6 +137,8 @@ Run **Relic: Allow a Command for Agents**. Enter the exact command, then pick it
 
 **Relic: Show Agent Runs** opens a terminal with `relic agent log`: what agents asked to run in this project, and the result. It needs Relic CLI 0.20.0 or later.
 
+**Relic: Suggest a Smaller Agent Policy** compares the entries with what agents asked for in the last 30 days and shows a smaller `relic.toml` as a diff. Choose **Change relic.toml** to take it over. The file stays unsaved, so you can check it first. It needs Relic CLI 0.21.0 or later. See [what the suggestions are based on](https://docs.withrelic.com/guides/coding-agents#make-the-policy-smaller).
+
 ## Settings
 
 | Setting                      | Default             | Description                                                     |

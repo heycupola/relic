@@ -101,6 +101,8 @@ In an [organization's](/guides/organizations) project, press `e` in the list to 
 
 Press `m` anywhere in a project to see what coding agents asked to run, the answer, and the result. `relic agent log` prints the same list. See [Use secrets with coding agents](/guides/coding-agents#see-what-agents-ran).
 
+Press `s` there to compare the agent policy in `relic.toml` with these requests. The list shows what no agent asked for in the last 30 days. Start `relic` in a folder linked to the project. To see and apply the change, run [`relic agent suggest`](/guides/coding-agents#make-the-policy-smaller).
+
 ### Usage
 
 Press `w` anywhere in a project to see which apps use its keys, which went quiet, and how many keys nobody reads. `relic usage` prints the same. To retire an app, use the CLI or the dashboard. See [Usage](/guides/usage).
