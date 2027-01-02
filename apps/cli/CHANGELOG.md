@@ -1,5 +1,20 @@
 # @repo/cli
 
+## 0.21.0
+
+### Minor Changes
+
+- 23ec278: `relic agent guard` now refuses Relic commands that hand out secret values outside the agent policy and the approval: `relic run`, `relic export`, `relic shell`, `relic access run`, `relic env run`, `relic env use`, `relic secrets get`, `relic history --reveal`, `relic vault reveal` and `relic mcp --approval off`. It finds them with a full path and inside `script`, `sh -c`, `env -S`, `xargs` and `$(which relic)`. It also finds guarded commands written as `relic -- recovery create`, which it missed before. If your agent ran `relic run` itself, use `relic mcp --mode review` instead.
+- 23ec278: `relic usage` shows which apps read which keys, which keys nobody read for 60 days, and which apps went quiet. `relic usage retire` revokes the service accounts that only one app used and goes through the keys that only it read. The dashboard has the same under Usage in a project, and the terminal app lists the apps with `w`. Relic records key names per app and day, never values, commands, paths or output. `relic usage recording off` turns this off for an organization or an account.
+- 23ec278: Making a recovery code, resetting the master password without a code, and approving a device now ask for the login password of your computer on macOS and Linux, in the CLI and the terminal app. `relic agent guard` refuses these commands, `relic recovery remove`, `relic password change`, `relic unlock --device` and the terminal app itself when a coding agent tries to run them, also inside `script`, `expect`, `tmux`, `screen` or `sh -c`.
+- 23ec278: `relic agent suggest` compares `[[agent.commands]]` with what coding agents asked for in the last 30 days and proposes a smaller policy as a diff. It changes nothing by itself. `relic policy check` finds out whether a change to `relic.toml` lets agents do more, with exit codes for CI. In GitHub Actions, `policy-check` shows the findings in the pull request, and `policy-reviewers` requires an approval.
+- 23ec278: The terminal app suggests a smaller agent policy: press `m` in a project, then `s`. `relic agent suggest --json` also has the whole changed file, for editors.
+- 23ec278: Losing your master password no longer has to mean losing your secrets. Create a recovery code with `relic recovery create`, in the terminal app or on the website, and keep it outside Relic. It opens your secrets and sets a new master password. `relic password reset` does the same on a device that still has your key. On a new device, `relic unlock --device` shows a code, and you approve it on a device or in a browser that is already unlocked. On the website, a passkey that supports it can unlock your secrets, and a new account can start with a passkey and a recovery code instead of a master password. Relic's server still can't open anything, so if you lose every way in, nobody can recover your secrets. Existing accounts have no recovery code until you create one.
+
+### Patch Changes
+
+- 23ec278: `relic mcp` refuses to run commands when the nearest `relic.toml` isn't valid TOML. Before, a syntax error turned the agent policy off, and only the approval prompt was left. This also stops runs in projects without a policy until the file is fixed.
+
 ## 0.20.3
 
 ### Patch Changes
