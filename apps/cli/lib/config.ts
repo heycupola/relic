@@ -66,7 +66,16 @@ export async function saveConfig(config: RelicConfig, dir?: string): Promise<str
   return configPath;
 }
 
-export async function findConfig(startDir?: string): Promise<ConfigResult | null> {
+/** The nearest relic.toml can't be read, or isn't valid TOML. It never repeats the content. */
+export class BrokenConfigError extends Error {
+  override name = "BrokenConfigError";
+}
+
+/**
+ * Finds the nearest relic.toml like `findConfig`, but throws when that file is broken. Use it
+ * where a missing file allows more than the file would, such as for the agent policy.
+ */
+export async function findConfigStrict(startDir?: string): Promise<ConfigResult | null> {
   let currentDir = resolve(startDir ?? process.cwd());
   const root = parsePath(currentDir).root;
   const home = resolve(homedir());
@@ -81,7 +90,7 @@ export async function findConfig(startDir?: string): Promise<ConfigResult | null
         const config = parse(content) as unknown as RelicConfig;
         return { config, configPath, rootDir: currentDir };
       } catch {
-        return null;
+        throw new BrokenConfigError("relic.toml can't be read or is not valid TOML");
       }
     }
 
@@ -95,6 +104,15 @@ export async function findConfig(startDir?: string): Promise<ConfigResult | null
   }
 
   return null;
+}
+
+export async function findConfig(startDir?: string): Promise<ConfigResult | null> {
+  try {
+    return await findConfigStrict(startDir);
+  } catch (err) {
+    if (err instanceof BrokenConfigError) return null;
+    throw err;
+  }
 }
 
 export async function configExists(dir?: string): Promise<boolean> {

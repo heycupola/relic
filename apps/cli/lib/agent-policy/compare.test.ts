@@ -28,7 +28,6 @@ describe("comparePolicies", () => {
       ["project", BASE.replace("p1", "p2"), ["project_changed"]],
       ["command", BASE.replace('"test"', '"start"'), ["command_added"]],
       ["no entries", 'project_id = "p1"\n', ["policy_removed"]],
-      ["not TOML", `${BASE}keys = [`, ["policy_removed"]],
     ];
     for (const [name, after, expected] of cases) {
       expect([name, kinds(after)]).toEqual([name, expected]);
@@ -75,5 +74,10 @@ describe("comparePolicies", () => {
     const invalid = BASE.replace("lease", "leese");
     expect(compare(invalid)).toMatchObject({ widenings: [], invalid: [{ file: "relic.toml" }] });
     expect(kinds(BASE, invalid)).toEqual(["command_added"]);
+
+    const broken = `${BASE}keys = [`;
+    expect(compare(broken)).toMatchObject({ widenings: [], invalid: [{ file: "relic.toml" }] });
+    expect(JSON.stringify(compare(broken))).not.toContain("4821");
+    expect(kinds(BASE, broken)).toEqual(["command_added"]);
   });
 });
