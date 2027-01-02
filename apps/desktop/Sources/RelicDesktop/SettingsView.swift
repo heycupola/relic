@@ -343,6 +343,7 @@ struct SettingsView: View {
         let isFree = canAskForRecovery && environment.isSessionFree
         // Not for a CLI without these commands: its sentence says to update it.
         let canRetry = if case .failed(let error) = recovery.state { error != .unsupportedCLI } else { false }
+        let codeTitle = canRetry ? "Try Again" : hasCode ? "Replace…" : "Create…"
         return Section {
             HStack(spacing: 8) {
                 VStack(alignment: .leading, spacing: 2) {
@@ -369,9 +370,10 @@ struct SettingsView: View {
                     ZStack {
                         Text("Replace…").hidden()
                         Text("Try Again").hidden()
-                        Text(canRetry ? "Try Again" : hasCode ? "Replace…" : "Create…")
+                        Text(verbatim: codeTitle)
                     }
                 }
+                .accessibilityLabel(Text(verbatim: codeTitle))
                 .disabled(!isFree || (!canRetry && recovery.status?.hasKeys != true))
             }
             HStack(spacing: 8) {
@@ -415,7 +417,7 @@ struct SettingsView: View {
                 sentence = "None. Without your passkey, nobody can help if you forget the master password."
                 color = RelicTheme.warning(for: colorScheme)
             } else {
-                sentence = "None. If you forget your master password, nobody can recover your secrets."
+                sentence = "None. If you forget your master password, your secrets are lost."
                 color = RelicTheme.warning(for: colorScheme)
             }
         }
