@@ -34,11 +34,14 @@ struct ApproveDeviceSheet: View {
             if let approval {
                 reviewedRows(approval)
             } else {
-                TextField("Code", text: $typed, prompt: Text(verbatim: "XXXX-XXXX-XXXX"))
-                    .font(RelicTheme.monoDataFont)
-                    .autocorrectionDisabled()
-                    .focused($isFocused)
-                    .disabled(isChecking)
+                TextField(text: $typed, prompt: Text(verbatim: "XXXX-XXXX-XXXX")) {
+                    // Only what the person types is in the monospaced font.
+                    Text("Code").font(.body)
+                }
+                .font(RelicTheme.monoDataFont)
+                .autocorrectionDisabled()
+                .focused($isFocused)
+                .disabled(isChecking)
                 LabeledContent("Waiting now") {
                     HStack(spacing: 8) {
                         Text(verbatim: waitingText)
