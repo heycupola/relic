@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Agentkörning nekad av Relic",
   "dashboard.activity.agentNotApproved": "Agentkörning inte godkänd",
   "dashboard.activity.agentFinished": "Agentkörning avslutad med kod {code}",
-  "dashboard.activity.agentStopped": "Agentkörning slutfördes inte"
+  "dashboard.activity.agentStopped": "Agentkörning slutfördes inte",
+  "dashboard.activity.appRetired": "App avvecklad",
+  "dashboard.activity.appStateConfirmed": "Appens status bekräftad",
+  "dashboard.activity.usageRecordingOn": "Användningsregistrering påslagen",
+  "dashboard.activity.usageRecordingOff": "Användningsregistrering avstängd"
 }

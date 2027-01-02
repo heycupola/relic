@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Eksekusi agen diblokir oleh Relic",
   "dashboard.activity.agentNotApproved": "Eksekusi agen tidak disetujui",
   "dashboard.activity.agentFinished": "Eksekusi agen selesai dengan kode keluar {code}",
-  "dashboard.activity.agentStopped": "Eksekusi agen tidak selesai"
+  "dashboard.activity.agentStopped": "Eksekusi agen tidak selesai",
+  "dashboard.activity.appRetired": "Aplikasi dipensiunkan",
+  "dashboard.activity.appStateConfirmed": "Status aplikasi dikonfirmasi",
+  "dashboard.activity.usageRecordingOn": "Pencatatan penggunaan diaktifkan",
+  "dashboard.activity.usageRecordingOff": "Pencatatan penggunaan dinonaktifkan"
 }

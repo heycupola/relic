@@ -8,6 +8,7 @@ interface ExportBody {
   environmentName?: string;
   folderName?: string;
   keys?: string[];
+  consumer?: { kind: string };
 }
 
 describe("secret references in the shared decryption path", () => {
@@ -190,11 +191,13 @@ describe("secret references in the shared decryption path", () => {
       count: 4,
     });
 
-    expect(requests[0]).toEqual({ environmentName: "production" });
+    const consumer = expect.objectContaining({ kind: "repository" });
+    expect(requests[0]).toEqual({ environmentName: "production", consumer });
     expect(requests).toContainEqual({
       environmentName: "production",
       folderName: "api",
       keys: ["STRIPE_KEY"],
+      consumer,
     });
     const bodies = JSON.stringify(requests);
     expect(bodies).not.toContain("postgres://shared-db");

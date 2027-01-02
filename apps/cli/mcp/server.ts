@@ -164,7 +164,8 @@ const defaultRunDeps: AgentDeps = {
   resolveAgentPolicy: async (request) => resolveAgentPolicyRequest(await findConfig(), request),
   resolveReviewed: async (request) => resolveReviewedSettings(await findConfig(), request),
   createLease: createDatabaseLeaseFromUrl,
-  async fetchSecrets(source, projectId, options, selection) {
+  async fetchSecrets(source, projectId, options, given) {
+    const selection: SecretFetchOptions = { ...given, reader: "agent" };
     if (source === "service-token") {
       return (await prepareSecretsWithServiceToken(options, selection)).secrets;
     }

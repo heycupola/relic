@@ -296,8 +296,8 @@ export const getProjectUsage = protectedQuery({
           key: secret.key,
           environment,
           folder,
-          uses: by
-            .toSorted((a, b) => b.lastDay - a.lastDay)
+          uses: [...by]
+            .sort((a, b) => b.lastDay - a.lastDay)
             .map((use) => ({ consumerId: use.consumerId, lastReadAt: fromDay(use.lastDay) })),
           unread: isUnread(secret, by),
         };

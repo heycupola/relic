@@ -12,3 +12,5 @@ export {
   unknownRecipientMessage,
 } from "./convex/lib/helpers";
 export * from "./convex/lib/rotation";
+export * from "./convex/lib/usageApps";
+export type { ConsumerKind, ConsumerState } from "./convex/lib/usageSchema";

@@ -35,6 +35,7 @@ import { ConfirmPaymentModal } from "../modals/ConfirmPaymentModal";
 import { ManageCollaboratorsModal } from "../modals/ManageCollaboratorsModal";
 import { ProWelcomeModal } from "../modals/ProWelcomeModal";
 import { SecretHistoryModal } from "../modals/SecretHistoryModal";
+import { UsageModal } from "../modals/UsageModal";
 import { DialogSelect } from "../ui/DialogSelect";
 import { printable } from "../ui/segments";
 import { type Badge, Shell, useShellLayout } from "../ui/Shell";
@@ -100,6 +101,7 @@ type ScreenDialog =
   | "approveMembers"
   | "secretHistory"
   | "agentRuns"
+  | "usage"
   | "bulkImport";
 
 /** The one dialog that is open. */
@@ -569,6 +571,7 @@ export function ProjectScreen({
     copyPair: () => copySecret(true),
     history: openHistory,
     agentRuns: () => setDialog("agentRuns"),
+    usage: () => setDialog("usage"),
     collaborators: openCollaborators,
     approve: openApproval,
     rotateKey: completeRotation,
@@ -678,6 +681,8 @@ export function ProjectScreen({
       openHistory();
     } else if (key.name === "m") {
       commands.agentRuns();
+    } else if (key.name === "w") {
+      commands.usage();
     } else if (key.name === "y") {
       copySecret(key.shift);
     } else if (key.name === "r" && key.shift && pendingRotation) {
@@ -896,6 +901,10 @@ export function ProjectScreen({
 
       {overlay === "agentRuns" && project && (
         <AgentRunsModal projectId={project.id} onClose={closeDialog} />
+      )}
+
+      {overlay === "usage" && project && (
+        <UsageModal projectId={project.id} onClose={closeDialog} />
       )}
 
       {overlay === "checkout" && (

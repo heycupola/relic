@@ -141,6 +141,16 @@ An entry holds the key names, the position of the matching `[[agent.commands]]` 
 
 Agent runs need CLI 0.20.0 or later and a local login. A run with a service token or an API key is not listed here. Its read of the secrets is still logged as `secret.exported`. List the runs with [`relic agent log`](/guides/cli#relic-agent-log).
 
+### Usage
+
+| Action                    | Description                                                    |
+| ------------------------- | -------------------------------------------------------------- |
+| `app.state_confirmed`     | Someone confirmed that an app is active or quiet               |
+| `app.retired`             | An app was [retired](/guides/usage#retire-an-app)              |
+| `usage.recording_changed` | The record of which app reads which key was turned on or off, or deleted |
+
+The reads themselves are in the [usage record](/guides/usage#what-relic-records), not in the audit log.
+
 ## Metadata
 
 Each log entry includes contextual metadata depending on the action type:
@@ -174,6 +184,9 @@ Each log entry includes contextual metadata depending on the action type:
 | `agentDenial`                          | `declined`, `timeout`, `unavailable`, `policy`, `cancelled`, or `failed` |
 | `exitCode` / `signal` / `timedOut` / `durationMs` / `agentStarted` | The result of an agent run |
 | `agentRunId`                           | The `agent.requested` entry that this entry belongs to |
+| `appName` / `appState`                 | The app that was confirmed or retired   |
+| `revokedCount`                         | Service accounts revoked when an app was retired |
+| `usageRecording` / `usageDeleted`      | Whether usage is recorded, and whether the record was deleted |
 
 A `secret.exported` entry names the secret when exactly one was read by its name, for example with `relic secrets get --audit` or `relic history --reveal --audit`. Other exports record only the count. Entries never contain values.
 

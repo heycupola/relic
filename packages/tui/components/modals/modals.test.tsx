@@ -22,6 +22,8 @@ import { ProWelcomeModal } from "./ProWelcomeModal";
 import type { AgentRun } from "../../utils/agentRuns";
 import { AgentRunsView } from "./AgentRunsModal";
 import { SecretHistoryView } from "./SecretHistoryModal";
+import { UsageView } from "./UsageModal";
+import type { UsageRow } from "../../utils/usage";
 
 type Setup = Awaited<ReturnType<typeof testRender>>;
 let current: Setup | null = null;
@@ -1055,5 +1057,52 @@ describe("AgentRunsView", () => {
       <AgentRunsView runs={[]} isLoading={false} error={null} onClose={noop} />,
     );
     expect(captureCharFrame()).toContain("No agent has asked to run a command yet.");
+  });
+});
+
+describe("UsageView", () => {
+  const row = (name: string, over = {}) =>
+    ({
+      keyCount: 4,
+      app: {
+        id: name,
+        name,
+        places: [
+          { kind: "repository", device: "cans-macbook" },
+          { kind: "ci", device: null },
+        ],
+        state: "active",
+        confirmed: false,
+        usedAfterRetirement: false,
+        lastSeenAt: Date.now() - 3_600_000,
+        ...over,
+      },
+    }) as unknown as UsageRow;
+
+  test("lists each app with its places, state and number of keys", async () => {
+    let closed = 0;
+    const { captureCharFrame, escape } = await render(
+      <UsageView
+        rows={[row("fono"), row("yep", { state: "quiet" })]}
+        note="Nobody read 2 keys for 60 days: relic usage unread"
+        isLoading={false}
+        error={null}
+        onClose={() => closed++}
+      />,
+    );
+    const frame = captureCharFrame();
+    expect(frame).toMatch(/App +Where +State +Last read +Keys/);
+    expect(frame).toMatch(/fono +cans-macbook, CI +active .* 4/);
+    expect(frame).toMatch(/yep .*quiet\?/);
+    expect(frame).toContain("Nobody read 2 keys");
+    await escape();
+    expect(closed).toBe(1);
+  });
+
+  test("says when there is nothing to list", async () => {
+    const { captureCharFrame } = await render(
+      <UsageView rows={[]} note={null} isLoading={false} error={null} onClose={noop} />,
+    );
+    expect(captureCharFrame()).toContain("No app has read a key of this project yet.");
   });
 });

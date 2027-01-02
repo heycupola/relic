@@ -241,6 +241,8 @@ The hook refuses the commands that let somebody into your account from elsewhere
 - `relic device approve` and `relic unlock --device`
 - `relic` alone, because the TUI can do all of this
 
+It also refuses `relic usage confirm`, `relic usage retire`, and `relic usage recording`, because only a person knows whether an [app is still needed](/guides/usage).
+
 It finds them with a full path, inside `sh -c`, and in programs that imitate a terminal, such as `script`, `expect`, `tmux`, and `screen`. Run them yourself in your own terminal. `relic recovery status` stays allowed.
 
 ### Limits of the hook

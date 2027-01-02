@@ -64,6 +64,7 @@ import type * as lib_types from "../lib/types.js";
 import type * as lib_unlockMethods from "../lib/unlockMethods.js";
 import type * as lib_unlockSchema from "../lib/unlockSchema.js";
 import type * as lib_usage from "../lib/usage.js";
+import type * as lib_usageApps from "../lib/usageApps.js";
 import type * as lib_usageSchema from "../lib/usageSchema.js";
 import type * as lib_vaultSchema from "../lib/vaultSchema.js";
 import type * as organization from "../organization.js";
@@ -151,6 +152,7 @@ declare const fullApi: ApiFromModules<{
   "lib/unlockMethods": typeof lib_unlockMethods;
   "lib/unlockSchema": typeof lib_unlockSchema;
   "lib/usage": typeof lib_usage;
+  "lib/usageApps": typeof lib_usageApps;
   "lib/usageSchema": typeof lib_usageSchema;
   "lib/vaultSchema": typeof lib_vaultSchema;
   organization: typeof organization;

@@ -15,6 +15,7 @@ export type CommandId =
   | "copyPair"
   | "history"
   | "agentRuns"
+  | "usage"
   | "collaborators"
   | "approve"
   | "rotateKey"
@@ -82,6 +83,7 @@ export function projectCommands(context: CommandContext): Command[] {
 
   add("Project", "collaborators", "Manage collaborators", "c", restricted || !context.canManage);
   add("Project", "agentRuns", "Agent runs", "m");
+  add("Project", "usage", "Usage", "w");
   if (context.waitingMembers > 0) {
     add("Project", "approve", "Approve waiting members", "a", restricted);
   }

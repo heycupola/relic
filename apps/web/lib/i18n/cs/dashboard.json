@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Spuštění agentem odmítl Relic",
   "dashboard.activity.agentNotApproved": "Spuštění agentem nebylo schváleno",
   "dashboard.activity.agentFinished": "Spuštění agentem skončilo s kódem {code}",
-  "dashboard.activity.agentStopped": "Spuštění agentem nebylo dokončeno"
+  "dashboard.activity.agentStopped": "Spuštění agentem nebylo dokončeno",
+  "dashboard.activity.appRetired": "Aplikace vyřazena",
+  "dashboard.activity.appStateConfirmed": "Stav aplikace potvrzen",
+  "dashboard.activity.usageRecordingOn": "Záznam využití zapnut",
+  "dashboard.activity.usageRecordingOff": "Záznam využití vypnut"
 }

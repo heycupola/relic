@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic заборонив запуск агента",
   "dashboard.activity.agentNotApproved": "Запуск агента не схвалено",
   "dashboard.activity.agentFinished": "Запуск агента завершено з кодом виходу {code}",
-  "dashboard.activity.agentStopped": "Запуск агента не завершено"
+  "dashboard.activity.agentStopped": "Запуск агента не завершено",
+  "dashboard.activity.appRetired": "Застосунок виведено з роботи",
+  "dashboard.activity.appStateConfirmed": "Стан застосунку підтверджено",
+  "dashboard.activity.usageRecordingOn": "Запис використання ввімкнено",
+  "dashboard.activity.usageRecordingOff": "Запис використання вимкнено"
 }

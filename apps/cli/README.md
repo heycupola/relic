@@ -362,6 +362,18 @@ relic scan github --repo heycupola/fono --commits 50 --runs 20 -e production
 
 `relic scan --agents` lists the `.env` and key files a coding agent could open from this directory. It prints no values or variable names and needs no sign-in. It exits `0` when there are none, `1` when it finds a file, and `2` on errors.
 
+### `relic usage`
+
+```bash
+relic usage [-p <id>] [--json]
+relic usage key <key> | app <app> | unread | quiet
+relic usage confirm <app> <active|quiet>
+relic usage retire <app> [--dry-run] [--include-shared] [--yes]
+relic usage recording <on|off> [--delete-records] [--yes]
+```
+
+Shows which apps read which keys, which keys nobody read for 60 days, and which apps went quiet. `retire` revokes the service accounts that only this app used and goes through the keys that only it read. Relic records key names per app and day, never values, commands, paths or output. See [the docs](https://docs.withrelic.com/guides/usage).
+
 ### `relic agent log`
 
 ```bash

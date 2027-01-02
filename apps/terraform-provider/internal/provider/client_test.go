@@ -142,6 +142,9 @@ func TestClientExportSecretsOmitsEmptyFiltersAndOIDC(t *testing.T) {
 	if !strings.Contains(gotRawBody, `"environmentName":"staging"`) {
 		t.Errorf("request body = %s, want environmentName", gotRawBody)
 	}
+	if !strings.Contains(gotRawBody, `"consumer":{"kind":"terraform"}`) {
+		t.Errorf("request body = %s, want the consumer", gotRawBody)
+	}
 	if gotFolder != nil {
 		t.Errorf("folderName should be omitted, got %s", *gotFolder)
 	}

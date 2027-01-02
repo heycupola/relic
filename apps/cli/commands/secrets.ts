@@ -581,6 +581,7 @@ async function readGrantedSecret(
       environmentId: target.environment.id,
       folderId: target.folder?.id,
       keys: [secret.key],
+      reader: "inspect",
       ...(grant === undefined ? {} : { authorizationId: grant }),
     })
     .catch((err: unknown) => {
