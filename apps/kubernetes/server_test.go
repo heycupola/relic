@@ -16,16 +16,18 @@ import (
 	"time"
 )
 
+type recordedBody struct {
+	exportRequest
+	Consumer consumer `json:"consumer"`
+}
+
 type recordedRequest struct {
 	Method        string
 	Path          string
 	Authorization string
 	OIDCToken     string
 	ContentType   string
-	Body          struct {
-		exportRequest
-		Consumer consumer `json:"consumer"`
-	}
+	Body          recordedBody
 }
 
 type fakeRelicAPI struct {
@@ -42,7 +44,7 @@ func newFakeRelicAPI(t *testing.T, vector testVector) *fakeRelicAPI {
 	export := vectorExport(vector)
 
 	fake.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body exportRequest
+		var body recordedBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Errorf("fake Relic API could not decode request body: %v", err)
 			http.Error(w, "bad request", http.StatusBadRequest)

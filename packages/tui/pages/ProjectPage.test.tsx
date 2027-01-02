@@ -1037,6 +1037,7 @@ describe("projectCommands", () => {
       "Set rotation policy",
       "Manage collaborators",
       "Agent runs",
+      "Usage",
       "Approve waiting members",
       "Complete key rotation",
       "Switch theme",
