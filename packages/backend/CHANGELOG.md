@@ -1,5 +1,19 @@
 # @repo/backend
 
+## 0.7.0
+
+### Minor Changes
+
+- 23ec278: `relic usage` shows which apps read which keys, which keys nobody read for 60 days, and which apps went quiet. `relic usage retire` revokes the service accounts that only one app used and goes through the keys that only it read. The dashboard has the same under Usage in a project, and the terminal app lists the apps with `w`. Relic records key names per app and day, never values, commands, paths or output. `relic usage recording off` turns this off for an organization or an account.
+- 23ec278: `relic agent suggest` compares `[[agent.commands]]` with what coding agents asked for in the last 30 days and proposes a smaller policy as a diff. It changes nothing by itself. `relic policy check` finds out whether a change to `relic.toml` lets agents do more, with exit codes for CI. In GitHub Actions, `policy-check` shows the findings in the pull request, and `policy-reviewers` requires an approval.
+- 23ec278: Losing your master password no longer has to mean losing your secrets. Create a recovery code with `relic recovery create`, in the terminal app or on the website, and keep it outside Relic. It opens your secrets and sets a new master password. `relic password reset` does the same on a device that still has your key. On a new device, `relic unlock --device` shows a code, and you approve it on a device or in a browser that is already unlocked. On the website, a passkey that supports it can unlock your secrets, and a new account can start with a passkey and a recovery code instead of a master password. Relic's server still can't open anything, so if you lose every way in, nobody can recover your secrets. Existing accounts have no recovery code until you create one.
+
+### Patch Changes
+
+- 23ec278: The server's reason reaches the client again when an environment or folder is missing, or when an export is refused. In production, `check-keys`, `relic check`, `relic run`, `relic export` and `relic history` got only "Server Error", because Convex drops the code of an error that crosses a nested call. This needs no CLI update.
+- Updated dependencies [23ec278]
+  - @repo/crypto@0.3.0
+
 ## 0.6.0
 
 ### Minor Changes
