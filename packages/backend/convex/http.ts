@@ -16,6 +16,7 @@ import { createLogger, type Logger } from "./lib/logger";
 import { parsePushAudit, parseScopes } from "./lib/push";
 import { verifySvixSignature } from "./lib/svix";
 import { EmailKind, ErrorSeverity } from "./lib/types";
+import { parseConsumerInput } from "./lib/usage";
 import { MAX_EXPORT_KEYS } from "./secret";
 
 const http = httpRouter();
@@ -324,6 +325,7 @@ http.route({
         scopes: parseScopes(body.scopes),
         keys: parseExportKeys(body.keys),
         push: parsePushAudit(body.push),
+        consumer: parseConsumerInput(body.consumer),
         authorizationId: optionalString(body.authorizationId),
       });
 
@@ -385,6 +387,7 @@ http.route({
         scopes: parseScopes(body.scopes),
         keys: parseExportKeys(body.keys),
         push: parsePushAudit(body.push),
+        consumer: parseConsumerInput(body.consumer),
       });
 
       return json({

@@ -9,6 +9,7 @@ import {
 } from "./lib/organizationSchema";
 import { previewTables } from "./lib/previewSchema";
 import { passwordResetSource, unlockTables } from "./lib/unlockSchema";
+import { consumerStateValidator, usageTables } from "./lib/usageSchema";
 import { vaultTables } from "./lib/vaultSchema";
 
 export default defineSchema({
@@ -17,6 +18,7 @@ export default defineSchema({
   ...previewTables,
   ...vaultTables,
   ...unlockTables,
+  ...usageTables,
   // Independent, read-only publications. Deliberately not a projectShare: a recipient
   // gets a fresh snapshot key, never the key used by the existing project records.
   environmentShare: defineTable({
@@ -74,6 +76,8 @@ export default defineSchema({
     keyVersion: v.number(),
     shareUsageCount: v.number(),
     isArchived: v.boolean(),
+    /** Usage before this was not recorded, because the previous workspace had it turned off. */
+    usageSince: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -253,6 +257,9 @@ export default defineSchema({
       v.literal("agent.approved"),
       v.literal("agent.denied"),
       v.literal("agent.finished"),
+      v.literal("app.retired"),
+      v.literal("app.state_confirmed"),
+      v.literal("usage.recording_changed"),
     ),
     metadata: v.optional(
       v.object({
@@ -314,6 +321,12 @@ export default defineSchema({
         signal: v.optional(v.string()),
         timedOut: v.optional(v.boolean()),
         durationMs: v.optional(v.number()),
+        appName: v.optional(v.string()),
+        /** Absent when a person took their confirmation back. */
+        appState: v.optional(consumerStateValidator),
+        revokedCount: v.optional(v.number()),
+        usageRecording: v.optional(v.boolean()),
+        usageDeleted: v.optional(v.boolean()),
       }),
     ),
     timestamp: v.number(),

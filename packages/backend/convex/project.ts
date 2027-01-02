@@ -48,6 +48,7 @@ import {
 } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { ErrorSeverity, type ProtectedActionCtx } from "./lib/types";
+import { getRecording } from "./lib/usage";
 import schema from "./schema";
 
 const log = createLogger("project");
@@ -429,7 +430,10 @@ export const moveProjectToOrganization = protectedMutation({
       project.slug,
     );
     const organizationAccess: OrganizationAccess = args.organizationAccess ?? "none";
+    const recording = await getRecording(ctx, project);
     await ctx.db.patch(project._id, {
+      // The organization's setting says nothing about the time before the move.
+      usageSince: recording.enabled ? recording.since : Date.now(),
       organizationId: args.organizationId,
       organizationAccess,
       updatedAt: Date.now(),

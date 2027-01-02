@@ -34,6 +34,7 @@ import { getAccessibleProjectIds, getPlanName, getPlanState } from "./lib/plans"
 import { checkRateLimit } from "./lib/rateLimit";
 import { EmailKind, ErrorSeverity } from "./lib/types";
 import { deleteUnlockMethods } from "./lib/unlockMethods";
+import { deleteUsageForProject, deleteUsageForUser } from "./lib/usage";
 import { deletePreviewsForOwner, deletePreviewsForProject } from "./preview";
 import { sendEmail, sendEmailDirect } from "./resend";
 
@@ -464,6 +465,8 @@ export const _cascadeDeleteUserData = internalMutation({
         if (budget <= 0 || envelopeBudget <= 0) return await continueLater();
         budget -= await deletePreviewsForProject(ctx, projectId);
         if (budget <= 0) return await continueLater();
+        budget -= await deleteUsageForProject(ctx, projectId, budget);
+        if (budget <= 0) return await continueLater();
 
         const children = [
           (n: number) =>
@@ -601,6 +604,8 @@ export const _cascadeDeleteUserData = internalMutation({
       if (budget <= 0 || vaultItems.length === envelopeBudget) return await continueLater();
 
       budget -= await deletePreviewsForOwner(ctx, userId);
+      if (budget <= 0) return await continueLater();
+      budget -= await deleteUsageForUser(ctx, userId, budget);
       if (budget <= 0) return await continueLater();
 
       const apiKeys = await ctx.db
