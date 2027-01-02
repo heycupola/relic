@@ -1,3 +1,4 @@
+import { paginationOptsValidator } from "convex/server";
 import { v } from "convex/values";
 import type { Doc } from "./_generated/dataModel";
 import { assertProjectAccess } from "./lib/access";
@@ -185,5 +186,39 @@ export const listAgentRuns = protectedQuery({
       });
     }
     return { projectName: project.name, runs, hasMore: requests.length > limit };
+  },
+});
+
+/**
+ * What agents asked for since a point in time, newest first and in pages. It has only what a
+ * suggestion for a smaller policy needs: no person and no result.
+ */
+export const listAgentRequests = protectedQuery({
+  args: {
+    projectId: v.id("project"),
+    since: v.number(),
+    paginationOpts: paginationOptsValidator,
+  },
+  handler: async (ctx, { projectId, since, paginationOpts }) => {
+    const project = await getProjectOrThrow(ctx, projectId);
+    await assertProjectAccess(ctx, project, { skipArchivedCheck: true });
+    const result = await ctx.db
+      .query("actionLog")
+      .withIndex("by_project_action", (q) =>
+        q.eq("projectId", project._id).eq("action", "agent.requested").gte("timestamp", since),
+      )
+      .order("desc")
+      .paginate(paginationOpts);
+    return {
+      isDone: result.isDone,
+      continueCursor: result.continueCursor,
+      page: result.page.map(({ timestamp, environmentName, metadata }) => ({
+        requestedAt: timestamp,
+        environment: environmentName ?? null,
+        /** Null when the request can have had any key. */
+        keys: metadata?.allKeys === true ? null : (metadata?.agentKeys ?? null),
+        rule: metadata?.agentRule ?? null,
+      })),
+    };
   },
 });

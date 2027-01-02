@@ -9,7 +9,8 @@ import {
 } from "@repo/backend";
 import { ConvexHttpClient } from "convex/browser";
 import type { AgentRunList } from "@repo/tui/utils/agentRuns";
-import type { FunctionArgs } from "convex/server";
+import type { AgentRequest } from "./agent-policy/suggest";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { trackCliError } from "./telemetry";
 import type { SecretScope } from "./types";
 
@@ -1016,6 +1017,25 @@ export class ProtectedApi {
         since: args.since,
       }),
     );
+  }
+
+  /** Every request of an agent since `since`, newest first. */
+  async listAgentRequests(projectId: string, since: number): Promise<AgentRequest[]> {
+    const requests: AgentRequest[] = [];
+    let cursor: string | null = null;
+    for (;;) {
+      const page: FunctionReturnType<typeof api.agentRun.listAgentRequests> = await this.withAuth(
+        () =>
+          this.client.query(api.agentRun.listAgentRequests, {
+            projectId: toId<"project">(projectId),
+            since,
+            paginationOpts: { numItems: 500, cursor },
+          }),
+      );
+      requests.push(...page.page);
+      if (page.isDone) return requests;
+      cursor = page.continueCursor;
+    }
   }
 
   async restoreSecretVersion(

@@ -108,6 +108,11 @@
         "category": "Relic"
       },
       {
+        "command": "relic.suggestAgentPolicy",
+        "title": "Suggest a Smaller Agent Policy",
+        "category": "Relic"
+      },
+      {
         "command": "relic.login",
         "title": "Log In",
         "category": "Relic"
@@ -154,6 +159,10 @@
         },
         {
           "command": "relic.showAgentRuns",
+          "when": "relic.hasProject"
+        },
+        {
+          "command": "relic.suggestAgentPolicy",
           "when": "relic.hasProject"
         }
       ],

@@ -1045,9 +1045,45 @@ relic agent log [options]
 
 `RESULT` is the exit code, a signal, `time limit`, or `not started` for an approved run, and `declined`, `not answered`, `no prompt`, `refused`, `cancelled` or `failed` for one that was not approved. `unknown` means that no result arrived, for example because the MCP server was closed.
 
+### `relic agent suggest`
+
+Compare the [agent policy](/development/mcp#agent-policy) in `relic.toml` with what agents asked for in the last 30 days, and propose a smaller one as a diff. It changes nothing by itself. See [what the suggestions are based on](/guides/coding-agents#make-the-policy-smaller).
+
+```bash
+relic agent suggest [options]
+```
+
+| Flag     | Description                                |
+| -------- | ------------------------------------------ |
+| `--diff` | Print only the diff, for `git apply`       |
+| `--json` | Print machine-readable JSON                |
+
+In the JSON, each entry has its position, `requests`, `uncertain`, `unused`, `unusedKeys`, and a `reason` when there is no suggestion: `changed`, `few_requests`, or `in_use`. `diff` is empty when there is nothing to change, and `null` when Relic can't edit the file safely. `updated` is the whole file with the change, or `null` without one. Both repeat lines of `relic.toml`, including commands.
+
 ### `relic agent guard`
 
 The hook behind the [Claude Code plugin](/guides/coding-agents#install-the-claude-code-plugin). It reads one `PreToolUse` event as JSON from stdin and prints a refusal when the call would read a `.env` or key file, search a folder that has one, or run a Relic command that [needs you](/guides/coding-agents#commands-that-need-you) or [hands out values](/guides/coding-agents#commands-that-hand-out-values), such as `relic run` and `relic export`. A refused search names the options that leave those files out. It prints nothing when the call may go on, and exits with `1` when it can't read the event. See [what it doesn't stop](/guides/coding-agents#limits-of-the-hook).
+
+### `relic policy check`
+
+Find out whether a change lets coding agents do more. It compares every `relic.toml` in the Git repository with the commit where the change began. It needs no login and sends nothing to Relic. See [Check policy changes in a pull request](/guides/coding-agents#check-policy-changes-in-a-pull-request).
+
+```bash
+relic policy check --base <ref> [options]
+```
+
+| Flag                 | Description                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------- |
+| `--base <ref>`       | Branch or commit to compare with. In a pull request job of GitHub Actions, the default is its base branch |
+| `--head <ref>`       | Commit to check (default: the files on disk)                                                  |
+| `--reviewer <login>` | GitHub user who can approve a wider policy. Repeat it or separate names with commas. Works in a GitHub Actions job for a pull request, with `GITHUB_TOKEN` |
+| `--json`             | Print machine-readable JSON                                                                   |
+
+| Exit code | Meaning                                              |
+| --------- | ---------------------------------------------------- |
+| `0`       | Agents can't do more, or a `--reviewer` approved it  |
+| `1`       | The check failed, or a policy isn't valid            |
+| `2`       | Agents can do more                                   |
 
 ### `relic browser`
 

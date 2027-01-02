@@ -31,6 +31,13 @@ inputs:
   command:
     description: "Optional command to run through `relic run` with the selected profile and environment after installing Relic."
     required: false
+  policy-check:
+    description: "Set to 'true' to check whether the pull request lets coding agents do more than relic.toml allowed before. Needs Relic 0.21.0 or later."
+    required: false
+    default: "false"
+  policy-reviewers:
+    description: "GitHub user names, separated by commas. With `policy-check`, the job fails for a wider policy until one of them approves the newest commit. Without it, the job only warns."
+    required: false
 
 outputs:
   version:
@@ -197,6 +204,42 @@ runs:
           echo "version=${{ steps.install-unix.outputs.version }}" >> "${GITHUB_OUTPUT}"
           echo "bin-path=${{ steps.install-unix.outputs.bin-path }}" >> "${GITHUB_OUTPUT}"
         fi
+
+    - name: Check the agent policy
+      if: inputs.policy-check == 'true'
+      shell: bash
+      env:
+        BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        INPUT_REVIEWERS: ${{ inputs.policy-reviewers }}
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+      run: |
+        set -euo pipefail
+
+        if [ -z "${BASE_SHA}" ] || [ -z "${HEAD_SHA}" ]; then
+          echo "::error::policy-check needs a workflow that runs on pull_request_target or pull_request."
+          exit 1
+        fi
+
+        # The comparison needs the commit where the pull request began. Nothing is checked out.
+        depth=()
+        if [ "$(git rev-parse --is-shallow-repository)" = "true" ]; then
+          depth=(--unshallow)
+        fi
+        git fetch --quiet --no-tags ${depth[@]+"${depth[@]}"} origin "${BASE_SHA}" "${HEAD_SHA}"
+
+        args=(policy check --base "${BASE_SHA}" --head "${HEAD_SHA}")
+        if [ -n "${INPUT_REVIEWERS}" ]; then
+          args+=(--reviewer "${INPUT_REVIEWERS}")
+        fi
+
+        status=0
+        relic "${args[@]}" || status=$?
+        # 2 means a wider policy. Without reviewers, the annotations are enough.
+        if [ "${status}" -eq 2 ] && [ -z "${INPUT_REVIEWERS}" ]; then
+          exit 0
+        fi
+        exit "${status}"
 
     - name: Run with Relic (Unix)
       if: runner.os != 'Windows' && inputs.command != ''
