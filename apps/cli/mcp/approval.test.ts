@@ -483,6 +483,7 @@ describe("job pass approval", () => {
     runs: 12,
     endsOnSleep: true,
     reviewed: false,
+    policyCommit: null,
     entries: [
       {
         rule: 1,

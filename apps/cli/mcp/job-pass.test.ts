@@ -11,6 +11,7 @@ import {
   resolvePassTerms,
   SLEEP_GAP_MS,
 } from "./job-pass";
+import type { ReceiptEnd, ReceiptPass } from "../lib/agent-receipt/receipt";
 import { type AgentPolicy, parseAgentPolicy } from "./policy";
 
 const MARK = "marked-argument-4821";
@@ -55,10 +56,22 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-function book(tickMs = 60_000) {
+function memoryReceipts() {
+  const written: { pass: ReceiptPass; end: ReceiptEnd | null }[] = [];
+  return {
+    written,
+    append: async (pass: ReceiptPass, end: ReceiptEnd | null) => {
+      written.push({ pass, end });
+      return {} as never;
+    },
+  };
+}
+
+function book(tickMs = 60_000, receipts = memoryReceipts()) {
   const directory = mkdtempSync(join(tmpdir(), "relic-pass-test-"));
   const time = { wall: 1_000_000, steady: 500 };
   const passes = new JobPasses({
+    receipts,
     directory,
     tickMs,
     clock: { wall: () => time.wall, steady: () => time.steady },
@@ -77,7 +90,7 @@ function book(tickMs = 60_000) {
   };
   const start = (change?: Partial<PassRequest>) =>
     passes.start(resolvePassTerms(request(change), policy(), where));
-  return { directory, time, passes, advance, start };
+  return { directory, time, passes, receipts, advance, start };
 }
 
 describe("resolvePassTerms", () => {
@@ -288,7 +301,7 @@ describe("JobPasses", () => {
     expect(await passes.claim(run(), policy())).toBeNull();
 
     // A second server knows nothing of the pass, whatever the files say.
-    const second = new JobPasses({ directory });
+    const second = new JobPasses({ receipts: memoryReceipts(), directory });
     expect(second.current()).toBeNull();
     expect(await second.claim(run(), policy())).toBeNull();
   });
@@ -305,7 +318,7 @@ describe("JobPasses", () => {
   test("another process can end it, and waits for the command to stop", async () => {
     const directory = mkdtempSync(join(tmpdir(), "relic-pass-test-"));
     cleanups.push(() => rmSync(directory, { recursive: true, force: true }));
-    const passes = new JobPasses({ directory, tickMs: 20 });
+    const passes = new JobPasses({ receipts: memoryReceipts(), directory, tickMs: 20 });
     const id = await passes.start(resolvePassTerms(request(), policy(), where));
     expect(await listPasses(directory)).toMatchObject([
       { id, runsLeft: 2, entries: [{ rule: 1, keys: ["DATABASE_URL", "stripe/SECRET_KEY"] }] },
@@ -317,6 +330,65 @@ describe("JobPasses", () => {
     expect(readdirSync(directory)).toEqual([]);
     expect(await endPasses([id], directory, 50)).toEqual([{ id, ended: true }]);
     expect(readdirSync(directory)).toEqual([]);
+  });
+
+  test("writes a receipt for the approval and one for the end with its runs", async () => {
+    const t = book();
+    await t.start({ runs: 3 });
+    expect(t.receipts.written).toHaveLength(1);
+    expect(t.receipts.written[0]).toMatchObject({
+      pass: { projectId: "proj_1", policyCommit: null, minutes: 30, runs: 3, endsOnSleep: true },
+      end: null,
+    });
+    const first = (await t.passes.claim(run(), policy()))!;
+    await t.advance(20_000);
+    first.done({ exitCode: 1, signal: null, timedOut: false }, false);
+    const second = (await t.passes.claim(run(), policy()))!;
+    t.passes.end("ended");
+    await Bun.sleep(5);
+    expect(t.receipts.written).toHaveLength(1);
+    second.done();
+    await t.passes.flush();
+    const { pass, end } = t.receipts.written[1]!;
+    expect(pass).toEqual(t.receipts.written[0]!.pass);
+    expect(end).toMatchObject({
+      endedBy: "ended",
+      runs: [
+        { rule: 1, started: true, exitCode: 1, leaseDropped: false },
+        { rule: 1, started: false, exitCode: null, leaseDropped: null },
+      ],
+    });
+    expect(end!.runs[0]!.endedAt - end!.runs[0]!.startedAt).toBe(20_000);
+    expect(JSON.stringify(t.receipts.written)).not.toContain(MARK);
+    expect(JSON.stringify(t.receipts.written)).not.toContain("/work/fono");
+  });
+
+  test("without a receipt there is no pass, and two requests can't both start one", async () => {
+    const receipts = memoryReceipts();
+    const t = book(60_000, {
+      ...receipts,
+      append: () => Promise.reject(new Error("disk is full")),
+    });
+    await expect(t.start()).rejects.toThrow("could not write the receipt");
+    expect(t.passes.current()).toBeNull();
+    expect(readdirSync(t.directory)).toEqual([]);
+
+    const other = book();
+    const starts = await Promise.allSettled([other.start(), other.start()]);
+    expect(starts.map(({ status }) => status)).toEqual(["fulfilled", "rejected"]);
+    expect(other.receipts.written).toHaveLength(1);
+  });
+
+  test("the pass ends also when its last receipt can't be written", async () => {
+    const receipts = memoryReceipts();
+    const { append } = receipts;
+    const t = book(60_000, {
+      ...receipts,
+      append: (pass, end) => (end ? Promise.reject(new Error("disk is full")) : append(pass, end)),
+    });
+    await t.start();
+    await t.passes.close("ended", 1_000);
+    expect(readdirSync(t.directory)).toEqual([]);
   });
 
   test("says when the server doesn't answer, and forgets a server that is gone", async () => {

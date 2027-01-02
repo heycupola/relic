@@ -224,6 +224,7 @@ describe("desktop approval channel", () => {
       runs: 10,
       endsOnSleep: true,
       reviewed: false,
+      policyCommit: null,
       entries: [
         {
           rule: 1,

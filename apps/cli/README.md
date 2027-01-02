@@ -391,6 +391,15 @@ relic agent end [pass] [--json]
 
 A job pass lets an agent run a few commands of the agent policy several times after one approval, until its time or its runs are over. `passes` lists the active ones on this computer, and `end` ends them and stops their commands. See [the docs](https://docs.withrelic.com/guides/coding-agents#approve-a-whole-job).
 
+### `relic agent receipts` and `relic agent verify`
+
+```bash
+relic agent receipts [pass] [--json]
+relic agent verify [file] [--key <fingerprint...>] [--json]
+```
+
+Relic signs a receipt when you approve a job pass and when it ends, with the key names and the result of each run. `receipts` lists or exports them, and `verify` checks them without a network. See [the docs](https://docs.withrelic.com/guides/coding-agents#keep-a-receipt-of-the-job).
+
 ### `relic agent suggest`
 
 ```bash

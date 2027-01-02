@@ -63,6 +63,7 @@ import {
   type AgentPolicyResolution,
   type AgentPolicySelection,
   type AgentRunSettings,
+  findPolicyCommit,
   loadAgentPolicy,
   resolveAgentPolicyFile,
   resolveReviewedFile,
@@ -149,6 +150,8 @@ export interface RunWithSecretsDeps {
   /** The job pass of this server. Absent where every run needs its own approval. */
   passes?: JobPasses;
   loadPolicy?: () => Promise<AgentPolicy>;
+  /** The commit that has this policy, for the receipt of a pass. */
+  policyCommit?: (policy: AgentPolicy) => Promise<string | null>;
 }
 
 export interface AgentDeps extends RunWithSecretsDeps {
@@ -173,6 +176,7 @@ const defaultRunDeps: AgentDeps = {
   resolveReviewed: (request) => resolveReviewedFile(request),
   createLease: createDatabaseLeaseFromUrl,
   loadPolicy: () => loadAgentPolicy(),
+  policyCommit: (policy) => findPolicyCommit(policy),
   async fetchSecrets(source, projectId, options, given) {
     const selection: SecretFetchOptions = { ...given, reader: "agent" };
     if (source === "service-token") {
@@ -327,14 +331,18 @@ export async function runWithSecrets(
   let approved = false;
   let lease: DatabaseLease | undefined;
   let pass: PassClaim | null = null;
+  let ran: Awaited<ReturnType<typeof runCommandCaptured>> | undefined;
+  let leaseDropped: boolean | null = null;
   const isStopped = () => !!signal?.aborted || !!pass?.signal.aborted;
   const stoppedText = () =>
     pass?.signal.aborted
       ? "The job pass ended. The command was not run."
       : "Request cancelled. The command was not run.";
   const endLease = async (): Promise<boolean> => {
-    const dropped = lease ? await lease.drop().catch(() => false) : true;
+    if (!lease) return true;
+    const dropped = await lease.drop().catch(() => false);
     lease = undefined;
+    leaseDropped = dropped;
     if (!dropped) {
       ui.err.warn(
         "Could not drop the temporary PostgreSQL role. It can't sign in after its lease ends, and Relic drops it on the next run with a lease for this database.",
@@ -543,7 +551,7 @@ export async function runWithSecrets(
 
     const tail = settings.output === "redacted-tail";
     const startedAt = performance.now();
-    const result = await deps.runCommand({
+    const result = (ran = await deps.runCommand({
       command,
       env: keys ? reviewedEnvironment(deps.env, injected, keys) : buildChildEnv(deps.env, injected),
       discardOutput: !!keys && !tail,
@@ -552,7 +560,7 @@ export async function runWithSecrets(
       timeoutMs: timeoutSeconds * 1000,
       ...(cwd ? { cwd } : {}),
       ...(pass && { signal: pass.signal }),
-    });
+    }));
     record?.add({
       type: "finished",
       exitCode: result.exitCode ?? undefined,
@@ -560,14 +568,14 @@ export async function runWithSecrets(
       timedOut: result.timedOut || undefined,
       durationMs: Math.round(performance.now() - startedAt),
     });
-    const leaseDropped = await endLease();
+    const isDropped = await endLease();
     const failed = result.exitCode !== 0 || result.timedOut;
 
     return json({
       exitCode: result.exitCode,
       ...(result.signal ? { signal: result.signal } : {}),
       ...(result.timedOut ? { timedOut: true, timeoutSeconds } : {}),
-      ...(!leaseDropped && { leaseDropped }),
+      ...(!isDropped && { leaseDropped: false }),
       ...(pass &&
         (pass.endedBy()
           ? { passEnded: pass.endedBy() }
@@ -588,7 +596,7 @@ export async function runWithSecrets(
     return failure("run command", err);
   } finally {
     await endLease();
-    pass?.done();
+    pass?.done(ran, leaseDropped);
     await record?.flush();
   }
 }

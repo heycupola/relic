@@ -1,4 +1,8 @@
+import { realpathSync } from "node:fs";
+import { dirname, relative } from "node:path";
+import { parse } from "smol-toml";
 import { leaseDuration } from "../lib/db-lease";
+import { findRepoRoot, gitText } from "../lib/guard/git";
 import {
   BrokenConfigError,
   type ConfigResult,
@@ -442,6 +446,28 @@ export async function resolveAgentPolicyFile(
 export async function loadAgentPolicy(cwd?: string): Promise<AgentPolicy> {
   const found = await findConfigStrict(cwd);
   return found ? parseAgentPolicy(found.config) : { projectId: null, rules: [] };
+}
+
+/**
+ * The newest commit of relic.toml on this branch, when it has the same agent policy. Null when the
+ * policy isn't committed, so that a receipt never names a commit with other rules.
+ */
+export async function findPolicyCommit(policy: AgentPolicy, cwd?: string): Promise<string | null> {
+  try {
+    const found = await findConfigStrict(cwd);
+    const root = found && (await findRepoRoot(dirname(found.configPath)));
+    if (!root) return null;
+    const path = relative(root, realpathSync(found.configPath)).replaceAll("\\", "/");
+    const log = await gitText(["log", "-1", "--format=%H", "--", `:(top,literal)${path}`], root);
+    const commit = log.trim();
+    if (!commit) return null;
+    const committed = parseAgentPolicy(
+      parse(await gitText(["show", `${commit}:${path}`], root)) as unknown as RelicConfig,
+    );
+    return Bun.deepEquals(committed, policy) ? commit : null;
+  } catch {
+    return null;
+  }
 }
 
 /** The settings of a reviewed run from the nearest relic.toml. Throws when the file is broken. */

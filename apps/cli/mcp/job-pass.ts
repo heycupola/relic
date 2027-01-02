@@ -7,7 +7,10 @@ import {
   removePassStatus,
   writePassStatus,
 } from "../lib/agent-pass";
+import type { ReceiptPass, ReceiptRun } from "../lib/agent-receipt/receipt";
+import type { ReceiptStore } from "../lib/agent-receipt/store";
 import { bindingSource, type ProfileBinding } from "../lib/profiles";
+import * as ui from "../lib/ui";
 import type {
   AgentCommandRule,
   AgentPolicy,
@@ -43,6 +46,8 @@ export interface PassTerms {
   readonly endsOnSleep: boolean;
   /** Reviewed runs return the exit status only. */
   readonly reviewed: boolean;
+  /** The commit that has this agent policy. Null when none has it. Only for the receipt. */
+  readonly policyCommit: string | null;
 }
 
 export interface PassRequest {
@@ -90,7 +95,13 @@ function narrow(selection: AgentPolicySelection, keys: ReadonlySet<string>): Age
 export function resolvePassTerms(
   request: PassRequest,
   policy: AgentPolicy,
-  where: { projectId: string; cwd: string; reviewed: boolean; environment?: string },
+  where: {
+    projectId: string;
+    cwd: string;
+    reviewed: boolean;
+    environment?: string;
+    policyCommit?: string | null;
+  },
 ): PassTerms {
   if (policy.rules.length === 0) {
     throw new PassRequestError(
@@ -167,6 +178,7 @@ export function resolvePassTerms(
     runs: request.runs,
     endsOnSleep: request.endsOnSleep !== false,
     reviewed: where.reviewed,
+    policyCommit: where.policyCommit ?? null,
   });
 }
 
@@ -183,6 +195,13 @@ export type PassEnd =
   /** The MCP server stopped, mostly because the client was closed. */
   | "closed";
 
+/** How a command of a pass ended. */
+export interface PassRunResult {
+  exitCode: number | null;
+  signal: string | null;
+  timedOut: boolean;
+}
+
 /** One run that the pass covers. */
 export interface PassClaim {
   readonly entry: PassEntry;
@@ -193,8 +212,11 @@ export interface PassClaim {
   /** Why the pass ended, once it has. */
   endedBy(): PassEnd | null;
   runsLeft(): number;
-  /** Must be called once the command, its lease included, is over. */
-  done(): void;
+  /**
+   * Must be called once the command, its lease included, is over. Without a result, the command
+   * never started. `leaseDropped` is null when there was no lease.
+   */
+  done(result?: PassRunResult | null, leaseDropped?: boolean | null): void;
 }
 
 export interface PassRunRequest {
@@ -215,6 +237,8 @@ export interface PassClock {
 }
 
 export interface JobPassesOptions {
+  /** Without a receipt of its approval, there is no pass. */
+  receipts: Pick<ReceiptStore, "append">;
   directory?: string;
   clock?: PassClock;
   /** How often to look for `relic agent end` and for sleep. */
@@ -237,6 +261,8 @@ interface ActivePass {
   /** Resolves when the last command of the pass has stopped and its lease is gone. */
   settled: PromiseWithResolvers<void>;
   timer?: ReturnType<typeof setInterval>;
+  receipt: ReceiptPass;
+  ran: ReceiptRun[];
 }
 
 /**
@@ -247,11 +273,14 @@ export class JobPasses {
   private active: ActivePass | null = null;
   private last: { id: string; endedBy: PassEnd } | null = null;
   private files: Promise<unknown> = Promise.resolve();
+  private isStarting = false;
+  private readonly receipts: Pick<ReceiptStore, "append">;
   private readonly directory: string;
   private readonly clock: PassClock;
   private readonly tickMs: number;
 
-  constructor(options: JobPassesOptions = {}) {
+  constructor(options: JobPassesOptions) {
+    this.receipts = options.receipts;
     this.directory = options.directory ?? passDirectory();
     this.clock = options.clock ?? { wall: Date.now, steady: () => performance.now() };
     this.tickMs = options.tickMs ?? TICK_MS;
@@ -277,13 +306,30 @@ export class JobPasses {
   /** Starts a pass that a person has just approved. */
   async start(terms: PassTerms): Promise<string> {
     this.check();
-    if (this.active) throw new PassRequestError("There is an active job pass already.");
-    const wall = this.clock.wall();
+    if (this.active || this.isStarting) {
+      throw new PassRequestError("There is an active job pass already.");
+    }
+    const id = `pass_${randomBytes(8).toString("hex")}`;
+    const approvedAt = { wall: this.clock.wall(), steady: this.clock.steady() };
+    const receipt = receiptOf(id, terms, approvedAt.wall);
+    this.isStarting = true;
+    try {
+      await this.receipts.append(receipt, null);
+    } catch {
+      throw new PassRequestError(
+        "Relic could not write the receipt of this job pass, so there is no pass. " +
+          "Ask the user to run `relic agent verify` in their own terminal.",
+      );
+    } finally {
+      this.isStarting = false;
+    }
     const pass: ActivePass = {
-      id: `pass_${randomBytes(8).toString("hex")}`,
+      id,
       terms,
-      approvedAt: { wall, steady: this.clock.steady() },
-      lastTick: wall,
+      approvedAt,
+      lastTick: this.clock.wall(),
+      receipt,
+      ran: [],
       runsLeft: terms.runs,
       inFlight: 0,
       controller: new AbortController(),
@@ -325,6 +371,8 @@ export class JobPasses {
     pass.inFlight += 1;
     this.publish(pass);
     let isDone = false;
+    const startedAt = this.clock.wall();
+    const keys = request.keys ? sourcesOf(entry, request.keys, request.folder) : entry.keys;
     return {
       entry,
       passId: pass.id,
@@ -332,9 +380,20 @@ export class JobPasses {
       remainingMs: () => Math.max(0, this.remaining(pass)),
       endedBy: () => pass.endedBy,
       runsLeft: () => (pass.endedBy ? 0 : pass.runsLeft),
-      done: () => {
+      done: (result = null, leaseDropped = null) => {
         if (isDone) return;
         isDone = true;
+        pass.ran.push({
+          rule: entry.rule,
+          keys: [...keys],
+          startedAt,
+          endedAt: this.clock.wall(),
+          started: result !== null,
+          exitCode: result?.exitCode ?? null,
+          signal: result?.signal ?? null,
+          timedOut: result?.timedOut ?? false,
+          leaseDropped,
+        });
         pass.inFlight -= 1;
         if (pass.inFlight > 0) return;
         if (pass.endedBy) pass.settled.resolve();
@@ -411,8 +470,15 @@ export class JobPasses {
     this.last = { id: pass.id, endedBy: reason };
     pass.controller.abort();
     if (pass.inFlight === 0) pass.settled.resolve();
+    const endedAt = this.clock.wall();
     this.write(async () => {
       await pass.settled.promise;
+      try {
+        await this.receipts.append(pass.receipt, { endedAt, endedBy: reason, runs: pass.ran });
+      } catch {
+        ui.err.warn("Relic could not write the receipt for the end of this job pass.");
+      }
+      // Last, because `relic agent end` waits for it.
       await removePassStatus(pass.id, this.directory);
     });
   }
@@ -441,6 +507,36 @@ export class JobPasses {
   private write(task: () => Promise<void>): void {
     this.files = this.files.then(task).catch(() => undefined);
   }
+}
+
+/** What a receipt says of a pass: no command, no folder on the computer, no value. */
+function receiptOf(id: string, terms: PassTerms, approvedAt: number): ReceiptPass {
+  return {
+    id,
+    projectId: terms.projectId,
+    policyCommit: terms.policyCommit,
+    entries: terms.entries.map(({ rule, environment, keys, lease, output }) => ({
+      rule,
+      environment,
+      keys: [...keys],
+      lease: lease ?? null,
+      output: output ?? null,
+    })),
+    approvedAt,
+    minutes: terms.minutes,
+    runs: terms.runs,
+    endsOnSleep: terms.endsOnSleep,
+  };
+}
+
+/** The keys of a reviewed run as the policy writes them, not as the agent did. */
+function sourcesOf(entry: PassEntry, keys: readonly string[], folder?: string): string[] {
+  return bindingsOf(entry.selection)
+    .filter(
+      (binding) =>
+        keys.includes(binding.key) && binding.folder?.toLowerCase() === folder?.toLowerCase(),
+    )
+    .map(bindingSource);
 }
 
 /** A reviewed run gets a key under its own name, so a renamed key of a profile isn't covered. */

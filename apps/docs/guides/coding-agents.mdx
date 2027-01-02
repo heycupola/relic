@@ -143,6 +143,26 @@ On a Mac, [Relic Desktop](/guides/desktop-app#approve-agent-requests) or a syste
   The agent can change the test files and scripts that the commands load while the pass is active. Give a pass the keys of a development environment, and only for as long as the job takes.
 </Warning>
 
+### Keep a receipt of the job
+
+Relic writes a signed receipt when you approve a pass, and another one when it ends. Together they say which policy entries and keys the pass had, its limits, when it ran, and how each run ended. They hold no command and no value, because arguments can contain secrets. An entry appears with its number in `relic.toml`, and the receipt names the Git commit that has this policy if it is committed.
+
+```bash
+relic agent receipts
+relic agent verify
+```
+
+`relic agent verify` checks the signatures without a network. Each receipt also holds the hash of the one before it, so a receipt that was changed, moved, or removed from the middle shows. If Relic can't write the first receipt, there is no pass.
+
+To give the receipts to somebody else, export them, and send the fingerprint that `relic agent verify` shows in another message:
+
+```bash
+relic agent receipts --json > receipts.json
+relic agent verify receipts.json --key SHA256:...
+```
+
+A receipt shows what Relic did with a pass, not what the command did with a key. Runs that you approve one by one have no receipt. They are in the [agent record](#see-what-agents-ran). Read [what a receipt can't prove](/security/threat-model#ai-agent-and-mcp-prompt-injection) before you rely on one. Receipts need Relic CLI 0.22.0 or later.
+
 ## See what agents ran
 
 Relic records each request to run a command, the answer, and the result:
