@@ -10,6 +10,7 @@ interface ExportBody {
   environmentName?: string;
   folderName?: string;
   keys?: string[];
+  consumer?: { kind: string };
 }
 
 describe("relic check --resolve-references", () => {
@@ -156,6 +157,7 @@ describe("relic check --resolve-references", () => {
       environmentName: "production",
       folderName: "api",
       keys: ["STRIPE_KEY"],
+      consumer: { kind: "inspect" },
     });
   });
 
@@ -229,10 +231,12 @@ describe("relic check --resolve-references", () => {
       environmentName: "production",
       folderName: "database",
       keys: ["URL"],
+      consumer: { kind: "inspect" },
     });
     expect(requests).toContainEqual({
       environmentName: "shared",
       keys: ["DATABASE_URL"],
+      consumer: { kind: "inspect" },
     });
   });
 

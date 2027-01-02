@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic이 에이전트 실행을 차단함",
   "dashboard.activity.agentNotApproved": "에이전트 실행이 승인되지 않음",
   "dashboard.activity.agentFinished": "에이전트 실행이 종료 코드 {code}(으)로 끝남",
-  "dashboard.activity.agentStopped": "에이전트 실행이 완료되지 않음"
+  "dashboard.activity.agentStopped": "에이전트 실행이 완료되지 않음",
+  "dashboard.activity.appRetired": "앱 사용 종료됨",
+  "dashboard.activity.appStateConfirmed": "앱 상태 확인됨",
+  "dashboard.activity.usageRecordingOn": "사용 기록 켜짐",
+  "dashboard.activity.usageRecordingOff": "사용 기록 꺼짐"
 }

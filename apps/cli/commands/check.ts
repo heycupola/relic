@@ -217,7 +217,7 @@ async function runCheck(
             project: options.project,
           };
       try {
-        const result = await loadSecrets(loaderSpinner, runOptions, mode);
+        const result = await loadSecrets(loaderSpinner, runOptions, mode, "inspect");
         return Object.keys(result.secrets);
       } catch (err) {
         if (err instanceof Error && err.message === "No secrets found") return [];

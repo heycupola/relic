@@ -84,7 +84,8 @@
           "guides/platform-sync",
           "guides/kubernetes",
           "guides/terraform",
-          "guides/leak-guard"
+          "guides/leak-guard",
+          "guides/usage"
         ]
       },
       {

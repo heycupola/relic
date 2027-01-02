@@ -29,6 +29,8 @@ import {
   type ProtectedQueryCtx,
   SecretValueType,
 } from "./lib/types";
+import { recordUse } from "./lib/usage";
+import { type ConsumerInput, consumerInputValidator } from "./lib/usageSchema";
 import schema from "./schema";
 
 type ExportSecretsResult = {
@@ -878,6 +880,7 @@ async function exportSecretsForUser(
     keys?: string[];
     push?: PushAudit;
     authorizationId?: string;
+    consumer?: ConsumerInput;
   },
 ): Promise<ExportSecretsResult> {
   const audit = buildExportAudit(args.push);
@@ -998,6 +1001,16 @@ async function exportSecretsForUser(
       ...audit.metadata,
     },
   });
+  await recordUse(ctx, {
+    project,
+    environmentId: resolvedEnvironmentId,
+    secrets: filteredSecrets,
+    credential: args.apiKeyId
+      ? { type: "apiKey", userId: args.userId, apiKeyId: args.apiKeyId }
+      : { type: "session", userId: args.userId },
+    consumer: args.consumer,
+    push: args.push,
+  });
 
   return {
     secrets: filteredSecrets.map((s) => ({
@@ -1039,6 +1052,7 @@ export const _exportSecretsCore = internalMutation({
     ),
     keys: exportKeysValidator,
     push: v.optional(pushAuditValidator),
+    consumer: v.optional(consumerInputValidator),
     authorizationId: v.optional(v.string()),
   },
   returns: v.object({
@@ -1072,6 +1086,7 @@ export const _exportSecretsForServiceAccount = internalMutation({
     ),
     keys: exportKeysValidator,
     push: v.optional(pushAuditValidator),
+    consumer: v.optional(consumerInputValidator),
   },
   returns: v.object({
     secrets: v.array(
@@ -1098,6 +1113,7 @@ export const _exportSecretsForServiceAccount = internalMutation({
       scopes?: Array<"client" | "server" | "shared">;
       keys?: string[];
       push?: PushAudit;
+      consumer?: ConsumerInput;
     },
   ): Promise<ServiceAccountExportResult> => {
     const audit = buildExportAudit(args.push);
@@ -1179,6 +1195,17 @@ export const _exportSecretsForServiceAccount = internalMutation({
         ...audit.metadata,
       },
     });
+    const serviceAccountId = ctx.db.normalizeId("serviceAccount", args.serviceAccountId);
+    if (serviceAccountId) {
+      await recordUse(ctx, {
+        project,
+        environmentId,
+        secrets: filteredSecrets,
+        credential: { type: "serviceAccount", serviceAccountId },
+        consumer: args.consumer,
+        push: args.push,
+      });
+    }
 
     return {
       secrets: filteredSecrets.map((s) => ({
@@ -1208,6 +1235,7 @@ export const exportSecrets = protectedMutation({
     ),
     keys: exportKeysValidator,
     push: v.optional(pushAuditValidator),
+    consumer: v.optional(consumerInputValidator),
     authorizationId: v.optional(v.string()),
   },
   handler: async (ctx: ProtectedMutationCtx, args): Promise<ExportSecretsResult> => {

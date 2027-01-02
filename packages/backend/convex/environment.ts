@@ -708,6 +708,13 @@ export const _deleteEnvironmentById = internalMutation({
       .collect();
     for (const publication of publications) await ctx.db.delete(publication._id);
 
+    // The rows per day stay until they expire, because there can be many.
+    const used = await ctx.db
+      .query("consumerKeys")
+      .withIndex("by_environment", (q) => q.eq("environmentId", args.environmentId))
+      .collect();
+    for (const entry of used) await ctx.db.delete(entry._id);
+
     await ctx.db.delete(args.environmentId);
   },
 });

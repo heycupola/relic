@@ -78,6 +78,8 @@ export interface ActionLog {
     resetWith?: string;
     deviceName?: string;
     passkeyName?: string;
+    appName?: string;
+    usageRecording?: boolean;
   };
 }
 
@@ -480,6 +482,31 @@ export function describe(
         text: t("dashboard.activity.deviceUnlocked"),
         detail: m.deviceName,
         icon: MonitorSmartphone,
+        category: "access",
+      };
+    case "app.retired":
+      return {
+        text: t("dashboard.activity.appRetired"),
+        detail: m.appName,
+        icon: Archive,
+        isRemoval: true,
+        category: "access",
+      };
+    case "app.state_confirmed":
+      return {
+        text: t("dashboard.activity.appStateConfirmed"),
+        detail: m.appName,
+        icon: Check,
+        category: "access",
+      };
+    case "usage.recording_changed":
+      return {
+        text: t(
+          m.usageRecording
+            ? "dashboard.activity.usageRecordingOn"
+            : "dashboard.activity.usageRecordingOff",
+        ),
+        icon: History,
         category: "access",
       };
     case "account.deleted":

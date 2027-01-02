@@ -46,7 +46,11 @@ describe("allowlist exports", () => {
       keys: undefined,
     });
 
-    expect(sentBody(fetchSpy)).toEqual({ projectId: "p1", environmentName: "production" });
+    expect(sentBody(fetchSpy)).toEqual({
+      projectId: "p1",
+      environmentName: "production",
+      consumer: expect.objectContaining({ kind: expect.any(String) }),
+    });
     expect(result.count).toBe(2);
   });
 

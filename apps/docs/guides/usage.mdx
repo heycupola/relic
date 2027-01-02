@@ -1,0 +1,104 @@
+---
+title: "See which apps use a key, and retire an app"
+sidebarTitle: "Usage"
+description: Find out which apps read which keys, which keys nobody reads, and what to rotate when you shut an app down.
+---
+
+Relic records which apps read which keys, per day. With the record you can see who breaks when you rotate a key, find keys that nobody needs, and take every key away from an app that you shut down.
+
+This needs Relic CLI 0.21.0 or later. Older versions are recorded too, but under the account alone, and not for every run.
+
+## See who uses what
+
+```bash
+relic usage
+```
+
+Sample data:
+
+```text
+APP              WHERE                                      STATE   LAST READ  KEYS
+heycupola/fono   cans-macbook, CI                           active  1h ago        6
+heycupola/yep    cans-macbook                               quiet?  42d ago       3
+```
+
+| Question                                 | Command                              |
+| ---------------------------------------- | ------------------------------------ |
+| Who uses this key?                       | `relic usage key STRIPE_SECRET_KEY`  |
+| What does this app use?                  | `relic usage app heycupola/fono`     |
+| Which keys did nobody read for 60 days?  | `relic usage unread`                 |
+| Which apps read nothing for 30 days?     | `relic usage quiet`                  |
+
+Add `--json` to any of them. The dashboard shows the same under **Usage** in a project, and the terminal app with `w`.
+
+An app is a repository. Its places are the computers, CI, and coding agents that read keys for it. Service accounts outside CI, Kubernetes, Terraform, previews, API keys, temporary access, and deploy platforms are listed by themselves.
+
+## What Relic records
+
+For each place and day, Relic records the names of the keys that it was given, and:
+
+- The repository as `owner/name`, from the address of `origin`. Without one, the name of the folder that holds `relic.toml`.
+- The name of the computer and a random ID of the Relic installation.
+- The Relic account or the service account, and for `relic push` the platform and its project.
+
+It never records values, commands, arguments, paths, or output. The names are stored in plaintext, and everyone with access to the project can see them.
+
+"Given" is not the same as "used": `relic run` gives a command every key of the environment, folder, or [profile](/guides/profiles) that you select. A narrow profile makes the record more exact.
+
+`relic secrets get`, `relic check`, and `relic guard` don't count, because a person who looks at a key is not an app that needs it. Runs from the local cache are reported once per day. A run that can't reach Relic is reported the next time the app runs online that day, or not at all.
+
+Days are deleted after 90 days. The day on which an app last read each key stays until 400 days after its last read of any key, 30 for a preview. A deploy platform stays until you retire it.
+
+## Turn recording off
+
+Recording is on by default. An organization's owners and admins can turn it off for all of its projects. For personal projects, the owner can.
+
+```bash
+relic usage recording off
+relic usage recording off --delete-records
+```
+
+The server decides, so this also stops the record of older CLI versions. `--delete-records` also deletes what was recorded.
+
+## Active, quiet, and retired
+
+| State     | Meaning                                                  |
+| --------- | -------------------------------------------------------- |
+| `active`  | The app read a key in the last 30 days                   |
+| `quiet?`  | It read nothing for 30 days. Nobody has confirmed it yet |
+| `quiet`   | Someone confirmed that it is not in use                  |
+| `retired` | Someone retired it                                       |
+
+Relic only suggests. An app that runs once a quarter looks quiet, so a person decides:
+
+```bash
+relic usage confirm heycupola/yep active
+relic usage confirm heycupola/yep quiet
+```
+
+A new read makes a quiet app active again. A retired app that reads a key shows as `retired, still reads`. A deploy platform never turns quiet, because it keeps its copy of the keys.
+
+## Retire an app
+
+See what would happen first:
+
+```bash
+relic usage retire heycupola/yep --dry-run
+relic usage retire heycupola/yep
+```
+
+The project's owner and organization admins can retire an app. Relic then:
+
+1. Revokes the service accounts that only this app used, and deletes its previews. An account that another app also uses stays, unless you add `--include-shared`.
+2. Lists the keys that only this app read, and goes through them one by one: where to delete the key at its provider, and the command that removes or replaces it in Relic.
+3. Lists the keys that another app read in the last 60 days, with the app. Retiring doesn't change these.
+
+Run the same command again to go on with the keys that are left.
+
+<Warning>
+  A key works until you delete it at its provider. Relic can't do that for you, and it can't take back values that were already read, `.env` files, copies on a deploy platform, or a [database lease](/guides/coding-agents#database-leases) that is still running. People keep their access to the project.
+</Warning>
+
+Before you delete a key, check the notes under the plan. They say when the record is too short, when recording is off, and when an older Relic version also reads the project. In each case another user of the key can be missing. A key that was copied out of Relic is never in the record.
+
+The commands `relic usage confirm`, `relic usage retire`, and `relic usage recording` are refused when a [coding agent](/guides/coding-agents#commands-that-need-you) runs them.

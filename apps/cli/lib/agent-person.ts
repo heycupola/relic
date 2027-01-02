@@ -1,6 +1,6 @@
 /**
  * Relic commands that only a person may run: each turns the key on this device into something that
- * works elsewhere, or locks the person out. They ask for a terminal, and an agent can imitate one,
+ * works elsewhere, locks the person out, or records a person's word on an app. They ask for a terminal, and an agent can imitate one,
  * so the guard refuses them by name.
  */
 const PERSON_COMMANDS: readonly (readonly string[])[] = [
@@ -10,6 +10,9 @@ const PERSON_COMMANDS: readonly (readonly string[])[] = [
   ["password", "reset"],
   ["device", "approve"],
   ["unlock", "--device"],
+  ["usage", "confirm"],
+  ["usage", "retire"],
+  ["usage", "recording"],
 ];
 
 /** Programs that run a line of text, mostly in a terminal of their own. */

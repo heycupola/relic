@@ -11,6 +11,7 @@ import recovery from "./en/recovery.json";
 import settings from "./en/settings.json";
 import team from "./en/team.json";
 import unlockDevice from "./en/unlock-device.json";
+import usage from "./en/usage.json";
 import vault from "./en/vault.json";
 import { catalogFolder, DEFAULT_LOCALE, type Locale } from "./locales";
 
@@ -28,6 +29,7 @@ export const englishMessages = {
   ...settings,
   ...team,
   ...unlockDevice,
+  ...usage,
   ...vault,
 };
 
@@ -48,6 +50,7 @@ const CATALOGS = [
   "settings",
   "team",
   "unlock-device",
+  "usage",
   "vault",
 ] as const;
 

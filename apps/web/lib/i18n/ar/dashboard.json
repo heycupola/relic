@@ -159,5 +159,9 @@
   "dashboard.activity.agentRefused": "منع Relic تشغيل الوكيل",
   "dashboard.activity.agentNotApproved": "لم تتم الموافقة على تشغيل الوكيل",
   "dashboard.activity.agentFinished": "انتهى تشغيل الوكيل برمز الخروج {code}",
-  "dashboard.activity.agentStopped": "لم يكتمل تشغيل الوكيل"
+  "dashboard.activity.agentStopped": "لم يكتمل تشغيل الوكيل",
+  "dashboard.activity.appRetired": "تم إيقاف تطبيق",
+  "dashboard.activity.appStateConfirmed": "تم تأكيد حالة تطبيق",
+  "dashboard.activity.usageRecordingOn": "تم تشغيل تسجيل الاستخدام",
+  "dashboard.activity.usageRecordingOff": "تم إيقاف تسجيل الاستخدام"
 }

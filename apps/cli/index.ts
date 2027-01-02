@@ -63,6 +63,7 @@ import {
 } from "./commands/telemetry";
 import { registerThemeCommand } from "./commands/theme";
 import { registerTimelineCommands } from "./commands/timeline";
+import { registerUsageCommands } from "./commands/usage";
 import { registerUnlockCommand } from "./commands/unlock";
 import upgrade from "./commands/upgrade";
 import { registerVaultCommands } from "./commands/vault";
@@ -156,6 +157,7 @@ const COMMAND_GROUPS = [
       "timeline",
       "rotation",
       "rotate",
+      "usage",
     ],
   },
   {
@@ -244,6 +246,7 @@ program
   .action((options: ProjectsOptions) => projects(options));
 program.command("init").description("Initialize Relic for the current project").action(init);
 registerProfileCommands(program);
+registerUsageCommands(program);
 registerProjectCommands(program);
 registerEnvironmentCommands(program);
 registerFolderCommands(program);

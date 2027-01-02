@@ -12,6 +12,9 @@ const COMMANDS = [
   "relic password change",
   "relic device approve",
   "relic unlock --device",
+  "relic usage confirm",
+  "relic usage retire",
+  "relic usage recording",
 ];
 
 /** Ways to run a line, most of them with a terminal that no person looks at. */
@@ -88,6 +91,9 @@ describe("commands that a person has to run", () => {
     "relic recovery create --help",
     "relic password unlock",
     "relic device list --json",
+    "relic usage --json",
+    "relic usage key STRIPE_SECRET_KEY",
+    "relic usage app fono",
     "relic device deny abc",
     "relic unlock",
     "relic --version",

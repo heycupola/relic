@@ -23,6 +23,7 @@ import type { WrappedPrivateKey } from "@repo/crypto/unlock";
 import { createLogger, trackError } from "@repo/logger";
 import { ConvexHttpClient } from "convex/browser";
 import type { AgentRunList } from "./utils/agentRuns";
+import type { ProjectUsage } from "./utils/usage";
 import type {
   ApiSharedProjectResponse,
   ApiShareResponse,
@@ -710,6 +711,12 @@ export class ProtectedApi implements RecoveryBackend {
         projectId: toId<"project">(projectId),
         limit,
       }),
+    );
+  }
+
+  async getProjectUsage(projectId: string): Promise<ProjectUsage> {
+    return await this.withAuth(() =>
+      this.client.query(api.usage.getProjectUsage, { projectId: toId<"project">(projectId) }),
     );
   }
 

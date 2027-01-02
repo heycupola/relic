@@ -1543,6 +1543,7 @@ describe("secrets set, get, and delete", () => {
       expect(calls.exportSecrets).toHaveLength(1);
       expect(calls.exportSecrets[0]).toEqual({
         projectId: "proj_1",
+        reader: "inspect",
         environmentId: "env_dev",
         folderId: undefined,
         keys: ["STRIPE_KEY"],
@@ -1585,6 +1586,7 @@ describe("secrets set, get, and delete", () => {
       expect(calls.exportSecrets).toEqual([
         {
           projectId: "proj_1",
+          reader: "inspect",
           environmentId: "env_dev",
           folderId: "fld_db",
           keys: ["STRIPE_KEY"],
@@ -1623,6 +1625,7 @@ describe("secrets set, get, and delete", () => {
         expect(calls.exportSecrets).toHaveLength(1);
         expect(calls.exportSecrets[0]).toStrictEqual({
           projectId: "proj_1",
+          reader: "inspect",
           environmentId: "env_dev",
           folderId: "fld_db",
           keys: ["STRIPE_KEY"],
