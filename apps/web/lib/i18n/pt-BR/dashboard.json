@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "Um agente pediu para executar um comando",
   "dashboard.activity.agentApproved": "Execução do agente aprovada",
   "dashboard.activity.agentAllowed": "Execução do agente permitida sem perguntar",
+  "dashboard.activity.agentPass": "Execução do agente coberta por um passe de tarefa",
   "dashboard.activity.agentDeclined": "Execução do agente recusada",
   "dashboard.activity.agentRefused": "Execução do agente bloqueada pelo Relic",
   "dashboard.activity.agentNotApproved": "Execução do agente não aprovada",

@@ -8,6 +8,8 @@ public enum ApprovalProtocol {
     /// Requests with a lease or an output setting. An app that doesn't know it closes the connection, so
     /// nobody approves a setting they did not see. Version 2 is a consent.
     public static let settingsVersion = 3
+    /// A job pass: one approval for several runs.
+    public static let passVersion = 4
     public static let redactedTail = "redacted-tail"
     public static let directoryName = "desktop"
     public static let socketName = "approval.sock"
@@ -87,8 +89,7 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
         self.timeoutMs = timeoutMs
     }
 
-    /// Rejects anything that would not fit on screen or is structurally impossible.
-    public func validated() throws -> ApprovalPromptRequest {
+    static func checkCommand(_ command: [String]) throws {
         guard !command.isEmpty, command.count <= ApprovalProtocol.maxCommandArguments else {
             throw ApprovalProtocolError.invalidRequest("command")
         }
@@ -102,6 +103,27 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
         guard commandCharacters <= ApprovalProtocol.maxCommandCharacters else {
             throw ApprovalProtocolError.invalidRequest("command")
         }
+    }
+
+    static func checkKeyNames(_ names: [String], _ field: String) throws {
+        guard names.count <= ApprovalProtocol.maxKeyNames else {
+            throw ApprovalProtocolError.invalidRequest(field)
+        }
+        var keyCharacters = 0
+        for name in names {
+            guard !name.isEmpty, name.count <= ApprovalProtocol.maxKeyNameLength else {
+                throw ApprovalProtocolError.invalidRequest(field)
+            }
+            keyCharacters += name.count
+        }
+        guard keyCharacters <= ApprovalProtocol.maxKeyNameCharacters else {
+            throw ApprovalProtocolError.invalidRequest(field)
+        }
+    }
+
+    /// Rejects anything that would not fit on screen or is structurally impossible.
+    public func validated() throws -> ApprovalPromptRequest {
+        try Self.checkCommand(command)
         guard cwd.hasPrefix("/"), cwd.count <= 4_096 else {
             throw ApprovalProtocolError.invalidRequest("cwd")
         }
@@ -124,20 +146,7 @@ public struct ApprovalPromptRequest: Codable, Equatable, Sendable {
             throw ApprovalProtocolError.invalidRequest("timeoutSeconds")
         }
         for (names, field) in [(keyNames, "keyNames"), (keys, "keys")] {
-            guard let names else { continue }
-            guard names.count <= ApprovalProtocol.maxKeyNames else {
-                throw ApprovalProtocolError.invalidRequest(field)
-            }
-            var keyCharacters = 0
-            for name in names {
-                guard !name.isEmpty, name.count <= ApprovalProtocol.maxKeyNameLength else {
-                    throw ApprovalProtocolError.invalidRequest(field)
-                }
-                keyCharacters += name.count
-            }
-            guard keyCharacters <= ApprovalProtocol.maxKeyNameCharacters else {
-                throw ApprovalProtocolError.invalidRequest(field)
-            }
+            if let names { try Self.checkKeyNames(names, field) }
         }
         if let lease, !Self.isDuration(lease) {
             throw ApprovalProtocolError.invalidRequest("lease")
@@ -187,7 +196,13 @@ public enum ApprovalProtocolError: Error, Equatable, Sendable {
     case wrongToken
 }
 
-public struct ApprovalWireRequest: Codable, Equatable, Sendable {
+/// A message that a person answers in the approval window.
+protocol ApprovalWire: Decodable {
+    var v: Int { get }
+    var id: String { get }
+}
+
+public struct ApprovalWireRequest: Codable, Equatable, Sendable, ApprovalWire {
     public let v: Int
     public let type: String
     public let id: String
@@ -352,21 +367,57 @@ public enum ApprovalDisplay {
         if let keys = request.keys, keys != request.keyNames {
             rows.append(RunRow(label: "Only these keys", text: keyNamesText(keys)))
         }
-        if let lease = request.lease {
-            rows.append(RunRow(
-                label: "Database lease",
-                text: "\(lease). The PostgreSQL URL is replaced by a temporary role that is dropped when the command ends."
-            ))
-        }
+        if let lease = request.lease { rows.append(leaseRow(lease)) }
         if request.output != nil {
-            rows.append(RunRow(
-                label: "MCP result",
-                text: "If the command fails, the agent gets the last 40 lines of its output. Relic removes the secret values it knows, but can miss a changed one."
-            ))
+            rows.append(tailRow)
         } else if request.keys != nil {
-            rows.append(RunRow(label: "MCP result", text: "Exit status only. Command output is discarded."))
+            rows.append(statusRow)
         }
         return rows
+    }
+
+    private static func leaseRow(_ lease: String) -> RunRow {
+        RunRow(
+            label: "Database lease",
+            text: "\(lease). The PostgreSQL URL is replaced by a temporary role that is dropped when the command ends."
+        )
+    }
+
+    private static let tailRow = RunRow(
+        label: "MCP result",
+        text: "If the command fails, the agent gets the last 40 lines of its output. Relic removes the secret values it knows, but can miss a changed one."
+    )
+    private static let statusRow = RunRow(label: "MCP result", text: "Exit status only. Command output is discarded.")
+
+    /// What one command of a job pass gets, as the terminal says it (`formatPassRequest` in approval.ts).
+    public static func passRows(_ command: PassCommand, reviewed: Bool) -> [RunRow] {
+        var rows = [
+            RunRow(label: "Environment", text: quote(command.environment)),
+            RunRow(label: "Key names", text: keyNamesText(command.keys)),
+        ]
+        if let lease = command.lease { rows.append(leaseRow(lease)) }
+        if command.output != nil {
+            rows.append(tailRow)
+        } else if reviewed {
+            rows.append(statusRow)
+        } else {
+            rows.append(RunRow(
+                label: "MCP result",
+                text: "All output. Relic removes the secret values it knows, but can miss a changed one."
+            ))
+        }
+        return rows
+    }
+
+    /// "1 h 30 min", as `formatPassMinutes` in approval.ts.
+    public static func minutesText(_ minutes: Int) -> String {
+        let parts = [minutes >= 60 ? "\(minutes / 60) h" : nil, minutes % 60 > 0 ? "\(minutes % 60) min" : nil]
+        return parts.compactMap { $0 }.joined(separator: " ")
+    }
+
+    public static func hasEscapedCharacters(in pass: PassPromptRequest) -> Bool {
+        ([pass.cwd, pass.projectId] + pass.commands.flatMap { $0.command + $0.keys + [$0.environment] })
+            .contains(where: hasEscapedCharacters)
     }
 
     /// Whether anything in the request shows with an escape.

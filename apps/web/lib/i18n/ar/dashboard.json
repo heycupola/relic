@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "طلب وكيل تشغيل أمر",
   "dashboard.activity.agentApproved": "تمت الموافقة على تشغيل الوكيل",
   "dashboard.activity.agentAllowed": "سُمح بتشغيل الوكيل دون سؤال",
+  "dashboard.activity.agentPass": "تشغيل الوكيل مشمول بتصريح مهمة",
   "dashboard.activity.agentDeclined": "رُفض تشغيل الوكيل",
   "dashboard.activity.agentRefused": "منع Relic تشغيل الوكيل",
   "dashboard.activity.agentNotApproved": "لم تتم الموافقة على تشغيل الوكيل",

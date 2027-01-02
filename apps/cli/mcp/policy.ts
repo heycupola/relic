@@ -438,6 +438,12 @@ export async function resolveAgentPolicyFile(
   return resolveAgentPolicyRequest(config, request);
 }
 
+/** The policy of the nearest relic.toml, without rules when there is none. Throws when it is broken. */
+export async function loadAgentPolicy(cwd?: string): Promise<AgentPolicy> {
+  const found = await findConfigStrict(cwd);
+  return found ? parseAgentPolicy(found.config) : { projectId: null, rules: [] };
+}
+
 /** The settings of a reviewed run from the nearest relic.toml. Throws when the file is broken. */
 export async function resolveReviewedFile(
   request: Parameters<typeof resolveReviewedSettings>[1],

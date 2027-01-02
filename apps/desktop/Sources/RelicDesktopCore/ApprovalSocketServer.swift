@@ -3,11 +3,11 @@ import Foundation
 
 public struct IncomingApproval: Equatable, Sendable {
     public let id: String
-    public let request: ApprovalPromptRequest
+    public let subject: ApprovalSubject
 
-    public init(id: String, request: ApprovalPromptRequest) {
+    public init(id: String, subject: ApprovalSubject) {
         self.id = id
-        self.request = request
+        self.subject = subject
     }
 }
 
@@ -438,7 +438,9 @@ public final class ApprovalSocketServer: @unchecked Sendable {
         else { return }
         switch (head.v, head.type) {
         case (ApprovalProtocol.version, "approval"), (ApprovalProtocol.settingsVersion, "approval"):
-            answerApproval(fd, line)
+            answerApproval(fd, line, as: ApprovalWireRequest.self) { .run(try $0.validated(token: $1)) }
+        case (ApprovalProtocol.passVersion, PassWireRequest.type):
+            answerApproval(fd, line, as: PassWireRequest.self) { .pass(try $0.validated(token: $1)) }
         case (ConsentProtocol.version, ConsentProtocol.requestType): answerConsent(fd, line)
         default: return
         }
@@ -449,16 +451,21 @@ public final class ApprovalSocketServer: @unchecked Sendable {
         let type: String
     }
 
-    private func answerApproval(_ fd: Int32, _ line: Data) {
+    private func answerApproval<Wire: ApprovalWire>(
+        _ fd: Int32,
+        _ line: Data,
+        as type: Wire.Type,
+        validate: (Wire, String) throws -> ApprovalSubject
+    ) {
         // The limit includes the line's end.
         guard line.count < ApprovalProtocol.maxMessageBytes,
-              let wire = try? JSONDecoder().decode(ApprovalWireRequest.self, from: line),
+              let wire = try? JSONDecoder().decode(type, from: line),
               let expectedToken = currentToken
         else { return }
 
-        let request: ApprovalPromptRequest
+        let subject: ApprovalSubject
         do {
-            request = try wire.validated(token: expectedToken)
+            subject = try validate(wire, expectedToken)
         } catch ApprovalProtocolError.wrongToken {
             // Do not give a caller without the token any response at all.
             return
@@ -468,10 +475,10 @@ public final class ApprovalSocketServer: @unchecked Sendable {
         }
 
         let responder = ApprovalResponder()
-        let incoming = IncomingApproval(id: wire.id, request: request)
+        let incoming = IncomingApproval(id: wire.id, subject: subject)
         handler(incoming, responder)
 
-        let deadline = Date().addingTimeInterval(min(request.timeoutInterval, 600) + 0.5)
+        let deadline = Date().addingTimeInterval(min(subject.timeoutInterval, 600) + 0.5)
         var decision: ApprovalDecision?
         while true {
             if responder.wait(timeout: 0.1) {

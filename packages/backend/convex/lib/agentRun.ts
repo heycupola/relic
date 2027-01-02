@@ -8,6 +8,8 @@ export const agentApprovalValidator = v.union(
   v.literal("asked"),
   // The person allowed the same request earlier in this session.
   v.literal("session"),
+  // The person approved a job pass earlier, and it covers this request.
+  v.literal("pass"),
   // The person started the MCP server without approval.
   v.literal("off"),
 );

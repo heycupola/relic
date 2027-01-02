@@ -16,7 +16,7 @@ relic mcp --mode review -e development -f api
 ```
 
 - `check` exposes only `check-keys`. It can't run commands or list your account, projects, or other keys.
-- `review` exposes `check-keys` and a restricted `run-with-secrets`. It requires a fresh local decision for every run.
+- `review` exposes `check-keys`, a restricted `run-with-secrets`, and the [job pass](#job-passes) tools. It requires a fresh local decision for every run, unless a pass that you approved covers it.
 
 The server reads the nearest `relic.toml` at startup. Without one, review mode doesn't start. Check mode starts, and `check-keys` returns a tool error with the next step: run `relic scan --agents`, then `relic init`, and restart the server. `-e, --environment` defaults to `development`. `-f, --folder` selects a folder instead of the environment root. The agent can't change these settings through a tool call. Restart the server to change targets.
 
@@ -185,6 +185,31 @@ Both fields need Relic CLI 0.20.0 or later. An older CLI refuses the whole polic
 The approval prompt shows both settings. With `--approval off` there is no prompt, and the settings still apply. A result with `"leaseDropped": false` means that the temporary role is still there. It can't sign in after its lease ends.
 
 Relic Desktop shows the settings from the version that supports them. With an older app, the request goes to the macOS system dialog instead.
+
+## Job passes
+
+With a [job pass](/guides/coding-agents#approve-a-whole-job), one approval covers several runs of commands in the agent policy. The tools are there in review mode, and in the original tool set unless approval is off. They need Relic CLI 0.22.0 or later and a local login.
+
+### `request-pass`
+
+| Parameter     | Required | Description                                                                 |
+| ------------- | -------- | --------------------------------------------------------------------------- |
+| `commands`    | Yes      | 1 to 10 objects with `command`, the exact argument list of a policy entry, and optionally `keys`, the names as in the entry (`KEY` or `folder/KEY`). The default is all keys of the entry |
+| `minutes`     | Yes      | 1 to 480                                                                    |
+| `runs`        | Yes      | 1 to 200, for all commands together                                         |
+| `endsOnSleep` | No       | End the pass when the computer sleeps (default: `true`)                     |
+
+A request that is wider than the policy is refused before anyone is asked. In review mode, the commands must use the environment that the server was started with. A server has one pass at a time. The approved pass is the same answer as from `get-pass`.
+
+### `get-pass` and `end-pass`
+
+`get-pass` returns the commands, `endsAt` and `runsLeft` of the active pass, or `{"active": false}` with the reason as `endedBy`: `time`, `runs`, `ended`, `agent`, `sleep`, or `closed`. `end-pass` ends the pass and stops its commands.
+
+### Runs under a pass
+
+A run that the pass covers returns `pass` with the runs that are left. When the pass ends during a run, Relic stops the command, and the result has `passEnded` with the reason. A run counts as soon as it starts, also when it fails.
+
+The pass is only in the memory of the MCP server that asked for it. Another server, a file, or a changed `relic.toml` can't create or widen one. Files in `agent-passes` in the config directory show active passes to `relic agent passes`, and only an end can be requested there.
 
 ## Agent record
 

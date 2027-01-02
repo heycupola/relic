@@ -1,10 +1,13 @@
-import { closeSync, existsSync, openSync } from "node:fs";
+import { spawnSync } from "node:child_process";
+import { closeSync, existsSync, openSync, writeSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { isatty, ReadStream, WriteStream } from "node:tty";
+import { confirmPresence, type Presence } from "@repo/auth";
 import { isDesktopApprovalAvailable } from "../lib/desktop-socket";
 import { PromptBusyError, PromptUnavailableError } from "./approval-errors";
 import { leaseDuration } from "../lib/db-lease";
 import { createDesktopApprovalPrompt } from "./desktop-approval";
+import type { PassEntry, PassTerms } from "./job-pass";
 import { AGENT_OUTPUTS, type AgentOutput } from "./policy";
 import { TAIL_LINES } from "./run-command";
 
@@ -58,6 +61,8 @@ export interface PromptInput {
   signal: AbortSignal;
   /** Structured snapshot for prompts that render the fields themselves. */
   request?: Readonly<ApprovalRequest>;
+  /** Set instead of `request` when the agent asks for a job pass. */
+  pass?: PassTerms;
   sessionTtlMs?: number;
 }
 
@@ -91,6 +96,10 @@ const REFUSAL_MESSAGES: Record<ApprovalRefusal, string> = {
   invalid: "The request cannot be shown to the operator in full.",
   cancelled: "The request was cancelled before it was approved.",
 };
+
+const PASS_UNAVAILABLE =
+  "A job pass needs a prompt that can check who approves it: Relic Desktop, a macOS dialog, or a terminal on a " +
+  "computer where you have a login password. Request each run on its own instead.";
 
 function refuse(reason: ApprovalRefusal, detail?: string): ApprovalResult {
   const base = detail ?? REFUSAL_MESSAGES[reason];
@@ -322,6 +331,54 @@ export function formatApprovalRequest(
   return lines.join("\n");
 }
 
+function describePassEntry(entry: PassEntry, reviewed: boolean): string[] {
+  return [
+    ...entry.command.map((arg, i) => `  [${i}] ${quoteForDisplay(arg)}`),
+    `  Environment: ${quoteForDisplay(entry.environment)}`,
+    `  Key names: ${entry.keys.map(quoteForDisplay).join(", ")}`,
+    ...(entry.lease ? [`  Database lease: ${describeLease(entry.lease)}`] : []),
+    `  MCP result: ${describeOutput({ output: entry.output, keys: reviewed ? entry.keys : undefined })}`,
+  ];
+}
+
+export function formatPassMinutes(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  return [hours && `${hours} h`, rest && `${rest} min`].filter(Boolean).join(" ");
+}
+
+/** Every command of a job pass and every limit. Nothing is shortened. */
+export function formatPassRequest(terms: PassTerms): string {
+  const { entries, runs } = terms;
+  const values = [
+    terms.cwd,
+    terms.projectId,
+    ...entries.flatMap((entry) => [...entry.command, ...entry.keys, entry.environment]),
+  ];
+  return [
+    "An AI agent asked for a job pass. While the pass is active, it can run the",
+    `command${entries.length === 1 ? "" : "s"} below with decrypted secrets and without asking you again.`,
+    "",
+    `Ends after: ${formatPassMinutes(terms.minutes)}`,
+    `Runs: ${runs} in total`,
+    `When this computer sleeps: ${terms.endsOnSleep ? "the pass ends" : "THE PASS STAYS ACTIVE"}`,
+    "",
+    ...entries.flatMap((entry, index) => [
+      `Command ${index + 1} of ${entries.length} (exact):`,
+      ...describePassEntry(entry, terms.reviewed),
+    ]),
+    "",
+    `Working directory: ${quoteForDisplay(terms.cwd)}`,
+    `Project ID: ${quoteForDisplay(terms.projectId)}`,
+    ...(values.some(hasEscapedCharacters)
+      ? ["", "WARNING: some values contain non-ASCII or invisible characters, shown as \\u{...}."]
+      : []),
+    "",
+    "The agent can change the scripts that these commands load while the pass is active.",
+    "End it at any time with `relic agent end`.",
+  ].join("\n");
+}
+
 export interface ApprovalGateOptions {
   mode: ApprovalMode;
   /** Defaults to {@link detectApprovalPrompt}. Null refuses every request. */
@@ -408,13 +465,43 @@ export class ApprovalGate {
       this.pending += 1;
       try {
         return await this.serialize(() =>
-          this.promptOnce(this.prompt!, text, key, signal, snapshot),
+          this.promptOnce(this.prompt!, text, key, signal, { request: snapshot }),
         );
       } finally {
         this.pending -= 1;
       }
     } catch {
       return refuse("failed");
+    }
+  }
+
+  /** Asks a person for a job pass. There is no mode and no cache that approves one without asking. */
+  async authorizePass(terms: PassTerms, signal?: AbortSignal): Promise<ApprovalResult> {
+    const refusePass = (reason: ApprovalRefusal, detail?: string): ApprovalResult => ({
+      approved: false,
+      reason,
+      message: `${detail ?? (reason === "unavailable" ? PASS_UNAVAILABLE : REFUSAL_MESSAGES[reason])} There is no job pass.`,
+    });
+    if (!this.enabled || !this.prompt) return refusePass("unavailable");
+    if (signal?.aborted) return refusePass("cancelled");
+    const text = formatPassRequest(terms);
+    if (text.length > MAX_PROMPT_CHARS) {
+      return refusePass(
+        "invalid",
+        "The pass is too long to show the operator in full. Ask for fewer commands.",
+      );
+    }
+    if (this.pending >= this.maxPending) return refusePass("busy");
+    this.pending += 1;
+    try {
+      const result = await this.serialize(() =>
+        this.promptOnce(this.prompt!, text, null, signal, { pass: terms }),
+      );
+      return result.approved ? result : refusePass(result.reason);
+    } catch {
+      return refusePass("failed");
+    } finally {
+      this.pending -= 1;
     }
   }
 
@@ -429,7 +516,7 @@ export class ApprovalGate {
     text: string,
     key: string | null,
     signal: AbortSignal | undefined,
-    snapshot: Readonly<ApprovalRequest>,
+    subject: Pick<PromptInput, "request" | "pass">,
   ): Promise<ApprovalResult> {
     if (signal?.aborted) return refuse("cancelled");
     if (key !== null && this.isFresh(key)) return { approved: true, reused: true };
@@ -455,7 +542,7 @@ export class ApprovalGate {
           allowSession,
           timeoutMs: this.timeoutMs,
           signal: controller.signal,
-          request: snapshot,
+          ...subject,
           sessionTtlMs: this.sessionTtlMs,
         }),
         deadline,
@@ -532,10 +619,11 @@ function run() {
   var input = JSON.parse($.NSString.alloc.initWithDataEncoding(data, $.NSUTF8StringEncoding).js);
   var app = Application.currentApplication();
   app.includeStandardAdditions = true;
-  var buttons = input.allowSession ? ["Deny", "Allow once", "Allow for session"] : ["Deny", "Allow once"];
+  var allow = input.pass ? "Approve pass" : "Allow once";
+  var buttons = input.allowSession ? ["Deny", "Allow once", "Allow for session"] : ["Deny", allow];
   try {
     var result = app.displayDialog(String(input.text), {
-      withTitle: "Relic: approve command with secrets?",
+      withTitle: input.pass ? "Relic: approve job pass?" : "Relic: approve command with secrets?",
       buttons: buttons,
       defaultButton: "Deny",
       cancelButton: "Deny",
@@ -543,7 +631,7 @@ function run() {
       givingUpAfter: Number(input.seconds)
     });
     if (result.gaveUp) return "TIMEOUT";
-    if (result.buttonReturned === "Allow once") return "ALLOW_ONCE";
+    if (result.buttonReturned === allow) return "ALLOW_ONCE";
     if (input.allowSession && result.buttonReturned === "Allow for session") return "ALLOW_SESSION";
     return "DENY";
   } catch (e) {
@@ -601,10 +689,11 @@ const runOsascript: DialogRunner = async (argv, stdin, signal) => {
 export function createMacOsPrompt(run: DialogRunner = runOsascript): ApprovalPrompt {
   return {
     kind: "macOS dialog",
-    async ask({ text, allowSession, timeoutMs, signal }) {
+    async ask({ text, allowSession, timeoutMs, signal, pass }) {
       const payload = JSON.stringify({
         text,
         allowSession,
+        ...(pass && { pass: true }),
         seconds: Math.max(1, Math.ceil(timeoutMs / 1000)),
       });
       const result = await run(
@@ -661,12 +750,54 @@ export function isTerminalAvailable(open: () => TerminalIo = openControllingTerm
   }
 }
 
+const PRESENCE_TIMEOUT_MS = 60_000;
+
+/** The login password check of `confirmPresence`, on the controlling terminal and not on stdin. */
+export function confirmPresenceAtTerminal(): Presence {
+  let readFd: number | undefined;
+  let writeFd: number | undefined;
+  try {
+    readFd = openSync("/dev/tty", "r");
+    writeFd = openSync("/dev/tty", "w");
+    const stdio = [readFd, writeFd, writeFd];
+    return confirmPresence({
+      run: (command, args) =>
+        spawnSync(command, args, { stdio, cwd: "/", timeout: PRESENCE_TIMEOUT_MS }).status,
+      say: (text) => void writeSync(stdio[1]!, text),
+    });
+  } catch {
+    return "unavailable";
+  } finally {
+    if (readFd !== undefined) closeSync(readFd);
+    if (writeFd !== undefined) closeSync(writeFd);
+  }
+}
+
+/**
+ * A terminal is no proof of a person, because an agent can imitate one. One approval of a pass
+ * allows many runs, so the system also has to check the login password.
+ */
 export function createTerminalPrompt(
   open: () => TerminalIo = openControllingTerminal,
+  confirm: () => Presence = confirmPresenceAtTerminal,
 ): ApprovalPrompt {
+  const askOnce = createTerminalQuestion(open);
+  return {
+    kind: askOnce.kind,
+    async ask(input) {
+      const answer = await askOnce.ask(input);
+      if (!input.pass || answer !== "allow-once" || input.signal.aborted) return answer;
+      const presence = confirm();
+      if (presence === "unavailable") throw new PromptUnavailableError();
+      return presence === "confirmed" ? "allow-once" : "deny";
+    },
+  };
+}
+
+function createTerminalQuestion(open: () => TerminalIo): ApprovalPrompt {
   return {
     kind: "terminal",
-    ask({ text, allowSession, signal }) {
+    ask({ text, allowSession, signal, pass }) {
       const io = open();
       return new Promise<PromptAnswer>((resolve) => {
         let buffer = "";
@@ -701,9 +832,11 @@ export function createTerminalPrompt(
         io.input.on("data", onData);
         io.input.on("end", onEnd);
         io.input.on("error", onEnd);
-        const choices = allowSession
-          ? 'Type "allow" to run once, "session" to allow for this session; anything else denies: '
-          : 'Type "allow" to run once; anything else denies: ';
+        const choices = pass
+          ? 'Type "allow" to approve the pass; anything else denies: '
+          : allowSession
+            ? 'Type "allow" to run once, "session" to allow for this session; anything else denies: '
+            : 'Type "allow" to run once; anything else denies: ';
         io.output.write(`\n=== Relic MCP approval ===\n${text}\n\n${choices}`);
       });
     },

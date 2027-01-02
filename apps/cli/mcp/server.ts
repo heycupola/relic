@@ -54,12 +54,16 @@ import {
   DEFAULT_APPROVAL_MODE,
   parseApprovalMode,
 } from "./approval";
+import { type JobPasses, type PassClaim } from "./job-pass";
 import { listApprovalKeyNames } from "./key-names";
+import { createPasses, endPassWithProcess, registerPassTools } from "./pass-tools";
 import {
+  type AgentPolicy,
   type AgentPolicyRequest,
   type AgentPolicyResolution,
   type AgentPolicySelection,
   type AgentRunSettings,
+  loadAgentPolicy,
   resolveAgentPolicyFile,
   resolveReviewedFile,
   type resolveReviewedSettings,
@@ -142,9 +146,12 @@ export interface RunWithSecretsDeps {
   ) => Promise<string[] | null>;
   /** Where agent runs are recorded. Runs with a service token or an API key are not. */
   runStore?: AgentRunStore;
+  /** The job pass of this server. Absent where every run needs its own approval. */
+  passes?: JobPasses;
+  loadPolicy?: () => Promise<AgentPolicy>;
 }
 
-interface AgentDeps extends RunWithSecretsDeps {
+export interface AgentDeps extends RunWithSecretsDeps {
   listNames: (target: AgentTarget) => Promise<string[]>;
 }
 
@@ -165,6 +172,7 @@ const defaultRunDeps: AgentDeps = {
   resolveAgentPolicy: (request) => resolveAgentPolicyFile(request),
   resolveReviewed: (request) => resolveReviewedFile(request),
   createLease: createDatabaseLeaseFromUrl,
+  loadPolicy: () => loadAgentPolicy(),
   async fetchSecrets(source, projectId, options, given) {
     const selection: SecretFetchOptions = { ...given, reader: "agent" };
     if (source === "service-token") {
@@ -271,6 +279,7 @@ async function leaseDatabase(
   secrets: Record<string, string>,
   lease: string,
   deps: RunWithSecretsDeps,
+  maxTtlMs = Number.POSITIVE_INFINITY,
 ): Promise<{ lease: DatabaseLease; key: string }> {
   const keys = Object.keys(secrets).filter((key) => isPostgresUrl(secrets[key]!));
   const [key] = keys;
@@ -283,7 +292,24 @@ async function leaseDatabase(
   }
   const ttlMs = leaseDuration(lease);
   if (ttlMs === null || !deps.createLease) throw new DbLeaseError("Database leases are off.");
-  return { lease: await deps.createLease(secrets[key]!, ttlMs), key };
+  const ttl = Math.max(1_000, Math.min(ttlMs, maxTtlMs));
+  return { lease: await deps.createLease(secrets[key]!, ttl), key };
+}
+
+/** The job pass that covers this run, or null when the person has to approve it. */
+async function claimPass(
+  request: { command: string[]; environment: string; projectId: string; folder?: string },
+  keys: readonly string[] | undefined,
+  deps: RunWithSecretsDeps,
+): Promise<PassClaim | null> {
+  if (!deps.passes?.current() || !deps.loadPolicy) return null;
+  try {
+    const cwd = realpathSync(deps.cwd());
+    return await deps.passes.claim({ ...request, keys, cwd }, await deps.loadPolicy());
+  } catch {
+    // Without a policy that can be read, nothing is covered.
+    return null;
+  }
 }
 
 /**
@@ -300,6 +326,12 @@ export async function runWithSecrets(
   let record: AgentRunRecord | undefined;
   let approved = false;
   let lease: DatabaseLease | undefined;
+  let pass: PassClaim | null = null;
+  const isStopped = () => !!signal?.aborted || !!pass?.signal.aborted;
+  const stoppedText = () =>
+    pass?.signal.aborted
+      ? "The job pass ended. The command was not run."
+      : "Request cancelled. The command was not run.";
   const endLease = async (): Promise<boolean> => {
     const dropped = lease ? await lease.drop().catch(() => false) : true;
     lease = undefined;
@@ -363,7 +395,6 @@ export async function runWithSecrets(
     }
 
     const timeoutSeconds = args.timeoutSeconds ?? DEFAULT_TIMEOUT_SECONDS;
-    const settings = policy.settings ?? {};
     let command = args.command;
     let options: RunOptions = {
       environment: policy.environment,
@@ -390,19 +421,38 @@ export async function runWithSecrets(
       }
     }
 
+    if (gate.enabled && source === "session" && projectId) {
+      pass = await claimPass(
+        { command, environment: options.environment, projectId, folder: options.folder },
+        keys,
+        deps,
+      );
+    }
+    // What the person approved counts, not what relic.toml says by now.
+    const settings: AgentRunSettings = pass
+      ? {
+          ...(pass.entry.lease && { lease: pass.entry.lease }),
+          ...(pass.entry.output && { output: pass.entry.output }),
+        }
+      : (policy.settings ?? {});
+    const selection = pass && !keys ? pass.entry.selection : policy.selection;
+
     if (deps.runStore && source === "session" && projectId) {
       record = new AgentRunRecord(deps.runStore, {
         projectId,
         environment: options.environment,
         folder: options.folder,
         rule: policy.rule,
-        ...describeSelection(keys, policy.selection),
+        ...describeSelection(keys, selection),
       });
     }
 
     let cwd: string | undefined;
-    let approval: "asked" | "session" | "off" = "off";
-    if (gate.enabled) {
+    let approval: "asked" | "session" | "off" | "pass" = "off";
+    if (pass) {
+      cwd = realpathSync(deps.cwd());
+      approval = "pass";
+    } else if (gate.enabled) {
       if (source === "service-token" && args.projectId) {
         return errorText(
           "projectId is ignored when RELIC_SERVICE_TOKEN is set, so this request is ambiguous. " +
@@ -419,7 +469,7 @@ export async function runWithSecrets(
       }
 
       let keyNames: readonly string[] | null =
-        keys ?? (policy.selection ? policyKeyNames(policy.selection) : null);
+        keys ?? (selection ? policyKeyNames(selection) : null);
       if (!keyNames && deps.listKeyNames) {
         try {
           keyNames = await deps.listKeyNames(source, projectId, options);
@@ -455,25 +505,25 @@ export async function runWithSecrets(
       };
     }
 
-    if (signal?.aborted) {
+    if (isStopped()) {
       record?.add({ type: "denied", reason: "cancelled" });
-      return errorText("Request cancelled. The command was not run.");
+      return errorText(stoppedText());
     }
     record?.add({ type: "approved", approval });
     approved = true;
-    const secrets = policy.selection
-      ? await fetchPolicySecrets(policy.selection, source, projectId, options.environment, deps)
+    const secrets = selection
+      ? await fetchPolicySecrets(selection, source, projectId, options.environment, deps)
       : await deps.fetchSecrets(source, projectId, options, keys && { keys: new Set(keys) });
-    if (signal?.aborted) {
+    if (isStopped()) {
       record?.add({ type: "finished", started: false });
-      return errorText("Request cancelled. The command was not run.");
+      return errorText(stoppedText());
     }
 
     // The command gets the leased URL. Both URLs are removed from what the agent can see.
     let injected = secrets;
     let redacted = secrets;
     if (settings.lease) {
-      const created = await leaseDatabase(secrets, settings.lease, deps);
+      const created = await leaseDatabase(secrets, settings.lease, deps, pass?.remainingMs());
       lease = created.lease;
       if (lease.staleCleanupFailed) {
         ui.err.warn("Could not drop a temporary PostgreSQL role of an earlier run.");
@@ -484,10 +534,10 @@ export async function runWithSecrets(
         [`${created.key}\0lease`]: lease.url,
         [`${created.key}\0password`]: lease.password,
       };
-      if (signal?.aborted) {
+      if (isStopped()) {
         await endLease();
         record?.add({ type: "finished", started: false });
-        return errorText("Request cancelled. The command was not run.");
+        return errorText(stoppedText());
       }
     }
 
@@ -501,6 +551,7 @@ export async function runWithSecrets(
       secrets: redacted,
       timeoutMs: timeoutSeconds * 1000,
       ...(cwd ? { cwd } : {}),
+      ...(pass && { signal: pass.signal }),
     });
     record?.add({
       type: "finished",
@@ -517,6 +568,10 @@ export async function runWithSecrets(
       ...(result.signal ? { signal: result.signal } : {}),
       ...(result.timedOut ? { timedOut: true, timeoutSeconds } : {}),
       ...(!leaseDropped && { leaseDropped }),
+      ...(pass &&
+        (pass.endedBy()
+          ? { passEnded: pass.endedBy() }
+          : { pass: { id: pass.passId, runsLeft: pass.runsLeft() } })),
       ...(tail
         ? failed && { outputTail: { stdout: result.stdout, stderr: result.stderr } }
         : !keys && { stdout: result.stdout, stderr: result.stderr }),
@@ -533,6 +588,7 @@ export async function runWithSecrets(
     return failure("run command", err);
   } finally {
     await endLease();
+    pass?.done();
     await record?.flush();
   }
 }
@@ -597,12 +653,13 @@ function registerAgentTools(
   );
 
   if (target.mode !== "review") return;
+  registerPassTools(server, gate, deps, target);
 
   server.registerTool(
     "run-with-secrets",
     {
       description:
-        "Request a trusted command with exactly the named keys. The local operator must approve each run. Returns the exit status, and never the full output. When the operator allowed it for this command, a failed run also returns outputTail, the redacted end of its output. Stop on refusal.",
+        "Request a trusted command with exactly the named keys. The local operator must approve each run, unless an active job pass covers it. Returns the exit status, and never the full output. When the operator allowed it for this command, a failed run also returns outputTail, the redacted end of its output. Stop on refusal.",
       annotations: { readOnlyHint: false, destructiveHint: true },
       inputSchema: z.strictObject({
         keys: agentKeys,
@@ -628,6 +685,7 @@ function registerAgentTools(
 }
 
 export interface McpServerOptions {
+  passes?: JobPasses;
   runDeps?: Partial<AgentDeps>;
   loadConfig?: () => Promise<ConfigResult | null>;
   api?: () => ProtectedApi;
@@ -639,7 +697,11 @@ export function createMcpServer(
   target?: AgentTarget | UnlinkedTarget,
   options: McpServerOptions = {},
 ): McpServer {
-  const deps: AgentDeps = { ...defaultRunDeps, ...options.runDeps };
+  const deps: AgentDeps = {
+    ...defaultRunDeps,
+    passes: gate.enabled ? (options.passes ?? createPasses()) : undefined,
+    ...options.runDeps,
+  };
   const loadConfig = options.loadConfig ?? findConfig;
   const apiClient = options.api ?? getApi;
   const checkAuth = options.requireAuth ?? requireAuth;
@@ -875,7 +937,7 @@ export function createMcpServer(
         "Relic credentials (RELIC_* variables) are not passed to the command. " +
         `The command is killed after timeoutSeconds (default ${DEFAULT_TIMEOUT_SECONDS}s) and partial output is returned.` +
         (gate.enabled
-          ? " Each call needs approval from the local operator outside this conversation; " +
+          ? " Each call needs approval from the local operator outside this conversation, unless an active job pass covers it; " +
             "a denial, timeout or unavailable prompt returns an error and the command is not run."
           : ""),
       annotations: { readOnlyHint: false, destructiveHint: true },
@@ -904,6 +966,7 @@ export function createMcpServer(
     },
     async (args, extra) => runWithSecrets(args, gate, extra.signal, deps),
   );
+  registerPassTools(server, gate, deps);
 
   return server;
 }
@@ -920,7 +983,9 @@ export function resolveApprovalMode(
 export async function startMcpServer(options: McpOptions = {}): Promise<void> {
   const target = await resolveAgentTarget(options);
   const gate = new ApprovalGate({ mode: resolveApprovalMode(options, target) });
-  const server = createMcpServer(gate, target);
+  const passes = createPasses();
+  const server = createMcpServer(gate, target, { passes });
+  endPassWithProcess(passes);
   const transport = new StdioServerTransport();
   await server.connect(transport);
   ui.err.ok(`Relic MCP server v${pkg.version} started${target ? ` (${target.mode} mode)` : ""}`);

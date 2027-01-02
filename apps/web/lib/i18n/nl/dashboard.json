@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "Agent wilde een opdracht uitvoeren",
   "dashboard.activity.agentApproved": "Uitvoering door agent goedgekeurd",
   "dashboard.activity.agentAllowed": "Uitvoering door agent toegestaan zonder te vragen",
+  "dashboard.activity.agentPass": "Uitvoering door agent gedekt door een taakpas",
   "dashboard.activity.agentDeclined": "Uitvoering door agent afgewezen",
   "dashboard.activity.agentRefused": "Uitvoering door agent geweigerd door Relic",
   "dashboard.activity.agentNotApproved": "Uitvoering door agent niet goedgekeurd",

@@ -617,6 +617,8 @@ export interface RunCapturedOptions {
   /** Returns only the redacted end of each stream, and nothing at all when the command succeeds. */
   tailOnFailure?: boolean;
   cwd?: string;
+  /** Stops the command and its children when it aborts. */
+  signal?: AbortSignal;
 }
 
 export interface RunCapturedResult {
@@ -686,11 +688,16 @@ export async function runCommandCaptured(options: RunCapturedOptions): Promise<R
   let timedOut = false;
   let killTimer: ReturnType<typeof setTimeout> | undefined;
   let drainTimer: ReturnType<typeof setTimeout> | undefined;
+  const stop = () => {
+    killTree("SIGTERM");
+    killTimer ??= setTimeout(() => killTree("SIGKILL"), KILL_GRACE_MS);
+  };
   const timeoutTimer = setTimeout(() => {
     timedOut = true;
-    killTree("SIGTERM");
-    killTimer = setTimeout(() => killTree("SIGKILL"), KILL_GRACE_MS);
+    stop();
   }, options.timeoutMs);
+  options.signal?.addEventListener("abort", stop, { once: true });
+  if (options.signal?.aborted) stop();
 
   // Background processes may keep the pipes open after the command exits; stop waiting for them.
   void proc.exited.then(() => {
@@ -731,6 +738,7 @@ export async function runCommandCaptured(options: RunCapturedOptions): Promise<R
       stderrTruncated: err?.truncated ?? false,
     };
   } finally {
+    options.signal?.removeEventListener("abort", stop);
     clearTimeout(timeoutTimer);
     clearTimeout(killTimer);
     clearTimeout(drainTimer);

@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "Tác nhân yêu cầu chạy một lệnh",
   "dashboard.activity.agentApproved": "Đã phê duyệt lượt chạy của tác nhân",
   "dashboard.activity.agentAllowed": "Đã cho phép lượt chạy của tác nhân mà không hỏi",
+  "dashboard.activity.agentPass": "Lượt chạy của tác nhân theo giấy phép tác vụ",
   "dashboard.activity.agentDeclined": "Đã từ chối lượt chạy của tác nhân",
   "dashboard.activity.agentRefused": "Relic đã chặn lượt chạy của tác nhân",
   "dashboard.activity.agentNotApproved": "Lượt chạy của tác nhân chưa được phê duyệt",

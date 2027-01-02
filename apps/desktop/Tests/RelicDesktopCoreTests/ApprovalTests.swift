@@ -34,6 +34,22 @@ func sampleRequest(
     )
 }
 
+func samplePass(
+    commands: [PassCommand] = [
+        PassCommand(
+            command: ["bun", "test"], environment: "development",
+            keys: ["DATABASE_URL", "stripe/SECRET_KEY"], lease: "15m"
+        ),
+    ],
+    minutes: Int = 30,
+    runs: Int = 10
+) -> PassPromptRequest {
+    PassPromptRequest(
+        cwd: "/work/app", projectId: "proj_123", commands: commands, minutes: minutes, runs: runs,
+        endsOnSleep: true, reviewed: false, timeoutMs: 5_000
+    )
+}
+
 func connectUnix(_ path: String) throws -> Int32 {
     let fd = socket(AF_UNIX, SOCK_STREAM, 0)
     guard fd >= 0 else { throw CocoaError(.fileWriteUnknown) }
@@ -186,6 +202,47 @@ struct ApprovalProtocolTests {
         #expect(response.mac != ApprovalCrypto.mac(token: "t", id: "abc", decision: "allow-once"))
     }
 
+    @Test func aJobPassShowsEveryLimitAndNeedsVersion4() throws {
+        let pass = samplePass()
+        func wire(_ version: Int, _ type: String = "pass", token: String = "t") -> PassWireRequest {
+            PassWireRequest(v: version, type: type, id: "abc", token: token, pass: pass)
+        }
+        #expect(try wire(4).validated(token: "t") == pass)
+        for wrong in [wire(1), wire(3), wire(4, "approval")] {
+            #expect(throws: ApprovalProtocolError.invalidMessage) { try wrong.validated(token: "t") }
+        }
+        #expect(throws: ApprovalProtocolError.wrongToken) { try wire(4, token: "x").validated(token: "t") }
+
+        let rows = ApprovalDisplay.passRows(pass.commands[0], reviewed: false)
+        #expect(rows.map(\.label) == ["Environment", "Key names", "Database lease", "MCP result"])
+        #expect(rows[1].text == #""DATABASE_URL", "stripe/SECRET_KEY""#)
+        #expect(rows[3].text.hasPrefix("All output."))
+        #expect(ApprovalDisplay.passRows(pass.commands[0], reviewed: true)[3].text.hasPrefix("Exit status only."))
+        #expect([1, 60, 90, 480].map(ApprovalDisplay.minutesText) == ["1 min", "1 h", "1 h 30 min", "8 h"])
+        #expect(!ApprovalDisplay.hasEscapedCharacters(in: pass))
+
+        // The same value as in apps/cli/mcp/desktop-approval.test.ts.
+        let token = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+        #expect(ApprovalCrypto.mac(token: token, id: "abc", decision: "allow-once", version: 4)
+            == "ac434af5c7834c2aa7bc7d01a9070d6bbd65bcbfdd0e2db4712d9e14a0918f80")
+    }
+
+    @Test func aJobPassOutOfBoundsIsRefused() {
+        let bad = [
+            samplePass(commands: []),
+            samplePass(commands: Array(repeating: samplePass().commands[0], count: 11)),
+            samplePass(commands: [PassCommand(command: [], environment: "development", keys: ["A"])]),
+            samplePass(commands: [PassCommand(command: ["ls"], environment: "", keys: ["A"])]),
+            samplePass(commands: [PassCommand(command: ["ls"], environment: "development", keys: [])]),
+            samplePass(commands: [PassCommand(command: ["ls"], environment: "development", keys: ["A"], lease: "2d")]),
+            samplePass(commands: [PassCommand(command: ["ls"], environment: "development", keys: ["A"], output: "all")]),
+            samplePass(minutes: 0), samplePass(minutes: 481), samplePass(runs: 0), samplePass(runs: 201),
+        ]
+        for pass in bad {
+            #expect(throws: ApprovalProtocolError.self) { try pass.validated() }
+        }
+    }
+
     @Test func theReviewedKeysAreOptionalAndBounded() throws {
         let json = try JSONEncoder().encode(sampleRequest())
         #expect(!String(decoding: json, as: UTF8.self).contains("\"keys\""))
@@ -326,6 +383,30 @@ struct ApprovalSocketServerTests {
         #expect(json["id"] as? String == "request1")
         #expect(json["decision"] as? String == "allow-once")
         #expect(json["mac"] as? String == ApprovalCrypto.mac(token: token, id: "request1", decision: "allow-once"))
+    }
+
+    @Test func answersAJobPassInItsOwnVersion() throws {
+        let temp = try desktopDirectory()
+        let server = ApprovalSocketServer(configuration: .init(directory: temp.url)) { incoming, responder in
+            responder.respond(incoming.subject == .pass(samplePass()) ? .allowOnce : .deny)
+        }
+        try server.start()
+        defer { server.stop() }
+        let token = try #require(server.currentToken)
+
+        let fd = try connectUnix(server.socketPath)
+        defer { close(fd) }
+        var data = try JSONEncoder().encode(
+            PassWireRequest(v: 4, type: "pass", id: "pass1", token: token, pass: samplePass())
+        )
+        data.append(0x0a)
+        writeAll(fd, data)
+        let line = try #require(readLine(fd))
+        let json = try #require(try JSONSerialization.jsonObject(with: Data(line.utf8)) as? [String: Any])
+        #expect(json["v"] as? Int == 4)
+        #expect(json["decision"] as? String == "allow-once")
+        #expect(json["mac"] as? String
+            == ApprovalCrypto.mac(token: token, id: "pass1", decision: "allow-once", version: 4))
     }
 
     @Test func ignoresRequestsWithoutTheToken() throws {

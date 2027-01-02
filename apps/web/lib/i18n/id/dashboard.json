@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "Agen meminta menjalankan perintah",
   "dashboard.activity.agentApproved": "Eksekusi agen disetujui",
   "dashboard.activity.agentAllowed": "Eksekusi agen diizinkan tanpa bertanya",
+  "dashboard.activity.agentPass": "Eksekusi agen tercakup izin tugas",
   "dashboard.activity.agentDeclined": "Eksekusi agen ditolak",
   "dashboard.activity.agentRefused": "Eksekusi agen diblokir oleh Relic",
   "dashboard.activity.agentNotApproved": "Eksekusi agen tidak disetujui",

@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "エージェントがコマンドの実行を要求",
   "dashboard.activity.agentApproved": "エージェントの実行を承認",
   "dashboard.activity.agentAllowed": "エージェントの実行を確認なしで許可",
+  "dashboard.activity.agentPass": "ジョブパスによるエージェントの実行",
   "dashboard.activity.agentDeclined": "エージェントの実行を拒否",
   "dashboard.activity.agentRefused": "Relic がエージェントの実行をブロック",
   "dashboard.activity.agentNotApproved": "エージェントの実行は未承認",

@@ -388,7 +388,9 @@ export function describe(
         text: t(
           m.agentApproval === "off"
             ? "dashboard.activity.agentAllowed"
-            : "dashboard.activity.agentApproved",
+            : m.agentApproval === "pass"
+              ? "dashboard.activity.agentPass"
+              : "dashboard.activity.agentApproved",
         ),
         subject: agentKeys,
         icon: Check,

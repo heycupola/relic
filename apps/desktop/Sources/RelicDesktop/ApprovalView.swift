@@ -93,10 +93,10 @@ struct ApprovalView: View {
 
     var body: some View {
         Group {
-            if let request = presentation.request {
-                content(request)
-            } else {
-                Color.clear
+            switch presentation.subject {
+            case .run(let request): content(request)
+            case .pass(let pass): content(pass)
+            case nil: Color.clear
             }
         }
         .frame(width: 600, height: 640)
@@ -104,11 +104,14 @@ struct ApprovalView: View {
 
     private func content(_ request: ApprovalPromptRequest) -> some View {
         VStack(spacing: 0) {
-            header
+            header(
+                "Approve command with secrets?",
+                "An AI agent asked Relic to run this command. Nothing has been decrypted yet."
+            )
             Divider()
             ScrollView {
                 VStack(alignment: .leading, spacing: 10) {
-                    commandSection(request)
+                    commandSection(request.command, title: "Command")
                     keyNamesSection(request)
                     contextSection(request)
                     warningSection(request)
@@ -118,18 +121,82 @@ struct ApprovalView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
             Divider()
-            footer(request)
+            footer(allow: "Allow once", allowsSession: request.allowSession)
         }
     }
 
-    private var header: some View {
+    private func content(_ pass: PassPromptRequest) -> some View {
+        VStack(spacing: 0) {
+            header(
+                "Approve job pass?",
+                "While the pass is active, an AI agent can run these commands with secrets and without asking you again."
+            )
+            Divider()
+            ScrollView {
+                VStack(alignment: .leading, spacing: 10) {
+                    group {
+                        contextRow("Ends after", ApprovalDisplay.minutesText(pass.minutes))
+                        Divider()
+                        contextRow("Runs", "\(pass.runs) in total")
+                        Divider()
+                        contextRow(
+                            "When this Mac sleeps",
+                            pass.endsOnSleep ? "The pass ends" : "The pass stays active",
+                            tint: pass.endsOnSleep ? nil : RelicTheme.warning(for: colorScheme)
+                        )
+                        Divider()
+                        contextRow("Working directory", ApprovalDisplay.quote(pass.cwd), mono: true)
+                        Divider()
+                        contextRow("Project ID", ApprovalDisplay.quote(pass.projectId), mono: true)
+                    }
+                    ForEach(Array(pass.commands.enumerated()), id: \.offset) { index, command in
+                        commandSection(command.command, title: "Command \(index + 1) of \(pass.commands.count)")
+                        group {
+                            let rows = ApprovalDisplay.passRows(command, reviewed: pass.reviewed)
+                            ForEach(Array(rows.enumerated()), id: \.offset) { position, row in
+                                if position > 0 { Divider() }
+                                contextRow(row.label, row.text)
+                            }
+                        }
+                    }
+                    if ApprovalDisplay.hasEscapedCharacters(in: pass) { escapedBanner }
+                    StatusBanner(
+                        kind: .warning,
+                        symbol: "exclamationmark.shield",
+                        message: "The agent can change the scripts that these commands load while the pass is active. End it at any time with `relic agent end`."
+                    )
+                }
+                .padding(.horizontal, 16)
+                .padding(.vertical, 12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            Divider()
+            footer(allow: "Approve pass", allowsSession: false)
+        }
+    }
+
+    private func group<Rows: View>(@ViewBuilder _ rows: () -> Rows) -> some View {
+        VStack(spacing: 0, content: rows)
+            .padding(.horizontal, 10)
+            .padding(.vertical, 2)
+            .background(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(RelicTheme.groupBackground(for: colorScheme))
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(RelicTheme.groupBorder(for: colorScheme), lineWidth: 1)
+            )
+    }
+
+    private func header(_ title: String, _ detail: String) -> some View {
         HStack(alignment: .top, spacing: 12) {
             RelicMark(size: 30)
             VStack(alignment: .leading, spacing: 4) {
-                Text("Approve command with secrets?")
+                Text(title)
                     .font(RelicTheme.titleFont)
                     .tracking(RelicTheme.titleTracking)
-                Text("An AI agent asked Relic to run this command. Nothing has been decrypted yet.")
+                Text(detail)
                     .font(RelicTheme.bodyFont)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -154,13 +221,13 @@ struct ApprovalView: View {
             .foregroundStyle(.primary)
     }
 
-    private func commandSection(_ request: ApprovalPromptRequest) -> some View {
+    private func commandSection(_ command: [String], title: String) -> some View {
         VStack(alignment: .leading, spacing: 6) {
             sectionLabel(
-                "Command · \(request.command.count) argument\(request.command.count == 1 ? "" : "s")"
+                "\(title) · \(command.count) argument\(command.count == 1 ? "" : "s")"
             )
             VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(request.command.enumerated()), id: \.offset) { index, argument in
+                ForEach(Array(command.enumerated()), id: \.offset) { index, argument in
                     HStack(alignment: .firstTextBaseline, spacing: 8) {
                         Text("[\(index)]")
                             .font(RelicTheme.monoDataFont)
@@ -200,7 +267,7 @@ struct ApprovalView: View {
     }
 
     private func contextSection(_ request: ApprovalPromptRequest) -> some View {
-        VStack(spacing: 0) {
+        group {
             // First, so that they show without scrolling.
             ForEach(ApprovalDisplay.runRows(request), id: \.label) { row in
                 contextRow(row.label, row.text)
@@ -233,16 +300,6 @@ struct ApprovalView: View {
             Divider()
             contextRow("Timeout", "\(Int(request.timeoutSeconds))s")
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 2)
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(RelicTheme.groupBackground(for: colorScheme))
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(RelicTheme.groupBorder(for: colorScheme), lineWidth: 1)
-        )
     }
 
     private func contextRow(
@@ -268,13 +325,7 @@ struct ApprovalView: View {
 
     private func warningSection(_ request: ApprovalPromptRequest) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            if ApprovalDisplay.hasEscapedCharacters(in: request) {
-                StatusBanner(
-                    kind: .warning,
-                    symbol: "exclamationmark.triangle.fill",
-                    message: "Some values contain non-ASCII or invisible characters, shown as \\u{...}."
-                )
-            }
+            if ApprovalDisplay.hasEscapedCharacters(in: request) { escapedBanner }
             let baseWarning = "Approval covers this request, not the code it loads. Scripts, config files and binaries on PATH can change after you approve. Approval is not a sandbox."
             let fullWarning = request.allowSession
                 ? "\(baseWarning)\nAllow for session repeats this exact request without asking for \(request.sessionMinutes) min."
@@ -287,7 +338,15 @@ struct ApprovalView: View {
         }
     }
 
-    private func footer(_ request: ApprovalPromptRequest) -> some View {
+    private var escapedBanner: some View {
+        StatusBanner(
+            kind: .warning,
+            symbol: "exclamationmark.triangle.fill",
+            message: "Some values contain non-ASCII or invisible characters, shown as \\u{...}."
+        )
+    }
+
+    private func footer(allow: String, allowsSession: Bool) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             if let error = presentation.authError {
                 StatusBanner(
@@ -306,10 +365,10 @@ struct ApprovalView: View {
                         .font(RelicTheme.bodyFont)
                         .foregroundStyle(.secondary)
                 } else {
-                    if request.allowSession {
+                    if allowsSession {
                         Button("Allow for session") { actions.allowSession() }
                     }
-                    Button("Allow once") { actions.allowOnce() }
+                    Button(allow) { actions.allowOnce() }
                         .buttonStyle(.borderedProminent)
                         .tint(RelicTheme.electric)
                         .keyboardShortcut(.defaultAction)

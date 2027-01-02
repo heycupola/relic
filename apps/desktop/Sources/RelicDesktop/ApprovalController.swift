@@ -6,7 +6,7 @@ import SwiftUI
 @MainActor
 @Observable
 final class ApprovalPresentation {
-    var request: ApprovalPromptRequest?
+    var subject: ApprovalSubject?
     var isAuthenticating = false
     var authError: String?
     var waitingCount = 0
@@ -25,7 +25,7 @@ struct ApprovalActions {
 final class ApprovalController {
     private struct Pending {
         let id: String
-        let request: ApprovalPromptRequest
+        let subject: ApprovalSubject
         let responder: ApprovalResponder
     }
 
@@ -74,7 +74,7 @@ final class ApprovalController {
         }
         active = nil
         queue.removeAll()
-        presentation.request = nil
+        presentation.subject = nil
         presentation.isAuthenticating = false
         presentation.authError = nil
         presentation.waitingCount = 0
@@ -85,7 +85,7 @@ final class ApprovalController {
     }
 
     private func enqueue(_ incoming: IncomingApproval, _ responder: ApprovalResponder) {
-        let pending = Pending(id: incoming.id, request: incoming.request, responder: responder)
+        let pending = Pending(id: incoming.id, subject: incoming.subject, responder: responder)
         responder.setOnCancel { [weak self] in
             Task { @MainActor [weak self] in
                 self?.cancelled(incoming.id)
@@ -103,7 +103,7 @@ final class ApprovalController {
 
     private func begin(_ pending: Pending) {
         active = pending
-        presentation.request = pending.request
+        presentation.subject = pending.subject
         presentation.isAuthenticating = false
         presentation.authError = nil
         presentation.waitingCount = queue.count
@@ -116,24 +116,38 @@ final class ApprovalController {
             panel = ApprovalPanelController(presentation: presentation, actions: actions)
         }
         panel?.show()
-        let seconds = max(1, min(pending.request.timeoutInterval, 600))
+        let seconds = max(1, min(pending.subject.timeoutInterval, 600))
         timeoutTimer?.invalidate()
         timeoutTimer = Timer.scheduledTimer(withTimeInterval: seconds, repeats: false) { [weak self] _ in
             MainActor.assumeIsolated { self?.finish(.timeout) }
         }
-        Announcer.announce(
-            "Approval request from an agent: \(ApprovalDisplay.commandSummary(pending.request.command))"
-        )
+        switch pending.subject {
+        case .run(let request):
+            Announcer.announce(
+                "Approval request from an agent: \(ApprovalDisplay.commandSummary(request.command))"
+            )
+        case .pass(let pass):
+            Announcer.announce(
+                "An agent asks for a job pass: \(pass.runs) runs in \(ApprovalDisplay.minutesText(pass.minutes))"
+            )
+        }
     }
 
     private func approve(session: Bool) {
         guard let pending = active, !presentation.isAuthenticating else { return }
-        if session, !pending.request.allowSession { return }
+        let reason: String
+        switch pending.subject {
+        case .run(let request):
+            if session, !request.allowSession { return }
+            reason = "approve running \(ApprovalDisplay.commandSummary(request.command)) with Relic secrets"
+        case .pass(let pass):
+            if session { return }
+            reason = "approve \(pass.runs) agent runs with Relic secrets in \(ApprovalDisplay.minutesText(pass.minutes))"
+        }
         presentation.isAuthenticating = true
         presentation.authError = nil
         let id = pending.id
         let decision: ApprovalDecision = session ? .allowSession : .allowOnce
-        let reason = "approve running \(ApprovalDisplay.commandSummary(pending.request.command)) with Relic secrets"
         Task { [weak self] in
             guard let self else { return }
             do {
@@ -160,7 +174,7 @@ final class ApprovalController {
         timeoutTimer = nil
         pending.responder.respond(decision)
         active = nil
-        presentation.request = nil
+        presentation.subject = nil
         presentation.isAuthenticating = false
         presentation.authError = nil
         panel?.hide()
@@ -178,7 +192,7 @@ final class ApprovalController {
             timeoutTimer?.invalidate()
             timeoutTimer = nil
             active = nil
-            presentation.request = nil
+            presentation.subject = nil
             presentation.isAuthenticating = false
             presentation.authError = nil
             panel?.hide()

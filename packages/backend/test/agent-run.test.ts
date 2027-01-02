@@ -56,6 +56,15 @@ describe("agent runs", () => {
   const list = (user: TestUser, args = {}) =>
     user.asUser.query(api.agentRun.listAgentRuns, { projectId, ...args });
 
+  test("says that a job pass covered a run", async () => {
+    const { runId } = await request(owner);
+    await owner.asUser.mutation(api.agentRun.recordAgentOutcome, {
+      runId,
+      outcome: { type: "approved", approval: "pass" },
+    });
+    expect((await list(owner)).runs[0]).toMatchObject({ status: "approved", approval: "pass" });
+  });
+
   test("follows one run from the request to the result", async () => {
     const { runId } = await request(collaborator);
     expect((await list(owner)).runs[0]).toMatchObject({ status: "requested", approval: null });

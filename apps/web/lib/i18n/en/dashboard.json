@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "Agent asked to run a command",
   "dashboard.activity.agentApproved": "Agent run approved",
   "dashboard.activity.agentAllowed": "Agent run allowed without asking",
+  "dashboard.activity.agentPass": "Agent run covered by a job pass",
   "dashboard.activity.agentDeclined": "Agent run declined",
   "dashboard.activity.agentRefused": "Agent run refused by Relic",
   "dashboard.activity.agentNotApproved": "Agent run not approved",

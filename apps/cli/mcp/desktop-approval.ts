@@ -29,6 +29,8 @@ export const DESKTOP_APPROVAL_PROTOCOL_VERSION = 1;
  * is taken by consent messages.
  */
 export const DESKTOP_SETTINGS_PROTOCOL_VERSION = 3;
+/** Job passes. They have a version of their own, so an older app closes the connection too. */
+export const DESKTOP_PASS_PROTOCOL_VERSION = 4;
 export const MAX_DESKTOP_MESSAGE_BYTES = 64 * 1024;
 export const DESKTOP_RESPONSE_GRACE_MS = 2_000;
 
@@ -51,13 +53,41 @@ const DECISIONS: Record<string, PromptAnswer> = {
   timeout: "timeout",
 };
 
-function protocolVersion({ request }: PromptInput): number {
+function protocolVersion({ request, pass }: PromptInput): number {
+  if (pass) return DESKTOP_PASS_PROTOCOL_VERSION;
   return request?.lease || request?.output
     ? DESKTOP_SETTINGS_PROTOCOL_VERSION
     : DESKTOP_APPROVAL_PROTOCOL_VERSION;
 }
 
+function desktopPassPayload(input: PromptInput, id: string, token: string) {
+  const pass = input.pass!;
+  return {
+    v: DESKTOP_PASS_PROTOCOL_VERSION,
+    type: "pass",
+    id,
+    token,
+    pass: {
+      cwd: pass.cwd,
+      projectId: pass.projectId,
+      commands: pass.entries.map(({ command, environment, keys, lease, output }) => ({
+        command,
+        environment,
+        keys,
+        ...(lease && { lease }),
+        ...(output && { output }),
+      })),
+      minutes: pass.minutes,
+      runs: pass.runs,
+      endsOnSleep: pass.endsOnSleep,
+      reviewed: pass.reviewed,
+      timeoutMs: input.timeoutMs,
+    },
+  };
+}
+
 function desktopRequestPayload(input: PromptInput, id: string, token: string) {
+  if (input.pass) return desktopPassPayload(input, id, token);
   const request = input.request!;
   return {
     v: protocolVersion(input),
@@ -115,7 +145,7 @@ export function createDesktopApprovalPrompt(
       return options.fallback?.kind ?? "desktop app";
     },
     async ask(input) {
-      if (!input.request) return fallbackOrUnavailable(input);
+      if (!input.request && !input.pass) return fallbackOrUnavailable(input);
       const endpoint = inspectDesktopApprovalEndpoint(directory);
       if (!endpoint) return fallbackOrUnavailable(input);
 
@@ -151,7 +181,7 @@ export function createDesktopApprovalPrompt(
         socket.destroy();
         if (input.signal?.aborted) return "deny";
         const isOldApp =
-          protocolVersion(input) === DESKTOP_SETTINGS_PROTOCOL_VERSION &&
+          protocolVersion(input) !== DESKTOP_APPROVAL_PROTOCOL_VERSION &&
           err instanceof DesktopSocketError &&
           err.reason === "closed";
         if (isOldApp) return fallbackOrUnavailable(input);
@@ -191,7 +221,9 @@ export function createDesktopApprovalPrompt(
       if (decision === "busy") throw new PromptBusyError();
       if (decision === "invalid") throw new Error("Relic Desktop refused to show the request");
       const answer = DECISIONS[decision];
-      if (!answer) throw new Error("Relic Desktop sent an unknown approval decision");
+      if (!answer || (input.pass && answer === "allow-session")) {
+        throw new Error("Relic Desktop sent an unknown approval decision");
+      }
       return answer;
     },
   };

@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "Ajan bir komut çalıştırmak istedi",
   "dashboard.activity.agentApproved": "Ajan çalıştırması onaylandı",
   "dashboard.activity.agentAllowed": "Ajan çalıştırmasına sorulmadan izin verildi",
+  "dashboard.activity.agentPass": "Ajan çalıştırması iş izni kapsamında",
   "dashboard.activity.agentDeclined": "Ajan çalıştırması reddedildi",
   "dashboard.activity.agentRefused": "Relic ajan çalıştırmasını engelledi",
   "dashboard.activity.agentNotApproved": "Ajan çalıştırması onaylanmadı",

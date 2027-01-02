@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "یک عامل درخواست اجرای دستور داد",
   "dashboard.activity.agentApproved": "اجرای عامل تأیید شد",
   "dashboard.activity.agentAllowed": "اجرای عامل بدون پرسش مجاز شد",
+  "dashboard.activity.agentPass": "اجرای عامل با مجوز کار پوشش داده شد",
   "dashboard.activity.agentDeclined": "اجرای عامل رد شد",
   "dashboard.activity.agentRefused": "Relic اجرای عامل را مسدود کرد",
   "dashboard.activity.agentNotApproved": "اجرای عامل تأیید نشد",
