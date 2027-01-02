@@ -55,6 +55,19 @@ function refusalReason(refusal: AgentRefusal): string {
       "Do not run it another way. Ask the user to run it in their own terminal."
     );
   }
+  if (refusal.kind === "values") {
+    return (
+      `Relic stopped this call because \`${refusal.command}\` hands out secret values without an approval or the agent policy. ` +
+      "Do not run it another way. Use Relic's run-with-secrets if you have that tool, " +
+      "or ask the user to run the command in their own terminal."
+    );
+  }
+  if (refusal.kind === "unclear") {
+    return (
+      "Relic stopped this call because it can't tell which Relic command it runs. " +
+      "Write the name of the command out instead of using a variable."
+    );
+  }
   if (refusal.kind === "file") {
     return (
       `Relic stopped this call because ${JSON.stringify(basename(refusal.file))} can hold secrets in plain text. ` +
@@ -202,15 +215,16 @@ Examples:
 
   agent
     .command("guard")
-    .description("Claude Code hook: refuse a tool call that reads a .env or key file")
+    .description("Claude Code hook: refuse a tool call that reads secrets")
     .addHelpText(
       "after",
       `
 Reads one PreToolUse event as JSON from stdin. The Relic plugin for Claude Code
 runs it for you: https://docs.withrelic.com/guides/coding-agents
 
-It stops the reads it knows, and searches of a folder that would reach such a
-file. A script can still open the file, so delete it once its values are in
+It stops the reads of .env and key files that it knows, searches of a folder
+that would reach such a file, and Relic commands that hand out values, such as
+relic run and relic export. A script can still open the file, so delete it once its values are in
 Relic.`,
     )
     .action(async () => {

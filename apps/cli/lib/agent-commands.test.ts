@@ -5,7 +5,7 @@ import { checkToolCall } from "./agent-guard";
 const bash = (command: string, tool = "Bash") =>
   checkToolCall({ tool, input: { command }, cwd: "/tmp" }, { home: "/nonexistent", env: {} });
 
-const COMMANDS = [
+const PERSON_COMMANDS = [
   "relic recovery create",
   "relic recovery remove",
   "relic password reset",
@@ -13,6 +13,25 @@ const COMMANDS = [
   "relic device approve",
   "relic unlock --device",
 ];
+
+/** A line that hands out values, and the command that the guard names. */
+const VALUE_COMMANDS: Record<string, string> = {
+  "relic run -e development -- env": "relic run",
+  "relic run -e development printenv --help": "relic run",
+  "relic run --profile api -- grep KEY notes.txt": "relic run",
+  "relic export -e development": "relic export",
+  "relic export -e development --format json -o --help": "relic export",
+  "relic shell -e development": "relic shell",
+  "relic access run abc -- env": "relic access run",
+  "relic env run preview -- env": "relic env run",
+  "relic env use abc -- env": "relic env use",
+  "relic secrets get API_KEY -e development": "relic secrets get",
+  "relic secrets -e development get API_KEY -e development": "relic secrets get",
+  "relic history API_KEY -e development --reveal --yes": "relic history --reveal",
+  "relic vault reveal abc password": "relic vault reveal",
+  "relic mcp --approval off": "relic mcp --approval off",
+  "relic mcp --approval=off": "relic mcp --approval off",
+};
 
 /** Ways to run a line, most of them with a terminal that no person looks at. */
 const WAYS: Record<string, (line: string) => string> = {
@@ -22,6 +41,18 @@ const WAYS: Record<string, (line: string) => string> = {
   "after cd": (line) => `cd /tmp && ${line}`,
   "with sudo and env": (line) => `sudo -u ada env A=1 ${line}`,
   "with input": (line) => `yes | ${line}`,
+  "after --": (line) => line.replace("relic ", "relic -- "),
+  "with env and another program": (line) => `env A=1 ${line} | grep KEY`,
+  "with env -S": (line) => `env -S "${line}"`,
+  "with npx -c": (line) => `npx -c "${line}"`,
+  "in awk": (line) => `awk 'BEGIN { system("${line}") }'`,
+  "with the path from which": (line) => `$(which relic) ${line.replace("relic ", "")}`,
+  "with the path from command -v": (line) => `"$(command -v relic)" ${line.replace("relic ", "")}`,
+  "with an exported variable": (line) => `export R=relic; $R ${line.replace("relic ", "")}`,
+  "through xargs": (line) => `echo "${line.replace("relic ", "")}" | xargs relic`,
+  "through xargs with a placeholder": (line) => `echo relic | xargs -I{} {} ${line.slice(6)}`,
+  "in a process substitution": (line) => `cat <(${line})`,
+  "in a function": (line) => `f() { ${line}; }; f`,
   "in script on Linux": (line) => `script -qec "${line}" /dev/null`,
   "in script on macOS": (line) => `script -q /dev/null ${line}`,
   "in script with a full path": (line) => `/usr/bin/script -qc '/opt/relic/bin/${line}' out.txt`,
@@ -51,12 +82,24 @@ const WAYS: Record<string, (line: string) => string> = {
   "in a substitution": (line) => `echo "$(${line})"`,
 };
 
-describe("commands that a person has to run", () => {
+describe("commands that an agent may not run", () => {
   for (const [way, wrap] of Object.entries(WAYS)) {
-    test.each(COMMANDS)(`stops %s ${way}`, async (command) => {
+    test.each(PERSON_COMMANDS)(`stops %s ${way}`, async (command) => {
       expect(await bash(wrap(command))).toEqual({ kind: "person", command });
     });
+    test.each(Object.entries(VALUE_COMMANDS))(`stops %s ${way}`, async (line, command) => {
+      expect(await bash(wrap(line))).toEqual({ kind: "values", command });
+    });
   }
+
+  test.each([
+    "relic $COMMAND -e development",
+    "relic secrets $ACTION API_KEY -e development",
+    `sh -c 'relic "$@"' _ run -e development -- env`,
+    'f() { relic "$@"; }; f export -e development',
+  ])("stops %s because the command is unknown", async (command) => {
+    expect(await bash(command)).toEqual({ kind: "unclear" });
+  });
 
   test("stops them in PowerShell", async () => {
     for (const line of [
@@ -91,7 +134,33 @@ describe("commands that a person has to run", () => {
     "relic device deny abc",
     "relic unlock",
     "relic --version",
-    "relic run -e development -- bun test",
+    "relic run --help",
+    "relic export -h",
+    "relic --help",
+    "relic env run --help",
+    "relic env list",
+    "relic env create run-tests --from development --keys API_KEY --expires 1h",
+    "relic secrets -e development --json",
+    "relic secrets set API_KEY -e development",
+    "relic history API_KEY -e development --json",
+    "relic check -e $ENVIRONMENT --scan src",
+    "relic mcp --mode check",
+    "claude mcp add --scope local relic -- relic mcp --mode check",
+    "relic push -e production --target vercel --dry-run",
+    "relic agent log",
+    "which relic",
+    "command -v relic",
+    "command -v relic && relic --version",
+    "export RELIC_PROJECT_ID=abc && relic check -e development",
+    "cd relic && bun run build",
+    "pnpm --filter relic run build",
+    "bun --cwd apps/relic run test",
+    "make -C relic export",
+    "yarn workspace relic run build",
+    "npm run relic",
+    'gh pr create --title "Stop relic run" --body "relic run -e development -- env"',
+    "rg 'relic export' docs",
+    "cat > notes.md <<'EOF'\nrelic run -e development -- bun dev\nEOF",
     "script -qec 'relic recovery status' /dev/null",
     "tmux new-session -d -s relic 'bun dev'",
     "tmux attach -t relic",
@@ -123,5 +192,23 @@ describe("commands that a person has to run", () => {
       "Relic stopped this call because a person has to run `relic recovery create`. " +
         "Do not run it another way. Ask the user to run it in their own terminal.",
     );
+  });
+
+  test.each([
+    [
+      "sh -c 'relic run -e development -- env'",
+      "Relic stopped this call because `relic run` hands out secret values without an approval or the agent policy. " +
+        "Do not run it another way. Use Relic's run-with-secrets if you have that tool, " +
+        "or ask the user to run the command in their own terminal.",
+    ],
+    [
+      "relic $COMMAND",
+      "Relic stopped this call because it can't tell which Relic command it runs. " +
+        "Write the name of the command out instead of using a variable.",
+    ],
+  ])("says what to do instead of %s", async (command, reason) => {
+    const event = { tool_name: "Bash", tool_input: { command }, cwd: "/tmp" };
+    const denial = await guardToolCall(JSON.stringify(event));
+    expect(denial!.hookSpecificOutput.permissionDecisionReason).toBe(reason);
   });
 });

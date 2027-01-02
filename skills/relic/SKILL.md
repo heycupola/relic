@@ -53,6 +53,6 @@ relic guard scan --staged
 relic push -e production --target vercel --dry-run
 ```
 
-Show the names-only plan before a live sync. Obtain explicit approval for writes. Never share a secret-loaded shell with a coding agent or a terminal viewer. Commands and their descendants can read the selected values; Relic is not a sandbox.
+Show the names-only plan before a live sync. Obtain explicit approval for writes. Do not run `relic run`, `relic shell`, `relic export`, or `relic secrets get` yourself: they hand out values without an approval. Use `run-with-secrets`, or ask the user to run them. Never share a secret-loaded shell with a coding agent or a terminal viewer. Commands and their descendants can read the selected values; Relic is not a sandbox.
 
 [Agent setup](https://withrelic.com/agents) · [MCP tool reference](https://docs.withrelic.com/development/mcp)

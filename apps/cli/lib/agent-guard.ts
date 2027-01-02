@@ -3,8 +3,13 @@ import { readdir, readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { isDotenvPath, secretAt, secretsBelow, TooManyFilesError } from "./agent-files";
+import {
+  type GuardedCommand,
+  guardedCommand,
+  guardedCommandInHeredocs,
+  isRelic,
+} from "./agent-commands";
 import { globToRegExp } from "./agent-glob";
-import { personCommand, personCommandInHeredocs } from "./agent-person";
 import {
   readFind,
   readGrepTool,
@@ -38,8 +43,7 @@ export type AgentRefusal =
   /** A search of a folder. `exclude` are the options that make it safe. */
   | { kind: "search"; files: string[]; exclude: string }
   | { kind: "too-many-files" }
-  /** A Relic command that a person has to run. */
-  | { kind: "person"; command: string };
+  | GuardedCommand;
 
 /** Programs that name a file without printing or loading its content. */
 const HARMLESS = new Set([
@@ -67,6 +71,10 @@ const WRAPPERS = new Set(
   "builtin command doas env exec nice nohup stdbuf sudo time timeout xargs".split(" "),
 );
 const CHANGE_FOLDER = new Set(["cd", "chdir", "popd", "pushd", "set-location"]);
+/** Programs that print where another one is, as in `$(which relic) run`. */
+const LOOKUPS = new Set(["get-command", "type", "whence", "where", "which"]);
+/** Builtins that set variables. */
+const DECLARATIONS = new Set(["declare", "export", "local", "readonly", "typeset"]);
 /** Dotenv names to try a shell pattern such as `.e*` on. */
 const SAMPLE_NAMES = [".env", ".env.local", ".env.production", ".dev.vars", ".envrc"];
 const ASSIGNMENT = /^[A-Za-z_]\w*=/;
@@ -267,12 +275,17 @@ class ShellCheck {
     }
 
     const words = args.map(({ text }) => text);
-    if (words.length > 0 && words.every((word) => ASSIGNMENT.test(word))) {
+    const isDeclaration = DECLARATIONS.has(words[0] ?? "");
+    if (isDeclaration || (words.length > 0 && words.every((word) => ASSIGNMENT.test(word)))) {
       for (const word of words) {
+        if (!ASSIGNMENT.test(word)) continue;
         const equals = word.indexOf("=");
         state.variables.set(word.slice(0, equals), [word.slice(equals + 1)]);
       }
       return upstream;
+    }
+    if (LOOKUPS.has(words[0] ?? "") || (words[0] === "command" && /^-[vV]$/.test(words[1] ?? ""))) {
+      return words.slice(1).filter((word) => !word.startsWith("-"));
     }
     const { name, start } = programOf(words);
     const rest = args.slice(start);
@@ -289,11 +302,14 @@ class ShellCheck {
       this.changeFolder(name, rest, state);
       return [];
     }
+    // The command as it runs. xargs adds the words of its input.
+    const files = args.flatMap(filesOf);
+    let lines = [files];
     const xargs = words.findIndex((word) => basename(word) === "xargs");
     if (xargs !== -1) {
-      const { files, placeholder } = xargsOptions(words.slice(xargs + 1));
+      const { files: inputs, placeholder } = xargsOptions(words.slice(xargs + 1));
       // It prints the words in this file, or hands them to a program that does.
-      for (const file of files) await this.checkRead({ text: file, matches: null }, state);
+      for (const file of inputs) await this.checkRead({ text: file, matches: null }, state);
       // Without a program it prints the names it gets.
       if (name === "xargs") return upstream;
       const filled = placeholder
@@ -302,13 +318,21 @@ class ShellCheck {
             .flatMap((value) => upstream.map((text) => value.split(placeholder).join(text)))
         : [];
       const added = [...upstream, ...filled];
+      if (upstream.length > 0) {
+        lines = placeholder
+          ? upstream.map((text) => files.map((word) => word.split(placeholder).join(text)))
+          : [[...files, ...upstream]];
+      }
       rest.push(...added.map((text) => ({ text, matches: null })));
       values.push(...added);
     }
 
-    if (!HARMLESS.has(name) && !SEARCHERS.has(name)) {
-      const needed = personCommand(args.flatMap(filesOf), start - 1, upstream);
-      if (needed) throw new Refused({ kind: "person", command: needed });
+    // In `env relic run -- grep KEY`, grep is not what env starts.
+    const isText = HARMLESS.has(name) || SEARCHERS.has(name);
+    for (const line of lines) {
+      if (isText && !line.slice(0, start - 1).some(isRelic)) continue;
+      const guarded = guardedCommand(line, start - 1, upstream);
+      if (guarded) throw new Refused(guarded);
     }
 
     if (name === "find") return this.find(rest, state, isRead);
@@ -623,8 +647,8 @@ export async function checkToolCall(
   try {
     if (tool === "Bash" || tool === "PowerShell") {
       const line = text(input.command);
-      const needed = personCommandInHeredocs(line);
-      if (needed) return { kind: "person", command: needed };
+      const guarded = guardedCommandInHeredocs(line);
+      if (guarded) return guarded;
       await check.run(parseShell(line), state);
     }
     if (tool === "Read" || tool === "Edit") {

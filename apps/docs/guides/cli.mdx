@@ -1047,7 +1047,7 @@ relic agent log [options]
 
 ### `relic agent guard`
 
-The hook behind the [Claude Code plugin](/guides/coding-agents#install-the-claude-code-plugin). It reads one `PreToolUse` event as JSON from stdin and prints a refusal when the call would read a `.env` or key file, search a folder that has one, or run a [command that needs you](/guides/coding-agents#commands-that-need-you). A refused search names the options that leave those files out. It prints nothing when the call may go on, and exits with `1` when it can't read the event. See [what it doesn't stop](/guides/coding-agents#limits-of-the-hook).
+The hook behind the [Claude Code plugin](/guides/coding-agents#install-the-claude-code-plugin). It reads one `PreToolUse` event as JSON from stdin and prints a refusal when the call would read a `.env` or key file, search a folder that has one, or run a Relic command that [needs you](/guides/coding-agents#commands-that-need-you) or [hands out values](/guides/coding-agents#commands-that-hand-out-values), such as `relic run` and `relic export`. A refused search names the options that leave those files out. It prints nothing when the call may go on, and exits with `1` when it can't read the event. See [what it doesn't stop](/guides/coding-agents#limits-of-the-hook).
 
 ### `relic browser`
 

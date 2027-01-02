@@ -148,7 +148,7 @@ The hook runs `relic agent guard` on your computer before Claude reads or search
 - A call that names a secret file, such as reading `.env`, `cat .env.local`, or `cp .env notes.txt`. Files such as `.env.example` stay readable, and so do commands that don't print the content, such as `ls -la .env` and `rm .env`.
 - A path that the shell completes, such as `cat $HOME/.aws/credentials`, `cd config && cat server.pem`, or `cat config/*.pem`. The hook follows `cd`, variables and loops within the line, and looks up globs on your disk.
 - A search of a folder that would reach a secret file: `grep -r`, `rg`, `ag`, `git grep`, `find` with `-exec` or `xargs`, and the Grep tool.
-- A Relic command that [needs you](#commands-that-need-you).
+- A Relic command that [needs you](#commands-that-need-you), or that [hands out values](#commands-that-hand-out-values).
 
 A refused search names the options that make it safe, so Claude can run it again without those files:
 
@@ -170,6 +170,18 @@ The hook refuses the commands that let somebody into your account from elsewhere
 
 It finds them with a full path, inside `sh -c`, and in programs that imitate a terminal, such as `script`, `expect`, `tmux`, and `screen`. Run them yourself in your own terminal. `relic recovery status` stays allowed.
 
+### Commands that hand out values
+
+The [agent policy](/development/mcp#agent-policy) and the approval prompt apply to `run-with-secrets` of the MCP server. These commands go around both, so the hook refuses them, with or without a policy in `relic.toml`:
+
+- `relic run`, `relic shell`, `relic access run`, `relic env run`, and `relic env use`, which start a program with secrets
+- `relic export`, `relic secrets get`, `relic history --reveal`, and `relic vault reveal`, which print or write values
+- `relic mcp --approval off`, which starts a server that doesn't ask
+
+To let Claude run a command with secrets, use [review mode](#review-one-run) instead. Commands that only work with names, such as `relic check`, stay allowed. This needs Relic CLI 0.21.0 or later.
+
+The hook finds these the same way, with a full path, inside `sh -c`, and in `script`. When the name of the command comes from a variable that the hook doesn't know, such as `relic $COMMAND`, it refuses the call and asks Claude to write the name out.
+
 ### Limits of the hook
 
 The hook stops known reads. It isn't a sandbox. These still get through:
@@ -180,7 +192,8 @@ The hook stops known reads. It isn't a sandbox. These still get through:
 - Older versions of a file in Git's history, such as `git log -p`, unless the command names the file. The hook checks the files in `git diff`, `git show` and `git stash show -p`.
 - Secret files in `node_modules`, `.git`, `target` and virtual environments, and links to other folders. A search doesn't check these.
 - A file whose name and content don't look like a secret, such as `config.yml` with a password in it. Run `relic scan --agents` to see which files the hook knows.
-- A Relic command in a script file that the agent writes first and then runs. `relic recovery create`, `relic password reset`, and `relic device approve` still ask for [your computer's login password](/guides/cli#confirming-in-relic-desktop) then, where there is one.
+- A Relic command in a script file or a `package.json` script, such as `npm run dev` when that script calls `relic run`. This includes a script that the agent writes first and then runs. `relic recovery create`, `relic password reset`, and `relic device approve` still ask for [your computer's login password](/guides/cli#confirming-in-relic-desktop) then, where there is one.
+- The Relic CLI under another name, such as a copy or a link that the agent made.
 - Tools other than Read, Edit, Grep, Bash and PowerShell, such as other MCP servers.
 
 <Warning>
