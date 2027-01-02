@@ -69,6 +69,14 @@ struct DeviceUnlockControls: View {
             StackControls(line: nil) {
                 DotSpinner(shape: .bits, size: 30, label: "Getting a code")
                     .foregroundStyle(.secondary)
+                    .frame(maxWidth: .infinity)
+                    // Where it is when the code is there.
+                    .overlay(alignment: .trailing) {
+                        if store.deviceUnlock == .starting {
+                            Button("Cancel") { store.cancelDeviceUnlock() }
+                                .keyboardShortcut(.cancelAction)
+                        }
+                    }
             }
         }
     }

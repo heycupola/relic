@@ -68,8 +68,8 @@ struct RecoveryCodeSheet: View {
                 }
                 .frame(minHeight: 34)
             } else {
-                SkeletonRow(upper: 132, lower: 176, label: loadFailure == nil ? "Loading the recovery code" : nil)
-                SkeletonRow(upper: 104, lower: 152)
+                SkeletonField(name: 84, value: 132, label: loadFailure == nil ? "Loading the recovery code" : nil)
+                SkeletonField(name: 62, value: 34)
             }
         }
         // The answer of "Create" holds the code. No key may close the sheet under it.
@@ -86,7 +86,7 @@ struct RecoveryCodeSheet: View {
         guard let status = recovery.status else { return nil }
         if let note { return .warning(note) }
         if recovery.hasUnsavedCode {
-            return .warning("You made a code and didn’t save it. An older one no longer works. Create another and save it.")
+            return .warning("Your last code wasn’t saved, and an older one may no longer work. Make a new one and save it.")
         }
         if status.codeCreatedAt != nil {
             return .warning("The current code stops working as soon as the new one is created. The new one is shown once.")
