@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "Egy ügynök parancsot szeretett volna futtatni",
   "dashboard.activity.agentApproved": "Ügynökfuttatás jóváhagyva",
   "dashboard.activity.agentAllowed": "Ügynökfuttatás kérdés nélkül engedélyezve",
+  "dashboard.activity.agentPass": "Ügynökfuttatás feladatengedély alapján",
   "dashboard.activity.agentDeclined": "Ügynökfuttatás elutasítva",
   "dashboard.activity.agentRefused": "Az ügynökfuttatást a Relic megtagadta",
   "dashboard.activity.agentNotApproved": "Ügynökfuttatás nem lett jóváhagyva",

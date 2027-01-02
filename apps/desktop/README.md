@@ -357,6 +357,10 @@ folder, scope, credential source and timeout. When the entry in `relic.toml` set
 session** require Touch ID or your login password every time; **Deny** and
 closing the request's window refuse it. Up to four requests wait in line.
 
+A job pass is one approval for several runs. The app shows every command with its keys, and the
+time, the number of runs and what happens during sleep. **Approve pass** requires Touch ID or your
+login password too. The CLI ends the pass, not the app: `relic agent end` does it at any time.
+
 If the app isn't running, or its socket isn't available, the CLI falls back to
 its macOS dialog or controlling-terminal prompt. The approval mode stays fixed
 by the MCP server's startup flags; nothing in a tool call can change it or

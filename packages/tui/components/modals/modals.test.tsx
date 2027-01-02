@@ -22,6 +22,8 @@ import { ProWelcomeModal } from "./ProWelcomeModal";
 import type { AgentRun } from "../../utils/agentRuns";
 import type { EntryReport } from "../../utils/policySuggestion";
 import { AgentRunsView } from "./AgentRunsModal";
+import { AgentPassesView } from "./AgentPassesView";
+import type { AgentPass } from "../../utils/agentPasses";
 import { PolicySuggestionView } from "./PolicySuggestionView";
 import { SecretHistoryView } from "./SecretHistoryModal";
 import { UsageView } from "./UsageModal";
@@ -1080,6 +1082,57 @@ describe("AgentRunsView", () => {
       <AgentRunsView runs={[run]} isLoading={false} error={null} onClose={noop} />,
     );
     expect(second.captureCharFrame()).not.toContain("smaller policy");
+  });
+});
+
+describe("AgentPassesView", () => {
+  const pass: AgentPass = {
+    id: "pass_0123456789abcdef",
+    pid: 1,
+    projectId: "proj_1",
+    entries: [
+      { rule: 1, environment: "development", keys: ["DATABASE_URL", "REDIS_URL"] },
+      { rule: 3, environment: "development", keys: ["DATABASE_URL"] },
+    ],
+    approvedAt: Date.now(),
+    endsAt: Date.now() + 65 * 60_000 - 1_000,
+    maxRuns: 10,
+    runsLeft: 7,
+    endsOnSleep: true,
+  };
+  const layout = { width: 104, inner: 100, rows: 11, top: 4 };
+  const view = (props: Partial<Parameters<typeof AgentPassesView>[0]>) => (
+    <AgentPassesView
+      passes={[pass]}
+      error={null}
+      layout={layout}
+      onEnd={noop}
+      onBack={noop}
+      {...props}
+    />
+  );
+
+  test("lists what is left of each pass and ends the selected one", async () => {
+    const ended: string[] = [];
+    let back = 0;
+    const { captureCharFrame, press, escape } = await render(
+      view({ onEnd: (id) => ended.push(id), onBack: () => back++ }),
+      120,
+    );
+    const frame = captureCharFrame();
+    expect(frame).toMatch(/Time left +Runs left +Entries +Environment +Keys/);
+    expect(frame).toMatch(/1 h 5 min +7 of 10 +1, 3 +development +DATABASE_URL, REDIS_URL/);
+    await press("x");
+    expect(ended).toEqual([pass.id]);
+    await escape();
+    expect(back).toBe(1);
+  });
+
+  test("says when there is none, and when one did not end", async () => {
+    const none = await render(view({ passes: [] }));
+    expect(none.captureCharFrame()).toContain("No agent has a job pass now.");
+    const failed = await render(view({ error: "The pass did not end." }));
+    expect(failed.captureCharFrame()).toContain("The pass did not end.");
   });
 });
 

@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "Agent poprosił o uruchomienie polecenia",
   "dashboard.activity.agentApproved": "Zatwierdzono uruchomienie agenta",
   "dashboard.activity.agentAllowed": "Uruchomienie agenta dozwolone bez pytania",
+  "dashboard.activity.agentPass": "Uruchomienie agenta w ramach przepustki na zadanie",
   "dashboard.activity.agentDeclined": "Odrzucono uruchomienie agenta",
   "dashboard.activity.agentRefused": "Relic zablokował uruchomienie agenta",
   "dashboard.activity.agentNotApproved": "Nie zatwierdzono uruchomienia agenta",

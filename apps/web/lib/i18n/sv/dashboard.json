@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "En agent bad om att köra ett kommando",
   "dashboard.activity.agentApproved": "Agentkörning godkänd",
   "dashboard.activity.agentAllowed": "Agentkörning tillåten utan fråga",
+  "dashboard.activity.agentPass": "Agentkörning täckt av ett jobbpass",
   "dashboard.activity.agentDeclined": "Agentkörning avvisad",
   "dashboard.activity.agentRefused": "Agentkörning nekad av Relic",
   "dashboard.activity.agentNotApproved": "Agentkörning inte godkänd",

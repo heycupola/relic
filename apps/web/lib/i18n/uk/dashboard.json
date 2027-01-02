@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "Агент попросив запустити команду",
   "dashboard.activity.agentApproved": "Запуск агента схвалено",
   "dashboard.activity.agentAllowed": "Запуск агента дозволено без запиту",
+  "dashboard.activity.agentPass": "Запуск агента за перепусткою на завдання",
   "dashboard.activity.agentDeclined": "Запуск агента відхилено",
   "dashboard.activity.agentRefused": "Relic заборонив запуск агента",
   "dashboard.activity.agentNotApproved": "Запуск агента не схвалено",

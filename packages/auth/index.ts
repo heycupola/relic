@@ -22,6 +22,7 @@ export {
   PasswordPromptCancelledError,
   SessionExpiredError,
 } from "./src/errors";
+export { replaceFile } from "./src/files";
 export {
   ensureValidJwt,
   fetchJwtToken,

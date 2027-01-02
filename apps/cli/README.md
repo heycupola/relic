@@ -382,6 +382,15 @@ relic agent log [--limit <n>] [-p <id>] [--json]
 
 Lists what coding agents asked to run in the project, with key names, the policy entry and the result. Commands are never recorded, because their arguments can contain secrets.
 
+### `relic agent passes` and `relic agent end`
+
+```bash
+relic agent passes [--json]
+relic agent end [pass] [--json]
+```
+
+A job pass lets an agent run a few commands of the agent policy several times after one approval, until its time or its runs are over. `passes` lists the active ones on this computer, and `end` ends them and stops their commands. See [the docs](https://docs.withrelic.com/guides/coding-agents#approve-a-whole-job).
+
 ### `relic agent suggest`
 
 ```bash

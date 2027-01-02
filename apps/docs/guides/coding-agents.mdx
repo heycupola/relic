@@ -47,7 +47,7 @@ If you need to test the values, change the existing server arguments to `mcp --m
   Use Relic to check DATABASE_URL and REDIS_URL. If both exist, request node verify.mjs through run-with-secrets with only those keys. Stop if declined or unavailable. Report the exit status.
 </Prompt>
 
-Check the directory, project, environment, argument list, and key names in the local approval prompt. On success, the agent receives `{"exitCode":0}`. If the check fails, investigate in a private terminal. Relic discards both output streams in review mode, unless you [allow the end of a failed run](#show-why-a-command-failed).
+Check the directory, project, environment, argument list, and key names in the local approval prompt. For a job with many runs, the agent can ask for a [job pass](#approve-a-whole-job) instead. On success, the agent receives `{"exitCode":0}`. If the check fails, investigate in a private terminal. Relic discards both output streams in review mode, unless you [allow the end of a failed run](#show-why-a-command-failed).
 
 <Warning>
   Only approve code you trust. The program and its children can read the selected values, write files, and make network requests. Relic controls its own MCP tools, not the agent's other shell or file access. A missing or declined approval stops the run.
@@ -99,6 +99,49 @@ With `output = "redacted-tail"`, a command that fails returns the last 40 lines 
 ```
 
 A command that succeeds returns only its exit status. Relic removes the values it gave the command, the password inside a URL, and common encodings of both. It can miss a value that the program changed in another way, and it doesn't know other sensitive data such as rows from your database. That is why the setting is off by default.
+
+## Approve a whole job
+
+An agent that fixes a test runs it again and again, and asks you every time. With a job pass, you approve the job once. The agent asks for it with the `request-pass` tool:
+
+<Prompt description="Ask for a pass before a longer job.">
+  Fix the failing tests. First ask Relic for a job pass for bun test with DATABASE_URL, for 30 minutes and 10 runs. End the pass when you are done.
+</Prompt>
+
+The approval window shows every command, its environment, keys and settings, and the limits:
+
+```text
+Ends after: 30 min
+Runs: 10 in total
+When this computer sleeps: the pass ends
+
+Command 1 of 1 (exact):
+  [0] "bun"
+  [1] "test"
+  Environment: "development"
+  Key names: "DATABASE_URL"
+```
+
+While the pass is active, these commands run without a question. Any other run asks you as before. Job passes need Relic CLI 0.22.0 or later, a local login, and the review mode or the original tools with approval on.
+
+- **It can only be narrower than the policy.** Each command must match an [`[[agent.commands]]`](/development/mcp#agent-policy) entry, and the pass gives the keys of that entry or fewer. Without entries, there is no pass.
+- **It can't change.** The agent can see its pass and give it up, but not extend it. If you change the entry in `relic.toml`, the pass doesn't cover that command anymore, and the next run asks you.
+- **It has limits.** A pass has at most 10 commands, 8 hours and 200 runs.
+
+A pass ends when the time is over, when all runs are used, when the computer sleeps, when the agent or its MCP server stops, or when you end it:
+
+```bash
+relic agent passes
+relic agent end
+```
+
+Commands of the pass that still run are stopped then, and their [database leases](#database-leases) end with them. An agent can ask for a pass that stays active during sleep. The window says so. Relic notices sleep of more than 30 seconds.
+
+On a Mac, [Relic Desktop](/guides/desktop-app#approve-agent-requests) or a system dialog asks you. In a terminal, type `allow` and then the login password of your computer, which your system checks. An agent can imitate a terminal, and the password stops it. Without a login password, for example as root in a container, there are no job passes, and you approve each run.
+
+<Warning>
+  The agent can change the test files and scripts that the commands load while the pass is active. Give a pass the keys of a development environment, and only for as long as the job takes.
+</Warning>
 
 ## See what agents ran
 

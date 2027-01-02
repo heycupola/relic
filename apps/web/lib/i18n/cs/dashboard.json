@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "Agent požádal o spuštění příkazu",
   "dashboard.activity.agentApproved": "Spuštění agentem schváleno",
   "dashboard.activity.agentAllowed": "Spuštění agentem povoleno bez dotazu",
+  "dashboard.activity.agentPass": "Spuštění agentem kryté povolením pro úlohu",
   "dashboard.activity.agentDeclined": "Spuštění agentem zamítnuto",
   "dashboard.activity.agentRefused": "Spuštění agentem odmítl Relic",
   "dashboard.activity.agentNotApproved": "Spuštění agentem nebylo schváleno",

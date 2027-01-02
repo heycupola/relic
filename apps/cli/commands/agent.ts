@@ -9,6 +9,7 @@ import {
 } from "@repo/tui/utils/agentRuns";
 import type { Command } from "commander";
 import pc from "picocolors";
+import { agentEnd, agentPasses } from "./agent-pass";
 import { agentSuggest } from "./agent-suggest";
 import { type AgentRefusal, checkToolCall } from "../lib/agent-guard";
 import { getApi } from "../lib/api";
@@ -233,6 +234,39 @@ Examples:
   relic agent suggest --diff | git apply`,
     )
     .action(agentSuggest);
+
+  agent
+    .command("passes")
+    .description("List the job passes that agents have on this computer")
+    .option("--json", "Print machine-readable JSON")
+    .addHelpText(
+      "after",
+      `
+A job pass lets an agent run a few commands several times after one approval.
+Shows the entries of [[agent.commands]] that a pass covers, and never the
+command, because its arguments can contain secrets.
+
+Examples:
+  relic agent passes
+  relic agent passes --json`,
+    )
+    .action(agentPasses);
+
+  agent
+    .command("end [pass]")
+    .description("End the job passes on this computer, and stop their commands")
+    .option("--json", "Print machine-readable JSON")
+    .addHelpText(
+      "after",
+      `
+Without a pass, it ends all of them. Commands that still run under a pass are
+stopped, and their database leases end.
+
+Examples:
+  relic agent end
+  relic agent end pass_0123456789abcdef`,
+    )
+    .action(agentEnd);
 
   agent
     .command("guard")

@@ -15,6 +15,7 @@ import {
 } from "./approval";
 import { PromptBusyError } from "./approval-errors";
 import { createDesktopApprovalPrompt, desktopApprovalMac } from "./desktop-approval";
+import type { PassTerms } from "./job-pass";
 
 function request(overrides: Partial<ApprovalRequest> = {}): ApprovalRequest {
   return {
@@ -127,6 +128,9 @@ describe("desktop approval channel", () => {
     expect(desktopApprovalMac(token, "abc", "allow-once", 3)).toBe(
       "9978dbb5323489849f203d02e1eece0c730406af0cefad985c6c0626b955a2a8",
     );
+    expect(desktopApprovalMac(token, "abc", "allow-once", 4)).toBe(
+      "ac434af5c7834c2aa7bc7d01a9070d6bbd65bcbfdd0e2db4712d9e14a0918f80",
+    );
   });
 
   test("sends the structured request with key names and accepts a signed allow", async () => {
@@ -210,6 +214,69 @@ describe("desktop approval channel", () => {
         await desktop.close();
       }
     }
+  });
+
+  test("sends a job pass with version 4, and to the system dialog when the app is too old", async () => {
+    const pass: PassTerms = {
+      projectId: "proj_123",
+      cwd: "/work/app",
+      minutes: 30,
+      runs: 10,
+      endsOnSleep: true,
+      reviewed: false,
+      entries: [
+        {
+          rule: 1,
+          command: ["bun", "test"],
+          environment: "development",
+          keys: ["DATABASE_URL"],
+          selection: { kind: "keys", bindings: [] },
+          fingerprint: "",
+          lease: "15m",
+        },
+      ],
+    };
+    const ask = async (decision: string | null, macVersion = 4) => {
+      const desktop = await startDesktop((req, socket, token) => {
+        if (decision === null) return void socket.end();
+        const mac = desktopApprovalMac(token, req.id, decision, macVersion);
+        socket.end(`${JSON.stringify({ v: 4, type: "decision", id: req.id, decision, mac })}\n`);
+      });
+      const { prompt: fallback, calls } = fallbackPrompt("allow-once");
+      try {
+        const prompt = createDesktopApprovalPrompt({ directory: desktop.dir, fallback });
+        const answer = await prompt
+          .ask(input({ request: undefined, pass, allowSession: false }))
+          .catch((err: Error) => err.message);
+        return { answer, fallbacks: calls.length, sent: desktop.requests[0]! };
+      } finally {
+        await desktop.close();
+      }
+    };
+    const allowed = await ask("allow-once");
+    expect(allowed).toMatchObject({ answer: "allow-once", fallbacks: 0 });
+    expect(allowed.sent).toMatchObject({ v: 4, type: "pass" });
+    expect(allowed.sent.request).toBeUndefined();
+    expect(allowed.sent.pass).toEqual({
+      cwd: "/work/app",
+      projectId: "proj_123",
+      commands: [
+        {
+          command: ["bun", "test"],
+          environment: "development",
+          keys: ["DATABASE_URL"],
+          lease: "15m",
+        },
+      ],
+      minutes: 30,
+      runs: 10,
+      endsOnSleep: true,
+      reviewed: false,
+      timeoutMs: 5_000,
+    });
+    expect((await ask("allow-once", 1)).answer).toContain("failed authentication");
+    expect((await ask("allow-session")).answer).toContain("unknown approval decision");
+    expect(await ask(null)).toMatchObject({ answer: "allow-once", fallbacks: 1 });
   });
 
   test("shows the settings in the system dialog when the app is too old for them", async () => {

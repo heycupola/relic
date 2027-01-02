@@ -155,6 +155,7 @@
   "dashboard.activity.agentRequested": "智能体请求运行命令",
   "dashboard.activity.agentApproved": "已批准智能体运行",
   "dashboard.activity.agentAllowed": "未经询问即允许智能体运行",
+  "dashboard.activity.agentPass": "智能体运行由任务通行证许可",
   "dashboard.activity.agentDeclined": "已拒绝智能体运行",
   "dashboard.activity.agentRefused": "Relic 阻止了智能体运行",
   "dashboard.activity.agentNotApproved": "智能体运行未获批准",

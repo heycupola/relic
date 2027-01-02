@@ -544,7 +544,13 @@ describe("restricted agent modes", () => {
     const { client, events } = await connect("review");
     try {
       const { tools } = await client.listTools();
-      expect(tools.map((tool) => tool.name).sort()).toEqual(["check-keys", "run-with-secrets"]);
+      expect(tools.map((tool) => tool.name).sort()).toEqual([
+        "check-keys",
+        "end-pass",
+        "get-pass",
+        "request-pass",
+        "run-with-secrets",
+      ]);
       const call = (args: Record<string, unknown>) =>
         client.callTool({
           name: "run-with-secrets",

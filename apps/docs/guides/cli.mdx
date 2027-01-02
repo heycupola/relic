@@ -1045,6 +1045,20 @@ relic agent log [options]
 
 `RESULT` is the exit code, a signal, `time limit`, or `not started` for an approved run, and `declined`, `not answered`, `no prompt`, `refused`, `cancelled` or `failed` for one that was not approved. `unknown` means that no result arrived, for example because the MCP server was closed.
 
+### `relic agent passes`
+
+List the [job passes](/guides/coding-agents#approve-a-whole-job) that agents have on this computer: the time and the runs that are left, the policy entries, the environment, and the keys. `--json` prints machine-readable JSON.
+
+### `relic agent end`
+
+End the job passes on this computer, or the one you name. Commands that still run under a pass are stopped, and their database leases end.
+
+```bash
+relic agent end [pass] [--json]
+```
+
+It exits with `1` when a pass did not end within 10 seconds. Close the agent then.
+
 ### `relic agent suggest`
 
 Compare the [agent policy](/development/mcp#agent-policy) in `relic.toml` with what agents asked for in the last 30 days, and propose a smaller one as a diff. It changes nothing by itself. See [what the suggestions are based on](/guides/coding-agents#make-the-policy-smaller).

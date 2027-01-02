@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { PassThrough } from "node:stream";
+import type { Presence } from "@repo/auth";
 import {
   type ApprovalPrompt,
   type ApprovalRequest,
@@ -9,6 +10,7 @@ import {
   detectApprovalPrompt,
   type DialogRunner,
   formatApprovalRequest,
+  formatPassRequest,
   MACOS_DIALOG_SCRIPT,
   MAX_PROMPT_CHARS,
   MAX_SESSION_TTL_MS,
@@ -20,6 +22,7 @@ import {
   quoteForDisplay,
   type TerminalIo,
 } from "./approval";
+import type { PassTerms } from "./job-pass";
 
 function request(overrides: Partial<ApprovalRequest> = {}): ApprovalRequest {
   return {
@@ -469,6 +472,124 @@ describe("createMacOsPrompt", () => {
     expect(MACOS_DIALOG_SCRIPT).toContain(
       'input.allowSession && result.buttonReturned === "Allow for session"',
     );
+  });
+});
+
+describe("job pass approval", () => {
+  const terms = (change: Partial<PassTerms> = {}): PassTerms => ({
+    projectId: "proj_123",
+    cwd: "/work/app",
+    minutes: 90,
+    runs: 12,
+    endsOnSleep: true,
+    reviewed: false,
+    entries: [
+      {
+        rule: 1,
+        command: ["bun", "test", "np\u200Bm"],
+        environment: "development",
+        keys: ["DATABASE_URL", "stripe/SECRET_KEY"],
+        selection: { kind: "keys", bindings: [] },
+        fingerprint: "",
+        lease: "15m",
+      },
+    ],
+    ...change,
+  });
+
+  test("shows every command, key and limit", () => {
+    const text = formatPassRequest(terms());
+    for (const line of [
+      "Ends after: 1 h 30 min",
+      "Runs: 12 in total",
+      "When this computer sleeps: the pass ends",
+      '  [2] "np\\u{200B}m"',
+      '  Environment: "development"',
+      '  Key names: "DATABASE_URL", "stripe/SECRET_KEY"',
+      "  Database lease: 15m.",
+      "  MCP result: all output.",
+      'Working directory: "/work/app"',
+      "WARNING: some values contain non-ASCII",
+    ]) {
+      expect(text).toContain(line);
+    }
+    const other = formatPassRequest(terms({ endsOnSleep: false, reviewed: true }));
+    expect(other).toContain("THE PASS STAYS ACTIVE");
+    expect(other).toContain("exit status only");
+  });
+
+  test("asks in every mode that asks, and a session approval is no pass", async () => {
+    for (const mode of ["ask", "session"] as const) {
+      const { prompt, calls } = fakePrompt(["allow-once", "allow-once", "allow-session", "deny"]);
+      const gate = new ApprovalGate({ mode, prompt });
+      expect((await gate.authorizePass(terms())).approved).toBe(true);
+      expect((await gate.authorizePass(terms())).approved).toBe(true);
+      expect((await gate.authorizePass(terms())).approved).toBe(false);
+      expect(await gate.authorizePass(terms())).toMatchObject({ reason: "denied" });
+      expect(calls).toHaveLength(4);
+      expect(calls[0]).toMatchObject({ allowSession: false, pass: { runs: 12 } });
+      expect(calls[0]!.request).toBeUndefined();
+    }
+  });
+
+  test("refuses without a prompt, with approval off, and when it can't show everything", async () => {
+    for (const gate of [
+      new ApprovalGate({ mode: "off" }),
+      new ApprovalGate({ mode: "ask", prompt: null }),
+    ]) {
+      const result = await gate.authorizePass(terms());
+      expect(result).toMatchObject({ approved: false, reason: "unavailable" });
+    }
+    const { prompt, calls } = fakePrompt(["allow-once"]);
+    const long = { ...terms().entries[0]!, command: ["bun", "x".repeat(MAX_PROMPT_CHARS)] };
+    const result = await new ApprovalGate({ mode: "ask", prompt }).authorizePass(
+      terms({ entries: [long] }),
+    );
+    expect(result).toMatchObject({ approved: false, reason: "invalid" });
+    expect(calls).toHaveLength(0);
+  });
+
+  test("the macOS dialog says that it is about a pass", async () => {
+    let sent = "";
+    const prompt = createMacOsPrompt(async (_argv, stdin) => {
+      sent = new TextDecoder().decode(stdin);
+      return { exitCode: 0, stdout: "ALLOW_ONCE\n" };
+    });
+    const { signal } = new AbortController();
+    const pass = terms();
+    expect(
+      await prompt.ask({ text: "T", allowSession: false, timeoutMs: 1_000, signal, pass }),
+    ).toBe("allow-once");
+    expect(JSON.parse(sent)).toEqual({ text: "T", allowSession: false, pass: true, seconds: 1 });
+  });
+
+  test("a terminal needs the login password too, so an imitated one approves nothing", async () => {
+    const answer = async (presence: Presence, typed = "allow\n") => {
+      const input = new PassThrough();
+      let checks = 0;
+      const prompt = createTerminalPrompt(
+        () => ({ input, output: new PassThrough(), close: () => undefined }),
+        () => {
+          checks++;
+          return presence;
+        },
+      );
+      input.write(typed);
+      const result = await new ApprovalGate({ mode: "ask", prompt }).authorizePass(terms());
+      return {
+        approved: result.approved,
+        reason: "reason" in result ? result.reason : null,
+        checks,
+      };
+    };
+    expect(await answer("confirmed")).toEqual({ approved: true, reason: null, checks: 1 });
+    expect(await answer("refused")).toEqual({ approved: false, reason: "denied", checks: 1 });
+    expect(await answer("unavailable")).toEqual({
+      approved: false,
+      reason: "unavailable",
+      checks: 1,
+    });
+    expect(await answer("confirmed", "no\n")).toMatchObject({ approved: false, checks: 0 });
   });
 });
 

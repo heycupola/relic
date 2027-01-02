@@ -22,7 +22,7 @@ export type AgentDenial =
   | "failed";
 
 export type AgentRunOutcome =
-  | { type: "approved"; approval: "asked" | "session" | "off" }
+  | { type: "approved"; approval: "asked" | "session" | "off" | "pass" }
   | { type: "denied"; reason: AgentDenial }
   | {
       type: "finished";
