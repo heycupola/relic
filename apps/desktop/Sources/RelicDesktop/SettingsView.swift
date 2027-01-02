@@ -194,7 +194,7 @@ struct SettingsView: View {
         case .unsupported:
             sentence = VaultError.unsupportedCLI.brief
         case nil:
-            sentence = "For what you run in Terminal. Relic Desktop’s own commands are never counted."
+            sentence = "Only for what you run in Terminal, not for Relic Desktop."
         }
         return Text(sentence)
             .font(RelicTheme.metaFont)
