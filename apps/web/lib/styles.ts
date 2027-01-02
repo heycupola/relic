@@ -11,6 +11,9 @@ export const dangerButton = `border border-red-700 bg-red-700 text-white font-me
 
 const rowActionBase = `inline-flex min-h-11 items-center justify-center gap-1.5 px-3 py-1.5 text-[13px] font-medium border border-foreground/15 text-foreground transition-colors ${disabledState} ${focusRing}`;
 
+/** Goes around a form in a dialog: its buttons share the width there, as in every dialog. */
+export const dialogForm = "[&_form>div:last-child>button]:flex-1";
+
 /** Small bordered action used in card headers and list rows. */
 export const rowActionButton = `${rowActionBase} hover:border-foreground hover:bg-muted/50 disabled:hover:border-border disabled:hover:bg-transparent`;
 

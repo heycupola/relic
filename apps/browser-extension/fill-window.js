@@ -11,7 +11,7 @@ const REASONS = {
   form: "Relic can't fill this page. It needs a simple sign-in form with an empty username and an empty password.",
   changed: "The page changed before Relic could fill it.",
   refused: "Nothing was filled. The request was canceled, or no saved login has this website.",
-  failed: "Relic did not answer. Check that you are signed in to the CLI.",
+  failed: "Relic did not answer. Check that the Relic CLI is signed in and unlocked.",
 };
 
 function setStatus(message, kind = "") {

@@ -2,7 +2,12 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from "bun:test";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { createProjectKey, createUserKeys, encryptSecret } from "@repo/crypto";
+import {
+  createProjectKey,
+  createUserKeys,
+  decryptPrivateKeyWithPassword,
+  encryptSecret,
+} from "@repo/crypto";
 import { Command } from "commander";
 import { ConvexError } from "convex/values";
 import { NetworkError } from "../lib/api";
@@ -56,7 +61,9 @@ function makeDeps(previews: Partial<PreviewApi>, overrides: Partial<EnvCommandDe
     previews: () => previews as PreviewApi,
     hasActiveSession: async () => true,
     resolveProjectId: async (project) => project ?? "project_1",
-    getPassword: async () => PASSWORD,
+    ensureUnlocked: async () => true,
+    unlockPrivateKey: ({ encryptedPrivateKey, salt }) =>
+      decryptPrivateKeyWithPassword(encryptedPrivateKey, PASSWORD, salt),
     commandExists: () => true,
     runWithEnv: async (command, env) => {
       runs.push({ command, env });
@@ -197,7 +204,7 @@ describe("envRun", () => {
     };
     for (const overrides of [
       { hasActiveSession: async () => false },
-      { getPassword: async () => null },
+      { ensureUnlocked: async () => false },
       { resolveProjectId: async () => null },
     ] as Partial<EnvCommandDeps>[]) {
       const { deps, exits, runs } = makeDeps({ resolve }, overrides);

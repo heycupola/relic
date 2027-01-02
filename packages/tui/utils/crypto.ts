@@ -1,9 +1,16 @@
-import { decryptSecret, encryptSecret, type SecretLocation, unwrapProjectKey } from "@repo/crypto";
+import { type AccountKeys, unlockPrivateKey } from "@repo/auth";
+import {
+  CryptoError,
+  decryptSecret,
+  encryptSecret,
+  type SecretLocation,
+  unwrapAESKeyWithRSA,
+} from "@repo/crypto";
 
 export class ProjectKeyError extends Error {
   constructor(
     message: string,
-    public readonly code: "NO_PASSWORD" | "DECRYPTION_FAILED" | "UNKNOWN",
+    public readonly code: "LOCKED" | "DECRYPTION_FAILED" | "UNKNOWN",
     public readonly originalError?: Error,
   ) {
     super(message);
@@ -13,35 +20,31 @@ export class ProjectKeyError extends Error {
 
 export async function getProjectKey(
   encryptedProjectKey: string,
-  userEncryptedPrivateKey: string,
-  userSalt: string,
+  keys: AccountKeys,
 ): Promise<CryptoKey> {
-  const { getPasswordFromStorage } = await import("@repo/auth");
-  const password = await getPasswordFromStorage();
-  if (!password) {
-    throw new ProjectKeyError(
-      "No password available. Please unlock your password to access secrets.",
-      "NO_PASSWORD",
-    );
-  }
-
   try {
-    return await unwrapProjectKey(encryptedProjectKey, userEncryptedPrivateKey, password, userSalt);
+    const privateKey = await unlockPrivateKey(keys);
+    if (!privateKey) {
+      throw new ProjectKeyError(
+        "This device can no longer open your secrets. Restart Relic to unlock it.",
+        "LOCKED",
+      );
+    }
+    return await unwrapAESKeyWithRSA(encryptedProjectKey, privateKey);
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-
-    if (errorMessage.includes("DECRYPTION_FAILED") || errorMessage.includes("incorrect password")) {
+    if (error instanceof ProjectKeyError) throw error;
+    const originalError = error instanceof Error ? error : new Error(String(error));
+    if (error instanceof CryptoError && error.code === "DECRYPTION_FAILED") {
       throw new ProjectKeyError(
         "Failed to decrypt project key. The stored password may be incorrect or your keys may have been rotated.",
         "DECRYPTION_FAILED",
-        error instanceof Error ? error : new Error(String(error)),
+        originalError,
       );
     }
-
     throw new ProjectKeyError(
-      `Failed to unwrap project key: ${errorMessage}`,
+      `Failed to unwrap project key: ${originalError.message}`,
       "UNKNOWN",
-      error instanceof Error ? error : new Error(String(error)),
+      originalError,
     );
   }
 }

@@ -6,8 +6,10 @@ import { delimiter, dirname, isAbsolute, join } from "node:path";
 export type RelicErrorKind =
   | "not_installed"
   | "not_logged_in"
-  // Logged in, but the CLI has no password or keys to decrypt with.
-  | "no_password"
+  // Logged in, but nothing on this Mac opens the account's keys.
+  | "locked"
+  // Logged in to an account that has no encryption keys yet.
+  | "no_keys"
   | "outdated"
   | "timeout"
   | "failed";
@@ -45,7 +47,6 @@ const SYSTEM_PATH = [
   "/usr/sbin",
   "/sbin",
 ];
-const ANSI = new RegExp(String.raw`\x1b\[[0-?]*[ -/]*[@-~]`, "g");
 
 export function cliCandidates(home: string): string[] {
   return [
@@ -165,56 +166,78 @@ export function runCli(
   });
 }
 
-function classify(message: string, code?: string): RelicErrorKind {
-  if (code === "not_logged_in" || /not logged in|session expired/i.test(message)) {
-    return "not_logged_in";
-  }
-  if (/no password set|no encryption keys|password may be incorrect/i.test(message)) {
-    return "no_password";
-  }
+const KINDS_BY_CODE: Record<string, RelicErrorKind> = {
+  not_logged_in: "not_logged_in",
+  password_required: "locked",
+  password_incorrect: "locked",
+  no_keys: "no_keys",
+};
+
+const MESSAGES_BY_CODE: Record<string, string> = {
+  network: "Relic could not reach the server. Check your connection.",
+  rate_limited: "Too many requests. Wait a moment, then try again.",
+  plan_required: "Your Relic plan does not include this.",
+  limit_reached: "You reached a limit of your Relic account.",
+  permission_denied: "Your role does not allow this.",
+  grant_required: "This environment is protected. Request access in Relic first.",
+  project_not_found: "This project no longer exists.",
+  project_inaccessible: "This project is archived or not shared with you.",
+  environment_not_found: "This environment no longer exists.",
+  folder_not_found: "This folder no longer exists.",
+  secret_not_found: "This secret no longer exists.",
+  secret_exists: "This secret already exists.",
+  item_not_found: "This vault item no longer exists.",
+  item_changed: "This vault item changed. Refresh, then try again.",
+  invalid_option: "Relic did not accept this input.",
+};
+
+const MESSAGES_BY_KIND: Partial<Record<RelicErrorKind, string>> = {
+  not_logged_in: "You are not logged in to Relic.",
+  locked: "Relic is locked on this computer.",
+  no_keys: "Your Relic account has no encryption keys yet.",
+  outdated: "This extension needs a newer Relic CLI.",
+};
+
+function classify(message: string, code: string): RelicErrorKind {
+  const known = KINDS_BY_CODE[code];
+  if (known) return known;
+  if (/not logged in|session expired/i.test(message)) return "not_logged_in";
+  if (/no encryption keys/i.test(message)) return "no_keys";
+  if (/no password set|password may be incorrect/i.test(message)) return "locked";
   if (/unknown (option|command)|too many arguments/i.test(message)) return "outdated";
   return "failed";
 }
 
-/** Looks for a value as it is, as single lines, and as it reads inside JSON. */
-function mentions(message: string, secret: string): boolean {
-  return [secret, ...secret.split(/\r?\n/)]
-    .flatMap((text) => [text, text.replace(ANSI, "")])
-    .map((text) => text.trim())
-    .filter(Boolean)
-    .some((text) => message.includes(text) || message.includes(JSON.stringify(text).slice(1, -1)));
-}
-
-function toError(message: string, code: string | undefined, secrets: string[]): RelicError {
+/**
+ * Raycast's "Report Error" puts an error and its stack in the link of a public issue. The CLI's
+ * text could hold a value in a form that no filter knows, so it only helps to pick one of the
+ * messages above and never becomes part of the error.
+ */
+function toError(message: string, code = ""): RelicError {
   const kind = classify(message, code);
-  if (kind === "outdated") {
-    return new RelicError(kind, "This extension needs a newer Relic CLI.");
-  }
-  const plain = message.replace(ANSI, "").trim();
-  // Raycast can put an error in a public issue, so one that holds a submitted value is dropped whole.
-  const isSafe = plain && !secrets.some((secret) => mentions(plain, secret));
-  return new RelicError(kind, isSafe ? plain : "Relic could not finish the command.");
+  return new RelicError(
+    kind,
+    MESSAGES_BY_KIND[kind] ?? MESSAGES_BY_CODE[code] ?? "Relic could not finish the command.",
+  );
 }
 
-/** Throws the CLI's own error. Never includes stdout, which can hold a decrypted value. */
-export function assertSuccess(result: CliResult, secrets: string[] = []): void {
-  if (result.exitCode === 0) return;
-  throw toError(result.stderr, undefined, secrets);
+export function assertSuccess(result: CliResult): void {
+  if (result.exitCode !== 0) throw toError(result.stderr);
 }
 
-export function parseJson<T>(result: CliResult, secrets: string[] = []): T {
+export function parseJson<T>(result: CliResult): T {
   let data: unknown;
   try {
     // The first run of a new CLI install prints a welcome text above the JSON.
     data = JSON.parse(result.stdout.slice(Math.max(0, result.stdout.search(/^[[{]/m))));
   } catch {
-    assertSuccess(result, secrets);
+    assertSuccess(result);
     throw new RelicError("failed", "Relic returned an unexpected response.");
   }
   if (typeof data === "object" && data !== null && "error" in data) {
     const { code, message } = data.error as { code?: string; message?: string };
-    throw toError(message ?? "", code, secrets);
+    throw toError(message ?? "", code);
   }
-  assertSuccess(result, secrets);
+  assertSuccess(result);
   return data as T;
 }

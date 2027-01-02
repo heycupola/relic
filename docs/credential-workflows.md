@@ -197,6 +197,6 @@ Migrating existing project collaborators to live roles isolated by environment r
 migration, rewrapping for every eligible recipient, service account and history
 entry, offline-client handling, and a tested rollback window. Defer that switch
 until those safety gates exist. The read-only publication workflow doesn't
-change what existing collaborators can decrypt. Passkey-based vault recovery,
-third-party passkey storage, signing, provider-side rotation and mobile recovery need their own consent
+change what existing collaborators can decrypt. Recovery codes, passkey unlocking and
+device links are described in the [whitepaper](../apps/docs/security/whitepaper.mdx#other-ways-to-open-the-private-key). Third-party passkey storage, signing, provider-side rotation and mobile recovery need their own consent
 model and integration testing.

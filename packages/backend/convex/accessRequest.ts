@@ -61,6 +61,7 @@ import {
   type ProtectedMutationCtx,
   type ProtectedQueryCtx,
 } from "./lib/types";
+import { recordServerUse } from "./lib/usage";
 
 const log = createLogger("accessRequest");
 
@@ -1821,6 +1822,13 @@ export const fetchGrant = protectedMutation({
         folderId: request.folderId,
         folderName: request.folderName,
       },
+    });
+    await recordServerUse(ctx, {
+      project,
+      environmentId,
+      secrets,
+      userId: ctx.userId,
+      kind: "grant",
     });
     log.info("Access grant fetched", { requestId: request._id, keyCount: request.keys.length });
 

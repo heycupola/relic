@@ -6,7 +6,8 @@ import {
   cacheUserKeys,
   clearCachedUserKeys,
   getCachedUserKeys,
-  getPasswordFromStorage,
+  type AccountKeys,
+  unlockPrivateKey,
   getUserKeyCacheDb,
   validateSession,
 } from "@repo/auth";
@@ -21,8 +22,10 @@ import {
   getCachedEnvironmentId,
   getCachedFolderId,
   getCachedSecrets,
+  isUsageReported,
   loadCachedEncryptedProjectKey,
   loadSecretsLastCachedTime,
+  markUsageReported,
 } from "../helpers/cache";
 import {
   exportSecretsViaApiKey,
@@ -47,7 +50,7 @@ import {
   resolveProjectIdFromEnv,
   resolveProjectIdWithConfig,
 } from "../lib/cli";
-import { decryptSecrets, getProjectKey, ProjectKeyError } from "../lib/crypto";
+import { decryptSecrets, ensureUnlocked, getProjectKey, ProjectKeyError } from "../lib/crypto";
 import {
   createDatabaseLease,
   type DatabaseLease,
@@ -56,6 +59,12 @@ import {
   parseLeaseTtl,
   runChildWithLease,
 } from "../lib/db-lease";
+import {
+  type ConsumerInfo,
+  describeConsumer,
+  isCiEnvironment,
+  type ReaderKind,
+} from "../lib/consumer";
 import { deliverSecrets } from "../lib/delivery";
 import { buildChildEnv, minimalEnv } from "../lib/env";
 import { resolveOidcToken } from "../lib/oidc";
@@ -65,6 +74,8 @@ import ora, { type Ora } from "../lib/spinner";
 import { exitWithTelemetry, flushQueuedTelemetry, trackFirstSuccessfulRun } from "../lib/telemetry";
 import type { SecretScope } from "../lib/types";
 import * as ui from "../lib/ui";
+
+export { isCiEnvironment } from "../lib/consumer";
 
 const log = createLogger("cli");
 
@@ -95,6 +106,8 @@ export interface SecretFetchOptions {
   allowEmpty?: boolean;
   /** Push exports always hit the server so the audit event is recorded, and never touch the cache. */
   push?: PushAuditInfo;
+  /** For the record of who uses a key. Without it, an app reads. */
+  reader?: ReaderKind;
 }
 
 export interface PrepareSecretsResult {
@@ -102,9 +115,7 @@ export interface PrepareSecretsResult {
   count: number;
 }
 
-export interface UserKeys {
-  encryptedPrivateKey: string;
-  salt: string;
+export interface UserKeys extends AccountKeys {
   fromCache: boolean;
 }
 
@@ -122,17 +133,6 @@ export function getAuthMode(): AuthMode {
   if (isServiceTokenMode()) return "service_token";
   if (isApiKeyMode()) return "api_key";
   return "session";
-}
-
-export function isCiEnvironment(): boolean {
-  return !!(
-    process.env.CI ||
-    process.env.GITHUB_ACTIONS ||
-    process.env.GITLAB_CI ||
-    process.env.CIRCLECI ||
-    process.env.JENKINS_URL ||
-    process.env.BUILDKITE
-  );
 }
 
 export function injectedMessage(count: number): string {
@@ -186,7 +186,13 @@ async function loadReferenceSecret(
   }
 }
 
-function createSessionReferenceLoader(api: ProtectedApi, projectId: string): EncryptedSecretLoader {
+const withReader = (reader: ReaderKind | undefined) => (reader === undefined ? {} : { reader });
+
+function createSessionReferenceLoader(
+  api: ProtectedApi,
+  projectId: string,
+  reader?: ReaderKind,
+): EncryptedSecretLoader {
   return (target) =>
     loadReferenceSecret(
       () =>
@@ -195,21 +201,30 @@ function createSessionReferenceLoader(api: ProtectedApi, projectId: string): Enc
           environmentName: target.environment,
           folderName: target.folder,
           keys: [target.key],
+          ...withReader(reader),
         }),
       target.key,
     );
 }
 
-function createApiKeyReferenceLoader(apiKey: string, projectId: string): EncryptedSecretLoader {
+function createApiKeyReferenceLoader(
+  apiKey: string,
+  projectId: string,
+  reader?: ReaderKind,
+): EncryptedSecretLoader {
   return (target) =>
     loadReferenceSecret(
       () =>
-        exportSecretsViaApiKey(apiKey, {
-          projectId,
-          environmentName: target.environment,
-          folderName: target.folder,
-          keys: [target.key],
-        }),
+        exportSecretsViaApiKey(
+          apiKey,
+          {
+            projectId,
+            environmentName: target.environment,
+            folderName: target.folder,
+            keys: [target.key],
+          },
+          reader,
+        ),
       target.key,
     );
 }
@@ -217,6 +232,7 @@ function createApiKeyReferenceLoader(apiKey: string, projectId: string): Encrypt
 function createServiceTokenReferenceLoader(
   serviceToken: string,
   oidcToken: string | undefined,
+  reader?: ReaderKind,
 ): EncryptedSecretLoader {
   return (target) =>
     loadReferenceSecret(
@@ -229,6 +245,7 @@ function createServiceTokenReferenceLoader(
             keys: [target.key],
           },
           oidcToken,
+          reader,
         ),
       target.key,
     );
@@ -263,6 +280,8 @@ function readCachedUserKeys(userKeyDb: Database): UserKeys | null {
   return {
     encryptedPrivateKey: cachedKeys.encryptedPrivateKey,
     salt: cachedKeys.salt,
+    // Missing in caches of older versions. A saved key is then tried without this check.
+    publicKey: cachedKeys.publicKey,
     fromCache: true,
   };
 }
@@ -280,8 +299,15 @@ async function fetchAndCacheUserKeysViaApiKey(
     keysUpdatedAt: Date.now(),
   });
 
-  return { encryptedPrivateKey: keys.encryptedPrivateKey, salt: keys.salt, fromCache: false };
+  return {
+    encryptedPrivateKey: keys.encryptedPrivateKey,
+    salt: keys.salt,
+    publicKey: keys.publicKey,
+    fromCache: false,
+  };
 }
+
+const API_KEY_PASSWORD_MESSAGE = "RELIC_PASSWORD is required for API key mode.";
 
 export async function prepareSecretsWithApiKey(
   projectId: string,
@@ -293,16 +319,13 @@ export async function prepareSecretsWithApiKey(
     throw new Error("RELIC_API_KEY is required for API key mode.");
   }
 
-  const password = await getPasswordFromStorage();
-  if (!password) {
-    throw new Error("RELIC_PASSWORD is required for API key mode.");
-  }
+  if (!(await ensureUnlocked())) throw new Error(API_KEY_PASSWORD_MESSAGE);
 
   const userKeyDb = await getUserKeyCacheDb();
   const userKeys =
     readCachedUserKeys(userKeyDb) ?? (await fetchAndCacheUserKeysViaApiKey(userKeyDb, apiKey));
 
-  const result = await exportSecretsViaApiKey(apiKey, {
+  const body = {
     projectId,
     environmentName: options.environment,
     folderName: options.folder,
@@ -311,15 +334,24 @@ export async function prepareSecretsWithApiKey(
     keys: fetchOptions.keys && [...fetchOptions.keys],
     push: fetchOptions.push,
     ...(options.grant === undefined ? {} : { authorizationId: options.grant }),
-  });
+  };
+  const { reader } = fetchOptions;
+  const result = await exportSecretsViaApiKey(
+    apiKey,
+    body,
+    ...(reader === undefined ? [] : [reader]),
+  );
 
   if (result.count === 0 && !fetchOptions.allowEmpty) {
     throw new Error("No secrets found");
   }
 
-  const { unwrapProjectKey } = await import("@repo/crypto");
-  const unwrap = (keys: UserKeys) =>
-    unwrapProjectKey(result.encryptedProjectKey, keys.encryptedPrivateKey, password, keys.salt);
+  const { unwrapAESKeyWithRSA } = await import("@repo/crypto");
+  const unwrap = async (keys: UserKeys) => {
+    const privateKey = await unlockPrivateKey(keys);
+    if (!privateKey) throw new Error(API_KEY_PASSWORD_MESSAGE);
+    return unwrapAESKeyWithRSA(result.encryptedProjectKey, privateKey);
+  };
 
   let projectKey: CryptoKey;
   try {
@@ -335,7 +367,7 @@ export async function prepareSecretsWithApiKey(
 
   return decryptSelection(projectKey, result, fetchOptions.keys, {
     location: referenceLocation(options),
-    load: createApiKeyReferenceLoader(apiKey, projectId),
+    load: createApiKeyReferenceLoader(apiKey, projectId, reader),
   });
 }
 
@@ -350,6 +382,7 @@ export async function prepareSecretsWithServiceToken(
 
   const oidcToken = await resolveOidcToken();
 
+  const { reader } = fetchOptions;
   const result = await exportSecretsViaServiceToken(
     serviceToken,
     {
@@ -361,6 +394,7 @@ export async function prepareSecretsWithServiceToken(
       push: fetchOptions.push,
     },
     oidcToken,
+    ...(reader === undefined ? [] : [reader]),
   );
 
   if (result.count === 0 && !fetchOptions.allowEmpty) {
@@ -377,7 +411,7 @@ export async function prepareSecretsWithServiceToken(
 
   return decryptSelection(projectKey, result, fetchOptions.keys, {
     location: referenceLocation(options),
-    load: createServiceTokenReferenceLoader(serviceToken, oidcToken),
+    load: createServiceTokenReferenceLoader(serviceToken, oidcToken, reader),
   });
 }
 
@@ -394,10 +428,16 @@ async function fetchAndCacheUserKeys(userKeyDb: Database, api: ProtectedApi): Pr
   cacheUserKeys(userKeyDb, {
     encryptedPrivateKey: user.encryptedPrivateKey,
     salt: user.salt,
+    publicKey: user.publicKey,
     keysUpdatedAt: user.keysUpdatedAt ?? Date.now(),
   });
 
-  return { encryptedPrivateKey: user.encryptedPrivateKey, salt: user.salt, fromCache: false };
+  return {
+    encryptedPrivateKey: user.encryptedPrivateKey,
+    salt: user.salt,
+    publicKey: user.publicKey,
+    fromCache: false,
+  };
 }
 
 function loadValidCachedSecrets(
@@ -425,6 +465,42 @@ interface ResolvedSecrets extends SecretSource {
   encryptedProjectKey: string;
 }
 
+/** A command never waits longer than this for the usage report. */
+const USAGE_REPORT_TIMEOUT_MS = 1_500;
+
+/**
+ * Tells the server which key names a run got from the local cache, at most once a day for the same
+ * keys. The run goes on without it: a missing report is no reason to stop an app.
+ */
+async function reportCachedRead(
+  db: Database,
+  api: ProtectedApi,
+  projectId: string,
+  source: SecretSource,
+  keys: string[],
+  consumer: ConsumerInfo,
+): Promise<void> {
+  if (consumer.kind === "inspect") return;
+  const now = Date.now();
+  try {
+    const { environmentId, folderId } = source;
+    const content = [projectId, environmentId, folderId, keys.toSorted(), consumer];
+    const id = new Bun.CryptoHasher("sha256").update(JSON.stringify(content)).digest("hex");
+    if (isUsageReported(db, id, now)) return;
+    const report = api.recordCachedRead({
+      projectId,
+      environmentId,
+      folderId: folderId ?? undefined,
+      keys,
+      consumer,
+    });
+    const result = await Promise.race([report, Bun.sleep(USAGE_REPORT_TIMEOUT_MS)]);
+    if (result) markUsageReported(db, id, result.recorded, now);
+  } catch (err) {
+    log.debug("Usage report failed", err);
+  }
+}
+
 async function resolveSecrets(
   db: Database,
   projectId: string,
@@ -444,6 +520,7 @@ async function resolveSecrets(
       keys: fetchOptions.keys && [...fetchOptions.keys],
       push: fetchOptions.push,
       ...(options.grant === undefined ? {} : { authorizationId: options.grant }),
+      ...withReader(fetchOptions.reader),
     });
     if (result.count === 0 && !fetchOptions.allowEmpty) {
       throw new Error("No secrets found");
@@ -482,7 +559,12 @@ async function resolveSecrets(
           cachedEnvironmentId,
           cachedFolderId,
         );
-        if (cached) return cached;
+        if (cached) {
+          const keys = cached.secrets.map((secret) => secret.key);
+          const consumer = await describeConsumer(fetchOptions.reader);
+          await reportCachedRead(db, api, projectId, cached, keys, consumer);
+          return cached;
+        }
       }
     }
   }
@@ -492,6 +574,8 @@ async function resolveSecrets(
     environmentName: options.environment,
     folderName: options.folder,
     ...(options.grant === undefined ? {} : { authorizationId: options.grant }),
+    ...withReader(fetchOptions.reader),
+    ...(options.scope === undefined ? {} : { usedScope: options.scope }),
   });
 
   if (result.count === 0) {
@@ -531,16 +615,17 @@ export async function resolveProjectKey(
   api: ProtectedApi,
 ): Promise<CryptoKey> {
   try {
-    return await getProjectKey(encryptedProjectKey, userKeys.encryptedPrivateKey, userKeys.salt);
+    return await getProjectKey(encryptedProjectKey, userKeys);
   } catch (err) {
-    const isDecryptionFailure = err instanceof ProjectKeyError && err.code === "DECRYPTION_FAILED";
-    if (!userKeys.fromCache || !isDecryptionFailure) {
+    // Whatever failed, the cache can be the cause: it may be from before a new password or a key
+    // rotation, and then the key or password on this device doesn't fit to it.
+    if (!userKeys.fromCache || !(err instanceof ProjectKeyError)) {
       throw err;
     }
 
     clearCachedUserKeys(userKeyDb);
     const freshKeys = await fetchAndCacheUserKeys(userKeyDb, api);
-    return await getProjectKey(encryptedProjectKey, freshKeys.encryptedPrivateKey, freshKeys.salt);
+    return await getProjectKey(encryptedProjectKey, freshKeys);
   }
 }
 
@@ -563,7 +648,7 @@ export async function prepareSecrets(
 
   return decryptSelection(projectKey, resolved, fetchOptions.keys, {
     location: referenceLocation(options),
-    load: createSessionReferenceLoader(api, projectId),
+    load: createSessionReferenceLoader(api, projectId, fetchOptions.reader),
   });
 }
 
@@ -622,7 +707,7 @@ async function prepareWithSession(
   }
 
   spinner.text = "Verifying password...";
-  if (!(await getPasswordFromStorage())) {
+  if (!(await ensureUnlocked())) {
     throw new Error(NO_PASSWORD_MESSAGE);
   }
 
@@ -642,6 +727,7 @@ export function loadSecrets(
   spinner: Ora,
   options: RunOptions,
   mode: AuthMode,
+  reader?: ReaderKind,
 ): Promise<PrepareSecretsResult> {
   const prepare = {
     service_token: prepareWithServiceToken,
@@ -649,7 +735,7 @@ export function loadSecrets(
     session: prepareWithSession,
   }[mode];
   return deliverSecrets(options, mode, isCiEnvironment(), (source, selection) =>
-    prepare(spinner, source, selection),
+    prepare(spinner, source, { ...selection, ...withReader(reader) }),
   );
 }
 

@@ -8,7 +8,8 @@ const INSTALL_URL = "https://docs.withrelic.com/introduction#installation";
 const TITLES: Record<RelicErrorKind, string> = {
   not_installed: "Relic CLI Not Found",
   not_logged_in: "Not Logged In",
-  no_password: "Password Needed",
+  locked: "Relic Is Locked",
+  no_keys: "Set a Master Password",
   outdated: "Update Relic",
   timeout: "Relic Did Not Answer",
   failed: "Something Went Wrong",
@@ -21,10 +22,16 @@ const FIXES: Partial<Record<RelicErrorKind, { title: string; message: string; ar
     message: "Run relic login in your terminal, then try again.",
     args: ["login"],
   },
-  no_password: {
-    title: "Copy Command",
-    message: "Run relic in your terminal and enter your password, then try again.",
-    args: [],
+  locked: {
+    title: "Copy Unlock Command",
+    message:
+      "Run relic unlock in your terminal, then try again. If you forgot your password, run relic password reset.",
+    args: ["unlock"],
+  },
+  no_keys: {
+    title: "Copy Setup Command",
+    message: "Run relic password set in your terminal, then try again.",
+    args: ["password", "set"],
   },
   outdated: {
     title: "Copy Update Command",
@@ -45,7 +52,10 @@ export async function showError(error: unknown): Promise<void> {
   await showFailureToast(error, {
     title,
     message,
-    primaryAction: fix && { title: fix.title, onAction: () => copyCommand(fix.args) },
+    primaryAction: fix && {
+      title: fix.title,
+      onAction: () => copyCommand(fix.args).catch(showError),
+    },
   });
 }
 

@@ -1,6 +1,6 @@
 import { v } from "convex/values";
 import { MAX_SERVICE_ACCOUNTS_PER_PROJECT } from "./lib/plans";
-import { findUser, getProjectOrThrow } from "./lib/data";
+import { findUser, getProjectOrThrow, insertActionLog } from "./lib/data";
 import { doc } from "convex-helpers/validators";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
@@ -369,6 +369,28 @@ export const listServiceAccounts = protectedQuery({
   },
 });
 
+/** Callers check first that the person manages the project and that the account is not revoked. */
+export async function revokeAccount(
+  ctx: Pick<ProtectedMutationCtx, "db" | "scheduler" | "userId">,
+  project: Doc<"project">,
+  sa: Doc<"serviceAccount">,
+): Promise<void> {
+  const now = Date.now();
+  await ctx.db.patch(sa._id, { revokedAt: now, updatedAt: now });
+  await insertActionLog(ctx, {
+    projectId: sa.projectId,
+    projectName: project.name,
+    userId: ctx.userId,
+    action: "serviceaccount.revoked",
+    metadata: { apiKeyPrefix: sa.tokenPrefix },
+  });
+  log.info("Service account revoked", {
+    serviceAccountId: sa._id,
+    projectId: sa.projectId,
+    userId: ctx.userId,
+  });
+}
+
 export const revokeServiceAccount = protectedMutation({
   args: {
     serviceAccountId: v.id("serviceAccount"),
@@ -397,21 +419,7 @@ export const revokeServiceAccount = protectedMutation({
       });
     }
 
-    await ctx.db.patch(sa._id, { revokedAt: Date.now(), updatedAt: Date.now() });
-
-    await ctx.runMutation(internal.actionLog._insertActionLog, {
-      projectId: sa.projectId,
-      projectName: project.name,
-      userId: ctx.userId,
-      action: "serviceaccount.revoked",
-      metadata: { apiKeyPrefix: sa.tokenPrefix },
-    });
-
-    log.info("Service account revoked", {
-      serviceAccountId: sa._id,
-      projectId: sa.projectId,
-      userId: ctx.userId,
-    });
+    await revokeAccount(ctx, project, sa);
 
     return { success: true };
   },

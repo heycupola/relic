@@ -33,6 +33,8 @@ import { handleMembersChanged } from "./organizationBilling";
 import { getAccessibleProjectIds, getPlanName, getPlanState } from "./lib/plans";
 import { checkRateLimit } from "./lib/rateLimit";
 import { EmailKind, ErrorSeverity } from "./lib/types";
+import { deleteUnlockMethods } from "./lib/unlockMethods";
+import { deleteUsageForProject, deleteUsageForUser } from "./lib/usage";
 import { deletePreviewsForOwner, deletePreviewsForProject } from "./preview";
 import { sendEmail, sendEmailDirect } from "./resend";
 
@@ -463,6 +465,8 @@ export const _cascadeDeleteUserData = internalMutation({
         if (budget <= 0 || envelopeBudget <= 0) return await continueLater();
         budget -= await deletePreviewsForProject(ctx, projectId);
         if (budget <= 0) return await continueLater();
+        budget -= await deleteUsageForProject(ctx, projectId, budget);
+        if (budget <= 0) return await continueLater();
 
         const children = [
           (n: number) =>
@@ -601,6 +605,8 @@ export const _cascadeDeleteUserData = internalMutation({
 
       budget -= await deletePreviewsForOwner(ctx, userId);
       if (budget <= 0) return await continueLater();
+      budget -= await deleteUsageForUser(ctx, userId, budget);
+      if (budget <= 0) return await continueLater();
 
       const apiKeys = await ctx.db
         .query("apiKey")
@@ -614,6 +620,15 @@ export const _cascadeDeleteUserData = internalMutation({
         .withIndex("by_user", (q) => q.eq("userId", userId))
         .take(budget);
       await deleteDocs(allowedLookups);
+      if (budget <= 0) return await continueLater();
+
+      // Both hold copies of the private key, a few rows at most.
+      budget -= (await deleteUnlockMethods(ctx, userId)).length;
+      const deviceLinks = await ctx.db
+        .query("deviceLink")
+        .withIndex("by_user", (q) => q.eq("userId", userId))
+        .collect();
+      await deleteDocs(deviceLinks);
       if (budget <= 0) return await continueLater();
 
       const onboarding = await ctx.db
@@ -680,7 +695,12 @@ export const _cascadeDeleteUserData = internalMutation({
         await ctx.db.patch(logEntry._id, {
           userId: anonymousId,
           metadata: logEntry.metadata
-            ? { ...logEntry.metadata, sharedUserEmail: undefined }
+            ? {
+                ...logEntry.metadata,
+                sharedUserEmail: undefined,
+                deviceName: undefined,
+                passkeyName: undefined,
+              }
             : undefined,
         });
       }

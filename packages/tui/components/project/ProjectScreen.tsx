@@ -35,6 +35,7 @@ import { ConfirmPaymentModal } from "../modals/ConfirmPaymentModal";
 import { ManageCollaboratorsModal } from "../modals/ManageCollaboratorsModal";
 import { ProWelcomeModal } from "../modals/ProWelcomeModal";
 import { SecretHistoryModal } from "../modals/SecretHistoryModal";
+import { UsageModal } from "../modals/UsageModal";
 import { DialogSelect } from "../ui/DialogSelect";
 import { printable } from "../ui/segments";
 import { type Badge, Shell, useShellLayout } from "../ui/Shell";
@@ -55,6 +56,8 @@ export interface ProjectScreenProps {
   data: ReturnType<typeof useProjectPage>;
   /** The person's plan lets them write. */
   canWrite: boolean;
+  /** Devices of this person that wait to be unlocked by this one. */
+  waitingDevices?: number;
   /** The note that the account has just become Pro. */
   proNotice: { visible: boolean; dismiss: () => void };
   unlock: ReturnType<typeof useSessionUnlock>;
@@ -98,6 +101,7 @@ type ScreenDialog =
   | "approveMembers"
   | "secretHistory"
   | "agentRuns"
+  | "usage"
   | "bulkImport";
 
 /** The one dialog that is open. */
@@ -120,6 +124,7 @@ export function ProjectScreen({
   projectStatus: initialStatus,
   data,
   canWrite,
+  waitingDevices = 0,
   proNotice,
   unlock,
   onLeave,
@@ -566,6 +571,7 @@ export function ProjectScreen({
     copyPair: () => copySecret(true),
     history: openHistory,
     agentRuns: () => setDialog("agentRuns"),
+    usage: () => setDialog("usage"),
     collaborators: openCollaborators,
     approve: openApproval,
     rotateKey: completeRotation,
@@ -675,6 +681,8 @@ export function ProjectScreen({
       openHistory();
     } else if (key.name === "m") {
       commands.agentRuns();
+    } else if (key.name === "w") {
+      commands.usage();
     } else if (key.name === "y") {
       copySecret(key.shift);
     } else if (key.name === "r" && key.shift && pendingRotation) {
@@ -701,6 +709,7 @@ export function ProjectScreen({
     inOrganization: !!project?.organizationId,
     waitingMembers: waitingMembers.length,
     pendingRotation: pendingRotation !== null,
+    waitingDevices,
   });
   const hints = typing
     ? FILTER_HINTS
@@ -892,6 +901,10 @@ export function ProjectScreen({
 
       {overlay === "agentRuns" && project && (
         <AgentRunsModal projectId={project.id} onClose={closeDialog} />
+      )}
+
+      {overlay === "usage" && project && (
+        <UsageModal projectId={project.id} onClose={closeDialog} />
       )}
 
       {overlay === "checkout" && (

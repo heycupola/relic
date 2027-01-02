@@ -32,6 +32,11 @@ type ExportRequest struct {
 	Scope           string `json:"scope,omitempty"`
 }
 
+// consumer tells Relic what reads the keys, for the record of which app uses which key.
+type consumer struct {
+	Kind string `json:"kind"`
+}
+
 // EncryptedSecret is one encrypted secret returned by the backend.
 type EncryptedSecret struct {
 	ID             string `json:"id"`
@@ -77,7 +82,10 @@ func NewClient(endpoint, token, oidcToken string) *Client {
 
 // ExportSecrets fetches encrypted secrets for an environment. Plaintext never crosses the wire.
 func (c *Client) ExportSecrets(ctx context.Context, req ExportRequest) (*ExportResponse, error) {
-	body, err := json.Marshal(req)
+	body, err := json.Marshal(struct {
+		ExportRequest
+		Consumer consumer `json:"consumer"`
+	}{req, consumer{Kind: "terraform"}})
 	if err != nil {
 		return nil, fmt.Errorf("encode export request: %w", err)
 	}

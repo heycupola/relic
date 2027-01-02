@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "OIDC ilkesi güncellendi",
   "dashboard.activity.keysCreated": "Şifreleme anahtarları oluşturuldu",
   "dashboard.activity.passwordChanged": "Parola değiştirildi",
+  "dashboard.activity.recoveryCodeCreated": "Kurtarma kodu oluşturuldu",
+  "dashboard.activity.recoveryCodeReplaced": "Kurtarma kodu değiştirildi",
+  "dashboard.activity.recoveryCodeRemoved": "Kurtarma kodu kaldırıldı",
+  "dashboard.activity.passkeyUnlockAdded": "Geçiş anahtarının sırları açmasına izin verildi",
+  "dashboard.activity.passkeyUnlockRemoved": "Geçiş anahtarı artık sırları açmıyor",
+  "dashboard.activity.deviceUnlocked": "Cihazın kilidi açıldı",
+  "dashboard.activity.passwordResetRecoveryCode": "Parola kurtarma koduyla sıfırlandı",
+  "dashboard.activity.passwordResetPasskey": "Parola geçiş anahtarıyla sıfırlandı",
+  "dashboard.activity.passwordResetDevice": "Parola kilidi açık bir cihazda sıfırlandı",
+  "dashboard.activity.accountKeysRotated": "Şifreleme anahtarları yenilendi",
   "dashboard.activity.accountDeleted": "Hesap silindi",
   "dashboard.activity.onboardingCompleted": "İlk kurulum tamamlandı",
   "dashboard.time.justNow": "az önce",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic ajan çalıştırmasını engelledi",
   "dashboard.activity.agentNotApproved": "Ajan çalıştırması onaylanmadı",
   "dashboard.activity.agentFinished": "Ajan çalıştırması {code} çıkış koduyla bitti",
-  "dashboard.activity.agentStopped": "Ajan çalıştırması tamamlanmadı"
+  "dashboard.activity.agentStopped": "Ajan çalıştırması tamamlanmadı",
+  "dashboard.activity.appRetired": "Uygulama emekli edildi",
+  "dashboard.activity.appStateConfirmed": "Uygulama durumu onaylandı",
+  "dashboard.activity.usageRecordingOn": "Kullanım kaydı açıldı",
+  "dashboard.activity.usageRecordingOff": "Kullanım kaydı kapatıldı"
 }

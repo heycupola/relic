@@ -1,7 +1,16 @@
-import { describe, expect, test } from "bun:test";
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { parse } from "smol-toml";
-import type { ConfigResult, RelicConfig } from "../lib/config";
-import { AgentPolicyError, parseAgentPolicy, resolveAgentPolicyRequest } from "./policy";
+import { type ConfigResult, findConfig, type RelicConfig } from "../lib/config";
+import {
+  AgentPolicyError,
+  parseAgentPolicy,
+  resolveAgentPolicyFile,
+  resolveAgentPolicyRequest,
+  resolveReviewedFile,
+} from "./policy";
 
 const POLICY_TOML = `
 project_id = "proj_123"
@@ -337,5 +346,42 @@ keys = []
     );
     expect(invalid.allowed).toBe(false);
     if (!invalid.allowed) expect(invalid.message).toContain("non-empty array");
+  });
+});
+
+describe("the policy of the nearest relic.toml", () => {
+  const request = { command: ["bun", "start"], environment: "development" };
+  let dir: string;
+  const write = (content: string) => writeFile(join(dir, "relic.toml"), content);
+
+  beforeAll(async () => {
+    dir = await mkdtemp(join(tmpdir(), "relic-policy-"));
+    await mkdir(join(dir, "apps/web"), { recursive: true });
+  });
+  afterAll(() => rm(dir, { recursive: true, force: true }));
+
+  test("refuses every run when the file is broken, and never repeats it", async () => {
+    for (const broken of [`${POLICY_TOML}\nfake-4821 = [`, 'project_id = "fake-4821']) {
+      await write(broken);
+      for (const cwd of [dir, join(dir, "apps/web")]) {
+        const result = await resolveAgentPolicyFile(request, cwd);
+        expect(result.allowed).toBe(false);
+        expect(JSON.stringify(result)).toContain("not valid TOML");
+        expect(JSON.stringify(result)).not.toContain("4821");
+        await expect(resolveReviewedFile(request, cwd)).rejects.toThrow("not valid TOML");
+      }
+    }
+    // Other commands still see no file, as before.
+    expect(await findConfig(dir)).toBeNull();
+  });
+
+  test("works as before with a valid file", async () => {
+    await write(POLICY_TOML);
+    expect((await resolveAgentPolicyFile(request, dir)).allowed).toBe(false);
+    const allowed = { ...request, command: ["bun", "test"] };
+    expect((await resolveAgentPolicyFile(allowed, join(dir, "apps/web"))).allowed).toBe(true);
+    expect(await resolveReviewedFile(request, dir)).toBeNull();
+    await write('project_id = "p"');
+    expect((await resolveAgentPolicyFile(request, dir)).allowed).toBe(true);
   });
 });

@@ -1,5 +1,6 @@
 import {
   AuthNetworkError,
+  clearPrivateKey,
   type DeviceAuthCallbacks,
   type DeviceAuthResult,
   DeviceAuthService,
@@ -7,6 +8,7 @@ import {
   type DeviceCodeResponse,
   deviceAuth,
   fetchJwtToken,
+  getStoredPrivateKey,
   PublicApi,
   type SessionValidation,
   SITE_URL,
@@ -14,13 +16,14 @@ import {
 } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
 import pc from "picocolors";
-import { convexFetch } from "../lib/api";
+import { convexFetch, getApi } from "../lib/api";
 import { convexErrorData } from "../lib/cli";
 import { type Failure, toFailure } from "../lib/failure";
 import { pickJsonErrorDetails } from "../lib/json";
 import ora from "../lib/spinner";
 import { exitWithTelemetry, recordLoginForOnboarding } from "../lib/telemetry";
 import * as ui from "../lib/ui";
+import { offerUnlock } from "./unlock";
 
 const log = createLogger("cli");
 
@@ -40,6 +43,10 @@ export interface LoginDeps {
   startAuth(callbacks: DeviceAuthCallbacks): Promise<DeviceAuthResult>;
   /** The same, but opens no browser, and an unreachable server is a `NetworkError`. */
   startAuthWithoutBrowser(callbacks: DeviceAuthCallbacks): Promise<DeviceAuthResult>;
+  /** Drops a private key on this device that is not one of the account that just signed in. */
+  dropOtherKey(): Promise<void>;
+  /** Asks how to unlock a device that can't open the account yet. */
+  offerUnlock(): Promise<void>;
   exit(code: number): Promise<never>;
 }
 
@@ -60,8 +67,19 @@ const defaultDeps: LoginDeps = {
       openUrl: async () => {},
       api: new PublicApi({ fetch: convexFetch as typeof globalThis.fetch }),
     }).startAuth(callbacks),
+  async dropOtherKey() {
+    const { publicKey } = await getApi().getFullUser();
+    // An account without keys has no use for a saved key either.
+    if (!publicKey || !(await getStoredPrivateKey(publicKey))) await clearPrivateKey();
+  },
+  offerUnlock: () => offerUnlock(),
   exit: exitWithTelemetry,
 };
+
+/** The key would not open the other account, so a server out of reach is no reason to fail. */
+async function dropOtherKey(deps: LoginDeps): Promise<void> {
+  await deps.dropOtherKey().catch((err: unknown) => log.warn("Saved key not checked", err));
+}
 
 function formatCode(code: string): string {
   if (code.includes("-")) return code;
@@ -148,6 +166,7 @@ async function loginJson(deps: LoginDeps): Promise<void> {
 
     recordLoginForOnboarding();
     trackEvent("cli_login_completed", { success: true });
+    await dropOtherKey(deps);
     printJsonLine({ status: "logged_in" });
   } catch (err) {
     trackEvent("cli_login_completed", { success: false, reason: status });
@@ -205,7 +224,9 @@ export default async function login(
     if (result.success) {
       recordLoginForOnboarding();
       trackEvent("cli_login_completed", { success: true });
+      await dropOtherKey(deps);
       spinner.succeed("Logged in");
+      await deps.offerUnlock();
     } else if (result.error) {
       trackEvent("cli_login_completed", { success: false, reason: currentStatus });
       if ((currentStatus as string) === "denied") {

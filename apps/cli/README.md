@@ -12,9 +12,12 @@ See the [installation guide](https://docs.withrelic.com/introduction#installatio
 | ------------------------------ | --------------------------------------------------------------- |
 | `relic`                        | Launch the TUI (default)                                        |
 | `relic login`                  | Authenticate via device code flow                               |
-| `relic logout`                 | Clear session, cached keys, and password                        |
+| `relic logout`                 | Clear session, cached keys, password, and private key           |
 | `relic whoami`                 | Show current user (name, email, plan); exits 1 if not logged in |
-| `relic password`               | Set, change, or unlock your master password                     |
+| `relic unlock`                 | Unlock this device with another one, a password, or a code      |
+| `relic device`                 | List, approve, or deny devices that wait to be unlocked         |
+| `relic password`               | Set, change, reset, or unlock your master password              |
+| `relic recovery`               | Make, check, or remove the recovery code of your account        |
 | `relic projects`               | List projects with environments and folders                     |
 | `relic project`                | Create, rename, archive, or move a project                      |
 | `relic org`                    | List organization projects and give members access              |
@@ -49,6 +52,59 @@ See the [installation guide](https://docs.withrelic.com/introduction#installatio
 | `relic telemetry status`       | Show telemetry status                                           |
 | `relic telemetry enable`       | Enable telemetry                                                |
 | `relic telemetry disable`      | Disable telemetry                                               |
+
+### `relic unlock` and `relic device`
+
+A signed-in device can read secrets once it has your master password or your private key in its keychain. After `relic login`, Relic asks how to unlock a new device. To do it later, run `relic unlock`:
+
+```bash
+relic unlock                  # asks how
+relic unlock --device         # get the key from another device or a browser
+relic unlock --recovery-code  # use your recovery code
+```
+
+`--device` shows a code and opens a page for it. Enter the code there, or run `relic device approve` on a device that is unlocked. The private key is encrypted for the waiting device, and the code never reaches the server. A request lasts 10 minutes.
+
+| Command                                | Output with `--json`                                                                        |
+| -------------------------------------- | ------------------------------------------------------------------------------------------- |
+| `relic unlock --device`                | `{"status":"waiting","code","url","expiresAt"}`, then `{"status":"unlocked"}`, one per line |
+| `relic unlock --recovery-code --stdin` | `{"status":"unlocked"}`                                                                     |
+| `relic device list`                    | `{"devices":[{"id","name","createdAt","expiresAt"}]}`                                       |
+| `relic device deny <id>`               | `{"status":"denied"}`                                                                       |
+
+Times are milliseconds since 1970. `--no-open` keeps the browser closed. `relic device approve` needs a person at a terminal, or a confirmation in Relic Desktop.
+
+A device without a keychain can't stay unlocked: Relic asks for the master password in a terminal when a command needs it.
+
+### `relic recovery` and `relic password reset`
+
+A recovery code opens your secrets when you have forgotten your master password. It is made on your device and shown once. Relic stores only a copy of your private key that the code opens, never the code.
+
+```bash
+relic recovery create                    # shows the code, then asks for two of its groups
+relic recovery check                     # does the code that you kept still work?
+relic recovery status                    # what can open your secrets besides the master password
+relic recovery remove
+relic password reset                     # with the keys on this device
+relic password reset --recovery-code     # with the code
+```
+
+- An account has one code. A new one replaces the old one only after you have typed two of its groups back. If you stop before that, the new code doesn't work and the old one still does.
+- `create`, `remove` and `password reset` without a code need a person at a terminal. They are refused in CI, in a pipe, and with `RELIC_API_KEY` or `RELIC_SERVICE_TOKEN`.
+- A reset keeps your secrets, your recovery code and your passkeys. Your other devices need the new password: run `relic password unlock` there.
+- Rotating your encryption keys removes the recovery code. Make a new one afterwards.
+- `relic password set` offers to make a code when it has created your first keys.
+- If you lose every way to open your keys, nobody can recover your secrets.
+
+For scripts, a code is read from stdin and never from an argument:
+
+```bash
+relic recovery check --stdin --json < code.json          # {"recoveryCode":"..."} or one line
+relic password reset --recovery-code --stdin --json < reset.json
+# {"newPassword":"...","recoveryCode":"..."}
+```
+
+The JSON error codes are `recovery_code_invalid` (a typing mistake), `recovery_code_wrong`, `no_recovery_code`, `password_required` (this device can't open the keys) and `approval_required` (needs a person).
 
 ### `relic run`
 
@@ -306,6 +362,18 @@ relic scan github --repo heycupola/fono --commits 50 --runs 20 -e production
 
 `relic scan --agents` lists the `.env` and key files a coding agent could open from this directory. It prints no values or variable names and needs no sign-in. It exits `0` when there are none, `1` when it finds a file, and `2` on errors.
 
+### `relic usage`
+
+```bash
+relic usage [-p <id>] [--json]
+relic usage key <key> | app <app> | unread | quiet
+relic usage confirm <app> <active|quiet>
+relic usage retire <app> [--dry-run] [--include-shared] [--yes]
+relic usage recording <on|off> [--delete-records] [--yes]
+```
+
+Shows which apps read which keys, which keys nobody read for 60 days, and which apps went quiet. `retire` revokes the service accounts that only this app used and goes through the keys that only it read. Relic records key names per app and day, never values, commands, paths or output. See [the docs](https://docs.withrelic.com/guides/usage).
+
 ### `relic agent log`
 
 ```bash
@@ -314,9 +382,25 @@ relic agent log [--limit <n>] [-p <id>] [--json]
 
 Lists what coding agents asked to run in the project, with key names, the policy entry and the result. Commands are never recorded, because their arguments can contain secrets.
 
+### `relic agent suggest`
+
+```bash
+relic agent suggest [--diff] [--json]
+```
+
+Compares `[[agent.commands]]` in `relic.toml` with what agents asked for in the last 30 days, and proposes a smaller policy as a diff. It changes nothing by itself and suggests nothing from fewer than 20 requests. Relic sees which keys a command was given, not which ones it read.
+
+### `relic policy check`
+
+```bash
+relic policy check --base <ref> [--head <ref>] [--reviewer <login>] [--json]
+```
+
+Finds out whether a change to any `relic.toml` lets coding agents do more. It needs no login. It exits `0` when it doesn't, `2` when it does, and `1` when the check failed or a policy isn't valid. For GitHub Actions, see [the docs](https://docs.withrelic.com/guides/coding-agents#check-policy-changes-in-a-pull-request).
+
 ### `relic agent guard`
 
-The `PreToolUse` hook of the [Claude Code plugin](../../plugins/claude-code). It reads one event as JSON from stdin and refuses calls that read a `.env` or key file, and searches of a folder that would reach one. A refused search names the options that leave those files out. A script can still open the file; see [what the hook doesn't stop](https://docs.withrelic.com/guides/coding-agents#limits-of-the-hook).
+The `PreToolUse` hook of the [Claude Code plugin](../../plugins/claude-code). It reads one event as JSON from stdin and refuses calls that read a `.env` or key file, and searches of a folder that would reach one. It also refuses the commands that a person has to run, such as `relic recovery create` and `relic password reset`, and the terminal UI. A refused search names the options that leave those files out. A script can still open the file; see [what the hook doesn't stop](https://docs.withrelic.com/guides/coding-agents#limits-of-the-hook).
 
 ### `relic theme`
 
@@ -446,6 +530,8 @@ deploy:
 │   ├── login.ts        # relic login
 │   ├── logout.ts       # relic logout
 │   ├── whoami.ts       # relic whoami
+│   ├── unlock.ts       # relic unlock
+│   ├── device.ts       # relic device list/approve/deny
 │   ├── projects.ts     # relic projects
 │   ├── run.ts          # relic run
 │   ├── history.ts      # relic history and rollback

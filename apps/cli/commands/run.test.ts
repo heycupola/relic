@@ -1,5 +1,14 @@
 import { Database } from "bun:sqlite";
-import { afterAll, beforeEach, describe, expect, mock, test } from "bun:test";
+import {
+  afterAll,
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  mock,
+  setSystemTime,
+  test,
+} from "bun:test";
 import {
   type CachedUserKeys,
   cacheUserKeys,
@@ -73,6 +82,7 @@ const mockDecryptSecrets = mock(() => Promise.resolve(MOCK_DECRYPTED_SECRETS));
 
 const realCliCrypto = { ...(await import("../lib/crypto")) };
 mock.module("../lib/crypto", () => ({
+  ensureUnlocked: mock(() => Promise.resolve(true)),
   getProjectKey: mockGetProjectKey,
   decryptSecrets: mockDecryptSecrets,
   ProjectKeyError: MockProjectKeyError,
@@ -152,8 +162,7 @@ describe("prepareSecrets", () => {
 
     expect(mockGetProjectKey).toHaveBeenCalledWith(
       "enc_project_key_test",
-      "enc_private_key_test",
-      "salt_test",
+      expect.objectContaining({ encryptedPrivateKey: "enc_private_key_test", salt: "salt_test" }),
     );
     expect(mockDecryptSecrets).toHaveBeenCalledTimes(1);
 
@@ -184,8 +193,7 @@ describe("prepareSecrets", () => {
     });
     expect(mockGetProjectKey).toHaveBeenCalledWith(
       "enc_project_key_test",
-      "enc_private_key_test",
-      "salt_test",
+      expect.objectContaining({ encryptedPrivateKey: "enc_private_key_test", salt: "salt_test" }),
     );
     expect(mockDecryptSecrets).toHaveBeenCalledTimes(1);
   });
@@ -271,6 +279,32 @@ describe("prepareSecrets", () => {
     });
   });
 
+  test.each(["NO_PASSWORD", "UNKNOWN"])(
+    "should retry with fresh user keys when a cache from before a key rotation ends in %s",
+    async (code) => {
+      cacheUserKeys(userKeyDb, { ...MOCK_USER_KEYS, publicKey: "old_public_key" });
+      mockGetProjectKey.mockImplementationOnce(() =>
+        Promise.reject(new MockProjectKeyError("Not opened.", code)),
+      );
+      const api = createMockApi({
+        getFullUser: mock(() =>
+          Promise.resolve({ ...MOCK_FULL_USER, publicKey: "new_public_key" }),
+        ) as never,
+      });
+
+      const result = await prepareSecrets(PROJECT_ID, DEFAULT_OPTIONS, db, userKeyDb, api);
+
+      expect(result.count).toBe(2);
+      expect(api.getFullUser).toHaveBeenCalledTimes(1);
+      expect(mockGetProjectKey).toHaveBeenLastCalledWith(
+        expect.any(String),
+        expect.objectContaining({ publicKey: "new_public_key" }),
+      );
+      // The next run knows which saved key fits, without asking the server.
+      expect(getCachedUserKeys(userKeyDb)?.publicKey).toBe("new_public_key");
+    },
+  );
+
   test("should throw when no secrets are found", async () => {
     const api = createMockApi({
       exportSecrets: mock(() => Promise.resolve({ ...MOCK_EXPORT_RESULT, count: 0, secrets: [] })),
@@ -347,6 +381,70 @@ describe("prepareSecrets", () => {
     expect(api.exportSecrets).toHaveBeenCalledTimes(1);
     expect(api.getSecretsCacheValidation).toHaveBeenCalled();
     expect(result.count).toBe(2);
+  });
+
+  describe("the usage report of a cached run", () => {
+    const NOW = 1_800_000_000_000;
+    const runCached = async (
+      recordCachedRead: ProtectedApi["recordCachedRead"],
+      options: Partial<RunOptions> = {},
+      reader?: "app" | "inspect",
+    ) => {
+      const api = createMockApi({
+        recordCachedRead,
+        getSecretsCacheValidation: mock(() => Promise.resolve({ updatedAt: 1 })),
+      });
+      const fetchOptions = reader ? { reader } : {};
+      await prepareSecrets(
+        PROJECT_ID,
+        { ...DEFAULT_OPTIONS, ...options },
+        db,
+        userKeyDb,
+        api,
+        fetchOptions,
+      );
+      expect(api.exportSecrets).not.toHaveBeenCalled();
+    };
+
+    beforeEach(() => seedSecretCache(db));
+    afterEach(() => void setSystemTime());
+
+    test("has the key names of this run, once a day", async () => {
+      const report = mock(async (_: { keys: string[] }) => ({ recorded: true }));
+      setSystemTime(NOW);
+      await runCached(report);
+      await runCached(report);
+      expect(report).toHaveBeenCalledTimes(1);
+      expect(report.mock.calls[0]![0]).toMatchObject({
+        projectId: PROJECT_ID,
+        environmentId: "env_123",
+        keys: ["API_KEY", "DB_HOST"],
+      });
+      expect(JSON.stringify(report.mock.calls)).not.toContain("enc_val");
+
+      await runCached(report, { scope: "server" });
+      expect(report.mock.calls[1]![0].keys).toEqual(["DB_HOST"]);
+      setSystemTime(NOW + 86_400_000);
+      await runCached(report);
+      expect(report).toHaveBeenCalledTimes(3);
+    });
+
+    test("asks again within the day while recording is off", async () => {
+      const report = mock(async () => ({ recorded: false }));
+      setSystemTime(NOW);
+      await runCached(report);
+      await runCached(report);
+      setSystemTime(NOW + 3_700_000);
+      await runCached(report);
+      expect(report).toHaveBeenCalledTimes(2);
+    });
+
+    test("never stops the run, and is not sent for a scan", async () => {
+      const report = mock(() => Promise.reject(new Error("offline")));
+      await runCached(report);
+      await runCached(report, {}, "inspect");
+      expect(report).toHaveBeenCalledTimes(1);
+    });
   });
 
   test("should filter cached secrets by scope", async () => {

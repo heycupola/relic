@@ -308,9 +308,13 @@ export function wantsJson(root: Command, argv: string[]): boolean {
   return own.includes("--json") && printsJson(reach(root, own).command);
 }
 
-function isUnderPassword(command: Command): boolean {
-  if (command.name() === "password") return true;
-  return command.parent ? isUnderPassword(command.parent) : false;
+/** What a person could type as an argument by mistake under this command, or null. */
+function secretInput(command: Command): string | null {
+  if (command.name() === "password") return "A password";
+  if (command.name() === "recovery") return "A recovery code";
+  // `relic unlock`. Its namesake under `password` takes a password.
+  if (command.name() === "unlock" && !command.parent?.parent) return "A recovery code";
+  return command.parent ? secretInput(command.parent) : null;
 }
 
 /**
@@ -349,8 +353,9 @@ export function parseErrorMessage(error: CommanderError, root: Command, argv: st
   const option = optionName(typedOption);
   const unknownOption = option ? `Unknown option ${option}.` : "Unknown option.";
 
-  if (isUnderPassword(command)) {
-    const advice = `A password is never taken as an argument: use the prompt or stdin. ${usage}`;
+  const secret = secretInput(command);
+  if (secret) {
+    const advice = `${secret} is never taken as an argument: use the prompt or stdin. ${usage}`;
     switch (error.code) {
       case "commander.unknownCommand":
         return unknownCommand(commandWord(command, rest), `Unexpected argument. ${advice}`);

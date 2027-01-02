@@ -2,11 +2,12 @@
 
 import { api } from "@repo/backend";
 import { useAction, useMutation, useQuery } from "convex/react";
-import { AlertTriangle, ArrowRight, Bell, BellOff, ExternalLink, KeyRound } from "lucide-react";
-import { type ReactNode, useCallback, useEffect, useState } from "react";
+import { AlertTriangle, ArrowRight, Bell, BellOff, ExternalLink } from "lucide-react";
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { BillingIntervalPicker } from "@/components/billing-interval";
 import { PageHeader } from "@/components/dashboard/page-header";
 import { PasskeysCard } from "@/components/dashboard/passkeys-card";
+import { RecoveryCard } from "@/components/dashboard/recovery-card";
 import { useBillingPortal } from "@/components/dashboard/plan-card";
 import {
   CopyButton,
@@ -20,13 +21,14 @@ import { Dialog } from "@/components/dialog";
 import { DotSpinner } from "@/components/dot-spinner";
 import { useProCheckout } from "@/hooks/useProCheckout";
 import { useProOffer } from "@/hooks/useProOffer";
+import { useUnlockMethods } from "@/hooks/useUnlockMethods";
 import { authClient } from "@/lib/auth";
 import { useFormat } from "@/lib/format";
 import { Trans, useI18n } from "@/lib/i18n";
 import { useLocalizedPlans } from "@/lib/i18n/plans";
-import { SITE_DOCS_URL } from "@/lib/site";
 import { trackWebEvent } from "@/lib/posthog";
 import { dangerButton, focusRing, primaryButton, secondaryButton } from "@/lib/styles";
+import type { VaultUserKeys } from "@/lib/vault-types";
 
 const settingWithAction =
   "flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6";
@@ -47,8 +49,8 @@ function SettingsSkeleton() {
   const sections = [
     "settings.account.title",
     "settings.passkeys.title",
+    "settings.recovery.title",
     "settings.plan.title",
-    "settings.encryption.title",
     "settings.digest.title",
     "settings.delete.title",
   ] as const;
@@ -61,6 +63,12 @@ function SettingsSkeleton() {
             <div className="space-y-5 py-1.5 motion-safe:animate-pulse">
               <div className="h-3 w-1/2 bg-muted" />
               <div className="h-3 w-3/4 bg-muted" />
+              {title === "settings.recovery.title" &&
+                [0, 1, 2].map((row) => (
+                  <div key={row} className="h-11 border-t border-border pt-4">
+                    <div className="h-3 w-1/3 bg-muted" />
+                  </div>
+                ))}
               {title === "settings.account.title" && (
                 <>
                   <div className="h-3 w-1/3 bg-muted" />
@@ -122,12 +130,24 @@ export default function SettingsPage() {
 
   const email = userData?.email || "";
   const planLabel = usePlanLabel(userData?.hasPro ?? false, userData?.planName);
-  const passkeys = authClient.useListPasskeys();
+  const keys = useMemo<VaultUserKeys | null>(
+    () =>
+      userData?.publicKey && userData.encryptedPrivateKey && userData.salt
+        ? {
+            publicKey: userData.publicKey,
+            encryptedPrivateKey: userData.encryptedPrivateKey,
+            salt: userData.salt,
+          }
+        : null,
+    [userData?.publicKey, userData?.encryptedPrivateKey, userData?.salt],
+  );
+  const methods = useUnlockMethods(userData && { id: userData.id, keys });
   const isLoading =
     userData === undefined ||
     billing === undefined ||
     digestPreference === undefined ||
-    passkeys.isPending;
+    methods.loading ||
+    methods.signInPasskeys === null;
 
   const handleDeleteAccount = useCallback(async () => {
     if (deleteConfirmEmail !== email) return;
@@ -154,14 +174,6 @@ export default function SettingsPage() {
     setDeleteConfirmEmail("");
     setDeleteError(false);
   };
-
-  const hasKeys = !!userData?.publicKey;
-  const keysDate = userData?.keysUpdatedAt ?? userData?.createdAt;
-  const command = (
-    <code dir="ltr" className="font-mono text-foreground">
-      relic
-    </code>
-  );
 
   return (
     <div className="site-enter site-sheet">
@@ -194,7 +206,20 @@ export default function SettingsPage() {
               </dl>
             </SettingsSection>
 
-            <PasskeysCard key={userData.id} userId={userData.id} />
+            <PasskeysCard
+              key={`passkeys-${userData.id}`}
+              userId={userData.id}
+              keys={keys}
+              methods={methods}
+            />
+
+            <RecoveryCard
+              key={`recovery-${userData.id}`}
+              email={email}
+              keys={keys}
+              keysChangedAt={userData.keysUpdatedAt ?? userData.createdAt}
+              methods={methods}
+            />
 
             <SettingsSection title={t("settings.plan.title")}>
               <div className={settingWithAction}>
@@ -257,61 +282,6 @@ export default function SettingsPage() {
                   {portal.error ?? checkout.error}
                 </p>
               )}
-            </SettingsSection>
-
-            <SettingsSection title={t("settings.encryption.title")}>
-              <div className="space-y-1.5">
-                {!hasKeys && (
-                  <p className="flex items-center gap-2 font-medium text-foreground">
-                    <KeyRound className={`size-4 shrink-0 ${tone.warning}`} aria-hidden="true" />
-                    {t("settings.encryption.notReady")}
-                  </p>
-                )}
-                <p className="text-pretty">
-                  {hasKeys
-                    ? keysDate
-                      ? t("settings.encryption.updated", { date: formatDate(keysDate) })
-                      : t("settings.encryption.protected")
-                    : t("settings.encryption.setup")}
-                </p>
-              </div>
-              <p className="text-pretty">
-                {hasKeys ? (
-                  <Trans
-                    id="settings.encryption.changePassword"
-                    values={{
-                      command,
-                      key: (
-                        <kbd
-                          dir="ltr"
-                          className="border border-border bg-muted/40 px-1.5 py-px font-mono text-xs text-foreground"
-                        >
-                          p
-                        </kbd>
-                      ),
-                    }}
-                  />
-                ) : (
-                  <Trans
-                    id="settings.encryption.choosePassword"
-                    values={{
-                      command,
-                      install: (
-                        <a
-                          href={SITE_DOCS_URL}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          className={`inline-flex items-center gap-1 text-ink underline-offset-4 hover:underline ${focusRing}`}
-                        >
-                          {t("settings.encryption.install")}
-                          <ExternalLink className="size-3" aria-hidden="true" />
-                          <span className="sr-only"> {t("settings.newTab")}</span>
-                        </a>
-                      ),
-                    }}
-                  />
-                )}
-              </p>
             </SettingsSection>
 
             <SettingsSection title={t("settings.digest.title")}>

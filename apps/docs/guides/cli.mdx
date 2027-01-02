@@ -36,11 +36,17 @@ Use `code` in scripts. The text of `message` can change.
 | `not_logged_in`         | There is no valid session. Run `relic login`                                                                                        |
 | `login_denied`          | The sign-in was denied in the browser, from [`relic login --json`](#relic-login)                                                    |
 | `login_expired`         | The sign-in code expired before it was approved, from `relic login --json`                                                          |
-| `password_required`     | No master password is stored on this device, or nobody could be asked for it. Run [`relic password unlock`](#relic-password-unlock) |
+| `password_required`     | This device can't open your secrets, and nobody could be asked for the master password. Run [`relic unlock`](#relic-unlock)         |
 | `password_incorrect`    | The stored master password, or the one you entered, doesn't decrypt the account's private key                                       |
 | `password_not_saved`    | This device couldn't store the password, from `relic password set`, `change` and [`unlock`](#relic-password-unlock)                 |
 | `no_keys`               | The account has no encryption keys yet. Run [`relic password set`](#relic-password-set)                                             |
 | `keys_exist`            | The account already has encryption keys, from `relic password set`. Run `relic password unlock`                                     |
+| `recovery_code_invalid` | The text isn't a recovery code. There is a typing mistake in it                                                                     |
+| `recovery_code_wrong`   | The recovery code is well-formed, but it isn't the current one of this account                                                      |
+| `no_recovery_code`      | The account has no recovery code                                                                                                    |
+| `device_request_expired` | The request to unlock a device expired, after 10 minutes                                                                           |
+| `device_request_denied` | The request was denied on another device                                                                                            |
+| `device_code_mismatch`  | No waiting device has this code, from [`relic device approve`](#relic-device)                                                       |
 | `network`               | The server couldn't be reached, timed out, or answered with a server error. Your session is not affected                            |
 | `rate_limited`          | Too many requests. Wait `retryAfterSeconds`, then try again                                                                         |
 | `limit_reached`         | A fixed maximum is reached, such as the service accounts of a project. `limit` holds it                                             |
@@ -55,7 +61,7 @@ Use `code` in scripts. The text of `message` can change.
 | `item_changed`          | The vault item was changed somewhere else since it was read. Load it again                                                          |
 | `user_not_found`        | No account that you can add has this email, from `relic member add`. The message names the step that is missing                     |
 | `already_member`        | The person already has access to the project, from `relic member add`                                                               |
-| `request_not_found`     | There is no access request with this ID, or it isn't yours to see                                                                   |
+| `request_not_found`     | There is no access request with this ID, or it isn't yours to see. For `relic device`, no device is waiting                                                                  |
 | `request_closed`        | The access request was already decided, withdrawn, or has expired                                                                   |
 | `request_exists`        | The same access request is already waiting. `requestId` names it                                                                    |
 | `permission_denied`     | Your role doesn't allow the action, for example with read-only access, or the project isn't open to you                             |
@@ -90,31 +96,36 @@ A paid action without `--yes` keeps the code `invalid_option`:
 
 `relic check`, `relic dev`, `relic guard`, and `relic scan` print a failed run as an object with a text `error` and no code.
 
-A command line that is wrong fails with `invalid_option`. That includes a command that doesn't exist: `relic member invite --json` prints the document, because other `relic member` commands offer `--json`. A command that has no `--json` option prints its usage error as text only. The message names the command and the options that it has. It counts the unexpected arguments, and it never repeats one of them, an unknown command, or the value that an option was given, because a value in the wrong place can be a secret. An option that the command doesn't have is named only when it is made of lowercase letters and dashes, and never under `relic password`. A command's own check can still quote a role, a duration, or a name that it refuses.
+A command line that is wrong fails with `invalid_option`. That includes a command that doesn't exist: `relic member invite --json` prints the document, because other `relic member` commands offer `--json`. A command that has no `--json` option prints its usage error as text only. The message names the command and the options that it has. It counts the unexpected arguments, and it never repeats one of them, an unknown command, or the value that an option was given, because a value in the wrong place can be a secret. An option that the command doesn't have is named only when it is made of lowercase letters and dashes, and never under `relic password`, `relic recovery`, or `relic unlock`. A command's own check can still quote a role, a duration, or a name that it refuses.
 
 `relic history`, `relic access request`, `relic access override`, and `relic access list` print the error document on stdout and the same failure as text on stderr. So does any command for a wrong command line. Text on stderr is for people. Read the document from stdout.
 
 ### Confirming in Relic Desktop
 
-Nine commands print a credential, give another account access, or lower a protection, so they ask you at a terminal first:
+Thirteen commands print a credential, give an account or a device access, change how you get in, or lower a protection, so they ask you at a terminal first:
 
 - `relic vault reveal` and `relic vault link`
 - `relic access approve`, `relic access unprotect`, and `relic access override`
 - `relic member add` and `relic org approve`
 - `relic env share` and `relic env refresh`
+- `relic device approve`
+- `relic recovery create` and `relic recovery remove`
+- `relic password reset`, unless you use a recovery code
 
-Each one needs an interactive terminal and refuses to run in CI. [Relic Desktop](/guides/desktop-app) can ask instead. The app runs them with the flags below. They aren't for scripts: the ticket comes from the app.
+`relic device approve`, `relic recovery create`, and `relic password reset` also ask for the **login password of your computer** on macOS and Linux, because a program can imitate a terminal. Your system asks and checks it, and Relic never sees it. After three wrong tries they fail and change nothing. They don't ask on Windows, as root, for a user without a password, or when you have just typed your master password. The TUI does the same.
+
+Each of the thirteen needs an interactive terminal and refuses to run in CI. [Relic Desktop](/guides/desktop-app) can ask instead. The app runs them with the flags below. They aren't for scripts: the ticket comes from the app.
 
 | Flags                      | What the command does                                                                          |
 | -------------------------- | ---------------------------------------------------------------------------------------------- |
 | `--review --json`          | Prints what there is to confirm as `{ "action": { ... } }`. It changes nothing                 |
 | `--desktop --stdin --json` | Reads the app's ticket from stdin, asks the app about exactly that action, then carries it out |
 
-A review unlocks no project key. `relic vault link --review` reads your vault, so it needs the stored master password. A review shows names as they are stored, with their IDs, and not as they were typed. The command then sends those IDs, and the server refuses it with `review_changed` when a name points somewhere else by then.
+A review unlocks no project key. `relic vault link --review` reads your vault, so this device has to be unlocked. `relic recovery create --review` and `relic password reset --review` check that this device can open your key. A review shows names as they are stored, with their IDs, and not as they were typed. The command then sends those IDs, and the server refuses it with `review_changed` when a name points somewhere else by then.
 
-With `--json` alone, nothing is done. `relic vault link`, `relic member add`, `relic org approve`, `relic access unprotect`, and `relic access override` fail with `approval_required`, and the other four with `invalid_option`.
+With `--json` alone, nothing is done. `relic vault link`, `relic member add`, `relic org approve`, `relic access unprotect`, `relic access override`, `relic device approve`, `relic recovery create`, `relic recovery remove`, and `relic password reset` fail with `approval_required`, and the other four with `invalid_option`.
 
-`relic vault reveal` has no `--review`. With `--desktop` it prints `{ "id", "field", "revision", "value" }`, and only to a pipe or a socket, never to a terminal or a file. `relic access approve` prints `{ "id", "status", "projectId", "environment", "folder", "keys", "allKeys", "expiresAt" }`. `relic env share` and `relic env refresh` print `{ "id", "revision", "projectId", "environment", "recipient", "recipientFingerprint", "keyCount" }`. `relic vault link` prints the item's metadata with the new link in `link`. `relic member add` prints `{ "status", "projectId", "email", "shareId", "role" }`. `relic org approve` prints `{ "status", "projects" }`, and each project has `id`, `name`, and the emails in `members`. `relic access unprotect` prints `{ "projectId", "environment", "isProtected" }`, and `relic access override` prints the request as `relic access list --json` shows it.
+`relic vault reveal` has no `--review`. With `--desktop` it prints `{ "id", "field", "revision", "value" }`, and only to a pipe or a socket, never to a terminal or a file. `relic access approve` prints `{ "id", "status", "projectId", "environment", "folder", "keys", "allKeys", "expiresAt" }`. `relic env share` and `relic env refresh` print `{ "id", "revision", "projectId", "environment", "recipient", "recipientFingerprint", "keyCount" }`. `relic vault link` prints the item's metadata with the new link in `link`. `relic member add` prints `{ "status", "projectId", "email", "shareId", "role" }`. `relic org approve` prints `{ "status", "projects" }`, and each project has `id`, `name`, and the emails in `members`. `relic access unprotect` prints `{ "projectId", "environment", "isProtected" }`, and `relic access override` prints the request as `relic access list --json` shows it. `relic device approve`, `relic recovery create`, `relic recovery remove`, and `relic password reset` print what their own sections below show. `relic recovery create --desktop` prints the code only to a pipe or a socket.
 
 With `--desktop`, a command never falls back to a terminal prompt. It is refused in CI and when `RELIC_API_KEY` or `RELIC_SERVICE_TOKEN` is set. The CLI sends the action and the ticket to the running app, and goes on only when the app's answer approves that same action.
 
@@ -162,7 +173,7 @@ Open `verificationUriComplete` in a browser yourself. With a stored session, `--
 
 ### `relic logout`
 
-Clear your session, cached encryption keys, and stored password.
+Clear your session, cached encryption keys, and the stored password or private key. To get back in, you need your master password or [another way to unlock](/guides/account-recovery).
 
 ```bash
 relic logout
@@ -197,6 +208,7 @@ relic whoami --json
   "hasPro": true,
   "canWrite": true,
   "hasKeys": true,
+  "canUnlock": true,
   "hasStoredPassword": true
 }
 ```
@@ -204,6 +216,76 @@ relic whoami --json
 - `canWrite` is `false` when the account's plan makes it read-only.
 - `hasKeys` is `false` until you set up a master password, in the TUI or with [`relic password set`](#relic-password-set).
 - `hasStoredPassword` says that a master password is stored on this device, not that it is correct.
+- `canUnlock` says that a master password or your private key is stored on this device, or that `RELIC_PASSWORD` is set. It isn't checked against your account. [`relic recovery status`](#relic-recovery) does check it.
+
+### `relic unlock`
+
+Let this device open your secrets. In a terminal it asks how: from another device or browser, with your master password, or with your recovery code. Sign in with `relic login` first, which offers this too when the device is still locked.
+
+```bash
+relic unlock
+relic unlock --device
+relic unlock --recovery-code
+```
+
+| Flag              | Description                                                             |
+| ----------------- | ----------------------------------------------------------------------- |
+| `--device`        | Ask another device. Shows a code, opens your browser, and waits         |
+| `--no-open`       | With `--device`, print the address and don't open a browser             |
+| `--recovery-code` | Ask for your recovery code with hidden input                            |
+| `--stdin`         | With `--recovery-code`, read it from stdin as `{"recoveryCode":"..."}` or one line |
+| `--json`          | Print the result as JSON                                                |
+
+With `--device --json`, the command prints one JSON document per line: the code, then the result. An error is a document on a line of its own.
+
+```json
+{"status":"waiting","code":"XXXX-XXXX-XXXX","url":"https://withrelic.com/dashboard/unlock-device#XXXX-XXXX-XXXX","expiresAt":1767175200000}
+{"status":"unlocked"}
+```
+
+`expiresAt` is in milliseconds since 1970. A request lasts 10 minutes. The code isn't a secret, but [compare it](/guides/account-recovery#why-the-code-matters) before you approve.
+
+With `--device` or a recovery code, the device keeps your private key in the system keychain, not a password. On a device [without a keychain](/configuration/security#where-it-is-stored) the command fails with `password_not_saved` before it asks for anything. A device that is already unlocked prints `{"status":"unlocked"}` at once. When `RELIC_PASSWORD` is set to a wrong password, the command fails with `password_incorrect`.
+
+### `relic device`
+
+Answer a device that waits to be unlocked, on a device that can open your secrets.
+
+```bash
+relic device list [--json]
+relic device approve [code] [--json]
+relic device deny <id> [--json]
+```
+
+- `list` prints `{"devices":[{"id":"...","name":"...","createdAt":0,"expiresAt":0}]}` with the devices that wait.
+- `approve` checks the code, encrypts your key for that device, and sends it. It [needs a person](#confirming-in-relic-desktop). The JSON result is `{"status":"approved","name":"..."}`. A code that fits no waiting device fails with `device_code_mismatch`, and nothing is sent.
+- `deny` prints `{"status":"denied"}`.
+
+The name is what the other device calls itself, so it doesn't show who is asking.
+
+### `relic recovery`
+
+Manage your [recovery code](/guides/account-recovery#recovery-code).
+
+```bash
+relic recovery status [--json]
+relic recovery create
+relic recovery check [--stdin] [--json]
+relic recovery remove
+```
+
+- `status` prints what can open your secrets:
+
+  ```json
+  { "hasKeys": true, "recoveryCode": { "createdAt": 1767175200000 }, "passkeys": 1, "canUnlock": true }
+  ```
+
+  `recoveryCode` is `null` when there is none. `passkeys` counts the passkeys that unlock on the website. `canUnlock` says whether this device can open your secrets.
+- `create` shows a new code once. It [needs a person](#confirming-in-relic-desktop) and a device that can open your secrets. The code works, and an older one stops working, after you have typed two of its groups back. For the Mac app, the code works at once and the result is `{"status":"created","code":"...","replaced":true}`.
+- `check` tries a code and doesn't use it up. With `--stdin` it reads `{"recoveryCode":"..."}` or one line. The result is `{"status":"valid"}`, or `recovery_code_invalid`, `recovery_code_wrong`, or `no_recovery_code`.
+- `remove` deletes the code, so that it stops working. It needs a person too. The result is `{"status":"removed"}`.
+
+A recovery code is never accepted as an argument, because arguments end up in the shell history.
 
 ### `relic limits`
 
@@ -255,9 +337,29 @@ printf '{"currentPassword":"...","newPassword":"..."}' | relic password change -
 
 The new password must meet the same requirements as password setup. Changing your password re-encrypts your private key with a fresh salt; project keys and secrets are unchanged. The new password is saved in your system keychain. [Without a keychain](/configuration/security#where-it-is-stored) the command succeeds and saves nothing. With `password_not_saved`, the password was changed but the stale stored password had to be cleared, so run `relic password unlock` with the new one.
 
+### `relic password reset`
+
+Set a new master password without the current one. It uses the key on this device, or your recovery code.
+
+```bash
+relic password reset
+relic password reset --recovery-code
+printf '{"newPassword":"...","recoveryCode":"..."}' | relic password reset --recovery-code --stdin --json
+```
+
+| Flag              | Description                                                                 |
+| ----------------- | --------------------------------------------------------------------------- |
+| `--recovery-code` | Use your recovery code. Needed on a device that can't open your secrets     |
+| `--stdin`         | Read `newPassword` and `recoveryCode` from stdin as JSON                    |
+| `--json`          | Print `{"status":"reset"}` as JSON                                          |
+
+Without a recovery code, the command [needs a person](#confirming-in-relic-desktop), and it fails with `password_required` when this device can't open your secrets.
+
+Your secrets, recovery code, passkeys, and unlocked devices stay as they are. Other devices that stored the old password need the new one: run `relic password unlock` there. With `password_not_saved`, the password was reset but this device couldn't store it.
+
 ### `relic password unlock`
 
-Check your master password and store it on this device, so that commands can decrypt secrets without the TUI. A wrong password fails with `password_incorrect` and stores nothing.
+Check your master password and store it on this device, so that commands can decrypt secrets without the TUI. [`relic unlock`](#relic-unlock) also offers the other ways. A wrong password fails with `password_incorrect` and stores nothing.
 
 ```bash
 relic password unlock
@@ -287,7 +389,7 @@ printf '{"password":"..."}' | relic password set --stdin --json
 | `--stdin` | Read the password from stdin as JSON or one line            |
 | `--json`  | Print `{"status":"created"}` as JSON (requires stdin input) |
 
-In a terminal Relic prompts for the password twice with hidden input. Piped input follows the rules of `relic password unlock`. A password that doesn't meet the requirements of password setup fails with `invalid_option`.
+In a terminal Relic prompts for the password twice with hidden input, and then offers to make a [recovery code](/guides/account-recovery). Piped input follows the rules of `relic password unlock`. A password that doesn't meet the requirements of password setup fails with `invalid_option`.
 
 An account that already has keys fails with `keys_exist`, and nothing is created: use `relic password unlock` there. The command also stops, with nothing created, when another account was signed in on this device while it waited for the password. Without a keychain the command creates the keys and saves no password. With `password_not_saved`, the keys were created but the password couldn't be stored on this device. Run `relic password unlock` next, not `set` again.
 
@@ -943,9 +1045,45 @@ relic agent log [options]
 
 `RESULT` is the exit code, a signal, `time limit`, or `not started` for an approved run, and `declined`, `not answered`, `no prompt`, `refused`, `cancelled` or `failed` for one that was not approved. `unknown` means that no result arrived, for example because the MCP server was closed.
 
+### `relic agent suggest`
+
+Compare the [agent policy](/development/mcp#agent-policy) in `relic.toml` with what agents asked for in the last 30 days, and propose a smaller one as a diff. It changes nothing by itself. See [what the suggestions are based on](/guides/coding-agents#make-the-policy-smaller).
+
+```bash
+relic agent suggest [options]
+```
+
+| Flag     | Description                                |
+| -------- | ------------------------------------------ |
+| `--diff` | Print only the diff, for `git apply`       |
+| `--json` | Print machine-readable JSON                |
+
+In the JSON, each entry has its position, `requests`, `uncertain`, `unused`, `unusedKeys`, and a `reason` when there is no suggestion: `changed`, `few_requests`, or `in_use`. `diff` is empty when there is nothing to change, and `null` when Relic can't edit the file safely. `updated` is the whole file with the change, or `null` without one. Both repeat lines of `relic.toml`, including commands.
+
 ### `relic agent guard`
 
-The hook behind the [Claude Code plugin](/guides/coding-agents#install-the-claude-code-plugin). It reads one `PreToolUse` event as JSON from stdin and prints a refusal when the call would read a `.env` or key file, or search a folder that has one. A refused search names the options that leave those files out. It prints nothing when the call may go on, and exits with `1` when it can't read the event. See [what it doesn't stop](/guides/coding-agents#limits-of-the-hook).
+The hook behind the [Claude Code plugin](/guides/coding-agents#install-the-claude-code-plugin). It reads one `PreToolUse` event as JSON from stdin and prints a refusal when the call would read a `.env` or key file, search a folder that has one, or run a Relic command that [needs you](/guides/coding-agents#commands-that-need-you) or [hands out values](/guides/coding-agents#commands-that-hand-out-values), such as `relic run` and `relic export`. A refused search names the options that leave those files out. It prints nothing when the call may go on, and exits with `1` when it can't read the event. See [what it doesn't stop](/guides/coding-agents#limits-of-the-hook).
+
+### `relic policy check`
+
+Find out whether a change lets coding agents do more. It compares every `relic.toml` in the Git repository with the commit where the change began. It needs no login and sends nothing to Relic. See [Check policy changes in a pull request](/guides/coding-agents#check-policy-changes-in-a-pull-request).
+
+```bash
+relic policy check --base <ref> [options]
+```
+
+| Flag                 | Description                                                                                   |
+| -------------------- | --------------------------------------------------------------------------------------------- |
+| `--base <ref>`       | Branch or commit to compare with. In a pull request job of GitHub Actions, the default is its base branch |
+| `--head <ref>`       | Commit to check (default: the files on disk)                                                  |
+| `--reviewer <login>` | GitHub user who can approve a wider policy. Repeat it or separate names with commas. Works in a GitHub Actions job for a pull request, with `GITHUB_TOKEN` |
+| `--json`             | Print machine-readable JSON                                                                   |
+
+| Exit code | Meaning                                              |
+| --------- | ---------------------------------------------------- |
+| `0`       | Agents can't do more, or a `--reviewer` approved it  |
+| `1`       | The check failed, or a policy isn't valid            |
+| `2`       | Agents can do more                                   |
 
 ### `relic browser`
 
@@ -1143,6 +1281,33 @@ The status is `unchanged` when the secret already had that scope.
   `relic secrets` uses your `relic login` session. It does not support `RELIC_API_KEY` or
   `RELIC_SERVICE_TOKEN`.
 </Info>
+
+### `relic usage`
+
+See which apps read which keys, and retire an app. See [Usage](/guides/usage) for what is recorded.
+
+```bash
+relic usage [options]
+relic usage key <key> [options]
+relic usage app <app> [options]
+relic usage unread [options]
+relic usage quiet [options]
+relic usage confirm <app> <active|quiet> [options]
+relic usage retire <app> [options]
+relic usage recording <on|off> [options]
+```
+
+| Flag                | Description                                                            |
+| ------------------- | ---------------------------------------------------------------------- |
+| `-p, --project`     | Project ID (overrides `relic.toml`)                                    |
+| `-e, --environment` | With `key`: only this environment                                      |
+| `--dry-run`         | With `retire`: show what would stop and what is left, change nothing   |
+| `--include-shared`  | With `retire`: also revoke service accounts that another app uses      |
+| `--delete-records`  | With `recording off`: also delete what was recorded                    |
+| `-y, --yes`         | With `confirm`, `retire`, and `recording`: skip the confirmation       |
+| `--json`            | Print machine-readable JSON                                            |
+
+`<app>` is a name from `relic usage`, or the ID of one of its places from `--json`. With `--json` or without a terminal, `retire` and `recording off` need `--yes`. The JSON of `retire` has the keys with their `status`, `open`, `rotated` or `deleted`, and where they were also read.
 
 ### `relic history`
 

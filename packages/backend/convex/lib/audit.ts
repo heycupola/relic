@@ -96,6 +96,10 @@ const ALLOWED_METADATA_KEYS = new Set<string>([
   "pushDryRun",
   "rotateEveryDays",
   "allKeys",
+  "resetWith",
+  "removedCopies",
+  "passkeyName",
+  "deviceName",
   "agentRunId",
   "agentRule",
   "agentProfile",
@@ -106,6 +110,11 @@ const ALLOWED_METADATA_KEYS = new Set<string>([
   "signal",
   "timedOut",
   "durationMs",
+  "appName",
+  "appState",
+  "revokedCount",
+  "usageRecording",
+  "usageDeleted",
 ]);
 
 export function sanitizeAuditMetadata(
@@ -311,6 +320,9 @@ const PROJECT_OWNER_WORKSPACE_ACTIONS = new Set<string>([
   "agent.approved",
   "agent.denied",
   "agent.finished",
+  "app.retired",
+  "app.state_confirmed",
+  "usage.recording_changed",
 ]);
 
 /** Queues one webhook delivery for the workspace that owns the action's project (or the actor). */

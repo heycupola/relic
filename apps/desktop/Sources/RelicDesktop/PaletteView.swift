@@ -469,7 +469,7 @@ struct PaletteView: View {
         case .signedOut where store.canOffer(.signIn):
             "Sign in from the main window."
         case .cliLocked where store.canOffer(.unlock), .passwordIncorrect where store.canOffer(.unlock):
-            "Enter your master password in the main window."
+            "Unlock the Relic CLI in the main window."
         case .noKeys where store.canOffer(.createPassword):
             "Create your master password in the main window."
         default:

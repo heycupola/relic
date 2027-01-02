@@ -318,6 +318,12 @@ public struct RelicCLIClient: VaultClient {
             return .confirmationFailed
         case "review_changed": return .reviewChanged
         case "item_changed": return .itemChanged
+        case "recovery_code_invalid": return .recoveryCodeInvalid
+        case "recovery_code_wrong": return .recoveryCodeWrong
+        case "no_recovery_code": return .noRecoveryCode
+        case "device_request_denied": return .deviceRequestDenied
+        case "device_request_expired": return .deviceRequestExpired
+        case "device_code_mismatch": return .deviceCodeMismatch
         // Decided, withdrawn or expired by now: the list that showed it as open is old.
         case "request_closed": return .notFound(.request, detail: detail)
         case "secret_exists":

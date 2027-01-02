@@ -4,13 +4,16 @@ import {
   saveTelemetryPreference,
   TELEMETRY_TURNED_OFF_NOTICE,
 } from "@repo/logger";
+import { setPolicySuggestionLoader } from "@repo/tui/utils/policySuggestion";
 import { Command, CommanderError, Option } from "commander";
 import { registerAccessCommands } from "./commands/access";
 import { registerAgentCommands } from "./commands/agent";
+import { suggestForTui } from "./commands/agent-suggest";
 import { registerBrowserCommands } from "./commands/browser";
 import check, { type CheckOptions } from "./commands/check";
 import { registerConnectCommands } from "./commands/connect";
 import { registerDevCommands } from "./commands/dev";
+import { registerDeviceCommands } from "./commands/device";
 import { registerEnvCommands } from "./commands/env";
 import { registerEnvironmentCommands } from "./commands/environment";
 import { registerExportCommand } from "./commands/export";
@@ -24,11 +27,13 @@ import login, { type LoginOptions } from "./commands/login";
 import logout, { type LogoutOptions } from "./commands/logout";
 import { registerMemberCommands } from "./commands/member";
 import { registerPasswordCommands } from "./commands/password";
+import { registerPolicyCommands } from "./commands/policy";
 import { registerProfileCommands } from "./commands/profile";
 import { registerOrgCommands } from "./commands/org";
 import { registerProjectCommands } from "./commands/project";
 import projects, { type ProjectsOptions } from "./commands/projects";
 import push from "./commands/push";
+import { registerRecoveryCommands } from "./commands/recovery";
 import rotate, { type RotateCommandOptions } from "./commands/rotate";
 import { rotationClear, rotationSet, rotationStatus } from "./commands/rotation";
 import run from "./commands/run";
@@ -58,6 +63,8 @@ import {
 } from "./commands/telemetry";
 import { registerThemeCommand } from "./commands/theme";
 import { registerTimelineCommands } from "./commands/timeline";
+import { registerUsageCommands } from "./commands/usage";
+import { registerUnlockCommand } from "./commands/unlock";
 import upgrade from "./commands/upgrade";
 import { registerVaultCommands } from "./commands/vault";
 import whoami, { type WhoamiOptions } from "./commands/whoami";
@@ -111,7 +118,7 @@ if (notice === "first-run") {
 const COMMAND_GROUPS = [
   {
     label: "Auth",
-    commands: ["login", "logout", "whoami", "limits", "password"],
+    commands: ["login", "logout", "whoami", "limits", "unlock", "device", "password", "recovery"],
   },
   {
     label: "Projects",
@@ -150,11 +157,12 @@ const COMMAND_GROUPS = [
       "timeline",
       "rotation",
       "rotate",
+      "usage",
     ],
   },
   {
     label: "Tools",
-    commands: ["mcp", "agent", "theme", "telemetry", "version", "upgrade"],
+    commands: ["mcp", "agent", "policy", "theme", "telemetry", "version", "upgrade"],
   },
 ];
 
@@ -210,6 +218,7 @@ const program = new Command()
   .action(async () => {
     process.env._RELIC_FROM_CLI = "true";
     process.env._RELIC_VERSION = pkg.version;
+    setPolicySuggestionLoader((projectId) => suggestForTui(projectId));
     await loadTui();
   });
 
@@ -237,6 +246,7 @@ program
   .action((options: ProjectsOptions) => projects(options));
 program.command("init").description("Initialize Relic for the current project").action(init);
 registerProfileCommands(program);
+registerUsageCommands(program);
 registerProjectCommands(program);
 registerEnvironmentCommands(program);
 registerFolderCommands(program);
@@ -249,9 +259,13 @@ registerTimelineCommands(program);
 registerDevCommands(program);
 registerMemberCommands(program);
 registerOrgCommands(program);
+registerUnlockCommand(program);
+registerDeviceCommands(program);
 registerPasswordCommands(program);
+registerRecoveryCommands(program);
 registerLimitsCommand(program);
 registerAgentCommands(program);
+registerPolicyCommands(program);
 registerThemeCommand(program);
 
 const telemetryCmd = program

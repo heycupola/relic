@@ -39,6 +39,7 @@ mock.module("../lib/api", () => ({
 
 const realCliCrypto = { ...(await import("../lib/crypto")) };
 mock.module("../lib/crypto", () => ({
+  ensureUnlocked: mock(() => Promise.resolve(true)),
   decryptSecrets: mockDecryptSecrets,
   getProjectKey: mock(),
   ProjectKeyError: class ProjectKeyError extends Error {},

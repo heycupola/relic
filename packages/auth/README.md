@@ -1,6 +1,6 @@
 # @repo/auth
 
-Authentication and session management for Relic. Handles device code OAuth, JWT tokens, password storage, and session persistence.
+Authentication and session management for Relic. Handles device code OAuth, JWT tokens, password and private key storage, and session persistence.
 
 ## Exports
 
@@ -53,6 +53,25 @@ Authentication and session management for Relic. Handles device code OAuth, JWT 
 | `validatePassword(password)`                                          | Validation result                                                              |
 | `checkPasswordRequirements(password)`                                 | Requirement checklist                                                          |
 
+### Private Key
+
+A device that got the private key from another device or with a recovery code has no password to store. It keeps the key itself, in the keychain or only in memory.
+
+| Export                            | Description                                                                                |
+| --------------------------------- | ------------------------------------------------------------------------------------------ |
+| `unlockPrivateKey(keys)`          | The private key from `RELIC_PASSWORD`, the stored key, or the password. `null` without any |
+| `canUnlock(publicKey?)`           | Whether this device has one of them. Never asks, and doesn't check a password              |
+| `savePrivateKey(key, owner)`      | Hold in memory and save to the keychain. `false` when the keychain did not take it         |
+| `getStoredPrivateKey(publicKey?)` | The stored key, or `null` when the account has another public key by now                   |
+| `clearPrivateKey()`               | Remove it from memory and the keychain                                                     |
+| `createPrivateKeyStore(options?)` | A store with its own state, for tests                                                      |
+
+Pass the account's public key where you know it. Only then is a key from before a key rotation noticed.
+
+### Recovery and Device Links
+
+`src/recovery.ts` and `src/deviceLink.ts` hold what the CLI and the terminal UI share: making, checking and removing a recovery code, setting a new master password without the old one, asking another device for the private key, and approving one. The calls to the backend are injected (`RecoveryBackend`, `DeviceLinkBackend`). `approveDevice()` checks the code against the public key before it encrypts anything.
+
 ### User Key Cache
 
 | Export                    | Description              |
@@ -94,6 +113,8 @@ Pass the database returned by `await getUserKeyCacheDb()` to the cache helpers. 
 
 1. `RELIC_PASSWORD` environment variable
 2. System keychain (`com.relic.tui`): macOS Keychain, libsecret, or Windows Credential Manager
+
+The stored private key (keychain entry `private-key`) comes between the two when `unlockPrivateKey()` opens the account.
 
 A password that the process already holds comes before the keychain. Where the keychain can't be read, `getPasswordFromStorage()` asks through the prompt of `setPasswordPrompt()`, once per process, and throws `PasswordPromptCancelledError` when the person cancels. The password is never written to a file.
 

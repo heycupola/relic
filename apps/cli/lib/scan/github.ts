@@ -156,7 +156,7 @@ async function githubError(response: Response): Promise<GitHubScanError> {
   );
 }
 
-async function githubJson<T>(deps: GitHubScanDeps, token: string, path: string): Promise<T> {
+export async function githubJson<T>(deps: GitHubScanDeps, token: string, path: string): Promise<T> {
   const response = await githubRequest(deps, token, path);
   if (!response.ok) throw await githubError(response);
   return (await response.json()) as T;

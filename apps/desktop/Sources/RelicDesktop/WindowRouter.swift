@@ -15,6 +15,7 @@ struct WindowAlert: Equatable {
         case unarchive(Project.ID, name: String, price: String)
         case setAccess(OrganizationAccess, of: Project.ID)
         case signOut
+        case removeRecoveryCode
         case removeCollaborator(Collaborator.ID, from: Project.ID, email: String)
         case rotateKey(Project.ID, name: String)
         case revokeServiceAccount(ServiceAccount.ID, in: Project.ID, name: String)
@@ -64,6 +65,12 @@ final class WindowRouter {
         case newProject
         case moveProject(Project.ID)
         case changePassword
+        /// The same sheet, open on the way that needs no old password.
+        case resetPassword
+        /// Creates or replaces it, and shows it once.
+        case recoveryCode
+        case checkRecoveryCode
+        case approveDevice
         case allowedEmails
         case environmentShares
         case shareEnvironment(ProjectEnvironment.ID)

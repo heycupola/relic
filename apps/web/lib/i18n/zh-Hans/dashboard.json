@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "已更新 OIDC 策略",
   "dashboard.activity.keysCreated": "已创建加密密钥",
   "dashboard.activity.passwordChanged": "已更改密码",
+  "dashboard.activity.recoveryCodeCreated": "已创建恢复代码",
+  "dashboard.activity.recoveryCodeReplaced": "已更换恢复代码",
+  "dashboard.activity.recoveryCodeRemoved": "已移除恢复代码",
+  "dashboard.activity.passkeyUnlockAdded": "已允许通行密钥打开机密",
+  "dashboard.activity.passkeyUnlockRemoved": "通行密钥不再能打开机密",
+  "dashboard.activity.deviceUnlocked": "设备已解锁",
+  "dashboard.activity.passwordResetRecoveryCode": "已使用恢复代码重置密码",
+  "dashboard.activity.passwordResetPasskey": "已使用通行密钥重置密码",
+  "dashboard.activity.passwordResetDevice": "已在解锁的设备上重置密码",
+  "dashboard.activity.accountKeysRotated": "已更换加密密钥",
   "dashboard.activity.accountDeleted": "已删除账户",
   "dashboard.activity.onboardingCompleted": "已完成入门",
   "dashboard.time.justNow": "刚刚",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic 阻止了智能体运行",
   "dashboard.activity.agentNotApproved": "智能体运行未获批准",
   "dashboard.activity.agentFinished": "智能体运行已结束，退出代码为 {code}",
-  "dashboard.activity.agentStopped": "智能体运行未完成"
+  "dashboard.activity.agentStopped": "智能体运行未完成",
+  "dashboard.activity.appRetired": "已停用应用",
+  "dashboard.activity.appStateConfirmed": "已确认应用状态",
+  "dashboard.activity.usageRecordingOn": "已开启使用记录",
+  "dashboard.activity.usageRecordingOff": "已关闭使用记录"
 }

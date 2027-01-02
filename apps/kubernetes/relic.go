@@ -52,6 +52,11 @@ type exportRequest struct {
 	Keys            []string `json:"keys,omitempty"`
 }
 
+// consumer tells Relic what reads the keys, for the record of which app uses which key.
+type consumer struct {
+	Kind string `json:"kind"`
+}
+
 type exportedSecret struct {
 	ID             string `json:"id"`
 	Key            string `json:"key"`
@@ -155,7 +160,10 @@ func (c *relicClient) fetchSecrets(ctx context.Context, req exportRequest) (map[
 }
 
 func (c *relicClient) export(ctx context.Context, req exportRequest, serviceToken string) (*serviceAccountExport, error) {
-	body, err := json.Marshal(req)
+	body, err := json.Marshal(struct {
+		exportRequest
+		Consumer consumer `json:"consumer"`
+	}{req, consumer{Kind: "kubernetes"}})
 	if err != nil {
 		return nil, fmt.Errorf("encode Relic API request: %w", err)
 	}

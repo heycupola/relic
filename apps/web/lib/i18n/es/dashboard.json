@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "Política OIDC actualizada",
   "dashboard.activity.keysCreated": "Claves de cifrado creadas",
   "dashboard.activity.passwordChanged": "Contraseña cambiada",
+  "dashboard.activity.recoveryCodeCreated": "Código de recuperación creado",
+  "dashboard.activity.recoveryCodeReplaced": "Código de recuperación reemplazado",
+  "dashboard.activity.recoveryCodeRemoved": "Código de recuperación eliminado",
+  "dashboard.activity.passkeyUnlockAdded": "Passkey autorizada para abrir secretos",
+  "dashboard.activity.passkeyUnlockRemoved": "La passkey ya no abre secretos",
+  "dashboard.activity.deviceUnlocked": "Dispositivo desbloqueado",
+  "dashboard.activity.passwordResetRecoveryCode": "Contraseña restablecida con el código de recuperación",
+  "dashboard.activity.passwordResetPasskey": "Contraseña restablecida con una passkey",
+  "dashboard.activity.passwordResetDevice": "Contraseña restablecida en un dispositivo desbloqueado",
+  "dashboard.activity.accountKeysRotated": "Claves de cifrado reemplazadas",
   "dashboard.activity.accountDeleted": "Cuenta eliminada",
   "dashboard.activity.onboardingCompleted": "Onboarding completado",
   "dashboard.time.justNow": "ahora mismo",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic bloqueó la ejecución del agente",
   "dashboard.activity.agentNotApproved": "Ejecución del agente sin aprobar",
   "dashboard.activity.agentFinished": "El agente terminó con el código de salida {code}",
-  "dashboard.activity.agentStopped": "La ejecución del agente no terminó"
+  "dashboard.activity.agentStopped": "La ejecución del agente no terminó",
+  "dashboard.activity.appRetired": "Aplicación retirada",
+  "dashboard.activity.appStateConfirmed": "Estado de la aplicación confirmado",
+  "dashboard.activity.usageRecordingOn": "Registro de uso activado",
+  "dashboard.activity.usageRecordingOff": "Registro de uso desactivado"
 }

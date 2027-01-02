@@ -306,6 +306,7 @@ export async function decryptPrivateKeyWithPassword(
   encryptedPrivateKey: string,
   password: string,
   salt: string,
+  extractable = false,
 ): Promise<CryptoKey> {
   assertNonEmptyString(encryptedPrivateKey, "encryptedPrivateKey");
   assertNonEmptyString(password, "password");
@@ -330,7 +331,7 @@ export async function decryptPrivateKeyWithPassword(
     );
 
     const privateKeyStr = decoder.decode(decrypted);
-    return await importPrivateKey(privateKeyStr);
+    return await importPrivateKey(privateKeyStr, extractable);
   } catch (error) {
     if (error instanceof VaultCryptoError) {
       throw error;

@@ -23,25 +23,31 @@ Enums: `ApiKeyScope`, `EmailKind`, `ErrorSeverity`, `SecretValueType`.
 
 ## Schema
 
-| Table                        | Description                                         |
-| ---------------------------- | --------------------------------------------------- |
-| `project`                    | Projects with encrypted key, archive status, owner  |
-| `projectShare`               | Project sharing (encrypted key and role per person) |
-| `organizationPlan`           | Organizations that may own projects                 |
-| `environment`                | Environments per project (dev, staging, production) |
-| `folder`                     | Folders within environments                         |
-| `secret`                     | Encrypted secrets with scope, tags, soft delete     |
-| `secretHistory`              | Previous encrypted secret versions                  |
-| `rotationDigestSubscription` | Rotation digest preferences                         |
-| `emailNotice`                | One-time email reminders that were already sent     |
-| `keyRotation`                | Key rotation audit records                          |
-| `actionLog`                  | Full audit trail for all actions                    |
-| `apiKey`                     | Hashed API keys with scopes and expiration          |
-| `serviceAccount`             | CI/CD service accounts with OIDC policies           |
-| `onboarding`                 | User onboarding data (source, team size)            |
-| `processedWebhook`           | Webhook idempotency records                         |
-| `billingSync`                | Pending Autumn usage sync per user                  |
-| `deletedAccount`             | Anonymized records of deleted accounts              |
+| Table                        | Description                                                |
+| ---------------------------- | ---------------------------------------------------------- |
+| `project`                    | Projects with encrypted key, archive status, owner         |
+| `projectShare`               | Project sharing (encrypted key and role per person)        |
+| `organizationPlan`           | Organizations that may own projects                        |
+| `environment`                | Environments per project (dev, staging, production)        |
+| `folder`                     | Folders within environments                                |
+| `secret`                     | Encrypted secrets with scope, tags, soft delete            |
+| `secretHistory`              | Previous encrypted secret versions                         |
+| `rotationDigestSubscription` | Rotation digest preferences                                |
+| `emailNotice`                | One-time email reminders that were already sent            |
+| `keyRotation`                | Key rotation audit records                                 |
+| `actionLog`                  | Full audit trail for all actions                           |
+| `consumer`                   | What reads the keys of a project, and its confirmed state  |
+| `consumerKeys`               | The day each consumer last read each key                   |
+| `consumerDay`                | Key names per consumer and day, kept for 90 days           |
+| `usageSetting`               | Whether an organization or owner records usage             |
+| `apiKey`                     | Hashed API keys with scopes and expiration                 |
+| `serviceAccount`             | CI/CD service accounts with OIDC policies                  |
+| `onboarding`                 | User onboarding data (source, team size)                   |
+| `processedWebhook`           | Webhook idempotency records                                |
+| `billingSync`                | Pending Autumn usage sync per user                         |
+| `deletedAccount`             | Anonymized records of deleted accounts                     |
+| `unlockMethod`               | Copies of the private key for a recovery code or a passkey |
+| `deviceLink`                 | Ten-minute requests of a device for the private key        |
 
 ## HTTP Routes
 
@@ -63,55 +69,59 @@ Better Auth registers the remaining `/api/auth/*` routes in the default Convex r
 
 ## Server Functions
 
-| Module                   | Scope                                                                                                             |
-| ------------------------ | ----------------------------------------------------------------------------------------------------------------- |
-| `user.ts`                | Current user, checkout/portal links, account deletion, cron emails                                                |
-| `billing.ts`             | Plan refresh from Autumn, usage sync, billing overview                                                            |
-| `organizationBilling.ts` | Team checkout, billing portal, member count sync and cancellation                                                 |
-| `userKey.ts`             | Encryption key storage and rotation                                                                               |
-| `project.ts`             | Project CRUD, archive/unarchive, plan-gated creation                                                              |
-| `projectShare.ts`        | Collaborator sharing, revocation, atomic key rotation                                                             |
-| `organizationProject.ts` | Organization projects, members waiting for a key, turning an organization's plan on or off                        |
-| `serviceAccount.ts`      | Service accounts, OIDC policies, token validation                                                                 |
-| `environment.ts`         | Environment CRUD, protection, reordering                                                                          |
-| `environmentShare.ts`    | Read-only environment snapshots                                                                                   |
-| `accessRequest.ts`       | Scoped access grants, protected environment grants, break-glass                                                   |
-| `preview.ts`             | Expiring development previews                                                                                     |
-| `folder.ts`              | Folder CRUD                                                                                                       |
-| `secret.ts`              | Secret CRUD, soft delete/restore, bulk operations, export                                                         |
-| `secretHistory.ts`       | Secret version history and rollback                                                                               |
-| `timeline.ts`            | Point-in-time environment comparison and restore                                                                  |
-| `vault.ts`               | Personal vault items and development links                                                                        |
-| `rotation.ts`            | Rotation policies, status, and digests                                                                            |
-| `apiKey.ts`              | API key creation, revocation, validation                                                                          |
-| `actionLog.ts`           | Audit log queries (by resource, by user)                                                                          |
-| `audit.ts`               | SIEM audit export and signed webhook delivery                                                                     |
-| `organization.ts`        | Organization SSO domain verification, SCIM deprovisioning, rotations                                              |
-| `ssoNode.ts`             | Better Auth SSO plugin handler running in a Convex Node action                                                    |
-| `deviceAuth.ts`          | Device code OAuth flow (code generation, polling, approval)                                                       |
-| `emails.ts`              | Scheduled email delivery                                                                                          |
-| `resend.ts`              | Email rendering and sending (React Email templates)                                                               |
-| `webhook.ts`             | Webhook idempotency                                                                                               |
-| `crons.ts`               | Preview/grant cleanup, plan reconcile (02:00), restriction emails (03:00), webhook cleanup (04:00), weekly digest |
-| `rateLimiter.ts`         | Rate limit configuration                                                                                          |
+| Module                   | Scope                                                                                                               |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------- |
+| `user.ts`                | Current user, checkout/portal links, account deletion, cron emails                                                  |
+| `billing.ts`             | Plan refresh from Autumn, usage sync, billing overview                                                              |
+| `organizationBilling.ts` | Team checkout, billing portal, member count sync and cancellation                                                   |
+| `userKey.ts`             | Encryption key storage, rotation and password changes                                                               |
+| `unlockMethod.ts`        | Recovery code and passkeys that open the private key                                                                |
+| `deviceLink.ts`          | A signed-in device gets the private key from another one                                                            |
+| `project.ts`             | Project CRUD, archive/unarchive, plan-gated creation                                                                |
+| `projectShare.ts`        | Collaborator sharing, revocation, atomic key rotation                                                               |
+| `organizationProject.ts` | Organization projects, members waiting for a key, turning an organization's plan on or off                          |
+| `serviceAccount.ts`      | Service accounts, OIDC policies, token validation                                                                   |
+| `environment.ts`         | Environment CRUD, protection, reordering                                                                            |
+| `environmentShare.ts`    | Read-only environment snapshots                                                                                     |
+| `accessRequest.ts`       | Scoped access grants, protected environment grants, break-glass                                                     |
+| `preview.ts`             | Expiring development previews                                                                                       |
+| `folder.ts`              | Folder CRUD                                                                                                         |
+| `secret.ts`              | Secret CRUD, soft delete/restore, bulk operations, export                                                           |
+| `secretHistory.ts`       | Secret version history and rollback                                                                                 |
+| `usage.ts`               | Which app reads which key, retiring an app, turning recording off                                                   |
+| `timeline.ts`            | Point-in-time environment comparison and restore                                                                    |
+| `vault.ts`               | Personal vault items and development links                                                                          |
+| `rotation.ts`            | Rotation policies, status, and digests                                                                              |
+| `apiKey.ts`              | API key creation, revocation, validation                                                                            |
+| `actionLog.ts`           | Audit log queries (by resource, by user)                                                                            |
+| `audit.ts`               | SIEM audit export and signed webhook delivery                                                                       |
+| `organization.ts`        | Organization SSO domain verification, SCIM deprovisioning, rotations                                                |
+| `ssoNode.ts`             | Better Auth SSO plugin handler running in a Convex Node action                                                      |
+| `deviceAuth.ts`          | Device code OAuth flow (code generation, polling, approval)                                                         |
+| `emails.ts`              | Scheduled email delivery                                                                                            |
+| `resend.ts`              | Email rendering and sending (React Email templates)                                                                 |
+| `webhook.ts`             | Webhook idempotency                                                                                                 |
+| `crons.ts`               | Preview/grant cleanup, plan reconcile (02:00), restriction emails (03:00), webhook and usage cleanup, weekly digest |
+| `rateLimiter.ts`         | Rate limit configuration                                                                                            |
 
 ## Lib
 
-| Module          | Description                                              |
-| --------------- | -------------------------------------------------------- |
-| `plans.ts`      | Plan limits, add-on prices, grace period and access math |
-| `autumn.ts`     | Thin Autumn SDK wrapper (the only module that calls it)  |
-| `data.ts`       | Shared database loaders                                  |
-| `middleware.ts` | Authenticated query/mutation/action builders             |
-| `access.ts`     | Permission and ownership checks                          |
-| `types.ts`      | Shared types, enums, constants                           |
-| `errors.ts`     | Error formatting and HTTP error responses                |
-| `crypto.ts`     | API key and service token generation and hashing         |
-| `oidc.ts`       | OIDC token validation for service accounts               |
-| `svix.ts`       | Webhook signature verification                           |
-| `rateLimit.ts`  | Rate limit definitions                                   |
-| `site.ts`       | Site URL resolution                                      |
-| `logger.ts`     | Structured logging                                       |
+| Module             | Description                                              |
+| ------------------ | -------------------------------------------------------- |
+| `plans.ts`         | Plan limits, add-on prices, grace period and access math |
+| `autumn.ts`        | Thin Autumn SDK wrapper (the only module that calls it)  |
+| `data.ts`          | Shared database loaders                                  |
+| `middleware.ts`    | Authenticated query/mutation/action builders             |
+| `unlockMethods.ts` | Deletes private key copies, finds the caller's passkeys  |
+| `access.ts`        | Permission and ownership checks                          |
+| `types.ts`         | Shared types, enums, constants                           |
+| `errors.ts`        | Error formatting and HTTP error responses                |
+| `crypto.ts`        | API key and service token generation and hashing         |
+| `oidc.ts`          | OIDC token validation for service accounts               |
+| `svix.ts`          | Webhook signature verification                           |
+| `rateLimit.ts`     | Rate limit definitions                                   |
+| `site.ts`          | Site URL resolution                                      |
+| `logger.ts`        | Structured logging                                       |
 
 ## Access Control
 

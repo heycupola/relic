@@ -9,7 +9,7 @@ import { buildHistoryListItems, type HistoryListItem } from "../utils/history";
 const logger = createLogger("tui");
 
 export function useSecretHistory(secretId: string | null) {
-  const { encryptedPrivateKey, salt } = useUserKeys();
+  const { accountKeys } = useUserKeys();
   const [history, setHistory] = useState<SecretHistory | null>(null);
   const [items, setItems] = useState<HistoryListItem[]>([]);
   const [values, setValues] = useState<Map<number, string>>(new Map());
@@ -27,12 +27,8 @@ export function useSecretHistory(secretId: string | null) {
       const listItems = buildHistoryListItems(result);
 
       const decrypted = new Map<number, string>();
-      if (encryptedPrivateKey && salt) {
-        const projectKey = await getProjectKey(
-          result.encryptedProjectKey,
-          encryptedPrivateKey,
-          salt,
-        );
+      if (accountKeys) {
+        const projectKey = await getProjectKey(result.encryptedProjectKey, accountKeys);
         for (const item of listItems) {
           try {
             const value = await decryptSecretValue(projectKey, item.encryptedValue, {
@@ -56,7 +52,7 @@ export function useSecretHistory(secretId: string | null) {
     } finally {
       setIsLoading(false);
     }
-  }, [secretId, encryptedPrivateKey, salt]);
+  }, [secretId, accountKeys]);
 
   useEffect(() => {
     if (secretId) {

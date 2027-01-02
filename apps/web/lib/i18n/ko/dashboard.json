@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "OIDC 정책 업데이트됨",
   "dashboard.activity.keysCreated": "암호화 키 생성됨",
   "dashboard.activity.passwordChanged": "비밀번호 변경됨",
+  "dashboard.activity.recoveryCodeCreated": "복구 코드 생성됨",
+  "dashboard.activity.recoveryCodeReplaced": "복구 코드 교체됨",
+  "dashboard.activity.recoveryCodeRemoved": "복구 코드 제거됨",
+  "dashboard.activity.passkeyUnlockAdded": "패스키로 시크릿 열기 허용됨",
+  "dashboard.activity.passkeyUnlockRemoved": "패스키로 더 이상 시크릿을 열 수 없음",
+  "dashboard.activity.deviceUnlocked": "기기 잠금 해제됨",
+  "dashboard.activity.passwordResetRecoveryCode": "복구 코드로 비밀번호 재설정됨",
+  "dashboard.activity.passwordResetPasskey": "패스키로 비밀번호 재설정됨",
+  "dashboard.activity.passwordResetDevice": "잠금 해제된 기기에서 비밀번호 재설정됨",
+  "dashboard.activity.accountKeysRotated": "암호화 키 교체됨",
   "dashboard.activity.accountDeleted": "계정 삭제됨",
   "dashboard.activity.onboardingCompleted": "시작 안내 완료",
   "dashboard.time.justNow": "방금",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic이 에이전트 실행을 차단함",
   "dashboard.activity.agentNotApproved": "에이전트 실행이 승인되지 않음",
   "dashboard.activity.agentFinished": "에이전트 실행이 종료 코드 {code}(으)로 끝남",
-  "dashboard.activity.agentStopped": "에이전트 실행이 완료되지 않음"
+  "dashboard.activity.agentStopped": "에이전트 실행이 완료되지 않음",
+  "dashboard.activity.appRetired": "앱 사용 종료됨",
+  "dashboard.activity.appStateConfirmed": "앱 상태 확인됨",
+  "dashboard.activity.usageRecordingOn": "사용 기록 켜짐",
+  "dashboard.activity.usageRecordingOff": "사용 기록 꺼짐"
 }

@@ -63,6 +63,7 @@
           "guides/coding-agents",
           "guides/profiles",
           "guides/secret-references",
+          "guides/account-recovery",
           "guides/personal-vault",
           "guides/environment-sharing",
           "guides/temporary-access",
@@ -83,7 +84,8 @@
           "guides/platform-sync",
           "guides/kubernetes",
           "guides/terraform",
-          "guides/leak-guard"
+          "guides/leak-guard",
+          "guides/usage"
         ]
       },
       {

@@ -58,7 +58,7 @@ function harness(
     env: options.env ?? { PATH: "/usr/bin" },
     cwd: () => options.cwd ?? process.cwd(),
     requireAuth: async () => (options.loggedIn === false ? "Not logged in" : null),
-    hasPassword: async () => true,
+    canUnlock: async () => true,
     runStore: undefined,
     resolveProjectId: async (explicit) => explicit ?? "proj_from_config",
     resolveAgentPolicy: async (request) => {

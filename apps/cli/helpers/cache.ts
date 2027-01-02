@@ -50,6 +50,13 @@ export function initializeSchema(db: Database): void {
       PRIMARY KEY (project_id, environment_id, folder_id)
     )
   `);
+  // Runs from this cache that the server already knows of. The ID is a hash.
+  db.run(`
+    CREATE TABLE IF NOT EXISTS usage_reports (
+      id TEXT PRIMARY KEY,
+      expires_at INTEGER NOT NULL
+    )
+  `);
 }
 
 /** Cache location used when there is no `relic.toml` (project given via `--project` / env). */
@@ -241,4 +248,24 @@ export function loadCachedEncryptedProjectKey(db: Database, projectId: string): 
     .prepare("SELECT encrypted_project_key FROM projects WHERE id = ?")
     .get(projectId) as { encrypted_project_key: string } | null;
   return row?.encrypted_project_key ?? null;
+}
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** Recording can be turned on at any time, so a "not recorded" is asked again sooner. */
+const NOT_RECORDED_MS = 60 * 60 * 1000;
+
+export function isUsageReported(db: Database, id: string, now: number): boolean {
+  return (
+    db.prepare("SELECT 1 FROM usage_reports WHERE id = ? AND expires_at > ?").get(id, now) !== null
+  );
+}
+
+/** Use counts per UTC day, so a report is good until the day ends. */
+export function markUsageReported(db: Database, id: string, recorded: boolean, now: number): void {
+  const expiresAt = recorded ? (Math.floor(now / DAY_MS) + 1) * DAY_MS : now + NOT_RECORDED_MS;
+  db.prepare("DELETE FROM usage_reports WHERE expires_at <= ?").run(now);
+  db.prepare("INSERT OR REPLACE INTO usage_reports (id, expires_at) VALUES (?, ?)").run(
+    id,
+    expiresAt,
+  );
 }

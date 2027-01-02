@@ -129,9 +129,10 @@ APP_TOKEN = "TOKEN"
     "passes only both aliases to the real child and preserves its status",
     async () => {
       expect((await launch()).code).toBe(23);
+      const consumer = { kind: "repository" };
       expect(requests).toEqual([
-        { environmentName: "development", folderName: "database", keys: ["URL"] },
-        { environmentName: "development", keys: ["TOKEN"] },
+        { environmentName: "development", folderName: "database", keys: ["URL"], consumer },
+        { environmentName: "development", keys: ["TOKEN"], consumer },
       ]);
     },
   );

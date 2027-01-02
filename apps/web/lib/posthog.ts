@@ -4,19 +4,19 @@ const POSTHOG_KEY = process.env.NEXT_PUBLIC_POSTHOG_KEY || "";
 const POSTHOG_HOST = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
 
 const MAX_PENDING_EVENTS = 20;
-const SENSITIVE_URL = /user_code/i;
+const SENSITIVE_URL = /user_code|unlock-device#/i;
 
 let initialized = false;
 const pendingEvents: [string, Record<string, unknown> | undefined][] = [];
 
-/** Device-flow codes (directly or inside `returnUrl`) must never reach analytics. */
+/** Device codes (in the query, after the `#`, or inside `returnUrl`) must never reach analytics. */
 function scrubUrl(value: unknown): unknown {
   if (typeof value !== "string" || !SENSITIVE_URL.test(value)) return value;
   try {
     const url = new URL(value);
     return `${url.origin}${url.pathname}`;
   } catch {
-    return value.split("?")[0];
+    return value.split(/[?#]/)[0];
   }
 }
 

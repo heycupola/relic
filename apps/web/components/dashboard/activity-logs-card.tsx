@@ -9,11 +9,14 @@ import {
   Bot,
   Check,
   FileDown,
+  Fingerprint,
   FolderPlus,
   Key,
   KeyRound,
   Layers,
+  LifeBuoy,
   type LucideIcon,
+  MonitorSmartphone,
   Pencil,
   Plus,
   RotateCcw,
@@ -72,6 +75,11 @@ export interface ActionLog {
     agentDenial?: string;
     exitCode?: number;
     timedOut?: boolean;
+    resetWith?: string;
+    deviceName?: string;
+    passkeyName?: string;
+    appName?: string;
+    usageRecording?: boolean;
   };
 }
 
@@ -94,7 +102,8 @@ export interface Described {
   text: string;
   /** Rendered in mono after the text, e.g. a secret key or an email. */
   subject?: string;
-  countLabel?: string;
+  /** Rendered as normal text after the text, e.g. a count or the name of a device. */
+  detail?: string;
   icon: LucideIcon;
   /** Something was deleted, removed or revoked. */
   isRemoval?: boolean;
@@ -173,7 +182,7 @@ export function describe(
     case "secrets.bulk_exported":
       return {
         text: t("dashboard.activity.secretsExported"),
-        countLabel: m.exportCount
+        detail: m.exportCount
           ? t("dashboard.activity.itemCount", { count: m.exportCount })
           : undefined,
         icon: FileDown,
@@ -191,7 +200,7 @@ export function describe(
             )
           : t(m.pushDryRun ? "dashboard.activity.pushPlanned" : "dashboard.activity.pushed"),
         subject: m.pushDestination,
-        countLabel: m.exportCount
+        detail: m.exportCount
           ? t("dashboard.activity.itemCount", { count: m.exportCount })
           : undefined,
         icon: Upload,
@@ -201,7 +210,7 @@ export function describe(
     case "secrets.bulk.updated":
       return {
         text: t("dashboard.activity.bulkUpdated"),
-        countLabel: m.affectedValueCount
+        detail: m.affectedValueCount
           ? t("dashboard.activity.secretCount", { count: m.affectedValueCount })
           : undefined,
         icon: Layers,
@@ -210,7 +219,7 @@ export function describe(
     case "secrets.bulk_deleted":
       return {
         text: t("dashboard.activity.bulkDeleted"),
-        countLabel: m.deleteCount
+        detail: m.deleteCount
           ? t("dashboard.activity.secretCount", { count: m.deleteCount })
           : undefined,
         icon: Trash2,
@@ -416,8 +425,88 @@ export function describe(
       };
     case "user.password_changed":
       return {
-        text: t("dashboard.activity.passwordChanged"),
+        text: t(
+          m.resetWith === "recovery_code"
+            ? "dashboard.activity.passwordResetRecoveryCode"
+            : m.resetWith === "passkey"
+              ? "dashboard.activity.passwordResetPasskey"
+              : m.resetWith === "device"
+                ? "dashboard.activity.passwordResetDevice"
+                : "dashboard.activity.passwordChanged",
+        ),
         icon: Key,
+        category: "access",
+      };
+    case "user.keys_rotated":
+      return {
+        text: t("dashboard.activity.accountKeysRotated"),
+        icon: Key,
+        category: "access",
+      };
+    case "user.recovery_code_created":
+      return {
+        text: t("dashboard.activity.recoveryCodeCreated"),
+        icon: LifeBuoy,
+        category: "access",
+      };
+    case "user.recovery_code_replaced":
+      return {
+        text: t("dashboard.activity.recoveryCodeReplaced"),
+        icon: LifeBuoy,
+        category: "access",
+      };
+    case "user.recovery_code_removed":
+      return {
+        text: t("dashboard.activity.recoveryCodeRemoved"),
+        icon: LifeBuoy,
+        isRemoval: true,
+        category: "access",
+      };
+    case "user.passkey_unlock_added":
+      return {
+        text: t("dashboard.activity.passkeyUnlockAdded"),
+        detail: m.passkeyName,
+        icon: Fingerprint,
+        category: "access",
+      };
+    case "user.passkey_unlock_removed":
+      return {
+        text: t("dashboard.activity.passkeyUnlockRemoved"),
+        detail: m.passkeyName,
+        icon: Fingerprint,
+        isRemoval: true,
+        category: "access",
+      };
+    case "user.device_unlocked":
+      return {
+        text: t("dashboard.activity.deviceUnlocked"),
+        detail: m.deviceName,
+        icon: MonitorSmartphone,
+        category: "access",
+      };
+    case "app.retired":
+      return {
+        text: t("dashboard.activity.appRetired"),
+        detail: m.appName,
+        icon: Archive,
+        isRemoval: true,
+        category: "access",
+      };
+    case "app.state_confirmed":
+      return {
+        text: t("dashboard.activity.appStateConfirmed"),
+        detail: m.appName,
+        icon: Check,
+        category: "access",
+      };
+    case "usage.recording_changed":
+      return {
+        text: t(
+          m.usageRecording
+            ? "dashboard.activity.usageRecordingOn"
+            : "dashboard.activity.usageRecordingOff",
+        ),
+        icon: History,
         category: "access",
       };
     case "account.deleted":
@@ -618,7 +707,7 @@ function ActivityRow({
               </code>
             </>
           ) : (
-            d.countLabel && <span className="text-muted-foreground"> · {d.countLabel}</span>
+            d.detail && <span className="text-muted-foreground"> · {d.detail}</span>
           )}
         </p>
         {(context || log.actorLabel) && (

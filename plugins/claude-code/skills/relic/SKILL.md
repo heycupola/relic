@@ -22,7 +22,7 @@ Only when the user asks for setup. If `relic --version` already works, skip the 
    On Windows, use PowerShell: `irm https://withrelic.com/install.ps1 | iex`. The [installation guide](https://docs.withrelic.com/introduction#installation) lists the other ways.
 
 2. Register the MCP server `relic mcp --mode check` for this project only. It reports missing key names and can't run commands. The [MCP setup](https://docs.withrelic.com/development/mcp#setup) shows the file and format for each client. If a Relic server is already registered, ask before you change it.
-3. Stop and ask the user to do the rest in their own terminal: `relic login`, then `relic` to create a project and add secrets, then `relic init` in this directory to link it. Don't run these for them or ask for their password or values.
+3. Stop and ask the user to do the rest in their own terminal: `relic login`, then `relic` to create a project and add secrets, then `relic init` in this directory to link it. Don't run these for them or ask for their password, recovery code, or values. The same goes for `relic unlock`, `relic recovery`, `relic device approve`, and `relic password reset`: the user runs them in their own terminal, and what they print is not for you.
 4. Ask the user to restart the client, because the server needs the login and the linked project when it starts.
 
 ## Start with the tools the operator enabled
@@ -49,10 +49,13 @@ relic check -e development --scan src --json
 # Check staged changes before a commit
 relic guard scan --staged
 
+# See which apps read a key before it is rotated
+relic usage key STRIPE_SECRET_KEY --json
+
 # Preview a requested deployment sync by name
 relic push -e production --target vercel --dry-run
 ```
 
-Show the names-only plan before a live sync. Obtain explicit approval for writes. Never share a secret-loaded shell with a coding agent or a terminal viewer. Commands and their descendants can read the selected values; Relic is not a sandbox.
+Show the names-only plan before a live sync. Obtain explicit approval for writes. Do not run `relic run`, `relic shell`, `relic export`, or `relic secrets get` yourself: they hand out values without an approval. Use `run-with-secrets`, or ask the user to run them. Never share a secret-loaded shell with a coding agent or a terminal viewer. Commands and their descendants can read the selected values; Relic is not a sandbox.
 
 [Agent setup](https://withrelic.com/agents) · [MCP tool reference](https://docs.withrelic.com/development/mcp)

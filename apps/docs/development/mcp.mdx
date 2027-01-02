@@ -147,7 +147,7 @@ If the desktop client doesn't start in your project, the restricted modes won't 
 
 ## Agent policy
 
-Add `[[agent.commands]]` entries to `relic.toml` to limit which commands `run-with-secrets` may run and which keys each one receives. The MCP server reads the nearest `relic.toml` from its working directory. Once a policy exists, a call without a matching entry is refused before any secret is fetched. Without a policy, `run-with-secrets` works as before.
+Add `[[agent.commands]]` entries to `relic.toml` to limit which commands `run-with-secrets` may run and which keys each one receives. The MCP server reads the nearest `relic.toml` from its working directory. Once a policy exists, a call without a matching entry is refused before any secret is fetched. Without a policy, `run-with-secrets` works as before. A `relic.toml` without entries sets no policy. When the nearest `relic.toml` isn't valid TOML, every run is refused until you fix it. CLI versions before 0.21.0 treat such a file as no policy. To find such a change in a pull request, use [`relic policy check`](/guides/coding-agents#check-policy-changes-in-a-pull-request). The policy doesn't apply to `relic run` and `relic export` in a shell. In Claude Code, the [Relic plugin](/guides/coding-agents#commands-that-hand-out-values) refuses those.
 
 ```toml
 project_id = "your-project-id"
@@ -188,7 +188,7 @@ Relic Desktop shows the settings from the version that supports them. With an ol
 
 ## Agent record
 
-With a local login, each `run-with-secrets` request, its approval and its result go to the project's [audit log](/configuration/audit-logs#agent-runs). The record holds key names and the number of the policy entry, never the command. If the record can't be written, the run goes on and the server prints a warning to stderr. List the runs with [`relic agent log`](/guides/cli#relic-agent-log).
+With a local login, each `run-with-secrets` request, its approval and its result go to the project's [audit log](/configuration/audit-logs#agent-runs). The record holds key names and the number of the policy entry, never the command. If the record can't be written, the run goes on and the server prints a warning to stderr. List the runs with [`relic agent log`](/guides/cli#relic-agent-log). [`relic agent suggest`](/guides/coding-agents#make-the-policy-smaller) uses the record to propose a smaller policy.
 
 ## Available tools
 

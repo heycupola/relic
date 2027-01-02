@@ -31,6 +31,18 @@ const sections = [
         </div>
 
         <div>
+          <h3>Key Usage Records</h3>
+          <p>
+            For each project, we record which secret key names each app was given on which day. An
+            app is identified by its repository name, the name of the device, a random identifier of
+            the Relic installation, and the account or service account used. We do not record secret
+            values, commands, arguments, file paths, or output. People with access to the project
+            can see these records. An organization&apos;s owners and admins, or the owner of a
+            personal project, can turn recording off and delete the records.
+          </p>
+        </div>
+
+        <div>
           <h3>Usage Analytics</h3>
           <p>
             We use PostHog to collect anonymized product analytics including feature usage patterns,
@@ -250,6 +262,11 @@ const sections = [
             Audit logs are anonymized upon account deletion (your user ID is replaced with an
             anonymous identifier) and may be retained for a reasonable period for security and
             compliance purposes
+          </li>
+          <li>
+            Daily key usage records are deleted after 90 days. The entry of an app, with the day on
+            which it last read each key, is deleted 400 days after its last read, or for a deploy
+            platform after it is retired
           </li>
           <li>
             A minimal anonymous record of account deletion is retained for legal purposes (deletion

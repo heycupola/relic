@@ -16,13 +16,18 @@ import (
 	"time"
 )
 
+type recordedBody struct {
+	exportRequest
+	Consumer consumer `json:"consumer"`
+}
+
 type recordedRequest struct {
 	Method        string
 	Path          string
 	Authorization string
 	OIDCToken     string
 	ContentType   string
-	Body          exportRequest
+	Body          recordedBody
 }
 
 type fakeRelicAPI struct {
@@ -39,7 +44,7 @@ func newFakeRelicAPI(t *testing.T, vector testVector) *fakeRelicAPI {
 	export := vectorExport(vector)
 
 	fake.server = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		var body exportRequest
+		var body recordedBody
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			t.Errorf("fake Relic API could not decode request body: %v", err)
 			http.Error(w, "bad request", http.StatusBadRequest)
@@ -150,6 +155,9 @@ func TestGetSecretsReturnsDecryptedMap(t *testing.T) {
 	}
 	if apiReq.Body.EnvironmentName != "production" {
 		t.Errorf("environmentName = %q, want production", apiReq.Body.EnvironmentName)
+	}
+	if apiReq.Body.Consumer.Kind != "kubernetes" {
+		t.Errorf("consumer kind = %q, want kubernetes", apiReq.Body.Consumer.Kind)
 	}
 	if apiReq.Body.FolderName != "" || apiReq.Body.Scope != "" || len(apiReq.Body.Keys) != 0 {
 		t.Errorf("unexpected filters forwarded: %#v", apiReq.Body)

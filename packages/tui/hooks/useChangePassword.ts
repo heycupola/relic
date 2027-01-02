@@ -1,4 +1,12 @@
-import { clearPassword, savePassword } from "@repo/auth";
+import {
+  type AccountWithKeys,
+  extractErrorMessage,
+  getStoredPrivateKey,
+  openWithThisDevice,
+  rememberNewPassword,
+  requireKeys,
+  resetMasterPassword,
+} from "@repo/auth";
 import {
   decryptPrivateKeyWithPassword,
   encryptPrivateKeyWithPassword,
@@ -6,44 +14,72 @@ import {
 } from "@repo/crypto";
 import { createLogger, trackEvent } from "@repo/logger";
 import { useCallback, useState } from "react";
-import { useUser } from "../context";
+import { getProtectedApi } from "../api";
+import { usePresence } from "./usePresence";
 import { useTaskQueue } from "./useTaskQueue";
 
 const logger = createLogger("tui");
 
 interface UseChangePasswordOptions {
-  encryptedPrivateKey: string | null;
-  salt: string | null;
-  updatePassword: (args: { encryptedPrivateKey: string; salt: string }) => Promise<void>;
   onChanged: () => void;
   onLocalSaveFailed: (message: string) => void;
 }
 
-export function useChangePassword({
-  encryptedPrivateKey,
-  salt,
-  updatePassword,
-  onChanged,
-  onLocalSaveFailed,
-}: UseChangePasswordOptions) {
-  const { user } = useUser();
+class IncorrectPasswordError extends Error {
+  constructor() {
+    super("Incorrect password");
+  }
+}
+
+/** The private key encrypted with the new password, once the current one has opened it. */
+async function changeWithPassword(
+  account: AccountWithKeys,
+  currentPassword: string,
+  newPassword: string,
+): Promise<AccountWithKeys> {
+  const { publicKey, encryptedPrivateKey, salt } = account;
+  const privateKey = await decryptPrivateKeyWithPassword(
+    encryptedPrivateKey,
+    currentPassword,
+    salt,
+  ).catch(() => {
+    throw new IncorrectPasswordError();
+  });
+  const newSalt = generateSalt();
+  const newEncryptedPrivateKey = await encryptPrivateKeyWithPassword(
+    privateKey,
+    newPassword,
+    newSalt,
+  );
+  await getProtectedApi().updatePassword({ newEncryptedPrivateKey, newSalt, publicKey });
+  return { ...account, encryptedPrivateKey: newEncryptedPrivateKey, salt: newSalt };
+}
+
+/** Without the current password: with the key that this device has. */
+async function resetWithDevice(
+  account: AccountWithKeys,
+  newPassword: string,
+  requirePresence: () => void,
+): Promise<AccountWithKeys> {
+  const privateKey = await openWithThisDevice(account);
+  if (!privateKey) throw new Error("This device can no longer open your secrets.");
+  requirePresence();
+  return resetMasterPassword(getProtectedApi(), {
+    account,
+    privateKey,
+    newPassword,
+    resetWith: "device",
+  });
+}
+
+export function useChangePassword({ onChanged, onLocalSaveFailed }: UseChangePasswordOptions) {
   const { showProgress, cancelTask } = useTaskQueue();
+  const requirePresence = usePresence();
   const [isChanging, setIsChanging] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // The form says why a try failed, so the progress goes without a result of its own.
-  const fail = (message: string) => {
-    cancelTask();
-    setIsChanging(false);
-    setError(message);
-  };
-
-  const changePassword = async (currentPassword: string, newPassword: string) => {
-    if (!encryptedPrivateKey || !salt) {
-      setError("Your encryption keys could not be found.");
-      return;
-    }
-
+  /** `currentPassword` is null when the person does not know it. */
+  const changePassword = async (currentPassword: string | null, newPassword: string) => {
     if (currentPassword === newPassword) {
       setError("The new password is the same as the current one.");
       return;
@@ -52,58 +88,36 @@ export function useChangePassword({
     setError(null);
     setIsChanging(true);
     showProgress("Changing password...");
-
-    let privateKey: CryptoKey;
     try {
-      privateKey = await decryptPrivateKeyWithPassword(encryptedPrivateKey, currentPassword, salt);
-    } catch (err) {
-      logger.error("Failed to verify current password:", err);
-      fail("Incorrect password");
-      return;
-    }
+      const account = requireKeys(await getProtectedApi().getAccount());
+      const updated =
+        currentPassword === null
+          ? await resetWithDevice(account, newPassword, requirePresence)
+          : await changeWithPassword(account, currentPassword, newPassword);
+      trackEvent("password_changed", { success: true, reset: currentPassword === null });
 
-    let newEncryptedPrivateKey: string;
-    const newSalt = generateSalt();
-    try {
-      newEncryptedPrivateKey = await encryptPrivateKeyWithPassword(
-        privateKey,
-        newPassword,
-        newSalt,
-      );
-    } catch (err) {
-      logger.error("Failed to rewrap private key:", err);
-      fail("Could not encrypt your key with the new password.");
-      return;
-    }
-
-    try {
-      await updatePassword({ encryptedPrivateKey: newEncryptedPrivateKey, salt: newSalt });
-    } catch (err) {
-      logger.error("Failed to update password on backend:", err);
-      fail("Could not save the new password.");
-      return;
-    }
-
-    trackEvent("password_changed", { success: true });
-
-    try {
-      await savePassword(newPassword, user ? { userId: user.id, email: user.email } : undefined);
-    } catch (err) {
-      logger.error("Failed to save password locally:", err);
-      // NOTE: The stored password no longer matches the keys, so drop it and require an unlock.
-      await clearPassword().catch((clearError: unknown) => {
-        logger.error("Failed to clear stale local password:", clearError);
-      });
+      const kept = await rememberNewPassword(updated, newPassword);
       cancelTask();
-      setIsChanging(false);
-      onLocalSaveFailed(
-        "Password changed, but it could not be saved on this device. Unlock with your new password.",
+      // The keychain can refuse the password of a device that still has the key itself.
+      if (kept === "refused" && !(await getStoredPrivateKey(updated.publicKey))) {
+        onLocalSaveFailed(
+          "Password changed, but it could not be saved on this device. Unlock with your new password.",
+        );
+      } else {
+        onChanged();
+      }
+    } catch (err) {
+      logger.error("Failed to change password:", err);
+      // The form says why a try failed, so the progress goes without a result of its own.
+      cancelTask();
+      setError(
+        err instanceof IncorrectPasswordError
+          ? err.message
+          : `Could not change the password. ${extractErrorMessage(err)}`,
       );
-      return;
+    } finally {
+      setIsChanging(false);
     }
-
-    setIsChanging(false);
-    onChanged();
   };
 
   const reset = useCallback(() => {

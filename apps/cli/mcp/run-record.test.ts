@@ -17,7 +17,7 @@ function harness(overrides: Partial<RunWithSecretsDeps> = {}) {
     env: { PATH: "/usr/bin" },
     cwd: () => process.cwd(),
     requireAuth: async () => null,
-    hasPassword: async () => true,
+    canUnlock: async () => true,
     resolveProjectId: async (explicit) => explicit ?? "proj_1",
     resolveAgentPolicy: async (request) => ({
       allowed: true,

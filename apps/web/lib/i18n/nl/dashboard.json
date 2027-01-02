@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "OIDC-beleid bijgewerkt",
   "dashboard.activity.keysCreated": "Versleutelingssleutels aangemaakt",
   "dashboard.activity.passwordChanged": "Wachtwoord gewijzigd",
+  "dashboard.activity.recoveryCodeCreated": "Herstelcode aangemaakt",
+  "dashboard.activity.recoveryCodeReplaced": "Herstelcode vervangen",
+  "dashboard.activity.recoveryCodeRemoved": "Herstelcode verwijderd",
+  "dashboard.activity.passkeyUnlockAdded": "Passkey mag geheimen openen",
+  "dashboard.activity.passkeyUnlockRemoved": "Passkey opent geen geheimen meer",
+  "dashboard.activity.deviceUnlocked": "Apparaat ontgrendeld",
+  "dashboard.activity.passwordResetRecoveryCode": "Wachtwoord opnieuw ingesteld met herstelcode",
+  "dashboard.activity.passwordResetPasskey": "Wachtwoord opnieuw ingesteld met passkey",
+  "dashboard.activity.passwordResetDevice": "Wachtwoord opnieuw ingesteld op een ontgrendeld apparaat",
+  "dashboard.activity.accountKeysRotated": "Versleutelingssleutels vervangen",
   "dashboard.activity.accountDeleted": "Account verwijderd",
   "dashboard.activity.onboardingCompleted": "Onboarding voltooid",
   "dashboard.time.justNow": "zojuist",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Uitvoering door agent geweigerd door Relic",
   "dashboard.activity.agentNotApproved": "Uitvoering door agent niet goedgekeurd",
   "dashboard.activity.agentFinished": "Uitvoering door agent beëindigd met exitcode {code}",
-  "dashboard.activity.agentStopped": "Uitvoering door agent niet voltooid"
+  "dashboard.activity.agentStopped": "Uitvoering door agent niet voltooid",
+  "dashboard.activity.appRetired": "App uitgefaseerd",
+  "dashboard.activity.appStateConfirmed": "Status van app bevestigd",
+  "dashboard.activity.usageRecordingOn": "Gebruiksregistratie aangezet",
+  "dashboard.activity.usageRecordingOff": "Gebruiksregistratie uitgezet"
 }

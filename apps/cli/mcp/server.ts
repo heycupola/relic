@@ -1,7 +1,7 @@
 import { realpathSync } from "node:fs";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
-import { getUserKeyCacheDb, hasPassword } from "@repo/auth";
+import { canUnlock, getUserKeyCacheDb } from "@repo/auth";
 import { z } from "zod";
 import {
   prepareSecrets,
@@ -60,8 +60,9 @@ import {
   type AgentPolicyResolution,
   type AgentPolicySelection,
   type AgentRunSettings,
-  resolveAgentPolicyRequest,
-  resolveReviewedSettings,
+  resolveAgentPolicyFile,
+  resolveReviewedFile,
+  type resolveReviewedSettings,
 } from "./policy";
 import {
   assertEnvDumpAllowed,
@@ -118,7 +119,7 @@ export interface RunWithSecretsDeps {
   env: NodeJS.ProcessEnv;
   cwd: () => string;
   requireAuth: () => Promise<string | null>;
-  hasPassword: () => Promise<boolean>;
+  canUnlock: () => Promise<boolean>;
   resolveProjectId: (explicit?: string) => Promise<string | null>;
   resolveAgentPolicy: (request: AgentPolicyRequest) => Promise<AgentPolicyResolution>;
   /** The settings of the policy entry for a reviewed run. Throws when the policy is not valid. */
@@ -151,7 +152,7 @@ const defaultRunDeps: AgentDeps = {
   env: process.env,
   cwd: () => process.cwd(),
   requireAuth,
-  hasPassword,
+  canUnlock,
   resolveProjectId: resolveProjectIdWithConfig,
   async listNames({ projectId, environment, folder }) {
     const { secrets } = await getApi().listSecretNames({
@@ -161,10 +162,11 @@ const defaultRunDeps: AgentDeps = {
     });
     return secrets.map(({ key }) => key);
   },
-  resolveAgentPolicy: async (request) => resolveAgentPolicyRequest(await findConfig(), request),
-  resolveReviewed: async (request) => resolveReviewedSettings(await findConfig(), request),
+  resolveAgentPolicy: (request) => resolveAgentPolicyFile(request),
+  resolveReviewed: (request) => resolveReviewedFile(request),
   createLease: createDatabaseLeaseFromUrl,
-  async fetchSecrets(source, projectId, options, selection) {
+  async fetchSecrets(source, projectId, options, given) {
+    const selection: SecretFetchOptions = { ...given, reader: "agent" };
     if (source === "service-token") {
       return (await prepareSecretsWithServiceToken(options, selection)).secrets;
     }
@@ -376,7 +378,7 @@ export async function runWithSecrets(
       const authError = await deps.requireAuth();
       if (authError) return errorText(authError);
 
-      if (!(await deps.hasPassword())) {
+      if (!(await deps.canUnlock())) {
         return errorText(NO_PASSWORD_MESSAGE);
       }
 

@@ -134,13 +134,13 @@ test("a missing item is a VaultItemNotFoundError", async () => {
     getFullUser: async () => ({ id: "alice", publicKey, encryptedPrivateKey, salt }),
     withClient: async () => null,
   } as unknown as apiModule.ProtectedApi);
-  const passwordSpy = spyOn(auth, "getPasswordFromStorage").mockResolvedValue(password);
+  const unlockSpy = spyOn(auth, "unlockPrivateKey").mockResolvedValue(pair.privateKey);
   try {
     const err = await getVaultItem(crypto.randomUUID()).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(VaultItemNotFoundError);
     expect(err).toMatchObject({ code: "item_not_found", message: "Vault item not found." });
   } finally {
     apiSpy.mockRestore();
-    passwordSpy.mockRestore();
+    unlockSpy.mockRestore();
   }
 });

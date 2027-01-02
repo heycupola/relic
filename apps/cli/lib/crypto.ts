@@ -1,10 +1,17 @@
-import { getPasswordFromStorage, wasPasswordTyped } from "@repo/auth";
+import {
+  type AccountKeys,
+  canUnlock,
+  getPasswordFromStorage,
+  PasswordPromptCancelledError,
+  unlockPrivateKey,
+  wasPasswordTyped,
+} from "@repo/auth";
 import {
   decryptSecret,
   type EncryptedSecret,
   encryptSecret,
   type SecretLocation,
-  unwrapProjectKey,
+  unwrapAESKeyWithRSA,
 } from "@repo/crypto";
 import { NO_PASSWORD_MESSAGE } from "./cli";
 import { resolveSecretReferences, type SecretReferenceOptions } from "./references";
@@ -21,19 +28,26 @@ export class ProjectKeyError extends Error {
   }
 }
 
+/**
+ * Whether the commands of this device can open the account: with the private key or the master
+ * password that is saved here, or with the password that is typed now where there is no keychain.
+ */
+export async function ensureUnlocked(publicKey?: string | null): Promise<boolean> {
+  return (await canUnlock(publicKey)) || (await getPasswordFromStorage()) !== null;
+}
+
 export async function getProjectKey(
   encryptedProjectKey: string,
-  userEncryptedPrivateKey: string,
-  userSalt: string,
+  keys: AccountKeys,
 ): Promise<CryptoKey> {
-  const password = await getPasswordFromStorage();
-  if (!password) {
-    throw new ProjectKeyError(NO_PASSWORD_MESSAGE, "NO_PASSWORD");
-  }
-
   try {
-    return await unwrapProjectKey(encryptedProjectKey, userEncryptedPrivateKey, password, userSalt);
+    const privateKey = await unlockPrivateKey(keys);
+    if (!privateKey) throw new ProjectKeyError(NO_PASSWORD_MESSAGE, "NO_PASSWORD");
+    return await unwrapAESKeyWithRSA(encryptedProjectKey, privateKey);
   } catch (error) {
+    if (error instanceof ProjectKeyError || error instanceof PasswordPromptCancelledError) {
+      throw error;
+    }
     const errorMessage = error instanceof Error ? error.message : String(error);
 
     trackCliError(error, { action: "decrypt_project_key" });

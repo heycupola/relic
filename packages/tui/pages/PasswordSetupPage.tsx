@@ -1,23 +1,37 @@
 /** @jsxImportSource @opentui/react */
 import { useKeyboard } from "@opentui/react";
-import { verifyPasswordWithExistingKeys } from "@repo/auth";
+import {
+  parseRecoveryCode,
+  requireKeys,
+  savePassword,
+  verifyPasswordWithExistingKeys,
+} from "@repo/auth";
 import { createUserKeys } from "@repo/crypto";
 import { createLogger, trackEvent } from "@repo/logger";
 import { useEffect, useRef, useState } from "react";
 import { getProtectedApi } from "../api";
-import { AuthFrame, useAuthLayout } from "../components/auth/AuthFrame";
+import { useAuthLayout } from "../components/auth/AuthFrame";
+import { AuthStep, stepHeadRows } from "../components/auth/AuthStep";
+import { DeviceRequestStep } from "../components/auth/DeviceRequestStep";
 import { LogoutConfirm } from "../components/auth/LogoutConfirm";
+import { NewPasswordStep } from "../components/auth/NewPasswordStep";
+import { RecoveryCodeStep } from "../components/auth/RecoveryCodeStep";
+import { SaveRecoveryCodeStep } from "../components/auth/SaveRecoveryCodeStep";
 import { PasswordInput, passwordHints, passwordInputRows } from "../components/PasswordInput";
-import { wrapText } from "../components/ui/DialogConfirm";
+import { Row } from "../components/ui/List";
 import { useUserKeys } from "../convex/hooks/useUserKeys";
+import type { OpenedAccount } from "../hooks/useRecoveryCodeEntry";
 import { useTaskQueue } from "../hooks/useTaskQueue";
-import { useTheme } from "../theme/context";
+import { NO_KEYCHAIN_MESSAGE } from "../utils/unlock";
 
 const logger = createLogger("tui");
 
 interface PasswordSetupPageProps {
   hasExistingKeys: boolean;
-  onComplete: (password: string) => Promise<void>;
+  /** Whose password it is. */
+  account: { userId: string; email?: string };
+  /** This device can open the account, and the person has nothing left to do here. */
+  onDone: () => void;
   onLogout: () => Promise<void>;
 }
 
@@ -33,8 +47,7 @@ const TASK_MESSAGES: Record<Exclude<TaskStatus, null>, string> = {
 const COPY = {
   setup: {
     title: "Create your master password",
-    about:
-      "It encrypts your private key on this device. It is never sent to Relic and cannot be recovered.",
+    about: "It encrypts your private key on this device. It is never sent to Relic.",
     action: "create",
   },
   verify: {
@@ -44,20 +57,47 @@ const COPY = {
   },
 } as const;
 
+/** The ways in besides the password, under its field. */
+const OTHER_WAYS = [
+  { step: "device", title: "Use another device or browser", key: "ctrl+o" },
+  { step: "recovery-code", title: "Forgot your password?", key: "ctrl+r" },
+] as const;
+
+type Step =
+  | { name: "password" }
+  | { name: "device" | "recovery-code" }
+  | { name: "new-password"; opened: OpenedAccount }
+  | { name: "save-code" };
+
+/** The code in its one spelling, or null for text that can't be a recovery code. */
+async function asRecoveryCode(text: string): Promise<string | null> {
+  return parseRecoveryCode(text).catch(() => null);
+}
+
+/**
+ * Everything between logging in and the projects: the first setup with its recovery code, or
+ * one of the ways to unlock this device. It stays until it calls `onDone`, whatever arrives from
+ * the server meanwhile.
+ */
 export function PasswordSetupPage({
   hasExistingKeys,
-  onComplete,
+  account,
+  onDone,
   onLogout,
 }: PasswordSetupPageProps) {
-  const theme = useTheme();
   const layout = useAuthLayout();
   const { width, bodyHeight } = layout;
-  const { encryptedPrivateKey, salt, checkHasKeys, storeUserKeys } = useUserKeys();
+  const { checkHasKeys, storeUserKeys } = useUserKeys();
+  const [step, setStep] = useState<Step>({ name: "password" });
   const [confirmingLogout, setConfirmingLogout] = useState(false);
   const [taskStatus, setTaskStatus] = useState<TaskStatus>(null);
   const [error, setError] = useState<string | null>(null);
   const [shown, setShown] = useState(false);
-  const { showProgress, cancelTask } = useTaskQueue();
+  // The highlighted other way, or null while the keys go to the password.
+  const [way, setWay] = useState<number | null>(null);
+  // The keys arrive while they are being created. The screen stays the one of the setup then.
+  const [isCreating, setIsCreating] = useState(false);
+  const { showProgress, cancelTask, showSuccess } = useTaskQueue();
   const showedTaskRef = useRef(false);
 
   useEffect(() => {
@@ -77,43 +117,60 @@ export function PasswordSetupPage({
     [cancelTask],
   );
 
-  const complete = async (password: string) => {
+  /** `saved` is false when the device has no keychain, so the next start asks again. */
+  const finishUnlock = (saved: boolean) => {
+    if (!saved) showSuccess(NO_KEYCHAIN_MESSAGE);
+    onDone();
+  };
+
+  /** Keeps the password on this device. False, with the reason on the screen, when it can't. */
+  const keepPassword = async (password: string): Promise<boolean> => {
     setTaskStatus("saving_password");
     try {
-      await onComplete(password);
+      await savePassword(password, account);
+      return true;
     } catch (err) {
       logger.error("Failed to save password locally:", err);
       setError("Could not save your password on this device. Try again.");
-    } finally {
-      setTaskStatus(null);
+      return false;
     }
-  };
-
-  const loadStoredKeys = async (): Promise<{
-    encryptedPrivateKey: string;
-    salt: string;
-  } | null> => {
-    if (encryptedPrivateKey && salt) return { encryptedPrivateKey, salt };
-    const api = getProtectedApi();
-    await api.ensureAuth();
-    const user = await api.getCurrentUser();
-    return user.encryptedPrivateKey && user.salt
-      ? { encryptedPrivateKey: user.encryptedPrivateKey, salt: user.salt }
-      : null;
   };
 
   const unlock = async (password: string) => {
-    const keys = await loadStoredKeys();
-    if (!keys) {
-      setError("Could not load your encryption keys. Try again.");
+    // The password can have changed on another device since this screen came up.
+    const keys = requireKeys(await getProtectedApi().getAccount());
+    // An account that was set up without a password has its recovery code in that place. It is
+    // taken in any spelling.
+    const code = await asRecoveryCode(password);
+    for (const candidate of code && code !== password ? [password, code] : [password]) {
+      if (await verifyPasswordWithExistingKeys(candidate, keys.encryptedPrivateKey, keys.salt)) {
+        if (await keepPassword(candidate)) onDone();
+        return;
+      }
+    }
+    trackEvent("password_unlock_failed");
+    setError(
+      code ? "This is a recovery code. Press ctrl+r and enter it there." : "Incorrect password",
+    );
+  };
+
+  const setUp = async (password: string) => {
+    trackEvent("password_setup_started");
+    setIsCreating(true);
+    setTaskStatus("creating_keys");
+    try {
+      await storeUserKeys(await createUserKeys(password));
+    } catch (err) {
+      setIsCreating(false);
+      throw err;
+    }
+    // From here on the password unlocks the account, so a failed save is not a failed setup.
+    if (!(await keepPassword(password))) {
+      setIsCreating(false);
       return;
     }
-    if (!(await verifyPasswordWithExistingKeys(password, keys.encryptedPrivateKey, keys.salt))) {
-      trackEvent("password_unlock_failed");
-      setError("Incorrect password");
-      return;
-    }
-    await complete(password);
+    trackEvent("password_setup_completed", { success: true });
+    setStep({ name: "save-code" });
   };
 
   const handlePasswordSubmit = async (password: string) => {
@@ -122,16 +179,8 @@ export function PasswordSetupPage({
     setTaskStatus("checking_password");
 
     try {
-      if (hasExistingKeys || (await checkHasKeys())) {
-        await unlock(password);
-        return;
-      }
-
-      trackEvent("password_setup_started");
-      setTaskStatus("creating_keys");
-      const keys = await createUserKeys(password);
-      await storeUserKeys(keys);
-      await complete(password);
+      if (hasExistingKeys || (await checkHasKeys())) await unlock(password);
+      else await setUp(password);
     } catch (err) {
       logger.error("Error preparing account:", err);
       setError("Could not prepare your account. Try again.");
@@ -140,51 +189,110 @@ export function PasswordSetupPage({
     }
   };
 
+  const verifying = hasExistingKeys && !isCreating;
+  const openWay = (index: number) => {
+    const next = OTHER_WAYS[index];
+    if (!next) return;
+    setError(null);
+    setWay(null);
+    setStep({ name: next.step });
+  };
+  const backToPassword = () => setStep({ name: "password" });
+
   useKeyboard((key) => {
     // The dialog takes its own keys.
     if (taskStatus || confirmingLogout) return;
-    if ((key.name === "l" && key.ctrl) || key.sequence === "\x0C") setConfirmingLogout(true);
+    if ((key.name === "l" && key.ctrl) || key.sequence === "\x0C") {
+      setConfirmingLogout(true);
+      return;
+    }
+    if (step.name !== "password" || !verifying) return;
+    if (key.ctrl && key.name === "o") openWay(0);
+    else if (key.ctrl && key.name === "r") openWay(1);
+    else if (key.name === "down" || (key.name === "tab" && !key.shift)) {
+      setWay((index) => (index === null ? 0 : (index + 1) % OTHER_WAYS.length));
+    } else if (key.name === "up" || key.name === "tab") {
+      setWay((index) => (index ? index - 1 : null));
+    } else if (key.name === "return" && way !== null) openWay(way);
   });
 
-  const mode = hasExistingKeys ? "verify" : "setup";
-  const copy = COPY[mode];
-  const about = wrapText(copy.about, width);
-  // Title, gap, the sentence, gap.
-  const head = 3 + about.length;
-  const compact = bodyHeight < head + passwordInputRows(mode);
-  // The way out comes second, so a narrow terminal drops the keys of the fields first.
-  const [submit, ...fieldKeys] = passwordHints(mode, copy.action, shown);
-  const hints = [submit, { key: "ctrl+l", label: "log out" }, ...fieldKeys].flatMap((hint) =>
-    hint ? [{ ...hint, disabled: !!taskStatus }] : [],
-  );
-
-  return (
-    <>
-      <AuthFrame layout={layout} rows={head + passwordInputRows(mode, compact)} hints={hints}>
-        <box height={1}>
-          <text fg={theme.text} wrapMode="none">
-            <b>{copy.title}</b>
-          </text>
-        </box>
-        <box height={1} />
-        {about.map((line) => (
-          <box key={line} height={1}>
-            <text fg={theme.muted} wrapMode="none">
-              {line}
-            </text>
-          </box>
-        ))}
-        <box height={1} />
+  const renderPassword = () => {
+    const mode = verifying ? "verify" : "setup";
+    const copy = COPY[mode];
+    const waysRows = verifying ? OTHER_WAYS.length + 1 : 0;
+    const head = stepHeadRows(copy.about, width);
+    const compact = bodyHeight < head + passwordInputRows(mode) + waysRows;
+    const [submit, ...fieldKeys] = passwordHints(mode, way === null ? copy.action : "open", shown);
+    return (
+      <AuthStep
+        layout={layout}
+        title={copy.title}
+        about={copy.about}
+        rows={passwordInputRows(mode, compact) + waysRows}
+        hints={[submit!, ...(verifying ? [{ key: "↑↓", label: "move" }] : []), ...fieldKeys]}
+        busy={!!taskStatus}
+      >
         <PasswordInput
           mode={mode}
           onSubmit={(password) => void handlePasswordSubmit(password)}
           width={width}
           compact={compact}
-          disabled={confirmingLogout || !!taskStatus}
+          disabled={confirmingLogout || !!taskStatus || way !== null}
           error={error}
           onRevealChange={setShown}
         />
-      </AuthFrame>
+        {verifying && (
+          <>
+            <box height={1} />
+            {OTHER_WAYS.map((other, index) => (
+              <Row
+                key={other.step}
+                width={width}
+                left={[{ text: other.title }]}
+                right={[{ text: other.key, tone: "muted" }]}
+                selected={way === index}
+              />
+            ))}
+          </>
+        )}
+      </AuthStep>
+    );
+  };
+
+  const renderStep = () => {
+    switch (step.name) {
+      case "device":
+        return (
+          <DeviceRequestStep
+            disabled={confirmingLogout}
+            onUnlocked={finishUnlock}
+            onBack={backToPassword}
+          />
+        );
+      case "recovery-code":
+        return (
+          <RecoveryCodeStep
+            disabled={confirmingLogout}
+            onOpened={(opened) => setStep({ name: "new-password", opened })}
+            onBack={backToPassword}
+          />
+        );
+      case "new-password":
+        return (
+          <NewPasswordStep disabled={confirmingLogout} opened={step.opened} onDone={finishUnlock} />
+        );
+      case "save-code":
+        return (
+          <SaveRecoveryCodeStep disabled={confirmingLogout} onSaved={onDone} onSkip={onDone} />
+        );
+      default:
+        return renderPassword();
+    }
+  };
+
+  return (
+    <>
+      {renderStep()}
       {confirmingLogout && (
         <LogoutConfirm
           onConfirm={() => {

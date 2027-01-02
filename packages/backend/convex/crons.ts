@@ -6,6 +6,12 @@ const crons = cronJobs();
 // Expiry is enforced at read time; these jobs only remove obsolete records and ciphertext.
 crons.interval("cleanup-expired-previews", { minutes: 15 }, internal.preview._cleanupExpired, {});
 crons.interval(
+  "purge-expired-device-links",
+  { minutes: 15 },
+  internal.deviceLink._purgeExpired,
+  {},
+);
+crons.interval(
   "purge-expired-grants",
   { hours: 1 },
   internal.accessRequest._purgeExpiredGrants,
@@ -42,6 +48,8 @@ crons.daily(
   internal.webhook._cleanupOldEvents,
   {},
 );
+
+crons.daily("purge-old-usage", { hourUTC: 4, minuteUTC: 30 }, internal.usage._purge, {});
 
 crons.weekly(
   "send-rotation-digest",

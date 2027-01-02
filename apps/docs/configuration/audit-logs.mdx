@@ -29,7 +29,14 @@ Logs can be queried by:
 | Action                  | Description                                  |
 | ----------------------- | -------------------------------------------- |
 | `user.keys_created`     | Encryption keys generated for the first time |
-| `user.password_changed` | Master password changed                      |
+| `user.password_changed` | Master password changed or reset             |
+| `user.recovery_code_created` | First recovery code created             |
+| `user.recovery_code_replaced` | A new recovery code replaced the old one |
+| `user.recovery_code_removed` | Recovery code removed                   |
+| `user.passkey_unlock_added` | A passkey can unlock secrets             |
+| `user.passkey_unlock_removed` | A passkey can't unlock secrets anymore, also because it was deleted |
+| `user.device_unlocked`  | Another device approved a new one and sent it the key |
+| `user.keys_rotated`     | The account's encryption keys were replaced  |
 | `account.deleted`       | Account permanently deleted                  |
 | `onboarding.completed`  | Onboarding flow completed                    |
 
@@ -134,6 +141,16 @@ An entry holds the key names, the position of the matching `[[agent.commands]]` 
 
 Agent runs need CLI 0.20.0 or later and a local login. A run with a service token or an API key is not listed here. Its read of the secrets is still logged as `secret.exported`. List the runs with [`relic agent log`](/guides/cli#relic-agent-log).
 
+### Usage
+
+| Action                    | Description                                                    |
+| ------------------------- | -------------------------------------------------------------- |
+| `app.state_confirmed`     | Someone confirmed that an app is active or quiet               |
+| `app.retired`             | An app was [retired](/guides/usage#retire-an-app)              |
+| `usage.recording_changed` | The record of which app reads which key was turned on or off, or deleted |
+
+The reads themselves are in the [usage record](/guides/usage#what-relic-records), not in the audit log.
+
 ## Metadata
 
 Each log entry includes contextual metadata depending on the action type:
@@ -151,6 +168,10 @@ Each log entry includes contextual metadata depending on the action type:
 | `oldKeyVersion` / `newKeyVersion`      | Key rotation                            |
 | `secretsReEncrypted` / `sharesUpdated` | Key rotation stats                      |
 | `historyReEncrypted` / `historyPurged` | Key rotation stats for secret history   |
+| `resetWith`                            | Master password reset without the old one: `recovery_code`, `passkey`, or `device`, as the client reports it |
+| `passkeyName`                          | Passkey unlocking added or removed      |
+| `deviceName`                           | Device unlocked. The name that the device gave itself |
+| `removedCopies`                        | Account keys replaced: how many recovery codes and passkeys stopped unlocking |
 | `restoredVersion` / `wasDeleted`       | Secret restore                          |
 | `reason`                               | Key rotation, collaborator revocation   |
 | `apiKeyPrefix`                         | API key create/revoke                   |
@@ -163,6 +184,9 @@ Each log entry includes contextual metadata depending on the action type:
 | `agentDenial`                          | `declined`, `timeout`, `unavailable`, `policy`, `cancelled`, or `failed` |
 | `exitCode` / `signal` / `timedOut` / `durationMs` / `agentStarted` | The result of an agent run |
 | `agentRunId`                           | The `agent.requested` entry that this entry belongs to |
+| `appName` / `appState`                 | The app that was confirmed or retired   |
+| `revokedCount`                         | Service accounts revoked when an app was retired |
+| `usageRecording` / `usageDeleted`      | Whether usage is recorded, and whether the record was deleted |
 
 A `secret.exported` entry names the secret when exactly one was read by its name, for example with `relic secrets get --audit` or `relic history --reveal --audit`. Other exports record only the count. Entries never contain values.
 

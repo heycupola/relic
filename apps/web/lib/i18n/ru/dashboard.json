@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "Политика OIDC обновлена",
   "dashboard.activity.keysCreated": "Ключи шифрования созданы",
   "dashboard.activity.passwordChanged": "Пароль изменён",
+  "dashboard.activity.recoveryCodeCreated": "Код восстановления создан",
+  "dashboard.activity.recoveryCodeReplaced": "Код восстановления заменён",
+  "dashboard.activity.recoveryCodeRemoved": "Код восстановления удалён",
+  "dashboard.activity.passkeyUnlockAdded": "Ключу доступа разрешено открывать секреты",
+  "dashboard.activity.passkeyUnlockRemoved": "Ключ доступа больше не открывает секреты",
+  "dashboard.activity.deviceUnlocked": "Устройство разблокировано",
+  "dashboard.activity.passwordResetRecoveryCode": "Пароль сброшен с помощью кода восстановления",
+  "dashboard.activity.passwordResetPasskey": "Пароль сброшен с помощью ключа доступа",
+  "dashboard.activity.passwordResetDevice": "Пароль сброшен на разблокированном устройстве",
+  "dashboard.activity.accountKeysRotated": "Ключи шифрования заменены",
   "dashboard.activity.accountDeleted": "Учётная запись удалена",
   "dashboard.activity.onboardingCompleted": "Знакомство завершено",
   "dashboard.time.justNow": "только что",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic запретил запуск агента",
   "dashboard.activity.agentNotApproved": "Запуск агента не одобрен",
   "dashboard.activity.agentFinished": "Запуск агента завершён с кодом выхода {code}",
-  "dashboard.activity.agentStopped": "Запуск агента не завершён"
+  "dashboard.activity.agentStopped": "Запуск агента не завершён",
+  "dashboard.activity.appRetired": "Приложение выведено из работы",
+  "dashboard.activity.appStateConfirmed": "Состояние приложения подтверждено",
+  "dashboard.activity.usageRecordingOn": "Запись использования включена",
+  "dashboard.activity.usageRecordingOff": "Запись использования выключена"
 }

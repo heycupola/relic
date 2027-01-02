@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "Zásada OIDC aktualizována",
   "dashboard.activity.keysCreated": "Šifrovací klíče vytvořeny",
   "dashboard.activity.passwordChanged": "Heslo změněno",
+  "dashboard.activity.recoveryCodeCreated": "Kód pro obnovení vytvořen",
+  "dashboard.activity.recoveryCodeReplaced": "Kód pro obnovení nahrazen",
+  "dashboard.activity.recoveryCodeRemoved": "Kód pro obnovení odebrán",
+  "dashboard.activity.passkeyUnlockAdded": "Přístupový klíč smí otevírat tajemství",
+  "dashboard.activity.passkeyUnlockRemoved": "Přístupový klíč už neotevírá tajemství",
+  "dashboard.activity.deviceUnlocked": "Zařízení odemčeno",
+  "dashboard.activity.passwordResetRecoveryCode": "Heslo obnoveno kódem pro obnovení",
+  "dashboard.activity.passwordResetPasskey": "Heslo obnoveno přístupovým klíčem",
+  "dashboard.activity.passwordResetDevice": "Heslo obnoveno na odemčeném zařízení",
+  "dashboard.activity.accountKeysRotated": "Šifrovací klíče nahrazeny",
   "dashboard.activity.accountDeleted": "Účet smazán",
   "dashboard.activity.onboardingCompleted": "Úvodní nastavení dokončeno",
   "dashboard.time.justNow": "právě teď",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Spuštění agentem odmítl Relic",
   "dashboard.activity.agentNotApproved": "Spuštění agentem nebylo schváleno",
   "dashboard.activity.agentFinished": "Spuštění agentem skončilo s kódem {code}",
-  "dashboard.activity.agentStopped": "Spuštění agentem nebylo dokončeno"
+  "dashboard.activity.agentStopped": "Spuštění agentem nebylo dokončeno",
+  "dashboard.activity.appRetired": "Aplikace vyřazena",
+  "dashboard.activity.appStateConfirmed": "Stav aplikace potvrzen",
+  "dashboard.activity.usageRecordingOn": "Záznam využití zapnut",
+  "dashboard.activity.usageRecordingOff": "Záznam využití vypnut"
 }

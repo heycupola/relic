@@ -191,7 +191,7 @@ function Harness({
 
 /** The screen with the loading of environments the app has. The test answers each request. */
 function LoadingHarness({ calls, overrides, props }: Parameters<typeof Harness>[0]) {
-  const live = useSecrets(null, null, null, noop);
+  const live = useSecrets(null, null, noop);
   return (
     <Harness
       calls={calls}
@@ -940,6 +940,14 @@ describe("projectNotice", () => {
     }
   });
 
+  test("says that a device waits before what can wait longer", () => {
+    const notice = projectNotice({ ...base, waitingDevices: 1, pendingRotation: true });
+    expect(notice).toEqual({
+      text: "A device is waiting for your approval. Answer it on the home screen.",
+      tone: "info",
+    });
+  });
+
   test("puts what the person can act on first", () => {
     const notice = projectNotice({ ...base, waitingMembers: 1, pendingRotation: true });
     expect(notice?.tone).toBe("warning");
@@ -1029,6 +1037,7 @@ describe("projectCommands", () => {
       "Set rotation policy",
       "Manage collaborators",
       "Agent runs",
+      "Usage",
       "Approve waiting members",
       "Complete key rotation",
       "Switch theme",

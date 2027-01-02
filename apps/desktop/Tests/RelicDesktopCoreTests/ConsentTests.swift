@@ -22,6 +22,10 @@ enum ConsentFixtures {
         #"{"kind":"access.unprotect","projectId":"prj_1","projectName":"Shop","environmentId":"env_1","environment":"Production"}"#,
         #"{"kind":"access.override","projectId":"prj_1","projectName":"Shop","environmentId":"env_1","environment":"Production","folderId":"fld_1","folder":"api","keys":["A","B"],"allKeys":false,"durationMs":1800000,"reason":"INC-123 hotfix"}"#,
         #"{"kind":"org.approve","organizationId":"org_1","organizationName":"Acme","projects":[{"projectId":"prj_1","projectName":"Shop","keyVersion":2,"members":[{"userId":"usr_1","email":"bob@example.test","name":"Bob","keyFingerprint":"ab12"}]}]}"#,
+        #"{"kind":"recovery.create","accountId":"usr_1","email":"sam@example.test","keyFingerprint":"ab12","replacesCreatedAt":1700000000000}"#,
+        #"{"kind":"recovery.remove","accountId":"usr_1","email":"sam@example.test","createdAt":1700000000000,"passkeys":2}"#,
+        #"{"kind":"password.reset","accountId":"usr_1","email":"sam@example.test","keyFingerprint":"ab12"}"#,
+        #"{"kind":"device-approve","accountId":"usr_1","email":"sam@example.test","requestId":"req_1","deviceName":"Studio Mac","code":"7KQ2-9XHT-4BDM"}"#,
     ]
 
     /// The fields that can be null, by kind.
@@ -29,6 +33,7 @@ enum ConsentFixtures {
         "access.approve": ["requesterName", "folderId", "folder", "requestedFolder", "reason"],
         "env.share": ["shareId"], "env.refresh": [],
         "vault.link": ["profile", "folder"], "member.add": ["organizationAccess"],
+        "recovery.create": ["replacesCreatedAt"],
     ]
 
     static func object(_ text: String) -> [String: Any] {
@@ -138,10 +143,10 @@ struct ConsentProtocolTests {
 struct ConsentActionTests {
     typealias Fixtures = ConsentFixtures
 
-    @Test func knowsTheNineKinds() throws {
+    @Test func knowsTheThirteenKinds() throws {
         let kinds = Fixtures.texts.map { Fixtures.object($0)["kind"] as? String }
         #expect(Set(kinds) == Set(ConsentAction.Kind.allCases.map(\.rawValue)))
-        #expect(kinds.count == 9)
+        #expect(kinds.count == 13)
     }
 
     @Test(arguments: Fixtures.texts)
@@ -181,10 +186,10 @@ struct ConsentActionTests {
             changed[name] = NSNull()
             #expect(isInvalid(changed) != mayBeNull, "\(kind) with null as \(name)")
             // Another JSON type than the field's own.
-            let isText = object[name] is String || mayBeNull
+            let isText = object[name] is String || (mayBeNull && !(object[name] is Int))
             changed[name] = isText ? 5 as Any : "5" as Any
             #expect(isInvalid(changed), "\(kind) with a wrong type of \(name)")
-            if ["revision", "durationMs", "projectKeyVersion"].contains(name) {
+            if ["revision", "durationMs", "projectKeyVersion", "createdAt", "passkeys", "replacesCreatedAt"].contains(name) {
                 changed[name] = 1.5
                 #expect(isInvalid(changed), "\(kind) with a fraction as \(name)")
                 changed[name] = true

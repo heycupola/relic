@@ -5,7 +5,7 @@ Search, copy, and save [Relic](https://withrelic.com) secrets from Raycast. The 
 ## Setup
 
 1. [Install the Relic CLI](https://docs.withrelic.com/introduction#installation).
-2. Run `relic login`, then run `relic` once to enter your password.
+2. Run `relic login`, then `relic unlock`. A new account runs `relic` once instead, to set its master password.
 
 Show Agent Runs needs Relic CLI 0.20.0 or later, and so do the two limits in Allow Agent Command.
 
@@ -36,5 +36,7 @@ New accounts start with a 7-day trial of Pro or Team, which needs a card. See [p
 
 - New values go to the CLI over stdin, never in arguments.
 - Copied values are marked as concealed, so Raycast leaves them out of Clipboard History.
+- Paste Value pastes only if the same app is still in front after decryption. Otherwise it copies the value.
+- Error messages never include output of the CLI.
 - Project, environment, and folder names are cached on your Mac. So is the path of the last `relic.toml` you chose. Secret names, vault item names, agent runs, and values are not.
 - Vault values show only in your terminal, because `relic vault reveal` asks a person to confirm. The extension copies that command and does not run it.

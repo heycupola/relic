@@ -56,7 +56,11 @@ struct AccountBar: View {
             }
             Button("Open Dashboard") { environment.openDashboard() }
             Divider()
-            MenuEntries([[session.changePassword, session.allowedEmails, session.environmentShares, session.signOut]])
+            MenuEntries([
+                [session.changePassword, session.recoveryCode, session.approveDevice],
+                [session.allowedEmails, session.environmentShares],
+                [session.signOut],
+            ])
         } label: {
             Label {
                 Text(verbatim: account.email)

@@ -8,6 +8,8 @@ import {
   projectAccessRoleValidator,
 } from "./lib/organizationSchema";
 import { previewTables } from "./lib/previewSchema";
+import { passwordResetSource, unlockTables } from "./lib/unlockSchema";
+import { consumerStateValidator, usageTables } from "./lib/usageSchema";
 import { vaultTables } from "./lib/vaultSchema";
 
 export default defineSchema({
@@ -15,6 +17,8 @@ export default defineSchema({
   ...organizationTables,
   ...previewTables,
   ...vaultTables,
+  ...unlockTables,
+  ...usageTables,
   // Independent, read-only publications. Deliberately not a projectShare: a recipient
   // gets a fresh snapshot key, never the key used by the existing project records.
   environmentShare: defineTable({
@@ -72,6 +76,8 @@ export default defineSchema({
     keyVersion: v.number(),
     shareUsageCount: v.number(),
     isArchived: v.boolean(),
+    /** Usage before this was not recorded, because the previous workspace had it turned off. */
+    usageSince: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -200,6 +206,13 @@ export default defineSchema({
     action: v.union(
       v.literal("user.keys_created"),
       v.literal("user.password_changed"),
+      v.literal("user.keys_rotated"),
+      v.literal("user.recovery_code_created"),
+      v.literal("user.recovery_code_replaced"),
+      v.literal("user.recovery_code_removed"),
+      v.literal("user.passkey_unlock_added"),
+      v.literal("user.passkey_unlock_removed"),
+      v.literal("user.device_unlocked"),
       v.literal("project.created"),
       v.literal("project.updated"),
       v.literal("project.archived"),
@@ -244,6 +257,9 @@ export default defineSchema({
       v.literal("agent.approved"),
       v.literal("agent.denied"),
       v.literal("agent.finished"),
+      v.literal("app.retired"),
+      v.literal("app.state_confirmed"),
+      v.literal("usage.recording_changed"),
     ),
     metadata: v.optional(
       v.object({
@@ -284,6 +300,12 @@ export default defineSchema({
         allKeys: v.optional(v.boolean()),
         keyCount: v.optional(v.number()),
         grantExpiresAt: v.optional(v.number()),
+        /** What opened the private key when a password was reset without the old one. */
+        resetWith: v.optional(passwordResetSource),
+        /** How many recovery code and passkey copies a rotation of the account keys deleted. */
+        removedCopies: v.optional(v.number()),
+        passkeyName: v.optional(v.string()),
+        deviceName: v.optional(v.string()),
         organizationId: v.optional(v.string()),
         organizationAccess: v.optional(organizationAccessValidator),
         role: v.optional(projectAccessRoleValidator),
@@ -299,6 +321,12 @@ export default defineSchema({
         signal: v.optional(v.string()),
         timedOut: v.optional(v.boolean()),
         durationMs: v.optional(v.number()),
+        appName: v.optional(v.string()),
+        /** Absent when a person took their confirmation back. */
+        appState: v.optional(consumerStateValidator),
+        revokedCount: v.optional(v.number()),
+        usageRecording: v.optional(v.boolean()),
+        usageDeleted: v.optional(v.boolean()),
       }),
     ),
     timestamp: v.number(),

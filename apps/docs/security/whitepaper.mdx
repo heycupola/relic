@@ -13,6 +13,7 @@ This paper describes the design implemented in `packages/crypto`, `packages/runn
 - **Values are encrypted on the device.** The server receives AES-256-GCM ciphertext for secret values and never receives the master password or plaintext secret values.
 - **Projects have their own symmetric key.** Each project has a random AES-256-GCM key. Sharing wraps that key for each recipient's RSA public key.
 - **The master password protects the user's private key.** A password-derived key encrypts the RSA private key with Argon2id and AES-256-GCM. The password is never sent to the server.
+- **There can be more than one way in.** A recovery code and passkeys can each open their own encrypted copy of the private key, and a device that has the key can hand it to a new one. The server passes these on and can't open any of them.
 - **Commands receive secrets without a plaintext `.env` file.** `relic run` and `relic shell` decrypt locally and pass values through the process environment. On macOS and Linux the command replaces the CLI process with `exec`.
 - **Machines authenticate with their own credentials.** Service accounts have a separate RSA key pair and token, and can require an OIDC identity from the CI provider. API keys are scoped and hashed on the server.
 
@@ -34,11 +35,12 @@ Relic uses the Web Crypto API for RSA-OAEP, AES-GCM, HKDF, and random bytes, and
 | Secret encryption            | AES-256-GCM                     | 256-bit key, fresh 12-byte random IV per encryption. Stored as base64 of IV followed by the Web Crypto ciphertext and GCM tag.     |
 | Password key derivation      | Argon2id (`hash-wasm`)          | 64 MiB memory, 3 iterations, parallelism 4, 32-byte output                                                                        |
 | Service token key derivation | HKDF-SHA256                     | Random salt, info string `relic-service-account`, 32-byte AES-256 key                                                              |
+| Recovery code and passkey key derivation | HKDF-SHA256         | Random 16-byte salt, info string from `relic-unlock-v1` and the kind, 32-byte AES-256 key                                          |
 | Key wrapping                 | RSA-OAEP                        | Wraps a 256-bit AES key to a recipient's RSA public key. The result is 256 bytes for a 2048-bit key, base64 encoded.              |
 | Key wrapping (AES)           | AES-256-GCM                     | Helper for wrapping one AES key with another AES key, with a fresh 12-byte IV prepended to the wrapped key                         |
 | Token hashing                | SHA-256                         | API keys and service tokens are stored as SHA-256 hashes with a short identifying prefix                                            |
 
-AES-GCM receives no additional authenticated data (AAD). The ciphertext authenticates that a value was encrypted with the project key and was not modified, but it is not cryptographically bound to the secret name, environment, folder, or key version.
+For secret values, AES-GCM receives no additional authenticated data (AAD). The ciphertext authenticates that a value was encrypted with the project key and was not modified, but it is not cryptographically bound to the secret name, environment, folder, or key version. The copies of the private key for a recovery code, a passkey, and a linked device do use it. See [Other ways to open the private key](#other-ways-to-open-the-private-key).
 
 ## Key hierarchy
 
@@ -62,6 +64,22 @@ Project AES-256 key  ◀──────────────────�
         │ AES-256-GCM (fresh IV per value)
         ▼
 Secret value ciphertext
+```
+
+A recovery code and each passkey open their own copy of the same RSA private key:
+
+```text
+Recovery code (150 random bits)  or  passkey PRF output (32 bytes)
+        │
+        ▼
+  HKDF-SHA256 (16-byte salt, info: "relic-unlock-v1" + kind)
+        │
+        ▼
+  AES-256 key
+        │
+        │ AES-256-GCM (AAD: "relic-unlock-v1" + kind + public key)
+        ▼
+User RSA private key (PKCS#8)
 ```
 
 Service accounts use a parallel path:
@@ -97,7 +115,9 @@ When a user sets up encryption, `createUserKeys(password)`:
 
 The client uploads those three values. The password is not uploaded. To unwrap a project key, `unwrapProjectKey` decrypts the private key with the password and salt, then RSA-OAEP unwraps the project key.
 
-The backend stores the public key, encrypted private key, and salt on the user record. A password change (`updatePassword`) replaces the encrypted private key and salt with values re-encrypted under the new password. The public key and project keys do not change. The TUI can also rotate a user's RSA key pair: the client generates a new pair, rewraps owned project keys, active project shares, and optionally personal vault items for the new public key, and uploads the new encrypted private key, salt, and rewrapped values in one mutation.
+The backend stores the public key, encrypted private key, and salt on the user record. A password change (`updatePassword`) replaces the encrypted private key and salt with values re-encrypted under the new password. The public key and project keys do not change. The server doesn't verify the old password: any signed-in client can replace the encrypted private key, so a password reset needs only the private key, from wherever the client has it. The activity log records what opened the key, as the client reports it.
+
+The backend also accepts a rotation of a user's RSA key pair (`rotateUserKeys`), which no Relic client offers yet. In it, the client generates a new pair, rewraps owned project keys, active project shares, and optionally personal vault items for the new public key, and uploads the new encrypted private key, salt, and rewrapped values in one mutation.
 
 ### Password requirements
 
@@ -105,20 +125,72 @@ The client checks for at least 8 characters, one uppercase letter, one lowercase
 
 ### Local password storage
 
-The CLI reads the master password in this order:
+### Local private key storage
+
+A CLI that got the private key from another device or with a recovery code has no master password to save. It saves the private key itself, as PKCS#8, with the user ID and public key, in the entry `private-key` of the same keychain service. A stored key is ignored when the account's public key is known and is a different one.
+
+To open the account, the CLI uses the first of these that it has:
 
 1. The `RELIC_PASSWORD` environment variable.
-2. The system keychain through Bun's `secrets` API, with service `com.relic.tui` (`com.relic.tui.dev` in dev mode).
+2. The private key in the system keychain.
+3. The master password, from the system keychain through Bun's `secrets` API, with service `com.relic.tui` (`com.relic.tui.dev` in dev mode).
 
-The password is never written to a file. Where the keychain can't be used, it stays in the memory of the running process: the TUI asks for it at each start, and a CLI command asks for it in a terminal when it needs it. Where nobody can be asked, the command fails.
+Neither the password nor the private key is written to a file. Where the keychain can't be used, it stays in the memory of the running process: the TUI asks for it at each start, and a CLI command asks for it in a terminal when it needs it. Where nobody can be asked, the command fails.
 
 Older versions wrote the password in plaintext to a `password` file in the config directory when the keychain was unavailable. The config directory is `~/.config/relic` on macOS and Linux and `%APPDATA%\relic` on Windows, with `relic-dev` used when `DEV=true`. Relic moves that file into a keychain that works and is empty, and otherwise doesn't use it as a password source. See the [security settings](/configuration/security#where-it-is-stored) for when the file is deleted.
 
 ### Local caches
 
-- **User key cache:** `relic.db` in the config directory stores the encrypted private key, salt, optional public key, and update timestamp. It does not store the password. `relic logout` clears the cached user keys, session, and stored password.
+- **User key cache:** `relic.db` in the config directory stores the encrypted private key, salt, optional public key, and update timestamp. It does not store the password. `relic logout` clears the cached user keys, the session, and the stored password and private key.
 - **Project cache:** `.relic/cache.db` next to `relic.toml`, or a per-project database in the config cache directory when there is no `relic.toml`, stores the wrapped project key and encrypted secret values plus names, scopes, and types. It does not store plaintext secret values.
 - **Session:** `session.json` in the config directory stores the session token and short-lived JWT. The JWT is valid for 15 minutes and is refreshed through the site API.
+
+## Other ways to open the private key
+
+The code is in [`packages/crypto/unlock.ts`](https://github.com/heycupola/relic/blob/canary/packages/crypto/unlock.ts) and uses only Web Crypto. The [recovery guide](/guides/account-recovery) explains how to use it.
+
+In the formats below, every list of fields is encoded with a 4-byte length in front of each field, so two different lists never give the same bytes.
+
+### Recovery code
+
+- **Code:** 150 bits from `getRandomValues` as 30 characters, and 2 characters of checksum (10 bits), in Crockford base32 without `I`, `L`, `O`, and `U`. The checksum is the start of SHA-256 over the label `relic-recovery-code` and the 30 characters. It catches a typing mistake before anything is tried, and misses about 1 in 1,024. It adds no strength.
+- **Key:** HKDF-SHA256 over the code in its normal spelling, with a random 16-byte salt and the info fields `relic-unlock-v1` and `recovery_code`. A slow function such as Argon2id isn't needed, because 150 random bits can't be guessed.
+- **Copy:** the PKCS#8 private key under AES-256-GCM with a random 12-byte IV in front. The additional data is `relic-unlock-v1`, `recovery_code`, and the account's public key. A copy of another kind or another account doesn't open.
+
+Before it encrypts, the client checks that the private key belongs to the account's public key. After it decrypts, it checks that again.
+
+When an account is set up without a master password, the recovery code is also used as the password, with Argon2id as above. Both copies then share one salt, which tells clients, and the server, that the account has no password of its own.
+
+An account has one recovery code. The server never receives the code, a hash of it, or the checksum.
+
+### Passkey
+
+The website asks a sign-in passkey for the WebAuthn PRF extension with the fixed input `relic-vault-unlock-v1`. The authenticator answers with 32 bytes that depend on the passkey, the site, and the input. These bytes go through the same HKDF and AES-256-GCM steps, with the kind `passkey`. Each passkey has its own copy.
+
+The input is the same for everyone and not a secret. The output is the secret, and it stays in the page.
+
+### Another device
+
+1. The new device makes an RSA-OAEP 2048-bit key pair for this one request. The private half can't be exported and exists only while the device waits.
+2. It sends the public half and a device name to the server, and shows a code. The code is the first 60 bits of PBKDF2-SHA256 with 600,000 iterations, as 12 characters. The input is the public key of the request. The salt is the label `relic-device-link-v1` and the account's public key.
+3. On a device that has the private key, the person enters or compares the code. The client computes the code of the waiting public key itself and stops when it differs.
+4. The client encrypts the PKCS#8 private key with a new AES-256-GCM key, with `relic-device-link-v1`, the account's public key, and the request's public key as additional data. It encrypts the AES key with RSA-OAEP for the request's public key.
+5. The new device decrypts it, checks that it belongs to the public key of the account, and deletes the request.
+
+The code never goes to the server as such, but it is not a secret from it: anyone who sees the two public keys can compute it. Its purpose is that another public key gives another code. A request expires after 10 minutes, an account has at most 5 of them, and expired ones are deleted.
+
+The slow derivation makes it expensive to search for another key with the same code. See [what they mean against a malicious server](/security/threat-model#recovery-code-passkeys-and-linked-devices). The answer also isn't signed, so the new device knows that it fits the public key the server gave it, not who sent it.
+
+### What ends a way in
+
+| Event                          | Recovery code | Passkey copy | Key on a linked device |
+| ------------------------------ | ------------- | ------------ | ---------------------- |
+| Master password changes        | Still works   | Still works  | Still works            |
+| New recovery code              | Old one stops | Still works  | Still works            |
+| Sign-in passkey removed        | Still works   | Deleted      | Still works            |
+| Account's RSA key pair rotated | Deleted       | Deleted      | No longer opens what the server has |
+
+A key pair rotation rewraps the project keys and doesn't replace them. Somebody who kept a project key still has that one, until the [project's key is rotated](#revoking-a-collaborator) too.
 
 ## Projects, secrets, and what the server sees
 
@@ -140,11 +212,15 @@ Clients can also read a bound format, marked with a `v2:` prefix. It uses the sa
 | Secret names                            | Plaintext, along with environment, folder, scope, value type, description, tags, and timestamps                                     |
 | Project key                             | RSA-OAEP ciphertext wrapped for the owner, each active collaborator, and each active service account                                 |
 | User private key                        | AES-256-GCM ciphertext under the password-derived key, plus the Argon2id salt                                                        |
+| Private key copies for a recovery code and passkeys | AES-256-GCM ciphertext, the HKDF salt, the kind, the public key it belongs to, the time, and for a passkey its credential ID |
+| Request of a new device                 | One-time public key, device name, state, and times in plaintext, and the private key encrypted for that device. Deleted when it is done or expired |
+| Recovery code and passkey PRF output    | Never sent                                                                                                                           |
 | User public key                         | Plaintext                                                                                                                            |
 | Master password                         | Never sent                                                                                                                           |
 | Service account private key             | AES-256-GCM ciphertext under the token-derived HKDF key, plus the salt                                                               |
 | Service token and API key               | SHA-256 hash and a short prefix. The raw token is shown once at creation.                                                            |
 | Audit log                               | Action type, user IDs, project and environment names, secret key names, counts, agent run results, and timestamps in plaintext                         |
+| Usage record                            | In plaintext: the key names each app was given per day, for 90 days, and when it last read each key, with its repository name, device name, a random device ID, and the account. [An organization can turn it off](/guides/usage#turn-recording-off) |
 | Environment share                       | A fresh snapshot key wrapped for the recipient's RSA public key, and the encrypted snapshot                                         |
 | Personal vault item                     | A per-item data key wrapped for the owner's RSA public key, and ciphertext containing the item and its links                         |
 | OIDC policy                             | Issuer, subject pattern, and audience in plaintext                                                                                   |
@@ -294,7 +370,9 @@ This design protects secret values from the Relic server and from network observ
 - Metadata disclosure to the server, including secret names, project structure, and access patterns.
 - A malicious server swapping or replaying ciphertext encrypted under the same project key, because AES-GCM ciphertext is not bound to secret metadata and the server controls stored rows.
 - A revoked collaborator who kept a copy of the old project key, unless the owner rotates the key.
-- A lost master password. There is no recovery path.
+- The loss of every way in: the master password, the recovery code, the passkeys that unlock, and every device that has the key. Relic holds nothing that could open the data.
+- A malicious server that can spend about 2^80 SHA-256 computations on one account to imitate the 60-bit code of a [linked device](#another-device).
+- Somebody who already has the private key. A new password or recovery code doesn't take it back.
 - A service token leaked without an OIDC policy, or an OIDC token replayed before it expires when the service token is also known.
 - Best-effort redaction in the MCP server, including the output of failed runs that a policy allows, and in `relic push` error handling. Encoded or transformed values can pass through.
 - What a command does with a leased database role while the lease lasts.

@@ -3,7 +3,7 @@
 import { cn } from "@repo/ui/lib/utils";
 import { Folder, Search } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { type ReactNode, useMemo, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
   dashboardInput,
@@ -17,8 +17,6 @@ import {
 import { StatusBox } from "@/components/status-box";
 import { useFormat } from "@/lib/format";
 import { type MessageKey, Trans, useI18n } from "@/lib/i18n";
-import type { VaultUserKeys } from "@/lib/vault-types";
-import { MasterPasswordSetup } from "./master-password-setup";
 
 export type VaultProjectStatus = "owned" | "shared" | "restricted" | "archived";
 
@@ -136,19 +134,16 @@ function ProjectListSkeleton() {
 interface ProjectsListProps {
   projects: VaultProjectSummary[];
   isLoading: boolean;
-  hasKeys: boolean;
+  /** The setup of the first keys, for an account that needs it. */
+  setup?: ReactNode;
   keysCreated?: boolean;
-  onCreateKeys: (password: string) => Promise<VaultUserKeys>;
-  onKeysCreated?: () => void;
 }
 
 export function ProjectsList({
   projects,
   isLoading,
-  hasKeys,
+  setup,
   keysCreated = false,
-  onCreateKeys,
-  onKeysCreated,
 }: ProjectsListProps) {
   const { t } = useI18n();
   const [filter, setFilter] = useState<Filter>("all");
@@ -177,11 +172,9 @@ export function ProjectsList({
     <div className="site-enter site-sheet">
       <PageHeader title={t("dashboard.projects.title")} />
 
-      {!isLoading && !hasKeys && (
-        <MasterPasswordSetup onCreate={onCreateKeys} onCreated={onKeysCreated} />
-      )}
+      {!isLoading && setup}
 
-      {keysCreated && hasKeys && (
+      {keysCreated && !setup && (
         <div className="bg-background px-5 py-5 sm:px-6">
           <StatusBox variant="success">{t("vault.keysReady")}</StatusBox>
         </div>

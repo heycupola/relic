@@ -1,5 +1,12 @@
 import { beforeAll, describe, expect, test } from "bun:test";
-import { createUserKeys, generateAESKey, importPublicKey, wrapAESKeyWithRSA } from "@repo/crypto";
+import type { AccountKeys } from "@repo/auth";
+import {
+  createUserKeys,
+  decryptPrivateKeyWithPassword,
+  generateAESKey,
+  importPublicKey,
+  wrapAESKeyWithRSA,
+} from "@repo/crypto";
 import type { ConvexHttpClient } from "convex/browser";
 import { type FunctionReference, getFunctionName } from "convex/server";
 import type { ProtectedApi as ProtectedApiClass } from "./api";
@@ -89,13 +96,19 @@ async function setup(pageSizes: number[]) {
     "userKey:rotateUserKeys": () => ({ success: true }),
   });
 
-  let passwordReads = 0;
+  const unlocks: AccountKeys[] = [];
+  // What a device has that got the key from another one, and no password.
+  const deviceKey = await decryptPrivateKeyWithPassword(
+    oldKeys.encryptedPrivateKey,
+    PASSWORD,
+    oldKeys.salt,
+  );
   const api = new ProtectedApi({
     client: client as unknown as ConvexHttpClient,
     getJwt: async () => JWT,
-    getPassword: async () => {
-      passwordReads++;
-      return PASSWORD;
+    unlock: async (keys) => {
+      unlocks.push(keys);
+      return deviceKey;
     },
   });
 
@@ -107,7 +120,7 @@ async function setup(pageSizes: number[]) {
     rewrappedOwnedProjects: [{ projectId: "project-1", newEncryptedProjectKey: "project-key" }],
   };
 
-  return { client, api, pages, rotateArgs, passwordReads: () => passwordReads };
+  return { client, api, pages, rotateArgs, oldKeys, unlocks };
 }
 
 function rotateCall(client: FakeClient) {
@@ -116,7 +129,7 @@ function rotateCall(client: FakeClient) {
 
 describe("ProtectedApi.rotateUserKeys", () => {
   test("loads two authenticated pages and sends a rewrapped key for every item", async () => {
-    const { client, api, pages, rotateArgs } = await setup([2, 1]);
+    const { client, api, pages, rotateArgs, oldKeys, unlocks } = await setup([2, 1]);
 
     await api.rotateUserKeys(rotateArgs);
 
@@ -130,6 +143,15 @@ describe("ProtectedApi.rotateUserKeys", () => {
     expect(client.calls.slice(0, 2).map((c) => c.args)).toEqual([
       { cursor: null },
       { cursor: "page-1" },
+    ]);
+
+    // The public key shows that a key saved on the device is an old one.
+    expect(unlocks).toEqual([
+      {
+        encryptedPrivateKey: oldKeys.encryptedPrivateKey,
+        salt: oldKeys.salt,
+        publicKey: oldKeys.publicKey,
+      },
     ]);
 
     const args = rotateCall(client)!.args as {
@@ -151,13 +173,13 @@ describe("ProtectedApi.rotateUserKeys", () => {
     });
   });
 
-  test("keeps the old request shape for an empty vault and never reads the password", async () => {
-    const { client, api, rotateArgs, passwordReads } = await setup([0]);
+  test("keeps the old request shape for an empty vault and never opens the private key", async () => {
+    const { client, api, rotateArgs, unlocks } = await setup([0]);
 
     await api.rotateUserKeys(rotateArgs);
 
     expect(client.names()).toEqual(["vault:list", "userKey:rotateUserKeys"]);
-    expect(passwordReads()).toBe(0);
+    expect(unlocks).toEqual([]);
     expect(rotateCall(client)!.args).toEqual({
       newPublicKey: rotateArgs.newPublicKey,
       newEncryptedPrivateKey: rotateArgs.newEncryptedPrivateKey,
@@ -167,15 +189,15 @@ describe("ProtectedApi.rotateUserKeys", () => {
     });
   });
 
-  test("aborts before the mutation when no password is stored", async () => {
+  test("aborts before the mutation when this device has neither the key nor the password", async () => {
     const { client, rotateArgs } = await setup([1]);
     const api = new ProtectedApi({
       client: client as unknown as ConvexHttpClient,
       getJwt: async () => JWT,
-      getPassword: async () => null,
+      unlock: async () => null,
     });
 
-    await expect(api.rotateUserKeys(rotateArgs)).rejects.toMatchObject({ code: "NO_PASSWORD" });
+    await expect(api.rotateUserKeys(rotateArgs)).rejects.toMatchObject({ code: "LOCKED" });
     expect(rotateCall(client)).toBeUndefined();
   });
 
@@ -198,7 +220,7 @@ describe("ProtectedApi.rotateUserKeys", () => {
       getJwt: async () => {
         throw new Error("session expired");
       },
-      getPassword: async () => PASSWORD,
+      unlock: async () => null,
     });
 
     await expect(api.rotateUserKeys(rotateArgs)).rejects.toThrow("session expired");

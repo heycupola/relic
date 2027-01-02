@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "Nastavte si šifrovací klíče",
-  "vault.keysDescription": "Vytvořte hlavní heslo, kterým se tajemství šifrují a projekty v prohlížeči odemykají. Relic ho nikdy nevidí, a když ho zapomenete, nikdo ho neobnoví.",
   "vault.keysReady": "Vaše šifrovací klíče jsou připravené. Projekty sdílené s vaším e-mailem se objeví tady.",
   "vault.noProjects": "Vytvořte projekt v CLI příkazem {command}, nebo požádejte vlastníka projektu, aby ho sdílel s vaším e-mailem.",
   "vault.noActive": "Žádné aktivní projekty. Vytvořte projekt v CLI příkazem {command}.",

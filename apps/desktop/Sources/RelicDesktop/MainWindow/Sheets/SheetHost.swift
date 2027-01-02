@@ -13,7 +13,10 @@ struct SheetHost: View {
         case name(NameSubject)
         case newProject
         case move(Project)
-        case changePassword
+        case changePassword(ChangePasswordSheet.Way)
+        case recoveryCode
+        case checkRecoveryCode
+        case approveDevice
         /// With the email of the account that is signed in. Nil while the CLI hasn't said it.
         case allowedEmails(account: String?)
         /// With the same email.
@@ -86,8 +89,14 @@ struct SheetHost: View {
             NewProjectSheet(environment: environment)
         case .move(let project):
             MoveProjectSheet(environment: environment, project: project)
-        case .changePassword:
-            ChangePasswordSheet(environment: environment)
+        case .changePassword(let way):
+            ChangePasswordSheet(environment: environment, way: way)
+        case .recoveryCode:
+            RecoveryCodeSheet(environment: environment)
+        case .checkRecoveryCode:
+            CheckRecoveryCodeSheet(environment: environment)
+        case .approveDevice:
+            ApproveDeviceSheet(environment: environment)
         case .allowedEmails(let account):
             AllowedEmailsSheet(environment: environment, account: account)
         case .environmentShares(let account):
@@ -142,6 +151,12 @@ struct SheetHost: View {
             designed = MoveProjectSheet.size
         case .changePassword:
             designed = ChangePasswordSheet.size
+        case .recoveryCode:
+            designed = RecoveryCodeSheet.size
+        case .checkRecoveryCode:
+            designed = CheckRecoveryCodeSheet.size
+        case .approveDevice:
+            designed = ApproveDeviceSheet.size
         case .allowedEmails:
             designed = AllowedEmailsSheet.size
         case .environmentShares:
@@ -218,7 +233,15 @@ struct SheetHost: View {
             guard let project = projects.project(id) else { return .nothing }
             return .move(project)
         case .changePassword:
-            return .changePassword
+            return .changePassword(.currentPassword)
+        case .resetPassword:
+            return .changePassword(.thisMac)
+        case .recoveryCode:
+            return .recoveryCode
+        case .checkRecoveryCode:
+            return .checkRecoveryCode
+        case .approveDevice:
+            return .approveDevice
         case .allowedEmails:
             return .allowedEmails(account: projects.account?.email)
         case .environmentShares:

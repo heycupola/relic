@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import type { AccountKeys } from "@repo/auth";
 import {
   createUserKeys,
   decryptPrivateKeyWithPassword,
@@ -12,6 +13,10 @@ import { buildVaultRewrap, loadVaultEnvelopes, VaultRewrapError } from "./vaultR
 const OLD_PASSWORD = "old synthetic password";
 const NEW_PASSWORD = "new synthetic password";
 const CIPHERTEXT = "c3ludGhldGljLWNpcGhlcnRleHQ=";
+
+function openWith(password: string, keys: AccountKeys): Promise<CryptoKey | null> {
+  return decryptPrivateKeyWithPassword(keys.encryptedPrivateKey, password, keys.salt);
+}
 
 async function rawKey(key: CryptoKey): Promise<string> {
   return Buffer.from(await crypto.subtle.exportKey("raw", key)).toString("base64");
@@ -56,7 +61,8 @@ async function setup() {
   const unlock = {
     encryptedPrivateKey: oldKeys.encryptedPrivateKey,
     salt: oldKeys.salt,
-    password: OLD_PASSWORD,
+    publicKey: oldKeys.publicKey,
+    unlock: (keys: AccountKeys) => openWith(OLD_PASSWORD, keys),
   };
   return { oldKeys, newKeys, items: [a, b, c], unlock };
 }
@@ -99,7 +105,7 @@ describe("buildVaultRewrap", () => {
     }
   });
 
-  test("returns undefined for an empty vault without reading keys or password", async () => {
+  test("returns undefined for an empty vault without reading the keys", async () => {
     const { newKeys } = await setup();
     let unlockReads = 0;
 
@@ -107,7 +113,7 @@ describe("buildVaultRewrap", () => {
       fetchPage: async () => ({ items: [], cursor: null }),
       loadUnlockMaterial: async () => {
         unlockReads++;
-        return {};
+        return { unlock: async () => null };
       },
       newPublicKey: newKeys.publicKey,
     });
@@ -117,10 +123,14 @@ describe("buildVaultRewrap", () => {
   });
 
   test.each([
-    ["password is missing", { password: null }, "NO_PASSWORD"],
+    ["device is locked", { unlock: async () => null }, "LOCKED"],
     ["encrypted private key is missing", { encryptedPrivateKey: null }, "NO_KEYS"],
     ["salt is missing", { salt: undefined }, "NO_KEYS"],
-    ["password is wrong", { password: "wrong password" }, "DECRYPTION_FAILED"],
+    [
+      "password is wrong",
+      { unlock: (keys: AccountKeys) => openWith("wrong password", keys) },
+      "DECRYPTION_FAILED",
+    ],
   ] as const)("aborts when the %s", async (_label, override, code) => {
     const { newKeys, items, unlock } = await setup();
 
@@ -165,7 +175,10 @@ describe("buildVaultRewrap", () => {
 
     const error = await buildVaultRewrap({
       fetchPage: async () => ({ items: [item], cursor: null }),
-      loadUnlockMaterial: async () => ({ ...unlock, password: "wrong password" }),
+      loadUnlockMaterial: async () => ({
+        ...unlock,
+        unlock: (keys) => openWith("wrong password", keys),
+      }),
       newPublicKey: newKeys.publicKey,
     }).then(
       () => {

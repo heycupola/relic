@@ -21,6 +21,7 @@ import {
 } from "./lib/previewSchema";
 import { checkRateLimit } from "./lib/rateLimit";
 import { ErrorSeverity, type ProtectedMutationCtx, type ProtectedQueryCtx } from "./lib/types";
+import { recordServerUse } from "./lib/usage";
 
 const log = createLogger("preview");
 
@@ -359,6 +360,8 @@ export const resolve = protectedMutation({
     encryptedProjectKey: v.string(),
     encryptedPrivateKey: v.string(),
     salt: v.string(),
+    /** Shows a client whether the private key that it has saved is still the current one. */
+    publicKey: v.optional(v.string()),
     environmentId: v.id("environment"),
     folderId: v.union(v.id("folder"), v.null()),
     secrets: v.array(v.object({ key: v.string(), encryptedValue: v.string() })),
@@ -411,6 +414,7 @@ export const resolve = protectedMutation({
     }
 
     const secrets: Array<{ key: string; encryptedValue: string }> = [];
+    const used: Doc<"secret">[] = [];
     for (const ref of preview.secrets) {
       const secret = await ctx.db.get(ref.secretId);
       if (
@@ -427,6 +431,7 @@ export const resolve = protectedMutation({
         refusePreview(`Source key ${ref.key} is not encrypted with the current project key`);
       }
       secrets.push({ key: ref.key, encryptedValue: secret.encryptedValue });
+      used.push(secret);
     }
 
     const owner = await loadUser(ctx, ctx.userId);
@@ -438,6 +443,14 @@ export const resolve = protectedMutation({
       });
     }
 
+    await recordServerUse(ctx, {
+      project,
+      environmentId: environment._id,
+      secrets: used,
+      userId: ctx.userId,
+      kind: "preview",
+      name: preview.name,
+    });
     log.info("Preview resolved", { previewId: preview._id, keyCount: secrets.length });
 
     return {
@@ -446,6 +459,7 @@ export const resolve = protectedMutation({
       encryptedProjectKey: project.encryptedProjectKey,
       encryptedPrivateKey: owner.encryptedPrivateKey,
       salt: owner.salt,
+      publicKey: owner.publicKey ?? undefined,
       environmentId: environment._id,
       folderId: preview.sourceFolderId ?? null,
       secrets,

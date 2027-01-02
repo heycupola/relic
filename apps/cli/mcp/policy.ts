@@ -1,5 +1,10 @@
 import { leaseDuration } from "../lib/db-lease";
-import type { ConfigResult, RelicConfig } from "../lib/config";
+import {
+  BrokenConfigError,
+  type ConfigResult,
+  findConfigStrict,
+  type RelicConfig,
+} from "../lib/config";
 import {
   isEnvironmentName,
   isProfileName,
@@ -410,4 +415,33 @@ export function resolveReviewedSettings(
   );
   const rule = policy.rules[index];
   return rule ? { rule: index + 1, settings: settingsOf(rule) } : null;
+}
+
+/**
+ * Applies the policy of the nearest relic.toml. A broken file refuses the request, because it
+ * can have had a policy and nobody can tell which.
+ */
+export async function resolveAgentPolicyFile(
+  request: AgentPolicyRequest,
+  cwd?: string,
+): Promise<AgentPolicyResolution> {
+  let config: ConfigResult | null;
+  try {
+    config = await findConfigStrict(cwd);
+  } catch (err) {
+    if (!(err instanceof BrokenConfigError)) throw err;
+    return {
+      allowed: false,
+      message: `${err.message}, so the agent policy is unknown and the command was not run. Ask the user to fix the file.`,
+    };
+  }
+  return resolveAgentPolicyRequest(config, request);
+}
+
+/** The settings of a reviewed run from the nearest relic.toml. Throws when the file is broken. */
+export async function resolveReviewedFile(
+  request: Parameters<typeof resolveReviewedSettings>[1],
+  cwd?: string,
+): Promise<ReturnType<typeof resolveReviewedSettings>> {
+  return resolveReviewedSettings(await findConfigStrict(cwd), request);
 }

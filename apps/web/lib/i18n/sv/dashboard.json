@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "OIDC-policy uppdaterad",
   "dashboard.activity.keysCreated": "Krypteringsnycklar skapade",
   "dashboard.activity.passwordChanged": "Lösenord ändrat",
+  "dashboard.activity.recoveryCodeCreated": "Återställningskod skapad",
+  "dashboard.activity.recoveryCodeReplaced": "Återställningskod ersatt",
+  "dashboard.activity.recoveryCodeRemoved": "Återställningskod borttagen",
+  "dashboard.activity.passkeyUnlockAdded": "Passkey får öppna hemligheter",
+  "dashboard.activity.passkeyUnlockRemoved": "Passkey öppnar inte längre hemligheter",
+  "dashboard.activity.deviceUnlocked": "Enhet upplåst",
+  "dashboard.activity.passwordResetRecoveryCode": "Lösenord återställt med återställningskod",
+  "dashboard.activity.passwordResetPasskey": "Lösenord återställt med passkey",
+  "dashboard.activity.passwordResetDevice": "Lösenord återställt på en upplåst enhet",
+  "dashboard.activity.accountKeysRotated": "Krypteringsnycklar ersatta",
   "dashboard.activity.accountDeleted": "Konto borttaget",
   "dashboard.activity.onboardingCompleted": "Onboarding slutförd",
   "dashboard.time.justNow": "nyss",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Agentkörning nekad av Relic",
   "dashboard.activity.agentNotApproved": "Agentkörning inte godkänd",
   "dashboard.activity.agentFinished": "Agentkörning avslutad med kod {code}",
-  "dashboard.activity.agentStopped": "Agentkörning slutfördes inte"
+  "dashboard.activity.agentStopped": "Agentkörning slutfördes inte",
+  "dashboard.activity.appRetired": "App avvecklad",
+  "dashboard.activity.appStateConfirmed": "Appens status bekräftad",
+  "dashboard.activity.usageRecordingOn": "Användningsregistrering påslagen",
+  "dashboard.activity.usageRecordingOff": "Användningsregistrering avstängd"
 }

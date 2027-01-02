@@ -1,12 +1,12 @@
 import { lstat, unlink } from "node:fs/promises";
 import * as p from "@clack/prompts";
-import { getPasswordFromStorage, getUserKeyCacheDb, validateSession } from "@repo/auth";
+import { getUserKeyCacheDb, validateSession } from "@repo/auth";
 import { createLogger, trackEvent } from "@repo/logger";
 import type { SecretScope } from "../lib/types";
 import { getApi, type ProtectedApi } from "../lib/api";
 import { NO_PASSWORD_AVAILABLE_MESSAGE, NOT_LOGGED_IN_MESSAGE, parseConvexError } from "../lib/cli";
 import { findConfig } from "../lib/config";
-import { decryptSecretValue, encryptSecretValue } from "../lib/crypto";
+import { decryptSecretValue, encryptSecretValue, ensureUnlocked } from "../lib/crypto";
 import { type Failure, toFailure } from "../lib/failure";
 import {
   applyImportPlan,
@@ -306,7 +306,7 @@ async function runImport(source: string | undefined, options: ImportOptions, sta
     if (!sessionValidation.isValid || sessionValidation.isExpired) {
       throw new ImportAbort(NOT_LOGGED_IN_MESSAGE);
     }
-    if (!(await getPasswordFromStorage())) {
+    if (!(await ensureUnlocked())) {
       throw new ImportAbort(NO_PASSWORD_AVAILABLE_MESSAGE);
     }
 

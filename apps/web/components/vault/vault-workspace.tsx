@@ -2,6 +2,7 @@
 
 import { cn } from "@repo/ui/lib/utils";
 import { Folder, KeyRound, Lock, Plus, Search } from "lucide-react";
+import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { PageHeader } from "@/components/dashboard/page-header";
 import {
@@ -14,9 +15,15 @@ import {
 import { Dialog } from "@/components/dialog";
 import { DotSpinner } from "@/components/dot-spinner";
 import { Select } from "@/components/select";
-import { VAULT_IDLE_TIMEOUT_MS, useVaultSession } from "@/hooks/useVaultSession";
+import type { UnlockMethods } from "@/hooks/useUnlockMethods";
+import {
+  VAULT_IDLE_TIMEOUT_MS,
+  useVaultSession,
+  type VaultUnlockResult,
+} from "@/hooks/useVaultSession";
 import { useFormat } from "@/lib/format";
 import { Trans, useI18n } from "@/lib/i18n";
+import type { OpenedKey } from "@/lib/recovery";
 import { vaultErrorMessage } from "@/lib/vault-errors";
 import { dangerButton, focusRing, primaryButton, secondaryButton } from "@/lib/styles";
 import type {
@@ -28,16 +35,22 @@ import type {
   VaultUpdateSecretInput,
   VaultUserKeys,
 } from "@/lib/vault-types";
-import { MasterPasswordSetup } from "./master-password-setup";
+import { KeySetup, useKeySetup, type VaultUser } from "./key-setup";
 import { SecretDialog } from "./secret-dialog";
 import { SecretList } from "./secret-list";
-import { UnlockCard } from "./unlock-card";
+import { ResetPasswordCard, UnlockCard } from "./unlock-card";
+import { type OfferKind, UnlockNotice, UnlockOffer, useUnlockOffer } from "./unlock-offer";
+
+/** What stands between the unlock and the secrets, or over them. */
+type AfterUnlock = "reset" | "password_saved" | OfferKind | null;
 
 type SecretDialogState = { mode: "create" } | { mode: "edit"; secret: VaultSecret } | null;
 
 interface VaultWorkspaceProps {
   project: VaultProject;
+  user: VaultUser;
   userKeys: VaultUserKeys | null;
+  methods: UnlockMethods;
   environments: VaultEnvironment[];
   activeEnvironmentId: string | null;
   onSelectEnvironment: (environmentId: string) => void;
@@ -50,7 +63,6 @@ interface VaultWorkspaceProps {
   onUpdateSecret: (input: VaultUpdateSecretInput) => Promise<void>;
   onDeleteSecret: (input: { secretId: string }) => Promise<void>;
   onCreateEnvironment?: (name: string) => Promise<void>;
-  onCreateKeys: (password: string) => Promise<VaultUserKeys>;
 }
 
 function NewEnvironmentDialog({
@@ -207,7 +219,9 @@ function EnvironmentRail({ environments, activeId, onSelect, onCreate }: Environ
 
 export function VaultWorkspace({
   project,
+  user,
   userKeys,
+  methods,
   environments,
   activeEnvironmentId,
   onSelectEnvironment,
@@ -220,7 +234,6 @@ export function VaultWorkspace({
   onUpdateSecret,
   onDeleteSecret,
   onCreateEnvironment,
-  onCreateKeys,
 }: VaultWorkspaceProps) {
   const { t } = useI18n();
   const idleLabel = useFormat().formatDuration(idleTimeoutMs);
@@ -230,6 +243,10 @@ export function VaultWorkspace({
     userKeys,
     idleTimeoutMs,
   });
+
+  const keySetup = useKeySetup(userKeys !== null);
+  const chooseOffer = useUnlockOffer(user.id, methods);
+  const [afterUnlock, setAfterUnlock] = useState<AfterUnlock>(null);
 
   const deleteTitleId = useId();
   const [dialog, setDialog] = useState<SecretDialogState>(null);
@@ -254,6 +271,7 @@ export function VaultWorkspace({
 
   useEffect(() => {
     if (unlocked) return;
+    setAfterUnlock(null);
     setDialog(null);
     setDeleteTarget(null);
     setDeleteError("");
@@ -324,6 +342,35 @@ export function VaultWorkspace({
     return () => document.removeEventListener("keydown", focusSearch);
   }, [unlocked]);
 
+  // Decided before the vault opens, so that nothing moves once the secrets are there.
+  const handleUnlock = async (
+    open: () => Promise<OpenedKey>,
+    { forgot }: { forgot: boolean },
+  ): Promise<VaultUnlockResult> => {
+    let next: AfterUnlock = null;
+    const result = await session.unlock(async () => {
+      const opened = await open();
+      next = forgot ? "reset" : chooseOffer(opened.openedWith);
+      setAfterUnlock(next);
+      return opened;
+    });
+    if (!next) session.forgetAccountKey();
+    return result;
+  };
+
+  const closeAfterUnlock = () => {
+    session.forgetAccountKey();
+    setAfterUnlock(null);
+  };
+
+  const handleReset = async (password: string) => {
+    const opened = session.accountKey();
+    if (!opened) return session.lock("manual");
+    await methods.resetPassword(opened, password);
+    session.forgetAccountKey();
+    setAfterUnlock("password_saved");
+  };
+
   const handleLock = () => {
     setDialog(null);
     setDeleteTarget(null);
@@ -376,6 +423,12 @@ export function VaultWorkspace({
                 {project.id.length > 10 ? `${project.id.slice(0, 10)}…` : project.id}
               </span>
             </CopyButton>
+            <Link
+              href={`/dashboard/projects/${project.id}/usage`}
+              className={`inline-flex min-h-11 items-center px-3.5 text-sm ${secondaryButton}`}
+            >
+              {t("usage.title")}
+            </Link>
             {unlocked && (
               <button
                 type="button"
@@ -390,22 +443,44 @@ export function VaultWorkspace({
         }
       />
 
-      {!userKeys ? (
-        <MasterPasswordSetup
-          onCreate={onCreateKeys}
-          onCreated={async (password, keys) => {
-            await session.unlock(password, keys);
+      {keySetup.visible || !userKeys ? (
+        <KeySetup
+          user={user}
+          userKeys={userKeys}
+          methods={methods}
+          setActive={keySetup.setActive}
+          onFinished={async (privateKey) => {
+            if (!privateKey) return;
+            await session.unlock(async () => ({ privateKey, openedWith: "password" }));
+            session.forgetAccountKey();
           }}
         />
       ) : !unlocked || !projectKey ? (
         <UnlockCard
+          userKeys={userKeys}
+          methods={methods}
           unlocking={session.unlocking}
           lockReason={session.lockReason}
           idleTimeoutMs={idleTimeoutMs}
-          onUnlock={session.unlock}
+          onUnlock={handleUnlock}
         />
+      ) : afterUnlock === "reset" ? (
+        <ResetPasswordCard onReset={handleReset} onSkip={closeAfterUnlock} />
       ) : (
         <>
+          {afterUnlock === "password_saved" && (
+            <UnlockNotice message={t("recovery.passwordSaved")} onClose={closeAfterUnlock} />
+          )}
+          {(afterUnlock === "passkey" || afterUnlock === "code") && (
+            <UnlockOffer
+              kind={afterUnlock}
+              user={user}
+              publicKey={userKeys.publicKey}
+              methods={methods}
+              accountKey={session.accountKey}
+              onClose={closeAfterUnlock}
+            />
+          )}
           {environments.length === 0 ? (
             <DashboardCard title={t("vault.environments")}>
               <EmptyState

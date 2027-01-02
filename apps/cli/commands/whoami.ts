@@ -1,4 +1,4 @@
-import { AuthenticationError, hasPassword } from "@repo/auth";
+import { AuthenticationError, canUnlock, hasPassword } from "@repo/auth";
 import { trackEvent } from "@repo/logger";
 import { type FullUser, getApi, getPlanLabel } from "../lib/api";
 import {
@@ -22,6 +22,8 @@ export interface WhoamiDeps {
   hasSession(): Promise<boolean>;
   getFullUser(): Promise<FullUser>;
   hasPassword(): Promise<boolean>;
+  /** Whether this device has the password or the private key of these keys. */
+  canUnlock(publicKey?: string): Promise<boolean>;
   exit(code: number): Promise<never>;
 }
 
@@ -29,6 +31,7 @@ const defaultDeps: WhoamiDeps = {
   hasSession: hasActiveSession,
   getFullUser: () => getApi().getFullUser(),
   hasPassword,
+  canUnlock,
   exit: exitWithTelemetry,
 };
 
@@ -45,6 +48,7 @@ export default async function whoami(
 
     trackEvent("cli_command_executed", { command: "whoami" });
     if (options.json) {
+      const hasKeys = !!(user.publicKey && user.encryptedPrivateKey && user.salt);
       printJson({
         id: user.id,
         name: user.name,
@@ -52,8 +56,9 @@ export default async function whoami(
         plan: getPlanLabel(user),
         hasPro: user.hasPro,
         canWrite: user.canWrite ?? true,
-        hasKeys: !!(user.publicKey && user.encryptedPrivateKey && user.salt),
+        hasKeys,
         hasStoredPassword: await deps.hasPassword(),
+        canUnlock: hasKeys && (await deps.canUnlock(user.publicKey)),
       });
       return;
     }

@@ -4,16 +4,26 @@ import type {
   RotationPayload,
   RotationSecret,
 } from "@repo/crypto";
-import { CONVEX_URL, ensureValidJwt, getPasswordFromStorage } from "@repo/auth";
+import {
+  type AccountCopy,
+  type AccountKeys,
+  CONVEX_URL,
+  type DeviceLinkBackend,
+  ensureValidJwt,
+  type RecoveryBackend,
+  unlockPrivateKey,
+} from "@repo/auth";
 import {
   api,
   SecretValueType as BackendSecretValueType,
   type Id,
   type TableNames,
 } from "@repo/backend";
+import type { WrappedPrivateKey } from "@repo/crypto/unlock";
 import { createLogger, trackError } from "@repo/logger";
 import { ConvexHttpClient } from "convex/browser";
 import type { AgentRunList } from "./utils/agentRuns";
+import type { ProjectUsage } from "./utils/usage";
 import type {
   ApiSharedProjectResponse,
   ApiShareResponse,
@@ -46,7 +56,7 @@ function createClient(): ConvexHttpClient {
 export interface ProtectedApiOptions {
   client?: ConvexHttpClient;
   getJwt?: () => Promise<string>;
-  getPassword?: () => Promise<string | null>;
+  unlock?: (keys: AccountKeys) => Promise<CryptoKey | null>;
 }
 
 /**
@@ -81,16 +91,16 @@ function toRotationArgs(payload: RotationPayload) {
   };
 }
 
-export class ProtectedApi {
+export class ProtectedApi implements RecoveryBackend {
   private client: ConvexHttpClient;
   private authPromise: Promise<void> | null = null;
   private getJwt: () => Promise<string>;
-  private getPassword: () => Promise<string | null>;
+  private unlock: (keys: AccountKeys) => Promise<CryptoKey | null>;
 
   constructor(options: ProtectedApiOptions = {}) {
     this.client = options.client ?? createClient();
     this.getJwt = options.getJwt ?? ensureValidJwt;
-    this.getPassword = options.getPassword ?? getPasswordFromStorage;
+    this.unlock = options.unlock ?? unlockPrivateKey;
   }
 
   async ensureAuth(): Promise<void> {
@@ -159,15 +169,65 @@ export class ProtectedApi {
     await this.withAuth(() => this.client.mutation(api.userKey.storeUserKeys, args));
   }
 
-  async updatePassword(args: { encryptedPrivateKey: string; salt: string }): Promise<void> {
-    await this.withAuth(() =>
-      this.client.mutation(api.userKey.updatePassword, {
-        newEncryptedPrivateKey: args.encryptedPrivateKey,
-        newSalt: args.salt,
-      }),
+  /** `resetWith` says what opened the private key when the current password did not. */
+  async updatePassword(args: {
+    newEncryptedPrivateKey: string;
+    newSalt: string;
+    publicKey?: string;
+    resetWith?: "recovery_code" | "device";
+  }): Promise<void> {
+    await this.withAuth(() => this.client.mutation(api.userKey.updatePassword, args));
+  }
+
+  getAccount(): Promise<User> {
+    return this.getCurrentUser();
+  }
+
+  /** The other encrypted copies of the private key: the recovery code's and the passkeys'. */
+  async listCopies(): Promise<AccountCopy[]> {
+    return this.withAuth(() => this.client.query(api.unlockMethod.list, {}));
+  }
+
+  async saveRecoveryCode(copy: WrappedPrivateKey): Promise<{ replaced: boolean }> {
+    return this.withAuth(() => this.client.mutation(api.unlockMethod.saveRecoveryCode, copy));
+  }
+
+  async removeCopy(id: string): Promise<unknown> {
+    return this.withAuth(() =>
+      this.client.mutation(api.unlockMethod.remove, { id: toId<"unlockMethod">(id) }),
     );
   }
 
+  /** How a device gets the private key from another one. */
+  readonly deviceLink: DeviceLinkBackend = {
+    getAccount: () => this.getCurrentUser(),
+    request: (args) => this.withAuth(() => this.client.mutation(api.deviceLink.request, args)),
+    get: (id) =>
+      this.withAuth(() => this.client.query(api.deviceLink.get, { id: toId<"deviceLink">(id) })),
+    listPending: () => this.withAuth(() => this.client.query(api.deviceLink.listPending, {})),
+    approve: ({ id, sealedPrivateKey }) =>
+      this.withAuth(() =>
+        this.client.mutation(api.deviceLink.approve, {
+          id: toId<"deviceLink">(id),
+          sealedPrivateKey,
+        }),
+      ),
+    finish: (id) =>
+      this.withAuth(() =>
+        this.client.mutation(api.deviceLink.finish, { id: toId<"deviceLink">(id) }),
+      ),
+  };
+
+  async denyDevice(id: string): Promise<void> {
+    await this.withAuth(() =>
+      this.client.mutation(api.deviceLink.deny, { id: toId<"deviceLink">(id) }),
+    );
+  }
+
+  /**
+   * Replaces the keys of the account. Every other copy of the private key goes with the old ones,
+   * so the recovery code and the passkeys stop working until the person makes new ones.
+   */
   async rotateUserKeys(args: {
     newPublicKey: string;
     newEncryptedPrivateKey: string;
@@ -183,7 +243,8 @@ export class ProtectedApi {
         return {
           encryptedPrivateKey: user.encryptedPrivateKey,
           salt: user.salt,
-          password: await this.getPassword(),
+          publicKey: user.publicKey,
+          unlock: this.unlock,
         };
       },
       newPublicKey: args.newPublicKey,
@@ -653,6 +714,12 @@ export class ProtectedApi {
     );
   }
 
+  async getProjectUsage(projectId: string): Promise<ProjectUsage> {
+    return await this.withAuth(() =>
+      this.client.query(api.usage.getProjectUsage, { projectId: toId<"project">(projectId) }),
+    );
+  }
+
   async getSecretHistory(secretId: string): Promise<SecretHistory> {
     const result = await this.withAuth(() =>
       this.client.query(api.secretHistory.getSecretHistory, {
@@ -749,6 +816,7 @@ export function getProtectedApi(): ProtectedApi {
   return protectedApiInstance;
 }
 
-export function clearProtectedApi(): void {
-  protectedApiInstance = null;
+/** Null makes the next `getProtectedApi` start over. A test passes one with a client of its own. */
+export function setProtectedApi(instance: ProtectedApi | null): void {
+  protectedApiInstance = instance;
 }

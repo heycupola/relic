@@ -102,6 +102,8 @@ private struct SessionMenuItems: View {
     var body: some View {
         let session = SessionCommands(environment: environment)
         MenuBarItem(environment: environment, title: session.changePassword.title, entry: session.changePassword)
+        MenuBarItem(environment: environment, title: session.recoveryCode.title, entry: session.recoveryCode)
+        MenuBarItem(environment: environment, title: session.approveDevice.title, entry: session.approveDevice)
         MenuBarItem(environment: environment, title: session.allowedEmails.title, entry: session.allowedEmails)
         MenuBarItem(environment: environment, title: session.environmentShares.title, entry: session.environmentShares)
         MenuBarItem(environment: environment, title: session.signOut.title, entry: session.signOut)

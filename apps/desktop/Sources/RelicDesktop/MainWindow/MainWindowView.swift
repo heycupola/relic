@@ -73,6 +73,7 @@ struct MainWindowView: View {
     /// One change of a store runs at a time. The button waits for the one before.
     private func isBusy(for action: WindowAlert.Action) -> Bool {
         if case .deleteItem = action { return environment.store.isSaving }
+        if case .removeRecoveryCode = action { return environment.recovery.isChanging }
         return environment.projects.isChanging
     }
 }

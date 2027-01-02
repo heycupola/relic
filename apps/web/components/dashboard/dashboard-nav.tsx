@@ -10,6 +10,7 @@ import {
   History,
   House,
   LogOut,
+  MonitorSmartphone,
   Search,
   Settings,
 } from "lucide-react";
@@ -19,6 +20,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Logo } from "@/components/logo";
 import { ViewControls } from "@/components/view-controls";
 import { authClient } from "@/lib/auth";
+import { UNLOCK_DEVICE_PATH } from "@/lib/device-code-link";
 import { useI18n } from "@/lib/i18n";
 import { trackWebEvent } from "@/lib/posthog";
 import { DOWNLOAD_PATH, SITE_DOCS_URL } from "@/lib/site";
@@ -51,6 +53,7 @@ export function DashboardNav() {
   const pages = useMemo(
     () => [
       ...TABS.map(({ href, label, icon }) => ({ href, label: t(label), icon })),
+      { href: UNLOCK_DEVICE_PATH, label: t("unlockDevice.title"), icon: MonitorSmartphone },
       { href: DOWNLOAD_PATH, label: t("download.all"), icon: Download },
     ],
     [t],

@@ -4,8 +4,8 @@ import SwiftUI
 /// Owns the Settings window. Each opening gets a fresh view, so no draft path or old error stays.
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
-    /// Tall enough for every section without scrolling when the window first opens.
-    private static let contentSize = NSSize(width: 560, height: 788)
+    /// Tall enough for every section without scrolling, on a screen that has room for it.
+    private static let contentSize = NSSize(width: 560, height: 992)
     private static let minimumHeight: CGFloat = 400
 
     private unowned let environment: AppEnvironment
@@ -51,7 +51,11 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         hosting.sizingOptions = []
         window.contentViewController = hosting
 
-        window.setContentSize(Self.contentSize)
+        let screenHeight = (NSScreen.main?.visibleFrame.height ?? Self.contentSize.height) - 60
+        window.setContentSize(NSSize(
+            width: Self.contentSize.width,
+            height: max(Self.minimumHeight, min(Self.contentSize.height, screenHeight))
+        ))
         // The same minimum and maximum width leaves only the height resizable.
         window.contentMinSize = NSSize(width: Self.contentSize.width, height: Self.minimumHeight)
         window.contentMaxSize = NSSize(width: Self.contentSize.width, height: 10_000)

@@ -8,6 +8,8 @@ export type HomeCommand =
   | "theme"
   | "dashboard"
   | "password"
+  | "recovery"
+  | "approve"
   | "logout"
   | "quit";
 
@@ -37,8 +39,28 @@ export function homeCommands({
     },
     { value: "theme", title: "Switch theme", group: "Relic", keywords: "colors dark light" },
     { value: "dashboard", title: "Open dashboard", aside: "g", group: "Relic", keywords: "web" },
-    { value: "password", title: "Change password", aside: "p", group: "Relic" },
-    { value: "logout", title: "Log out", aside: "ctrl+l", group: "Relic", keywords: "sign out" },
+    {
+      value: "password",
+      title: "Change master password",
+      aside: "p",
+      group: "Account",
+      keywords: "reset forgot",
+    },
+    {
+      value: "recovery",
+      title: "Recovery code",
+      aside: "r",
+      group: "Account",
+      keywords: "backup lost passkeys",
+    },
+    {
+      value: "approve",
+      title: "Approve a device",
+      aside: "a",
+      group: "Account",
+      keywords: "unlock browser code",
+    },
+    { value: "logout", title: "Log out", aside: "ctrl+l", group: "Account", keywords: "sign out" },
     { value: "quit", title: "Quit", aside: "q", group: "Relic", keywords: "exit" },
   ];
 }

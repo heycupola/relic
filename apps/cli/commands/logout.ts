@@ -1,6 +1,7 @@
 import {
   clearCachedUserKeys,
   clearPassword,
+  clearPrivateKey,
   clearSession,
   getConfigDir,
   getUserKeyCacheDb,
@@ -25,7 +26,7 @@ export interface LogoutOptions {
 export interface LogoutDeps {
   hasSession(): Promise<boolean>;
   clearReceipts(): Promise<void>;
-  /** Removes the cached keys, the session and the stored password. */
+  /** Removes the session, the cached keys, and the stored password and private key. */
   clearCredentials(): Promise<void>;
   exit(code: number): Promise<never>;
 }
@@ -39,6 +40,7 @@ const defaultDeps: LogoutDeps = {
   async clearCredentials() {
     const userKeyDb = await getUserKeyCacheDb();
     clearCachedUserKeys(userKeyDb);
+    await clearPrivateKey();
     await clearSession();
     await clearPassword();
   },
@@ -56,6 +58,8 @@ export default async function logout(
 
   try {
     if (!(await deps.hasSession())) {
+      // A session that ran out leaves the password and the private key of the account behind.
+      await deps.clearCredentials();
       spinner?.warn("Not logged in");
       if (options.clearReceipts) {
         if (!options.json) {

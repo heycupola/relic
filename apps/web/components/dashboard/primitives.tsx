@@ -137,6 +137,9 @@ export function DashboardCard({
   );
 }
 
+/** The part of the account settings that other pages link to. */
+export const RECOVERY_SECTION_ID = "recovery";
+
 export function SettingsSection({
   title,
   children,

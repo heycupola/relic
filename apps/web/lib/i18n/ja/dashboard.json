@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "OIDC ポリシーを更新",
   "dashboard.activity.keysCreated": "暗号化キーを作成",
   "dashboard.activity.passwordChanged": "パスワードを変更",
+  "dashboard.activity.recoveryCodeCreated": "リカバリーコードを作成",
+  "dashboard.activity.recoveryCodeReplaced": "リカバリーコードを再発行",
+  "dashboard.activity.recoveryCodeRemoved": "リカバリーコードを削除",
+  "dashboard.activity.passkeyUnlockAdded": "パスキーによるシークレットの解錠を許可",
+  "dashboard.activity.passkeyUnlockRemoved": "パスキーによるシークレットの解錠を解除",
+  "dashboard.activity.deviceUnlocked": "デバイスのロックを解除",
+  "dashboard.activity.passwordResetRecoveryCode": "リカバリーコードでパスワードをリセット",
+  "dashboard.activity.passwordResetPasskey": "パスキーでパスワードをリセット",
+  "dashboard.activity.passwordResetDevice": "ロック解除済みのデバイスでパスワードをリセット",
+  "dashboard.activity.accountKeysRotated": "暗号化キーを交換",
   "dashboard.activity.accountDeleted": "アカウントを削除",
   "dashboard.activity.onboardingCompleted": "オンボーディングを完了",
   "dashboard.time.justNow": "たった今",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic がエージェントの実行をブロック",
   "dashboard.activity.agentNotApproved": "エージェントの実行は未承認",
   "dashboard.activity.agentFinished": "エージェントの実行が終了コード {code} で終了",
-  "dashboard.activity.agentStopped": "エージェントの実行が完了せず"
+  "dashboard.activity.agentStopped": "エージェントの実行が完了せず",
+  "dashboard.activity.appRetired": "アプリを廃止",
+  "dashboard.activity.appStateConfirmed": "アプリの状態を確認",
+  "dashboard.activity.usageRecordingOn": "使用状況の記録をオン",
+  "dashboard.activity.usageRecordingOff": "使用状況の記録をオフ"
 }

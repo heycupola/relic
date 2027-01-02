@@ -1,0 +1,176 @@
+---
+title: "Forgotten master password and account recovery"
+sidebarTitle: "Account Recovery"
+description: Set up a recovery code or a passkey, get back in after losing your master password, and unlock a new device from one you already use.
+keywords: ["forgot password", "lost password", "master password", "recovery code", "passkey", "new device", "reset", "unlock", "prf"]
+---
+
+Your secrets are encrypted with keys that only you can open. Relic can't open them, so it can't reset your master password for you. What it can do is let you keep more than one way in.
+
+| Way in              | What you need                                  | Where it works                  |
+| ------------------- | ---------------------------------------------- | ------------------------------- |
+| Master password     | The password                                   | Everywhere                      |
+| Recovery code       | The code you saved, and a sign-in              | Everywhere                      |
+| Passkey             | A passkey and browser that support encryption  | Web                             |
+| Another device      | A device or browser that can already open your secrets | Unlocks the CLI, TUI, and Mac app |
+
+If you have lost all of them, nobody can recover your secrets.
+
+## Do this now
+
+1. [Create a recovery code](#create-a-recovery-code) and keep it outside Relic, in a password manager or on paper.
+2. If your passkey supports it, [let it unlock your secrets](#unlock-with-a-passkey) too.
+3. Look under **Dashboard → Settings → Recovery**, or run `relic recovery status`, to see what you have.
+
+The recovery code doesn't sign you in. You also need the Google or GitHub account, passkey, or SSO that you sign in to Relic with, so keep access to that as well.
+
+## I forgot my master password
+
+Take the first of these that fits.
+
+<Steps>
+  <Step title="Relic still works on a computer">
+    If `relic` or the Mac app can still show or use your secrets without asking for the password, that computer has your key. Run this there:
+
+    ```bash
+    relic password reset
+    ```
+
+    It sets a new master password without the old one. Do this before you run `relic logout`, which removes the key from the computer.
+  </Step>
+  <Step title="You have your recovery code">
+    Sign in on [withrelic.com](https://withrelic.com), open a project, and choose **Forgot your master password?**. After you enter the code, you can set a new master password. The TUI and the Mac app offer the same where they ask for your password. With the CLI:
+
+    ```bash
+    relic login
+    relic password reset --recovery-code
+    ```
+  </Step>
+  <Step title="You have a passkey that unlocks your secrets">
+    Sign in on the website, open a project, choose **Forgot your master password?**, and unlock with the passkey. You can set a new master password right after.
+  </Step>
+  <Step title="Another device or browser is unlocked">
+    [Unlock this device from that one](#unlock-a-new-device-from-another-one), then run `relic password reset` here.
+  </Step>
+  <Step title="You have none of these">
+    Your secrets can't be decrypted. Get the values again from where they came from, such as the provider's dashboard or your deploy platform. A teammate who has access to a shared project can still open it.
+  </Step>
+</Steps>
+
+A new master password doesn't change your secrets, your recovery code, or your passkeys. On your other computers, a stored old password stops working once they see the change. Run `relic password unlock` there with the new one.
+
+## Recovery code
+
+The code is 32 letters and digits in 8 groups, such as `XXXX-XXXX-…-XXXX`. It is made on your device and shown once. Relic stores a copy of your key that only the code opens, not the code. Case, spaces, and dashes don't matter when you type it, and `O`, `I`, and `L` are read as `0`, `1`, and `1`.
+
+### Create a recovery code
+
+On the website, open **Dashboard → Settings → Recovery** and choose **Create code**. In the TUI, press `r` on the home screen. In the Mac app, choose **Recovery Code…** in the **Relic Desktop** menu. In a terminal:
+
+```bash
+relic recovery create
+```
+
+On macOS and Linux, the CLI and the TUI first ask for the login password of your computer. They then ask you to type two of the groups back, and the website asks you to confirm that you saved the code. The code works only after that. The Mac app's code works as soon as you see it.
+
+An account has one code. A new one replaces it, and the old one stops working. Relic sends you an email each time.
+
+Anyone who has the code and can also sign in to your account can read all your secrets. Don't keep both in the same place, and don't save the code in Relic: you couldn't open it there.
+
+### Check it
+
+Try the code before you need it. This doesn't use it up:
+
+```bash
+relic recovery check
+```
+
+### Replace or remove it
+
+If somebody may have seen the code, replace it in the same places. To delete it without a new one, use the same screens or `relic recovery remove`.
+
+If you suspect that somebody already used the code, that isn't enough, because they may have kept your key. See [When a key may be stolen](#when-a-key-may-be-stolen).
+
+## Unlock with a passkey
+
+A passkey can do two things in Relic: sign you in, and unlock your secrets. The second needs a feature called PRF, where the passkey gives your browser a secret of its own. Relic uses it to encrypt a copy of your key. It works only on the website.
+
+To turn it on, open **Dashboard → Settings → Passkeys** and choose **Use for secrets** for a passkey. Relic asks you to unlock once more, then asks for the passkey. The same menu turns it off.
+
+You need both a browser and a passkey provider with PRF. This is what was documented in December 2026:
+
+| Where the passkey is                       | What you need                                                                                 |
+| ------------------------------------------ | --------------------------------------------------------------------------------------------- |
+| Apple Passwords (iCloud Keychain)          | macOS 15 with Safari 18, Chrome 132, or Firefox 139 and later. iOS or iPadOS 18.4 and later |
+| Google Password Manager                    | Chrome or Edge on Android                                                                     |
+| Windows Hello                              | Windows 11 24H2 or 25H2 with the February 2026 update, and Chrome or Edge 147 or Firefox 148 and later |
+| Security key with the `hmac-secret` feature | Chrome or Edge 116, or Firefox 139 and later. Safari has open bugs with some keys            |
+| 1Password                                  | Reported to work                                                                              |
+| Bitwarden                                  | Reported to work only in part                                                                 |
+| Dashlane, NordPass                         | Reported not to work                                                                          |
+| Windows 10                                 | Not supported                                                                                 |
+
+The browser versions come from [Can I use](https://caniuse.com/mdn-api_credentialscontainer_create_publickey_option_extensions_prf), the rest from [Corbado's tests](https://www.corbado.com/blog/passkeys-prf-webauthn). We haven't tested each combination. If yours isn't supported, the passkey still signs you in.
+
+A passkey is not a backup by itself. If you delete it from your device or password manager, it is gone, so have a recovery code too.
+
+## Unlock a new device from another one
+
+You don't need to type your master password on a new computer when another device can already open your secrets.
+
+On the new computer:
+
+```bash
+relic login
+relic unlock --device
+```
+
+`relic login` also offers this in a terminal when the device is still locked. In the TUI, choose **Use another device or browser** where it asks for your password. In the Mac app, choose **Use Another Device or Browser**.
+
+You get a code of 12 characters, and a page opens in your browser. If you can unlock your secrets there, approve it on that page. Or use another device: press `a` on the TUI's home screen, choose **Approve Another Device…** in the Mac app, or run:
+
+```bash
+relic device approve
+```
+
+The new device needs a [keychain](/configuration/security#where-it-is-stored), and keeps your key in it. A browser can't be unlocked this way: it needs your master password, recovery code, or passkey.
+
+The request expires after 10 minutes. `relic device list` shows the ones that wait, and `relic device deny <id>` refuses one. You can also refuse it on the website, in the TUI, or with **Deny** in the Mac app's **Approve Another Device…** sheet.
+
+### Why the code matters
+
+The code is computed from the new device's own key. When you compare it, you check that your key is encrypted for that device and not for somebody else's.
+
+- Approve only a request that you just started yourself, and read the code from the screen of the new device.
+- Never approve with a code or link that somebody sent you. Relic never asks for one.
+- The device's name is only what that device calls itself. It proves nothing.
+- If you get an email about a device that you didn't approve, see [When a key may be stolen](#when-a-key-may-be-stolen).
+
+An approved device can read all your secrets, now and later. A new master password doesn't take that back.
+
+## Start without a master password
+
+If your passkey supports PRF, you can set up a new account on the website without choosing a master password. You get a recovery code and unlock with the passkey.
+
+At that moment the recovery code is also your master password. Where the CLI or the Mac app asks for the master password, enter the code exactly as it was shown, with capitals and dashes. You can set another master password later with `relic password reset`.
+
+When you replace the code, the new one takes both places, in every Relic app. The code can't be removed until the account has a master password. After you set one, the code is only a recovery code.
+
+## When a key may be stolen
+
+A recovery code, a passkey, and an approved device all lead to the same private key. A new code or password closes that way in, but somebody who already opened the key can keep it. It still opens your secrets when they can also get the encrypted data, for example through your account.
+
+1. Secure the Google, GitHub, or SSO account that you sign in with, and remove passkeys you don't know under **Settings → Passkeys**.
+2. Replace the recovery code and set a new master password.
+3. Change the secret values that may have been read, at the provider and then in Relic.
+
+Only new encryption keys for your account make a stolen private key useless for what Relic stores from then on. The server supports that, but no Relic app or command offers it yet.
+
+When your encryption keys are replaced:
+
+- Your recovery code and the unlocking with passkeys stop working. Create a new code and turn on passkey unlocking again. Your passkeys still sign you in.
+- Devices that hold your key in their keychain have to be unlocked again.
+
+Rotating a [project's key](/guides/project-collaboration#revoking-access) is something else. It shuts out a collaborator and keeps your recovery code, passkeys, and devices working.
+
+The [threat model](/security/threat-model#recovery-code-passkeys-and-linked-devices) describes what each way in protects against and what it doesn't.

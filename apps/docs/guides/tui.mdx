@@ -101,6 +101,12 @@ In an [organization's](/guides/organizations) project, press `e` in the list to 
 
 Press `m` anywhere in a project to see what coding agents asked to run, the answer, and the result. `relic agent log` prints the same list. See [Use secrets with coding agents](/guides/coding-agents#see-what-agents-ran).
 
+Press `s` there to compare the agent policy in `relic.toml` with these requests. The list shows what no agent asked for in the last 30 days. Start `relic` in a folder linked to the project. To see and apply the change, run [`relic agent suggest`](/guides/coding-agents#make-the-policy-smaller).
+
+### Usage
+
+Press `w` anywhere in a project to see which apps use its keys, which went quiet, and how many keys nobody reads. `relic usage` prints the same. To retire an app, use the CLI or the dashboard. See [Usage](/guides/usage).
+
 ## Edit secrets
 
 Inside an environment or folder, press `e` to open its secrets in an editor. Change them there, or paste more in `.env` or JSON format. `⌥i` and `⌥u` also open the editor in terminals that send Option as Meta.
@@ -153,13 +159,23 @@ On first login, you are prompted to create a master password. This password encr
 ![Password setup](/assets/tui-password-setup.png)
 
 <Warning>
-  Your master password cannot be recovered. If you lose it, you lose access to all your secrets.
-  Store it in a safe place.
+  Relic can't reset your master password for you. Create a [recovery code](/guides/account-recovery)
+  and keep it in a safe place.
 </Warning>
+
+The setup ends with a recovery code. You can skip it and press `r` on the home screen later.
+
+### Unlock a new device
+
+When your account already has keys, the TUI asks for your master password once and keeps it in your keychain. Without the password, press `Ctrl+O` to [use another device or browser](/guides/account-recovery#unlock-a-new-device-from-another-one), or `Ctrl+R` to enter your recovery code and set a new password.
+
+### Recovery code and other devices
+
+On the home screen, `r` creates, checks, replaces, or removes your recovery code. When another device waits to be unlocked, a notice says so. Press `a` and type the code that the device shows. Before a new code, an approval, or a password reset, your system asks for the login password of your computer on macOS and Linux.
 
 ### Changing your password
 
-Press `p` on the home screen to change your master password. You will need to enter your current password first. From a script, use [`relic password change`](/guides/cli#relic-password-change) instead.
+Press `p` on the home screen to change your master password. You will need to enter your current password first. If you forgot it, or this device was unlocked without it, you can set a new one with the key on this device. From a script, use [`relic password change`](/guides/cli#relic-password-change) instead.
 
 See [Security & Encryption](/configuration/security) for details on how the password protects your keys.
 

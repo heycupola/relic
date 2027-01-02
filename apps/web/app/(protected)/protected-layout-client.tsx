@@ -4,6 +4,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect } from "react";
 import { AccountLoading, AccountShell } from "@/components/account-shell";
 import { authClient } from "@/lib/auth";
+import { holdDeviceCode, UNLOCK_DEVICE_PATH } from "@/lib/device-code-link";
 import { useI18n } from "@/lib/i18n";
 
 function SessionLoading() {
@@ -25,6 +26,7 @@ function ProtectedContent({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (isPending) return;
     if (!session?.user) {
+      if (pathname === UNLOCK_DEVICE_PATH) holdDeviceCode();
       const params = searchParams.toString();
       const returnUrl = params ? `${pathname}?${params}` : pathname;
       router.replace(`/login?returnUrl=${encodeURIComponent(returnUrl)}`);

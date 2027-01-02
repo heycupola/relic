@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "Đã cập nhật chính sách OIDC",
   "dashboard.activity.keysCreated": "Đã tạo khóa mã hóa",
   "dashboard.activity.passwordChanged": "Đã đổi mật khẩu",
+  "dashboard.activity.recoveryCodeCreated": "Đã tạo mã khôi phục",
+  "dashboard.activity.recoveryCodeReplaced": "Đã thay mã khôi phục",
+  "dashboard.activity.recoveryCodeRemoved": "Đã gỡ mã khôi phục",
+  "dashboard.activity.passkeyUnlockAdded": "Đã cho phép khóa truy cập mở bí mật",
+  "dashboard.activity.passkeyUnlockRemoved": "Khóa truy cập không còn mở được bí mật",
+  "dashboard.activity.deviceUnlocked": "Đã mở khóa thiết bị",
+  "dashboard.activity.passwordResetRecoveryCode": "Đã đặt lại mật khẩu bằng mã khôi phục",
+  "dashboard.activity.passwordResetPasskey": "Đã đặt lại mật khẩu bằng khóa truy cập",
+  "dashboard.activity.passwordResetDevice": "Đã đặt lại mật khẩu trên thiết bị đã mở khóa",
+  "dashboard.activity.accountKeysRotated": "Đã thay khóa mã hóa",
   "dashboard.activity.accountDeleted": "Đã xóa tài khoản",
   "dashboard.activity.onboardingCompleted": "Đã hoàn tất hướng dẫn ban đầu",
   "dashboard.time.justNow": "vừa xong",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Relic đã chặn lượt chạy của tác nhân",
   "dashboard.activity.agentNotApproved": "Lượt chạy của tác nhân chưa được phê duyệt",
   "dashboard.activity.agentFinished": "Lượt chạy của tác nhân kết thúc với mã thoát {code}",
-  "dashboard.activity.agentStopped": "Lượt chạy của tác nhân không hoàn tất"
+  "dashboard.activity.agentStopped": "Lượt chạy của tác nhân không hoàn tất",
+  "dashboard.activity.appRetired": "Đã ngừng ứng dụng",
+  "dashboard.activity.appStateConfirmed": "Đã xác nhận trạng thái ứng dụng",
+  "dashboard.activity.usageRecordingOn": "Đã bật ghi nhận sử dụng",
+  "dashboard.activity.usageRecordingOff": "Đã tắt ghi nhận sử dụng"
 }

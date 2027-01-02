@@ -1,5 +1,6 @@
 import { type Infer, v } from "convex/values";
 import { EmailKind } from "../types";
+import { passwordResetSource, unlockMethodKind } from "../unlockSchema";
 
 const rotationDigestItem = v.object({
   key: v.string(),
@@ -97,6 +98,11 @@ export const emailDataValidator = v.union(
   }),
   v.object({ kind: v.literal(EmailKind.DeviceSignedIn), at: v.number() }),
   v.object({
+    kind: v.literal(EmailKind.DeviceUnlocked),
+    deviceName: v.string(),
+    at: v.number(),
+  }),
+  v.object({
     kind: v.literal(EmailKind.EnvironmentShared),
     ownerName: v.string(),
     projectName: v.string(),
@@ -154,7 +160,19 @@ export const emailDataValidator = v.union(
     name: v.string(),
     at: v.number(),
   }),
-  v.object({ kind: v.literal(EmailKind.PasswordChanged), at: v.number() }),
+  v.object({
+    kind: v.literal(EmailKind.PasskeyUnlockAdded),
+    name: v.string(),
+    at: v.number(),
+  }),
+  v.object({
+    kind: v.literal(EmailKind.PasswordChanged),
+    at: v.number(),
+    /** Set when it was changed without the old password. */
+    resetWith: v.optional(passwordResetSource),
+    /** What a rotation of the account keys made useless. */
+    removed: v.optional(v.array(unlockMethodKind)),
+  }),
   v.object({
     kind: v.literal(EmailKind.PlanUpgraded),
     userName: v.string(),
@@ -176,6 +194,12 @@ export const emailDataValidator = v.union(
     reason: v.string(),
     expiresAt: v.number(),
   }),
+  v.object({
+    kind: v.literal(EmailKind.RecoveryCodeChanged),
+    change: v.union(v.literal("created"), v.literal("replaced"), v.literal("removed")),
+    at: v.number(),
+  }),
+  v.object({ kind: v.literal(EmailKind.RecoveryReminder) }),
   v.object({
     kind: v.literal(EmailKind.RotationDigest),
     userName: v.string(),

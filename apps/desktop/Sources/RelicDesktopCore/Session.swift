@@ -4,6 +4,8 @@ import Foundation
 public enum SessionStep: String, Sendable {
     case signIn
     case unlock
+    case unlockWithDevice
+    case unlockWithRecoveryCode
     /// The first master password of an account.
     case createPassword
 }
@@ -31,10 +33,22 @@ public protocol SessionClient: Sendable {
     func createPassword(_ password: SecretValue) async throws
     /// Throws `.typedPasswordIncorrect` for a wrong password.
     func unlock(with password: SecretValue) async throws
+    /// Asks another device for the account's key. Yields the code for it once and finishes when the CLI has the
+    /// key. Ending the task that reads the stream ends the child, as in `signIn`.
+    func unlockWithDevice() -> AsyncThrowingStream<SignInCode, any Error>
+    /// Throws `.recoveryCodeInvalid` or `.recoveryCodeWrong` for a code that doesn't open the account.
+    func unlock(withRecoveryCode code: SecretValue) async throws
     func signOut() async throws
     /// Throws `.typedPasswordIncorrect` for a wrong current password, and `.invalidInput` with the CLI's
     /// sentence when it refuses the new one.
     func changePassword(from current: SecretValue, to new: SecretValue) async throws
+    /// What a new master password without the old one is agreed to for. Changes nothing. Throws
+    /// `.unsupportedCLI` on a CLI that has no reset.
+    func reviewPasswordReset() async throws -> ConsentAction.PasswordReset
+    /// Sets it with the key that the CLI has on this Mac. Authenticate the person first.
+    func resetPassword(to new: SecretValue, reviewed: ConsentAction.PasswordReset) async throws
+    /// Sets it with the recovery code, which stays valid.
+    func resetPassword(to new: SecretValue, recoveryCode: SecretValue) async throws
 }
 
 /// What a trusted executable can do about its own session. Kept in memory and by file hash, as
@@ -71,8 +85,14 @@ public final class SessionSupport: @unchecked Sendable {
 enum SessionArguments {
     static let jsonOption = "--json"
     static let unlock = ["password", "unlock", "--stdin", "--json"]
+    /// The app opens the page itself, after it looked at the address.
+    static let unlockWithDevice = ["unlock", "--device", "--no-open", "--json"]
+    static let unlockWithRecoveryCode = ["unlock", "--recovery-code", "--stdin", "--json"]
     static let changePassword = ["password", "change", "--stdin", "--json"]
     static let createPassword = ["password", "set", "--stdin", "--json"]
+    static let reviewPasswordReset = ["password", "reset", "--json", "--review"]
+    static let resetPassword = ["password", "reset", "--json", "--desktop", "--stdin"]
+    static let resetPasswordWithRecoveryCode = ["password", "reset", "--recovery-code", "--stdin", "--json"]
     static let signIn = ["login", "--json"]
     static let changedButNotSaved = "Your master password is changed, but this Mac couldn’t save it. Unlock with the new password."
     static let createdButNotSaved = "Your master password is set, but this Mac couldn’t save it. Enter it to unlock."
@@ -119,6 +139,44 @@ extension RelicCLIClient: SessionClient {
                                                  to: SessionArguments.changePassword, requests: 2,
                                                  formCodes: ["invalid_option"], naming: naming)
             guard report.status == "changed" else { throw VaultError.outcomeUnknown }
+        }
+    }
+
+    public func unlock(withRecoveryCode code: SecretValue) async throws {
+        do {
+            let report = try await sendPasswords(["recoveryCode": code], to: SessionArguments.unlockWithRecoveryCode,
+                                                 requests: 2, formCodes: [])
+            guard report.status == "unlocked" else { throw VaultError.outcomeUnknown }
+        } catch VaultError.unsupportedCLI {
+            sessionSupport.refuse(.unlockWithRecoveryCode, trusted)
+            throw VaultError.unsupportedCLI
+        }
+    }
+
+    public func reviewPasswordReset() async throws -> ConsentAction.PasswordReset {
+        let action = try await review(SessionArguments.reviewPasswordReset, timeout: limits.timeout(requests: 1))
+        guard let action else { throw VaultError.unsupportedCLI }
+        guard case .passwordReset(let reset) = action else { throw VaultError.invalidOutput }
+        return reset
+    }
+
+    public func resetPassword(to new: SecretValue, reviewed: ConsentAction.PasswordReset) async throws {
+        guard !new.isEmpty else { throw VaultError.invalidInput("Enter your new master password.") }
+        try await saving(new, orSaying: SessionArguments.changedButNotSaved) { naming in
+            let result = try await consented(
+                SessionArguments.resetPassword, for: .passwordReset(reviewed), with: ["newPassword": new],
+                timeout: limits.timeout(requests: 4), outputLimit: limits.changeOutputLimit,
+                formCodes: ["invalid_option"], naming: naming)
+            guard try changeReport(result).status == "reset" else { throw VaultError.outcomeUnknown }
+        }
+    }
+
+    public func resetPassword(to new: SecretValue, recoveryCode: SecretValue) async throws {
+        try await saving(new, orSaying: SessionArguments.changedButNotSaved) { naming in
+            let report = try await sendPasswords(["newPassword": new, "recoveryCode": recoveryCode],
+                                                 to: SessionArguments.resetPasswordWithRecoveryCode, requests: 4,
+                                                 formCodes: ["invalid_option"], naming: naming)
+            guard report.status == "reset" else { throw VaultError.outcomeUnknown }
         }
     }
 
@@ -177,13 +235,14 @@ extension RelicCLIClient: SessionClient {
         }
     }
 
-    /// Sends typed passwords as one JSON document on stdin. A wrong one is about what was typed here and
+    /// Sends typed passwords, or a recovery code, as one JSON document on stdin. A wrong one is about what was typed here and
     /// not about the session, so it gets an error that closes nothing.
-    private func sendPasswords(_ passwords: [String: SecretValue], to arguments: [String], requests: Int,
+    func sendPasswords(_ passwords: [String: SecretValue], to arguments: [String], requests: Int,
                                formCodes: Set<String>,
                                naming: (ErrorBody) -> VaultError? = { _ in nil }) async throws -> ChangeReport {
         guard passwords.values.allSatisfy({ !$0.isEmpty }) else {
-            throw VaultError.invalidInput("Enter your master password.")
+            throw VaultError.invalidInput(passwords["recoveryCode"]?.isEmpty == true
+                ? "Enter your recovery code." : "Enter your master password.")
         }
         guard var payload = try? JSONEncoder().encode(passwords.mapValues { $0.reveal() }) else {
             throw VaultError.invalidInput("The password couldn't be encoded.")

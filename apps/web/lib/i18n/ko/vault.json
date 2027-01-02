@@ -1,6 +1,5 @@
 {
   "vault.keysTitle": "암호화 키 설정",
-  "vault.keysDescription": "시크릿을 암호화하고 브라우저에서 프로젝트를 여는 데 쓸 마스터 비밀번호를 만드세요. Relic은 이 비밀번호를 볼 수 없으며, 잊어버리면 아무도 복구할 수 없습니다.",
   "vault.keysReady": "암호화 키가 준비되었습니다. 내 이메일로 공유된 프로젝트가 여기에 표시됩니다.",
   "vault.noProjects": "CLI에서 {command} 명령으로 프로젝트를 만들거나, 프로젝트 소유자에게 내 이메일로 공유해 달라고 요청하세요.",
   "vault.noActive": "활성 프로젝트가 없습니다. CLI에서 {command} 명령으로 만드세요.",

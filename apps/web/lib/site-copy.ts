@@ -34,7 +34,7 @@ export const LEGAL_PAGES = {
     label: "Privacy",
     description:
       "How Relic handles your account information, encrypted data, cookies, and privacy rights.",
-    updated: "2026-03-08",
+    updated: "2027-01-02",
   },
   "terms-of-service": {
     title: "Terms of Service",

@@ -1543,6 +1543,7 @@ describe("secrets set, get, and delete", () => {
       expect(calls.exportSecrets).toHaveLength(1);
       expect(calls.exportSecrets[0]).toEqual({
         projectId: "proj_1",
+        reader: "inspect",
         environmentId: "env_dev",
         folderId: undefined,
         keys: ["STRIPE_KEY"],
@@ -1585,6 +1586,7 @@ describe("secrets set, get, and delete", () => {
       expect(calls.exportSecrets).toEqual([
         {
           projectId: "proj_1",
+          reader: "inspect",
           environmentId: "env_dev",
           folderId: "fld_db",
           keys: ["STRIPE_KEY"],
@@ -1623,6 +1625,7 @@ describe("secrets set, get, and delete", () => {
         expect(calls.exportSecrets).toHaveLength(1);
         expect(calls.exportSecrets[0]).toStrictEqual({
           projectId: "proj_1",
+          reader: "inspect",
           environmentId: "env_dev",
           folderId: "fld_db",
           keys: ["STRIPE_KEY"],
@@ -1669,7 +1672,7 @@ describe("secrets set, get, and delete", () => {
     });
 
     test("without a stored password the real unlock stops before the read", async () => {
-      const passwordSpy = spyOn(auth, "getPasswordFromStorage").mockResolvedValue(null);
+      const unlockSpy = spyOn(auth, "unlockPrivateKey").mockResolvedValue(null);
       try {
         const { api, calls } = createFakeApi(await seedEnvironmentData([entry]), {
           isProtected: true,
@@ -1683,7 +1686,7 @@ describe("secrets set, get, and delete", () => {
         expect(JSON.parse(stdoutText()).error.code).toBe("password_required");
         expect(calls.exportSecrets).toEqual([]);
       } finally {
-        passwordSpy.mockRestore();
+        unlockSpy.mockRestore();
       }
     });
 

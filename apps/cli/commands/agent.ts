@@ -9,6 +9,7 @@ import {
 } from "@repo/tui/utils/agentRuns";
 import type { Command } from "commander";
 import pc from "picocolors";
+import { agentSuggest } from "./agent-suggest";
 import { type AgentRefusal, checkToolCall } from "../lib/agent-guard";
 import { getApi } from "../lib/api";
 import {
@@ -46,6 +47,26 @@ function refusalReason(refusal: AgentRefusal): string {
     return (
       "Relic stopped this search because the folder has too many files to check for secrets. " +
       "Search a smaller folder, such as the source folder of the project."
+    );
+  }
+  if (refusal.kind === "person") {
+    const what = refusal.command === "relic" ? "Relic's terminal UI" : `\`${refusal.command}\``;
+    return (
+      `Relic stopped this call because a person has to run ${what}. ` +
+      "Do not run it another way. Ask the user to run it in their own terminal."
+    );
+  }
+  if (refusal.kind === "values") {
+    return (
+      `Relic stopped this call because \`${refusal.command}\` hands out secret values without an approval or the agent policy. ` +
+      "Do not run it another way. Use Relic's run-with-secrets if you have that tool, " +
+      "or ask the user to run the command in their own terminal."
+    );
+  }
+  if (refusal.kind === "unclear") {
+    return (
+      "Relic stopped this call because it can't tell which Relic command it runs. " +
+      "Write the name of the command out instead of using a variable."
     );
   }
   if (refusal.kind === "file") {
@@ -194,16 +215,37 @@ Examples:
     .action(agentLog);
 
   agent
+    .command("suggest")
+    .description("Propose a smaller agent policy from what agents asked for in 30 days")
+    .option("--diff", "Print only the diff, for `git apply`")
+    .option("--json", "Print machine-readable JSON")
+    .addHelpText(
+      "after",
+      `
+Compares [[agent.commands]] in relic.toml with the record of agent runs. It
+changes nothing by itself, and suggests nothing from fewer than 20 requests or
+for an entry that changed in the last 30 days.
+
+Relic sees which keys a command was given, not which ones it read.
+
+Examples:
+  relic agent suggest
+  relic agent suggest --diff | git apply`,
+    )
+    .action(agentSuggest);
+
+  agent
     .command("guard")
-    .description("Claude Code hook: refuse a tool call that reads a .env or key file")
+    .description("Claude Code hook: refuse a tool call that reads secrets")
     .addHelpText(
       "after",
       `
 Reads one PreToolUse event as JSON from stdin. The Relic plugin for Claude Code
 runs it for you: https://docs.withrelic.com/guides/coding-agents
 
-It stops the reads it knows, and searches of a folder that would reach such a
-file. A script can still open the file, so delete it once its values are in
+It stops the reads of .env and key files that it knows, searches of a folder
+that would reach such a file, and Relic commands that hand out values, such as
+relic run and relic export. A script can still open the file, so delete it once its values are in
 Relic.`,
     )
     .action(async () => {

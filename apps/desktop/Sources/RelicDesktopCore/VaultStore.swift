@@ -46,10 +46,14 @@ public final class VaultStore {
     public private(set) var isSigningOut = false
     /// Not `.idle` only while the phase is `.failed(.signedOut)`.
     public private(set) var signIn = SignInState.idle
+    /// A request to another device for the account's key. Not `.idle` only while the CLI has nothing to open
+    /// the keys with.
+    public private(set) var deviceUnlock = SignInState.idle
     public private(set) var isCreatingPassword = false
-    /// Opens the sign-in page. Set by the app. Called once per sign-in, when the code arrives.
+    /// Opens the page of a sign-in or of a request to another device. Set by the app. Called once for each, when
+    /// the code arrives.
     @ObservationIgnored public var openPage: @MainActor (URL) -> Void = { _ in }
-    /// Where `link` is. Nil when it doesn't run.
+    /// Where `link` or `resetMasterPassword` is. Nil when neither runs.
     public private(set) var guarded: GuardedStep?
     public private(set) var lastRefreshed: Date?
     /// Increments on every lock, and when the session ends, so views can discard drafts and transient state.
@@ -61,6 +65,7 @@ public final class VaultStore {
     private(set) var isChangingSession = false
 
     @ObservationIgnored private var signInTask: Task<Void, Never>?
+    @ObservationIgnored private var deviceUnlockTask: Task<Void, Never>?
     /// Counts the locks alone. `generation` also moves when a reload finds the session as it was.
     @ObservationIgnored private var locks = 0
     @ObservationIgnored private var generation = 0
@@ -98,7 +103,10 @@ public final class VaultStore {
         self.phase = makeClient() == nil ? .needsSetup(nil) : .locked(nil)
     }
 
-    deinit { signInTask?.cancel() }
+    deinit {
+        signInTask?.cancel()
+        deviceUnlockTask?.cancel()
+    }
 
     public var isConfigured: Bool { makeClient() != nil }
 
@@ -146,7 +154,7 @@ public final class VaultStore {
         let ticket = takeTicket()
         listTicket = ticket
         // The code of a sign-in stays on screen while the list is asked, and so does the wait after it.
-        if phase != .ready, signInTask == nil { phase = .loading }
+        if phase != .ready, signInTask == nil, deviceUnlockTask == nil { phase = .loading }
         isRefreshing = true
         do {
             let list = try await client.listItems()
@@ -157,6 +165,7 @@ public final class VaultStore {
             lastRefreshed = now()
             phase = .ready
             cancelSignIn()
+            cancelDeviceUnlock()
         } catch {
             guard ticket == listTicket else { return }
             let error = Self.vaultError(from: error)
@@ -170,6 +179,7 @@ public final class VaultStore {
             detailTickets = [:]
             phase = .failed(error)
             cancelSignIn()
+            cancelDeviceUnlock()
         }
         listTicket = nil
         isRefreshing = false
@@ -472,6 +482,63 @@ public final class VaultStore {
         if signIn == .finishing { cancelSignIn() }
     }
 
+    /// Asks another device to unlock the CLI. Only while the CLI has nothing that opens the account's keys, and
+    /// only when it can do it. Loads the list when the CLI has the key.
+    public func startDeviceUnlock() {
+        guard isUnlocked, Self.needsUnlock(phase), deviceUnlockTask == nil, !isUnlockingCLI, !isChangingSession,
+              let client = makeClient(), client.canOffer(.unlockWithDevice) else { return }
+        noteActivity()
+        deviceUnlock = .starting
+        let codes = client.unlockWithDevice()
+        deviceUnlockTask = Task { [weak self] in
+            var failure: VaultError?
+            do {
+                for try await code in codes { self?.showDeviceCode(code) }
+            } catch {
+                failure = Self.vaultError(from: error)
+            }
+            await self?.finishDeviceUnlock(failure)
+        }
+    }
+
+    /// Ends the CLI's process, which withdraws the request, and forgets the last failure.
+    public func cancelDeviceUnlock() {
+        deviceUnlockTask?.cancel()
+        deviceUnlockTask = nil
+        deviceUnlock = .idle
+    }
+
+    private static func needsUnlock(_ phase: Phase) -> Bool {
+        switch phase {
+        case .failed(.cliLocked), .failed(.passwordIncorrect): true
+        default: false
+        }
+    }
+
+    private func showDeviceCode(_ code: SignInCode) {
+        guard !Task.isCancelled, deviceUnlock == .starting else { return }
+        deviceUnlock = .waiting(code)
+        noteActivity()
+        openPage(code.page)
+    }
+
+    private func finishDeviceUnlock(_ failure: VaultError?) async {
+        // A cancelled task reads the end of the codes as well.
+        guard !Task.isCancelled else { return }
+        if let failure {
+            deviceUnlockTask = nil
+            deviceUnlock = .failed(failure)
+            if failure == .unsupportedCLI { refusals += 1 }
+            if failure.isAboutSession { endSession(failure) }
+            return
+        }
+        // As after a sign-in: the task stays set until the list has answered.
+        deviceUnlock = .finishing
+        noteActivity()
+        await loadList()
+        if deviceUnlock == .finishing { cancelDeviceUnlock() }
+    }
+
     /// Creates the account's keys with its first master password. Only from `.failed(.noKeys)`. Load
     /// everything again when it returns. `.invalidInput` is the CLI's sentence about the password and leaves
     /// the app as it is.
@@ -513,6 +580,16 @@ public final class VaultStore {
     /// Gives the CLI the master password. Load everything again when it returns. A wrong password throws
     /// `.typedPasswordIncorrect` and leaves the app as it is.
     public func unlockCLI(with password: SecretValue) async throws {
+        try await unlockCLI { try await $0.unlock(with: password) }
+    }
+
+    /// Gives the CLI the account's key with the recovery code. Load everything again when it returns. A code
+    /// that doesn't open the account throws `.recoveryCodeInvalid` or `.recoveryCodeWrong`.
+    public func unlockCLI(withRecoveryCode code: SecretValue) async throws {
+        try await unlockCLI { try await $0.unlock(withRecoveryCode: code) }
+    }
+
+    private func unlockCLI(_ unlock: @MainActor (any SessionClient) async throws -> Void) async throws {
         guard isUnlocked else { throw VaultError.locked }
         guard let client = makeClient() else { throw VaultError.notConfigured }
         guard !isUnlockingCLI, !isChangingSession else { throw VaultError.busy }
@@ -521,7 +598,7 @@ public final class VaultStore {
         defer { isUnlockingCLI = false }
         noteActivity()
         do {
-            try await client.unlock(with: password)
+            try await unlock(client)
         } catch {
             let error = Self.vaultError(from: error)
             if error == .unsupportedCLI { refusals += 1 }
@@ -603,6 +680,57 @@ public final class VaultStore {
         guard token == generation else { throw VaultError.locked }
     }
 
+    /// Sets a new master password without the old one: with the recovery code, or with the key that the CLI has
+    /// on this Mac after Touch ID or the login password. `.invalidInput` is the CLI's sentence about the new
+    /// password. Any other failure can leave the CLI locked, and the list shows it.
+    public func resetMasterPassword(to new: SecretValue, recoveryCode: SecretValue? = nil) async throws {
+        guard isUnlocked else { throw VaultError.locked }
+        guard let client = makeClient() else { throw VaultError.notConfigured }
+        guard !isUnlockingCLI, !isSaving, !isChangingSession, !isBusyElsewhere() else { throw VaultError.busy }
+        let token = generation
+        isSaving = true
+        isChangingSession = true
+        defer {
+            isSaving = false
+            isChangingSession = false
+            guarded = nil
+        }
+        noteActivity()
+        changeStarts()
+        // Whether the reset itself was sent. Before that nothing has changed.
+        var wasSent = false
+        do {
+            if let recoveryCode {
+                wasSent = true
+                try await client.resetPassword(to: new, recoveryCode: recoveryCode)
+            } else {
+                guarded = .checking
+                let reviewed = try await client.reviewPasswordReset()
+                guard token == generation else { throw VaultError.locked }
+                guarded = .authenticating
+                try await authenticator.confirm(reason: AuthenticationReason.resetPassword)
+                guard token == generation else { throw VaultError.locked }
+                guarded = .running
+                noteActivity()
+                wasSent = true
+                try await client.resetPassword(to: new, reviewed: reviewed)
+            }
+        } catch {
+            let error = Self.vaultError(from: error)
+            let wasLocked = token != generation
+            if error.isAboutSession, !wasLocked {
+                endSession(error)
+                throw error
+            }
+            switch error {
+            case .invalidInput, .recoveryCodeInvalid, .recoveryCodeWrong, .noRecoveryCode, .unsupportedCLI: break
+            default: if wasSent { await loadList() }
+            }
+            throw wasLocked ? VaultError.locked : error
+        }
+        guard token == generation else { throw VaultError.locked }
+    }
+
     public func lock() {
         isUnlocked = false
         locks += 1
@@ -623,6 +751,7 @@ public final class VaultStore {
     private func clear(phase: Phase) {
         // A reload that still finds no session leaves a sign-in running.
         if case .failed(.signedOut) = phase {} else { cancelSignIn() }
+        if !Self.needsUnlock(phase) { cancelDeviceUnlock() }
         generation += 1
         listTicket = nil
         detailTickets = [:]

@@ -133,6 +133,16 @@
   "dashboard.activity.oidcUpdated": "OIDC-szabály frissítve",
   "dashboard.activity.keysCreated": "Titkosítási kulcsok létrehozva",
   "dashboard.activity.passwordChanged": "Jelszó megváltoztatva",
+  "dashboard.activity.recoveryCodeCreated": "Helyreállítási kód létrehozva",
+  "dashboard.activity.recoveryCodeReplaced": "Helyreállítási kód lecserélve",
+  "dashboard.activity.recoveryCodeRemoved": "Helyreállítási kód eltávolítva",
+  "dashboard.activity.passkeyUnlockAdded": "A hozzáférési kulcs megnyithatja a titkokat",
+  "dashboard.activity.passkeyUnlockRemoved": "A hozzáférési kulcs már nem nyitja meg a titkokat",
+  "dashboard.activity.deviceUnlocked": "Eszköz feloldva",
+  "dashboard.activity.passwordResetRecoveryCode": "Jelszó visszaállítva helyreállítási kóddal",
+  "dashboard.activity.passwordResetPasskey": "Jelszó visszaállítva hozzáférési kulccsal",
+  "dashboard.activity.passwordResetDevice": "Jelszó visszaállítva egy feloldott eszközön",
+  "dashboard.activity.accountKeysRotated": "Titkosítási kulcsok lecserélve",
   "dashboard.activity.accountDeleted": "Fiók törölve",
   "dashboard.activity.onboardingCompleted": "Bevezetés kész",
   "dashboard.time.justNow": "éppen most",
@@ -149,5 +159,9 @@
   "dashboard.activity.agentRefused": "Az ügynökfuttatást a Relic megtagadta",
   "dashboard.activity.agentNotApproved": "Ügynökfuttatás nem lett jóváhagyva",
   "dashboard.activity.agentFinished": "Az ügynökfuttatás {code} kilépési kóddal ért véget",
-  "dashboard.activity.agentStopped": "Az ügynökfuttatás nem fejeződött be"
+  "dashboard.activity.agentStopped": "Az ügynökfuttatás nem fejeződött be",
+  "dashboard.activity.appRetired": "Alkalmazás kivezetve",
+  "dashboard.activity.appStateConfirmed": "Alkalmazás állapota megerősítve",
+  "dashboard.activity.usageRecordingOn": "Használat rögzítése bekapcsolva",
+  "dashboard.activity.usageRecordingOff": "Használat rögzítése kikapcsolva"
 }
