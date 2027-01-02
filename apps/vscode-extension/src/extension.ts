@@ -1,5 +1,10 @@
 import * as vscode from "vscode";
-import { addAgentCommand, showAgentRuns } from "./agentPolicy";
+import {
+  addAgentCommand,
+  PolicySuggestionContent,
+  showAgentRuns,
+  suggestAgentPolicy,
+} from "./agentPolicy";
 import { DEBUG_TYPES, debugCurrentFile, RelicDebugProvider } from "./debug";
 import {
   copyKeyCheckForAgent,
@@ -36,6 +41,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
   const projects = new ProjectRegistry();
   const relic = new RelicService(context.workspaceState, projects);
   const debugProvider = new RelicDebugProvider(relic);
+  const policySuggestion = new PolicySuggestionContent();
 
   const refresh = async () => {
     relic.invalidate();
@@ -56,6 +62,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     projects,
     relic,
     debugProvider,
+    policySuggestion,
+    vscode.workspace.registerTextDocumentContentProvider(
+      PolicySuggestionContent.scheme,
+      policySuggestion,
+    ),
     new RelicStatusBar(relic),
     new SecretDiagnostics(relic),
 
@@ -177,6 +188,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<void> 
     vscode.commands.registerCommand("relic.showAgentRuns", async () => {
       const project = await requireProject();
       if (project) showAgentRuns(relic, project);
+    }),
+    vscode.commands.registerCommand("relic.suggestAgentPolicy", async () => {
+      const project = await requireProject();
+      if (project) await suggestAgentPolicy(relic, project, policySuggestion);
     }),
     vscode.commands.registerCommand("relic.copySecretGuidance", copySecretGuidance),
     vscode.commands.registerCommand("relic.ignoreVariable", ignoreVariable),

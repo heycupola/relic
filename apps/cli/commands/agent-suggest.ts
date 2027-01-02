@@ -1,9 +1,14 @@
 import { createLogger, trackEvent } from "@repo/logger";
+import {
+  hasSuggestion,
+  type PolicySuggestionResult,
+  requestCount,
+  suggestionText,
+} from "@repo/tui/utils/policySuggestion";
 import pc from "picocolors";
 import { readPolicyHistory, repoPath } from "../lib/agent-policy/history";
 import {
   type AgentRequest,
-  type EntryReport,
   historyStart,
   MIN_REQUESTS,
   type PolicySuggestion,
@@ -56,6 +61,8 @@ export interface SuggestResult {
   suggestion: PolicySuggestion;
   /** Empty when there is nothing to change. Null when the file can't be edited safely. */
   diff: string | null;
+  /** The whole file with the suggestion, for editors. Null when there is no diff. */
+  updated: string | null;
 }
 
 export async function buildSuggestion(deps: AgentSuggestDeps = defaultDeps) {
@@ -82,10 +89,16 @@ export async function buildSuggestion(deps: AgentSuggestDeps = defaultDeps) {
   const smaller =
     entries.length + keys.length === 0 ? text : reducePolicyText(text, suggestion.reduction);
   const diff = smaller === null ? null : unifiedDiff(file, text, smaller);
-  return { projectId: policy.projectId, file, suggestion, diff } satisfies SuggestResult;
+  return {
+    projectId: policy.projectId,
+    file,
+    suggestion,
+    diff,
+    updated: diff ? smaller : null,
+  } satisfies SuggestResult;
 }
 
-export function toSuggestJson({ projectId, file, suggestion, diff }: SuggestResult) {
+export function toSuggestJson({ projectId, file, suggestion, diff, updated }: SuggestResult) {
   const { since, requests, entries, unusedEnvironments } = suggestion;
   return {
     projectId,
@@ -97,23 +110,12 @@ export function toSuggestJson({ projectId, file, suggestion, diff }: SuggestResu
     entries,
     unusedEnvironments,
     diff,
+    updated,
   };
-}
-
-function suggestionText(entry: EntryReport): string {
-  if (entry.unused) return "remove the entry";
-  if (entry.unusedKeys.length > 0) {
-    const keys = entry.unusedKeys.join(", ");
-    return entry.profile ? `not needed: ${keys} (profile ${entry.profile})` : `remove ${keys}`;
-  }
-  if (entry.reason === "changed") return `none, changed in the last ${WINDOW_DAYS} days`;
-  if (entry.reason === "few_requests") return "none, too few requests";
-  return "none";
 }
 
 export function renderSuggestion({ suggestion, diff }: SuggestResult): string[] {
   const { entries, unusedEnvironments } = suggestion;
-  const hasSuggestion = (entry: EntryReport) => entry.unused || entry.unusedKeys.length > 0;
   const lines = ui.formatTable(
     [
       { header: "ENTRY", align: "right" },
@@ -127,7 +129,7 @@ export function renderSuggestion({ suggestion, diff }: SuggestResult): string[] 
     entries.map((entry) => [
       String(entry.entry),
       entry.environment,
-      entry.uncertain > 0 ? `${entry.requests} (+${entry.uncertain}?)` : String(entry.requests),
+      requestCount(entry),
       suggestionText(entry),
     ]),
   );
@@ -190,5 +192,29 @@ export async function agentSuggest(
     spinner.stop();
     ui.err.fail(message);
     await exitWithTelemetry(1);
+  }
+}
+
+/** The suggestion for the terminal UI. It can show another project than the one linked here. */
+export async function suggestForTui(
+  projectId: string,
+  deps: AgentSuggestDeps = defaultDeps,
+): Promise<PolicySuggestionResult> {
+  const found = await deps.loadConfig();
+  if (found?.config.project_id !== projectId) {
+    return { problem: "Start relic in a folder linked to this project to compare its policy." };
+  }
+  try {
+    return {
+      entries: (await buildSuggestion({ ...deps, loadConfig: async () => found })).suggestion
+        .entries,
+    };
+  } catch (err) {
+    // These two never repeat a value from the file. Other errors are for the log.
+    if (err instanceof AgentPolicyError) return { problem: err.message };
+    if (err instanceof SuggestError) {
+      return { problem: "relic.toml has no agent policy, so there is nothing to make smaller." };
+    }
+    throw err;
   }
 }

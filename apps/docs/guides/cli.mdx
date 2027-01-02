@@ -1058,7 +1058,7 @@ relic agent suggest [options]
 | `--diff` | Print only the diff, for `git apply`       |
 | `--json` | Print machine-readable JSON                |
 
-In the JSON, each entry has its position, `requests`, `uncertain`, `unused`, `unusedKeys`, and a `reason` when there is no suggestion: `changed`, `few_requests`, or `in_use`. `diff` is empty when there is nothing to change, and `null` when Relic can't edit the file safely. The diff repeats lines of `relic.toml`, including commands.
+In the JSON, each entry has its position, `requests`, `uncertain`, `unused`, `unusedKeys`, and a `reason` when there is no suggestion: `changed`, `few_requests`, or `in_use`. `diff` is empty when there is nothing to change, and `null` when Relic can't edit the file safely. `updated` is the whole file with the change, or `null` without one. Both repeat lines of `relic.toml`, including commands.
 
 ### `relic agent guard`
 

@@ -1,3 +1,5 @@
+import type { PolicySuggestion } from "./cli";
+
 export interface AgentCommandEntry {
   command: string[];
   environment: string;
@@ -56,4 +58,22 @@ export function agentCommandToml(existing: string, entry: AgentCommandEntry): st
   ];
   const gap = existing === "" ? "" : existing.endsWith("\n") ? "\n" : "\n\n";
   return `${gap}${lines.join("\n")}\n`;
+}
+
+/** What a suggestion says, with the count behind each part. */
+export function suggestionSummary({ days, requests, entries }: PolicySuggestion): string {
+  const parts = entries.flatMap(
+    ({ entry, environment, requests: count, unused, unusedKeys, profile }) => {
+      if (unused) return [`Entry ${entry} (${environment}) had no requests.`];
+      if (unusedKeys.length === 0) return [];
+      const where = profile ? ` of profile ${profile}` : "";
+      return [
+        `Entry ${entry} (${environment}): none of ${count} requests named ${unusedKeys.join(", ")}${where}.`,
+      ];
+    },
+  );
+  const total = `Agents made ${requests} ${requests === 1 ? "request" : "requests"} in the last ${days} days.`;
+  return parts.length > 0
+    ? `${total} ${parts.join(" ")}`
+    : `${total} There is nothing to remove, or too little to tell.`;
 }

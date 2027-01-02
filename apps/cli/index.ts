@@ -4,9 +4,11 @@ import {
   saveTelemetryPreference,
   TELEMETRY_TURNED_OFF_NOTICE,
 } from "@repo/logger";
+import { setPolicySuggestionLoader } from "@repo/tui/utils/policySuggestion";
 import { Command, CommanderError, Option } from "commander";
 import { registerAccessCommands } from "./commands/access";
 import { registerAgentCommands } from "./commands/agent";
+import { suggestForTui } from "./commands/agent-suggest";
 import { registerBrowserCommands } from "./commands/browser";
 import check, { type CheckOptions } from "./commands/check";
 import { registerConnectCommands } from "./commands/connect";
@@ -214,6 +216,7 @@ const program = new Command()
   .action(async () => {
     process.env._RELIC_FROM_CLI = "true";
     process.env._RELIC_VERSION = pkg.version;
+    setPolicySuggestionLoader((projectId) => suggestForTui(projectId));
     await loadTui();
   });
 

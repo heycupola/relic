@@ -1,7 +1,9 @@
 /** @jsxImportSource @opentui/react */
 import { useKeyboard } from "@opentui/react";
+import { useState } from "react";
 import { useAgentRuns } from "../../hooks/useAgentRuns";
 import { useListNavigation } from "../../hooks/useListNavigation";
+import { usePolicySuggestion } from "../../hooks/usePolicySuggestion";
 import { useTheme } from "../../theme/context";
 import {
   type AgentRun,
@@ -11,9 +13,11 @@ import {
   agentRunResult,
 } from "../../utils/agentRuns";
 import { formatHistoryTime } from "../../utils/history";
+import type { PolicySuggestionResult } from "../../utils/policySuggestion";
 import { Dialog, DIALOG_WIDTH_LARGE, useDialogLayout } from "../ui/Dialog";
 import { type RowContent, ScrollList, SkeletonRows } from "../ui/List";
 import { clip } from "../ui/segments";
+import { PolicySuggestionView } from "./PolicySuggestionView";
 
 const MAX_VISIBLE = 10;
 const WHEN_WIDTH = 12;
@@ -26,18 +30,22 @@ interface AgentRunsViewProps {
   runs: AgentRun[];
   isLoading: boolean;
   error: string | null;
+  /** Opens the suggestion for a smaller policy. Null where nothing can compare it. */
+  onSuggest?: (() => void) | null;
   onClose: () => void;
 }
 
 /** What agents asked to run in this project, newest first. The commands are not recorded. */
-export function AgentRunsView({ runs, isLoading, error, onClose }: AgentRunsViewProps) {
+export function AgentRunsView({ runs, isLoading, error, onSuggest, onClose }: AgentRunsViewProps) {
   const theme = useTheme();
-  const layout = useDialogLayout({ width: DIALOG_WIDTH_LARGE, rows: 1 + MAX_VISIBLE });
+  const layout = useAgentRunsLayout(!!onSuggest);
+  const hints = onSuggest ? [{ key: "s", label: "smaller policy" }] : undefined;
   const listRows = Math.max(1, layout.rows - 1);
   const list = useListNavigation({ items: runs, pageSize: listRows });
 
   useKeyboard((key) => {
     if (key.name === "escape") onClose();
+    else if (key.name === "s") onSuggest?.();
     else if (key.name === "k" || key.name === "up") list.moveUp();
     else if (key.name === "j" || key.name === "down") list.moveDown();
   });
@@ -71,7 +79,7 @@ export function AgentRunsView({ runs, isLoading, error, onClose }: AgentRunsView
 
   if (!isLoading && runs.length === 0) {
     return (
-      <Dialog title="Agent runs" layout={layout}>
+      <Dialog title="Agent runs" layout={layout} hints={hints}>
         <box height={1} paddingLeft={1}>
           <text fg={error ? theme.error : theme.muted} wrapMode="none">
             {clip(error ?? "No agent has asked to run a command yet.", layout.inner - 2)}
@@ -82,7 +90,7 @@ export function AgentRunsView({ runs, isLoading, error, onClose }: AgentRunsView
   }
 
   return (
-    <Dialog title="Agent runs" layout={layout}>
+    <Dialog title="Agent runs" layout={layout} hints={hints}>
       <box height={1} paddingLeft={1}>
         <text fg={theme.muted} wrapMode="none">
           {clip(columns, layout.inner - 2)}
@@ -105,6 +113,26 @@ export function AgentRunsView({ runs, isLoading, error, onClose }: AgentRunsView
   );
 }
 
+function useAgentRunsLayout(hints: boolean) {
+  return useDialogLayout({ width: DIALOG_WIDTH_LARGE, rows: 1 + MAX_VISIBLE, hints });
+}
+
+function PolicySuggestion(props: { result: PolicySuggestionResult | null; onBack: () => void }) {
+  return <PolicySuggestionView {...props} layout={useAgentRunsLayout(true)} />;
+}
+
 export function AgentRunsModal({ projectId, onClose }: { projectId: string; onClose: () => void }) {
-  return <AgentRunsView {...useAgentRuns(projectId)} onClose={onClose} />;
+  const agentRuns = useAgentRuns(projectId);
+  const { result, load } = usePolicySuggestion(projectId);
+  const [isSuggesting, setIsSuggesting] = useState(false);
+  if (isSuggesting) {
+    return <PolicySuggestion result={result} onBack={() => setIsSuggesting(false)} />;
+  }
+  const onSuggest = load
+    ? () => {
+        setIsSuggesting(true);
+        void load();
+      }
+    : null;
+  return <AgentRunsView {...agentRuns} onSuggest={onSuggest} onClose={onClose} />;
 }
