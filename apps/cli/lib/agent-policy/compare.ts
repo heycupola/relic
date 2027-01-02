@@ -48,18 +48,22 @@ export interface PolicyComparison {
 
 type State =
   /** No entries. In the default mode an agent can then ask for any command. */
-  | { kind: "open"; file: string | null; cause: "no file" | "not TOML" | "no entries" }
+  | { kind: "open"; file: string | null; cause: "no file" | "no entries" }
   /** The CLI refuses every command. */
   | { kind: "invalid"; file: string; message: string }
   | { kind: "limited"; file: string; policy: AgentPolicy; lines: number[] };
 
-/** Reads a file the way the CLI does: text that is not TOML counts as no file. */
 function readState(file: string, text: string): State {
   let config: RelicConfig;
   try {
     config = parse(text) as unknown as RelicConfig;
   } catch {
-    return { kind: "open", file, cause: "not TOML" };
+    return {
+      kind: "invalid",
+      file,
+      message:
+        "It is not valid TOML. Relic CLI versions before 0.21.0 then ignore the agent policy.",
+    };
   }
   try {
     const policy = parseAgentPolicy(config);
@@ -148,7 +152,6 @@ function compareRules(
 
 const OPEN_CAUSES: Record<Extract<State, { kind: "open" }>["cause"], string> = {
   "no file": "removes the relic.toml with the agent policy",
-  "not TOML": "makes relic.toml invalid TOML, which turns the agent policy off",
   "no entries": "removes the last [[agent.commands]] entry, which turns the agent policy off",
 };
 

@@ -60,8 +60,9 @@ import {
   type AgentPolicyResolution,
   type AgentPolicySelection,
   type AgentRunSettings,
-  resolveAgentPolicyRequest,
-  resolveReviewedSettings,
+  resolveAgentPolicyFile,
+  resolveReviewedFile,
+  type resolveReviewedSettings,
 } from "./policy";
 import {
   assertEnvDumpAllowed,
@@ -161,8 +162,8 @@ const defaultRunDeps: AgentDeps = {
     });
     return secrets.map(({ key }) => key);
   },
-  resolveAgentPolicy: async (request) => resolveAgentPolicyRequest(await findConfig(), request),
-  resolveReviewed: async (request) => resolveReviewedSettings(await findConfig(), request),
+  resolveAgentPolicy: (request) => resolveAgentPolicyFile(request),
+  resolveReviewed: (request) => resolveReviewedFile(request),
   createLease: createDatabaseLeaseFromUrl,
   async fetchSecrets(source, projectId, options, given) {
     const selection: SecretFetchOptions = { ...given, reader: "agent" };
